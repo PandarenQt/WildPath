@@ -32,6 +32,10 @@ test("Sight Rot: magic ending its Blinded ends it; a Blinded whose own time ran 
   const expired = make();
   await contagions.onEffectDeleted(expired.blinded(0));
   assert.deepEqual([expired.rot.deleted, expired.actor.toggled], [false, ["blinded"]], "a spell's Blinded ran out: still Sight Rot, Blinded again");
+  const moved = make();
+  await contagions.onEffectDeleted(moved.blinded(5), {wildpath: {ended: false}});
+  assert.deepEqual([moved.rot.deleted, moved.actor.toggled], [false, ["blinded"]],
+    "a Blinded moved to a possessed body (no ending) is no cure: Blinded again");
   const stillBlind = make([{id: "other", system: {type: "blinded"}}]);
   await contagions.onEffectDeleted(stillBlind.blinded(0));
   assert.deepEqual([stillBlind.rot.deleted, stillBlind.actor.toggled], [false, []], "another Blinded remains: none added");

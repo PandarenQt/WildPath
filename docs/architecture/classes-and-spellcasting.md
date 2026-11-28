@@ -410,6 +410,17 @@ block:
     or `inPlace`, so an effect a player writes on its own creature naming another Actor gets nothing from the GM's hook
     (the mark is left on the body after it ends, replaced by the next possession). With no active GM connected, a body the deleting client does not own is not given its Hit
     Points back, and the GM sets them by hand.
+  - **Conditions laid on the body (live round 11, MJ1).** With its Hit Points, the body is given what its creature
+    gained while riding it, told by V14's `_stats.createdTime` later than the transformation's: every condition
+    (`type: "condition"`: a bite's Prone, a Hold Person's Paralyzed) and every custom effect another creature gave it (its
+    `conditionEffect.sourceRef`/`originRef` naming no creature of its own, `effectsFrom`: a Slow's Slowed, a Ray of
+    Enfeeblement). `giveFormConditions`, from `giveFormBack` on the same client and path, copies each onto the body as it
+    is (its source, escape DC and concentration kept, so the concentration still ends it there) and deletes it from the
+    creature with `{wildpath: {ended: false}}`, no ending (so a moved Blinded is no cure for Sight Rot either). The
+    creature's own effects from before it took the body stay with it, as do the custom effects it gave itself (its own
+    Bless) and a source-less one. Shortcuts: an effect updated in place during the ride (a level added to an Exhaustion
+    from before, a same-source condition refreshed) stays with the creature; a stacking condition the body already has
+    gets a second effect, not added levels.
   - **The body drops at 0 (wave D B15).** Damage that brings a creature in a `hitPoints: "form"` form to 0 is not put
     through its own dying rule (dying-and-death.md): the active GM's dying adapter (`afterPlans`, `dropForm`) reverts
     it, so it has its own Hit Points back and the body is given the 0 (the damage past 0 stays with the body); the body

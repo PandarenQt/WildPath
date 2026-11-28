@@ -10,7 +10,7 @@ import {requiresContext} from "../helpers/combat.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {pruneActorPools} from "../helpers/migrations.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
-import {carriesSuppress, effectAddedDice, effectGiverActor, endsOn, hostedRules, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {carriesSuppress, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
@@ -787,6 +787,37 @@ export default class WildPathActor extends Actor {
     if ( !possesses(form, this, effect) ) return;
     await form.update({"system.resources.health.value": left.value, "system.resources.health.temp": left.temp},
       {wildpath: {notHealing: true}});
+    await this.giveFormConditions(effect, form);
+  }
+
+  /**
+   * What was laid on a `hitPoints: "form"` creature while it rode its body (created after the possession began) is the
+   * body's, as its Hit Points are: every condition (a bite's Prone, a Hold Person's Paralyzed) and every custom effect
+   * another creature gave it (a Slow's Slowed, a Ray of Enfeeblement); each moves to the body as it is (its source, DC
+   * and concentration kept) and leaves the creature as no ending. Its own from before, and the custom effects it gave
+   * itself (its own Bless), stay with it.
+   * @param {ActiveEffect} effect  the ending transformation effect
+   * @param {Actor} form  the body, which names this possession
+   */
+  // shortcut: an effect updated in place during the ride (a level added to an Exhaustion from before, a same-source
+  // condition refreshed) stays with the creature, and a stacking condition the body already has gets a second effect, not
+  // added levels; split and merge levels when a ridden body is seen to gain them.
+  async giveFormConditions(effect, form) {
+    const since = Number(effect?._stats?.createdTime) || 0;
+    const own = new Set(effectsFrom(this, this, globalThis.game, {disabled: true}));
+    const given = each => {
+      const flag = each.flags?.wildpath?.conditionEffect;
+      return !!(flag?.sourceRef ?? flag?.originRef) && !own.has(each);
+    };
+    const laid = [...(this.effects ?? [])].filter(each => (each.id !== effect.id)
+      && ((Number(each._stats?.createdTime) || 0) > since) && ((each.type === "condition") || given(each)));
+    if ( !since || !laid.length ) return;
+    await form.createEmbeddedDocuments("ActiveEffect", laid.map(each => {
+      const data = each.toObject();
+      delete data._id;
+      return data;
+    }));
+    await this.deleteEmbeddedDocuments("ActiveEffect", laid.map(each => each.id), {wildpath: {ended: false}});
   }
 
   /**

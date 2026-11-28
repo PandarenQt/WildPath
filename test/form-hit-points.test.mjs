@@ -50,7 +50,9 @@ function scene() {
     effects: Object.assign([], {get(id) { return this.find(effect => effect.id === id); }}), items: [], flags: {}, statuses: new Set(),
     isToken: true, token: null,
     async createEmbeddedDocuments(type, data) {
-      const docs = data.map(entry => ({id: `${type}-${made++}`, disabled: false, parent: caster, ...entry,
+      // Each document is stamped as V14's server does, so what was laid during a possession is told from what was before.
+      const docs = data.map(entry => ({id: `${type}-${made++}`, disabled: false, parent: caster, ...entry, _stats: {createdTime: made},
+        toObject() { return {_id: this.id, type: this.type, statuses: this.statuses, flags: this.flags}; },
         async delete(options={}) {
           const operation = {...options, ids: [this.id]};
           await WildPathActiveEffect._preDeleteOperation([this], operation, globalThis.game.user);
@@ -152,6 +154,58 @@ test("the active GM gives Hit Points back only to a body this possession holds: 
   }
   await new Promise(setImmediate);
   assert.deepEqual([host.updates, bandit.updates], [[], []]);
+});
+
+/** Records a creature's effect writes (`created`, `deleted` with their options) on `target`. */
+function recordsEffects(target) {
+  return Object.assign(target, {created: [], deleted: [],
+    async createEmbeddedDocuments(type, data) { this.created.push(...data); return data; },
+    async deleteEmbeddedDocuments(type, ids, options) {
+      this.deleted.push([ids, options]);
+      for ( const id of ids ) this.effects.splice(this.effects.findIndex(effect => effect.id === id), 1);
+    }});
+}
+
+test("a condition laid on the ridden body moves to the body when the possession ends; one from before stays with its creature", async () => {
+  const lay = async caster => {
+    const [prone] = await caster.createEmbeddedDocuments("ActiveEffect", [{type: "condition", statuses: ["prone"],
+      flags: {wildpath: {conditionEffect: {sourceRef: "Actor.wolf"}}}}]);
+    return prone;
+  };
+  // On the GM's client, owning the body.
+  const gm = scene();
+  asUser("gm", {forms: [gm.host]});
+  const [frightened] = await gm.caster.createEmbeddedDocuments("ActiveEffect", [{type: "condition", statuses: ["frightened"]}]);
+  await gm.caster.transform(gm.host, {copies: [], hitPoints: "form"});
+  const prone = await lay(gm.caster);
+  // Custom effects laid during the ride: a foe's Slowed is the body's, Ana's own Bless (from her Token) and a source-less
+  // GM effect stay hers.
+  const [slowed, bless, note] = await gm.caster.createEmbeddedDocuments("ActiveEffect", [
+    {type: "effect", flags: {wildpath: {conditionEffect: {sourceRef: "Actor.mage"}}}},
+    {type: "effect", flags: {wildpath: {conditionEffect: {sourceRef: "actor:ana"}}}}, {type: "effect", flags: {}}]);
+  recordsEffects(gm.caster);
+  recordsEffects(gm.host);
+  await gm.caster.revertTransformation();
+  assert.deepEqual(gm.host.created, [{type: "condition", statuses: ["prone"], flags: {wildpath: {conditionEffect: {sourceRef: "Actor.wolf"}}}},
+    {type: "effect", statuses: undefined, flags: {wildpath: {conditionEffect: {sourceRef: "Actor.mage"}}}}],
+    "the bite's Prone and the foe's Slowed, their sources kept");
+  assert.deepEqual(gm.caster.deleted, [[[prone.id, slowed.id], {wildpath: {ended: false}}]], "taken off its creature as no ending");
+  assert.deepEqual(gm.caster.effects.map(each => each.id), [frightened.id, bless.id, note.id],
+    "its own condition from before, its own Bless and a source-less effect stay");
+
+  // A player's deletion of a body it doesn't own: the active GM's hook moves them.
+  const player = await possessing({owned: () => []});
+  await lay(player.caster);
+  recordsEffects(player.caster);
+  recordsEffects(player.host);
+  asUser("player", {forms: [player.host], owned: []});
+  const [effect] = player.caster.effects;
+  await player.caster.revertTransformation();
+  assert.deepEqual([player.host.created, player.caster.deleted], [[], []], "nothing the player could not write");
+  asUser("gm", {forms: [player.host]});
+  await player.caster.giveFormBack(effect, player.deletes[0].operation.wildpath.formLeft[effect.id]);
+  assert.deepEqual(player.host.created.map(data => data.statuses), [["prone"]]);
+  assert.equal(player.caster.effects.length, 0);
 });
 
 test("a plain deletion (a concentration ending), or a player's new transform, restores the creature before the next form is taken", async () => {

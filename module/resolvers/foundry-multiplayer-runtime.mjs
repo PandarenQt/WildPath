@@ -435,7 +435,7 @@ export function registerFoundryV14MultiplayerResolution({
   const contagionStep = step => error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Contagion")
     ?? step}, error);
   globalThis.Hooks?.on?.("createActiveEffect", effect => void contagions.onEffectCreated(effect).catch(contagionStep("Contagion")));
-  globalThis.Hooks?.on?.("deleteActiveEffect", effect => void contagions.onEffectDeleted(effect).catch(contagionStep("Contagion")));
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void contagions.onEffectDeleted(effect, options).catch(contagionStep("Contagion")));
   globalThis.Hooks?.on?.("updateWorldTime", () => void contagions.onWorldTime().catch(contagionStep("Contagion")));
   // A condition's damage at turn start (Bleeding), resolved like any other damage (reactions, rescue, dying).
   const turnDamage = createFoundryTurnDamage({game, coordinator, logger,
