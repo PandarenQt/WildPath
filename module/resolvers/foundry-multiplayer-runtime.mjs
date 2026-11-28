@@ -422,6 +422,11 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EndConcentration") ?? "EndConcentration"}, error)));
   globalThis.Hooks?.on?.("updateActiveEffect", effect => void dying.onEffectChanged(effect));
+  // The status watcher (active GM): `statusEnds` and `sourceAway` endings, and the Temporary Hit Points an ending takes back.
+  for ( const [hook, created] of [["createActiveEffect", true], ["deleteActiveEffect", false]] ) {
+    globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game})
+      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
+  }
   // Shared control of companions and summons: ownership follows their controllers (only a GM may change it).
   const companions = createFoundryCompanions({game, fromUuid: globalThis.fromUuid ?? (() => null)});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[COMPANION_QUERY] = companions.handleQuery;
@@ -3202,6 +3207,76 @@ export async function endEffectsOnActing({state, used=true, ownUse=false}, {from
   if ( effects.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
   return effects.map(effect => effect.id);
 }
+
+/**
+ * The status watcher, on the active GM, for an effect created (`created`) or deleted on a creature; not a rollback's
+ * restore (`wildpath.rollback`) nor a rollback's or replacement's deletion (`wildpath.ended: false`):
+ * - a deletion that took a status from its creature ends, on it, its effects watching that status (`{when: "statusEnds",
+ *   status}`, `of: "self"` the default) and, on any creature, the ones it gave watching it as their giver's (`of:
+ *   "source"`: Vitality of the Tree's Temporary Hit Points "when your Rage ends"), once none of `status` is left. A Rage
+ *   replaced by a new one keeps `raging`, so nothing ends;
+ * - a plane status coming or going (WILDPATH.CONDITIONS' `plane` or `removes`: Ethereal, Banished) ends the effects it
+ *   gave whose creature is now on another plane, and its own whose giver is (`sourceAway`: an Aboleth's charm);
+ * - an ending effect that gave Temporary Hit Points and takes them back (`temporaryHealthVanishes`, its `amount.value`
+ *   the pool its Action gave: `amount: {temporaryHealth: true}`) clears its creature's, when they are no more than that.
+ *   Same shortcut as a transformation's (documents/actor.mjs): a smaller pool gained since from elsewhere goes too.
+ * shortcut: a status lost by an effect disabled, or with an Item deleted (no deleteActiveEffect), ends nothing; upgrade
+ * by watching updateActiveEffect and deleteItem once a status rides on one.
+ */
+export async function endEffectsOnStatusChange(effect, options={}, {created=false, game=globalThis.game}={}) {
+  if ( (game?.users?.activeGM?.id !== game?.user?.id) || (options?.wildpath?.ended === false) || options?.wildpath?.rollback ) return [];
+  const parent = effect?.parent;
+  const actor = (parent?.documentName === "Item") ? parent.actor : parent;
+  if ( !actor?.effects ) return [];
+  const definition = effect.flags?.wildpath?.conditionEffect?.definition;
+  const temporary = Number(actor.system?.resources?.health?.temp) || 0;
+  if ( !created && definition?.temporaryHealthVanishes && (temporary > 0) && (temporary <= (Number(definition.amount?.value) || 0)) ) {
+    await actor.update({"system.resources.health.temp": 0});
+  }
+  const statuses = new Set(actor.statuses ?? []);
+  // Its statuses this change gave (a creation) or took (a deletion: none left from another effect).
+  const changed = [...(effect.statuses ?? [])].filter(status => created === statuses.has(status));
+  const lost = !created && (changed.length > 0);
+  const moved = changed.some(status => WILDPATH.CONDITIONS[status]?.plane || WILDPATH.CONDITIONS[status]?.removes);
+  if ( !lost && !moved ) return [];
+  const plane = planeOf(actor);
+  // Only a watched status this change took: losing Prone ends no Rage watcher whose creature never raged.
+  const statusGone = (entry, of) => effectEndings(entry).some(ending => (ending.when === "statusEnds") && ((ending.of ?? "self") === of)
+    && [ending.status].flat().some(status => changed.includes(status))
+    && ![ending.status].flat().some(status => statuses.has(status)));
+  const away = entry => moved && endsOn(entry, "sourceAway");
+  // A giver that is gone (no Token or Actor left) is no giver elsewhere: its death is `sourceDies`.
+  const giverAway = entry => {
+    const giver = effectGiverActor(entry, globalThis.fromUuidSync, game);
+    return Boolean(giver) && (planeOf(giver) !== plane);
+  };
+  const ended = [];
+  for ( const holder of new Set([actor, ...worldCreatures(game)]) ) {
+    const watching = [...(holder.effects ?? [])].filter(entry => endsOn(entry, "statusEnds") || endsOn(entry, "sourceAway"));
+    if ( !watching.length ) continue;
+    const given = new Set(effectsFrom(holder, actor, game).map(entry => entry.id));
+    const own = holder === actor;
+    const ending = watching.filter(entry => !statusEndingsPending.has(`${holder.uuid}.${entry.id}`)
+      && ((lost && own && statusGone(entry, "self"))
+      || (lost && given.has(entry.id) && statusGone(entry, "source"))
+      || (away(entry) && given.has(entry.id) && (planeOf(holder) !== plane))
+      || (away(entry) && own && giverAway(entry))));
+    if ( !ending.length ) continue;
+    const keys = ending.map(entry => `${holder.uuid}.${entry.id}`);
+    for ( const key of keys ) statusEndingsPending.add(key);
+    try {
+      await holder.deleteEmbeddedDocuments("ActiveEffect", ending.map(entry => entry.id));
+    } finally {
+      for ( const key of keys ) statusEndingsPending.delete(key);
+    }
+    ended.push(...ending.map(entry => entry.id));
+  }
+  return ended;
+}
+
+// The effects a watcher run is deleting: one batch removing two statuses calls the hooks back to back on the same final
+// statuses, and the second run must not delete them again.
+const statusEndingsPending = new Set();
 
 /**
  * 2024 Mirror Image: each hit that landed on a duplicate (`decoy`) destroys one. The effect whose reaction rolled for it

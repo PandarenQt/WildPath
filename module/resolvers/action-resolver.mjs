@@ -1008,7 +1008,8 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
         continue;
       }
       // An effect whose rules read an amount (`amount`: a Hit Point drain) gets this creature's, worked out by `amountOf`
-      // (the damage it took, a roll); none at all is no effect. Without one it fails, never a rule reading nothing.
+      // (the damage it took, a roll); none at all is no effect, except Temporary Hit Points given: one that gave none (a
+      // larger pool kept) still lands, with 0 to take back. Without one it fails, never a rule reading nothing.
       let conditionDefinitions = request.conditionDefinitions;
       const custom = conditionDefinitions?.[request.conditionId];
       if ( custom?.amount ) {
@@ -1017,7 +1018,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
           failures.push({code: "AMOUNT_UNAVAILABLE", reason: `No amount for ${custom.name ?? request.conditionId}.`, request, target: entry.target});
           continue;
         }
-        if ( !(amount > 0) ) {
+        if ( !(amount > 0) && !custom.amount.temporaryHealth ) {
           skipped.push({reason: "no amount", target: entry.target});
           continue;
         }

@@ -210,8 +210,13 @@ test("condition effect commit adapter restores deleted condition snapshots", asy
   assert.equal(commit.ok, true);
   assert.equal(actor.effects.length, 0);
 
+  // The restore says it is one, so a create hook (the status watcher) takes it for no new effect.
+  const operations = [];
+  const create = actor.createEmbeddedDocuments;
+  actor.createEmbeddedDocuments = async (name, documents, operation) => { operations.push(operation); return create(name, documents); };
   const rollback = await rollbackConditionEffectMutationPlan(actor, plan, plan, commit);
   assert.equal(rollback, true);
+  assert.deepEqual(operations, [{wildpath: {rollback: true}}]);
   assert.equal(actor.effects.length, 1);
   assert.equal(actor.effects[0].id, "effect-prone");
   assert.equal(actor.effects[0].system.type, "prone");

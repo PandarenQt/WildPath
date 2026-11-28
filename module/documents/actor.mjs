@@ -141,6 +141,12 @@ export default class WildPathActor extends Actor {
     // 2024 Polymorph ends once its Temporary Hit Points are gone; the client that took them reverts it.
     if ( (foundry.utils.getProperty(changed, "system.resources.health.temp") === 0) && (userId === game.user.id) && !options.wildpath?.reverting
       && this.transformation?.policy?.untilTemporaryHealthLost ) void this.revertTransformation();
+    // So do its effects that last while it has Temporary Hit Points (`temporaryHealthGone`: Armor of Agathys), ended by the
+    // same client; not by a rollback setting them back, whose Action's effects go with it.
+    if ( (foundry.utils.getProperty(changed, "system.resources.health.temp") === 0) && (userId === game.user.id) && !options.wildpath?.rollback ) {
+      const gone = [...(this.effects ?? [])].filter(effect => endsOn(effect, "temporaryHealthGone")).map(effect => effect.id);
+      if ( gone.length ) void this.deleteEmbeddedDocuments("ActiveEffect", gone);
+    }
   }
 
   /* -------------------------------------------- */

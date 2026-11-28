@@ -225,3 +225,149 @@ test("an effect ends once an Action restores Hit Points to its creature, narrowe
   assert.deepEqual(await run(["spell"], {appliedAmount: 0}), [], "nothing restored");
   assert.deepEqual(await run(["spell"], {}, {resolutionIds: ["now"]}), [], "the Action that gave it");
 });
+
+test("statusEnds takes a status (or a list) and of; temporaryHealthGone and sourceAway are plain endings", () => {
+  const help = commonAction({}, "help").system.definition;
+  const row = help.effects[0];
+  const paths = endsWhen => validateActionDefinition({...help, effects: [{...row, endsWhen},
+    {id: "c", type: "condition", conditionId: "charmed", metadata: {endsWhen}}]}).errors.map(error => error.path);
+  assert.deepEqual(paths(["temporaryHealthGone", "sourceAway", {when: "statusEnds", status: "raging", of: "source"},
+    {when: "statusEnds", status: ["raging", "frenzied"]}, {when: "statusEnds", status: "raging", of: "self"}]), []);
+  const refused = ["statusEnds", {when: "statusEnds", status: []}, {when: "statusEnds", status: "raging", of: "giver"},
+    {when: "statusEnds", status: [""]}, {when: "sourceAway", status: "raging"}, {when: "attacks", of: "self"}];
+  assert.deepEqual(paths(refused), [...refused.keys()].map(index => `effects.0.endsWhen.${index}`)
+    .concat([...refused.keys()].map(index => `effects.1.metadata.endsWhen.${index}`)),
+  "no status, a bad of or status, status or of on another ending, in either place");
+});
+
+// A creature for the status watcher: its statuses, effects (each `{id, sourceRef?, endsWhen?, metadata?, definition?}`),
+// Temporary Hit Points, and what was deleted and updated on it.
+const creature = (id, {statuses=[], effects=[], temp=0}={}) => ({id, uuid: `Actor.${id}`, documentName: "Actor", statuses: new Set(statuses),
+  system: {resources: {health: {temp}}}, deleted: [], updates: [],
+  effects: effects.map(({id: effectId, sourceRef, endsWhen, metadata, definition}) => ({id: effectId, statuses: new Set(),
+    flags: {wildpath: {conditionEffect: {sourceRef, definition: {...(definition ?? {}), ...(endsWhen ? {endsWhen} : {})}, metadata}}}})),
+  async deleteEmbeddedDocuments(_type, ids) { this.deleted.push(...ids); },
+  async update(data) { this.updates.push(data); }});
+const gmGame = actors => ({users: {activeGM: {id: "gm"}}, user: {id: "gm"}, actors, scenes: []});
+const ended = (parent, statuses, definition) => ({id: "gone", parent, statuses: new Set(statuses),
+  flags: {wildpath: {conditionEffect: {definition}}}});
+
+test("the status watcher: a lost status ends its creature's own watchers and the ones it gave (statusEnds, of)", async () => {
+  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const make = (statuses=[]) => {
+    const barbarian = creature("barb", {statuses, effects: [
+      {id: "own", endsWhen: {when: "statusEnds", status: ["raging", "frenzied"]}},
+      {id: "self-given", sourceRef: "actor:barb", endsWhen: {when: "statusEnds", status: "raging", of: "source"}}]});
+    const ally = creature("ally", {effects: [
+      {id: "vitality", sourceRef: "actor:barb", endsWhen: {when: "statusEnds", status: "raging", of: "source"}},
+      {id: "ally-own", sourceRef: "actor:barb", endsWhen: {when: "statusEnds", status: "raging"}},
+      {id: "other-giver", sourceRef: "actor:someone", endsWhen: {when: "statusEnds", status: "raging", of: "source"}}]});
+    return {barbarian, ally, game: gmGame([barbarian, ally])};
+  };
+  const rageEnds = make();
+  assert.deepEqual(await endEffectsOnStatusChange(ended(rageEnds.barbarian, ["raging"]), {}, {game: rageEnds.game}),
+    ["own", "self-given", "vitality"], "its own and what it gave; not the ally's own watcher nor another giver's");
+  const frenzied = make(["frenzied"]);
+  assert.deepEqual(await endEffectsOnStatusChange(ended(frenzied.barbarian, ["raging"]), {}, {game: frenzied.game}),
+    ["self-given", "vitality"], "a watcher of either status lasts while one is left");
+  const replaced = make(["raging"]);
+  assert.deepEqual(await endEffectsOnStatusChange(ended(replaced.barbarian, ["raging"]), {}, {game: replaced.game}), [],
+    "a Rage replaced by a new one keeps raging");
+  for ( const [options, extra, why] of [[{wildpath: {ended: false}}, {}, "a rollback's or replacement's deletion"],
+    [{}, {created: true}, "a creation loses nothing"]] ) {
+    const run = make();
+    assert.deepEqual(await endEffectsOnStatusChange(ended(run.barbarian, ["raging"]), options, {...extra, game: run.game}), [], why);
+  }
+  const player = make();
+  assert.deepEqual(await endEffectsOnStatusChange(ended(player.barbarian, ["raging"]), {},
+    {game: {...player.game, user: {id: "player"}}}), [], "only the active GM");
+  const prone = make();
+  assert.deepEqual(await endEffectsOnStatusChange(ended(prone.barbarian, ["prone"]), {}, {game: prone.game}), [],
+    "a status no watcher watches ends nothing, though none of the watched is held");
+});
+
+test("the status watcher: one batch deleting two statuses ends each watcher once", async () => {
+  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const barbarian = creature("barb", {effects: [{id: "own", endsWhen: {when: "statusEnds", status: ["raging", "prone"]}}]});
+  const ally = creature("ally", {effects: [{id: "vitality", sourceRef: "actor:barb", endsWhen: {when: "statusEnds", status: ["raging", "prone"], of: "source"}}]});
+  // Foundry's collection drops a deleted effect once the deletion resolves.
+  for ( const actor of [barbarian, ally] ) actor.deleteEmbeddedDocuments = async function(_type, ids) {
+    await null;
+    this.deleted.push(...ids);
+    this.effects = this.effects.filter(entry => !ids.includes(entry.id));
+  };
+  const game = gmGame([barbarian, ally]);
+  // Both hooks run back to back on the batch's final statuses, before either deletion lands.
+  await Promise.all([endEffectsOnStatusChange(ended(barbarian, ["raging"]), {}, {game}),
+    endEffectsOnStatusChange(ended(barbarian, ["prone"]), {}, {game})]);
+  assert.deepEqual([barbarian.deleted, ally.deleted], [["own"], ["vitality"]]);
+});
+
+test("an ending that takes back its Temporary Hit Points clears its creature's pool when no larger than it gave", async () => {
+  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const armor = {temporaryHealthVanishes: true, amount: {temporaryHealth: true, value: 5}};
+  const clears = async (temp, definition=armor, options={}) => {
+    const ally = creature("ally", {temp});
+    await endEffectsOnStatusChange(ended(ally, ["armor"], definition), options, {game: gmGame([ally])});
+    return ally.updates;
+  };
+  assert.deepEqual(await clears(5), [{"system.resources.health.temp": 0}]);
+  assert.deepEqual(await clears(2), [{"system.resources.health.temp": 0}], "what is left of it");
+  assert.deepEqual(await clears(8), [], "a larger pool from elsewhere stays");
+  assert.deepEqual(await clears(0), [], "none left");
+  assert.deepEqual(await clears(5, {amount: armor.amount}), [], "without temporaryHealthVanishes");
+  assert.deepEqual(await clears(5, armor, {wildpath: {ended: false}}), [], "a replacement or rollback is no ending");
+});
+
+test("sourceAway: a plane status coming or going ends the effects whose giver and creature are on different planes", async () => {
+  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const charm = {id: "charm", sourceRef: "actor:aboleth", metadata: {endsWhen: ["sourceDies", "sourceAway"]}};
+  const make = ({aboleth=[], victim=[]}={}) => {
+    const giver = creature("aboleth", {statuses: aboleth});
+    const held = creature("victim", {statuses: victim, effects: [charm, {...charm, id: "plain", metadata: {endsWhen: "sourceDies"}}]});
+    return {giver, held, game: gmGame([giver, held])};
+  };
+  const ethereal = make({aboleth: ["ethereal"]});
+  assert.deepEqual(await endEffectsOnStatusChange(ended(ethereal.giver, ["ethereal"]), {}, {created: true, game: ethereal.game}),
+    ["charm"], "its giver turned Ethereal");
+  // A creature charmed by an Aboleth and banished by Maze: Banished puts it on a plane of its own (ESC B17).
+  const banished = make({victim: ["banished"]});
+  assert.deepEqual(await endEffectsOnStatusChange(ended(banished.held, ["banished"]), {}, {created: true, game: banished.game}),
+    ["charm"], "its creature banished");
+  const both = make({aboleth: ["ethereal"], victim: ["ethereal"]});
+  assert.deepEqual(await endEffectsOnStatusChange(ended(both.held, ["ethereal"]), {}, {created: true, game: both.game}), [],
+    "both on the Ethereal Plane");
+  const back = make({victim: ["ethereal"]});
+  assert.deepEqual(await endEffectsOnStatusChange(ended(back.giver, ["ethereal"]), {}, {game: back.game}), ["charm"],
+    "its giver back while its creature stays Ethereal");
+  const restored = make({aboleth: ["ethereal"]});
+  assert.deepEqual(await endEffectsOnStatusChange(ended(restored.giver, ["ethereal"]), {wildpath: {rollback: true}},
+    {created: true, game: restored.game}), [], "a rollback's restore");
+  const prone = make({aboleth: ["prone"]});
+  assert.deepEqual(await endEffectsOnStatusChange(ended(prone.giver, ["prone"]), {}, {created: true, game: prone.game}), [],
+    "no plane status");
+});
+
+test("temporaryHealthGone: its creature's Temporary Hit Points reaching 0 end it, on the updating client, not on a rollback", async () => {
+  const base = globalThis.Actor;
+  globalThis.Actor = class { _onUpdate() {} };
+  globalThis.foundry ??= {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, documents: {}, utils: {}};
+  globalThis.foundry.utils.getProperty ??= (object, path) => path.split(".").reduce((node, key) => node?.[key], object);
+  const game = globalThis.game;
+  globalThis.game = {user: {id: "me"}};
+  try {
+    const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+    const update = (temp, {userId="me", options={}}={}) => {
+      const actor = creature("warlock", {effects: [{id: "agathys", endsWhen: ["temporaryHealthGone"]}, {id: "other", endsWhen: "damaged"}]});
+      WildPathActor.prototype._onUpdate.call(actor, {system: {resources: {health: {temp}}}}, options, userId);
+      return actor.deleted;
+    };
+    assert.deepEqual(update(0), ["agathys"]);
+    assert.deepEqual(update(3), [], "some left");
+    assert.deepEqual(update(0, {userId: "other"}), [], "another client's update");
+    assert.deepEqual(update(0, {options: {wildpath: {rollback: true}}}), [], "a rollback setting them back");
+  } finally {
+    globalThis.Actor = base;
+    globalThis.game = game;
+  }
+});

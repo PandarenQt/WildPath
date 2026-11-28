@@ -3338,7 +3338,8 @@ function createEffectStage() {
 
 /**
  * How much of an effect's `amount` each creature gets: the damage its Action dealt it (`damage`: "all", or the types
- * counted), Temporary Hit Points it lost included as damagedTargetsOf counts them; or its `formula`, rolled for it once
+ * counted), Temporary Hit Points it lost included as damagedTargetsOf counts them; the Temporary Hit Points its Action
+ * gave it (`temporaryHealth`, temporaryHealthGiven); or its `formula`, rolled for it once
  * (`amount:<effect>:<token>` in `drawn`; one not rolled yet joins `missing` and is none for now). At most `cap`,
  * worked out on that creature as it is now (Harm: its Hit Point maximum less 1); a cap that can't be read is none.
  * shortcut: its stored health above the lowered maximum stays stored (derived data clamps it, and the next damage or
@@ -3359,12 +3360,25 @@ function effectAmounts(state, services, drawn, missing) {
         return null;
       }
       amount = Number(drawn[key]) || 0;
-    } else amount = damageDealt(state, [target], spec.damage);
+    } else if ( spec.temporaryHealth ) amount = temporaryHealthGiven(state, target);
+    else amount = damageDealt(state, [target], spec.damage);
     if ( spec.cap == null ) return amount;
     const system = systemsNow() ? resolveTargetLookupValue(systemsNow(), target) : null;
     const cap = system ? evaluateValueExpression(spec.cap, {actorSystem: system, amount}) : null;
     return cap?.ok ? Math.min(amount, cap.value) : null;
   };
+}
+
+/**
+ * The Temporary Hit Points this Action gave `target`: the pool its healing plan set (`temporary.to`) where that raised it,
+ * else 0 (a larger pool it already had stays, and is not this Action's to take back: `temporaryHealthVanishes`).
+ */
+function temporaryHealthGiven(state, target) {
+  return (state.mutationPlans ?? []).filter(entry => ["healing", "durabilityHealing"].includes(entry?.type) && (entry.plan?.ok !== false)
+    && sameEffectTarget(entry.target, target)).reduce((given, entry) => {
+    const temporary = entry.plan?.temporary;
+    return ((Number(temporary?.to) || 0) > (Number(temporary?.from) || 0)) ? Math.max(given, Number(temporary.to)) : given;
+  }, 0);
 }
 
 /**

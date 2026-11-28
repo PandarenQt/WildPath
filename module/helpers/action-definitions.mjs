@@ -23,10 +23,13 @@ import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMa
  * that creature's Action (`savedBySource`: Eldritch Strike); it takes damage (`damaged`), leaves the area that gave it
  * (`leavesArea`) or its giver dies (`sourceDies`); its creature's Action deals damage to another creature (`damages`),
  * makes another creature save (`forcesSave`), or is one it used (`acts`: Invisibility's "casts a spell"); an Action
- * restores Hit Points to it (`healed`).
+ * restores Hit Points to it (`healed`); its creature's Temporary Hit Points reach 0 (`temporaryHealthGone`); its creature,
+ * or its giver (`of: "source"`), has none of `status` any more (`statusEnds`: "when your Rage ends"); its giver and its
+ * creature are on different planes (`sourceAway`: "until the aboleth ... is on a different plane").
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
-  "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed"]);
+  "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
+  "temporaryHealthGone", "statusEnds", "sourceAway"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
@@ -1034,6 +1037,8 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
         ...(effect.replacesEarlier ? {replacesEarlier: true} : {}),
         // Actor#rest reads it from the applied effect (Resurrection Sickness, a Hit Point drain).
         ...(effect.restsLeft ? {restsLeft: effect.restsLeft} : {}),
+        // Its ending takes back the Temporary Hit Points it gave (endEffectsOnStatusChange's vanishing, the runtime).
+        ...(effect.temporaryHealthVanishes ? {temporaryHealthVanishes: true} : {}),
         // Its amount is worked out for each creature as it lands, then written into its rules (stampEffectAmount).
         ...customEffectContent(effect)}}} : {}),
       levels: ((effect.type === "effect") && !(effect.levels > 1)) ? 1 : effect.levels,
@@ -2171,6 +2176,11 @@ function validateCustomEffect(effect, path, errors) {
   validateRuleElementList(effect.ruleElements ?? [], `${path}.ruleElements`, errors);
   validateEndsWhen(effect.endsWhen, `${path}.endsWhen`, errors);
   if ( effect.amount ) validateEffectAmount(effect.amount, `${path}.amount`, errors);
+  // The normalizer keeps only `true`.
+  if ( effect.temporaryHealthVanishes && (effect.amount?.temporaryHealth !== true) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.temporaryHealthVanishes`,
+      "temporaryHealthVanishes needs amount: {temporaryHealth: true} (the pool it gave)."));
+  }
   if ( (effect.storedCast != null) && !validStoredCast(effect.storedCast) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.storedCast`,
       "A stored cast is {action, level}: an Action Item id, and a level from 0 to 9 (either may be a {{choice}} token)."));
@@ -2187,7 +2197,8 @@ function validateCustomEffect(effect, path, errors) {
 /**
  * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
  * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
- * ACTION_ENDINGS value. An object's other keys are refused until an ending reads them.
+ * ACTION_ENDINGS value; `status` (required) and `of` only on `statusEnds`. An object's other keys are refused until an
+ * ending reads them.
  */
 function validateEndsWhen(endsWhen, path, errors) {
   if ( endsWhen == null ) return;
@@ -2197,9 +2208,18 @@ function validateEndsWhen(endsWhen, path, errors) {
     const when = isPlainObject(ending) ? ending.when : ending;
     const keys = isPlainObject(ending) ? Object.keys(ending) : [];
     const filtered = keys.includes("actions") && ACTION_ENDINGS.includes(when);
-    if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered))) ) {
+    const watched = when === "statusEnds";
+    if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
+      || (["status", "of"].includes(key) && watched))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds).`));
+      return;
+    }
+    const statuses = [ending?.status ?? []].flat();
+    if ( watched && !(statuses.length && statuses.every(status => status && (typeof status === "string"))
+      && [undefined, "self", "source"].includes(ending.of)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
+        "statusEnds is {when: \"statusEnds\", status: a status id or a list of them, of?: \"self\" | \"source\"}."));
       return;
     }
     if ( filtered && !isPlainObject(ending.actions) ) {
@@ -2217,11 +2237,15 @@ function validStoredCast(stored) {
 
 /**
  * An effect's amount, worked out for each creature as it lands: the damage its Action dealt it (`damage`: "all", or the
- * damage types counted), or dice its Action's user rolls (`formula`); at most `cap` (a ValueExpression over that creature).
+ * damage types counted), dice its Action's user rolls (`formula`), or the Temporary Hit Points its Action gave it
+ * (`temporaryHealth: true`); at most `cap` (a ValueExpression over that creature).
  */
 function validateEffectAmount(amount, path, errors) {
   const fail = message => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, path, message));
-  if ( (amount.damage == null) === (amount.formula == null) ) return fail("An effect's amount is its damage taken or a formula, not both.");
+  if ( [amount.damage, amount.formula, amount.temporaryHealth].filter(value => value != null).length !== 1 ) {
+    return fail("An effect's amount is one of its damage taken, a formula or the Temporary Hit Points given.");
+  }
+  if ( (amount.temporaryHealth != null) && (amount.temporaryHealth !== true) ) return fail("An effect's temporaryHealth amount is true.");
   if ( (amount.damage != null) && (amount.damage !== "all")
     && !(Array.isArray(amount.damage) && amount.damage.length && amount.damage.every(type => typeof type === "string")) ) {
     return fail("An effect's damage amount is \"all\" or a list of damage types.");
@@ -2561,6 +2585,8 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
       ...((effect.replacesEarlier === true) ? {replacesEarlier: true} : {}),
       // It ends after this many of its creature's Long Rests (Resurrection Sickness): Actor#rest.
       ...((Number.isInteger(effect.restsLeft) && (effect.restsLeft > 0)) ? {restsLeft: effect.restsLeft} : {}),
+      // As it ends, the Temporary Hit Points it gave (its `amount.temporaryHealth`) go too (Armor of Agathys).
+      ...((effect.temporaryHealthVanishes === true) ? {temporaryHealthVanishes: true} : {}),
       // A number worked out as it lands, which its rules read as `{type: "context", path: "amount"}` (a Hit Point drain).
       ...(effect.amount ? {amount: clonePlain(effect.amount)} : {}),
       // A RollTable its creature draws as each of its turns starts (Confusion's behavior): the automation dispatcher.

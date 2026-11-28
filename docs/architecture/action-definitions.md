@@ -213,8 +213,8 @@ debuff with its own rules.
   removes its creature from the scene (Trapped) brings it back, when the effect ends, beside the creature that gave it
   rather than where it was (rule-elements.md, "Trapped"). Like `control`, it is a lifecycle key, so it goes in the
   row's `metadata` on a condition or a custom effect.
-- **An amount stamped as it lands (2026-11-13).** `amount: {damage: "all" | [<damage type>, ...]} | {formula: "3d6"}`,
-  with an optional `cap: <ValueExpression>`. Its rules read the number as `{type: "context", path: "amount"}`. As the
+- **An amount stamped as it lands (2026-11-13).** `amount: {damage: "all" | [<damage type>, ...]} | {formula: "3d6"}`
+  (or `{temporaryHealth: true}`, 2026-11-28, below under the endings), with an optional `cap: <ValueExpression>`. Its rules read the number as `{type: "context", path: "amount"}`. As the
   effects stage applies it to each creature, it works the number out and writes it into the applied effect's rules as a
   constant, keeping it as `amount.value` in the stored definition (`stampEffectAmount`). The result is ordinary rules
   that homebrew could also write by hand.
@@ -226,7 +226,7 @@ debuff with its own rules.
     rolled for.
   - `cap`: at most this, read on that creature as it is now. Harm: `resource-max` of `health` less 1, so the maximum
     stays at 1 or more. A cap that can't be read fails the Action, rather than applying an uncapped amount.
-  - An amount of 0 or less gives no effect, as `whenDamaged` skips a creature that took no damage. Without a way to
+  - An amount of 0 or less gives no effect (except a `temporaryHealth` one), as `whenDamaged` skips a creature that took no damage. Without a way to
     work the number out (the plain action resolver) it fails with `AMOUNT_UNAVAILABLE` and never applies an unread
     rule.
   - With `stack: "separate"` each application is a new effect, and any of its rule ids already on the creature (an
@@ -798,6 +798,41 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     no afterCompleted of its own (`afterChildCompleted` only pushes), so it ends nothing by these or the older attack
     endings; upgrade by running the ending steps on a completed child's state when a reaction must end one.
   - shortcut: healing from the sheet or by hand ends no `healed` effect (no Action).
+- **Endings on a creature's state (2026-11-28, wave E B19).** Three more values join the list; none is narrowed by
+  `actions` (no Action brings them about).
+  - **`temporaryHealthGone`**: its creature's Temporary Hit Points reach 0. `WildPathActor#_onUpdate` ends them on the
+    client that made the update (the single writer, as a `temporaryHealth: "form"` transformation reverts), not on a
+    transaction's rollback setting the pool back (`wildpath.rollback`), whose Action's effects go with it.
+  - **`{when: "statusEnds", status, of?}`**: its creature (`of: "self"`, the default) or its giver (`of: "source"`) has
+    none of `status` (a status id or a list) any more. `status` is required, and `status` and `of` are refused on any
+    other ending. Vitality of the Tree's ally's pool "when your Rage ends" is `{when: "statusEnds", status: <the Rage's
+    status>, of: "source"}`, since the ally never rages; a homebrew aura's blessing "while its bearer is Hidden" is
+    `of: "self"`. Nothing is checked as the effect lands, so one applied in the same batch as its status is not ended
+    before the status arrives.
+  - **`sourceAway`**: its giver and its creature are on different planes (`planeOf`: Ethereal, or Banished's plane of
+    its own). An Aboleth's charm "until the aboleth dies or is on a different plane" is `["sourceDies", "sourceAway"]`;
+    a homebrew bond that holds only while both are on one plane is the same.
+  - **The status watcher** (`endEffectsOnStatusChange`, the runtime; active GM, on `createActiveEffect` and
+    `deleteActiveEffect`): a deletion that leaves its creature without one of that effect's statuses ends its own
+    `statusEnds` effects (`of: "self"`) and, on any creature, the ones it gave (`of: "source"`) watching one of the
+    statuses it took, once none of theirs is left (losing Prone ends no Rage watcher), so a Rage replaced by a new one
+    (`raging` kept) ends nothing; one batch removing two statuses ends each watcher once; a plane status (`plane` or `removes`
+    on WILDPATH.CONDITIONS) coming or going ends the `sourceAway` effects it gave whose creature is now elsewhere, and its
+    own whose giver is. It skips a rollback's or replacement's deletion (`wildpath.ended: false`) and a rollback's
+    restore, which the condition commit resolver now creates with `{wildpath: {rollback: true}}`.
+    shortcut: a status lost by disabling its effect, or with a deleted Item's effect (V14 raises no deleteActiveEffect
+    for it), ends nothing.
+- **Temporary Hit Points given and taken back (2026-11-28, wave E B19).** An effect's `amount` takes a third source,
+  `{temporaryHealth: true}`: the Temporary Hit Points its Action gave that creature, the pool its healing plan set
+  (`temporary.to`) where that raised it, else 0 (a larger pool already there stays, and its Action gave none). Unlike a
+  drain's, an amount of 0 still lands, so its ending can watch the pool it did not raise. `amount` holds exactly one of
+  `damage`, `formula` and `temporaryHealth`. `temporaryHealthVanishes: true` (a custom effect's, needing
+  `amount.temporaryHealth`) makes any ending of it (not a rollback or replacement) clear its creature's Temporary Hit
+  Points when they are no more than `amount.value`, on the active GM (the status watcher). Same shortcut as a
+  transformation's: a smaller pool gained since from elsewhere is cleared too. Armor of Agathys is `{endsWhen:
+  "temporaryHealthGone", amount: {temporaryHealth: true}, temporaryHealthVanishes: true}` beside its healing; Vitality
+  of the Tree's ally's pool adds the `statusEnds` above. Another use: a homebrew ward whose rules read its pool as
+  `{type: "context", path: "amount"}` (a +1 AC per 5 given). The converter writes these in lane A's C8.
 - Live (two browsers, 14.369):
   - QA Caster's Grapple: the Bandit Captain saved with Agility (+7), not Might.
   - A Huge Hill Giant could not be grappled.

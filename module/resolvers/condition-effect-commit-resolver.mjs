@@ -235,6 +235,8 @@ async function restoreConditionEffectSnapshot(actor, snapshot, persistence) {
     actorRef: actor?.uuid ?? (actor?.id ? `actor:${actor.id}` : null),
     embeddedName: "ActiveEffect",
     documents: [clonePlain(snapshot.data)],
+    // Told apart on create by every client (the runtime's status watcher): a restore is no new effect, and changes nothing.
+    operation: {wildpath: {rollback: true}},
     metadata: {
       resolver: "ConditionEffectCommitResolver",
       rollback: true
