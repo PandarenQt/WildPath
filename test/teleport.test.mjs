@@ -36,6 +36,13 @@ test("a teleport lands on a free field within its distance, on the Scene", () =>
   assert.deepEqual(teleportDestination({token: null, point: {x: 0, y: 0}, distance: 30}), {ok: false, code: "NoToken"});
 });
 
+test("a space held only by a hold's body (holds) is a free landing", () => {
+  const {tokens: [caster, net]} = scene([["caster", 500, 500], ["net", 700, 500]]);
+  assert.equal(teleportDestination({token: caster, point: {x: 750, y: 550}, distance: 30}).ok, false, "an unflagged Token holds it");
+  net.flags = {wildpath: {holds: {effectUuid: "Actor.x.ActiveEffect.hold", tokenId: "x"}}};
+  assert.deepEqual(teleportDestination({token: caster, point: {x: 750, y: 550}, distance: 30}), {ok: true, position: {x: 700, y: 500}});
+});
+
 test("a space held only by a creature on another plane is a free landing; one on its own plane is not", () => {
   const {tokens: [caster, ghost]} = scene([["caster", 500, 500], ["ghost", 700, 500]]);
   ghost.actor = {statuses: new Set(["ethereal"])};

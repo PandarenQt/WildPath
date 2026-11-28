@@ -1594,7 +1594,8 @@
         "Removed": "hiding or bringing back a creature held away from the scene",
         "FormRelease": "giving a possessed body back its Hit Points",
         "FormPlace": "putting a possessed body and its rider back in place",
-        "OwnAreas": "a creature's own carried areas"
+        "OwnAreas": "a creature's own carried areas",
+        "Holder": "placing or removing the object holding a creature"
       },
       "FormMissing": "WildPath: the form this Action names can't be found, so nothing was transformed.",
       "FormGone": "WildPath: the body {name} took can't be found, so only {name}'s own Hit Points were restored.",

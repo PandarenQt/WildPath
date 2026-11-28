@@ -4,7 +4,7 @@ import {pushable, pushedTargets, type PushSpec} from "../helpers/forced-movement
 import {foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./foundry-v14-teleport.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
-import {deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {deadCreature, liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {areaBarsLanding} from "./foundry-v14-persistent-areas.mjs";
 /**
  * Forced movement (G6, areas.md): when an Action with `push` completes, the active GM moves each creature it pushed
@@ -24,7 +24,7 @@ interface Point {x: number; y: number}
 interface Offset {i: number; j: number}
 export interface PushToken {
   id: string; x: number; y: number; width?: number; height?: number; elevation?: number; level?: string | null; name?: string;
-  actor?: unknown;
+  actor?: unknown; flags?: {wildpath?: {holds?: unknown}};
   parent?: PushScene | null;
   getCenterPoint(position?: Point): Point;
   getSnappedPosition(position?: Point): Point;
@@ -84,7 +84,9 @@ export function forcedDestination(token: PushToken, from: Point, fields: number,
 export function forcedStepBlocker(scene: PushScene, token: PushToken, {collides=sceneCollision(scene as never), except=[]}:
   {collides?: ReturnType<typeof sceneCollision>; except?: readonly PushToken[]} = {}) {
   const plane = (other: PushToken) => planeOf(other.actor as {statuses?: Iterable<string> | null} | null | undefined);
-  const others = new Set([...scene.tokens].filter(other => (other !== token) && !except.includes(other) && (plane(other) === plane(token)))
+  // A hold's body lying on its creature (foundry-v14-holders, `holds`) holds no space.
+  const others = new Set([...scene.tokens].filter(other => (other !== token) && !except.includes(other) && (plane(other) === plane(token))
+    && !liesOnCreature(other))
     .flatMap(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
   return (origin: Point, destination: Point, position: Point, from?: Point) =>
     !(scene.dimensions?.sceneRect?.contains(destination.x, destination.y) ?? true)
@@ -131,8 +133,9 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
     const barred = (position: Point) => Boolean(areaBarsLanding(token as never, {...position, elevation: floor(token!)}, "forced"));
     if ( barred(landing.position) ) return {ok: false, key: "WILDPATH.TELEPORT.Barred"};
     const statuses = (other: PushToken | null) => (other?.actor as {statuses?: Set<string> | null} | null | undefined)?.statuses ?? null;
-    // Only a living creature on its Level and its plane is where it lands (as foundry-v14-occupancy counts them).
-    const there = [...scene.tokens].filter(other => (other !== token) && ((other.level ?? null) === (token!.level ?? null))
+    // Only a living creature on its Level and its plane is where it lands (as foundry-v14-occupancy counts them), not a
+    // hold's body lying on one.
+    const there = [...scene.tokens].filter(other => (other !== token) && !liesOnCreature(other) && ((other.level ?? null) === (token!.level ?? null))
       && !deadCreature({statuses: statuses(other)}) && (planeOf({statuses: statuses(other)}) === planeOf({statuses: statuses(token)}))
       && (other.getOccupiedGridSpaceOffsets?.() ?? []).some(offset => spaces.has(key(offset))));
     if ( there.some(other => other === sourceToken) ) return {ok: false, key: "WILDPATH.TELEPORT.Occupied"};

@@ -1213,6 +1213,36 @@ shortcut, by hand: Deactivate (the GM deletes the Region, as for a trap); Advant
 creature that knows the mirror's nature; the user is not exempt (Q138 (b)); a thirteenth prisoner freeing one at
 random (Q136 default); talking to a prisoner. A trapped creature's turn still comes and the GM passes it (Q134).
 
+### A hold's body: the holder Token (2026-11-28, wave E A17)
+
+A hold whose row carries `metadata.holder: {name?, ac, hp, img?, ruleElements?}` (validated with the other hold keys,
+action-definitions.md "A hold's body") has a body on the map: a Net (`{name: "Net", ac: 10, hp: 5, ruleElements:
+[GrantImmunity bludgeoning, poison, psychic]}`) is attacked and destroyed to free its creature. The holders adapter
+(`adapters/foundry-v14-holders.mts`), on the runtime's `createActiveEffect`, `updateActiveEffect`, `deleteActiveEffect`
+and `deleteToken` hooks and on the active GM only:
+- **The hold lands** (an enabled effect with a `holder`, from any Action: an attack, an area's trigger, a trap): as it is
+  created or updated, since a status condition's first instance is made bare by `Actor#toggleStatusEffect` and gets its
+  WildPath flags in an update after (and a hold enabled later gets its body then), and once only (none while one is made
+  or there already): one
+  world Actor from `objectActorData` (as a wall's sections: an `npc` of threat 0, the object rule, then its own
+  `ruleElements`; named `name`, else the effect's name), and an unlinked Token of it over the held creature's Token (one
+  on an active Scene first), its size, Level and elevation, flagged `flags.wildpath.holds: {effectUuid, tokenId}` (the
+  hold, and the held creature's Token) and `leavesAtDeath: true`. The Token flag is the only link; the hold stores nothing.
+- **The Token goes** (at 0 Hit Points through the death settle step, or deleted by hand): the hold ends, and with
+  `escapeEndsAll` every other effect of its group (`endsWithHold`, as Escape and Free end it); then its
+  Actor is deleted unless another Token on the Scene still stands for it.
+- **The hold ends** (Escape, Free, a release, a duration, Dispel Magic): its flagged Tokens on its creature's Scenes are
+  deleted, and their deletion deletes the Actor. Each side finds the other already gone, so each runs once.
+- **It lies on its creature** (`liesOnCreature`, beside `deadCreature` and `planeOf`). A Token flagged `holds` is never
+  a creature between for cover (`coverBetween`), and its creature gives no cover to it as a target; it is in no
+  creature's way and holds no space for movement (`occupantsAround`), a push's walk (`forcedStepBlocker`), a throw's
+  landing (`pushLanding`: never one of its occupants), a teleport's landing (`freeLanding`) or a summon's placement.
+
+Other uses, as data only: a Falling Net trap's net, a homebrew bola or animated chain, a vine that holds until it is cut.
+
+shortcut: the body does not follow its creature through a forced move, and stays when the held creature's Token is
+deleted (the GM deletes it). Upgrade when play needs one.
+
 ## Teleport (2026-10-19)
 
 `teleport: {distance}` moves the Action's own creature up to `distance` feet to a space it chooses (Misty Step's 30,

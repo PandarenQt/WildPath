@@ -40,6 +40,7 @@ import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
 import {createFoundryGmPrompts, GM_PROMPT_QUERY} from "../adapters/foundry-v14-gm-prompts.mjs";
 import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
 import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
+import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
 import {attackSight, ineligibleTarget, placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {fearContext} from "../adapters/foundry-v14-fear.mjs";
@@ -321,6 +322,15 @@ export function registerFoundryV14MultiplayerResolution({
   // A wall section's Token gone (at 0 Hit Points or by hand) opens that section: its walls go.
   globalThis.Hooks?.on?.("deleteToken", token => void areas.onTokenDeleted(token)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.OpenSection") ?? "OpenSection"}, error)));
+  // A hold with a body (`metadata.holder`: a Net): its object Token lies on the held creature while the hold lasts, and
+  // destroying it ends the hold (active GM only).
+  const holders = createFoundryHolders({game});
+  const holderFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Holder") ?? "Holder"}, error);
+  // On update too: a status condition's first instance gets its flags (and `holder`) in an update after it is created.
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void holders.onEffectChanged(effect).catch(holderFailed));
+  globalThis.Hooks?.on?.("updateActiveEffect", effect => void holders.onEffectChanged(effect).catch(holderFailed));
+  globalThis.Hooks?.on?.("deleteActiveEffect", effect => void holders.onEffectDeleted(effect).catch(holderFailed));
+  globalThis.Hooks?.on?.("deleteToken", token => void holders.onTokenDeleted(token).catch(holderFailed));
   // The GM dragging a lasting area's Region moves the area itself (its fields follow its cells).
   globalThis.Hooks?.on?.("updateRegion", (region, changed, operation) => void areas.onRegionUpdated(region, changed, operation)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.AreaMove") ?? "AreaMove"}, error)));

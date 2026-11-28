@@ -42,6 +42,14 @@ export function deadCreature(actor: {statuses?: Iterable<string> | null} | null 
 }
 
 /**
+ * Whether `token` lies on a creature (a hold's body, flagged `holds` by foundry-v14-holders): it holds no space and gives
+ * no cover, so every occupancy, landing, placement and cover check leaves it out.
+ */
+export function liesOnCreature(token: {flags?: object | null} | null | undefined): boolean {
+  return Boolean((token?.flags as {wildpath?: {holds?: unknown}} | null | undefined)?.wildpath?.holds);
+}
+
+/**
  * The plane `actor` is on: the `plane` of the first of its statuses whose config (WILDPATH.CONDITIONS) names one (Ethereal's
  * "ethereal"), or null for the world everyone else is in. Two creatures reach each other only when their planes are equal:
  * neither targets the other, an area leaves out one on another plane, and it neither blocks, covers nor holds a space.

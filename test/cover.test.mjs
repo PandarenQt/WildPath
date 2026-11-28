@@ -165,3 +165,20 @@ test("the least cover a creature has from its foes: walls between each foe and i
   dark.parent.tokenVision = true;
   assert.deepEqual([placeContext(dark).obscured, hides(dark)], ["heavily", true], "in darkness");
 });
+
+test("a hold's body lying on its creature (holds) gives no cover, and its creature gives the body none", () => {
+  // A Net over a creature at (0,2), between the attacker at (0,0) and the target at (0,4).
+  const s = scene([], [["netted", 0, 2], ["net", 0, 2]]);
+  const [netted, net] = s.tokens;
+  const [attacker, target] = [token(s, "attacker", 0, 0), token(s, "target", 0, 4)];
+  s.tokens.push(attacker, target);
+  net.flags = {wildpath: {holds: {effectUuid: "Actor.netted.ActiveEffect.hold", tokenId: "netted"}}};
+  s.tokens.splice(0, 1);
+  assert.equal(coverBetween({source: attacker, target, collides: collidesIn(s)}), "none", "the body alone in the way");
+  s.tokens.unshift(netted);
+  assert.equal(coverBetween({source: attacker, target, collides: collidesIn(s)}), "half", "its creature still does");
+  assert.equal(coverBetween({source: attacker, target: net, collides: collidesIn(s)}), "none", "attacking the Net on its creature");
+  assert.equal(coverBetween({source: attacker, target: netted, collides: collidesIn(s)}), "none", "attacking the creature under its Net");
+  delete net.flags;
+  assert.equal(coverBetween({source: attacker, target: netted, collides: collidesIn(s)}), "half", "an unflagged Token on it covers it");
+});

@@ -4,7 +4,7 @@ import { pushable, pushedTargets } from "../helpers/forced-movement.mjs";
 import { foundryTokenCreatureSize, gridFieldToFoundryOffset } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { blink, spaceBeside, teleportDestination } from "./foundry-v14-teleport.mjs";
 import { foundryPointInRange } from "./foundry-v14-area-placement.mjs";
-import { deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { deadCreature, liesOnCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { areaBarsLanding } from "./foundry-v14-persistent-areas.mjs";
 const key = (offset) => `${offset.i}.${offset.j}`;
 /**
@@ -50,7 +50,9 @@ export function forcedDestination(token, from, fields, { toward = false, blocked
  */
 export function forcedStepBlocker(scene, token, { collides = sceneCollision(scene), except = [] } = {}) {
     const plane = (other) => planeOf(other.actor);
-    const others = new Set([...scene.tokens].filter(other => (other !== token) && !except.includes(other) && (plane(other) === plane(token)))
+    // A hold's body lying on its creature (foundry-v14-holders, `holds`) holds no space.
+    const others = new Set([...scene.tokens].filter(other => (other !== token) && !except.includes(other) && (plane(other) === plane(token))
+        && !liesOnCreature(other))
         .flatMap(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
     return (origin, destination, position, from) => !(scene.dimensions?.sceneRect?.contains(destination.x, destination.y) ?? true)
         || Boolean(collides(origin, destination, { type: "move" }))
@@ -98,8 +100,9 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
         if (barred(landing.position))
             return { ok: false, key: "WILDPATH.TELEPORT.Barred" };
         const statuses = (other) => other?.actor?.statuses ?? null;
-        // Only a living creature on its Level and its plane is where it lands (as foundry-v14-occupancy counts them).
-        const there = [...scene.tokens].filter(other => (other !== token) && ((other.level ?? null) === (token.level ?? null))
+        // Only a living creature on its Level and its plane is where it lands (as foundry-v14-occupancy counts them), not a
+        // hold's body lying on one.
+        const there = [...scene.tokens].filter(other => (other !== token) && !liesOnCreature(other) && ((other.level ?? null) === (token.level ?? null))
             && !deadCreature({ statuses: statuses(other) }) && (planeOf({ statuses: statuses(other) }) === planeOf({ statuses: statuses(token) }))
             && (other.getOccupiedGridSpaceOffsets?.() ?? []).some(offset => spaces.has(key(offset))));
         if (there.some(other => other === sourceToken))

@@ -6,12 +6,12 @@
  */
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
 import {pushedTargets} from "../helpers/forced-movement.mjs";
-import {planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 
 interface Point {x: number; y: number}
 interface Offset {i: number; j: number}
 export interface TeleportToken {
-  id: string; x: number; y: number; parent: TeleportScene | null; actor?: {statuses?: Iterable<string> | null} | null;
+  id: string; x: number; y: number; parent: TeleportScene | null; actor?: {statuses?: Iterable<string> | null} | null; flags?: object;
   getCenterPoint(data?: Partial<Point>): Point;
   getOccupiedGridSpaceOffsets?(data?: Partial<Point>): Offset[];
   update(data: object, operation?: object): Promise<unknown>;
@@ -46,14 +46,14 @@ export function teleportDestination({token, point, distance, occupied=false}: {t
 
 /**
  * `token` at the top-left `position` as it is (no snapping), refused off the Scene or onto another Token's space (one on
- * another plane than `token`'s holds none).
+ * another plane than `token`'s, or a hold's body, holds none).
  */
 export function freeLanding(token: TeleportToken, position: Point, ignoring?: TeleportToken):
   {ok: true; position: Point} | {ok: false; code: TeleportCode} {
   const scene = token.parent!;
   const center = token.getCenterPoint(position);
   if ( !(scene.dimensions?.sceneRect?.contains(center.x, center.y) ?? true) ) return {ok: false, code: "OffScene"};
-  const others = new Set([...scene.tokens].filter(other => (other !== token) && (other !== ignoring)
+  const others = new Set([...scene.tokens].filter(other => (other !== token) && (other !== ignoring) && !liesOnCreature(other)
     && (planeOf(other.actor) === planeOf(token.actor)))
     .flatMap(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
   if ( (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => others.has(key(offset))) ) return {ok: false, code: "Occupied"};

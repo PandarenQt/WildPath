@@ -432,3 +432,27 @@ test("an aimed push's walk and a throw are refused across the edge of an area ba
   world.regions[0].flags.wildpath.area.persistence.bars = {};
   assert.deepEqual(land({x: 1550, y: 1050}).ok, true, "a ward barring voluntary moves only");
 });
+
+test("a hold's body (holds) does not stop a push's walk", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  const world = scene([["caster", 1000, 1000], ["target", 1100, 1000], ["net", 1200, 1000]]);
+  const [token, sourceToken] = [world.tokens.get("target"), world.tokens.get("caster")];
+  const push = () => createFoundryForcedMovement({game, fromUuid: () => sourceToken}).afterResolution({state: {source: {tokenRef: "caster"},
+    actionDefinition: {attack: {type: "melee"}, push: {distance: 10}}, results: {attackResolution: {hits: [{target: {tokenId: "target"}}]}}}});
+  await push();
+  assert.equal(token.updates.length, 0, "an unflagged Token stops it");
+  world.tokens.get("net").flags = {wildpath: {holds: {effectUuid: "Actor.y.ActiveEffect.hold", tokenId: "y"}}};
+  await push();
+  assert.deepEqual(token.updates[0].data, {x: 1300, y: 1000});
+});
+
+test("a throw landing on a netted creature lands beside it with the creature, not its body, as an occupant", () => {
+  const world = scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["netted", 1600, 1300], ["net", 1600, 1300], ["alone", 1600, 1600]]);
+  world.tokens.get("net").flags = {wildpath: {holds: {effectUuid: "Actor.netted.ActiveEffect.hold", tokenId: "netted"}}};
+  world.tokens.get("alone").flags = {wildpath: {holds: {effectUuid: "Actor.moved.ActiveEffect.hold", tokenId: "moved"}}};
+  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
+    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  assert.deepEqual(land({x: 1650, y: 1350}).occupants.map(other => other.id), ["netted"]);
+  assert.deepEqual(land({x: 1650, y: 1650}), {ok: true, position: {x: 1600, y: 1600}, occupants: []},
+    "a body its creature was moved away from holds no space");
+});

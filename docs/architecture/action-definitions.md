@@ -921,12 +921,12 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
     homebrew trap whose escape attempt leaves the escapee Prone, or a cursed chain that drains its escapee.
   - shortcut: the lockout bars the attempt rather than letting it fail automatically.
   - shortcut: the tag is the hold's Action id, so two holds from one Action share a lockout.
-- **A hold's body: `holder` (2026-11-23, wave E B16, validation only).** The optional
+- **A hold's body: `holder` (2026-11-23, wave E B16; read since wave E A17).** The optional
   `metadata.holder: {name?, ac, hp, img?, ruleElements?}` is a body that holds its creature: a Net (AC 10, 5 HP,
   immune to bludgeoning, poison and psychic). It has a wall section's keys without `size`: `ac` and `hp` are positive
   whole numbers, `img` an image path Foundry accepts, and `ruleElements` rules the engine knows. Validation refuses
-  anything else at `effects.<n>.metadata.holder`. Wave E A17's holder adapter makes it a Token over the held creature;
-  until then nothing reads it.
+  anything else at `effects.<n>.metadata.holder`. The holder adapter makes it an object Token over the held creature
+  whose destruction ends the hold (areas.md "A hold's body: the holder Token").
 - What a common action applies names its creature as its source (`definition.source`), as an Item's Action names its
   Actor. Before (fixed 2026-10-19), a Grapple's Grappled named `common:grapple`, so its creature had disadvantage
   even on attacks against its grappler. Live: Player1's QA Fighter, grappled by the Bandit Captain, rolled

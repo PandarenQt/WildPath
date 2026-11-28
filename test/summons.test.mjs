@@ -179,6 +179,8 @@ test("a clicked point is where a summon appears; the rest go near the caster; th
   assert.deepEqual((await summonOne()).map(token => [token.x, token.y]), [[100, 0]], "on the Ethereal creature's field");
   standing("ghost", 100, []);
   assert.deepEqual((await summonOne()).map(token => [token.x, token.y]), [[0, 100]], "beside a creature in the world");
+  tokens.get("ghost").flags = {wildpath: {holds: {effectUuid: "Actor.x.ActiveEffect.hold", tokenId: "x"}}};
+  assert.deepEqual((await summonOne()).map(token => [token.x, token.y]), [[100, 0]], "on a hold's body's field (holds)");
 
   const points = Array.from({length: 25}, (_, i) => ({x: i, y: i}));
   const sanitized = sanitizeActionIntentPayload({intent: {actorRef: "Actor.a", summon: {points: [...points, {x: "nope"}], extra: 1}}});

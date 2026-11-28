@@ -22,7 +22,7 @@
 import { collectionContents } from "../helpers/collections.mjs";
 import { CREATURE_SIZE_ORDER, footprintLevels } from "../helpers/grid-footprints.mjs";
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { deadCreature, liesOnCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 // The conditions that leave a creature Incapacitated (2024), so it can be moved through.
 const INCAPACITATING = ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"];
 const has = (actor, domain) => (Number(actor?.getStatistic?.([domain])?.totalModifier) || 0) > 0;
@@ -52,8 +52,10 @@ function occupantsAround(token) {
     const passAll = has(token.actor, "occupancy.pass");
     const passLarger = has(token.actor, "occupancy.pass.larger");
     const enterHostile = has(token.actor, "occupancy.enter.hostile");
-    // A dead creature is no longer in the way, nor one on another plane (planeOf).
+    // A dead creature is no longer in the way, nor one on another plane (planeOf), nor a hold's body lying on its creature
+    // (foundry-v14-holders, `holds`).
     return collectionContents(scene.tokens).filter(other => other.actor && (other.id !== token.id) && !deadCreature(other.actor)
+        && !liesOnCreature(other)
         && ((other.level ?? null) === (token.level ?? null)) && (planeOf(other.actor) === planeOf(token.actor)))
         .flatMap(other => {
         const footprint = adapter.tokenToFootprint(other).footprint;

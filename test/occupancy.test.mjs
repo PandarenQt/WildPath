@@ -137,3 +137,11 @@ test("a ram (occupancy.ram) ends its move in the first creature's space it enter
   assert.deepEqual([walk(inOgre, 2).ok, walk(inOgre, 3).ok, walk(inOgre, 4).ok], [true, true, false]);
   assert.equal(walk(sphere([["ogre", 0, {size: "large"}]]), 1).ok, true, "ending in another of its squares");
 });
+
+test("a hold's body (holds) is in no creature's way, nor in a space", () => {
+  const mover = world({others: [["net", 1]]});
+  mover.parent.tokens[1].flags = {wildpath: {holds: {effectUuid: "Actor.x.ActiveEffect.hold", tokenId: "x"}}};
+  assert.equal(creatureOccupancyPolicy(mover), null);
+  delete mover.parent.tokens[1].flags;
+  assert.equal(walk(mover, 1).ok, false, "unflagged, a hostile Token's space");
+});

@@ -125,6 +125,16 @@ export function effectGroupKey(effect) {
     return `${String(flag?.metadata?.actionDefinitionId ?? effect.id)}|${String(flag?.sourceRef ?? "")}`;
 }
 /**
+ * The ids of the other effects among `effects` that end with the hold `held` (its group, effectGroupKey), when it has
+ * `metadata.escapeEndsAll`; else none. Escape and Free use it, and a hold's body destroyed (foundry-v14-holders).
+ */
+export function endsWithHold(effects, held) {
+    if (held.flags?.wildpath?.conditionEffect?.metadata?.escapeEndsAll !== true)
+        return [];
+    return [...effects].filter(effect => (effect !== held) && effect.id && (effectGroupKey(effect) === effectGroupKey(held)))
+        .map(effect => effect.id);
+}
+/**
  * What the creature can escape: each enabled effect with a finite escape DC (`metadata.escapeDC`) is a hold, a
  * condition (a Grappled, a Restrained, a Blinded) or a custom effect (a hold of its own, without a status). Of one
  * kind (a condition, else the effect itself) only the instance with the highest DC is escaped (one instance per source,
@@ -152,8 +162,7 @@ function escapable(actor, { byOthers = false, attempter = actor, query = {} } = 
         .filter((held, index, all) => all.findIndex(other => (other.conditionId || other.effect) === (held.conditionId || held.effect)) === index)
         .map(held => {
         const skills = (held.metadata.escapeSkills ?? []).filter(skill => typeof skill === "string");
-        const group = (held.metadata.escapeEndsAll === true) ? effects.filter(effect => (effect !== held.effect)
-            && (effectGroupKey(effect) === effectGroupKey(held.effect)) && effect.id).map(effect => effect.id) : [];
+        const group = endsWithHold(effects, held.effect);
         return { effectId: held.effect.id ?? null, conditionId: held.conditionId, name: held.effect.name ?? "", dc: held.dc,
             skills: skills.length ? skills : ["athletics", "acrobatics"], actionId: held.metadata.actionDefinitionId ?? null,
             endsEffects: (!held.conditionId && held.effect.id) ? [held.effect.id, ...group] : group, adds: held.metadata.escapeAdds ?? {} };
