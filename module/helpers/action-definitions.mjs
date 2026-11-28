@@ -13,6 +13,7 @@ import {WILDPATH} from "../config.mjs";
 import {simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
+import {endsOn} from "./effect-sources.mjs";
 import {durationSeconds, withMetamagic} from "./metamagic.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
 
@@ -1908,7 +1909,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     // shortcut: an Action giving what it holds only while in the area runs once per creature (the areas adapter's runGroup),
     // so its caster's pick could not count across them; refused until a pick is made once for the group and then split.
     if ( (trigger?.action?.targeting?.refinementPolicy != null)
-      && normalizeArray(trigger.action.effects).some(effect => effect?.metadata?.endsWhen === "leavesArea") ) {
+      && normalizeArray(trigger.action.effects).some(effect => endsOn(effect, "leavesArea")) ) {
       fail(`.triggers.${index}.action.targeting.refinementPolicy`,
         "A trigger whose Action gives an effect only while in the area (leavesArea) cannot also refine its targets.");
     }
@@ -1918,7 +1919,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
       const action = trigger?.action ?? {};
       const refused = {once: trigger.once != null, per: trigger.per != null, turnOf: trigger.turnOf != null,
         "action.push.out": Boolean(action.push?.out), "action.fall": (action.fall != null) && (action.fall?.feet == null),
-        "action.effects": normalizeArray(action.effects).some(effect => effect?.metadata?.endsWhen === "leavesArea")};
+        "action.effects": normalizeArray(action.effects).some(effect => endsOn(effect, "leavesArea"))};
       for ( const [key, bad] of Object.entries(refused) ) if ( bad ) fail(`.triggers.${index}.${key}`,
         "An area's end (area.ended) acts once with the area gone: no once, per or turnOf, no push out of it, no fall without feet, no leavesArea effect.");
     }
@@ -2084,7 +2085,7 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
         "A repeated save's dc is a number or {valueExpression}."));
     }
     if ( isPlainObject(ownDC) ) validateValueExpressionShape(ownDC.valueExpression, `${path}.metadata.repeatSave.dc.valueExpression`, errors);
-    validateEndsWhen(effect.metadata?.endsWhen, `${path}.metadata.endsWhen`, errors, {metadata: true});
+    validateEndsWhen(effect.metadata?.endsWhen, `${path}.metadata.endsWhen`, errors);
     // The damage a failed repeat of its save deals (Phantasmal Killer): only beside a save repeated at a turn boundary (one
     // its damage repeated would repeat on that damage again).
     if ( effect.repeatDamage?.length ) {
@@ -2187,19 +2188,16 @@ function validateCustomEffect(effect, path, errors) {
  * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
  * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
  * ACTION_ENDINGS value. An object's other keys are refused until an ending reads them.
- * shortcut: `leavesArea` is valid only as a plain `metadata.endsWhen` string, the one form the areas adapter reads; allow
- * it in any form once that reader asks endsOn (wave E A16).
  */
-function validateEndsWhen(endsWhen, path, errors, {metadata=false}={}) {
+function validateEndsWhen(endsWhen, path, errors) {
   if ( endsWhen == null ) return;
   const list = Array.isArray(endsWhen);
   (list ? endsWhen : [endsWhen]).forEach((ending, index) => {
     const at = list ? `${path}.${index}` : path;
     const when = isPlainObject(ending) ? ending.when : ending;
-    const read = (when !== "leavesArea") || (metadata && (typeof endsWhen === "string"));
     const keys = isPlainObject(ending) ? Object.keys(ending) : [];
     const filtered = keys.includes("actions") && ACTION_ENDINGS.includes(when);
-    if ( !(read && EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered))) ) {
+    if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
         `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}).`));
       return;

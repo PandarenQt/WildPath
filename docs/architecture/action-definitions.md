@@ -756,10 +756,11 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     in either place (it was a `"damaged"` metadata ending or a custom effect's own `endsWhen`), so an Action never ends
     what it has just applied, whichever place holds the ending. A `leavesArea` or `sourceDies` row now carries the
     stamp too, which nothing reads for them.
-  - shortcut: the areas adapter's `leavesArea` reader (lane A, areas.md "Leaving") still reads a plain
-    `metadata.endsWhen: "leavesArea"` only, so validation refuses every other form of it (in a list, as `{when}`, a
-    custom effect's own `"leavesArea"`) until that reader asks `endsOn` (wave E A16), rather than accept an ending
-    that would never end the effect.
+  - **`leavesArea` in any form (wave E A16).** The areas adapter's `leavesArea` reader (areas.md "Leaving") and the
+    area trigger validation (no refined targets, none on `area.ended`) ask `endsOn` too, so `leavesArea` is valid and
+    honoured in a list, as `{when}` and as a custom effect's own `endsWhen`, as every other ending is: a homebrew bog's
+    Restrained that ends when hurt or out of it (`metadata.endsWhen: ["damaged", "leavesArea"]`), a custom Mired held
+    only while in it (`endsWhen: "leavesArea"`). It takes no `actions`.
 - **Endings an Action brings about (2026-11-23, wave E B18).** Four values join the list, and an ending object may be
   narrowed to some Actions.
   - **`damages`**: its creature's Action dealt damage above 0 (Temporary Hit Points lost count, Q23) to a creature

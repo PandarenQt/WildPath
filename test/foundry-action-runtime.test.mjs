@@ -4479,6 +4479,31 @@ test("a hold its area gives only while in it (Web's Restrained: endsWhen leavesA
   assert.deepEqual(held().map(effect => effect.id), ["net"], "the Net still holds it");
 });
 
+test("an area's leavesArea ending is read in any form: in a list, as {when}, as a custom effect's own endsWhen (wave E A16)", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"]});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [region] = scene.regions;
+  const flag = region.flags.wildpath.area;
+  // A homebrew bog: Restrained until hurt or out of it, and a custom Mired held only while in it.
+  flag.persistence.triggers = [{on: ["area.entered"], action: {schemaVersion: 1, id: "action:bog", label: "Bog", costs: {allOf: []},
+    effects: [{id: "stuck", type: "condition", conditionId: "restrained", metadata: {endsWhen: ["damaged", {when: "leavesArea"}]}},
+      {id: "effect-1", type: "effect", name: "Mired", endsWhen: "leavesArea", ruleElements: [{schemaVersion: 1, id: "mired-1",
+        type: "Modifier", data: {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5}}]}]}}];
+  targetToken.getOccupiedGridSpaceOffsets = position => [position ? scene.grid.getOffset(position) : {i: 1, j: 0}];
+  assert.deepEqual(areas.exited(targetToken, {previous: {x: 50, y: 0}, position: {x: 500, y: 0}}).map(entry => entry.region.id),
+    [region.id], "an area whose hold ends on leaving, in a list, notices exits without a trigger of its own");
+  targetActor.deleteEmbeddedDocuments = async (type, ids) => {
+    assert.equal(type, "ActiveEffect");
+    targetActor.effects = [...targetActor.effects].filter(effect => !ids.includes(effect.id));
+  };
+  const held = () => [...targetActor.effects].filter(effect => (effect.system?.type === "restrained") || (effect.name === "Mired"))
+    .map(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.regionId);
+  await areas.apply(region, flag, targetToken, "area.entered");
+  assert.deepEqual(held(), [region.id, region.id], "both name the Region they came from");
+  await areas.apply(region, flag, targetToken, "area.exited");
+  assert.deepEqual(held(), [], "leaving the bog ends both");
+});
+
 test("a custom effect its area gives only while in it (Spirit Guardians' Half Speed) is on it while it is in the area, beside other effects", async t => {
   const halved = {id: "effect-1", type: "effect", name: "Half Speed", ruleElements: [{schemaVersion: 1, id: "half-speed-1", type: "Modifier",
     data: {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5}}], duration: {value: 600, units: "seconds", expiry: "turnStart"},

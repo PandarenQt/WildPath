@@ -528,8 +528,9 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   on its way out. It applies before any area the same step enters. Once per turn is shared with the
   area's other triggers (those without a record of their own), so a creature the area already affected this turn is not affected again on
   leaving.
-  - What a trigger gives only while in the area (`metadata.endsWhen: "leavesArea"`: 2024 Web's Restrained,
-    2026-11-07) carries the Region's id (`metadata.regionId`), stamped as the trigger applies it. Leaving the
+  - What a trigger gives only while in the area (a `leavesArea` ending, read with `endsOn` in either place and any
+    form since wave E A16: 2024 Web's Restrained `metadata.endsWhen: "leavesArea"`, 2026-11-07; a homebrew bog's
+    Restrained `metadata.endsWhen: ["damaged", "leavesArea"]`; a custom effect's own `endsWhen`) carries the Region's id (`metadata.regionId`), stamped as the trigger applies it. Leaving the
     area deletes those effects first, whatever once per turn says. So does the area moving off the creature (an
     Action's move or the GM dragging its Region), and the area ending, for every creature on its Scene. An area with
     such an effect notices exits even with no `area.exited` trigger. A condition is one instance per source (Q19), so

@@ -36,9 +36,11 @@ test("an effect's endings are validated in both places: one list, a {when} objec
   assert.equal(valid([{...row, endsWhen: ["attacked", {when: "damaged"}, "sourceDies"]}]).ok, true);
   assert.equal(valid([row, prone("damaged"), prone("leavesArea"), prone(["damaged", {when: "sourceDies"}])]).ok, true,
     "every value shipped data writes in metadata.endsWhen");
-  // Until the areas adapter asks endsOn (A16), leavesArea is honoured only as a plain metadata string, so no other form passes.
-  assert.deepEqual(paths([prone(["leavesArea", "sourceDies"]), prone({when: "leavesArea"}), {...row, endsWhen: "leavesArea"}]),
-    ["effects.0.metadata.endsWhen.0", "effects.1.metadata.endsWhen", "effects.2.endsWhen"], "leavesArea only as a metadata string");
+  // The areas adapter asks endsOn (A16), so leavesArea is honoured in every form and either place.
+  assert.deepEqual(paths([prone(["leavesArea", "sourceDies"]), prone({when: "leavesArea"}), {...row, endsWhen: "leavesArea"}]), [],
+    "leavesArea in a list, as {when} and as a custom effect's own ending");
+  assert.deepEqual(paths([prone({when: "leavesArea", actions: {tagsAll: ["spell"]}})]), ["effects.0.metadata.endsWhen"],
+    "leavesArea is not narrowed to some Actions");
   assert.deepEqual(paths([prone("moved")]), ["effects.0.metadata.endsWhen"], "metadata.endsWhen is validated now");
   assert.deepEqual(paths([{...row, endsWhen: ["attacked", "moved", {when: "saves", feet: 5}, {}]}]),
     ["effects.0.endsWhen.1", "effects.0.endsWhen.2", "effects.0.endsWhen.3"], "an unknown ending, a key no ending reads, no when");

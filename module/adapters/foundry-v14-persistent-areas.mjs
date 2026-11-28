@@ -17,7 +17,7 @@ import { forcedDestination, forcedStepBlocker, lineFields, stepOut } from "./fou
 import { areaSpares } from "./foundry-v14-hostility.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { OBJECT_RULE, RULE_ELEMENT_TYPES, actionTags, normalizeRuleElementType } from "../helpers/rule-elements.mjs";
-import { hostedRules, itemCounts } from "../helpers/effect-sources.mjs";
+import { endsOn, hostedRules, itemCounts } from "../helpers/effect-sources.mjs";
 import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/metamagic.mjs";
@@ -94,8 +94,11 @@ const repeatedDamage = (action, count) => ((count === 1) ? action : { ...action,
                 ? { ...expression, number: count * dice, ...((expression.bonus == null) ? {} : { bonus: count * expression.bonus }) }
                 : { type: "add", terms: Array.from({ length: count }, () => expression) } };
     }) });
-/** An effect its trigger gives only while its creature is in the area (`metadata.endsWhen: "leavesArea"`: Web's Restrained). */
-const leavesArea = (effect) => effect.metadata?.endsWhen === "leavesArea";
+/**
+ * An effect its trigger gives only while its creature is in the area (a `leavesArea` ending in either place, any form:
+ * Web's Restrained `metadata.endsWhen: "leavesArea"`, a homebrew hex `endsWhen: ["leavesArea", "damaged"]`).
+ */
+const leavesArea = (effect) => Boolean(endsOn(effect, "leavesArea"));
 /**
  * Its Action with only what it gives while in the area whatever a save does (Spirit Guardians' Half Speed: `leavesArea`, no
  * outcome policy), else null. That is on every creature in the area: given again on each entering, though once a turn has

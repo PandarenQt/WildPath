@@ -23,6 +23,8 @@ test("an area.ended trigger is valid with its age and a ticks gate; once, per, t
   assert.deepEqual(reasons({on: ["area.ended"], action: blast({fall: {}})}), at("action.fall"));
   assert.deepEqual(reasons({on: ["area.ended"], action: blast({effects: [{id: "stuck", type: "condition", conditionId: "restrained",
     metadata: {endsWhen: "leavesArea"}}]})}), at("action.effects"));
+  assert.deepEqual(reasons({on: ["area.ended"], action: blast({effects: [{id: "hex", type: "effect", name: "Hex",
+    endsWhen: ["damaged", {when: "leavesArea"}]}]})}), at("action.effects"), "a leavesArea ending in a list, on a custom effect");
   assert.ok(reasons({on: ["area.ended"], action: blast({targeting: {type: "self"}, opens: {count: 1, depth: 10, persistence: {}}})})
     .includes(at("action.opens")[0]), "openings ride a caster-turn trigger");
   assert.deepEqual(reasons({on: ["area.exited"], once: "turn", action: blast({push: {out: true}})}), [], "other events unchanged");
