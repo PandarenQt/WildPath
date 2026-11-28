@@ -481,6 +481,21 @@ equipped. Equipping it (`system.active`) turns its rules on.
     (Q143); enclosing a creature, permanence and Disintegrate stay by hand (an "area:" note).
   - Census: SRD real gaps 167 to 167 (document-reason pairs; informational 321 to 319): the Hunting Trap's passive gap
     became its "trap:" note. An item's cast copy of a spell carries the whole spell's notes, so Staff of Power's and Cube of Force's Wall of Force gain the Panels' "area:" note beside the Globe's.
+- **Area bars and sides (2026-11-28, wave E C2, area-eligibility-bars).** Eight SRD documents (areas.md, "What the
+  converter reads"): Antilife Shell (bars both ways, its reach and its press; its marker gone), Hallow (the chosen types
+  can't willingly enter; until dispelled), Forbiddance (Create Ward) (a 200-ft cube banded at 30 ft, no teleporting in,
+  its passive damage the chosen types' entering and end-of-turn repeat with its Radiant or Necrotic choice; a day),
+  Magic Circle (the chosen types can't willingly enter; its gating-nothing save dropped), Conjure Minor Elementals (Cast)
+  (Difficult Terrain for enemies only), Nature's Sanctuary (Spectral Trees and Vines) and Rod of Alertness (Plant Rod)
+  (held on "you and your allies" only) and Nature's Sanctuary (Move) (`moveArea` of its sibling). Unchanged: Holy Aura
+  (no side read), Pass without Trace, Guards and Wards, Flaming Sphere, Antipathy/Sympathy.
+  - By hand ("area:" notes): Hallow's Extra Effect and charm suppression, Forbiddance's password, portals and
+    permanence, Magic Circle's teleport save, Disadvantage, charm protection and reverse direction, Conjure Minor
+    Elementals' extra 2d8, Nature's Sanctuary's ending on Incapacitated or death and where its Move may take the Cube
+    ("within 120 feet of yourself"), the planted Rod (an emanation that goes with its user, its planter inside it) and
+    its sense of Invisible creatures; Magic Circle's longer duration at a higher slot ("upcast:").
+  - Census: SRD real gaps 167 to 167 (informational 319 to 318): utility 26 to 22, passive 42 to 41, marker 6 to 5,
+    rolled save 6 to 5, while "area:" went 2 to 8 and "upcast" 1 to 2; one concentration note gone.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

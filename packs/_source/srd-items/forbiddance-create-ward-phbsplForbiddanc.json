@@ -62,8 +62,190 @@
             "spell-slot.9": 9
           },
           "effects": []
+        },
+        {
+          "id": "damage-type-1",
+          "type": "damage-type",
+          "label": "Damage type",
+          "required": true,
+          "allowedDamageTypes": [
+            "radiant",
+            "necrotic"
+          ],
+          "effects": [
+            {
+              "type": "replaceDamageType",
+              "componentIds": [
+                "damage-1"
+              ],
+              "damageTypeChoiceId": "damage-type-1"
+            }
+          ]
+        },
+        {
+          "id": "creature-types",
+          "type": "select-many",
+          "label": "WILDPATH.PROMPT.CreatureTypes",
+          "required": true,
+          "options": [
+            {
+              "id": "aberration",
+              "label": "WILDPATH.CREATURE_TYPES.Aberration",
+              "value": "aberration"
+            },
+            {
+              "id": "celestial",
+              "label": "WILDPATH.CREATURE_TYPES.Celestial",
+              "value": "celestial"
+            },
+            {
+              "id": "elemental",
+              "label": "WILDPATH.CREATURE_TYPES.Elemental",
+              "value": "elemental"
+            },
+            {
+              "id": "fey",
+              "label": "WILDPATH.CREATURE_TYPES.Fey",
+              "value": "fey"
+            },
+            {
+              "id": "fiend",
+              "label": "WILDPATH.CREATURE_TYPES.Fiend",
+              "value": "fiend"
+            },
+            {
+              "id": "undead",
+              "label": "WILDPATH.CREATURE_TYPES.Undead",
+              "value": "undead"
+            }
+          ],
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
         }
       ],
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "cube",
+        "size": {
+          "value": 200,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 14400
+          },
+          "concentration": false,
+          "elevation": {
+            "bottom": 0,
+            "top": 30
+          },
+          "bars": {
+            "moves": [
+              "teleport"
+            ],
+            "way": "in"
+          },
+          "oncePerTurn": false,
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "once": "turn",
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-forbiddance-create-ward:lasting",
+                "label": "Forbiddance",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:forbiddance"
+                ],
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 5,
+                      "faces": 10
+                    },
+                    "damageType": "radiant",
+                    "provenance": "spell-base"
+                  }
+                ],
+                "targeting": {
+                  "type": "single",
+                  "eligible": {
+                    "oneOf": {
+                      "path": "actor.system.details.type",
+                      "values": [
+                        "{{creature-types}}"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "on": [
+                "turn.ended"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-forbiddance-create-ward:lasting",
+                "label": "Forbiddance",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:forbiddance"
+                ],
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 5,
+                      "faces": 10
+                    },
+                    "damageType": "radiant",
+                    "provenance": "spell-base"
+                  }
+                ],
+                "targeting": {
+                  "type": "single",
+                  "eligible": {
+                    "oneOf": {
+                      "path": "actor.system.details.type",
+                      "values": [
+                        "{{creature-types}}"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "range": {
+        "type": "touch",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 6,
         "spellLists": [
@@ -89,8 +271,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "activation: 10 minute is not an action-economy cost",
+          "area: what else its description says is by hand",
           "activation: 10 minute is not an action-economy cost"
         ]
       }

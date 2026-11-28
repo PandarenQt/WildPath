@@ -353,6 +353,39 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   across (`attacks: {tagsAny: ["range:reach"]}`, `way: "both"`, `moves: []`: an empty `moves` is valid only beside
   `attacks`, and judges no move), a homebrew ward that keeps ranged attacks from leaving it (`attacks: {tagsAny:
   ["attack:ranged"]}`, `way: "out"`).
+
+  **What the converter reads (wave E C2).** Wording, never names (`dnd5e-to-wildpath.mjs`, `lastingArea` and its
+  helpers):
+  - "Choose (one or more | any) of (these | the following)[ creature types | types of creatures]: <list>", every word of
+    the list a creature type (singular or plural; any other word and nothing is read), is a required select-many
+    choice `creature-types` (`WILDPATH.PROMPT.CreatureTypes`, its options `WILDPATH.CREATURE_TYPES.<Type>`) with
+    `bindChoice`, added only when the area uses `{{creature-types}}` as `{oneOf: {path: "actor.system.details.type",
+    values: ["{{creature-types}}"]}}`: as `bars.who`, or as each trigger Action's `targeting.eligible` when the
+    trigger's sentence says "of a chosen type" (Hallow, Magic Circle; Forbiddance).
+  - "prevents creatures other than <types> from passing or reaching through (into) it" is `bars {who: not those types,
+    moves: ["voluntary", "forced"], way: "both" ("in"), attacks: <the short-reach predicate above>}`, with `pressed:
+    "ends"` for "If you move so that an affected creature is forced to pass through" (Antilife Shell); "can't willingly
+    enter the area (Cylinder)" is `bars {moves: ["voluntary"], way: "in"}`, `who` the chosen types when there are any
+    (a text naming "the chosen type(s)" whose list was not read bars nothing, by hand, rather than everyone);
+    "creatures can't teleport into the area" is `bars {moves: ["teleport"], way: "in"}` (Forbiddance). A utility spell
+    with bars is placed at dnd5e's template, else at "up to N square feet of floor space to a height of H feet" (a cube
+    of side √N snapped to 5 ft, `elevation {bottom: 0, top: H}`; Q149 (c) default, the GM redraws it).
+  - Sides: a `WHILE_IN` sentence naming "you and your allies" makes the area's effects held (`area.entered`, ending on
+    leaving) and `affects: "allies"` (Nature's Sanctuary, Rod of Alertness' Plant Rod), with `includesAnchor` on an
+    emanation so "you" is inside it; its cover conditions are named in words ("Half Cover"); the rest of its text is an
+    "area:" note. Difficult Terrain "for your enemies" is `affects: "enemies"` (Conjure Minor Elementals).
+  - An area lasting for its bars alone drops what its cast only marked or gated (Antilife Shell's marker, Magic Circle's
+    teleport save, which stays by hand). Such a ward or side may last "Until dispelled" (no duration: Hallow), a day
+    (14400 rounds: Forbiddance), its activity's duration (a feature's minute) or a formula at its own level (Magic
+    Circle's "@item.level - 2" hours; a higher slot's longer duration is by hand). A passive damage activity whose
+    condition names entering or a turn boundary is the area's repeat (Forbiddance's), its damage-type choice joining the
+    cast's configuration.
+  - A utility activity named Move whose text says "you can move the <Shape> up to N feet", beside the activity placing
+    that shape as a lasting area, is `moveArea {of: <that Action's id>, distance: N}` (Nature's Sanctuary (Move)).
+
+  The same parts serve homebrew written by hand: a beast-warding circle (`who` on `["beast"]`, `moves: ["voluntary",
+  "forced"]`), a binding circle (the chosen types with `way: "out"`), a dimensional lock (`moves: ["teleport"], way:
+  "both"`) on an emanation.
 - **Eligible creatures (2026-11-20, Q30).** A trigger's Action may carry `targeting.eligible` (targeting.md), judged
   with the area's caster as its source (`ineligibleTarget`): a creature it leaves out is skipped by that trigger, on every
   event, and spends none of its once per turn. The converter writes `seenBySource` on a carried area's triggers whose

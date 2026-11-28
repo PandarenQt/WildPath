@@ -82,11 +82,30 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 10,
-          "units": "minutes"
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "emanation",
+        "size": {
+          "value": 15,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": true,
+          "affects": "enemies",
+          "difficultTerrain": {
+            "types": []
+          },
+          "triggers": []
         }
+      },
+      "range": {
+        "type": "self"
       },
       "metadata": {
         "spellLevel": 4,
@@ -114,8 +133,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
+          "area: what else its description says is by hand"
         ]
       }
     }

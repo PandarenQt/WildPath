@@ -51,9 +51,6 @@
   "Ankheg [mmAnkheg00000000]": [
     "Tunneler: \"Tunneler\" is passive or triggered (narrative): not automated"
   ],
-  "Antilife Shell [phbsplAntilifeSh]": [
-    "effect: \"Antilife Shell\" marks its creature only; its rules are by hand"
-  ],
   "Antimagic Field [phbsplAntimagicF]": [
     "Antimagic Field: a class or species feature's Magic action used in it or on a creature in it, teleporting into it, planar travel and portals, a creature that appears in it until it enters it again, a magic weapon used from outside against a creature in it, an aura's rules crossing its edge (in from outside, or out from a creature in it), transformations, worn magic armor's and a magic Shield's own rules, and a lasting area's light, obscurement and terrain in it are by hand"
   ],
@@ -206,8 +203,7 @@
     "\"Searing Light\" is passive or triggered: not automated"
   ],
   "Conjure Minor Elementals [phbsplConjureMin]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "concentration: its caster concentrates; what it sustains is by hand",
+    "area: what else its description says is by hand",
     "\"Bonus Attack Damage\" is passive or triggered: not automated"
   ],
   "Conjured Air Elemental [phbsplConjuredEl]": [
@@ -418,9 +414,8 @@
     "Berserk: \"Calm Check\" is passive or triggered: not automated"
   ],
   "Forbiddance [phbsplForbiddanc]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "activation: 10 minute is not an action-economy cost",
-    "\"Damage Forbidden Creature\" is passive or triggered: not automated"
+    "area: what else its description says is by hand",
+    "activation: 10 minute is not an action-economy cost"
   ],
   "Forcecage [phbsplForcecage0]": [
     "not automated (utility): using it spends its cost; its description says the rest",
@@ -512,7 +507,7 @@
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Hallow [phbsplHallow0000]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
+    "area: what else its description says is by hand",
     "activation: 24 hour is not an action-economy cost"
   ],
   "Hallucinatory Terrain [phbsplHallucinat]": [
@@ -658,7 +653,8 @@
   ],
   "Magic Circle [phbsplMagicCircl]": [
     "activation: 1 minute is not an action-economy cost",
-    "rolled (save); what it does is by hand"
+    "area: what else its description says is by hand",
+    "upcast: a higher slot's longer duration is by hand"
   ],
   "Magic Jar [phbsplMagicJar00]": [
     "activation: 1 minute is not an action-economy cost",
@@ -754,7 +750,7 @@
     "common action: Hide where its text allows it, beyond Hide's own place requirement, is by hand"
   ],
   "Nature's Sanctuary [phbdrdNaturesSan]": [
-    "not automated (utility): using it spends its cost; its description says the rest"
+    "area: what else its description says is by hand"
   ],
   "Net [phbagNet00000000]": [
     "escape: destroying what holds it is by hand",
@@ -929,6 +925,9 @@
   ],
   "Robe of Useful Items [dmgRobeOfUsefulI]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
+  ],
+  "Rod of Alertness [dmgRodOfAlertnes]": [
+    "area: what else its description says is by hand"
   ],
   "Rod of Security [dmgRodOfSecurity]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

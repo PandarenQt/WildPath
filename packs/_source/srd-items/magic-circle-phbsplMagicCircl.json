@@ -41,26 +41,28 @@
         "height": {
           "value": 20,
           "unit": "ft"
-        }
-      },
-      "save": {
-        "ability": "presence",
-        "dc": {
-          "valueExpression": {
-            "type": "add",
-            "terms": [
-              {
-                "type": "constant",
-                "value": 8
-              },
-              {
-                "type": "proficiency-bonus"
-              },
-              {
-                "type": "spellcasting-modifier"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 600
+          },
+          "concentration": false,
+          "bars": {
+            "who": {
+              "oneOf": {
+                "path": "actor.system.details.type",
+                "values": [
+                  "{{creature-types}}"
+                ]
               }
-            ]
-          }
+            },
+            "moves": [
+              "voluntary"
+            ],
+            "way": "in"
+          },
+          "triggers": []
         }
       },
       "configuration": [
@@ -125,6 +127,44 @@
             "spell-slot.9": 9
           },
           "effects": []
+        },
+        {
+          "id": "creature-types",
+          "type": "select-many",
+          "label": "WILDPATH.PROMPT.CreatureTypes",
+          "required": true,
+          "options": [
+            {
+              "id": "celestial",
+              "label": "WILDPATH.CREATURE_TYPES.Celestial",
+              "value": "celestial"
+            },
+            {
+              "id": "elemental",
+              "label": "WILDPATH.CREATURE_TYPES.Elemental",
+              "value": "elemental"
+            },
+            {
+              "id": "fey",
+              "label": "WILDPATH.CREATURE_TYPES.Fey",
+              "value": "fey"
+            },
+            {
+              "id": "fiend",
+              "label": "WILDPATH.CREATURE_TYPES.Fiend",
+              "value": "fiend"
+            },
+            {
+              "id": "undead",
+              "label": "WILDPATH.CREATURE_TYPES.Undead",
+              "value": "undead"
+            }
+          ],
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
         }
       ],
       "metadata": {
@@ -156,7 +196,8 @@
       "conversion": {
         "notes": [
           "activation: 1 minute is not an action-economy cost",
-          "rolled (save); what it does is by hand"
+          "area: what else its description says is by hand",
+          "upcast: a higher slot's longer duration is by hand"
         ]
       }
     }

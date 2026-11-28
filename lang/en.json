@@ -327,7 +327,24 @@
         "ReactionAvailable": "Reaction available"
       },
       "CastLevel": "Cast at level",
-      "UpcastDamage": "Higher slot adds damage to"
+      "UpcastDamage": "Higher slot adds damage to",
+      "CreatureTypes": "Creature types"
+    },
+    "CREATURE_TYPES": {
+      "Aberration": "Aberration",
+      "Beast": "Beast",
+      "Celestial": "Celestial",
+      "Construct": "Construct",
+      "Dragon": "Dragon",
+      "Elemental": "Elemental",
+      "Fey": "Fey",
+      "Fiend": "Fiend",
+      "Giant": "Giant",
+      "Humanoid": "Humanoid",
+      "Monstrosity": "Monstrosity",
+      "Ooze": "Ooze",
+      "Plant": "Plant",
+      "Undead": "Undead"
     },
     "AREA": {
       "Concentrating": "Concentrating: {area}",

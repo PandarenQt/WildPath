@@ -227,7 +227,7 @@ test("every WILDPATH key in lang/en.json is shown somewhere", () => {
   const text = ["wildpath.mjs", "system.json", "scripts/content/dnd5e-to-wildpath.mjs", ...sourceFiles("module/"), ...sourceFiles("templates/")]
     .map(file => readFileSync(new URL(file, root), "utf8")).join("\n");
   // A prefix the code completes (`WILDPATH.X.${id}`, "WILDPATH.X." + id) covers every key under it.
-  const prefixes = new Set([...text.matchAll(/(WILDPATH(?:\.[A-Za-z0-9]+)+\.)(?=[$"'`])/gu)].map(match => match[1]));
+  const prefixes = new Set([...text.matchAll(/(WILDPATH(?:\.\w+)+\.)(?=[$"'`])/gu)].map(match => match[1]));
   const keys = [];
   const walk = (node, path) => Object.entries(node).forEach(([key, value]) =>
     (typeof value === "string") ? keys.push(`${path}.${key}`) : walk(value, `${path}.${key}`));

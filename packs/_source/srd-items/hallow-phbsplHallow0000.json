@@ -70,8 +70,86 @@
             "spell-slot.9": 9
           },
           "effects": []
+        },
+        {
+          "id": "creature-types",
+          "type": "select-many",
+          "label": "WILDPATH.PROMPT.CreatureTypes",
+          "required": true,
+          "options": [
+            {
+              "id": "aberration",
+              "label": "WILDPATH.CREATURE_TYPES.Aberration",
+              "value": "aberration"
+            },
+            {
+              "id": "celestial",
+              "label": "WILDPATH.CREATURE_TYPES.Celestial",
+              "value": "celestial"
+            },
+            {
+              "id": "elemental",
+              "label": "WILDPATH.CREATURE_TYPES.Elemental",
+              "value": "elemental"
+            },
+            {
+              "id": "fey",
+              "label": "WILDPATH.CREATURE_TYPES.Fey",
+              "value": "fey"
+            },
+            {
+              "id": "fiend",
+              "label": "WILDPATH.CREATURE_TYPES.Fiend",
+              "value": "fiend"
+            },
+            {
+              "id": "undead",
+              "label": "WILDPATH.CREATURE_TYPES.Undead",
+              "value": "undead"
+            }
+          ],
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
         }
       ],
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
+          "value": 60,
+          "unit": "ft"
+        },
+        "persistence": {
+          "concentration": false,
+          "bars": {
+            "who": {
+              "oneOf": {
+                "path": "actor.system.details.type",
+                "values": [
+                  "{{creature-types}}"
+                ]
+              }
+            },
+            "moves": [
+              "voluntary"
+            ],
+            "way": "in"
+          },
+          "triggers": []
+        }
+      },
+      "range": {
+        "type": "touch",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 5,
         "spellLists": [
@@ -97,8 +175,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "activation: 24 hour is not an action-economy cost",
+          "area: what else its description says is by hand",
           "activation: 24 hour is not an action-economy cost"
         ]
       }
