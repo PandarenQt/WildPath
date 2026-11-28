@@ -311,10 +311,15 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     floor, is refused (`WILDPATH.TELEPORT.Barred`), and the space beside an occupied landing is never one across it.
     Both the client's placement and the authority judge a landing through `pushLanding`;
   - `"teleport"`: the client's teleport placement (`placeFoundryTeleport`) refuses a landing across it
-    (`WILDPATH.TELEPORT.Barred`). The authority's teleport and swap checks (the runtime's
-    `foundryActionIntentToStagedOptions`) call it in a later slice (B35); until then a forged intent is not refused.
+    (`WILDPATH.TELEPORT.Barred`), and the authority (the runtime's `foundryActionIntentToStagedOptions`) judges the
+    landing again, never trusting the client's point: a teleport Action's (`teleport`), and a swap's (`swap`) for both
+    creatures, each landing where the other stood (`along` the other, so an area attached to it is skipped: it moves too).
+    It refuses before anything is spent, an Action the authority runs included (unlike `bars.attacks`). A creature a
+    teleport brings along (`teleport.withTargets`) takes the free space beside the landing nearest it that no bar keeps
+    it from (`along` the teleporter), staying put when none is. A reaction rider's swap or teleport (`rider.swap`,
+    `rider.teleportNextTo`) is not judged.
 
-  `spaceBeside` never calls it, so a creature stepping out of a new wall (`stepOut`), reappearing from Banishment or
+  `spaceBeside` itself never calls it, so a creature stepping out of a new wall (`stepOut`), reappearing from Banishment or
   moved by Protective Bond is never barred. Uses: Antilife Shell's "passing through" against a Shove (`moves:
   ["voluntary", "forced"]`, `way: "both"`), Forbiddance's "can't teleport into" (`moves: ["teleport"]`), a homebrew
   dimensional lock (an emanation with `moves: ["teleport"], way: "both"`).
@@ -1264,7 +1269,7 @@ Dimension Door's 500).
   teleport ... to a location / any other spot / an unoccupied space ... within range", with a range in feet, gets one
   first (`missingTeleport`): the Player's Handbook module's Dimension Door, whose older data holds only its damage.
 - **Bringing creatures along.** With `teleport: {distance, withTargets: true}` the Action's targets go too, each
-  Blinked to the free space beside the landing nearest it (`spaceBeside`). The converter gives Dimension Door and a
+  Blinked to the free space beside the landing nearest it (`spaceBeside`) that no teleport bar keeps it from. The converter gives Dimension Door and a
   Fey Steed's or Otherworldly Steed's Fey Step one optional, non-hostile target other than itself within 5 feet; with
   none chosen the creature goes alone. Distant Spell is not offered on a teleport, since its 5-foot range is the reach
   to that creature.

@@ -98,6 +98,27 @@ test("withTargets: each target blinks to the free field beside the landing neare
   assert.deepEqual([stuck.x, stuck.y, stuck.updates.length], [600, 600, 0]);
 });
 
+test("withTargets: a target never lands across a lasting area's teleport bar (Forbiddance), unless the teleporter carries the area", async () => {
+  const run = async area => {
+    const where = scene([["caster", 500, 500], ["friend", 600, 600]]);
+    where.grid.isSquare = true;
+    // A ward over the field the friend would otherwise take (1400, 1400), barring teleports in.
+    where.regions = [{id: "ward", flags: {wildpath: {area: {schemaVersion: 1, label: "Ward", topology: "square", fields: [{x: 14, y: 14}],
+      shape: "radial", size: 5, attached: false, band: {bottom: null, top: null}, sourceTokenId: null, sourceActorRef: null,
+      persistence: {oncePerTurn: true, concentration: false, duration: null, triggers: [], bars: {moves: ["teleport"], way: "in"}}, ...area}}}}];
+    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: {get: id => (id === "scene" ? where : null)}};
+    await createFoundryTeleports({game}).afterResolution({options: {teleport: {sceneId: "scene", tokenId: "caster", x: 1500, y: 1500}},
+      state: {actionDefinition: {teleport: {distance: 500, withTargets: true}}, targets: [{tokenId: "friend"}]}});
+    return where.tokens[1];
+  };
+  const warded = await run({});
+  assert.equal(warded.updates.length, 1, "it still goes along");
+  assert.notDeepEqual([warded.x, warded.y], [1400, 1400]);
+  assert.ok((Math.abs(warded.x - 1500) <= 100) && (Math.abs(warded.y - 1500) <= 100), "beside the landing");
+  const carried = await run({attached: true, sourceTokenId: "caster"});
+  assert.deepEqual([carried.x, carried.y], [1400, 1400]);
+});
+
 test("blinkAll: several Tokens move as Blinks in one Scene update, with the movementKind given", async () => {
   const where = scene([["a", 0, 0], ["b", 100, 0], ["c", 200, 0]]);
   const [a, b, c] = where.tokens;

@@ -7,6 +7,7 @@
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
 import {pushedTargets} from "../helpers/forced-movement.mjs";
 import {liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {areaBarsLanding} from "./foundry-v14-persistent-areas.mjs";
 
 interface Point {x: number; y: number}
 interface Offset {i: number; j: number}
@@ -145,7 +146,7 @@ type TargetRef = {tokenId?: string | null} | null | undefined;
  * reaction's creature and its partner (`state.input.riderSwap`, partner by reactor Token: Redirect Attack), or an Action's
  * creature and its one target it affected (`swap`: Bait and Switch; a failed check, a miss or a made save keeps them
  * put, as `pushedTargets` judges a push); a swap refused by swapLandings moves neither.
- * shortcut: a target with no free space beside the landing stays where it is (Dimension Door's 'teleportation fails, 4d6
+ * shortcut: a target with no free space beside the landing (none outside a teleport bar) stays where it is (Dimension Door's 'teleportation fails, 4d6
  * Force' is the separate manual damage item); upgrade by refusing the cast up front.
  */
 export function createFoundryTeleports({game}: {game: {user?: {id?: string}; users?: {activeGM?: {id?: string} | null};
@@ -187,7 +188,8 @@ export function createFoundryTeleports({game}: {game: {user?: {id?: string}; use
     for ( const target of completedTargetRefs(state) as TargetRef[] ) {
       const other = scene?.tokens.get?.(String(target?.tokenId ?? ""));
       if ( !other || (other === token) ) continue;
-      const point = spaceBeside(other, token);
+      // Never a space across a lasting area's teleport bar (Forbiddance), skipping one its teleporter carries along.
+      const point = spaceBeside(other, token, position => !areaBarsLanding(other as never, position, "teleport", {along: [token]}));
       if ( point ) await blink(other, point);
     }
     return token;

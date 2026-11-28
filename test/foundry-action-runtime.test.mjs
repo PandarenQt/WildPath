@@ -9480,6 +9480,59 @@ test("a swap with its target (swap: Bait and Switch) is refused before anything 
   assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
 });
 
+/** A Scene whose Tokens land on 50-px fields, with a lasting area over `field` barring teleports in (`bars.moves`), `area` merged in. */
+function teleportWard(fixture, field, area={}) {
+  Object.assign(fixture.scene.grid, {getTopLeftPoint: offset => ({x: offset.i * 50, y: offset.j * 50}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 10})});
+  for ( const token of [fixture.sourceToken, fixture.targetToken] ) Object.assign(token, {width: 1, height: 1,
+    getCenterPoint(data={}) { return {x: (data.x ?? this.x) + 25, y: (data.y ?? this.y) + 25}; },
+    getOccupiedGridSpaceOffsets(data={}) { return [{i: Math.floor((data.x ?? this.x) / 50), j: Math.floor((data.y ?? this.y) / 50)}]; }});
+  fixture.scene.tokens.get = id => fixture.scene.tokens.find(token => token.id === id);
+  fixture.scene.regions = field ? [{id: "ward", flags: {wildpath: {area: {schemaVersion: 1, label: "Ward", topology: "square",
+    fields: [field], shape: "radial", size: 5, attached: false, band: {bottom: null, top: null}, sourceTokenId: null,
+    sourceActorRef: null, persistence: {oncePerTurn: true, concentration: false, duration: null, triggers: [],
+      bars: {moves: ["teleport"], way: "in"}}, ...area}}}}] : [];
+}
+
+test("the authority refuses a teleport landing across an area's teleport bar (Forbiddance), never trusting the client's point", async t => {
+  const definition = {schemaVersion: 1, id: "action:misty-step", label: "Misty Step", costs: {allOf: [{capability: "action", amount: 1}]},
+    targeting: {type: "self", required: true}, teleport: {distance: 30}};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  teleportWard(fixture, {x: 4, y: 0});
+  const use = field => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game, intent: {actorRef: fixture.sourceActor.uuid,
+    actionRef: fixture.action.uuid, teleport: {point: {x: (field * 50) + 25, y: 25}}}});
+  const barred = await use(4);
+  assert.deepEqual([barred.ok, barred.reason, barred.options], [false, "WILDPATH.TELEPORT.Barred", undefined]);
+  assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+  const outside = await use(3);
+  assert.equal(outside.ok, true, JSON.stringify(outside.reason));
+  assert.deepEqual(outside.options.teleport, {sceneId: fixture.scene.id, tokenId: "source-token", x: 150, y: 0});
+});
+
+test("the authority refuses a swap (swap: Bait and Switch) when either creature would land across an area's teleport bar", async t => {
+  const definition = {schemaVersion: 1, id: "action:bait-and-switch", label: "Bait and Switch", costs: {allOf: [{capability: "action", amount: 1}]},
+    range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, notHostile: true}, swap: true};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  // The user on field (0, 0), its ally on (1, 0): a ward over the ally's field bars the user, one over the user's the ally.
+  for ( const field of [{x: 1, y: 0}, {x: 0, y: 0}] ) {
+    teleportWard(fixture, field);
+    const barred = await use();
+    assert.deepEqual([barred.ok, barred.reason, barred.options], [false, "WILDPATH.TELEPORT.Barred", undefined], JSON.stringify(field));
+  }
+  assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+  teleportWard(fixture, null);
+  const free = await use();
+  assert.equal(free.ok, true, JSON.stringify(free.reason));
+  // A 5-foot ward attached to the ally three fields away, its space included, moves with it in the swap: the user lands
+  // inside it having crossed no edge of it.
+  teleportWard(fixture, {x: 3, y: 0}, {attached: true, anchorTokenId: "target-token", persistence: {oncePerTurn: true, concentration: false,
+    duration: null, triggers: [], includesSpace: true, bars: {moves: ["teleport"], way: "in"}}});
+  fixture.targetToken.x = 150;
+  const carried = await use();
+  assert.equal(carried.ok, true, JSON.stringify(carried.reason));
+});
+
 test("only an eligible target (targeting.eligible): sight one way or the other, a condition, a subtype; refused, nothing spent (Q75, Q127)", async t => {
   const glare = eligible => ({schemaVersion: 1, id: "action:glare", label: "Dreadful Glare", costs: {allOf: [{capability: "action", amount: 1}]},
     range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, eligible},

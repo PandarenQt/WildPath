@@ -24,7 +24,7 @@ import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaBarsReach, areaFieldsCenter, areaOfFlag,createFoundryPersistentAreas, ownArea, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,createFoundryPersistentAreas, ownArea, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, requiresContext} from "../helpers/combat.mjs";
 import {createFoundryTeleports, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, helpedByAlly} from "../adapters/foundry-v14-auras.mjs";
@@ -998,6 +998,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const landing = definition?.teleport ? teleportDestination({token: sourceToken ?? null, point: intent.teleport?.point ?? {x: NaN, y: NaN},
     distance: Number(definition.teleport.distance) || 0}) : null;
   if ( landing && !landing.ok ) return refused(`WILDPATH.TELEPORT.${landing.code}`);
+  // Nor across the edge of a lasting area barring teleports (`bars.moves: ["teleport"]`: Forbiddance), as the client's
+  // placement checked it; the clicked point is never trusted. Unlike reach, an Action the authority runs is barred too.
+  if ( landing?.ok && areaBarsLanding(sourceToken, landing.position, "teleport") ) return refused("WILDPATH.TELEPORT.Barred");
   // Dispel Magic's "magical effect": a lasting spell area chosen in place of a creature, checked to be within its range.
   // It takes one target, a creature or an area.
   const dispelling = definition?.ends?.areas === true;
@@ -1253,6 +1256,12 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const swapPartner = (definition?.swap && targetEntries[0]) ? targetTokenFor(targetEntries[0].actor, targetEntries[0].hint, game) : null;
   const swapping = swapPartner ? swapLandings(sourceToken, swapPartner) : null;
   if ( swapping && !swapping.ok ) return refused(`WILDPATH.TELEPORT.${swapping.code}`);
+  // A swap is a teleport for both creatures: refused when either would land across a teleport bar. Both move at once,
+  // so an area attached to the other moves with it and is skipped (`along`).
+  if ( swapping?.ok && (areaBarsLanding(sourceToken, swapping.a, "teleport", {along: [swapPartner]})
+    || areaBarsLanding(swapPartner, swapping.b, "teleport", {along: [sourceToken]})) ) {
+    return refused("WILDPATH.TELEPORT.Barred");
+  }
   const attackRollModeSourceList = definition?.attack ? foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken}) : null;
   const attackRollMode = attackRollModeSourceList ? combineRollModes(attackRollModeSourceList) : null;
   // Each target's own sources, for an Action whose hits each roll their own attack (Scorching Ray's rays), marking those an
