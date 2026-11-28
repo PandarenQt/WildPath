@@ -548,6 +548,16 @@ who answers its choices; its saves go to each target's controller as usual. It i
   at its user's pick.
 - An Action the creature lacks, targets no longer on the scene, or a used Action whose targeting is `area` (placed by its
   user) raise `WILDPATH.NOTICE.UsedActionFailed` for the GM, naming the Action or the option's label; the others still run.
+- A used Action that is an instant Emanation from its user (`targeting.type: "area"`, `area.shape: "emanation"`, no
+  `area.persistence`: the Wand of Wonder's burst "from you", a Chaos Orb row; wave E B30) is the exception: it acts on
+  the creatures in it, whoever drew it, measured as a click's Emanation is (`foundryAreaFootprint`, then
+  `foundryAreaTargetTokens`: its heights, its creature outside it; then, as for an aura Trigger's `around` (`actsOn`),
+  no dead creature, none immune to it, none its `targeting.eligible` leaves out), keeping cover (an instant area, Q103
+  default) and run without its own `range` (its Emanation measured them). A measured Emanation with nobody in it runs
+  nothing and tells nobody; one that cannot be measured (no Token, a gridless Scene, no size) is the GM's, told as above.
+  A lasting one (`area.persistence`) is still the GM's (shortcut: its area is not placed). Its size is the written one
+  (shortcut: a `scaleArea` choice is made after its targets). This serves a definition's `uses` entry the same way (a
+  feature that uses its creature's own burst).
   A drawn Action never falls back to its own creature when the creatures that drew it are gone.
 - A Charmed creature's drawing Action at its charmer counts as harmful (it is refused before anything is drawn).
 - The used Action runs as its own Action Item (`runAuthorityAction`'s `item`: its id, rules, `grantedBy` and `source`, so
@@ -568,7 +578,8 @@ who answers its choices; its saves go to each target's controller as usual. It i
   ... already used ... this turn" gives its draw `noRepeat: "turn"`.
 
 Limits: a used Action's own drawn `useAction` options do not run (no nesting, so two Actions drawing each other never
-loop: the Wand of Wonder's nested d10; shortcut in `useDrawnActions`); a used area Action is the GM's by hand. One attack at a
+loop: the Wand of Wonder's nested d10; shortcut in `useDrawnActions`); a used area Action other than an instant Emanation
+from its user is the GM's by hand. One attack at a
 time (Q27, 2026-11-21): a user's drawing Action holds its creature until the Actions it used have resolved, follow-ups
 included (the coordinator's `holdUntil` and `holdsActor`, multiplayer-authority.md), so the next Eye Rays is declared, and
 its target picked, on the battlefield the last ray left; a Multiattack or Extra Attack swing already waits for the last

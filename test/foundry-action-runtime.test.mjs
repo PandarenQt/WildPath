@@ -8543,6 +8543,44 @@ test("useAction: a drawing Action a Trigger runs uses its Action too; one target
   assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), true, told.join("\n"));
 });
 
+test("useAction: a used Emanation from its user acts on the creatures within it, not its user nor a dead creature; a lasting one is the GM's", async t => {
+  const burst = (area) => rayItem("burst-item", {id: "action:bolt", label: "Burst", targeting: {type: "area"}, costs: {allOf: []},
+    range: {type: "self"}, area: {shape: "emanation", size: {value: 15, unit: "ft"}, ...area},
+    damage: [{id: "burst", expression: {type: "constant", value: 3}, damageType: "fire", provenance: "feature-base"}]});
+  assert.deepEqual(validateActionDefinition(burst().system.definition).errors, []);
+  const health = fixture => [fixture.sourceActor, fixture.targetActor, fixture.ally, fixture.far]
+    .map(actor => actor.system.resources.health.value);
+  // The target 5 feet away and the ally 15 feet away are in it, the far creature 70 feet away is not, its user never.
+  const told = [];
+  const burstFixture = (options) => afterCastFixture(t, {definition: drawsRays(), actions: [structuredClone(RAYS[0]), burst(options?.area)],
+    playerTotal: 3, logger: {warn: (...args) => told.push(args.join(" ")), info: () => {}, error: () => {}},
+    prepare: ({sourceActor, ...rest}) => { sourceActor.system.resources.health = {value: 20, max: 20}; options?.prepare?.(rest); }});
+  const burned = await burstFixture();
+  assert.deepEqual(burned.completed.map(event => event.state.actionDefinition.id), ["action:eye-rays", "action:bolt"], told.join("\n"));
+  assert.deepEqual(burned.completed[1].state.targets.map(target => target.tokenId).sort(), ["ally-token", "target-token"]);
+  assert.deepEqual(health(burned), [20, 27, 17, 20]);
+  // A dead creature in it is left out.
+  const dead = await burstFixture({prepare: ({ally}) => { ally.statuses = new Set(["dead"]); }});
+  assert.deepEqual(dead.completed[1].state.targets.map(target => target.tokenId), ["target-token"]);
+  assert.deepEqual(health(dead), [20, 27, 20, 20]);
+  // Its heights are a click's: 15 feet above its user's top, so an ally flying 60 feet up is out of it.
+  const flying = await burstFixture({prepare: ({ally}) => { ally.token.elevation = 60; }});
+  assert.deepEqual(flying.completed[1].state.targets.map(target => target.tokenId), ["target-token"]);
+  // With nobody in it (both 30 feet up), it runs nothing and nobody is told.
+  const empty = await burstFixture({prepare: ({ally, targetActor}) => { ally.token.elevation = 30; targetActor.token.elevation = 30; }});
+  assert.deepEqual(empty.completed.map(event => event.state.actionDefinition.id), ["action:eye-rays"]);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), false, told.join("\n"));
+  // One it cannot measure (no size) is the GM's, not silently dropped.
+  const unsized = await burstFixture({area: {size: {value: 0, unit: "ft"}}});
+  assert.deepEqual(unsized.completed.map(event => event.state.actionDefinition.id), ["action:eye-rays"]);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), true, told.join("\n"));
+  told.length = 0;
+  // A lasting one needs its area placed: the GM is told, and nothing runs.
+  const lasting = await burstFixture({area: {persistence: {duration: {unit: "round", value: 10}}}});
+  assert.deepEqual([lasting.completed.length, ...health(lasting)], [1, 20, 30, 20, 20]);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), true, told.join("\n"));
+});
+
 /** A spell at one creature (1 Psychic) that uses other Actions of its creature once it completes (`uses`); `extra` replaces its parts. */
 const usesOthers = (uses, extra={}) => ({schemaVersion: 1, id: "action:smite", label: "Smite", tags: ["spell"],
   costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},

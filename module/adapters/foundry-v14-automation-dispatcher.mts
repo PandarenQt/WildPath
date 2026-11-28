@@ -8,6 +8,7 @@ import {AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, 
 import {sunlightContext} from "./foundry-v14-sunlight.mjs";
 import {environmentContext} from "./foundry-v14-environment.mjs";
 import {alliedTokens, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
+import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-placement.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {durationSeconds} from "../helpers/metamagic.mjs";
@@ -72,6 +73,15 @@ const immuneTo = (actor: (AutomationActor & {unaffectingRule?(definition: Data):
   Boolean(actor?.unaffectingRule?.(definition)) || [...(actor?.effects ?? [])].some(effect => !effect.disabled
     && ((effect as {flags?: {wildpath?: {conditionEffect?: {metadata?: Data}}}}).flags?.wildpath?.conditionEffect?.metadata
       ?.immuneTo === definition.id));
+
+/**
+ * Whether an Action from `token` acts on `other`, one of the creatures its area or `around` reaches (an aura Trigger's, a
+ * used Emanation's): never a dead creature, one immune to the Action for now, nor one its `targeting.eligible` leaves out
+ * (ineligibleTarget: "that can hear it").
+ */
+const actsOn = (definition: Data, token: Placed | null) => (other: Placed) => !deadCreature(other.actor)
+  && !immuneTo(other.actor as never, definition)
+  && !ineligibleTarget((definition.targeting as Data | undefined)?.eligible, other as never, token as never);
 
 /** The query a Player's client uses to report an event on an Actor it owns to the active GM. */
 export const AUTOMATION_QUERY = "wildpath.automationEvent";
@@ -500,15 +510,13 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const placed = (list: Placed[]) => placedTargets(list, token?.parent?.id);
       const sceneTokens = [...((token as Placed | null)?.parent?.tokens ?? [])] as Array<Placed & {hidden?: boolean}>;
       const pickable = (other: Placed & {hidden?: boolean}) => (other.hidden !== true) && !deadCreature(other.actor);
-      // One its Action's `targeting.eligible` leaves out (ineligibleTarget: "that can hear it") is not among them.
-      const eligible = (other: Placed) => !ineligibleTarget((definition.targeting as Data | undefined)?.eligible, other as never, token as never);
       const eventTarget = String((targets[0] as {tokenId?: string} | undefined)?.tokenId ?? "");
       // Everyone in the Emanation (or swallowed, or held by a condition) at once: one Action, one damage roll (2024).
       // Never a dead creature, an object now (a creature that died swallowed).
       const acted = around ? placed((around.swallowed ? swallowedBy(actor, token as Placed | null)
         : around.condition ? heldBy(actor, token as Placed | null, around)
           : tokensAround(token as never, around as never) as Placed[])
-        .filter(other => !deadCreature(other.actor) && !immuneTo(other.actor as never, definition) && (!picksAround || pickable(other)) && eligible(other)))
+        .filter(other => actsOn(definition, token as Placed | null)(other) && (!picksAround || pickable(other))))
         : choosing ? [...(choice?.includeSelf ? [self] : []), ...placed(creaturesInRange(token as Placed | null, definition))]
           : (choice?.from === "trigger-target") ? placed(sceneTokens.filter(other => (other.id === eventTarget) && other.actor))
             : [self];
@@ -632,7 +640,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
    * none, or when the used Action targets only itself), on behalf of `initiatorUserId`; keyed by `key` (the completed
    * resolution), so it never runs twice; `holdsActor` when that Action was its creature's own (a user's), so its creature's
    * next Action waits for them (Q27), never for one a Trigger or an area ran. One its creature lacks, whose creatures are no longer on the scene, or that
-   * covers an area (placed by its user) is the GM's to use by hand. Active GM only.
+   * covers an area (placed by its user) is the GM's to use by hand, but for an instant Emanation from its user, which acts
+   * on those within it as a click's area would be. Active GM only.
    * A use may also give `castLevel` (a spell cast free at that level: atCastLevel) and `confirm` (its user is first asked
    * Release or Not now: releaseChoice), and `notice`, the GM notice when it cannot run (UsedActionFailed by default).
    * Each runs as its Item (`item`: its id, rules, `grantedBy` and `source`), so its own Modifiers count and a spell's level
@@ -679,15 +688,32 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const resolutionId = use ? `${key}:use:${index}:${actionId}` : `${key}:use:${actionId}`;
       const targeting = String((own?.targeting as {type?: string} | undefined)?.type ?? "");
       const onSelf = ["self", "none"].includes(targeting);
+      // An instant Emanation from its user (a burst "from you") is measured as a click's is (foundryAreaFootprint, then
+      // foundryAreaTargetTokens: its heights, its user outside it), whoever drew it; it keeps cover (Q103 default).
+      // shortcut: a lasting one (`area.persistence`) is still the GM's, as its area is not placed; upgrade by placing it
+      // through the areas adapter. shortcut: its size is the written one, as its choices (a scaleArea level) are made
+      // after its targets; upgrade by resolving its configuration first.
+      const area = own?.area as {shape?: string; size?: {value?: unknown}; persistence?: unknown} | undefined;
+      const emanation = (targeting === "area") && (area?.shape === "emanation") && (area.persistence == null)
+        && Boolean(token?.parent) && (Number(area.size?.value) > 0);
+      // Not measured (no grid, no footprint) is the GM's, as an area always was.
+      const measured = emanation ? foundryAreaFootprint({definition: own as never, sourceToken: token as never, points: []}) : null;
       const ids = targets.map(target => target.tokenId);
-      const placed = onSelf ? [] : (use?.target === "pick") ? placedTargets(creaturesInRange(token as Placed | null, own ?? {}), token?.parent?.id)
-        : placedTargets(sceneTokens.filter(other => ids.includes(other.id) && other.actor && !(use && (other.id === token?.id))), token?.parent?.id);
+      const placed = onSelf ? [] : measured?.ok
+        ? placedTargets((foundryAreaTargetTokens({sourceToken: token as never, footprint: measured.footprint, definition: own as never}) as unknown as Placed[])
+          .filter(actsOn(own ?? {}, token as Placed | null)), token?.parent?.id)
+        : (use?.target === "pick") ? placedTargets(creaturesInRange(token as Placed | null, own ?? {}), token?.parent?.id)
+          : placedTargets(sceneTokens.filter(other => ids.includes(other.id) && other.actor && !(use && (other.id === token?.id))), token?.parent?.id);
+      // A measured Emanation with nobody in it does nothing, so there is nothing to tell.
+      if ( measured?.ok && !placed.length ) continue;
       // A drawn ray with no creature drew it at its own (usedOptionActions); a definition's use needs one to act on.
-      if ( !own || (targeting === "area") || (!onSelf && (use ? !placed.length : (ids.length && !placed.length))) ) {
+      if ( !own || ((targeting === "area") && !measured?.ok) || (!onSelf && (use ? !placed.length : (ids.length && !placed.length))) ) {
         await tell(notice, {name, action: used}, resolutionId);
         continue;
       }
       const {controllerCosts: _paid, ...rest} = own;
+      // Its Emanation already measured who it reaches; its "self" range would refuse them, as it does not for a click's area.
+      if ( measured?.ok ) delete rest.range;
       const definition: Data = Number.isInteger(castLevel) ? atCastLevel(rest as {configuration?: Data[]}, Number(castLevel)) : rest;
       const configuration = [...(confirm ? [releaseChoice(String(label ?? item?.name ?? actionId), String(item?.name ?? actionId), castLevel)] : []),
         ...((definition.configuration ?? []) as Data[])];
