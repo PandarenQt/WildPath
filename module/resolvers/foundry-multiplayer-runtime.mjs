@@ -197,7 +197,7 @@ export function registerFoundryV14MultiplayerResolution({
     notify: event => notifyMultiplayerFailure(event, {logger}),
     publishResult: createFoundryV14ChatCardAdapter({game}),
     // A reaction's own push (Gathered Swarm's aimed move): only its state, so its landing is its own (`input.pushTo`).
-    afterChildCompleted: async ({resolutionId, state}) => {
+    afterChildCompleted: async ({resolutionId, state, actor, initiatorUserId}) => {
       await pushes.afterResolution({state});
       // The Exhaustion 6 it gave dies as it completes, not when its parent does: a parent it stops never completes.
       await dying.settleDeaths([]);
@@ -205,6 +205,9 @@ export function registerFoundryV14MultiplayerResolution({
       // goes on meanwhile.
       raiseActionPoolChanges({resolutionId, state}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
         ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
+      // A spell cast as a reaction (Shield) is a cast: its "when you cast" Triggers, not awaited either.
+      reportReactionCast({resolutionId, state, actor, initiatorUserId}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
+        .catch(error => logger.warn("Wild Path | A cast trigger failed", error));
     },
     afterCompleted: async completed => {
       const event = {...completed, options: configuredOptions(completed)};
@@ -1985,6 +1988,19 @@ export async function reportCountered({resolutionId, options, state, initiatorUs
   if ( !actor || !automation || !cast ) return [];
   const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
   return automation.dispatch("action.cast", {actor, token, ...cast, key: String(resolutionId ?? state?.id ?? ""), initiatorUserId});
+}
+
+/**
+ * A spell cast as a reaction (Shield, Counterspell; the coordinator's afterChildCompleted): its creature's `action.cast`
+ * Triggers, told as a completed cast's (actionCompletedEvent) and run as reportCountered runs them, on behalf of the user
+ * who answered the reaction, keyed by its own resolution. A declined reaction ("Not now") cast nothing.
+ */
+export async function reportReactionCast({resolutionId, state, actor, initiatorUserId=null}={}, {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  if ( !state?.actionDefinition || configurationDeclined(state.configuration) ) return [];
+  const cast = actionCompletedEvent({state});
+  if ( !cast.tags.includes("cast") ) return [];
+  return reportCountered({resolutionId, options: {actor}, state, initiatorUserId}, cast, {automation, fromUuid});
 }
 
 /** The spell an Action is part of: its converted source (a spell's Actions, its follow-ups included, share it). */

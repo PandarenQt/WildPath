@@ -600,7 +600,7 @@ test("a rider on its creature's own cast that reaches a creature it picks: \"aft
   "a creature it picks within 60 ft; its pool; asked");
   const notes = feature.flatMap(item => item.flags.wildpath.conversion.notes);
   assert.deepEqual(notes, ["trigger: \"Test Rider\" after a spell cast as a Reaction is by hand"],
-    "no longer a passive note; a Reaction's cast reports no completion, so that case stays by hand");
+    "no longer a passive note; a Reaction's cast reports no completion, so an \"after\" Trigger's case stays by hand");
   assert.deepEqual(notes.map(noteReason), ["trigger: after a spell cast as a Reaction (by hand)"]);
 
   // Gear's Temporary Hit Points for itself or another, on a Metamagic option, while attuned.
@@ -610,6 +610,8 @@ test("a rider on its creature's own cast that reaches a creature it picks: \"aft
   assert.deepEqual([heal.event, heal.match, heal.predicate, heal.action.targetChoice, heal.action.healing[0].healingType],
     ["action.cast", {tagsAll: ["cast", "metamagic"]}, {not: {equals: {path: "owner.system.attunement", value: "required"}}},
       {from: "creatures", range: 30, includeSelf: true}, "temporary"]);
+  assert.ok(!gear.flatMap(item => item.flags.wildpath.conversion.notes).some(note => note.includes("cast as a Reaction")),
+    "\"when you cast\": a spell cast as a reaction reports action.cast too, so nothing is by hand");
   // One whose rule dnd5e gives only on another document (an Outer Essence Shard's property): its wording from the table.
   assert.deepEqual(trigger(convert({identifier: "good-essence-shard", description: "<p>Good. You or one creature of your choice that you can "
     + "see within 30 feet of you gains 2d10 temporary hit points.</p>"}))?.match, {tagsAll: ["cast", "metamagic"]});

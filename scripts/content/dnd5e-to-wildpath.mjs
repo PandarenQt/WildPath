@@ -9889,13 +9889,14 @@ function castTrigger({document, activity, system, spell, level, scales, notes, p
   const definition = convertActivity({document, activity, system, spell, level, scales, notes: own, pool, saveDC, spellDC, creature, beasts,
     names});
   if ( !definition || !(definition.effects?.length || definition.damage?.length || definition.healing?.length) ) return null;
+  const when = /^when/iu.test(cast[0]);
   notes.push(...own.filter(note => !note.startsWith("activation:")),
-    // A reaction's spell (Shield, Counterspell) resolves inside the Action it answers and reports no completion of its own.
-    `trigger: "${document.name}" after a spell cast as a Reaction is by hand`);
+    // A reaction's spell (Shield, Counterspell) reports action.cast but no completion of its own, so only "after" misses it.
+    ...(when ? [] : [`trigger: "${document.name}" after a spell cast as a Reaction is by hand`]));
   const schools =cast[1] ? cast[1].toLowerCase().split(" or ").map(school => `school:${school}`) : [];
   const match = {tagsAll: ["cast", ...(cast[2] ? ["slot"] : []), ...(cast[3] ? ["metamagic"] : [])], ...(schools.length ? {tagsAny: schools} : {})};
   return {schemaVersion: 1, id: `after-cast-${slugify(activity.name || document.name)}`, type: "Trigger", data: {kind: "automation",
-    event: /^when/iu.test(cast[0]) ? "action.cast" : "action.completed", match,
+    event: when ? "action.cast" : "action.completed", match,
     ...((document.system?.attunement === "required") ? {predicate: {not: {equals: {path: "owner.system.attunement", value: "required"}}}} : {}),
     action: {...definition, label: document.name, targeting: {type: "single", required: true, count: 1},
       targetChoice: {from: "creatures", range: Number(reach[2]), ...(reach[1] ? {includeSelf: true} : {})},

@@ -164,7 +164,9 @@ Parent and child transactions remain separate. This lets a reaction commit befor
 re-evaluates downstream consequences that the reaction may have changed.
 
 A completed child gets its own follow-ups on the authority before its parent goes on (the coordinator's
-`afterChildCompleted`, once per child, with only the child's state): today its own `push`, aimed or not, which the
+`afterChildCompleted`, once per child, with the child's state, its creature and its reactor's user): its own `push`,
+its Exhaustion 6, its pools' `pool.changed` and, for a spell (Shield), its creature's `action.cast` Triggers
+(`reportReactionCast`, 2026-11-28, not awaited). Its `push`, aimed or not, the
 forced-movement adapter moves as it moves an Action's (2026-11-21, Q56). Before this a reaction's own push did nothing,
 so a plain one (the SRD's Open Hand Technique (Push): a failed Strength save, 15 feet away) now moves its creature
 mid-attack, before its parent goes on. A reaction child's other after-completion steps (areas,

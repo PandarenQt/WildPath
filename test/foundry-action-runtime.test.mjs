@@ -47,6 +47,7 @@ import {
   reportActionCompleted,
   actionCompletedFollowUps,
   reportCountered,
+  reportReactionCast,
   usedOptionActions,
   usedDefinitionActions,
   useDrawnActions,
@@ -8206,6 +8207,36 @@ test("reportActionCompleted: a completed cast reports action.cast before action.
   await reportActionCompleted({resolutionId: "strike:1", options: {actor}, state: {id: "strike:1", actionDefinition: {id: "action:strike",
     tags: ["weapon"]}, source: {}}}, {automation, fromUuid: async () => null});
   assert.deepEqual(dispatched, [["action.cast", "cast:1"], ["action.completed", "cast:1"], ["action.completed", "strike:1"]]);
+});
+
+test("reportReactionCast: a spell cast as a reaction reports action.cast on behalf of its reactor's user; not a declined one or a non-spell", async () => {
+  const dispatched = [];
+  const automation = {dispatch: async (type, event) => { dispatched.push([type, event.key, event.actor?.uuid, event.initiatorUserId,
+    event.tags.filter(tag => ["cast", "spell"].includes(tag)), event.token]); return []; }};
+  const actor = {id: "a", uuid: "Actor.a"};
+  const shield = {id: "shield:1", status: RESOLUTION_STATE_STATUS.COMPLETED, actionDefinition: {id: "action:shield", tags: ["spell"]},
+    source: {tokenRef: "Scene.s.Token.t"}};
+  const fromUuid = async uuid => (uuid === "Scene.s.Token.t") ? "token" : null;
+  await reportReactionCast({resolutionId: "shield:1", state: shield, actor, initiatorUserId: "player-a"}, {automation, fromUuid});
+  // "Not now" on its configuration: it cast nothing.
+  await reportReactionCast({resolutionId: "shield:2", state: {...shield, id: "shield:2", configuration: {trace: [{status: "decline",
+    data: {declined: true}}]}}, actor, initiatorUserId: "player-a"}, {automation, fromUuid});
+  await reportReactionCast({resolutionId: "parry:1", state: {...shield, id: "parry:1", actionDefinition: {id: "action:parry", tags: ["weapon"]}},
+    actor, initiatorUserId: "player-a"}, {automation, fromUuid});
+  assert.deepEqual(dispatched, [["action.cast", "shield:1", "Actor.a", "player-a", ["spell", "cast"], "token"]],
+    "only the cast, as a completed cast's event, keyed by the reaction's own resolution");
+});
+
+test("the coordinator hands a completed reaction's creature and its reactor's user to afterChildCompleted; the runtime reports its cast there", async t => {
+  const children = [];
+  const {player, gm, intent} = counterattackFixture(t, {afterChild: async event => { children.push(event); }});
+  const declared = await player.declareActionIntent(intent);
+  assert.equal(gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.deepEqual(children.map(child => [child.state.actionDefinition?.label, Boolean(child.actor?.uuid), child.initiatorUserId]),
+    [["Counterattack", true, "gm-a"]], "the GM answered the target's counterattack");
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
+  assert.match(child, /reportReactionCast\(\{resolutionId, state, actor, initiatorUserId\}/u);
 });
 
 /** A Faithful Hound-shaped Trigger: as its creature's turn starts, a save by one creature around it its controller picks. */

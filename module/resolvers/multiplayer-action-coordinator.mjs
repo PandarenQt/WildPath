@@ -1041,8 +1041,7 @@ export function createMultiplayerActionCoordinator({
     record.publishedChildIds ??= new Set();
     if ( record.publishedChildIds.has(state.id) ) return;
     record.publishedChildIds.add(state.id);
-    const initiatorUserId = lookupControllerUserIds(record.services?.reactions?.controllerUserIdsByActor,
-      stateSourceRefs(state))[0] ?? null;
+    const initiatorUserId = childInitiatorUserId(record, state);
     try {
       const sanitized = sanitizeResolutionResultForTransport({state, result: {ok: true},
         authorityUserId: record.authorityUserId, initiatorUserId});
@@ -1055,6 +1054,11 @@ export function createMultiplayerActionCoordinator({
     }
   }
 
+  /** The user who answered a reaction for its creature (its controller), who authors its card and its follow-ups. */
+  function childInitiatorUserId(record, state) {
+    return lookupControllerUserIds(record.services?.reactions?.controllerUserIdsByActor, stateSourceRefs(state))[0] ?? null;
+  }
+
   /**
    * A completed reaction's own follow-ups on the authority (its aimed push: Gathered Swarm's), once, before its parent
    * goes on; they never change its outcome. Only its own state: its parent's options (an Item's landing) are not its own.
@@ -1065,7 +1069,9 @@ export function createMultiplayerActionCoordinator({
     if ( record.followedChildIds.has(state.id) ) return;
     record.followedChildIds.add(state.id);
     try {
-      await afterChildCompleted({resolutionId: state.id, state});
+      // Its creature and its reactor's user: a cast's `action.cast` Triggers run on its behalf.
+      await afterChildCompleted({resolutionId: state.id, state, actor: actorForResolutionState(record, state),
+        initiatorUserId: childInitiatorUserId(record, state)});
     } catch (error) {
       (logger ?? console).warn("Wild Path | Reaction follow-up failed", error);
     }

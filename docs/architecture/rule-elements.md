@@ -573,14 +573,19 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   pay for (its pool spent) is skipped before anything is asked (`affordable`), as is one with nobody to act on: no
   living, visible creature in range for its pick, or (`targetChoice: {from: "trigger-target"}`) no first target of
   the completed Action, which it then acts on. Limits: a spell cast as a reaction is part of the reacted-to Action's
-  record and reports nothing, so the converter notes that case as by hand on each document; Seeking Spell (2024) is a
+  record and reports no `action.completed` (only `action.cast`, below), so the converter notes that case as by hand on
+  each "after you cast" document; Seeking Spell (2024) is a
   reroll offer, not a Metamagic choice, so it gives no `metamagic` tag; with no GM connected nothing dispatches, as for
   every automatic trigger.
 - `action.cast` (2026-11-21, Q24) is "when you cast": its creature cast a spell, even one countered once its casting
   began. "After you cast" stays `action.completed`, which a countered cast never reaches. A completed cast (an
   `action.completed` event tagged `cast`) reports `action.cast` first, with the same tags, targets, data and key. A
   cast that a counter stopped (a `COUNTERED` warning: Counterspell, or the no-save `counters` of an Ioun Stone) reports
-  it from the runtime's `afterCancelled` (`afterActionCancelled`: `counteredCastEvent`, `reportCountered`). It is reported only for an Action a
+  it from the runtime's `afterCancelled` (`afterActionCancelled`: `counteredCastEvent`, `reportCountered`). A spell cast
+  as a reaction (Shield, Counterspell, Hellish Rebuke) reports it as its child completes (the coordinator's
+  `afterChildCompleted`, now given the child's creature and its reactor's user: `reportReactionCast`, 2026-11-28), with
+  a completed cast's tags, keyed by the child's resolution, not awaited; a declined one ("Not now") reports nothing, and a
+  reaction cast a counter stops reports nothing either (a child that does not complete). It is reported only for an Action a
   user used (the coordinator now passes `used` there too), with the tags `actionCompletedEvent` gives plus `countered`,
   and `slot` when a spell slot would have paid for it. That payment is worked out before `afterCountered` spends
   anything, so the slot counts though a counter spends none (Q97 (b) default). Its Metamagic option keeps its
