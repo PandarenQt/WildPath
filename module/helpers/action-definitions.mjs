@@ -25,11 +25,13 @@ import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMa
  * makes another creature save (`forcesSave`), or is one it used (`acts`: Invisibility's "casts a spell"); an Action
  * restores Hit Points to it (`healed`); its creature's Temporary Hit Points reach 0 (`temporaryHealthGone`); its creature,
  * or its giver (`of: "source"`), has none of `status` any more (`statusEnds`: "when your Rage ends"); its giver and its
- * creature are on different planes (`sourceAway`: "until the aboleth ... is on a different plane").
+ * creature are on different planes (`sourceAway`: "until the aboleth ... is on a different plane"); its creature finished a
+ * move of at least `feet` along its route, a willing one only with `willing: true` (`moves`: Booming Blade's "willingly
+ * moves 5 feet or more").
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
-  "temporaryHealthGone", "statusEnds", "sourceAway"]);
+  "temporaryHealthGone", "statusEnds", "sourceAway", "moves"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
@@ -2197,8 +2199,8 @@ function validateCustomEffect(effect, path, errors) {
 /**
  * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
  * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
- * ACTION_ENDINGS value; `status` (required) and `of` only on `statusEnds`. An object's other keys are refused until an
- * ending reads them.
+ * ACTION_ENDINGS value; `status` (required) and `of` only on `statusEnds`; `feet` (0 or more) and `willing` (a boolean)
+ * only on `moves`. An object's other keys are refused until an ending reads them.
  */
 function validateEndsWhen(endsWhen, path, errors) {
   if ( endsWhen == null ) return;
@@ -2209,10 +2211,16 @@ function validateEndsWhen(endsWhen, path, errors) {
     const keys = isPlainObject(ending) ? Object.keys(ending) : [];
     const filtered = keys.includes("actions") && ACTION_ENDINGS.includes(when);
     const watched = when === "statusEnds";
+    const moves = when === "moves";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
-      || (["status", "of"].includes(key) && watched))) ) {
+      || (["status", "of"].includes(key) && watched) || (["feet", "willing"].includes(key) && moves))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds; feet and willing only on moves).`));
+      return;
+    }
+    if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
+      && [undefined, true, false].includes(ending?.willing)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "moves is {when: \"moves\", feet?: a number of 0 or more, willing?: a boolean}."));
       return;
     }
     const statuses = [ending?.status ?? []].flat();

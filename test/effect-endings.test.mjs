@@ -44,7 +44,6 @@ test("an effect's endings are validated in both places: one list, a {when} objec
   assert.deepEqual(paths([prone("moved")]), ["effects.0.metadata.endsWhen"], "metadata.endsWhen is validated now");
   assert.deepEqual(paths([{...row, endsWhen: ["attacked", "moved", {when: "saves", feet: 5}, {}]}]),
     ["effects.0.endsWhen.1", "effects.0.endsWhen.2", "effects.0.endsWhen.3"], "an unknown ending, a key no ending reads, no when");
-  assert.deepEqual(paths([{...row, endsWhen: {when: "moves"}}]), ["effects.0.endsWhen"]);
   // The list reaches the applied effect's definition, kept whole.
   const definition = normalizeActionDefinition({...help, effects: [{...row, endsWhen: ["attacked", {when: "saves"}]}]});
   assert.deepEqual(definition.effects[0].endsWhen, ["attacked", {when: "saves"}]);
@@ -370,4 +369,120 @@ test("temporaryHealthGone: its creature's Temporary Hit Points reaching 0 end it
     globalThis.Actor = base;
     globalThis.game = game;
   }
+});
+
+test("moves takes feet (0 or more) and willing (a boolean), only on moves, in either place", () => {
+  const help = commonAction({}, "help").system.definition;
+  const row = help.effects[0];
+  const paths = endsWhen => validateActionDefinition({...help, effects: [{...row, endsWhen},
+    {id: "c", type: "condition", conditionId: "charmed", metadata: {endsWhen}}]}).errors.map(error => error.path);
+  assert.deepEqual(paths(["moves", {when: "moves"}, {when: "moves", feet: 5, willing: true}, {when: "moves", feet: 0, willing: false}]), []);
+  const refused = [{when: "moves", feet: -5}, {when: "moves", feet: "5"}, {when: "moves", feet: null}, {when: "moves", willing: "yes"},
+    {when: "attacks", feet: 5}, {when: "statusEnds", status: "raging", willing: true}, {when: "moves", status: "raging"}];
+  assert.deepEqual(paths(refused), [...refused.keys()].map(index => `effects.0.endsWhen.${index}`)
+    .concat([...refused.keys()].map(index => `effects.1.metadata.endsWhen.${index}`)),
+  "a negative or non-number feet, a non-boolean willing, feet or willing on another ending, status on moves");
+});
+
+// A creature that records each deletion with its options (endedBy).
+const recorded = (id, effects) => {
+  const actor = creature(id, {effects});
+  actor.deletions = [];
+  actor.deleteEmbeddedDocuments = async function(_type, ids, options) { this.deleted.push(...ids); this.deletions.push({ids, options}); };
+  return actor;
+};
+const endedBy = when => ({wildpath: {endedBy: when}});
+
+test("moves: a finished move of at least feet ends its creature's effect, a willing one only its own move (Booming Blade)", async () => {
+  const {endEffectsWhenMoved} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  // Each step's movement.transition, then the move's end, as the movement authority delivers them.
+  let moves = 0;
+  const run = async (route, {type="movement.completed", kind="voluntary", user="gm"}={}) => {
+    const movementId = `m${moves++}`;
+    const rogue = recorded("rogue", [{id: "blade", endsWhen: {when: "moves", feet: 5, willing: true}},
+      {id: "footwork", metadata: {endsWhen: "moves"}}, {id: "far", endsWhen: [{when: "moves", feet: 15}]}, {id: "other", endsWhen: "attacks"}]);
+    const scene = {grid: {distance: 5}, tokens: {get: id => ((id === "rogue") ? {actor: rogue} : null)}};
+    const game = {...gmGame([rogue]), user: {id: user}, scenes: {get: id => ((id === "s") ? scene : null)}};
+    const data = {movementId, movementKind: kind, tokenRef: "token:s.rogue"};
+    const at = ([x, y]) => ({anchor: {x, y}, footprint: {topology: "square"}});
+    for ( let index = 1; index < route.length; index++ ) {
+      await endEffectsWhenMoved({type: "movement.transition", data: {...data, from: at(route[index - 1]), to: at(route[index])}}, {game});
+    }
+    const ended = await endEffectsWhenMoved({type, data}, {game});
+    return {ended, deletions: rogue.deletions};
+  };
+  assert.deepEqual(await run([[0, 0], [1, 0], [2, 0]]), {ended: ["blade", "footwork"],
+    deletions: [{ids: ["blade", "footwork"], options: endedBy("moves")}]}, "a willing 10-foot move, its cause passed on");
+  assert.deepEqual((await run([[0, 0], [1, 1]])).ended, ["blade", "footwork"], "one diagonal step is 5 feet");
+  assert.deepEqual((await run([[0, 0], [1, 0], [2, 0], [3, 1]], {type: "movement.interrupted"})).ended, ["blade", "footwork", "far"],
+    "an interrupted move counts what it walked");
+  assert.deepEqual((await run([[0, 0], [1, 0], [2, 0]], {kind: "forced"})).ended, ["footwork"], "a push is no willing move");
+  assert.deepEqual((await run([[0, 0], [1, 0], [2, 0]], {kind: "teleport"})).ended, ["footwork"], "nor a teleport");
+  for ( const [route, options, why] of [[[[0, 0], [1, 0]], {user: "player"}, "only the active GM"],
+    [[[0, 0], [1, 0]], {type: "movement.started"}, "a move only begun"], [[[0, 0]], {}, "no step walked"]] ) {
+    assert.deepEqual(await run(route, options), {ended: [], deletions: []}, why);
+  }
+
+  // An effect applied mid-move (a snare's area entered after 20 feet stops the move) counts only the steps after it.
+  const snared = recorded("snared", []);
+  const scene = {grid: {distance: 5}, tokens: {get: () => ({actor: snared})}};
+  const game = {...gmGame([snared]), scenes: {get: () => scene}};
+  const data = {movementId: "snare", movementKind: "voluntary", tokenRef: "token:s.snared"};
+  const step = x => endEffectsWhenMoved({type: "movement.transition", data: {...data,
+    from: {anchor: {x, y: 0}, footprint: {topology: "square"}}, to: {anchor: {x: x + 1, y: 0}}}}, {game});
+  for ( const x of [0, 1, 2, 3] ) await step(x);
+  snared.effects.push(...recorded("x", [{id: "snare", endsWhen: {when: "moves", feet: 10}}, {id: "stop", endsWhen: "moves"}]).effects);
+  assert.deepEqual(await endEffectsWhenMoved({type: "movement.interrupted", data}, {game}), [], "applied as the move stopped: nothing walked since");
+  await endEffectsWhenMoved({type: "movement.transition", data: {...data, movementId: "next",
+    from: {anchor: {x: 4, y: 0}, footprint: {topology: "square"}}, to: {anchor: {x: 5, y: 0}}}}, {game});
+  assert.deepEqual(await endEffectsWhenMoved({type: "movement.completed", data: {...data, movementId: "next"}}, {game}), ["stop"],
+    "its next move of 5 feet ends the any-step effect, not the 10-foot snare");
+});
+
+test("every ending passes its cause to its deletion, one deletion per ending (endedBy)", async () => {
+  const {endEffects} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const actor = recorded("caster", [{id: "a"}, {id: "b"}, {id: "c"}]);
+  const [a, b, c] = actor.effects;
+  assert.deepEqual(await endEffects(actor, [{effect: a, when: "acts"}, {effect: b, when: "damages"}, {effect: c, when: "acts"}]), ["a", "b", "c"]);
+  assert.deepEqual(actor.deletions, [{ids: ["a", "c"], options: endedBy("acts")}, {ids: ["b"], options: endedBy("damages")}]);
+  assert.deepEqual(await endEffects(actor, []), []);
+  assert.equal(actor.deletions.length, 2, "nothing ended, nothing deleted");
+
+  // The readers name the ending each effect met: an Invisible caster's damage and its cast in one Action.
+  const caster = recorded("caster", [{id: "invisible", metadata: {endsWhen: INVISIBILITY}}, {id: "veil", metadata: {endsWhen: "damages"}},
+    {id: "hide", metadata: {endsWhen: {when: "acts", actions: {tagsAny: ["cast"]}}}}]);
+  const victim = {id: "v", uuid: "Actor.victim"};
+  const state = {id: "now", source: {tokenRef: "Scene.s.Token.c"}, actionDefinition: {id: "bolt", tags: ["spell"]},
+    mutationPlans: [{type: "durabilityDamage", target: {uuid: "Scene.s.Token.v"}, plan: {ok: true, amount: 4}}]};
+  const fromUuid = async uuid => ((uuid === "Scene.s.Token.c") ? {id: "c", actor: caster} : {actor: victim});
+  assert.deepEqual(await endEffectsOnActing({state}, {fromUuid}), ["invisible", "veil", "hide"]);
+  assert.deepEqual(caster.deletions, [{ids: ["invisible", "veil"], options: endedBy("damages")}, {ids: ["hide"], options: endedBy("acts")}]);
+
+  const barbarian = recorded("barb", [{id: "own", endsWhen: {when: "statusEnds", status: "raging"}}]);
+  await (await import("../module/resolvers/foundry-multiplayer-runtime.mjs")).endEffectsOnStatusChange(ended(barbarian, ["raging"]), {},
+    {game: gmGame([barbarian])});
+  assert.deepEqual(barbarian.deletions, [{ids: ["own"], options: endedBy("statusEnds")}]);
+});
+
+test("an effect.ended Trigger reads its ending's cause (event.data.endedBy), from any client's deletion", async () => {
+  const fs = await import("node:fs");
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const haste = JSON.parse(fs.readFileSync("packs/_source/srd-items/haste-cast-phbsplHaste00000.json", "utf8"));
+  // Booming Blade's shape on Haste's Trigger: it answers only an ending by moving.
+  const rules = structuredClone(haste.system.definition.effects[0].ruleElements).map(rule => ((rule.type === "Trigger")
+    ? {...rule, data: {...rule.data, triggerPredicate: {equals: {path: "event.data.endedBy", value: "moves"}}}} : rule));
+  const actor = {id: "pc", uuid: "Actor.pc", documentName: "Actor", items: [], effects: [], statuses: new Set(),
+    getActiveTokens: () => [], getDependentTokens: () => [{id: "token-pc", parent: {id: "scene"}}]};
+  const sheathed = {id: "sheathed", type: "effect", name: "Sheathed", disabled: false, parent: actor, system: {ruleElements: rules}};
+  const runs = async options => {
+    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
+    const users = {activeGM: {id: "gm"}};
+    const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users}, coordinator,
+      resolveAction: async () => ({ok: true}), logger: {warn() {}}});
+    return (await automation.onEffectDeleted(sheathed, options)).length;
+  };
+  // An ending a player's client committed (a potion's "healed") keeps its cause: the deleter is not asked.
+  assert.equal(await runs(endedBy("moves")), 1, "its creature moved");
+  assert.equal(await runs(endedBy("damaged")), 0, "another ending");
+  assert.equal(await runs({}), 0, "its duration ran out, or someone deleted it by hand");
 });

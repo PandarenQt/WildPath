@@ -486,7 +486,9 @@ happens to that creature:
   effect for bookkeeping must pass the flag. Limit: an Action that removes such an effect through a condition
   delta and then rolls back restores the effect, but its `effect.ended` Action has already run. Haste's lethargy is one: `{type: "Trigger", data: {event:
   "effect.ended", action: {..., costs: {allOf: []}, effects: [/* Incapacitated, Speed 0, until the end of its
-  next turn */]}}}` on Hasted.
+  next turn */]}}}` on Hasted. An ending passes its cause (`endedBy`, an `endsWhen` value: action-definitions.md, "Ending
+  on a move, and an ending's cause"), which reaches the Trigger as `event.data.endedBy` from whichever client deleted it;
+  Booming Blade's thunder requires `"moves"` there.
   - An Item's enchantment (an effect on an Item naming `flags.wildpath.enchantment.creatorRef`, inventory.md) runs
     its `effect.ended` Triggers on its creator, never on the creature holding the Item, since wave D B17. It ends when
     it is deleted (`deleteActiveEffect`: Dispel Magic, its End control, its creator's `limit` passed, an Action's

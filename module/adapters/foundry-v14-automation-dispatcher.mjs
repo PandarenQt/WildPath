@@ -742,6 +742,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      * (`flags.wildpath.enchantment.creatorRef`) runs them on its creator, never on whoever holds the Item (a soul
      * vessel broken returns its caster), and only from an Item a creature holds whose copy (same key, creator and making)
      * lives on no creature: a world or compendium copy, or a duplicate going, ends nothing. Only the active GM dispatches.
+     * The ending that ended it (`{wildpath: {endedBy}}`: an endsWhen value, the runtime's endEffects) reaches the Trigger as
+     * `event.data.endedBy` from whichever client deleted it: an ending a player's client commits (a potion's `healed`)
+     * keeps its cause, and only an owner of the effect, who could delete it anyway, can delete it with one.
      */
     async function onEffectDeleted(effect, options = {}) {
         const parent = effect?.parent;
@@ -756,7 +759,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         const actor = (creatorRef ? await fromUuid?.(creatorRef) : parent);
         if (!actor)
             return [];
-        return dispatch(EFFECT_ENDED, { actor, token: creatureToken(actor), data: { effectId: effect.id }, owners: [effect] });
+        const endedBy = (typeof options?.wildpath?.endedBy === "string") ? options.wildpath.endedBy : null;
+        return dispatch(EFFECT_ENDED, { actor, token: creatureToken(actor), data: { effectId: effect.id, ...(endedBy ? { endedBy } : {}) },
+            owners: [effect] });
     }
     /**
      * World time moved on by `seconds` (the updateWorldTime hook's dt): each creature's `time.elapsed` Triggers, with its

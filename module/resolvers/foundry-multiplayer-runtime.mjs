@@ -95,9 +95,10 @@ import {
 } from "../helpers/multiplayer-authority.mjs";
 import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
-import {publicName, tokenRef} from "../helpers/entity-refs.mjs";
+import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {completedTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed} from "../helpers/effect-sources.mjs";
@@ -427,6 +428,9 @@ export function registerFoundryV14MultiplayerResolution({
     globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game})
       .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   }
+  // A finished move ends its creature's `moves` effects (Booming Blade), on the active GM.
+  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void endEffectsWhenMoved(event, {game})
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   // Shared control of companions and summons: ownership follows their controllers (only a GM may change it).
   const companions = createFoundryCompanions({game, fromUuid: globalThis.fromUuid ?? (() => null)});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[COMPANION_QUERY] = companions.handleQuery;
@@ -3088,13 +3092,11 @@ export async function endEffectsWhenSaved({state}, {fromUuid}) {
   for ( const tokenId of new Set(saved) ) {
     const actor = scene?.tokens?.get(tokenId)?.actor;
     const fromSource = new Set((actor && source) ? effectsFrom(actor, source).map(effect => effect.id) : []);
-    const effects = [...(actor?.effects ?? [])].filter(effect => {
-      return endsOn(effect, "saves", tags) || (endsOn(effect, "savedBySource", tags) && fromSource.has(effect.id)
-        && !(effect.flags.wildpath.conditionEffect.metadata?.resolutionIds ?? []).includes(state.id));
-    });
-    if ( !effects.length ) continue;
-    await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
-    ended.push(...effects.map(effect => effect.id));
+    const effects = [...(actor?.effects ?? [])].map(effect => ({effect, when: endsOn(effect, "saves", tags) ? "saves"
+      : (endsOn(effect, "savedBySource", tags) && fromSource.has(effect.id)
+        && !(effect.flags.wildpath.conditionEffect.metadata?.resolutionIds ?? []).includes(state.id)) ? "savedBySource" : null}))
+      .filter(entry => entry.when);
+    ended.push(...await endEffects(actor, effects));
   }
   return ended;
 }
@@ -3108,8 +3110,7 @@ export async function endEffectsWhenChecked(actor, check) {
   const domains = new Set(["check", check.ability ? `check.${check.ability}` : null, check.skill ? `check.${check.skill}` : null].filter(Boolean));
   const used = [...actor.effects].filter(effect => endsOn(effect, "checks")
     && (effect.system?.ruleElements ?? []).some(rule => (rule.data?.domains ?? []).some(domain => domains.has(domain))));
-  if ( used.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", used.map(effect => effect.id));
-  return used.map(effect => effect.id);
+  return endEffects(actor, used.map(effect => ({effect, when: "checks"})));
 }
 
 /**
@@ -3146,9 +3147,7 @@ export async function endEffectsWhenDamaged({state}, {fromUuid}) {
     const effects = [...(actor?.effects ?? [])].filter(effect => {
       return endsOn(effect, "damaged", tags) && !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id);
     });
-    if ( !effects.length ) continue;
-    await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
-    ended.push(...effects.map(effect => effect.id));
+    ended.push(...await endEffects(actor, effects.map(effect => ({effect, when: "damaged"}))));
   }
   return ended;
 }
@@ -3168,9 +3167,7 @@ export async function endEffectsWhenHealed({state}, {fromUuid}) {
     const actor = document?.actor ?? document;
     const effects = [...(actor?.effects ?? [])].filter(effect => endsOn(effect, "healed", tags)
       && !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id));
-    if ( !effects.length ) continue;
-    await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
-    ended.push(...effects.map(effect => effect.id));
+    ended.push(...await endEffects(actor, effects.map(effect => ({effect, when: "healed"}))));
   }
   return ended;
 }
@@ -3200,12 +3197,11 @@ export async function endEffectsOnActing({state, used=true, ownUse=false}, {from
   const forcesSave = !countered && (state?.results?.saveResolution?.results ?? [])
     .some(result => result?.target?.tokenId && (String(result.target.tokenId) !== String(sourceToken.id)));
   const {tags} = countered ?? actionCompletedEvent({state});
-  const ending = effect => (damages && endsOn(effect, "damages", tags)) || (forcesSave && endsOn(effect, "forcesSave", tags))
-    || (((used !== false) || ownUse) && endsOn(effect, "acts", tags));
-  const effects = [...actor.effects].filter(effect => ending(effect)
-    && !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id));
-  if ( effects.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
-  return effects.map(effect => effect.id);
+  const ending = effect => ((damages && endsOn(effect, "damages", tags)) ? "damages" : null)
+    ?? ((forcesSave && endsOn(effect, "forcesSave", tags)) ? "forcesSave" : null)
+    ?? ((((used !== false) || ownUse) && endsOn(effect, "acts", tags)) ? "acts" : null);
+  return endEffects(actor, [...actor.effects].filter(effect => !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? [])
+    .includes(state.id)).map(effect => ({effect, when: ending(effect)})).filter(entry => entry.when));
 }
 
 /**
@@ -3256,20 +3252,18 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
     if ( !watching.length ) continue;
     const given = new Set(effectsFrom(holder, actor, game).map(entry => entry.id));
     const own = holder === actor;
-    const ending = watching.filter(entry => !statusEndingsPending.has(`${holder.uuid}.${entry.id}`)
-      && ((lost && own && statusGone(entry, "self"))
-      || (lost && given.has(entry.id) && statusGone(entry, "source"))
-      || (away(entry) && given.has(entry.id) && (planeOf(holder) !== plane))
-      || (away(entry) && own && giverAway(entry))));
+    const ending = watching.filter(entry => !statusEndingsPending.has(`${holder.uuid}.${entry.id}`)).map(entry => ({effect: entry,
+      when: ((lost && own && statusGone(entry, "self")) || (lost && given.has(entry.id) && statusGone(entry, "source"))) ? "statusEnds"
+        : ((away(entry) && given.has(entry.id) && (planeOf(holder) !== plane)) || (away(entry) && own && giverAway(entry))) ? "sourceAway"
+          : null})).filter(entry => entry.when);
     if ( !ending.length ) continue;
-    const keys = ending.map(entry => `${holder.uuid}.${entry.id}`);
+    const keys = ending.map(entry => `${holder.uuid}.${entry.effect.id}`);
     for ( const key of keys ) statusEndingsPending.add(key);
     try {
-      await holder.deleteEmbeddedDocuments("ActiveEffect", ending.map(entry => entry.id));
+      ended.push(...await endEffects(holder, ending));
     } finally {
       for ( const key of keys ) statusEndingsPending.delete(key);
     }
-    ended.push(...ending.map(entry => entry.id));
   }
   return ended;
 }
@@ -3277,6 +3271,63 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
 // The effects a watcher run is deleting: one batch removing two statuses calls the hooks back to back on the same final
 // statuses, and the second run must not delete them again.
 const statusEndingsPending = new Set();
+
+/**
+ * Ends `ended` (`[{effect, when}]`, `when` the ending that ended it) on `holder`, one deletion per ending, each passing
+ * its cause (`{wildpath: {endedBy: when}}`): an `effect.ended` Trigger reads it as `event.data.endedBy` (the dispatcher's
+ * onEffectDeleted, from a GM's deletion only), so Booming Blade's thunder answers its creature moving and not its
+ * duration running out. The ended effects' ids.
+ */
+export async function endEffects(holder, ended) {
+  for ( const when of new Set(ended.map(entry => entry.when)) ) {
+    await holder.deleteEmbeddedDocuments("ActiveEffect", ended.filter(entry => entry.when === when).map(entry => entry.effect.id),
+      {wildpath: {endedBy: when}});
+  }
+  return ended.map(entry => entry.effect.id);
+}
+
+// The feet each `moves` effect has seen its creature walk, by move (movementId), counted as each step lands.
+const walkedSince = new Map();
+
+/**
+ * Effects that end once their creature finishes a move (`{when: "moves", feet?, willing?}`), on the active GM, on
+ * `movement.completed` and `movement.interrupted` (fired once, on the authority that committed the move): when the
+ * steps it walked while the effect existed (each `movement.transition`, counted on WildPath's grid, so Difficult Terrain
+ * does not count double) are at least one and at least `feet` long and, with `willing: true`, the move was its own
+ * (`movementKind: "voluntary"`, not a push, pull or teleport). A step's event fires before any reaction or area its
+ * landing sets off, so an effect applied mid-move (a snare's area entered, an opportunity attack's Booming Blade) counts
+ * only the steps after it. Booming Blade's "willingly moves 5 feet or more" is `{when: "moves", feet: 5, willing: true}`,
+ * its thunder an `effect.ended` Trigger requiring `event.data.endedBy` to be "moves"; "until you stop moving" is
+ * `{when: "moves"}`.
+ * shortcut: each move is measured alone, so short drags never add up to `feet`, and a move without tactical anchors
+ * (gridless) ends nothing; upgrade by keeping a per-turn total if a rule needs it.
+ */
+export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
+  const data = event?.data;
+  const finished = [AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED].includes(event?.type);
+  if ( (!finished && (event?.type !== AUTOMATION_EVENT_TYPES.MOVEMENT_TRANSITION))
+    || (game?.users?.activeGM?.id !== game?.user?.id) ) return [];
+  const ref = parseEntityRef(data?.tokenRef);
+  const scene = ref.ok ? game.scenes?.get?.(String(ref.scope)) : null;
+  const actor = scene?.tokens?.get?.(String(ref.id))?.actor;
+  const moving = [...(actor?.effects ?? [])].filter(effect => effectEndings(effect).some(ending => ending.when === "moves"));
+  if ( !finished ) {
+    // Counted before any await, so the step lands before the reactions and areas it sets off.
+    if ( !moving.length || !data.from?.anchor || !data.to?.anchor ) return [];
+    const step = fieldDistance(data.from.anchor, data.to.anchor, data.from.footprint?.topology) * (Number(scene.grid?.distance) || 5);
+    const walked = walkedSince.get(data.movementId) ?? new Map();
+    walkedSince.set(data.movementId, walked);
+    for ( const effect of moving ) walked.set(effect.id, (walked.get(effect.id) ?? 0) + step);
+    return [];
+  }
+  const walked = walkedSince.get(data?.movementId);
+  walkedSince.delete(data?.movementId);
+  if ( !walked ) return [];
+  const willing = data.movementKind === "voluntary";
+  const moved = effect => walked.has(effect.id) && effectEndings(effect).some(ending => (ending.when === "moves")
+    && (walked.get(effect.id) >= (ending.feet ?? 0)) && (willing || !ending.willing));
+  return endEffects(actor, moving.filter(moved).map(effect => ({effect, when: "moves"})));
+}
 
 /**
  * 2024 Mirror Image: each hit that landed on a duplicate (`decoy`) destroys one. The effect whose reaction rolled for it
@@ -3320,26 +3371,25 @@ export async function endEffectsWhenAttacked({state}, {fromUuid}) {
   const {tags} = actionCompletedEvent({state});
   const ends = (effect, when, spared=false) => !spared && endsOn(effect, when, tags);
   const ended = [];
-  const end = async (actor, effects) => {
-    if ( !effects.length ) return;
-    await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
-    ended.push(...effects.map(effect => effect.id));
-  };
+  // Each effect with the ending that ends it (`{effect, when}`), or none.
+  const end = async (actor, ending) => ended.push(...await endEffects(actor, [...actor.effects]
+    .map(effect => ({effect, when: ending(effect)})).filter(entry => entry.when)));
   for ( const [tokenId, hit] of attacked ) {
     const actor = scene?.tokens?.get(tokenId)?.actor;
     if ( !actor ) continue;
     const fromAttacker = new Set(attacker ? effectsFrom(actor, attacker).map(effect => effect.id) : []);
     const attackedEnds = (effect, when) => ends(effect, when, appliedNow(effect) && fromAttacker.has(effect.id));
-    await end(actor, [...actor.effects].filter(effect => !(hit && [...(effect.statuses ?? [])].some(status => applied.has(status)))
-      && (attackedEnds(effect, "attacked") || (attackedEnds(effect, "attackedBySource") && fromAttacker.has(effect.id))
-        || (attackedEnds(effect, "attackedByOther") && !fromAttacker.has(effect.id))
-        // Help's: only its helper's ally's attack uses it up.
-        || (attackedEnds(effect, "attackedByAllyOfSource") && alliedTokens(sourceToken, effectGiver(effect, actor, scene))))));
+    const fits = {attacked: () => true, attackedBySource: effect => fromAttacker.has(effect.id),
+      attackedByOther: effect => !fromAttacker.has(effect.id),
+      // Help's: only its helper's ally's attack uses it up.
+      attackedByAllyOfSource: effect => alliedTokens(sourceToken, effectGiver(effect, actor, scene))};
+    await end(actor, effect => (hit && [...(effect.statuses ?? [])].some(status => applied.has(status))) ? null
+      : Object.keys(fits).find(when => attackedEnds(effect, when) && fits[when](effect)) ?? null);
   }
   // ... and its `hits` ones once it hit (an injury poison's coat, delivered).
   const hitAny = [...attacked.values()].some(Boolean);
   const own = (effect, when) => ends(effect, when, appliedNow(effect));
-  if ( attacker ) await end(attacker, [...attacker.effects].filter(effect => own(effect, "attacks") || (hitAny && own(effect, "hits"))));
+  if ( attacker ) await end(attacker, effect => (own(effect, "attacks") ? "attacks" : null) ?? ((hitAny && own(effect, "hits")) ? "hits" : null));
   return ended;
 }
 

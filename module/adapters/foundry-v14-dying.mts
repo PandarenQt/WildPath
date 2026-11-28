@@ -96,7 +96,7 @@ interface SourceEffect {id: string}
 const ofDeadSource = effectsFrom as unknown as (holder: unknown, source: unknown, game: unknown) => SourceEffect[];
 const endsWithSource = (effect: SourceEffect) => endsOn(effect, "sourceDies") !== null;
 interface DyingActor {
-  deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>;
+  deleteEmbeddedDocuments?(type: string, ids: string[], options?: object): Promise<unknown>;
   uuid: string; id: string; type?: string; name?: string; hasPlayerOwner?: boolean; isToken?: boolean; token?: DyingToken | null;
   getDependentTokens?(options: {linked?: boolean; concreteOnly?: boolean}): DyingToken[];
   flags?: {wildpath?: {stableSince?: StableSince; damageTaken?: Record<string, boolean>}};
@@ -209,7 +209,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       for ( const holder of worldCreatures(game) ) {
         if ( ![...holder.effects].some(effect => endsWithSource(effect as SourceEffect)) ) continue;
         const ended = ofDeadSource(holder, actor, game).filter(endsWithSource).map(effect => effect.id);
-        if ( ended.length ) await holder.deleteEmbeddedDocuments?.("ActiveEffect", ended);
+        if ( ended.length ) await holder.deleteEmbeddedDocuments?.("ActiveEffect", ended, {wildpath: {endedBy: "sourceDies"}});
       }
       for ( const token of creatureTokens(actor).filter(token => token.flags?.wildpath?.leavesAtDeath === true) ) {
         if ( token.parent ) await removeTokens(token.parent, [token.id]);

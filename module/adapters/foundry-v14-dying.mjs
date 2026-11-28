@@ -146,7 +146,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                     continue;
                 const ended = ofDeadSource(holder, actor, game).filter(endsWithSource).map(effect => effect.id);
                 if (ended.length)
-                    await holder.deleteEmbeddedDocuments?.("ActiveEffect", ended);
+                    await holder.deleteEmbeddedDocuments?.("ActiveEffect", ended, { wildpath: { endedBy: "sourceDies" } });
             }
             for (const token of creatureTokens(actor).filter(token => token.flags?.wildpath?.leavesAtDeath === true)) {
                 if (token.parent)

@@ -145,7 +145,7 @@ export default class WildPathActor extends Actor {
     // same client; not by a rollback setting them back, whose Action's effects go with it.
     if ( (foundry.utils.getProperty(changed, "system.resources.health.temp") === 0) && (userId === game.user.id) && !options.wildpath?.rollback ) {
       const gone = [...(this.effects ?? [])].filter(effect => endsOn(effect, "temporaryHealthGone")).map(effect => effect.id);
-      if ( gone.length ) void this.deleteEmbeddedDocuments("ActiveEffect", gone);
+      if ( gone.length ) void this.deleteEmbeddedDocuments("ActiveEffect", gone, {wildpath: {endedBy: "temporaryHealthGone"}});
     }
   }
 

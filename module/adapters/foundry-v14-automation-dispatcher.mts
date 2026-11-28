@@ -800,9 +800,12 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
    * (`flags.wildpath.enchantment.creatorRef`) runs them on its creator, never on whoever holds the Item (a soul
    * vessel broken returns its caster), and only from an Item a creature holds whose copy (same key, creator and making)
    * lives on no creature: a world or compendium copy, or a duplicate going, ends nothing. Only the active GM dispatches.
+   * The ending that ended it (`{wildpath: {endedBy}}`: an endsWhen value, the runtime's endEffects) reaches the Trigger as
+   * `event.data.endedBy` from whichever client deleted it: an ending a player's client commits (a potion's `healed`)
+   * keeps its cause, and only an owner of the effect, who could delete it anyway, can delete it with one.
    */
   async function onEffectDeleted(effect: Owner & {parent?: unknown; flags?: {wildpath?: {enchantment?: {key?: string; creatorRef?: string; at?: number}}}},
-    options: {wildpath?: {ended?: boolean}} = {}) {
+    options: {wildpath?: {ended?: boolean; endedBy?: unknown}} = {}) {
     const parent = effect?.parent as {documentName?: string; parent?: {documentName?: string}} | null;
     const enchantment = effect.flags?.wildpath?.enchantment;
     const creatorRef = ((parent?.documentName === "Item") && (parent.parent?.documentName === "Actor")) ? enchantment?.creatorRef : null;
@@ -812,7 +815,9 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       .some(other => (other.effect !== effect) && (other.at === (Number(enchantment?.at) || 0))) ) return [];
     const actor = (creatorRef ? await fromUuid?.(creatorRef) : parent) as PlacedActor | null;
     if ( !actor ) return [];
-    return dispatch(EFFECT_ENDED, {actor, token: creatureToken(actor), data: {effectId: effect.id}, owners: [effect]});
+    const endedBy = (typeof options?.wildpath?.endedBy === "string") ? options.wildpath.endedBy : null;
+    return dispatch(EFFECT_ENDED, {actor, token: creatureToken(actor), data: {effectId: effect.id, ...(endedBy ? {endedBy} : {})},
+      owners: [effect]});
   }
 
   /**
