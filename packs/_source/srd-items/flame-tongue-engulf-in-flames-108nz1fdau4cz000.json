@@ -45,6 +45,7 @@
       "enchant": {
         "choiceId": "item",
         "key": "flame-tongue",
+        "attunement": true,
         "effects": [
           {
             "name": "Ablaze",
@@ -93,9 +94,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "Flame Tongue: Requires Attunement is by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

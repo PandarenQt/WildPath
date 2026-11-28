@@ -1121,9 +1121,14 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   const changed = (source, key) => effectChanges(source).find(change => change.key === key)?.value;
   const rarities = kept.map(({source}) => changed(source, "system.rarity") ?? null);
   const tiered = new Set(rarities).size > 1;
-  const attunement = !GEAR_TYPES.has(document.type) && kept.some(({source}) => changed(source, "system.attunement") === "required");
-  // An item needing attunement whose attunement its binding does not carry (Flame Tongue's sits on a template that converts
-  // to nothing, beside its Engulf in Flames) is noted.
+  // Or set by an enchantment restating the document itself (Flame Tongue's template, beside its Engulf in Flames): the item
+  // converted is that magic item, so this binding stands for it and carries its attunement. shortcut: each new binding
+  // starts unattuned (Q107 (a)), so a Flame Tongue is attuned again after every ignition; upgrade when an Item can keep
+  // a binding's attunement after the binding ends.
+  const restated = activities.some(other => (other !== activity) && restatesItself(document, other)
+    && (other.effects ?? []).some(ref => byId(ref._id) && (changed(byId(ref._id), "system.attunement") === "required")));
+  const attunement = !GEAR_TYPES.has(document.type) && (restated || kept.some(({source}) => changed(source, "system.attunement") === "required"));
+  // An item needing attunement whose attunement its binding does not carry is noted.
   if ( !attunement && !GEAR_TYPES.has(document.type) && (system?.attunement === "required") ) notes.push(`${document.name}: Requires Attunement is by hand`);
   notes.push(...riderNotes, ...addOns.map(name => `enchant: "${name}" (an add-on its text conditions) is by hand`));
   const raised = /increases to \+(\d+) when you reach (\d+)(?:st|nd|rd|th) level/i.exec(plainText(document));

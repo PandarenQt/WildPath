@@ -1017,7 +1017,22 @@ test("a magic item made from a base item is its enchantment's template, with wha
   assert.equal(enchantOf(oath).enchant.attunement, true);
   assert.deepEqual(actions(oath).find(item => item.name.includes("Wish")).system.definition.requires,
     {equals: {path: "enchantments.test-bow", value: true}});
-  // Flame Tongue's attunement sits on an enchantment that converts to nothing: its binding has none, which is noted.
+  // Flame Tongue's attunement sits on a template restating the weapon itself, beside Engulf in Flames: Engulf's binding
+  // stands for the item, so it carries the attunement, and nothing is noted.
+  const flameDoc = doc("weapon", "Test Blade", "test-blade", {attunement: "required", properties: ["mgc"], activities: {
+    t: passive("enchant", {_id: "acttemplate", name: "Test Blade", effects: [{_id: "templateenchant0", riders: {activity: ["actengulf"], effect: [], item: []}}]}),
+    e: activity("enchant", {_id: "actengulf", name: "Engulf", activation: {type: "bonus", override: false}, restrictions: {type: "weapon"},
+      effects: [{_id: "ablazeenchant000", riders: {activity: [], effect: [], item: []}}]})}}, [
+    {_id: "templateenchant0", name: "Test Blade", type: "enchantment", system: {changes: [{key: "name", value: "Test Blade {}", type: "override"},
+      {key: "system.properties", value: "mgc", type: "add"}, {key: "system.attunement", value: "required", type: "override"}]}},
+    {_id: "ablazeenchant000", name: "Ablaze", type: "enchantment", system: {changes: [{key: "system.damage.parts", value: [["2d6", "fire"]], type: "add"}]}}]);
+  const flame = convertItem(flameDoc);
+  assert.equal(enchantOf(flame).enchant.attunement, true);
+  assert.equal(flame.notes.includes("Test Blade: Requires Attunement is by hand"), false);
+  // Without the template's attunement, nothing carries it.
+  flameDoc.effects[0].system.changes.pop();
+  assert.equal("attunement" in enchantOf(convertItem(flameDoc)).enchant, false);
+  // An attunement no enchantment restates converts to nothing on its binding, which is noted.
   const tongueDoc = madeFrom({activation: "bonus", effects: [{_id: "bladeenchant0000", changes: bonus.slice(0, 3)}]});
   tongueDoc.system.attunement = "required";
   const tongue = convertItem(tongueDoc);

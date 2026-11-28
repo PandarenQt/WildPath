@@ -329,8 +329,10 @@ the local book module.
     `enchantments`, action-definitions.md "Requires"), so they follow the bound weapon: a creature without it cannot use
     them (Q107 (b)'s default; the Actions themselves are not handed over, see below). shortcut: the Energy Bow's own
     attack, which carries its +1, is gated too, so an unattuned Energy Bow is not shot as a plain longbow. An item
-    needing attunement whose binding carries none (Flame Tongue's sits on a template that converts to nothing, beside
-    Engulf in Flames) is noted "Requires Attunement is by hand".
+    needing attunement whose attunement sits on an enchantment restating the item itself (Flame Tongue's template,
+    beside Engulf in Flames) has its other enchantment's binding carry it, as that binding stands for the item
+    (shortcut: the binding ends when the flames go out, so each ignition is attuned again); one whose
+    binding carries none otherwise is noted "Requires Attunement is by hand".
   - Tier by rarity (2026-11-21, Q44): each option of a template's choice carries its tier's rarity (`rarity`, from its
     dnd5e effect's `system.rarity` change) where the options' rarities differ (Armor +1 Rare, +2 Very Rare, +3
     Legendary; not Armor of Resistance's ten Rare ones). When the Action was granted by gear whose `system.rarity` matches

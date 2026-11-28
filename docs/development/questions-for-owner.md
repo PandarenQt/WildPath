@@ -693,7 +693,8 @@ Wounding or Hammer of Thunderbolts no activation. Each is now a template Action,
   attuned from the sheet's Attuned toggle on the weapon's row (counted toward the limit), and a gear template's binding
   (Armor of Resistance on a base armor) counting only while its gear is attuned; (c) its benefits count only while the
   weapon is equipped and the binding attuned, and its other Actions (Luck Blade's Wish, an Oathbow's Swear Oath) require
-  a working binding of its key (requiresContext's `enchantments`). Flame Tongue's attunement is noted by hand. With
+  a working binding of its key (requiresContext's `enchantments`). Flame Tongue's attunement, noted by hand then, is carried by Engulf in Flames' binding since 2026-11-28
+  (a new binding each ignition, so attuned again each time, Q107 (a)). With
   Q107's defaults (inventory.md "Item enchantments").
 
 ### Q44. Rod of the Pact Keeper: "your Warlock spells", and who picks +1, +2 or +3 (2026-11-14)
