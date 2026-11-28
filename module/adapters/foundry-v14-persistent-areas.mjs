@@ -17,6 +17,7 @@ import { forcedDestination, forcedStepBlocker, lineFields, stepOut } from "./fou
 import { areaSpares } from "./foundry-v14-hostility.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { OBJECT_RULE, actionTags } from "../helpers/rule-elements.mjs";
+import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/metamagic.mjs";
 import { fillContextPaths } from "../helpers/value-expressions.mjs";
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
@@ -361,6 +362,32 @@ export function areaBarsLanding(token, position, kind, { from, along = [] } = {}
     const step = { from: fieldsAt(start), to: fieldsAt(position), feet: [feet(start), feet(position)] };
     for (const { flag } of barring) {
         const way = barredCrossing(flag, token, step, kind);
+        if (way)
+            return { label: flag.label, way };
+    }
+    return null;
+}
+/**
+ * The first lasting area whose `bars.attacks` keep `sourceToken` from aiming an Action (`definition`, matched by its
+ * actionTags) at `targetToken` across its edge in a way its bars bar ("in": from outside at a creature inside; "out": the
+ * reverse; "both": either), as its label and that way; null when none. The attacker is judged as barredCrossing judges a
+ * mover (who, affects, plane, Unaffected; an area's own anchor never). The creature an attached area surrounds counts as
+ * inside it whatever its includesAnchor, as its edge lies around it: a goblin outside Antilife Shell cannot reach its caster.
+ */
+export function areaBarsReach(sourceToken, targetToken, definition) {
+    const scene = sourceToken?.parent;
+    if (!scene || !targetToken || (targetToken === sourceToken))
+        return null;
+    const inside = (flag, token) => (flag.attached && (token.id === anchorOf(flag))) || areaCovers(flag, token);
+    let tags = null;
+    for (const { flag } of sceneAreas(scene)) {
+        const attacks = flag.persistence?.bars?.attacks;
+        if ((attacks == null) || !barsHold(flag, sourceToken))
+            continue;
+        tags ??= actionTags(definition);
+        if (!evaluatePredicate(attacks, { tags }).ok)
+            continue;
+        const way = barredWay(flag.persistence.bars, inside(flag, sourceToken), inside(flag, targetToken));
         if (way)
             return { label: flag.label, way };
     }

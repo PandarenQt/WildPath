@@ -272,7 +272,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   and its Difficult Terrain (movement-paths.md: a homebrew briar patch with `affects: "enemies"` slows only foes).
   A spared creature spends none of its once-per-turn use. It is copied to `flags.wildpath.area.persistence.affects`;
   an older Region without it acts on everyone, as before.
-- **Bars on its edge (2026-11-22, wave E A2).** `persistence.bars: {who?, moves?, way?, pressed?}` keeps some creatures from
+- **Bars on its edge (2026-11-22, wave E A2).** `persistence.bars: {who?, moves?, way?, pressed?, attacks?}` keeps some creatures from
   crossing the area's edge, on any lasting area (an emanation too, unlike `blocks`, since it judges creatures rather
   than raising walls):
   - `who` (a predicate, targeting.md's facts): the creatures barred, judged with the caster as source as a trigger's
@@ -281,7 +281,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     (`Unaffected`, its caster's own excepted, as for a trigger: Antimagic Field's held effect lets its creature through
     a spell's bars), and the Token an attached area surrounds (it carries the edge). For that test an area with `bars`
     keeps its Action's `actionTags` on the flag (`flags.wildpath.area.tags`);
-  - `moves` (a non-empty list of `"voluntary"`, `"forced"` and `"teleport"`, default `["voluntary"]`): the moves judged
+  - `moves` (a non-empty list of `"voluntary"`, `"forced"` and `"teleport"`, default `["voluntary"]`, empty only beside `attacks`): the moves judged
     (see the forced and teleport paragraph below);
   - `way` (default `"in"`): `"in"` refuses a step from outside to inside, `"out"` the reverse, `"both"` either; a step
     that stays inside or outside is never refused, so a creature already inside when the area is made stays there and
@@ -334,6 +334,25 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   Antilife Shell's "If you move so that an affected creature is forced to pass through the barrier, the spell ends"
   (`way: "both"`), a homebrew binding emanation (`way: "out"`, `pressed: "ends"`) that breaks if its bearer walks off
   the fiend it holds.
+
+  **Reaching across (wave E A14).** `bars.attacks` (a predicate over the Action's `actionTags`, validated as one) names
+  the Actions a creature the bars hold may not aim across the edge in a barred way: under `"in"` from outside at a
+  creature inside, under `"out"` the reverse, under `"both"` either; both inside or both outside is never refused, and
+  `moves` do not apply. Who is held is `barredCrossing`'s test (`who`, `affects`, plane, `Unaffected`, never the area's
+  own anchor). The creature an attached area surrounds counts as inside it whatever its `includesAnchor`, since the
+  edge lies around it, so a goblin outside Antilife Shell cannot reach its caster. `areaBarsReach(sourceToken,
+  targetToken, definition)` (the areas adapter) returns the first barring area's `{label, way}`, or null; without
+  `attacks` an area bars no reach. The tags come from rule-elements' `actionTags`, so a predicate can tell a 5-ft reach
+  (`range:reach`) from a longer one (`range:reach-long`), a spell (`spell`) and an attack's type (`attack:ranged`). The
+  authority's check beside NotEligible (`foundryActionIntentToStagedOptions`, its refusal
+  `WILDPATH.REFUSAL.AreaBarredReach`, authority Actions exempt as for `Forbid`) is wired in a later slice (B35); until
+  then nothing calls it. A bar is copied with the rest of `bars` into the Region flag, and a cast-time choice bound into
+  it (`bindChoice`, action-configuration.md) reaches the Region already bound. Uses: Antilife Shell's "can't reach
+  through it" except with spells, Ranged or Reach attacks (`{all: [{tagsAny: ["range:reach"]}, {notTagsAny:
+  ["range:reach-long", "spell"]}]}`, `way: "both"`), a homebrew bramble hedge creatures walk through but no one melees
+  across (`attacks: {tagsAny: ["range:reach"]}`, `way: "both"`, `moves: []`: an empty `moves` is valid only beside
+  `attacks`, and judges no move), a homebrew ward that keeps ranged attacks from leaving it (`attacks: {tagsAny:
+  ["attack:ranged"]}`, `way: "out"`).
 - **Eligible creatures (2026-11-20, Q30).** A trigger's Action may carry `targeting.eligible` (targeting.md), judged
   with the area's caster as its source (`ineligibleTarget`): a creature it leaves out is skipped by that trigger, on every
   event, and spends none of its once per turn. The converter writes `seenBySource` on a carried area's triggers whose

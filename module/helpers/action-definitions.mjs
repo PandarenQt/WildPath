@@ -1662,7 +1662,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies",
  * blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
- * way?: "in" | "out" | "both", pressed?: "ends"}}`.
+ * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}}`.
  * `sections` makes a wall whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
  * persistence (no duration, concentration, elevation, endsWhen, dispellable, budget, blocks, walls, sections or onObject of its own),
  * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
@@ -1729,11 +1729,15 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // Creatures kept from crossing its edge (Hallow's ward): those `who` holds for, by the `moves` listed, the `way` barred
   // (the areas adapter's barredCrossing). Unlike `blocks` it judges creatures, so an emanation may have it too.
   const bars = persistence.bars;
-  if ( (bars != null) && !isPlainObject(bars) ) fail(".bars", "A lasting area's bars are {who?, moves?, way?, pressed?}.");
+  if ( (bars != null) && !isPlainObject(bars) ) fail(".bars", "A lasting area's bars are {who?, moves?, way?, pressed?, attacks?}.");
   else if ( bars != null ) {
     validatePredicate(bars.who, `${path}.bars.who`, errors);
-    if ( (bars.moves != null) && !(Array.isArray(bars.moves) && bars.moves.length && bars.moves.every(move => AREA_BAR_MOVES.includes(move))) ) {
-      fail(".bars.moves", `A lasting area bars some of ${AREA_BAR_MOVES.join(", ")} moves.`);
+    // The Actions (by their actionTags) a creature it bars may not aim across its edge in a barred way (areaBarsReach).
+    validatePredicate(bars.attacks, `${path}.bars.attacks`, errors);
+    // No moves at all only beside `attacks`: a hedge creatures walk through but no one reaches across.
+    const someMoves = bars.moves?.length || (bars.attacks != null);
+    if ( (bars.moves != null) && !(Array.isArray(bars.moves) && someMoves && bars.moves.every(move => AREA_BAR_MOVES.includes(move))) ) {
+      fail(".bars.moves", `A lasting area bars some of ${AREA_BAR_MOVES.join(", ")} moves${(bars.attacks != null) ? ", or none" : ""}.`);
     }
     if ( (bars.way != null) && !["in", "out", "both"].includes(bars.way) ) fail(".bars.way", "A lasting area bars crossing \"in\", \"out\" or \"both\".");
     // "ends": it ends when its anchor's move carries its edge across a creature it bars (Antilife Shell); only an area

@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {areaBarPolicy, areaBarsLanding, barredCrossing, createFoundryPersistentAreas, persistentAreaRegionData, pressedAreas}
-  from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {areaBarPolicy, areaBarsLanding, areaBarsReach, barredCrossing, createFoundryPersistentAreas, persistentAreaRegionData,
+  pressedAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {evaluateMovementPath} from "../module/helpers/movement-paths.mjs";
 import {movementMessage} from "../module/helpers/refusal-messages.mjs";
 
@@ -220,4 +221,101 @@ test("a pressed area checkpoints its Scene's moves, and pressing it ends it with
   await areas.press(region);
   assert.equal(deleted, 1, "its Region ends");
   assert.deepEqual(warned, ["Wild Path | WILDPATH.NOTICE.AreaPressed:Ward"]);
+});
+
+/** Antilife Shell's reach bar: a reach of 5 ft that is no spell (range:reach tags, wave E B3). */
+const SHORT_REACH = {all: [{tagsAny: ["range:reach"]}, {notTagsAny: ["range:reach-long", "spell"]}]};
+const reachAction = (id, extra) => ({schemaVersion: 1, id: `action:${id}`, costs: {allOf: []}, ...extra});
+const SWORD = reachAction("sword", {attack: {type: "melee"}, range: {type: "reach", distance: {value: 5, unit: "ft"}}});
+const GRAPPLE = reachAction("grapple", {range: {type: "reach"}, check: {}});
+const GLAIVE = reachAction("glaive", {attack: {type: "melee"}, range: {type: "reach", distance: {value: 10, unit: "ft"}}});
+const BOW = reachAction("bow", {attack: {type: "ranged"}, range: {type: "ranged", normal: {value: 80, unit: "ft"}}});
+const GRASP = reachAction("grasp", {tags: ["spell"], attack: {type: "melee", statistic: "spell"}, range: {type: "reach"}});
+
+/** The world's ward with an ally of the caster's at square `at` (inside it at 3), the goblin (mover) at square 0. */
+function reachWorld({at=3, ...options}={}) {
+  const made = world(options);
+  const ally = {...made.caster, id: "ally", uuid: "Token.ally", x: at * 100, actor: {...made.caster.actor, uuid: "Actor.ally"}};
+  made.scene.tokens.push(ally);
+  return {...made, ally};
+}
+
+test("a lasting area's bars.attacks is a predicate over the Action's tags", () => {
+  const reasons = attacks => (validateActionDefinition({schemaVersion: 1, id: "action:shell", label: "Shell", costs: {allOf: []},
+    targeting: {type: "area"}, area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {bars: {way: "both", attacks}}}})
+    .errors ?? []).map(entry => entry.path);
+  assert.deepEqual(reasons(SHORT_REACH), []);
+  assert.deepEqual(reasons({tagsAny: "range:reach"}), ["area.persistence.bars.attacks"], "a malformed predicate");
+  const hedge = (validateActionDefinition({schemaVersion: 1, id: "action:hedge", label: "Hedge", costs: {allOf: []},
+    targeting: {type: "area"}, area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {bars: {moves: [],
+      way: "both", attacks: {tagsAny: ["range:reach"]}}}}}).errors ?? []).map(entry => entry.path);
+  assert.deepEqual(hedge, [], "no moves at all beside attacks: a hedge no one melees across");
+  const {mover, ally} = reachWorld({bars: {moves: [], way: "both", attacks: {tagsAny: ["range:reach"]}}});
+  assert.equal(walk(areaBarPolicy(mover), [0, 1, 2, 3]).ok, true, "creatures walk through it");
+  assert.ok(areaBarsReach(mover, ally, GLAIVE), "but no one reaches across it");
+});
+
+test("areaBarsReach: a barred creature can't aim the Actions bars.attacks names across the edge in a barred way", () => {
+  const {mover, ally} = reachWorld({bars: {way: "both", attacks: SHORT_REACH}});
+  assert.deepEqual(areaBarsReach(mover, ally, SWORD), {label: "Ward", way: "in"}, "a goblin's sword at an ally inside");
+  assert.deepEqual(areaBarsReach(mover, ally, GRAPPLE), {label: "Ward", way: "in"}, "a Grapple makes no attack roll but reaches");
+  assert.deepEqual([GLAIVE, BOW, GRASP].map(definition => areaBarsReach(mover, ally, definition)), [null, null, null],
+    "a Glaive's 10 ft, a bow and a melee spell attack pass");
+  mover.x = 400;
+  ally.x = 0;
+  assert.deepEqual(areaBarsReach(mover, ally, SWORD), {label: "Ward", way: "out"}, "way both bars reaching out too");
+  ally.x = 300;
+  assert.equal(areaBarsReach(mover, ally, SWORD), null, "both inside");
+  const plain = reachWorld({bars: {way: "both"}});
+  assert.equal(areaBarsReach(plain.mover, plain.ally, SWORD), null, "bars without attacks bar no reach");
+  const inward = reachWorld({bars: {attacks: SHORT_REACH}});
+  assert.ok(areaBarsReach(inward.mover, inward.ally, SWORD), "way in (the default) bars reaching in");
+  inward.mover.x = 300;
+  inward.ally.x = 0;
+  assert.equal(areaBarsReach(inward.mover, inward.ally, SWORD), null, "but not out");
+  const typed = options => reachWorld({bars: {way: "both", who: UNDEAD, attacks: SHORT_REACH}, ...options});
+  assert.equal(areaBarsReach(typed().mover, typed().ally, SWORD), null, "who leaves the goblin out");
+  const skeleton = typed({mover: {type: "undead"}});
+  assert.ok(areaBarsReach(skeleton.mover, skeleton.ally, SWORD), "and holds a skeleton");
+  const friend = reachWorld({bars: {way: "both", attacks: SHORT_REACH}, affects: "enemies", mover: {disposition: 1}});
+  assert.equal(areaBarsReach(friend.mover, friend.ally, SWORD), null, "a creature its affects spares");
+});
+
+test("areaBarsReach: an emanation's own creature counts as inside it, and is never barred itself", () => {
+  const made = world({bars: {way: "both", attacks: SHORT_REACH}, area: {attached: true, fields: [], shape: "emanation", size: 5}});
+  made.caster.x = 200;
+  assert.deepEqual(areaBarsReach(made.mover, made.caster, SWORD), {label: "Ward", way: "in"},
+    "a goblin outside Antilife Shell can't reach its caster");
+  assert.equal(areaBarsReach(made.caster, made.mover, SWORD), null, "nor is the caster kept from reaching out");
+  made.mover.x = 100;
+  assert.equal(areaBarsReach(made.mover, made.caster, SWORD), null, "a goblin already inside reaches it");
+});
+
+test("a cast-time choice bound into bars reaches the Region and bars only the chosen types (S2 into A2 and A14)", () => {
+  const definition = {schemaVersion: 1, id: "action:hallow", label: "Ward", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {
+      bars: {who: {oneOf: {path: "actor.system.details.type", values: ["{{creature-types}}"]}}, attacks: SHORT_REACH},
+      triggers: [{on: ["area.entered"], action: {schemaVersion: 1, id: "action:fear", costs: {allOf: []},
+        targeting: {type: "single", required: true, count: 1,
+          eligible: {oneOf: {path: "actor.system.details.type", values: ["{{creature-types}}"]}}}}}]}},
+    configuration: [{id: "creature-types", type: "select-many", required: true, effects: [{type: "bindChoice"}],
+      options: ["fiend", "undead", "celestial"].map(type => ({id: type, value: type}))}]};
+  assert.equal(validateActionDefinition(definition).ok, true, "the stored definition, its token in a list of strings, is valid");
+  const result = resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    choices: {"creature-types": ["fiend", "undead"]}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const effective = result.configuration.effectiveDefinition;
+  assert.equal(validateActionDefinition(effective).ok, true, "and so is the configured one");
+  assert.deepEqual(effective.area.persistence.triggers[0].action.targeting.eligible.oneOf.values, ["fiend", "undead"],
+    "a trigger's eligible gets the picks too");
+  const sourceToken = {id: "caster", actor: {uuid: "Actor.caster"}, parent: {grid: {size: 100, distance: 5}}};
+  const {bars} = persistentAreaRegionData({sourceToken, combat: null, placement: {footprint: {topology: "square", fields: []},
+    definition: effective}}).flags.wildpath.area.persistence;
+  const barred = type => walk(areaBarPolicy(world({bars, mover: {type}}).mover), [2, 3]).ok === false;
+  assert.deepEqual(["fiend", "undead", "celestial", "humanoid"].map(barred), [true, true, false, false]);
+  const reaching = type => {
+    const made = reachWorld({bars, mover: {type}});
+    return areaBarsReach(made.mover, made.ally, SWORD) !== null;
+  };
+  assert.deepEqual(["fiend", "celestial"].map(reaching), [true, false], "and keeps only those from reaching in");
 });

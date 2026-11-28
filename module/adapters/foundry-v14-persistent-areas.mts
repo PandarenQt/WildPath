@@ -20,6 +20,7 @@ import {forcedDestination, forcedStepBlocker, lineFields, stepOut, type PushToke
 import {areaSpares} from "./foundry-v14-hostility.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {OBJECT_RULE, actionTags} from "../helpers/rule-elements.mjs";
+import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {durationSeconds} from "../helpers/metamagic.mjs";
 import {fillContextPaths} from "../helpers/value-expressions.mjs";
 
@@ -160,8 +161,9 @@ export interface ParentArea {sceneId: string; regionId: string; topology: string
  * `persistence.bars`: the creatures `who` holds for (every creature when absent), judged with the caster as source, may not
  * cross the area's edge by the `moves` listed (default voluntary) in the `way` barred: "in" (the default), "out" or "both".
  * `pressed: "ends"` (an attached area): it ends when its anchor's move carries its edge across such a creature (pressedAreas).
+ * `attacks` (a predicate over actionTags): the Actions such a creature may not aim across the edge in that way (areaBarsReach).
  */
-interface AreaBars {who?: unknown; moves?: string[] | null; way?: "in" | "out" | "both" | null; pressed?: "ends" | null}
+interface AreaBars {who?: unknown; moves?: string[] | null; way?: "in" | "out" | "both" | null; pressed?: "ends" | null; attacks?: unknown}
 /** `leaves`: a lasting area's persistence each opened section leaves in its space (Wall of Ice's Frigid Air; leaveBehind). */
 interface Sections {size: number; ac: number; hp: number; ruleElements?: Data[]; leaves?: Data | null; img?: string}
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
@@ -539,6 +541,29 @@ export function areaBarsLanding(token: AreaToken, position: Landing, kind: strin
   const step = {from: fieldsAt(start), to: fieldsAt(position), feet: [feet(start), feet(position)] as [number, number]};
   for ( const {flag} of barring ) {
     const way = barredCrossing(flag, token, step, kind);
+    if ( way ) return {label: flag.label, way};
+  }
+  return null;
+}
+
+/**
+ * The first lasting area whose `bars.attacks` keep `sourceToken` from aiming an Action (`definition`, matched by its
+ * actionTags) at `targetToken` across its edge in a way its bars bar ("in": from outside at a creature inside; "out": the
+ * reverse; "both": either), as its label and that way; null when none. The attacker is judged as barredCrossing judges a
+ * mover (who, affects, plane, Unaffected; an area's own anchor never). The creature an attached area surrounds counts as
+ * inside it whatever its includesAnchor, as its edge lies around it: a goblin outside Antilife Shell cannot reach its caster.
+ */
+export function areaBarsReach(sourceToken: AreaToken, targetToken: AreaToken, definition: Data) {
+  const scene = sourceToken?.parent;
+  if ( !scene || !targetToken || (targetToken === sourceToken) ) return null;
+  const inside = (flag: AreaFlag, token: AreaToken) => (flag.attached && (token.id === anchorOf(flag))) || areaCovers(flag, token);
+  let tags: string[] | null = null;
+  for ( const {flag} of sceneAreas(scene) ) {
+    const attacks = flag.persistence?.bars?.attacks;
+    if ( (attacks == null) || !barsHold(flag, sourceToken) ) continue;
+    tags ??= actionTags(definition) as string[];
+    if ( !evaluatePredicate(attacks, {tags}).ok ) continue;
+    const way = barredWay(flag.persistence.bars!, inside(flag, sourceToken), inside(flag, targetToken));
     if ( way ) return {label: flag.label, way};
   }
   return null;
