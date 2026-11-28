@@ -165,7 +165,10 @@ function escapable(actor, { byOthers = false, attempter = actor, query = {} } = 
         const group = endsWithHold(effects, held.effect);
         return { effectId: held.effect.id ?? null, conditionId: held.conditionId, name: held.effect.name ?? "", dc: held.dc,
             skills: skills.length ? skills : ["athletics", "acrobatics"], actionId: held.metadata.actionDefinitionId ?? null,
-            endsEffects: (!held.conditionId && held.effect.id) ? [held.effect.id, ...group] : group, adds: held.metadata.escapeAdds ?? {} };
+            endsEffects: (!held.conditionId && held.effect.id) ? [held.effect.id, ...group] : group, adds: held.metadata.escapeAdds ?? {},
+            // `escapeItem: "destroy"` (Iron Bands): the Item that gave it (its origin, the giving Action) is destroyed on a success.
+            item: (held.metadata.escapeItem === "destroy")
+                ? { outcome: "destroy", origin: held.effect.flags?.wildpath?.conditionEffect?.originRef ?? held.effect.origin ?? null } : null };
     });
 }
 /** An Action ref naming a common action, `common:<id>`; its id, or null. */
@@ -220,7 +223,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
             };
             // What it escapes, a condition (Powerful Build reads `grappled`), else null (a custom hold).
             return { skill: held.skills.reduce((best, skill) => (bonus(skill) > bonus(best) ? skill : best)), dc: { value: held.dc },
-                escapes: held.conditionId || null, ...(held.endsEffects.length ? { endsEffects: held.endsEffects } : {}) };
+                escapes: held.conditionId || null, ...(held.endsEffects.length ? { endsEffects: held.endsEffects } : {}),
+                ...(held.item ? { escapeItem: held.item } : {}) };
         };
         // A success ends a condition hold alone, named by its effect id: another source's keeps holding it (Q19 (a)). A custom
         // hold has no row: its own id in `check.endsEffects` ends it.

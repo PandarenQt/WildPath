@@ -195,3 +195,72 @@ test("runAuthorityAction hands its item to the run beside the intent, never in i
   assert.equal(calls[0].item, item);
   assert.equal("item" in calls[0].intent, false);
 });
+
+test("a hold with escapeItem: \"destroy\" (Iron Bands): validated, carried on Escape and Free as check.escapeItem with its origin", async () => {
+  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+  const bound = {id: "bound", type: "condition", conditionId: "restrained", metadata: {escapeDC: 20, escapeByOthers: true, escapeItem: "destroy"}};
+  assert.deepEqual(errorsOf(base({targeting: {type: "single"}, effects: [bound]})), []);
+  assert.deepEqual(errorsOf(base({targeting: {type: "single"}, effects: [{...bound, metadata: {escapeDC: 20, escapeItem: "drop"}}]})),
+    ["effects.0.metadata.escapeItem"]);
+  const hold = (id, type, metadata, originRef) => ({id, system: {type}, origin: originRef,
+    flags: {wildpath: {conditionEffect: {sourceRef: "uuid:Actor.thrower", originRef, metadata}}}});
+  const held = (uuid, effects=[]) => ({uuid, items: [], effects, system: {abilities: {might: {value: 10}, agility: {value: 16}},
+    skills: {}, details: {level: 1}}});
+  const bands = hold("bands", "restrained", {escapeDC: 20, escapeSkills: ["athletics"], escapeByOthers: true, escapeItem: "destroy",
+    actionDefinitionId: "action:throw-bands"}, "uuid:Actor.thrower.Item.throw");
+  const escape = commonAction(held("Actor.hero", [bands]), "escape").system.definition;
+  assert.equal(validateActionDefinition(escape).ok, true);
+  assert.deepEqual(escape.check.escapeItem, {outcome: "destroy", origin: "uuid:Actor.thrower.Item.throw"});
+  const free = commonAction(held("Actor.helper"), "free", {target: held("Actor.hero", [bands])}).system.definition;
+  assert.deepEqual(free.check.escapeItem, {outcome: "destroy", origin: "uuid:Actor.thrower.Item.throw"}, "freed by another, the same");
+  const {escapeItem, ...plain} = bands.flags.wildpath.conditionEffect.metadata;
+  assert.equal(escapeItem, "destroy");
+  assert.equal("escapeItem" in commonAction(held("Actor.hero", [hold("web", "restrained", plain, "uuid:Actor.thrower.Item.web")]), "escape")
+    .system.definition.check, false, "a hold without the key destroys nothing");
+  // Several holds: only the chosen hold's check carries it.
+  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+  const both = commonAction(held("Actor.hero", [bands, hold("grab", "grappled", {escapeDC: 12}, "uuid:Actor.ogre.Item.grab")]), "escape")
+    .system.definition;
+  const chosen = value => resolveActionConfiguration({definition: both, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    choices: {hold: value}}).configuration.effectiveDefinition.check.escapeItem;
+  assert.deepEqual([chosen("escaped-1"), chosen("escaped-2")], [{outcome: "destroy", origin: "uuid:Actor.thrower.Item.throw"}, undefined]);
+});
+
+test("a successful escape from an escapeItem hold destroys its giver's gear (owningItem from the origin); a failure or no Item does not", async () => {
+  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const log = [];
+  const thrower = creature([{id: "iron-bands", type: "gear", name: "Iron Bands"},
+    {id: "throw", name: "Throw Bands", flags: {wildpath: {grantedBy: "iron-bands"}}}], log, {uuid: "Actor.thrower", name: "Thrower"});
+  const fromUuid = async uuid => ((uuid === "Actor.thrower.Item.throw") ? thrower.items.get("throw") : null);
+  const messages = [];
+  const warnings = [];
+  const game = {users: [{id: "gm", isGM: true}], i18n: {format: (key, data) => `${key} ${JSON.stringify(data)}`}};
+  const hero = {uuid: "Actor.hero", name: "Hero", effects: []};
+  const event = (success, origin="uuid:Actor.thrower.Item.throw", uuid="common:escape") => ({options: {actor: hero,
+    action: {uuid}}, state: {actionDefinition: {label: "Escape",
+    check: {skill: "athletics", dc: {value: 20}, escapes: "restrained", escapeItem: {outcome: "destroy", origin}}},
+    results: {checkResolution: {success}}}});
+  globalThis.ChatMessage = {create: async data => messages.push(data)};
+  const warn = globalThis.console.warn;
+  globalThis.console.warn = text => warnings.push(text);
+  try {
+    assert.deepEqual(await endEffectsWhenEscaped(event(false), {fromUuid, game}), []);
+    assert.deepEqual(log, [], "a failed check destroys nothing");
+    // A player's own Action writing check.escapeItem, or a Trigger's run (uuid null), is not the built Escape: nothing.
+    await endEffectsWhenEscaped(event(true, undefined, "Actor.hero.Item.trick"), {fromUuid, game});
+    await endEffectsWhenEscaped(event(true, undefined, null), {fromUuid, game});
+    assert.deepEqual([log, messages], [[], []], "an authored check names no Item");
+    await endEffectsWhenEscaped(event(true), {fromUuid, game});
+    assert.deepEqual(log, [["delete", "iron-bands"]], "the thrower's bands, not the escaper's anything");
+    assert.equal(messages.length, 1);
+    assert.match(messages[0].content, /Destroyed.*Iron Bands/u);
+    log.length = 0;
+    await endEffectsWhenEscaped(event(true, null), {fromUuid, game});
+    await endEffectsWhenEscaped(event(true, "uuid:Actor.gone.Item.throw"), {fromUuid, game});
+  } finally {
+    globalThis.console.warn = warn;
+    delete globalThis.ChatMessage;
+  }
+  assert.deepEqual(log, [], "no Item to act on");
+  assert.equal(warnings.filter(text => String(text).includes("ItemOutcomeFailed")).length, 2, "the GM is told");
+});

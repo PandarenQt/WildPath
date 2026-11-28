@@ -979,6 +979,26 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
     homebrew trap whose escape attempt leaves the escapee Prone, or a cursed chain that drains its escapee.
   - shortcut: the lockout bars the attempt rather than letting it fail automatically.
   - shortcut: the tag is the hold's Action id, so two holds from one Action share a lockout.
+- **The Item a hold came from: `escapeItem` (2026-11-28, wave E B24).** The optional hold `metadata` key
+  `escapeItem: "destroy"` destroys the Item that gave the hold once a creature escapes it or is freed from it (Iron
+  Bands: "on a successful check, the item is destroyed").
+  ```json
+  "metadata": {"escapeDC": 20, "escapeSkills": ["athletics"], "escapeByOthers": true, "escapeItem": "destroy"}
+  ```
+  - **Carried.** Escape and Free read the hold's origin (`flags.wildpath.conditionEffect.originRef`, else the effect's
+    `origin`: the uuid of the Action Item that applied it, on its giver) into their check as
+    `check.escapeItem: {outcome: "destroy", origin}`; with several holds only the chosen hold's `set-check` carries it.
+    A client never supplies it, as the authority builds the common action, and the runtime honours it only on that
+    built action (its uuid `common:escape` or `common:free`), never on an authored Action's or a Trigger's check.
+  - **Applied.** On a successful check, `endEffectsWhenEscaped` (the runtime's afterCompleted, the active GM) calls
+    `destroyOriginItem` (`foundry-v14-item-outcomes.mts`): `owningItem` walks up from the origin Action to its gear
+    (Throw Bands to the bands), `destroyOne` takes one away (deleted at none), and one chat line says so. The Item is
+    its giver's, never the escaper's. An origin with no Item (a common action's or a Trigger's inline hold) or one the
+    client cannot update is told to the GM (`ItemOutcomeFailed`). A failed check does nothing.
+  - **Validation.** Only `"destroy"` is accepted, at `effects.<n>.metadata.escapeItem`. An effect from before the key
+    has none, so nothing changes.
+  - Other uses: a homebrew snare or bola that breaks once escaped, a summoned chain whose conjuring Item crumbles when
+    its prisoner slips it.
 - **A hold's body: `holder` (2026-11-23, wave E B16; read since wave E A17).** The optional
   `metadata.holder: {name?, ac, hp, img?, ruleElements?}` is a body that holds its creature: a Net (AC 10, 5 HP,
   immune to bludgeoning, poison and psychic). It has a wall section's keys without `size`: `ac` and `hp` are positive
@@ -1040,7 +1060,8 @@ An effect row may act on an Item instead of a creature:
   are separate abilities. shortcut: two identical staves on one creature share that key, so destroying one deletes both
   families.
 - **The Action sheet** shows an item row as "Edit this on the Advanced tab." and keeps it exactly as written.
-- `destroyOne` is shared: a read Spell Scroll crumbles through it (`consumeScrollOf`), its `scroll: true` branch kept.
+- `destroyOne` is shared: a read Spell Scroll crumbles through it (`consumeScrollOf`), its `scroll: true` branch kept,
+  and an escaped hold's Item through `destroyOriginItem` (`escapeItem`, "Escape" above).
 - Uses (data only): a wand's last-charge d20 (a `pool.changed` Trigger, wave E B23), Retributive Strike's staff,
   Fear's "drop whatever it is holding" (`held`, `drop`, on a failed save), a homebrew Bottled Lightning destroyed as it
   is thrown, a Disarming Ooze's pseudopod.

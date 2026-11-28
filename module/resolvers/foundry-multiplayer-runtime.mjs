@@ -78,7 +78,7 @@ export function actionCover({definition, sourceToken, targetToken, points=[], no
 import {createFoundryWeaponMastery} from "../adapters/foundry-v14-weapon-mastery.mjs";
 import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 import {consumeScrollOf} from "../helpers/spell-scrolls.mjs";
-import {applyItemOutcomes} from "../adapters/foundry-v14-item-outcomes.mjs";
+import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {placeReactionAim} from "../applications/area-placement.mjs";
 import {partyMembers} from "../applications/party-rest.mjs";
@@ -243,7 +243,7 @@ export function registerFoundryV14MultiplayerResolution({
         if ( record.kept && record.flag && record.actorUuid ) await beginPhase(await globalThis.fromUuid?.(record.actorUuid), record, {game});
       }
       await endEffectsWhenChecked(event.options?.actor, event.state?.input?.check ?? null);
-      await endEffectsWhenEscaped(event);
+      await endEffectsWhenEscaped(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
       await recordSlotSpell(event, {game});
       await recordCastLevel(event);
       await recordAttackTurn(event, {game});
@@ -3169,14 +3169,20 @@ export async function endEffectsWhenChecked(actor, check) {
  * A successful Escape or Free from a hold whose end ends its whole spell (`metadata.escapeEndsAll`: Ensnaring Strike's
  * "On a success, the spell ends") ends the other effects that Action gave its creature too: the ids the common action
  * named (`check.endsEffects`, common-actions.mts) that the held creature still has (the Action's target: itself for
- * Escape, another for Free).
+ * Escape, another for Free). A hold with `escapeItem` (`check.escapeItem`: Iron Bands) then destroys the Item it came from
+ * (destroyOriginItem).
  */
-export async function endEffectsWhenEscaped({options, state}={}) {
-  const ids = new Set(state?.actionDefinition?.check?.endsEffects ?? []);
+export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
+  const {options, state} = event;
+  const check = state?.actionDefinition?.check;
+  if ( state?.results?.checkResolution?.success !== true ) return [];
+  const ids = new Set(check?.endsEffects ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;
-  if ( !ids.size || (state?.results?.checkResolution?.success !== true) || !actor?.effects ) return [];
-  const ended = [...actor.effects].filter(effect => ids.has(effect.id)).map(effect => effect.id);
+  const ended = [...(actor?.effects ?? [])].filter(effect => ids.has(effect.id)).map(effect => effect.id);
   if ( ended.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ended);
+  // Only the authority-built Escape or Free (uuid `common:<id>`) is trusted to name an Item: an authored Action's check could
+  // name any Item in the world. shortcut: a Trigger-run Escape (uuid null) destroys nothing; key it on the run if one needs it.
+  if ( commonActionId(options?.action?.uuid) && (check?.escapeItem?.outcome === "destroy") ) await destroyOriginItem(check.escapeItem.origin, event, {fromUuid, game});
   return ended;
 }
 

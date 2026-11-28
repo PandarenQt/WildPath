@@ -2151,6 +2151,7 @@ function validateItemRow(effect, path, errors) {
  * A hold's own keys in an effect row's metadata (action-definitions.md "Escape"), each optional:
  * - `escapeAdds: {escape?, free?}`, what an attempt at it adds, each `{effects?: [effect rows], sourceDamage?: [damage]}`,
  *   validated as an Action's own rows and damage, as the built Escape or Free carries them;
+ * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
  *   keys without `size`.
  */
@@ -2172,6 +2173,9 @@ function validateHoldMetadata(metadata, path, errors, options) {
       rows.forEach((row, index) => validatePredicate(row.predicate, `${path}.escapeAdds.${key}.effects.${index}.predicate`, errors));
       validateDamage((add.sourceDamage ?? []).map(normalizeDamageDefinition), errors, `${path}.escapeAdds.${key}.sourceDamage`);
     }
+  }
+  if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
+    fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");
   }
   const holder = metadata?.holder;
   if ( holder == null ) return;

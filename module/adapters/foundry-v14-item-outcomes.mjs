@@ -106,12 +106,37 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
         if (dropped.length)
             lines.push(format("WILDPATH.ITEM.Dropped", { name: holder.name ?? "", item: dropped.map(item => item.name).join(", ") }));
     }
-    if (lines.length) {
-        const gmUserIds = [...(game.users ?? [])].flatMap(user => ((user.isGM && user.id) ? [user.id] : []));
-        const { whisper, blind } = chatVisibilityForMode(options?.context?.messageMode ?? null, { initiatorUserId, gmUserIds });
-        const escape = globalThis.foundry?.utils?.escapeHTML ?? ((value) => value);
-        await globalThis.ChatMessage?.create?.({ speaker: { alias: actor?.name ?? "" },
-            content: lines.map(line => `<p>${escape(line)}</p>`).join(""), whisper: [...whisper], blind });
+    await postLines(lines, { options: options ?? null, initiatorUserId }, game);
+    return lines;
+}
+/** The chat lines of an Action's item work, spoken by its user and seen as its card is. */
+async function postLines(lines, { options, initiatorUserId = null }, game) {
+    if (!lines.length)
+        return;
+    const gmUserIds = [...(game.users ?? [])].flatMap(user => ((user.isGM && user.id) ? [user.id] : []));
+    const { whisper, blind } = chatVisibilityForMode(options?.context?.messageMode ?? null, { initiatorUserId, gmUserIds });
+    const escape = globalThis.foundry?.utils?.escapeHTML ?? ((value) => value);
+    await globalThis.ChatMessage?.create?.({ speaker: { alias: options?.actor?.name ?? "" },
+        content: lines.map(line => `<p>${escape(line)}</p>`).join(""), whisper: [...whisper], blind });
+}
+/**
+ * Destroys the Item an effect came from, once its creature is free of it (a hold's `metadata.escapeItem: "destroy"`, which
+ * Escape and Free carry as `check.escapeItem`: Iron Bands, "on a successful check, the item is destroyed"). `origin` is the
+ * effect's origin ref, the uuid of the Action Item that applied it (`uuid:` optional), on its giver; owningItem walks up from
+ * it to its gear (Throw Bands: the bands), so the Item is its giver's, not the escaper's. None to act on, or no right to,
+ * is told to the GM. Returns the chat lines.
+ */
+export async function destroyOriginItem(origin, event, { fromUuid, game }) {
+    const ref = String(origin ?? "").replace(/^uuid:/, "");
+    const start = (ref ? await fromUuid(ref) : null);
+    const item = owningItem(start?.actor, start);
+    const action = String(event.state?.actionDefinition?.label ?? event.options?.action?.name ?? "");
+    if (!item || (item.isOwner === false)) {
+        gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", { action, item: start?.name ?? action });
+        return [];
     }
+    await destroyOne(item);
+    const lines = [game.i18n?.format?.("WILDPATH.ITEM.Destroyed", { item: item.name ?? "" }) ?? "WILDPATH.ITEM.Destroyed"];
+    await postLines(lines, event, game);
     return lines;
 }
