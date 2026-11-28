@@ -53,6 +53,14 @@ export function hitDieOutcomes(outcomes: readonly {outcome?: string}[] = []) {
 }
 
 /**
+ * An Action's `context.hitDie`, its creature's Hit Die outcomes (`hitDieOutcomes`), for the healing it pays with Hit
+ * Point Dice (`metadata.hitDie`) to read; nothing when they change nothing, so an ordinary Action's context is unchanged.
+ */
+export function hitDieContext(outcomes?: {maximum: boolean; factor: number} | null) {
+  return (outcomes && (outcomes.maximum || (outcomes.factor !== 1))) ? {hitDie: {...outcomes}} : {};
+}
+
+/**
  * 2014: a Long Rest gives back spent Hit Dice up to half of all of them (at least one), the largest dice first (a
  * multiclass character's d10s before its d6s: what heals most later). `pools` are `{id: "hit-die.d10", value, max}`;
  * returns each one's new value by id.

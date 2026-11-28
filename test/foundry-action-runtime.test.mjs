@@ -2348,6 +2348,23 @@ test("Unaffected: a spell aimed at a creature immune to it is cast, its slot spe
   assert.equal(other.record.options.context.unaffected, undefined);
 });
 
+test("an Action's healing paid with Hit Point Dice reads its creature's Hit Die outcomes (context.hitDie, set on the authority)", async t => {
+  const heal = async outcomes => {
+    const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:vigor", label: "Vigor",
+      costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}, range: {type: "reach", distance: {value: 5, unit: "ft"}},
+      targeting: {type: "single", required: true, count: 1},
+      healing: [{id: "dice", healingType: "healing", metadata: {hitDie: {count: 1}}, expression: {type: "dice", number: 1, faces: 8}}]},
+    {targetHealth: 10});
+    if (outcomes) fixture.sourceActor.hitDieOutcomes = () => outcomes;
+    const record = await declaredRecord(fixture.game, fixture.intent);
+    return [record.options.context.hitDie, fixture.targetActor.system.resources.health.value];
+  };
+  assert.deepEqual(await heal(null), [undefined, 11], "no outcomes: rolled 1, nothing in its context");
+  assert.deepEqual(await heal({maximum: false, factor: 1}), [undefined, 11], "outcomes that change nothing are left out");
+  assert.deepEqual(await heal({maximum: true, factor: 1}), [{maximum: true, factor: 1}, 18], "1d8 unrolled: 8");
+  assert.deepEqual(await heal({maximum: false, factor: 2}), [{maximum: false, factor: 2}, 12], "rolled 1, doubled");
+});
+
 test("Unaffected after saving: a success's immunity leaves its creature out of the same Action, not an attack of its id", async t => {
   // A converted "Success: The target is immune to this ghost's Horrifying Visage for 24 hours" (saveImmunity).
   const immunity = {id: "effect-2", type: "effect", name: "Visage: immune", saveOutcomePolicy: "success", duration: {value: 24, units: "hours"},
@@ -7811,6 +7828,24 @@ test("Rod of Lordly Might's Drain Life (converted): a reaction to its own hit he
   assert.equal(fixture.offers.length, 1, "offered on its own hit");
   assert.deepEqual([fixture.targetActor.system.resources.health.value, fixture.sourceActor.system.resources.health.value], [15, 14],
     "the target fails DC 17 with 15: 6 from the hit and 9 Necrotic; its user regains 4, half of 9 rounded down");
+});
+
+test("a reaction's healing paid with Hit Point Dice (Lifedrinker's shape) reads its reactor's Hit Die outcomes: unrolled under maximum", async t => {
+  const drink = {id: "drink", type: "action", name: "Drink", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:drink", label: "Drink", costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1},
+      healing: [{id: "dice", healingType: "healing", appliesTo: "source", metadata: {hitDie: {count: 1, minimum: 1}},
+        expression: {type: "dice", number: 1, faces: 8}}]},
+    ruleElements: [{schemaVersion: 1, id: "drink", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}};
+  const fixture = counterattackFixture(t, {reactor: "source", items: [drink]});
+  fixture.sourceActor.system.resources.health.value = 10;
+  fixture.sourceActor.hitDieOutcomes = () => ({maximum: true, factor: 1});
+  const declared = await fixture.player.declareActionIntent(fixture.intent);
+  const record = fixture.gm.getRecord(declared.resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(fixture.offers.length, 1, "offered on its own hit");
+  assert.equal(fixture.sourceActor.system.resources.health.value, 18, "its d8 unrolled: 8");
 });
 
 test("Superior Hunter's Prey: nothing to use straight from the sheet; its reaction is its feature's own Trigger", async () => {

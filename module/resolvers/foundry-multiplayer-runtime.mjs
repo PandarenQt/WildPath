@@ -104,7 +104,7 @@ import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
-import {isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
+import {hitDieContext, isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
 
 export {conditionsFrom, revealedTo};
 import {commonAction, commonActionId, effectGroupKey} from "../helpers/common-actions.mjs";
@@ -1373,7 +1373,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(spatial ? {spatial: spatial.context} : {}),
         ...(coverByTarget.length ? {cover: coverByTarget} : {}),
         ...(unaffected.length ? {unaffected} : {}),
-        ...(typeof intent.messageMode === "string" ? {messageMode: intent.messageMode} : {})
+        ...(typeof intent.messageMode === "string" ? {messageMode: intent.messageMode} : {}),
+        // Its Hit Die outcomes, for the healing it pays with Hit Point Dice (Potion of Vitality, Periapt of Wound Closure).
+        ...hitDieContext(actor?.hitDieOutcomes?.())
       },
       ...(statistics.damage ? {damage: statistics.damage} : {}),
       ...(healingStatistic ? {healing: healingStatistic} : {}),

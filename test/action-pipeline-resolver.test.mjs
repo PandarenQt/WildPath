@@ -2000,6 +2000,58 @@ test("healing its own user resumes cleanly: two dice entries keep their request 
   assert.deepEqual(healingPlansOn(checked(9), "token-source"), [], "a failed check (checkOutcomePolicy success) does not");
 });
 
+test("healing paid with Hit Point Dice (metadata.hitDie) reads context.hitDie: unrolled under maximum, floored at its minimum, doubled once", () => {
+  let n = 0;
+  const vigor = ({hitDie={count: 3}, context=null, dice=[[1, 10], [2, 8]], flat=3, appliesTo=null, extra=[], damage=null}={}) => planStagedActionResolution({
+    id: `resolution:vigor-${n++}`, actorSystem: userAt(10), source: ownHealingSource, targets: [target("ally")], ...(context ? {context} : {}),
+    action: definitionAction({schemaVersion: 1, id: "action:vigor", label: "Vigor", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      ...(damage ? {damage} : {}),
+      healing: [{id: "dice", healingType: "healing", ...(appliesTo ? {appliesTo} : {}), metadata: {hitDie},
+        expression: {type: "add", terms: [...dice.map(([number, faces]) => ({type: "dice", number, faces})), {type: "constant", value: flat}]}},
+      ...extra]}),
+    durability: {targetSystems: {"token-ally": targetActorSystem(1, 60)}}}).state;
+  const rollKinds = state => state.pendingRequests.map(request => [request.payload.rollKind, request.payload.rollRequest.metadata.componentId]);
+
+  const plain = vigor();
+  assert.deepEqual(rollKinds(plain), [["healing", "dice"]], "no outcomes: rolled as any healing");
+  assert.deepEqual(healingPlansOn(answerFirst(plain, {total: 10}).state, "token-ally"), [[1, 11]]);
+
+  const maximum = vigor({context: {hitDie: {maximum: true, factor: 1}}});
+  assert.equal(maximum.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "maximum: nothing to roll");
+  assert.deepEqual(healingPlansOn(maximum, "token-ally"), [[1, 30]], "10 + 16 + its flat 3");
+  const other = vigor({context: {hitDie: {maximum: true, factor: 1}},
+    extra: [{id: "boost", healingType: "temporary", expression: {type: "dice", number: 1, faces: 4}}]});
+  assert.deepEqual(rollKinds(other), [["healing", "boost"]], "a healing not paid with Hit Point Dice still rolls");
+  const doubled = vigor({context: {hitDie: {maximum: true, factor: 2}}});
+  assert.deepEqual(healingPlansOn(doubled, "token-ally"), [[1, 59]], "29 doubled, the flat part too (Q154 (b))");
+
+  // Lifedrinker's: 1d8 at Fortitude -3, at least 1 (its own minimum), rolled a 1.
+  const floored = (hitDie, factor=1) => healingPlansOn(answerFirst(vigor({hitDie, dice: [[1, 8]], flat: -3,
+    ...(factor !== 1 ? {context: {hitDie: {maximum: false, factor}}} : {})}), {total: -2}).state, "token-ally");
+  assert.deepEqual(floored({count: 1, minimum: 1}), [[1, 2]], "floored at 1");
+  assert.deepEqual(floored({count: 1, minimum: 1}, 2), [[1, 3]], "floored at 1, then doubled");
+  assert.deepEqual(floored({count: 1}), [[1, 1]], "no minimum: 0 healed, never less");
+
+  // A resumed state keeps the doubled amount: the second roll's wait does not double the first again.
+  const twice = vigor({hitDie: {count: 1}, dice: [[1, 8]], flat: 0, context: {hitDie: {maximum: false, factor: 2}},
+    extra: [{id: "boost", healingType: "healing", expression: {type: "dice", number: 1, faces: 4}}]});
+  const waiting = answerFirst(twice, {total: 5}).state;
+  assert.deepEqual(rollKinds(waiting), [["healing", "boost"]]);
+  const done = answerFirst(waiting, {total: 3}).state;
+  assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
+  assert.deepEqual(done.input.healing.components.map(component => [component.id, component.amount]), [["dice", 10], ["boost", 3]]);
+
+  const own = vigor({appliesTo: "source", context: {hitDie: {maximum: true, factor: 2}}});
+  assert.equal(own.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "its own healing is unrolled too");
+  assert.deepEqual(healingPlansOn(own, "token-source"), [[10, 40]], "58, up to its maximum");
+
+  const paid = vigor({context: {hitDie: {maximum: true, factor: 2}}, damage: [{id: "drain", damageType: "necrotic",
+    metadata: {hitDie: {count: 1}}, expression: {type: "dice", number: 1, faces: 8}}]});
+  assert.deepEqual(rollKinds(paid), [["damage", "drain"]], "damage paid with Hit Point Dice is rolled");
+  const dealt = answerFirst(paid, {total: 4}).state;
+  assert.deepEqual(dealt.results.damageResolution.results.map(result => result.total), [4], "and never doubled");
+});
+
 test("healing one creature its user picks: within range of the creature it hit (never that one), asked before any roll; or one its area covered", () => {
   const asked = [];
   const candidate = (id, health) => ({target: {id, actorId: `actor-${id}`, tokenId: `token-${id}`, name: id}, keys: [`token-${id}`],

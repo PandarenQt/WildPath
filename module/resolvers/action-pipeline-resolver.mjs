@@ -4,6 +4,7 @@ import {
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
+import {hitDiceSpend} from "../helpers/spellcasting.mjs";
 import {pushable, pushedTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
@@ -2869,19 +2870,24 @@ function unrolledDamage(state) {
  * Each component without an amount rolled, one request at a time. Damage the Action maximizes (`metadata.maximized`:
  * Overchannel) is not rolled: each of its dice is at its highest. `{values, state}` once all have one, else `{stop}`.
  * `hit`: the hit it is the damage of (its critical, its target); `store(values)`: what to keep of it while it waits.
+ * Healing paid with Hit Point Dice (`metadata.hitDie: {count, minimum?}`, spend-amount's stamp) reads its creature's Hit
+ * Die outcomes (`context.hitDie: {maximum, factor}`): unrolled at its highest under `maximum`, and its amount floored at
+ * `minimum` per die, then multiplied by `factor`, as a rest's spend is (hitDiceSpend). Damage paid with them is not.
  */
 function rollEachComponent(state, input, {id, kind, rollType, request, values, hit=null, store=null}) {
   let current = state;
   const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
   const maximized = (kind === "damage") && (definition?.metadata?.maximized === true);
+  const outcomes = input.context?.hitDie ?? {};
   for ( ;; ) {
     const components = values?.components ?? [];
     const index = components.findIndex(component => component?.amount == null);
     if ( index < 0 ) return {values, state: current};
+    const hitDie = ((kind === "healing") || (kind === "ownHealing")) ? components[index].metadata?.hitDie : null;
     const requestId = requestIdFor(current, index ? `${request}:${index}` : request);
     const build = () => componentRollRequestForState(current, input, {kind, rollType, requestId, index, values, hit});
     const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-    if ( !accepted && !maximized ) {
+    if ( !accepted && !maximized && !(hitDie && (outcomes.maximum === true)) ) {
       const rollRequest = build();
       return {stop: waitResolutionStage({
         state: updateResolutionState(current, {input: {...input, ...(store ? store(values) : {[kind]: values})},
@@ -2908,7 +2914,10 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
     if ( !normalized.ok ) return {stop: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
       errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
       data: {requestId, rollRequest, validation: normalized.validation}})};
-    const [rolled] = rollResultToDamageComponents({result: normalized.result, components: [components[index]]});
+    let [rolled] = rollResultToDamageComponents({result: normalized.result, components: [components[index]]});
+    // Set once with its amount, so a resumed state never floors or doubles it again. Its flat part is in the total already.
+    if ( hitDie ) rolled = {...rolled, amount: hitDiceSpend(Number(hitDie.count) || 0, 0, 0,
+      {minimum: Number(hitDie.minimum) || 0, factor: Number(outcomes.factor) || 1}).healing(rolled.amount)};
     // The damage modifier rolled with this component's dice; it must not be added again to its amount.
     const modifierRolled = (kind !== "sourceDamage") && (index === modifierComponentIndex(values));
     values = {...values, components: components.map((component, i) => (i === index ? rolled : component)),

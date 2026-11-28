@@ -330,7 +330,8 @@ cost requirement per pool used. Too few in all (or no creature known) refuses th
 its expression is an `add`, only its `dice` terms are replaced and its other terms stay (Arcane Vigor's
 `add(dice, spellcasting-modifier)`), while a lone dice or constant placeholder is replaced whole, as with `faces`.
 `hitDie: true | {minimum: n}` stamps `metadata.hitDie = {count, minimum?}` on each component it writes, for the roll to
-read; without it the pools are only a cost. A single `resourceId` with `faces` writes its dice the same way (an `add`'s
+read (a healing one is floored at `minimum` per die and follows its creature's Hit Die outcomes: rule-elements.md, Hit
+Point Dice outcomes); without it the pools are only a cost. A single `resourceId` with `faces` writes its dice the same way (an `add`'s
 flat terms kept, `hitDie` stamped); only `per`'s constant replaces a component whole.
 
 ```json

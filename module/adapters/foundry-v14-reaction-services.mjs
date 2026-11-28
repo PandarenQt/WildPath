@@ -4,6 +4,7 @@ import { createActionResolutionState, createActionReactionChildState } from "../
 import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
 import { actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, ignoredResistances, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
+import { hitDieContext } from "../helpers/spellcasting.mjs";
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { turnKey } from "./foundry-v14-persistent-areas.mjs";
 import { alliesOf, allyNearTarget, helpedByAlly } from "./foundry-v14-auras.mjs";
@@ -125,7 +126,9 @@ function reactionChildState({ args, reactor, target, targetFootprint, sourceFoot
         targets: [targetRef],
         targeting: { candidates: [targetEntry] },
         context: { spatial: { sceneContext, gridDistance: sceneContext.grid.distance, sourceFootprint, targetFootprints: [targetEntry] },
-            ...(unaffected ? { unaffected: [{ ...targetRef }] } : {}) },
+            ...(unaffected ? { unaffected: [{ ...targetRef }] } : {}),
+            // The reactor's Hit Die outcomes, for the healing it pays with Hit Point Dice (Lifedrinker's).
+            ...hitDieContext(reactor.actor.hitDieOutcomes?.()) },
         attack: (statistics.attack || rollMode) ? {
             ...(statistics.attack ? { statistic: statistics.attack.statistic, modifierTotal: statistics.attack.modifierTotal,
                 ...(statistics.attack.dice ? { dice: statistics.attack.dice } : {}),

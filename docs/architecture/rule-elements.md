@@ -1081,7 +1081,22 @@ own rules. A Short Rest's spend (`spendHitDice`) passes them to `hitDiceSpend`, 
 applied. Example: `{"type": "RollOutcome", "data": {"domains": ["healing.hitDie"], "outcome": "maximum"}}` on an
 effect lasting an hour. Other uses: a shrine or tonic doubling rest healing; Supreme Healing's "highest number possible"
 could later read `maximum` on `healing.spell`. shortcut: a doubled heal also doubles the Fortitude modifier part (Q154
-(b) default). A Hit Die spent by an Action (`metadata.hitDie`) does not read them yet (wave E B33).
+(b) default).
+
+An Action reads them too (wave E B33). Its authority sets `context.hitDie = {maximum, factor}` from its creature's
+`hitDieOutcomes()`, or from the reactor's for a reaction child, and only when they change something (`hitDieContext`,
+spellcasting). The pipeline's `rollEachComponent` reads it for a healing or own-healing component that spend-amount
+stamped `metadata.hitDie = {count, minimum?}` (action-configuration.md, Several pools):
+- Under `maximum` the component is not rolled: each die is at its largest face, plus its flat part. Other components
+  still roll.
+- Its amount is then `factor * max(count * minimum, amount)`, through `hitDiceSpend`'s own rule. It is set once with the
+  amount, so a resumed state never floors or doubles it again.
+- There is no ruleset floor: an Action's floor is its own `minimum` (Lifedrinker's "minimum of 1").
+- Damage paid with Hit Point Dice is never maximized or doubled.
+
+Example: Lifedrinker's own-hit heal, `{"appliesTo": "source", "metadata": {"hitDie": {"count": 1, "minimum": 1}}}`, heals
+8 per die under a Potion of Vitality. Other use: a homebrew healing word paid with Hit Point Dice is doubled by a
+Periapt of Wound Closure.
 
 **Saves another creature imposes (2026-10-31).** A `RollMode` on `imposed.save` or `imposed.save.<ability>` gives the
 saves its creature's Actions force Advantage or Disadvantage. Its predicate sees the Action's tags and its own creature's
