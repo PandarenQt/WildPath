@@ -2337,15 +2337,13 @@ function drawnOptions(definition, document, rollTables, notes) {
     notes.push(`draw: "${table.name}" rolled for each target is chosen by its user instead; by hand`);
     return definition;
   }
-  const listed = [...new Set(Object.values(keep).flat())];
+  const {choice: drawn, draw} = drawnChoice({id: "drawn", label: table.name, options, keep, formula: rolled[1]});
+  const listed = drawn.effects[0].effectIds;
   // The user's own pick of one of these effects (Indigo's or Violet's) is the draw's now.
   const pickedEffect = choice => (choice.type === "option") && (choice.effects ?? []).some(effect => (effect.type === "keepEffect")
     && (effect.effectIds ?? []).every(id => listed.includes(id)));
   return {...definition, ...(parts.length ? {damage: parts} : {}),
-    configuration: [...configuration.filter(choice => (choice !== typeChoice || !parts.length) && !pickedEffect(choice)),
-      {id: "drawn", type: "option", label: table.name, required: true, options,
-        effects: [{type: "keepEffect", effectIds: listed, keep}]}],
-    draw: {choiceId: "drawn", formula: rolled[1], perTarget: true}};
+    configuration: [...configuration.filter(choice => (choice !== typeChoice || !parts.length) && !pickedEffect(choice)), drawn], draw};
 }
 
 /**
@@ -2359,15 +2357,12 @@ function drawnOptions(definition, document, rollTables, notes) {
 function numberedDraw({document, activities, items, itemName, system, notes}) {
   const roll = activities.find(activity => /^Roll \d*d\d+$/iu.test(activity.name ?? ""));
   const formula = roll ? roll.name.slice(5).replace(/^d/iu, "1d") : null;
-  const bounds = formula ? simpleFormulaBounds(formula) : null;
   const actionOf = activity => items.find(item => (item.type === "action") && (item.name === `${itemName} (${activity.name})`));
   const parent = roll ? actionOf(roll) : null;
   const results = activities.map(activity => [activity, NUMBERED_ACTIVITY.exec(activity.name ?? "")]).filter(([, at]) => at)
     .map(([activity, at]) => ({activity, item: actionOf(activity), range: [Number(at[1]), Number(at[2] ?? at[1])], label: at[3]}))
     .sort((a, b) => a.range[0] - b.range[0]);
-  const tiled = Boolean(bounds && results.length) && (results[0].range[0] === bounds.min) && (results.at(-1).range[1] === bounds.max)
-    && results.every((result, index) => result.item && (result.range[0] <= result.range[1])
-      && (!index || (result.range[0] === results[index - 1].range[1] + 1)));
+  const tiled = rowsTile(results.map(result => result.range), formula) && results.every(result => result.item);
   if ( !parent || !tiled ) return;
   const {targeting} = targetingOf({activity: roll, system, notes: []});
   const range = rangeOf({activity: roll, system, document, attack: null});
@@ -2605,6 +2600,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( captures === "count" ) continue;
     if ( captures ) activity = {...activity, name: activity.name || "Activate", activation: {type: "action", value: 1, override: true},
       consumption: {...(activity.consumption ?? {}), targets: []}};
+    // A trap its user sets (a Hunting Trap): its passive save is what the set trap does to a creature stepping on it, and
+    // its Action is setting it.
+    const setTrap = ((activity.type === "save") && !activity.activation?.type) ? gearTrap(document) : null;
+    if ( setTrap ) activity = {...activity, name: activity.name || "Set"};
     const notes = [...(pool?.notes ?? [])];
     const label = activity.name || activity.type;
     // An activity a common trait automates (Regeneration's healing) is the trait's, not an Action; one the engine offers
@@ -2735,7 +2734,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       allNotes.push(...notes);
       continue;
     }
-    if ( ["", "none", "special"].includes(activation) && !onHit && !enchant && !template && !trades && !trapTier && !retaliates
+    if ( ["", "none", "special"].includes(activation) && !onHit && !enchant && !template && !trades && !trapTier && !setTrap && !retaliates
       && !lights && !crafted && !listed.activation?.free && !USED_AT_TURN_START.has(identifierOf(document)) ) {
       // A recharge when its creature rolls Initiative (Persistent Rage, Uncanny Metabolism, Archdruid): automatic.
       const recharge = initiativeTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
@@ -2787,6 +2786,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         initiativeRules.push(turnArea);
         // What it leaves by hand ("can see it", "or the spell ends").
         allNotes.push(...notes);
+        // Its behaviour rows' dice (Gibbering's "Roll d8") are its draw's.
+        for ( const entry of activities ) if ( turnArea.data.action.draw && (entry.type === "utility")
+          && (entry.roll?.formula === turnArea.data.action.draw.formula) ) folded.add(entry);
+        continue;
+      }
+      // A lasting area its creature carries around or on itself (Aberrant Ground, Fire Form): automatic.
+      const carriedArea = ownCarriedArea({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
+        beasts});
+      if ( carriedArea ) {
+        initiativeRules.push(carriedArea);
+        allNotes.push(...notes);
         continue;
       }
       // A mark's bonus damage (Hunter's Mark's, Hex's, Favored Enemy's) is its effect's own rule.
@@ -2832,6 +2842,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
                 : null))))))
       ?? moveUse({document, activity, system, spell, level, pool}) ?? commonAgainDefinition({document, activity, system, spell, level, pool, img});
     if ( definition && trapTier ) definition = trapDefinition(definition, itemName, hazard?.at);
+    // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
+    // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
+    if ( definition && setTrap ) {
+      definition = trapDefinition(definition, itemName, {costs: {allOf: [{capability: setTrap.capability, amount: 1},
+        ...(pool ? [{capability: pool.id, amount: 1}] : [])]}, range: {type: "ranged", normal: {value: 5, unit: "ft"}}, once: "area"});
+      notes.push(SET_TRAP_NOTE);
+    }
     // A slot given back by level spends as many levels of its stored energy ("use 3 levels stored in the rod as a level 3
     // spell slot"); the option is refused while its user has no such slot spent (Q81).
     if ( energy && definition?.configuration?.some(choice => choice.id === "slot-level") ) definition = {...definition,
@@ -3055,7 +3072,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const repeats = areaRepeats(document, system, activity)?.map(found => ({on: found.on, activity: found.activity,
       definition: convertActivity({document, activity: found.activity, system, spell, level, scales, notes: [], pool, saveDC, spellDC, creature,
         beasts, names})})) ?? null;
-    const placed = (repeats && (definition.targeting?.type !== "area")) ? targetingOf({activity, system, notes: [], level, scales}) : null;
+    // So is a utility spell's area holding what it gives those inside (Silence: heldEffects) or a wall pushing aside what it
+    // appears in (Wall of Stone's Panels: sectionedWall).
+    const placesUtility = Boolean(spell) && (activity.type === "utility")
+      && Boolean(heldEffects(document).length || WALL_PUSH.test(plainText(document)));
+    const placed = ((repeats || placesUtility) && (definition.targeting?.type !== "area"))
+      ? targetingOf({activity, system, notes: [], level, scales}) : null;
     const repeatActivity = repeats ? null : areaRepeat(system, activity);
     const repeat = repeatActivity ? convertActivity({document, activity: repeatActivity, system, spell, level, scales, notes: [], pool, saveDC,
       spellDC, creature, beasts, names}) : null;
@@ -3073,6 +3095,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( shedding?.repeated || (lasting && repeat && (lasting.area.persistence.triggers.length || lasting.area.persistence.sections?.leaves)) ) {
       folded.add(repeatActivity);
     }
+    // A held zone's area is all it does (Silence; sound itself is narrative); a wall's enclosing, permanence and the
+    // like are by hand.
+    if ( lasting && placesUtility ) notes.splice(0, notes.length, ...notes.flatMap(note => (!note.startsWith("not automated (utility)") ? [note]
+      : (lasting.area.persistence.blocks ? ["area: what else its description says is by hand"] : []))));
     if ( lasting && repeats ) {
       for ( const entry of repeats ) folded.add(entry.activity);
       // A utility's area does what its repeats do; the rest of its text (Hunger of Hadar's Darkness, its Blinded) is by hand.
@@ -4246,12 +4272,15 @@ function bearerHealingRules(text, base) {
 /**
  * A creature's own trait about other creatures' spaces (foundry-v14-occupancy): a swarm "can occupy another creature's
  * space and vice versa" (`occupancy.share`); Incorporeal Movement "can move through other creatures and objects as if they
- * were Difficult Terrain" (`occupancy.pass`, `occupancy.difficult`).
+ * were Difficult Terrain" (`occupancy.pass`, `occupancy.difficult`); an elemental "can enter a creature's space and stop
+ * there" (`occupancy.enter`: Fire Form) or "an enemy's space" (`occupancy.enter.hostile`: Water Form, Q155 (c) default).
  */
 function occupancyRules(text, base) {
   const plain = String(text ?? "");
+  const enters = /\bcan enter an? (creature|enemy)[’']s space and stop there\b/u.exec(plain)?.[1];
   const domains = [...(/\bcan occupy another creature[’']s space\b/u.test(plain) ? ["occupancy.share"] : []),
-    ...(/\bcan move through other creatures\b/u.test(plain) ? ["occupancy.pass", "occupancy.difficult"] : [])];
+    ...(/\bcan move through other creatures\b/u.test(plain) ? ["occupancy.pass", "occupancy.difficult"] : []),
+    ...(enters ? [(enters === "enemy") ? "occupancy.enter.hostile" : "occupancy.enter"] : [])];
   return domains.map(domain => ({schemaVersion: 1, id: `${base || "rule"}-${domain.replaceAll(".", "-")}`, type: "Modifier",
     data: {domains: [domain], modifierType: "untyped", value: 1}}));
 }
@@ -4269,8 +4298,9 @@ export function healingBlockedWhile(text) {
 /**
  * What an effect's words say it does that its changes may not (Stony Lethargy: "the target can't make Opportunity
  * Attacks, and its Speed is halved"; 2014: "can't use reactions"): the engine's `no-opportunity-attacks` slug, a 0.5
- * `speed.multiplier` and no Reaction. Read from the effect's own description, else from its item's failed save
- * ("Failure: ...", "On a failed save, ..."). A rule of a kind `given` already holds (its own changes', or an earlier
+ * `speed.multiplier`, "Speed reduced to 0" a movement cap of 0 (timed by its own "until the start of its next turn") and
+ * no Reaction. Read from `failure` where its caller read those words (a set trap's: gearTrap), else from the effect's own
+ * description, else from its item's failed save ("Failure: ...", "On a failed save, ..."). A rule of a kind `given` already holds (its own changes', or an earlier
  * effect's of the same Action: the Beholder's Slowing Ray and its copy) is left out, so Speed is not halved twice.
  * "Disadvantage on attack rolls against creatures other than you" (Compelled Duel, Goading Attack, Thunder Gauntlets),
  * where "you" is the effect's source: the effect's own slug, and a RollMode on its creature's attacks unless
@@ -4280,10 +4310,10 @@ export function healingBlockedWhile(text) {
  * shortcut: two copies from different sources share the slug, so attacking either source lifts both: a custom effect
  * stays one effect (Q93 (d)), where a condition is one instance per source (Q19).
  */
-function effectTextRules(document, effect, given=[]) {
+function effectTextRules(document, effect, given=[], failure=null) {
   const own = String(effect?.description ?? "").replace(/<[^>]+>/gu, " ");
-  // The 2024 books link their rules ("can't take &Reference[Reaction]{Reactions}").
-  const words = (own.trim() ? own : (/\b(?:Failure:|On a failed save\b)(.*?)(?:\bSuccess:|$)/su.exec(plainText(document))?.[1] ?? ""))
+  // The 2024 books link their rules ("can't take &Reference[Reaction]{Reactions}"). `failure`: the words its caller read.
+  const words = ((failure || own.trim()) ? (failure || own) : (/\b(?:Failure:|On a failed save\b)(.*?)(?:\bSuccess:|$)/su.exec(plainText(document))?.[1] ?? ""))
     .replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
   const sentences = words.split(/(?<=\.)\s+/u);
   // "While Poisoned, the creature ... can't take Reactions" (a Dretch's Fetid Cloud): only while it has that condition,
@@ -4304,6 +4334,8 @@ function effectTextRules(document, effect, given=[]) {
   const slug = /\bcan(?:not|[’']t) make Opportunity ?Attacks\b/iu.test(words) ? "no-opportunity-attacks"
     : (others ? (slugify(effect?.name) || null) : null);
   const base = [...rule(/\bSpeed is halved\b/iu, {id: "speed-halved", type: "Modifier", data: {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5}}),
+    // Every Speed 0, as its changes give it (effectRules): movement capped at 0, which caps the other Speeds too.
+    ...rule(SPEED_ZERO, {id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}),
     ...rule(/\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu, {id: "no-reaction", type: "ResourceCap",
       data: {resources: ["reaction"], maximum: 0}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
@@ -4323,7 +4355,9 @@ function effectTextRules(document, effect, given=[]) {
   const nextHeld = Boolean(nextAttack) && kinds(nextAttack).some(kind => held.has(kind));
   const nextKept = (nextAttack && !nextHeld && !ruleElements.length && !slug
     && !savesAgainstRules(plainText(document), identifierOf(document)).length) ? nextAttack : null;
-  const duration = nextKept ? next.duration : time;
+  // Its Speed 0's own "until the start of its next turn" (a Hunting Trap's), where nothing else times it.
+  const zeroed = sentences.find(part => SPEED_ZERO.test(part));
+  const duration = nextKept ? next.duration : (time ?? (zeroed ? nextTurnDuration(zeroed) : null));
   // "This blessing lasts until the caster finishes a Long Rest" (Blessing of the Trickster): its bearer's, and only beside
   // a rule read, as textEffect gives nothing without one (Bastion of Law's ward stays a marker).
   const rests = /\blasts until (?:you|the caster|it|the target|they) finish(?:es)? a Long Rest\b/iu.test(words);
@@ -4334,13 +4368,16 @@ function effectTextRules(document, effect, given=[]) {
   // `repeats`: some of what it says is already given. `unread`: its sentences but one that only gives a roll mode taken.
   const taken = new Set([...timed, ...((nextKept || nextHeld) ? [next] : [])]);
   const unread = sentences.filter((part, index) => part.trim() && !(taken.has(readings[index]) && readings[index].plain)
-    && !restOrAgain.test(part));
+    && !restOrAgain.test(part) && !SPEED_ZERO_ONLY.test(part));
   // Every roll mode read is its user's as well ("you and the chosen creatures"), and nothing else is.
   const alsoUser = Boolean(timed.length) && timed.every(reading => reading.alsoUser) && !base.length && !nextKept;
   return {slug, ruleElements, unread, repeats: (ruleElements.length < read.length) || nextHeld, ...(alsoUser ? {alsoUser} : {}),
     ...(nextKept ? {nextAttack: nextKept} : {}), ...(rests ? {restsLeft: 1} : {}), ...(again ? {replacesEarlier: true} : {}),
     ...(duration ? {duration} : {})};
 }
+// "have its Speed reduced to 0" (a Hunting Trap's failure, effectTextRules); and a sentence saying only that, read whole.
+const SPEED_ZERO = /\bSpeed (?:is )?reduced to 0\b/iu;
+const SPEED_ZERO_ONLY = /^\s*(?:and )?(?:have|has) its Speed reduced to 0(?: until the (?:start|end) of its next turn)?\.?\s*$/iu;
 // The sentence of an effect that hinders its creature's attacks on anyone but its source (effectTextRules). Not one that
 // spares others too ("other than you or another Barbarian": Power of the Wilds' Lion), which one slug cannot say.
 const OTHERS_THAN_SOURCE = /\bdisadvantage on attack rolls against (?:targets|creatures) other than you\b(?! or\b)/iu;
@@ -5364,6 +5401,33 @@ function ownedRepeat(definition, document, repeated, own) {
 const SECTIONS_WORDING = /\bhas AC (\d+) and (\d+) Hit Points per (\d+)-foot section\b([^.]*)/iu;
 /** "Immunity to Cold, Poison, and Psychic damage": the rule each such list gives a section. */
 const SECTION_TRAITS = Object.freeze([["Resistance", "GrantResistance"], ["Immunity", "GrantImmunity"], ["Vulnerability", "GrantVulnerability"]]);
+/** "Each panel has AC 15 and 30 Hit Points per inch of thickness, and it has Immunity to Poison and Psychic damage". */
+const PER_INCH_WORDING = /\bhas AC (\d+) and (\d+) Hit Points per inch of thickness\b([^.]*)/iu;
+/** "If the wall cuts through a creature's space when it appears, the creature is pushed to one side" (Wall of Stone, Wall of Force). */
+const WALL_PUSH = /\bIf the wall cuts through a creature's space when it appears, the creature is pushed to one side\b/iu;
+/** A list of damage types ("Cold, Poison, and Psychic"): each one, lowercase. */
+const damageTypesOf = list => String(list ?? "").split(/,\s*(?:and\s+)?|\s+and\s+/u).map(entry => entry.trim().toLowerCase())
+  .filter(entry => DAMAGE_TYPES.includes(entry));
+
+/**
+ * What an area gives each creature only while it is inside (Silence): "creatures have the Deafened condition while
+ * (entirely) inside it" that condition, "Casting a spell that includes a Verbal component is impossible there" the
+ * `silenced` condition, "Any creature ... inside the Sphere has Immunity to Thunder damage" a custom effect named after
+ * the spell with that GrantImmunity; each held only in the area (`metadata.endsWhen: "leavesArea"`). Empty otherwise.
+ * shortcut: "entirely inside" is any of its creature's fields in the area.
+ */
+function heldEffects(document) {
+  const text = plainText(document).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const held = {metadata: {endsWhen: "leavesArea"}};
+  const conditions = [...text.matchAll(/\bhave the (\w+) condition while (?:entirely )?inside\b/giu)].map(match => CONDITION_MAP[match[1].toLowerCase()])
+    .concat(/\bCasting a spell that includes a Verbal component is impossible there\b/iu.test(text) ? ["silenced"] : []).filter(Boolean);
+  const immune = damageTypesOf(/\binside (?:it|the \w+) ha(?:s|ve) Immunity to ([\w ,]+?) damage\b/iu.exec(text)?.[1]);
+  const effects = [...new Set(conditions)].map(conditionId => ({type: "condition", conditionId, ...structuredClone(held)}))
+    .concat(immune.length ? [{type: "effect", name: document.name, ruleElements: [{schemaVersion: 1, id: "held-immunity", type: "GrantImmunity",
+      data: {damageTypes: immune}}], ...structuredClone(held)}] : []);
+  return effects.map((effect, index) => ({id: `effect-${index + 1}`, ...effect}));
+}
+
 /** "destroys it and leaves behind a sheet of frigid air in the space the wall occupied": what an opened section leaves. */
 const LEAVES_WORDING = /\bleaves behind (?:an? )?([^.]+?) in the space\b/iu;
 
@@ -5374,15 +5438,30 @@ const LEAVES_WORDING = /\bleaves behind (?:an? )?([^.]+?) in the space\b/iu;
  * on the events of the sentence naming what is left: "moving through" it is entering and leaving, "for the first time on a
  * turn" once a turn on the trigger's own record, so a crossing is one save. `leaves` (its own damage ids and slot scaling,
  * for upcastRepeats) is null without that sentence or a repeat. Null for any other area, a globe or dome included (Q143).
- * shortcut: every sectioned wall blocks sight (an object); a transparent one is edited by hand.
+ * A panel wall that pushes aside what it appears in (WALL_PUSH: Wall of Stone, Wall of Force) is one too: its sections from
+ * "AC N and N Hit Points per inch of thickness" (PER_INCH_WORDING) times its template's width in inches, each section a
+ * panel (its template's size); none where "It is immune to all damage"; "An Invisible wall" blocks movement only.
+ * shortcut: every other sectioned wall blocks sight (an object); a transparent one is edited by hand.
  */
 function sectionedWall({document, system, definition, activity, repeat}) {
   const text = plainText(document);
-  const read = (definition.area?.shape === "wall") && SECTIONS_WORDING.exec(text);
-  if ( !read ) return null;
+  if ( definition.area?.shape !== "wall" ) return null;
+  // A panel wall that pushes aside what it appears in (Wall of Stone, Wall of Force): its panels' own wording.
+  const pushed = WALL_PUSH.test(text);
+  const perInch = pushed ? PER_INCH_WORDING.exec(text) : null;
+  const template = pick(activity ?? {}, system, "target").template ?? {};
+  const [over, under=1] = String(template.width ?? "").split("/").map(Number);
+  const inches = (over / under) * 12;
+  const read = SECTIONS_WORDING.exec(text) ?? ((perInch && (inches > 0) && (number(template.size) > 0))
+    ? [null, perInch[1], String(Number(perInch[2]) * inches), String(number(template.size)), perInch[3]] : null);
+  if ( !read && !pushed ) return null;
+  // "It is immune to all damage" (Wall of Force): nothing breaches it, so it has no sections.
+  const sectioned = read && !/\bimmune to all damage\b/iu.test(text);
+  // "An Invisible wall" blocks movement only.
+  const own = {blocks: (pushed && /\bAn Invisible wall\b/u.test(text)) ? ["move"] : ["move", "sight"]};
+  if ( !sectioned ) return {...own, leaves: null};
   const ruleElements = SECTION_TRAITS.flatMap(([word, type]) => {
-    const list = new RegExp(`\\b${word} to ([\\w ,]+?) damage\\b`, "iu").exec(read[4])?.[1] ?? "";
-    const damageTypes = list.split(/,\s*(?:and\s+)?|\s+and\s+/u).map(entry => entry.trim().toLowerCase()).filter(entry => DAMAGE_TYPES.includes(entry));
+    const damageTypes = damageTypesOf(new RegExp(`\\b${word} to ([\\w ,]+?) damage\\b`, "iu").exec(read[4])?.[1]);
     return damageTypes.length ? [{schemaVersion: 1, id: `section-${word.toLowerCase()}`, type, data: {damageTypes}}] : [];
   });
   const left = LEAVES_WORDING.exec(text)?.[1].toLowerCase();
@@ -5391,7 +5470,7 @@ function sectionedWall({document, system, definition, activity, repeat}) {
     : BOUNDARIES.filter(([words]) => words.test(sentence)).map(([, event]) => event));
   const owned = (repeat && on.length) ? ownedRepeat(definition, document, repeat, id => `leaves-${id}`) : null;
   const leaves = owned && {...owned, action: {...owned.action, id: `${definition.id}:leaves`, label: areaRepeat(system, activity)?.name || owned.action.label}};
-  return {blocks: ["move", "sight"], leaves, sections: {size: Number(read[3]), ac: Number(read[1]), hp: Number(read[2]),
+  return {...own, leaves, sections: {size: Number(read[3]), ac: Number(read[1]), hp: Number(read[2]),
     ...(ruleElements.length ? {ruleElements} : {}),
     ...(leaves ? {leaves: {triggers: [{on, ...(/\bfirst time\b.*\bon a turn\b/iu.test(sentence) ? {once: "turn"} : {}), action: leaves.action}]}} : {})}};
 }
@@ -5550,16 +5629,20 @@ export function lastingArea({document, system, definition, activity=null, repeat
   // One that is Heavily Obscured (Cloudkill, Sleet Storm) hides those in it while it lasts; a Lightly Obscured one (Web)
   // obscures them for what an Action requires (Nature's Mantle).
   const obscures = obscuredFromCast(document);
-  if ( !(definition.damage?.length || definition.effects?.length || terrain || repeats) ) return null;
+  // A wall breached section by section (Wall of Ice's Panels): its sections and what each leaves when destroyed. Or one
+  // that only blocks (Wall of Force's Panels).
+  const sectioned = sectionedWall({document, system, definition, activity, repeat});
+  // What one that does nothing else holds on each creature while it is inside (Silence): its trigger's effects.
+  const holds = (definition.save || definition.attack || definition.damage?.length || definition.effects?.length) ? [] : heldEffects(document);
+  if ( holds.length ) definition = {...definition, effects: holds};
+  if ( !(definition.damage?.length || definition.effects?.length || terrain || repeats || sectioned) ) return null;
   const wording = LASTING_WORDING.exec(plainText(document));
   const distance = DISTANCE_WORDING.exec(plainText(document));
   const casterTurn = CASTER_TURN_WORDING.exec(plainText(document));
-  // A wall breached section by section (Wall of Ice's Panels): its sections and what each leaves when destroyed.
-  const sectioned = sectionedWall({document, system, definition, activity, repeat});
   const rounds = (Number(system.duration?.value) || 0) * (ROUNDS[system.duration?.units] ?? 0);
   // Something with no duration of its own (a flask of Oil; Ice Storm's terrain "until the end of your next turn") is not
   // a lasting area. shortcut: Ice Storm's Difficult Terrain is by hand.
-  if ( !(wording || terrain || repeats || distance || casterTurn || sectioned) || !rounds ) return null;
+  if ( !(wording || terrain || repeats || distance || casterTurn || sectioned || holds.length) || !rounds ) return null;
   // Several repeats (areaRepeats: Hunger of Hadar), each its own trigger on its own boundary. Their damage ids are their
   // own, so a higher slot reaches only the repeat it scales.
   const several = (repeats ?? []).map(({on, definition: repeated}, index) => {
@@ -5594,7 +5677,9 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const triggers = several.length ? several.map(({on, action}) => ({on, ...(on.includes("area.entered") ? {once: "turn"} : {}), action}))
     : [...(!wording ? [] : repeatTriggers(["area.entered", boundary], action, document, wording[0])),
       ...(distance ? [{on: ["area.moved"], per: Number(distance[1]), action}] : []),
-      ...(casterTurn ? [{on: [`turn.${casterTurn[1].toLowerCase() === "start" ? "started" : "ended"}`], turnOf: "source", action}] : [])];
+      ...(casterTurn ? [{on: [`turn.${casterTurn[1].toLowerCase() === "start" ? "started" : "ended"}`], turnOf: "source", action}] : []),
+      // Held on entering it and as it appears (heldOnly), no save.
+      ...((holds.length && !wording) ? [{on: ["area.entered"], action}] : [])];
   // Its openings and its structures' damage on its caster's turn, ahead of the save: a caster whose own save breaks its
   // concentration on the cast turn still opens them (simultaneous; the order is a choice).
   const openings = openingsTrigger(document, definition);
@@ -5620,7 +5705,10 @@ export function lastingArea({document, system, definition, activity=null, repeat
       ? {affects: "enemies"} : {}),
     ...(terrain ? {difficultTerrain: terrain} : {}), ...(obscures ? {obscures} : {}),
     ...(ON_THE_GROUND.test(plainText(document)) ? {elevation: {bottom: 0, top: 0}} : {}),
-    ...(sectioned ? {blocks: sectioned.blocks, sections: sectioned.sections} : {}),
+    ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})} : {}),
+    // "can't be dispelled by Dispel Magic" (Wall of Force) keeps no cast level (persistent-areas), whatever its shape.
+    ...(/\bcan[’']t be dispelled by\s+Dispel Magic\b/iu.test(plainText(document).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"))
+      ? {dispellable: false} : {}),
     // Once per turn is shared by an area's triggers; boundaries that each come once a turn (Hunger of Hadar's start and
     // end of turn) must not take each other's turn.
     // A distance trigger never reads that record (area.moved), nor does one with a record of its own (once in the area's
@@ -6992,16 +7080,42 @@ function coatDefinition(definition, document, img) {
 /**
  * A trap's tier (2024 DMG: "Trigger (5-10)", by the characters' levels) as the Action its GM sets it with: a lasting
  * 5-foot square placed anywhere, with no duration, that springs on each creature entering it: its save or attack, and
- * its damage and effects. Setting it does nothing else. shortcut: finding it (Wisdom (Perception)) and disarming it are
- * by hand (delete its area), and so is a trap that springs only once; upgrade with hazard Regions that hold their DCs.
+ * its damage and effects. Setting it does nothing else. A trap its user sets (gearTrap: a Hunting Trap) costs that
+ * action (`costs`), is placed within reach (`range`) and springs once (`once: "area"`). shortcut: finding it (Wisdom
+ * (Perception)) and disarming it are by hand (delete its area), and a DMG trap tier re-arms; upgrade with hazard Regions
+ * that hold their DCs.
  */
-function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cube", size: {value: 5, unit: "ft"}}, terrain=null}={}) {
+function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cube", size: {value: 5, unit: "ft"}}, terrain=null,
+  costs={allOf: []}, range={type: "special"}, once=null}={}) {
   const sprung = {schemaVersion: 1, id: `${definition.id}:sprung`, label: name, costs: {allOf: []},
     ...Object.fromEntries(["tags", "save", "attack", "damage", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])
       && !definition[key].length)).map(key => [key, definition[key]]))};
-  return {schemaVersion: 1, id: definition.id, ...(definition.label ? {label: definition.label} : {}), costs: {allOf: []},
-    range: {type: "special"}, targeting: {type: "area"}, area: {...area,
-      persistence: {duration: null, concentration: false, ...(terrain ? {difficultTerrain: terrain} : {}), triggers: [{on, action: sprung}]}}};
+  return {schemaVersion: 1, id: definition.id, ...(definition.label ? {label: definition.label} : {}), costs,
+    range, targeting: {type: "area"}, area: {...area,
+      persistence: {duration: null, concentration: false, ...(terrain ? {difficultTerrain: terrain} : {}),
+        triggers: [{on, ...(once ? {once} : {}), action: sprung}]}}};
+}
+
+/** What a set trap leaves by hand: SPRINGS_ON reads its failure's first sentence only. */
+const SET_TRAP_NOTE = "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again "
+  + "(giving back its use), are by hand";
+/** "As a Utilize action, you can set" (a Hunting Trap): what setting it costs. */
+const SETS_TRAP = /\bAs an? (Utilize|Magic|Bonus) action, you can set\b/iu;
+/** "A creature that steps on the plate must succeed on a DC 13 Dexterity saving throw or take ...": what a failure does. */
+const SPRINGS_ON = /\bA creature that (?:steps on|moves onto|enters)\b[^.]*?\bmust succeed on [^.]*?\bsaving throw or ([^.]*\.)/iu;
+
+/**
+ * A trap its user sets ("As a Utilize action, you can set" and "A creature that steps on ... must succeed on ... saving
+ * throw or ...", both): the action setting it costs, and the words after "saving throw or" (what its effect reads,
+ * effectTextRules). Null for any other document (Caltrops and Ball Bearings say neither).
+ */
+function gearTrap(document) {
+  const text = plainText(document);
+  const sets = SETS_TRAP.exec(text);
+  const springs = sets ? SPRINGS_ON.exec(text) : null;
+  // Its damage is the save's own ("take 1d4 Piercing damage and").
+  return springs ? {capability: (sets[1].toLowerCase() === "bonus") ? "bonus-action" : "action",
+    words: springs[1].replace(/^take [^.]*? damage and /iu, "")} : null;
 }
 
 /**
@@ -8374,6 +8488,7 @@ function turnAreaTrigger(options) {
       || (/\bwithin \[\[lookup @range\.value\b/u.test(raw) ? Number(pick(activity, system, "range").value) : 0));
   if ( !(size > 0) && !swallowed ) return turnOwnTrigger(options);
   const its = [];
+  // A save drawing its target's behaviour rows (Gibbering) comes back as its draw (convertActivity's textRowDraw).
   const definition = convertActivity({document, activity, system, spell, level, scales, notes: its, pool, saveDC, spellDC, creature, beasts,
     names});
   if ( !definition || !(definition.damage?.length || definition.effects?.length) ) return null;
@@ -8403,10 +8518,119 @@ function turnAreaTrigger(options) {
     around: swallowed ? {swallowed: true} : {radius: size, affects: enemies ? "enemies" : "others", ...(others ? {on: "others"} : {}),
       ...(notSummoner ? {notSummoner: true} : {})},
     action: {schemaVersion: 1, id: definition.id, label: document.name, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
-      ...(chooses ? {configuration: [useChoice(document.name)]} : {}),
+      ...((chooses || definition.draw) ? {configuration: [...(chooses ? [useChoice(document.name)] : []),
+        ...(definition.draw ? definition.configuration.filter(choice => choice.id === definition.draw.choiceId) : [])]} : {}),
+      ...(definition.draw ? {draw: definition.draw} : {}),
       ...(definition.save ? {save: definition.save} : {}), ...(definition.ends ? {ends: definition.ends} : {}),
       ...(definition.damage?.length ? {damage: definition.damage} : {}),
       ...(definition.effects?.length ? {effects: definition.effects} : {})}}};
+}
+
+/** "rolls [[/r 1d8]] to determine what it does" (Gibbering): the dice of the behaviour rows after it. */
+const ROWS_ROLLED = /\brolls (?:\[\[\/r )?(\d*d\d+)(?:\]\])? to determine what it does\b[^:]*:?/iu;
+/**
+ * Numbered rows of a text table ("1–4. The target does nothing. 5–6. ..."): each `{range, label, text}`, its range from
+ * its number or numbers, its text up to the next row. shortcut: a row is read only at a number with its stop and a space;
+ * a row whose own text holds one (" 2. ") splits there and the rows then no longer tile.
+ */
+function textRows(text) {
+  return [...String(text ?? "").matchAll(/(?:^|\s)(\d+)(?:[–-](\d+))?\.\s+(.*?)(?=\s\d+(?:[–-]\d+)?\.\s|$)/gsu)]
+    .map(([, from, to, row]) => ({range: [Number(from), Number(to ?? from)], label: to ? `${from}–${to}` : from, text: row.trim()}));
+}
+
+/** Whether ranges, in order, tile every total of `formula` once: no gap, no overlap. */
+function rowsTile(ranges, formula) {
+  const bounds = formula ? simpleFormulaBounds(formula) : null;
+  return Boolean(bounds && ranges.length) && (ranges[0][0] === bounds.min) && (ranges.at(-1)[1] === bounds.max)
+    && ranges.every((range, index) => (range[0] <= range[1]) && (!index || (range[0] === ranges[index - 1][1] + 1)));
+}
+
+/**
+ * The table-row reader's result as a draw (drawnOptions, textRowDraw): an option choice `id` over `options` (each with its
+ * `range`), keeping each option's effects or damage parts (`keep`, by option id), and the draw rolling `formula` for each
+ * target that fills it.
+ */
+function drawnChoice({id, label, options, keep, formula}) {
+  return {choice: {id, type: "option", label, required: true, options,
+    effects: [{type: "keepEffect", effectIds: [...new Set(Object.values(keep).flat())], keep}]},
+  draw: {choiceId: id, formula, perTarget: true}};
+}
+
+/** "The target does nothing": no Action, Bonus Action, Reaction or movement (Incapacitated's own resource caps). */
+const DOES_NOTHING = /^The target does nothing\.?$/iu;
+/** "takes no action or Bonus Action": neither. */
+const NO_ACTION = /\btakes no action or Bonus Action\b/iu;
+
+/**
+ * A save whose failure rolls what its target does this turn ("rolls 1d8 to determine what it does during the current turn",
+ * then rows "1–4. The target does nothing." tiling the dice: Gibbering) as its draw (`draw {formula, choiceId: "behavior",
+ * perTarget: true}`): one option per row, each keeping a custom effect named "<feature> (<row>)" for the current turn,
+ * on a failure. "does nothing" caps its Action, Bonus Action, Reaction and movement at 0; "takes no action or Bonus
+ * Action" those two; what else a row says is noted by hand. Its behaviour dice are rolled by its Trigger's creature
+ * (Q155 (a) default). `definition` unchanged when the rows don't tile the dice.
+ */
+function textRowDraw(definition, document, text, notes) {
+  const rolled = ROWS_ROLLED.exec(text);
+  const rows = rolled ? textRows(text.slice(rolled.index + rolled[0].length)) : [];
+  const formula = rolled && (/^d/u.test(rolled[1]) ? `1${rolled[1]}` : rolled[1]);
+  if ( !rowsTile(rows.map(row => row.range), formula) ) return definition;
+  const keep = {};
+  const effects = rows.map((row, index) => {
+    const ruleElements = DOES_NOTHING.test(row.text) ? [
+      {schemaVersion: 1, id: "no-actions", type: "ResourceCap", data: {resources: ["action", "bonus", "reaction"], maximum: 0}},
+      {schemaVersion: 1, id: "no-movement", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}]
+      : (NO_ACTION.test(row.text) ? [{schemaVersion: 1, id: "no-actions", type: "ResourceCap", data: {resources: ["action", "bonus"], maximum: 0}}] : []);
+    const id = `row-${index + 1}`;
+    keep[`r${row.range[0]}`] = [id];
+    return {id, type: "effect", name: `${document.name} (${row.label})`, ruleElements,
+      duration: {value: 0, units: "turns", expiry: "turnEnd"}, saveOutcomePolicy: "failure"};
+  });
+  const {choice, draw} = drawnChoice({id: "behavior", label: document.name, formula, keep,
+    options: rows.map(row => ({id: `r${row.range[0]}`, label: row.label, range: row.range}))});
+  // A row saying more than its caps (a random move, a random attack) is by hand.
+  if ( rows.some(row => !DOES_NOTHING.test(row.text) && !/^The target takes no action or Bonus Action\.?$/iu.test(row.text)) ) {
+    notes.push("draw: what else its result's text says is by hand");
+  }
+  return {...definition, effects, configuration: [...(definition.configuration ?? []), choice], draw};
+}
+
+/**
+ * "The first time it enters a creature's space on a turn" (Fire Form): what its creature does to one whose space it
+ * enters. ("Whenever it ..." is a reactive Trigger's wording, read before this.)
+ */
+const OWN_SPACE = /\bthe first time (?:it|the [\w ]{1,40}?) enters a creature's space on a turn\b/iu;
+
+/**
+ * A lasting area a creature's own feature carries (a `CarriedArea` rule, areas.md), as its feature's passive activity reads:
+ * - its own Emanation: a utility with a radius template from itself on a feat whose text makes Difficult Terrain
+ *   (difficultTerrainOf: Aberrant Ground), that terrain around it (Q155 (b) default: not slowing its carrier);
+ * - its own space: a save or damage whose sentence is OWN_SPACE, a 0-foot emanation covering only the cells it stands in
+ *   (`includesSpace`), whose trigger answers its own step onto a creature (`mover: "anchor"`) once a turn, that activity's
+ *   save, damage and effects.
+ * Feats only, never a spell's. Null otherwise.
+ */
+function ownCarriedArea(options) {
+  const {document, activity, system, notes} = options;
+  if ( document.type !== "feat" ) return null;
+  const template = pick(activity, system, "target").template ?? {};
+  const carried = (size, persistence) => ({schemaVersion: 1, id: slugify(document.name) || "carried-area", type: "CarriedArea",
+    data: {label: document.name, area: {shape: "emanation", size: {value: size, unit: "ft"}, persistence}}});
+  if ( (activity.type === "utility") && (template.type === "radius") && (pick(activity, system, "range").units === "self") ) {
+    const terrain = difficultTerrainOf(document, activity);
+    return (terrain && (number(template.size) > 0)) ? carried(number(template.size), {difficultTerrain: terrain, triggers: []}) : null;
+  }
+  const sentence = ["save", "damage"].includes(activity.type)
+    ? lookupsRead(plainText(document)).split(/(?<=\.)\s+/u).find(part => OWN_SPACE.test(part)) : null;
+  if ( !sentence ) return null;
+  const its = [];
+  const definition = convertActivity({...options, notes: its});
+  if ( !definition?.damage?.length && !definition?.effects?.length ) return null;
+  notes.push(...its.filter(note => !note.startsWith("area") && !note.startsWith("activation:")));
+  // shortcut: a creature stepping into its space never counts (no SRD wording says so); a homebrew one drops `mover` by hand.
+  return carried(0, {includesSpace: true, triggers: [{on: ["area.entered"], once: "turn", mover: "anchor",
+    action: {schemaVersion: 1, id: definition.id, label: document.name, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
+      ...(definition.save ? {save: definition.save} : {}), ...(definition.damage?.length ? {damage: definition.damage} : {}),
+      ...(definition.effects?.length ? {effects: definition.effects} : {})}}]});
 }
 
 /** A dnd5e reference's word ("&Reference[Grappled]") as its word. */
@@ -9144,7 +9368,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const converted = hand?.ruleElements ?? (effect ? effectRules(effect, changeNotes, {scales, text: plainText(document)}) : []);
     // What its words say that its changes, and this Action's earlier effects, don't (Stony Lethargy's "can't make
     // Opportunity Attacks"; 2014 Stony Lethargy's no Reaction beside its halved Speed).
-    const told = effectTextRules(document, effect, [...converted, ...effects.flatMap(entry => entry.ruleElements ?? [])]);
+    // A set trap's effect reads what its failure says ("take 1d4 Piercing damage and have its Speed reduced to 0"), which
+    // dnd5e leaves out of the effect's own empty words (gearTrap).
+    const told = effectTextRules(document, effect, [...converted, ...effects.flatMap(entry => entry.ruleElements ?? [])],
+      ((activity.type === "save") && !activity.activation?.type) ? gearTrap(document)?.words : null);
     const named = (!hand && !converted.length && effect) ? ((effect.name === "Lingering Acid") ? lingeringAcid(document)
       : (EFFECTS_BY_NAME[effect.name] ?? textEffect(document, told))) : null;
     // One whose words only repeat what this Action's earlier effects give (the Beholder's Slowing Ray's copy) adds nothing.
@@ -9450,6 +9677,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const immune = saveImmunity(document, definition, {spell, creature, notes});
   if ( immune ) definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, ...immune}];
   if ( converted ) return bindSlot(definition);
+  // A save that does nothing itself but roll its target's behaviour (Gibbering): its rows, drawn (textRowDraw).
+  const drawn = definition.save ? textRowDraw(definition, document, lookupsRead(plainText(document)), notes) : definition;
+  if ( drawn.draw ) return bindSlot(drawn);
   // An attack or save with nothing converted on it still rolls (Command, Counterspell, a Net): the card shows who
   // saved or was hit, and the description says what follows.
   if ( definition.save || definition.attack ) {

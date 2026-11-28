@@ -30,10 +30,37 @@
           }
         ]
       },
-      "concentration": {
-        "duration": {
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "wall",
+        "size": {
+          "value": 100,
+          "unit": "ft"
+        },
+        "height": {
           "value": 10,
-          "units": "minutes"
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": true,
+          "blocks": [
+            "move"
+          ],
+          "dispellable": false,
+          "triggers": []
+        }
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 120,
+          "unit": "ft"
         }
       },
       "metadata": {
@@ -60,7 +87,8 @@
       "conversion": {
         "notes": [
           "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
+          "concentration: its caster concentrates; what it sustains is by hand",
+          "area: what else its description says is by hand"
         ]
       },
       "price": 40000,

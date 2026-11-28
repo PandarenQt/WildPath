@@ -405,7 +405,6 @@
   ],
   "Fire Elemental [mmFireElemental0]": [
     "Fire Aura: activation: turnEnd is not an action-economy cost",
-    "Fire Form: \"damage\" is passive or triggered: not automated",
     "Water Susceptibility: \"Cold Damage\" is passive or triggered: not automated"
   ],
   "Flame Tongue [dmgFlameTongue00]": [
@@ -479,9 +478,7 @@
     "Swallow: \"Escape Corpse\" is passive or triggered: not automated"
   ],
   "Gibbering Mouther [mmGibberingMouth]": [
-    "Aberrant Ground: \"Place Emanation\" is passive or triggered: not automated",
-    "Gibbering: \"save\" is passive or triggered: not automated",
-    "Gibbering: \"Roll d8\" is passive or triggered: not automated"
+    "Gibbering: draw: what else its result's text says is by hand"
   ],
   "Gift of the Depths [phbinvGiftoftheD]": [
     "effect: \"Water Breathing\" marks its creature (narrative)"
@@ -556,7 +553,7 @@
     "Infernal Tail: \"Stanch Wound Check\" is passive or triggered: not automated"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
-    "\"save\" is passive or triggered: not automated"
+    "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
   ],
   "Hydra [mmHydra000000000]": [
     "Multiattack: not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -1002,10 +999,6 @@
   "Signal Whistle [phbagSignalWhist]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Silence [phbsplSilence000]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "concentration: its caster concentrates; what it sustains is by hand"
-  ],
   "Simulacrum [phbsplSimulacrum]": [
     "activation: 12 hour is not an action-economy cost",
     "Simulacrum: its repair as its caster takes a Long Rest (100 GP of components per Hit Point restored, its rules turned off meanwhile) is by hand"
@@ -1190,14 +1183,14 @@
   ],
   "Wall of Force [phbsplWallofForc]": [
     "not automated (utility): using it spends its cost; its description says the rest",
-    "concentration: its caster concentrates; what it sustains is by hand"
+    "concentration: its caster concentrates; what it sustains is by hand",
+    "area: what else its description says is by hand"
   ],
   "Wall of Ice [phbsplWallofIce0]": [
     "concentration: its caster concentrates; what it sustains is by hand"
   ],
   "Wall of Stone [phbsplWallofSton]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "concentration: its caster concentrates; what it sustains is by hand"
+    "area: what else its description says is by hand"
   ],
   "Wand of Enemy Detection [dmgWandOfEnemyDe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

@@ -1,0 +1,185 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
+
+// Wave E C1 (srd-area-reads): a creature's own areas and occupancy, behaviour rows, a set trap, a held zone and panel walls.
+// Synthetic documents in dnd5e 6.x's shape (mechanics only).
+const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
+const activity = (type, data={}) => ({_id: `act${type}`, type, sort: 0, activation: {type: "", override: false},
+  range: {units: "self", override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
+const feat = (name, text, activities={}, effects=[]) => convertItem({_id: `test${name.replaceAll(" ", "")}`.padEnd(16, "0").slice(0, 16), name,
+  type: "feat", img: "icons/svg/item-bag.svg", effects, system: {source: SRD, identifier: name.toLowerCase().replaceAll(" ", "-"),
+    type: {value: "monster"}, description: {value: text}, activities}});
+const fire = activity("damage", {damage: {parts: [{number: 1, denomination: 10, bonus: "", types: ["fire"]}]}});
+
+test("a creature's own space and Emanation are CarriedArea rules, and entering a creature's space is occupancy (Fire Form, Aberrant Ground)", () => {
+  const [form] = feat("Fire Form", "<p>The elemental can enter a creature's space and stop there. The first time it enters a creature's "
+    + "space on a turn, that creature takes 5 (1d10) Fire damage.</p>", {a: fire}).items;
+  const [carried, enters] = form.system.ruleElements;
+  assert.deepEqual(carried.data.area, {shape: "emanation", size: {value: 0, unit: "ft"}, persistence: {includesSpace: true, triggers: [
+    {on: ["area.entered"], once: "turn", mover: "anchor", action: {schemaVersion: 1, id: carried.data.area.persistence.triggers[0].action.id,
+      label: "Fire Form", costs: {allOf: []}, damage: carried.data.area.persistence.triggers[0].action.damage}}]}},
+  "its own cells, burning a creature it moves onto once a turn, not one walking in");
+  assert.deepEqual([carried.type, carried.data.label, carried.data.area.persistence.triggers[0].action.damage[0].damageType], ["CarriedArea", "Fire Form", "fire"]);
+  assert.deepEqual(validateCarriedArea(carried), {ok: true, errors: []});
+  assert.deepEqual(enters.data.domains, ["occupancy.enter"]);
+  assert.deepEqual(form.flags.wildpath.conversion.notes, [], "its passive damage is the area's");
+  assert.deepEqual(feat("Water Form", "<p>The elemental can enter an enemy's space and stop there.</p>").items[0].system.ruleElements
+    .map(rule => rule.data.domains[0]), ["occupancy.enter.hostile"], "an enemy's space only (Q155 (c) default)");
+
+  const emanation = activity("utility", {name: "Place Emanation", activation: {type: "special", override: false},
+    target: {template: {type: "radius", size: "10", units: "ft"}, affects: {type: "space"}, override: false}});
+  const [ground] = feat("Aberrant Ground", "<p>The ground in a 10-foot Emanation originating from the mouther is "
+    + "&amp;Reference[Difficult Terrain].</p>", {a: emanation}).items;
+  assert.deepEqual(ground.system.ruleElements, [{schemaVersion: 1, id: "aberrant-ground", type: "CarriedArea", data: {label: "Aberrant Ground",
+    area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {difficultTerrain: {types: []}, triggers: []}}}}]);
+  assert.deepEqual(validateCarriedArea(ground.system.ruleElements[0]).ok, true);
+  assert.deepEqual(ground.flags.wildpath.conversion.notes, []);
+  // Without Difficult Terrain its utility is passive as before; another creature's damage is no carried area.
+  assert.deepEqual(feat("Murmur", "<p>A 10-foot Emanation originating from the mouther hums.</p>", {a: emanation}).items[0].system.ruleElements, []);
+  const bite = feat("Hot Touch", "<p>A creature that touches the elemental takes 5 (1d10) Fire damage.</p>", {a: fire}).items[0];
+  assert.ok(!bite.system.ruleElements.some(rule => rule.type === "CarriedArea"));
+});
+
+const gibbering = rows => feat("Gibbering", "<p class=\"feature\">The [[lookup @name lowercase]]{monster} babbles incoherently while it doesn't "
+  + "have the Incapacitated condition. <em>Wisdom Saving Throw:</em> DC 10, any [[lookup @target.affects.type activity=a]] that starts "
+  + "its turn within 20 feet of the [[lookup @name lowercase]]{monster} while it is babbling. <em>Failure:</em> The target rolls [[/r 1d8]] to "
+  + `determine what it does during the current turn:</p>${rows.map(([at, text]) => `<p class="feature-trait"><strong>${at}.</strong> ${text}</p>`).join("")}`,
+{a: activity("save", {_id: "actsave", target: {template: {type: "radius", size: "20", units: "ft"}, affects: {type: "creature"}, override: false},
+  save: {ability: ["wis"], dc: {calculation: "", formula: "10"}}, damage: {parts: []}}),
+b: activity("utility", {_id: "actroll", name: "Roll d8", roll: {prompt: true, visible: false, name: "Roll d8", formula: "1d8"}})});
+const ROWS = [["1–4", "The target does nothing."], ["5–6", "The target takes no action or Bonus Action and uses all its movement to move in a "
+  + "random direction."], ["7–8", "The target makes a melee attack against a randomly determined creature within its reach."]];
+
+test("a save that rolls what its target does is a draw over its text's rows, each row's effect capping what it may do (Gibbering)", () => {
+  const [item] = gibbering(ROWS).items;
+  const [trigger] = item.system.ruleElements;
+  const {action} = trigger.data;
+  assert.deepEqual([trigger.data.event, trigger.data.around, trigger.data.predicate], ["turn.started", {radius: 20, affects: "others", on: "others"},
+    {missingCondition: "incapacitated"}]);
+  assert.deepEqual(action.draw, {choiceId: "behavior", formula: "1d8", perTarget: true});
+  assert.deepEqual(action.configuration[0].options.map(option => [option.id, option.range]), [["r1", [1, 4]], ["r5", [5, 6]], ["r7", [7, 8]]]);
+  assert.deepEqual(action.configuration[0].effects, [{type: "keepEffect", effectIds: ["row-1", "row-2", "row-3"],
+    keep: {r1: ["row-1"], r5: ["row-2"], r7: ["row-3"]}}]);
+  assert.deepEqual(action.effects.map(effect => [effect.name, effect.ruleElements.map(rule => rule.data.resources), effect.saveOutcomePolicy,
+    effect.duration]), [
+    ["Gibbering (1–4)", [["action", "bonus", "reaction"], ["movement"]], "failure", {value: 0, units: "turns", expiry: "turnEnd"}],
+    ["Gibbering (5–6)", [["action", "bonus"]], "failure", {value: 0, units: "turns", expiry: "turnEnd"}],
+    ["Gibbering (7–8)", [], "failure", {value: 0, units: "turns", expiry: "turnEnd"}]]);
+  assert.equal(validateActionDefinition(action).ok, true);
+  assert.deepEqual(item.flags.wildpath.conversion.notes, ["draw: what else its result's text says is by hand"],
+    "the save and its Roll d8 are the draw's; a random move and attack are by hand");
+  // Rows that overlap (or leave a gap) are not read: the save stays passive, by hand.
+  const [overlapping] = gibbering([ROWS[0], ["4–6", ROWS[1][1]], ROWS[2]]).items;
+  assert.deepEqual(overlapping.system.ruleElements, []);
+  assert.ok(overlapping.flags.wildpath.conversion.notes.some(note => note.startsWith("\"save\" is passive or triggered")));
+  // An Action's save rolling the same rows is drawn too, not only an aura's.
+  const [babble] = feat("Babble", "<p><em>Wisdom Saving Throw:</em> DC 10, one creature within 30 feet. <em>Failure:</em> The target rolls "
+    + `[[/r 1d8]] to determine what it does during the current turn:</p>${ROWS.map(([at, text]) => `<p><strong>${at}.</strong> ${text}</p>`).join("")}`,
+  {a: activity("save", {activation: {type: "action", override: false}, target: {template: {}, affects: {type: "creature", count: "1"},
+    override: false}, save: {ability: ["wis"], dc: {calculation: "", formula: "10"}}, damage: {parts: []}})}).items;
+  const babbled = babble.system.definition;
+  assert.deepEqual([babbled.costs, babbled.draw], [{allOf: [{capability: "action", amount: 1}]}, {choiceId: "behavior", formula: "1d8",
+    perTarget: true}]);
+  assert.deepEqual(babbled.effects.map(effect => effect.name), ["Babble (1–4)", "Babble (5–6)", "Babble (7–8)"]);
+  assert.equal(validateActionDefinition(babbled).ok, true);
+  assert.deepEqual(babble.flags.wildpath.conversion.notes, ["draw: what else its result's text says is by hand"]);
+});
+
+const trap = text => convertItem({_id: "testHuntingTrap0", name: "Hunting Trap", type: "consumable", img: "icons/svg/trap.svg",
+  effects: [{_id: "trapped000000000", name: "Trapped", description: "", changes: [], statuses: [], duration: {value: null, units: "seconds"}}],
+  system: {source: SRD, identifier: "hunting-trap", uses: {max: "1", spent: 0, recovery: []}, description: {value: text}, activities: {a: activity("save", {
+    activation: {type: "", override: false, condition: "Steps on the plate"}, range: {units: "spec", override: false},
+    target: {template: {}, affects: {type: "creature", count: "1"}, override: false}, save: {ability: "dex", dc: {calculation: "", formula: "13"}},
+    damage: {parts: [{number: 1, denomination: 4, bonus: "", types: ["piercing"]}]}, effects: [{_id: "trapped000000000", onSave: false}]})}}});
+const PLATE = "A creature that steps on the plate must succeed on a DC 13 Dexterity saving throw or take 1d4 Piercing damage and have its "
+  + "Speed reduced to 0 until the start of its next turn.";
+
+test("gear its user sets (\"As a Utilize action, you can set\") is a trap Action springing once, its failure's Speed 0 read (Hunting Trap)", () => {
+  const converted = trap(`<p>As a Utilize action, you can set a Hunting Trap, which snaps shut when a creature steps on a pressure plate. ${PLATE}</p>`);
+  const definition = converted.items.find(item => item.type === "action").system.definition;
+  assert.deepEqual([definition.costs, definition.range, definition.area.shape, definition.area.persistence.duration],
+    [{allOf: [{capability: "action", amount: 1}, {capability: "hunting-trap", amount: 1}]}, {type: "ranged", normal: {value: 5, unit: "ft"}},
+      "cube", null], "setting it spends the trap's own use: one trap, one set trap");
+  const [trigger] = definition.area.persistence.triggers;
+  assert.deepEqual([trigger.on, trigger.once, trigger.action.save], [["area.entered"], "area", {ability: "agility", dc: {value: 13}}]);
+  assert.deepEqual(trigger.action.effects.map(effect => [effect.type, effect.name, effect.conditionId, effect.ruleElements, effect.duration]),
+    [["effect", "Trapped", undefined, [{schemaVersion: 1, id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}],
+      {value: 1, units: "rounds", expiry: "turnStart"}]], "its own custom effect, never the trapped status");
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.deepEqual(converted.notes, ["trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up "
+    + "again (giving back its use), are by hand"]);
+  // Without "you can set" it is no set trap: its save stays passive.
+  const plate = trap(`<p>${PLATE}</p>`);
+  assert.ok(!plate.items.some(item => item.system?.definition?.area));
+  assert.ok(plate.notes.some(note => note.includes("passive or triggered")));
+});
+
+const spell = (name, text, activities, {template={}, properties=["vocal", "somatic", "concentration"]}={}) => convertItem({
+  _id: `test${name.replaceAll(" ", "")}`.padEnd(16, "0").slice(0, 16), name, type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [],
+  system: {source: SRD, identifier: name.toLowerCase().replaceAll(" ", "-"), level: 2, school: "ill", preparation: {mode: "prepared"},
+    properties, activation: {type: "action"}, range: {value: "120", units: "ft"}, duration: {value: "10", units: "minute"},
+    target: {template, affects: {}}, description: {value: text}, activities}});
+const cast = (template={}) => activity("utility", {name: "Cast", activation: {type: "action", override: false},
+  range: {override: false}, target: {template, affects: {}, override: !!template.type}});
+
+test("a utility spell's area holding conditions and Immunity on those inside is a lasting area, each held only there (Silence)", () => {
+  const silence = spell("Hush", "<p>For the duration, no sound can be created within a 20-foot-radius Sphere. Any creature or object entirely "
+    + "inside the Sphere has Immunity to Thunder damage, and creatures have the &amp;Reference[deafened apply=false] condition while entirely "
+    + "inside it. Casting a spell that includes a Verbal component is impossible there.</p>", {a: cast()},
+  {template: {type: "sphere", size: "20", units: "ft"}});
+  const [item] = silence.items;
+  const {area, targeting} = item.system.definition;
+  assert.deepEqual([targeting.type, area.shape, area.size.value, area.persistence.duration, area.persistence.concentration],
+    ["area", "radial", 20, {unit: "round", value: 100}, true]);
+  const [trigger] = area.persistence.triggers;
+  assert.deepEqual([trigger.on, trigger.action.save], [["area.entered"], undefined], "held on entering, no save");
+  assert.deepEqual(trigger.action.effects.map(effect => [effect.conditionId ?? effect.name, effect.metadata,
+    effect.ruleElements?.[0]?.data]), [["deafened", {endsWhen: "leavesArea"}, undefined], ["silenced", {endsWhen: "leavesArea"}, undefined],
+    ["Hush", {endsWhen: "leavesArea"}, {damageTypes: ["thunder"]}]]);
+  assert.equal(item.system.definition.effects, undefined, "the cast itself gives nothing: the area holds them");
+  assert.equal(validateActionDefinition(item.system.definition).ok, true);
+  assert.deepEqual(silence.notes, []);
+  assert.equal(area.persistence.dispellable, undefined);
+  // "can't be dispelled by Dispel Magic" holds on any lasting area, not only a wall.
+  assert.equal(spell("Hush", "<p>For the duration, no sound can be created within a 20-foot-radius Sphere. Creatures have the "
+    + "&amp;Reference[deafened apply=false] condition while entirely inside it. It can't be dispelled by "
+    + "@UUID[Compendium.dnd5e.spells24.Item.phbsplDispelMagi]{Dispel Magic}.</p>", {a: cast()}, {template: {type: "sphere", size: "20", units: "ft"}})
+    .items[0].system.definition.area.persistence.dispellable, false);
+  // A utility spell's area that holds nothing stays by hand.
+  const quiet = spell("Murmur", "<p>For the duration, a 20-foot-radius Sphere hums softly.</p>", {a: cast()},
+    {template: {type: "sphere", size: "20", units: "ft"}});
+  assert.equal(quiet.items[0].system.definition.area, undefined);
+  assert.ok(quiet.notes.some(note => note.startsWith("not automated (utility")));
+});
+
+const PUSH = "If the wall cuts through a creature's space when it appears, the creature is pushed to one side of the wall (you choose which side).";
+
+test("a panel wall pushing aside what it appears in blocks, its panels sections by thickness; an invisible, unbreakable one blocks movement only (Wall of Stone, Wall of Force)", () => {
+  const wall = (id, name, width, size) => activity("utility", {_id: id, name, activation: {type: "action", override: false}, range: {override: false},
+    target: {template: {type: "wall", size, count: "10", width, height: "10", units: "ft", contiguous: true}, affects: {}, override: true}});
+  const stone = spell("Stone Wall", `<p>A wall of stone springs into existence. ${PUSH}</p><p>Each panel has AC 15 and 30 Hit Points per inch of `
+    + "thickness, and it has Immunity to Poison and Psychic damage.</p>", {a: wall("actSquare", "Square Panels", "1/2", "10"),
+    b: wall("actLong", "Long Panels", "1/4", "20")});
+  const panels = name => stone.items.find(item => item.name.includes(name)).system.definition;
+  for ( const [name, size, length, hp] of [["Square", 10, 100, 180], ["Long", 20, 200, 90]] ) {
+    const {area} = panels(name);
+    assert.deepEqual([area.shape, area.size.value, area.persistence.blocks, area.persistence.sections, area.persistence.dispellable],
+      ["wall", length, ["move", "sight"], {size, ac: 15, hp, ruleElements: [{schemaVersion: 1, id: "section-immunity", type: "GrantImmunity",
+        data: {damageTypes: ["poison", "psychic"]}}]}, undefined], `${name} Panels: 30 Hit Points per inch of its thickness`);
+    assert.equal(validateActionDefinition(panels(name)).ok, true);
+  }
+  assert.deepEqual(stone.notes, ["area: what else its description says is by hand"], "enclosing, permanence and the like stay by hand");
+
+  const force = spell("Force Wall", `<p>An Invisible wall of force springs into existence. ${PUSH}</p><p>Nothing can physically pass through `
+    + "the wall. It is immune to all damage and can't be dispelled by @UUID[Compendium.dnd5e.spells24.Item.phbsplDispelMagi]{Dispel Magic}.</p>",
+  {a: activity("utility", {_id: "actGlobe", name: "Sphere or Globe", activation: {type: "action", override: false}, range: {override: false},
+    target: {template: {type: "sphere", size: "10", units: "ft"}, affects: {}, override: true}}), b: wall("actPanels", "Panels", "1/12", "10")});
+  const {persistence} = force.items.find(item => item.name.includes("Panels")).system.definition.area;
+  assert.deepEqual([persistence.blocks, persistence.sections, persistence.dispellable, persistence.concentration], [["move"], undefined, false, true]);
+  assert.equal(force.items.find(item => item.name.includes("Globe")).system.definition.area, undefined, "the globe stays by hand (Q143)");
+  // Without its push sentence a utility wall stays by hand.
+  const plain = spell("Plain Wall", "<p>Each panel has AC 15 and 30 Hit Points per inch of thickness.</p>", {a: wall("actSquare", "Square Panels", "1/2", "10")});
+  assert.equal(plain.items[0].system.definition.area, undefined);
+});

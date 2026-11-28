@@ -449,6 +449,38 @@ equipped. Equipping it (`system.active`) turns its rules on.
     a second Action, "Moonbeam (Move)", costing that action, with `moveArea: {of, distance}` (`moveAreaDefinition`).
     Only Moonbeam has that wording in the SRD.
   - Something with no duration of its own (a flask of Oil) is not a lasting area.
+- **Area reads (2026-11-28, wave E C1, srd-area-reads).** Twelve SRD documents and two item copies of the walls'
+  Panels:
+  - A creature's own areas (`ownCarriedArea`, feats only): a passive radius utility from itself on a feat whose text
+    makes Difficult Terrain is a `CarriedArea` of that terrain (Aberrant Ground; areas.md); "The first time it enters a
+    creature's space on a turn" is a 0-foot `CarriedArea` with `includesSpace` and a `mover: "anchor"` entering trigger,
+    once a turn, holding that activity's damage (Fire Form). "can enter a creature's (an enemy's) space and stop there"
+    is `occupancy.enter` (`occupancy.enter.hostile`: Water Form, the Invisible Stalker's Air Form; Q155 (c) default).
+  - Behaviour rows (`textRowDraw`, in `convertActivity`): a save that does nothing itself but "rolls 1dN to determine
+    what it does", followed by rows "a–b. text" tiling the dice, is a draw for each target (`draw {formula, choiceId:
+    "behavior", perTarget: true}`), each row a custom effect for the current turn on a failure: "does nothing" caps
+    Action, Bonus Action, Reaction and movement at 0, "takes no action or Bonus Action" those two, the rest is noted by
+    hand (Gibbering; Q155 (a) default: its creature rolls). Any save Action or Trigger reads them; an aura's "Roll dN"
+    utility is folded. A gap or an overlap leaves it passive. The row reader (`textRows`, `rowsTile`, `drawnChoice`) is shared with `drawnOptions` and
+    `numberedDraw` (S10).
+  - A set trap (`gearTrap`): "As a(n) Utilize/Magic/Bonus action, you can set" and a passive save "A creature that steps
+    on (moves onto, enters) ... must succeed on ... saving throw or ..." is `trapDefinition` at that action's cost and
+    the trap's own use (one trap, one set trap), within 5 feet, springing once (`once: "area"`); its failure clause is
+    what its effect reads, so "Speed reduced to 0" is `ResourceCap movement 0` until the start of its next turn (Hunting Trap (Set)). A DMG trap tier still
+    re-arms. The chain tether, taking the trap up again (giving its use back) and a hidden trap's visible Region stay
+    by hand (a "trap:" note).
+  - A held zone (`heldEffects`): a utility spell's area whose text says creatures "have the X condition while
+    (entirely) inside it", one "inside the Sphere has Immunity to X damage" or "Casting a spell that includes a Verbal
+    component is impossible there" is placed from its template as a lasting area with one entering trigger, no save,
+    holding the condition, `silenced` and a custom GrantImmunity effect while inside (`leavesArea`) (Silence).
+  - Panel walls (`sectionedWall`): a utility spell's `wall` template whose text says "If the wall cuts through a
+    creature's space when it appears, the creature is pushed to one side" is a lasting wall: "AC N and N Hit Points per
+    inch of thickness" gives panel sections of the template's size and that many Hit Points per inch of its width
+    (Wall of Stone: 180 and 90); "It is immune to all damage" none; "An Invisible wall" blocks movement only. "can't be
+    dispelled by Dispel Magic" is `dispellable: false` on any lasting area (`lastingArea`; Wall of Force's Panels). Its Sphere or Globe stays by hand
+    (Q143); enclosing a creature, permanence and Disintegrate stay by hand (an "area:" note).
+  - Census: SRD real gaps 167 to 167 (document-reason pairs; informational 321 to 319): the Hunting Trap's passive gap
+    became its "trap:" note. An item's cast copy of a spell carries the whole spell's notes, so Staff of Power's and Cube of Force's Wall of Force gain the Panels' "area:" note beside the Globe's.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

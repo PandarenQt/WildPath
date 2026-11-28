@@ -933,7 +933,8 @@ A creature can carry a lasting area of its own for as long as an Item or effect 
 left one: the `CarriedArea` rule element (rule-elements.md, "CarriedArea"), `{label?, area: {shape: "emanation", size,
 persistence}}`, `area` in `summon.area`'s shape. Uses: a gibbering mouther's Aberrant Ground (10-foot Difficult
 Terrain), a Fire Elemental's Fire Form (size 0, `includesSpace`, a `mover: "anchor"` entering trigger), a cloak of
-moving silence, a briar golem's Spike Growth ring, a rage that carries an enemies-only aura.
+moving silence, a briar golem's Spike Growth ring, a rage that carries an enemies-only aura. The SRD converter writes
+the first two from their wording (wave E C1, `ownCarriedArea`; content-packs.md, "Area reads").
 
 - **Reconcile (`ownAreas(token)`).** The areas adapter keeps a Token's own areas to what its creature carries, on the
   active GM only, one run at a time per Token (two runs at once make one Region).

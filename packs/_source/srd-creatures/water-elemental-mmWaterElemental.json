@@ -160,7 +160,20 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">The water elemental can enter an enemy's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "water-form-occupancy-enter-hostile",
+            "type": "Modifier",
+            "data": {
+              "domains": [
+                "occupancy.enter.hostile"
+              ],
+              "modifierType": "untyped",
+              "value": 1
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

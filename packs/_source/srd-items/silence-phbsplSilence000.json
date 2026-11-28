@@ -96,10 +96,86 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 10,
-          "units": "minutes"
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
+          "value": 20,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": true,
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-silence-cast:lasting",
+                "label": "Silence",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:illusion",
+                  "spell:silence"
+                ],
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "deafened",
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-2",
+                    "type": "condition",
+                    "conditionId": "silenced",
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-3",
+                    "type": "effect",
+                    "name": "Silence",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "held-immunity",
+                        "type": "GrantImmunity",
+                        "data": {
+                          "damageTypes": [
+                            "thunder"
+                          ]
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 120,
+          "unit": "ft"
         }
       },
       "metadata": {
@@ -128,10 +204,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
-        ]
+        "notes": []
       }
     }
   }
