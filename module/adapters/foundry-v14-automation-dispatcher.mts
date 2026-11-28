@@ -1,6 +1,6 @@
 import {actionDefinitionActivationCost, actionDefinitionFromAction, costsAtEvent, usedDefinition} from "../helpers/action-definitions.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
-import {resolveActorResourcePayment} from "../resolvers/resource-resolver.mjs";
+import {poolChanges, resolveActorResourcePayment} from "../resolvers/resource-resolver.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 import {commonAction, effectGroupKey} from "../helpers/common-actions.mjs";
 import {AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, evaluateTrigger, reactionPolicyOf}
@@ -116,7 +116,7 @@ function creaturesInRange(token: Placed | null, definition: Data): Placed[] {
       && !ineligibleTarget((definition.targeting as Data | undefined)?.eligible, other as never, token as never)
       && !(choice?.notAllied && alliedTokens(token as never, other as never)));
 }
-const {EFFECT_ENDED, TIME_ELAPSED} = AUTOMATION_EVENT_TYPES as {EFFECT_ENDED: string; TIME_ELAPSED: string};
+const {EFFECT_ENDED, TIME_ELAPSED, POOL_CHANGED} = AUTOMATION_EVENT_TYPES as {EFFECT_ENDED: string; TIME_ELAPSED: string; POOL_CHANGED: string};
 // One time change runs an interval at most 24 times (that many chat cards); the rest of a larger jump is dropped. The
 // areas adapter's world-time clock ticks under the same cap.
 export const MAX_INTERVAL_RUNS = 24;
@@ -354,7 +354,10 @@ export function giverFacts(owner: Owner, token: Placed | null) {
  * An Actor's automatic triggers that answer `event`: `Trigger` RuleElements of kind `automation` (the default) on
  * its active Items and enabled effects, or on `owners` alone when given (an effect that just ended: only its own).
  * Condition effects answer through their own lifecycle and are skipped. The Action is the trigger's inline `action`,
- * the Item itself when it is an Action, or the Action Item `actionId` names.
+ * the Item itself when it is an Action, or the Action Item `actionId` names. Identical Triggers count once: of several
+ * Items answering with a Trigger of the same rule id and the same `data` (one item's Trigger copied onto each of its
+ * Action Items, as its pool's GrantResource is), only the first does, as identical grants make one pool
+ * (getGrantedResources). Effects are not merged: two casters' identical effects each answer.
  */
 export function automationTriggers(actor: AutomationActor, event: Data, context: Data = {}, owners: Owner[] | null = null,
   token: Placed | null = null) {
@@ -364,6 +367,7 @@ export function automationTriggers(actor: AutomationActor, event: Data, context:
     ...[...(actor.effects ?? [])].filter(effect => !effect.disabled && (effect.type !== "condition") && !sourceSuppressed(effect, actor))];
   const health = (actor as {system?: {resources?: {health?: {value?: number; max?: number}}}}).system?.resources?.health;
   const damaged = Number(health?.value) < Number(health?.max);
+  const answered = new Set<string>();
   return answering.flatMap(owner => (owner.system?.ruleElements ?? []).flatMap((element, index) => {
     const data = element.data ?? {};
     if ( (element.type !== "Trigger") || (element.enabled === false)
@@ -383,12 +387,23 @@ export function automationTriggers(actor: AutomationActor, event: Data, context:
     if ( !triggerMatches(trigger, event, {actor, owner, damaged, ...context, get giver() { return giverFacts(owner, token); }}).ok ) return [];
     const actionItem = owner.type === "action" ? owner : actionItemOf(items, data.actionId);
     const definition = (data.action as Data | undefined) ?? (actionItem ? definitionFor(actionItem).definition : null);
+    const policy = (reactionPolicyOf as (item: unknown) => string)(owner);
+    // Checked once it answers, so a copy whose own owner fails its predicate (unattuned) leaves the next copy to answer.
+    // A copy runs the same Action: the Action Item it runs (its own, or `actionId`'s) is part of it unless that is inline.
+    const copy = (element.id && items.includes(owner))
+      ? `${element.id}:${data.action ? "" : actionItem?.id ?? ""}:${JSON.stringify(data)}` : null;
+    // One its Item's Never skips (a "you can" its callers leave out) claims nothing, so the next copy answers.
+    const never = (policy === "never") && ((definition?.configuration ?? []) as Data[]).some(choice => choice.id === "use");
+    if ( definition && copy && !never ) {
+      if ( answered.has(copy) ) return [];
+      answered.add(copy);
+    }
     // Its Item's reaction setting (Always, Never, Ask) answers a "you can" (`use`) choice. `around` (`{radius, affects}`):
     // it acts on each creature in its creature's Emanation instead of on its creature.
     // `every` (`{value, units}`): a `time.elapsed` Trigger's interval, in seconds, its carry kept under `carryKey` (no
     // dots: a flag path would nest at them).
     return definition ? [{id: String(trigger.id), definition, label: owner.name ?? String(definition.label ?? ""),
-      policy: (reactionPolicyOf as (item: unknown) => string)(owner), around: (data.around as Around | undefined) ?? null,
+      policy, around: (data.around as Around | undefined) ?? null,
       // `runsFor`: the Item its Action runs for (runAuthorityAction's `item`), the Action Item it names or else its owner.
       owner, runsFor: actionItem ?? owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every as Data | undefined)}] : [];
   }));
@@ -694,6 +709,34 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     return states;
   }
 
+  /**
+   * `pool.changed` on `actor` (the active GM only) for each pool the resource mutation plans it has committed changed or
+   * overfilled (poolChanges), its data `{resourceId, from, to, past}`: `to` the pool's value now, `from` that less the
+   * plans' own change (the plans as committed; the value read live in case a later write landed), `past` what restores lost to its maximum.
+   * Keyed `<key>:pool:<actor uuid>:<pool id>`, so a repeated raise of one commit runs no Trigger twice. Raised by its
+   * committers on the authority (a completed Action and a reaction child, a counter that wastes, a test offer's card,
+   * a drop-to-0 rule), never by a client and never for a sheet edit, a rest or a rollback.
+   */
+  async function raisePoolChanges({actor, token=null, plans=[], key, initiatorUserId=null}: {actor: AutomationActor | null;
+    token?: AutomationToken | null; plans?: unknown[]; key: string; initiatorUserId?: string | null}) {
+    if ( !actor || !isActiveGM() ) return [];
+    const changes = new Map<string, {change: number; past: number}>();
+    for ( const plan of plans ) for ( const {resourceId, change, past} of poolChanges(plan) as Array<{resourceId: string; change: number; past: number}> ) {
+      const entry = changes.get(resourceId) ?? {change: 0, past: 0};
+      changes.set(resourceId, {change: entry.change + change, past: entry.past + past});
+    }
+    const pools = (actor as {system?: {pools?: Array<{id?: string; value?: number}>}}).system?.pools ?? [];
+    const states = [];
+    for ( const [resourceId, {change, past}] of changes ) {
+      const pool = pools.find(entry => entry.id === resourceId);
+      if ( !pool || (!change && !past) ) continue;
+      const to = Number(pool.value) || 0;
+      states.push(...await dispatch(POOL_CHANGED, {actor, token: token ?? creatureToken(actor as never) as AutomationToken | null, initiatorUserId,
+        data: {resourceId, from: to - change, to, past}, key: `${key}:pool:${actor.uuid}:${resourceId}`}));
+    }
+    return states;
+  }
+
   /** From any client: the active GM dispatches at once, another client reports the event to it. */
   async function report(type: string, {actor, data={}}: {actor: AutomationActor; data?: Data}) {
     if ( isActiveGM() ) return dispatch(type, {actor, data});
@@ -836,5 +879,5 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     return worldTimeQueue;
   }
 
-  return {dispatch, useActions, report, handleQuery, releaseStored, handleRelease, onEffectDeleted, onWorldTime};
+  return {dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectDeleted, onWorldTime};
 }

@@ -1796,6 +1796,9 @@ Asked by the wave E item-lifecycle design.
 - Default until answered: (a) unequipped; (b) yes, the Disadvantage is automated; (c) not built in wave E; (d) no.
 - Built meanwhile (2026-11-28, wave E B22): (a) as the default. An item row's `outcome: "drop"` unequips (`system.active:
   false`) and keeps the Item in the inventory (action-definitions.md, "Item rows"); no pack writes one until lane A's C9.
+- Built meanwhile (2026-11-28, wave E B23): (d) as the default. `pool.changed` is raised only by committed plans on the
+  authority (an Action, a reaction child, a wasting counter, a test offer's card, a drop-to-0 rule), never by a sheet edit
+  (rule-elements.md).
 
 ### Q152. Effect endings: automatic damage and Invisibility; a wider `endsWhen` (2026-11-22)
 Asked by the wave E effect-end-conditions design.

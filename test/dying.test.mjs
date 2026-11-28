@@ -296,10 +296,20 @@ test("drop to 0 outside an Action (a condition's damage): Relentless Endurance k
   orc.toObject = function () { return {system: structuredClone(this.system)}; };
   const bleed = {type: "durabilityDamage", plan: {...damage(2, 3), metadata: {damageType: "necrotic"}}};
   orc.system.resources.health.value = 0;
-  await dying.afterPlans(orc, [bleed], {rescue: true});
+  // The pool its use spent raises pool.changed on it (B23), keyed by the rescue.
+  const previous = globalThis.game;
+  const raised = [];
+  globalThis.game = {wildpath: {automation: {raisePoolChanges: async options => { raised.push(options); return []; }}}};
+  try {
+    await dying.afterPlans(orc, [bleed], {rescue: true});
+  } finally {
+    globalThis.game = previous;
+  }
   assert.equal(orc.system.resources.health.value, 1, "kept at 1 HP");
   assert.deepEqual(orc.effects, [], "not Unconscious");
   assert.ok(orc.calls.some(([kind, data]) => (kind === "update") && JSON.stringify(data).includes("pools")), `its use is paid: ${JSON.stringify(orc.calls)}`);
+  assert.deepEqual(raised.map(({actor, key, plans}) => [actor, key, plans[0].payments.map(entry => [entry.resourceId, entry.from, entry.to])]),
+    [[orc, `zero-hp:${orc.uuid}:1`, [["relentless-endurance", 1, 0]]]]);
   orc.system.pools = [{id: "relentless-endurance", value: 0, max: 1}];
   orc.system.resources.health.value = 0;
   await dying.afterPlans(orc, [bleed], {rescue: true});

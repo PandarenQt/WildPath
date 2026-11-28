@@ -481,7 +481,7 @@ export async function commitPlannedActionResult({result, actor, targetActors, au
     });
   }
 
-  // Its target plans as committed (rebased on their creatures' health then), for dying, the chat card and inspection.
+  // Its plans as committed (rebased on their creatures' health and pools then), for dying, the chat card, pool.changed and inspection.
   const committed = addResolutionStep({...result, mutationPlans: transactionCommit.mutationPlans}, {
     stage: ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
     status: ACTION_RESULT_STATUS.SUCCEEDED,
@@ -581,10 +581,15 @@ export async function executeActionMutationTransaction({result, actor, targetAct
   if ( transaction.ok ) {
     const committedPlans = new Map(transaction.committed.filter(entry => entry.metadata?.role === "targetMutation")
       .map(entry => [Number(String(entry.id).split(":")[1]), entry.metadata.mutationPlan]));
+    // A payment as it committed (chained and rebased on its payer's pools then), so `pool.changed` reads what it did.
+    const committedPayments = new Map(transaction.committed.filter(entry => entry.metadata?.role === "sourcePayment")
+      .map(entry => [Number(String(entry.id).split(":")[1]), entry.metadata.mutationPlan]));
     return {
       ok: true,
       transaction,
       mutationPlans: result.mutationPlans.map(plan => {
+        const payment = paymentMutationPlans.indexOf(plan);
+        if ( payment >= 0 ) return committedPayments.get(payment) ?? plan;
         const index = targetMutationPlans.indexOf(plan);
         const committedPlan = (index >= 0) ? committedPlans.get(index) : null;
         return committedPlan?.plan?.rebased ? committedPlan : plan;

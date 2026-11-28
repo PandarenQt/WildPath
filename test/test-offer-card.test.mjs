@@ -105,6 +105,20 @@ test("a failed sheet check adds the rolled die: the card is marked, the use spen
   assert.equal(message.flags.wildpath.rollTest.rerolled, true, "nor Portent or Heroic Inspiration");
 });
 
+test("a card's paid offer raises pool.changed for its payer's pool on the GM (B23); one kept unpaid raises nothing", async () => {
+  const paid = table({answers: [true, true], dice: [7]});
+  const raised = [];
+  globalThis.game.wildpath.automation = {raisePoolChanges: async options => { raised.push(options); return []; }};
+  await paid.buttons()[0].listeners[0]();
+  assert.deepEqual(raised.map(({actor, key, plans}) => [actor, key, plans[0].payments.map(entry => [entry.resourceId, entry.from, entry.to])]),
+    [[paid.actor, "card:test-offer:peerless", [["bardic-inspiration", 3, 2]]]]);
+  const kept = table({answers: [true, false], dice: [2]});
+  globalThis.game.wildpath.automation = {raisePoolChanges: async options => { raised.push(options); return []; }};
+  await kept.buttons()[0].listeners[0]();
+  assert.equal(kept.uses(), 3);
+  assert.equal(raised.length, 1, "nothing spent, nothing raised");
+});
+
 test("a die kept if the roll still fails (refundOnFail): a 'still fails' posts the total and spends nothing", async () => {
   const {log, buttons, uses} = table({answers: [true, false], dice: [2]});
   await buttons()[0].listeners[0]();

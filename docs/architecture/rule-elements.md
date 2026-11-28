@@ -580,6 +580,32 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   Limits: the event fires as the cast completes or is countered, not before the spell's own effects (Q97 (a) default;
   true start-of-casting timing would need a self-trigger in the `action.declared` window). Boon of Spell Recall rolls
   no d4 for a slot that a `wastes` counter spends (Q129 default).
+- `pool.changed` (2026-11-28, wave E B23) is a creature's pool (`system.pools`, a spell slot's too) changed or overfilled
+  by a resource mutation plan it committed. `event.data` is `{resourceId, from, to, past}`: `to` the pool's value read
+  after the commit, `from` that less the plans' own change (the plans as committed, rebased on the pool then: a completed resolution carries those; the value is read live in case a later write landed), and
+  `past` what a restore asked for beyond the maximum (0 if none). It is raised only when the value changed or `past` is
+  above 0, on the payer's creature, by the active GM's dispatcher (`raisePoolChanges`, reading `poolChanges(plan)` in
+  resource-resolver.mjs), from four places, never from a client: a completed resolution's `resourcePayment` plans, its
+  own creature's and each other payer's (`payerRef`: a test offer's bearer) (`raiseActionPoolChanges` in the runtime's
+  `afterCompleted`, which holds the creature until they have run, `holdUntil`, and in `afterChildCompleted` for a
+  reaction child, not awaited); what a counter that `wastes` spends (`afterCountered`); a test offer paid on a sheet
+  roll's card (`applyClaimed`); and a drop-to-0 rule's use paid outside an Action (dying's `rescueAtZero`). Each run is
+  keyed `<trigger id>:<key>:pool:<payer uuid>:<pool id>`, the key being the resolution's id (the card's id and option,
+  the rescue's id), so a repeated raise runs nothing twice. Not raised: a GM's edit on the sheet, regaining at a rest, a
+  grant leaving, a rollback, Heroic Inspiration (a resource, not a pool). Existing predicates pick the case: a wand's
+  last charge `{all: [{equals: {path: "event.data.resourceId", value: "wand-of-fireballs"}}, {equals: {path:
+  "event.data.to", value: 0}}]}` with an item row destroying it (action-definitions.md); a Staff of the Magi's
+  overfill `{atLeast: {path: "event.data.past", value: 1}}` with `around`; a homebrew Dwindling Charm's `{atMost:
+  {path: "event.data.to", value: 2}}` granting a warning effect. Limits: a pool the GM empties on the sheet raises
+  nothing (QE-d default); no SRD document carries such a Trigger yet (lane A's converter slice C9).
+
+**Identical Triggers count once (wave E B23, S11).** Of several Items of one creature answering an event with a Trigger of
+the same rule id and the same `data` (an Item's Trigger copied onto each of its Action Items, as its pool's GrantResource
+is: a Wand of Fear's attack, Command and Fear), only the first answers (`automationTriggers`), as identical grants make one
+pool (below). The check is made once a copy answers, so one whose own Item fails its predicate (unattuned) leaves the next
+to answer, as does one its Item's Never skips (a "you can"). A copy runs the same Action: two Action Items running themselves with one Trigger are two. An id-less rule never merges, and neither do effects: two casters' identical effects each answer. Other use:
+two identical homebrew daggers with an on-use Trigger roll once per use, not twice. Only automation Triggers merge:
+reaction Triggers (`tokenReactions`) are unchanged.
 
 The Action is the trigger's inline `data.action`, the Item itself when it is an Action, or the Action Item
 named by `data.actionId`. It resolves as an authority Action with the creature as source and only target,

@@ -279,6 +279,24 @@ export function rebaseActorResourceMutationPlan(liveSystem, plan) {
   return {...plan, updates, payments, rebased: true};
 }
 
+/**
+ * What a resource mutation plan does to its payer's pools (`system.pools.<n>.value` paths only), for `pool.changed`:
+ * `[{resourceId, change, past}]`, `change` the pool's own `to - from` (a rebased plan's too) and `past` what its
+ * restores asked for that the maximum kept out (a Staff of the Magi absorbing past 50). Pools it neither changed nor
+ * overfilled are left out.
+ */
+export function poolChanges(plan) {
+  if ( !plan?.ok ) return [];
+  return (plan.payments ?? []).flatMap(payment => {
+    if ( !/^system\.pools\.\d+\.value$/u.test(String(payment.path)) ) return [];
+    const change = (Number(payment.to) || 0) - (Number(payment.from) || 0);
+    const asked = (plan.restores ?? []).filter(restore => restore.resourceId === payment.resourceId)
+      .reduce((sum, restore) => sum + (Number(restore.amount) || 0), 0) - (Number(payment.amount) || 0);
+    const past = Math.max(asked - change, 0);
+    return (change || past) ? [{resourceId: payment.resourceId, change, past}] : [];
+  });
+}
+
 /** The updates that take back what a committed payment plan changed, from its payer's resources as they are now. */
 export function revertActorResourceMutationPlan(liveSystem, committed) {
   const updates = {};

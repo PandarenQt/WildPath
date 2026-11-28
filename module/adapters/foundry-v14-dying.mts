@@ -389,14 +389,20 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const byType = metadata.damageResult?.byDamageType ?? {};
     if ( (rule.notOn ?? []).some((reason: string) => ((reason === "critical") ? critical
       : ((reason === metadata.damageType) || (Number(byType[reason]) > 0)))) ) return false;
-    if ( rule.payment?.plan ) await commitActorResourceMutationPlan(actor, rule.payment.plan);
+    const resolutionId = `zero-hp:${actor.uuid}:${++sequence}`;
+    // Its use paid, then the pools that changed raise `pool.changed` (its use's last), not awaited.
+    if ( rule.payment?.plan && await commitActorResourceMutationPlan(actor, rule.payment.plan) ) {
+      void (globalThis as {game?: {wildpath?: {automation?: {raisePoolChanges?(options: Data): Promise<unknown>}}}}).game?.wildpath
+        ?.automation?.raisePoolChanges?.({actor, plans: [rule.payment.plan], key: resolutionId})
+        ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
+    }
     let kept = rule.mode !== "save";
     if ( !kept ) {
       const dc = rule.dc ?? ((Number(rule.dcPlusDamage) || 0) + (Number(change.amount) || 0));
       const token = creatureToken(actor, game);
       const where = token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {};
       const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-        resolutionId: `zero-hp:${actor.uuid}:${++sequence}`, label: String(rule.name ?? ""), actorRef: actor.uuid, source: where,
+        resolutionId, label: String(rule.name ?? ""), actorRef: actor.uuid, source: where,
         target: {actorRef: actor.uuid, ...where}, definition: {schemaVersion: 1, id: "action:zero-hp-save", label: String(rule.name ?? ""),
           costs: {allOf: []}, save: {ability: rule.ability, dc: {value: dc}}}}) as Data | null;
       kept = ((state?.results as {saveResolution?: {successes?: unknown[]}} | undefined)?.saveResolution?.successes?.length ?? 0) > 0;

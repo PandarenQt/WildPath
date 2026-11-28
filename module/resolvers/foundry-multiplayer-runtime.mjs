@@ -122,7 +122,7 @@ import {
 } from "../helpers/combat-statistics.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
-import {resolveActorResourcePayment} from "./resource-resolver.mjs";
+import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
 import {configurationDeclined, resolveActionConfiguration} from "../helpers/action-configuration.mjs";
 import {zeroHpFor, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
 export {zeroHpFor};
@@ -197,7 +197,13 @@ export function registerFoundryV14MultiplayerResolution({
     notify: event => notifyMultiplayerFailure(event, {logger}),
     publishResult: createFoundryV14ChatCardAdapter({game}),
     // A reaction's own push (Gathered Swarm's aimed move): only its state, so its landing is its own (`input.pushTo`).
-    afterChildCompleted: ({state}) => pushes.afterResolution({state}),
+    afterChildCompleted: async ({resolutionId, state}) => {
+      await pushes.afterResolution({state});
+      // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
+      // goes on meanwhile.
+      raiseActionPoolChanges({resolutionId, state}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
+        ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
+    },
     afterCompleted: async completed => {
       const event = {...completed, options: configuredOptions(completed)};
       // First, so the area or summon this Action leaves is not among what it ends.
@@ -1651,7 +1657,7 @@ export function counteredCastEvent({options, state}={}) {
 export async function afterActionCancelled(event, {game=globalThis.game, automation, fromUuid=globalThis.fromUuid,
   onError}={}) {
   const cast = event?.used ? counteredCastEvent(event) : null;
-  await afterCountered(event, {game});
+  await afterCountered(event, {game, automation});
   await noteCancelledByGM(event, {game});
   // Cast all the same: Hide's Invisible ends on a countered Verbal cast (`acts`).
   if ( cast ) await endEffectsOnActing(event, {fromUuid, countered: cast});
@@ -1662,9 +1668,10 @@ export async function afterActionCancelled(event, {game=globalThis.game, automat
  * An Action a reaction countered (2024 Counterspell): "the action, Bonus Action, or Reaction used to cast it is
  * wasted", but a spell slot is not expended. Its creature spends those, and a public line says what stopped it. A
  * counter that `wastes` (an Ioun Stone of Absorption: "any resources used to cast it are wasted") spends its whole cost,
- * its slot or per-day use too, as its payment would have. Returns the resources spent, or null for any other cancellation.
+ * its slot or per-day use too, as its payment would have; the pools that spends raise `pool.changed` on its creature (a
+ * wand's last charge), not awaited. Returns the resources spent, or null for any other cancellation.
  */
-export async function afterCountered({options, state}={}, {game=globalThis.game}={}) {
+export async function afterCountered({resolutionId, options, state}={}, {game=globalThis.game, automation=null}={}) {
   const countered = [...(state?.warnings ?? [])].reverse().find(warning => warning?.code === "COUNTERED");
   const actor = options?.actor ?? null;
   if ( !countered || !actor?.update ) return null;
@@ -1679,6 +1686,8 @@ export async function afterCountered({options, state}={}, {game=globalThis.game}
     updates[`system.resources.${key}.spent`] = Math.min(Number(resource.max) || 0, Number(resource.spent) + (Number(cost.amount) || 1));
   }
   if ( Object.keys(updates).length ) await actor.update(foldArrayElementUpdates(actor, updates));
+  if ( wasted?.ok ) void automation?.raisePoolChanges?.({actor, plans: [wasted.mutationPlan],
+    key: String(resolutionId ?? state?.id ?? "")})?.catch(error => globalThis.console?.warn?.("Wild Path | A pool trigger failed", error));
   const name = options?.action?.name ?? state.actionDefinition?.label ?? "";
   await globalThis.ChatMessage?.create?.({speaker: {alias: actor.name},
     content: `<p>${game?.i18n?.format?.("WILDPATH.NOTIFY.Countered", {action: name, reason: countered.reason ?? ""})
@@ -1859,13 +1868,49 @@ export function usedDefinitionActions(state) {
  * then its creature's own follow-ups (`action.completed` Triggers: Beguiling Magic) for an Action a user used. Not
  * awaited: they may wait on a prompt, which must not hold up this Action's own steps. `reported` is their run, its failure
  * passed to `onError`; `holdUntil`, when it used any, the run of those used Actions, so its creature acts again only once
- * they have resolved (Q27: the next ray's target is picked on the battlefield this one left). Never its Triggers, which no
- * later Action depends on and which could leave it waiting on a prompt.
+ * they have resolved (Q27: the next ray's target is picked on the battlefield this one left), and of its pools'
+ * `pool.changed` Triggers (raiseActionPoolChanges). Never its `action.completed` Triggers, which no later Action depends on
+ * and which could leave it waiting on a prompt.
  */
 export function actionCompletedFollowUps(event, {automation, fromUuid=globalThis.fromUuid, onError}={}) {
   const using = useDrawnActions(event, {automation, fromUuid});
   const reported = reportActionCompleted(event, {automation, fromUuid, using}).catch(onError);
-  return {reported, ...(using ? {holdUntil: using} : {})};
+  // Its pools' `pool.changed` Triggers (a wand's last charge) hold its creature too, so its next Action meets the wand
+  // they left.
+  const pools = raiseActionPoolChanges(event, {automation, fromUuid});
+  const pooled = pools?.catch(onError) ?? null;
+  const holdUntil = (using && pooled) ? Promise.all([using, pooled]) : (using ?? pooled);
+  return {reported, ...(holdUntil ? {holdUntil} : {})};
+}
+
+/**
+ * `pool.changed` for each creature a completed resolution's payments and restores (its `resourcePayment` plans) changed
+ * a pool of (raisePoolChanges, on the automation dispatcher): its own creature (`options.actor`, else its source's), or
+ * the payer a plan names (`payerRef`: a test offer's bearer). Any completed resolution, a reaction child (Spell Absorption
+ * refilling its staff) or an authority Action too, keyed by its id. Null when no plan touched a pool.
+ */
+export function raiseActionPoolChanges({resolutionId, options, state, initiatorUserId=null}={}, {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  const plans = (state?.mutationPlans ?? []).filter(plan => (plan?.type === "resourcePayment") && poolChanges(plan.plan).length);
+  if ( !plans.length || !automation?.raisePoolChanges ) return null;
+  const sourceRef = state?.source?.actorRef ?? null;
+  const byPayer = new Map();
+  for ( const plan of plans ) {
+    const payerRef = plan.payerRef ?? options?.actor?.uuid ?? sourceRef;
+    byPayer.set(payerRef, [...(byPayer.get(payerRef) ?? []), plan.plan]);
+  }
+  const key = String(resolutionId ?? state?.id ?? "");
+  return (async () => {
+    const raised = [];
+    for ( const [payerRef, payerPlans] of byPayer ) {
+      const own = (payerRef === (options?.actor?.uuid ?? sourceRef));
+      const actor = (own && options?.actor) ? options.actor : await fromUuid?.(String(payerRef ?? "")) ?? null;
+      // Its own creature on its Token as it acted; another payer on its own Token (the dispatcher finds it).
+      const token = own ? await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null : null;
+      raised.push(...await automation.raisePoolChanges({actor, token, plans: payerPlans, key, initiatorUserId}));
+    }
+    return raised;
+  })();
 }
 
 /**

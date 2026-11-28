@@ -128,6 +128,7 @@ async function applyClaimed(message, data, user, game) {
     const mark = (used) => message.update({ "flags.wildpath.testOfferUsed": used,
         ...(rollTest ? { "flags.wildpath.rollTest.rerolled": used } : {}) });
     await mark(true);
+    let paid = null;
     if (pay && payer)
         try {
             await serializeActorWrite(payer, async () => {
@@ -136,6 +137,7 @@ async function applyClaimed(message, data, user, game) {
                 if (fresh?.plan) {
                     if (!(await commitActorResourceMutationPlan(payer, fresh.plan)))
                         throw new Error(`${payer.name}'s ${option.name} could not be paid.`);
+                    paid = fresh.plan;
                 }
                 else if (fresh?.payment?.existingEffectId)
                     await card.actor.effects?.get(fresh.payment.existingEffectId)?.delete();
@@ -147,6 +149,10 @@ async function applyClaimed(message, data, user, game) {
             await mark(false);
             throw error;
         }
+    // Its payer's pools that payment changed (a Scarab's last charge): their `pool.changed` Triggers, not awaited.
+    if (paid)
+        void game.wildpath?.automation?.raisePoolChanges?.({ actor: payer, plans: [paid], key: `${message.id}:${data.value}` })
+            ?.catch((error) => globals().console?.warn?.("Wild Path | A pool trigger failed", error));
     if (card.initiative && (total !== null)) {
         // Its Combatant in its own combat, started or not, as Portent's.
         const combatant = combatantOf(card.token, combatOf(card.token, game));
