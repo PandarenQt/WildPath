@@ -46,6 +46,13 @@ export function createFoundryGmPrompts({ game, coordinator, resolveAction, logge
             return null;
         }
         const entries = [];
+        // A fall entry says who falls how far, its label only in brackets (a homebrew fall may be named for its cause).
+        const failedLabel = (action, name, fall) => {
+            if (!fall)
+                return format("WILDPATH.GMPROMPT.Failed", { action, name });
+            const feet = Number(fall.feet) || 0;
+            return feet ? format("WILDPATH.GMPROMPT.FallsFeet", { action, name, feet }) : format("WILDPATH.GMPROMPT.Falls", { action, name });
+        };
         const depth = Number(parentArea?.depth) || 0;
         (definition.gmPrompt ?? []).forEach((prompt, index) => {
             const fall = prompt.action?.fall;
@@ -59,7 +66,7 @@ export function createFoundryGmPrompts({ game, coordinator, resolveAction, logge
                 const token = scene.tokens?.get(String(target?.tokenId ?? ""));
                 if (!token?.actor?.uuid)
                     continue;
-                entries.push({ id: `${index}-${token.id}`, for: "failed", label: format("WILDPATH.GMPROMPT.Failed", { action: name, name: token.name ?? "" }),
+                entries.push({ id: `${index}-${token.id}`, for: "failed", label: failedLabel(name, token.name ?? "", action.fall),
                     action, targets: [{ actorRef: token.actor.uuid, tokenId: token.id, sceneId: scene.id }], used: false });
             }
         });

@@ -565,8 +565,10 @@
     "GMPROMPT": {
       "Card": "{action}: the GM decides what follows.",
       "Failed": "{action}: {name}",
-      "Picked": "{action}: targeted creatures",
-      "NoTargets": "Target the creatures first, then press \"{label}\" again.",
+      "Falls": "{name} falls ({action})",
+      "FallsFeet": "{name} falls {feet} ft ({action})",
+      "Picked": "{action}: targeted tokens",
+      "NoTargets": "Target the tokens first, then press \"{label}\" again.",
       "Used": "Already run."
     },
     "OPENS": {

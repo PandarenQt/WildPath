@@ -74,8 +74,8 @@ test("once its Action completes, the active GM whispers one card: a button per c
   const card = posted[0].message.flags.wildpath.gmPrompt;
   assert.deepEqual([card.sourceActorRef, card.sourceTokenId, card.sceneId], ["Actor.caster", "caster", "scene"]);
   assert.deepEqual(card.entries.map(entry => [entry.id, entry.for, entry.label, entry.targets, entry.used]), [
-    ["0-ana", "failed", "WILDPATH.GMPROMPT.Failed|Falls in|ANA", [{actorRef: "Actor.ana", tokenId: "ana", sceneId: "scene"}], false],
-    ["0-cy", "failed", "WILDPATH.GMPROMPT.Failed|Falls in|CY", [{actorRef: "Actor.cy", tokenId: "cy", sceneId: "scene"}], false],
+    ["0-ana", "failed", "WILDPATH.GMPROMPT.FallsFeet|Falls in|ANA|20", [{actorRef: "Actor.ana", tokenId: "ana", sceneId: "scene"}], false],
+    ["0-cy", "failed", "WILDPATH.GMPROMPT.FallsFeet|Falls in|CY|20", [{actorRef: "Actor.cy", tokenId: "cy", sceneId: "scene"}], false],
     ["1", "picked", "WILDPATH.GMPROMPT.Picked|Structures shaken", null, false]],
     "Bo saved; a creature whose Token is gone gets none");
   assert.deepEqual(card.entries[0].action.costs, {allOf: []}, "the GM's press costs its source nothing");
@@ -211,8 +211,8 @@ test("a GM sees the card's buttons (a used one disabled); a player, or a player'
   assert.equal(render({id: "player", isGM: false}).length, 0, "a player gets no buttons");
   assert.equal(render({id: "assistant", isGM: true}, false).length, 0, "a player-authored card gets none");
   const buttons = render({id: "assistant", isGM: true, targets: []});
-  assert.deepEqual(buttons.map(button => [button.textContent, button.disabled, button.title]), [["WILDPATH.GMPROMPT.Failed|Falls in|ANA", false, undefined],
-    ["WILDPATH.GMPROMPT.Failed|Falls in|CY", true, "WILDPATH.GMPROMPT.Used"], ["WILDPATH.GMPROMPT.Picked|Structures shaken", false, undefined]],
+  assert.deepEqual(buttons.map(button => [button.textContent, button.disabled, button.title]), [["WILDPATH.GMPROMPT.FallsFeet|Falls in|ANA|20", false, undefined],
+    ["WILDPATH.GMPROMPT.FallsFeet|Falls in|CY|20", true, "WILDPATH.GMPROMPT.Used"], ["WILDPATH.GMPROMPT.Picked|Structures shaken", false, undefined]],
     "a used button says why it is disabled");
   await buttons[2].listeners[0]();
   assert.deepEqual([warned, asked], [["WILDPATH.GMPROMPT.NoTargets|WILDPATH.GMPROMPT.Picked|Structures shaken"], []],
@@ -287,6 +287,20 @@ test("opens with no area that ran it posts nothing and tells the GM; a fall with
     "the fissure's depth, filled in as the card is posted");
   await prompts.afterResolution({state: {...state, actionDefinition: quake}, options: {parentArea: PARENT}});
   assert.deepEqual(posted[1].message.flags.wildpath.gmPrompt.entries[0].action.fall, {feet: 20}, "its own feet kept");
+});
+
+test("a failed entry's button names what it does: who falls into what and how far, or the Action and the creature", async () => {
+  const {prompts, state, posted} = table();
+  const labels = async (action, options) => {
+    await prompts.afterResolution({state: {...state, actionDefinition: {...quake, gmPrompt: [{for: "failed", action}]}}, options});
+    return posted.at(-1).message.flags.wildpath.gmPrompt.entries.map(entry => entry.label);
+  };
+  assert.deepEqual(await labels({...fall, fall: {}}, {parentArea: {depth: 60}}),
+    ["WILDPATH.GMPROMPT.FallsFeet|Falls in|ANA|60", "WILDPATH.GMPROMPT.FallsFeet|Falls in|CY|60"], "the fissure's depth");
+  assert.deepEqual(await labels({...fall, fall: {}}), ["WILDPATH.GMPROMPT.Falls|Falls in|ANA", "WILDPATH.GMPROMPT.Falls|Falls in|CY"],
+    "no depth known: no feet shown");
+  assert.deepEqual(await labels(shaken), ["WILDPATH.GMPROMPT.Failed|Structures shaken|ANA", "WILDPATH.GMPROMPT.Failed|Structures shaken|CY"],
+    "no fall: the Action and the creature");
 });
 
 test("opens rides a self-targeted trigger on its caster's turn; an area's depth is a positive number of feet", () => {

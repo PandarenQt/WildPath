@@ -1400,7 +1400,9 @@ entry on an Action without a save, and an inline Action that is not itself valid
 
 - `for: "failed"`: one button per creature that failed the Action's save (`outcomeTargets(state, definition,
   "failure")`), acting on that creature alone. A creature whose Token is gone when the card is posted (a killed
-  creature's leaving Token) gets none.
+  creature's leaving Token) gets none. Its button reads `{action}: {name}`, or, when the inline Action has a `fall`,
+  `{name} falls {feet} ft ({action})` (`WILDPATH.GMPROMPT.FallsFeet`; `Falls` without feet when no depth is known), wording that
+  does not depend on what the inline Action is called.
 - `for: "picked"`: one button acting on the pressing GM's own Foundry targets at the press (`game.user.targets`, those
   on the card's Scene). A press with none warns (`WILDPATH.GMPROMPT.NoTargets`) and sends nothing.
 
