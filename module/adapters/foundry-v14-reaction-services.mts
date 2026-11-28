@@ -17,6 +17,7 @@ import {economyResourcesFromActorResources} from "../helpers/action-economy.mjs"
 import {createAutomationEvent} from "../helpers/automation-events.mjs";
 import {publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {movementTransitionRelations} from "../helpers/movement-transition.mjs";
+import {addConcentrationHolders, foundryConcentrationContext} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 type Data = Record<string, unknown>;
 type GridAdapter = ReturnType<typeof createFoundryV14TacticalGridAdapter>;
@@ -34,6 +35,8 @@ export interface MovementReactionGame {
 }
 interface ChildContext {
   parentState: ResolutionState; baseChildState: ResolutionState;
+  /** The services it runs with: its commit finds the Actors it reaches in `targetActors`. */
+  services?: {targetActors?: Record<string, unknown> | null};
   candidate: {reactor: {actorId: string; tokenId?: string}; actionDefinition?: ActionDefinition; action?: ActionDefinition;
     selectedPaymentOption?: {id: string}; event?: {source?: {tokenId?: string | null} | null}};
 }
@@ -93,8 +96,8 @@ function reactorFor(candidate: ChildContext["candidate"], tokens: readonly Token
  * The reaction Action's child state: `reactor` acts on one target creature, standing on `targetFootprint`.
  * The reacting Action's own modifiers count for its attack (its Item is found on the reactor by definition id).
  */
-function reactionChildState({args, reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers=[]}: {
-  args: ChildContext; reactor: Token; target: Token; targetFootprint: Data; sourceFootprint: unknown;
+function reactionChildState({args, game, reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers=[]}: {
+  args: ChildContext; game: MovementReactionGame; reactor: Token; target: Token; targetFootprint: Data; sourceFootprint: unknown;
   sceneContext: {grid: {distance: number}}; prepareSave?: PrepareSave | undefined; savers?: readonly Token[];
 }) {
   const definition = args.candidate.actionDefinition ?? args.candidate.action;
@@ -145,6 +148,11 @@ function reactionChildState({args, reactor, target, targetFootprint, sourceFootp
   // Its save, prepared as an Action's target's is (its bonus, modes, forced outcomes, cover).
   const save = definition.save ? prepareSave?.({definition, actor: reactor.actor, item: reactionItem, sourceToken: reactor,
     savers: savers.map(token => ({actor: token.actor, token}))}) ?? null : null;
+  // Its damage makes a concentrating creature's Concentration check as an Action's does (its target, or another it moves
+  // to), and the effects a broken one ends are committed on their holders.
+  const concentration = foundryConcentrationContext({game: game as never, scene: reactor.parent as never, sourceToken: reactor as never,
+    targetEntries: [{actor: actor as never, hint: {tokenId: target.id, sceneId: (target.parent as {id?: string} | null)?.id ?? null}}] as never});
+  if (concentration && args.services?.targetActors) addConcentrationHolders(args.services.targetActors, concentration);
   return createActionResolutionState({id: base.id, parentId: base.parentId, relationship: base.relationship,
     sourceEvent: base.sourceEvent, depth: base.depth, maxDepth: base.maxDepth, ancestry: base.ancestry,
     triggerIdentities: base.triggerIdentities, metadata: once ? {...(base.metadata ?? {}), once} : base.metadata,
@@ -174,6 +182,7 @@ function reactionChildState({args, reactor, target, targetFootprint, sourceFootp
     selectedPaymentOptionId: args.candidate.selectedPaymentOption?.id ?? null,
     // A spell cast as a Reaction rolls Boon of Spell Recall's d4 like any other (Shield, Divine Smite).
     slotRecall: slotRecallFor(reactor.actor),
+    ...(concentration ? {concentration: concentration.input} : {}),
     durability: {targetSystems: Object.fromEntries(targetKeys.map(key => [key, targetSystem])),
       ...(profile ? {adjustmentProfiles: Object.fromEntries(targetKeys.map(key => [key, structuredClone(profile)]))} : {}),
       // Its own damage's ignored Resistances (an Opportunity Attack with Boon of Irresistible Offense).
@@ -220,15 +229,15 @@ export function foundryMovementReactionServices({game, token, supplied, adapter,
       if (from === "self") {
         const own = adapter.tokenToTargetFootprint(reactor, {position: reactor.toObject(true)});
         if (!own.ok || !("tokenFootprint" in own) || !own.tokenFootprint) throw new Error("Reaction source footprint is invalid.");
-        return reactionChildState({args, reactor, target: reactor, targetFootprint: own.tokenFootprint as Data,
+        return reactionChildState({args, game, reactor, target: reactor, targetFootprint: own.tokenFootprint as Data,
           sourceFootprint: sourceResult.footprint, sceneContext});
       }
       const targetResult = adapter.tokenToTargetFootprint(token, {position: targetPosition(previous)});
       if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint) throw new Error("Logical movement target footprint is invalid.");
-      return reactionChildState({args, reactor, target: token,
+      return reactionChildState({args, game, reactor, target: token,
         targetFootprint: targetResult.tokenFootprint as Data, sourceFootprint: sourceResult.footprint, sceneContext});
     }}};
-  return {services, actorDocuments, controllers};
+  return {services, controllers};
 }
 
 /**
@@ -275,7 +284,7 @@ export function foundryActionReactionServices({game, scene, token, supplied, pre
       const savers = !definition?.save ? [] : (definition.targetChoice?.from === "creatures")
         ? [...((reactor.parent as {tokens?: Iterable<Token>}).tokens ?? [])].filter(token => token.actor) : [target];
       for (const [key, ids] of Object.entries(reactionParticipants(game, savers).controllers)) controllers[key] ??= ids;
-      return reactionChildState({args, reactor, target, targetFootprint: targetResult.tokenFootprint as Data,
+      return reactionChildState({args, game, reactor, target, targetFootprint: targetResult.tokenFootprint as Data,
         sourceFootprint: sourceResult.footprint, sceneContext: grid, prepareSave, savers});
     }}};
   return {services, actorDocuments, controllers};

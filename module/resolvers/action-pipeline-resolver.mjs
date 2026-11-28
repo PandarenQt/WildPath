@@ -4578,7 +4578,8 @@ function attackOutcomeReactionEvent(state) {
 export function createActionReactionChildState({parentState, candidate, baseChildState, services={}}) {
   const reactionOptions = reactionOptionsForState(parentState, services);
   const custom = reactionOptions.createChildState;
-  if ( typeof custom === "function" ) return custom({parentState, candidate, baseChildState});
+  // Its services too: the child adds the Actors its commit reaches (a concentration's holders) to their `targetActors`.
+  if ( typeof custom === "function" ) return custom({parentState, candidate, baseChildState, services});
   const actionDefinition = candidate.actionDefinition ?? candidate.action ?? null;
   if ( !actionDefinition ) return baseChildState;
   const actorSystem = actorSystemForReactionCandidate(candidate, reactionOptions.actorSystemsByActor);

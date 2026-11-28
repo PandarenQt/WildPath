@@ -1286,14 +1286,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   }
   const concentration = foundryConcentrationContext({targetEntries: ownEntry ? [...targetEntries, ownEntry] : targetEntries, game,
     scene: sourceToken?.parent ?? null, sourceToken, starting: (damagesSource(definition) && startsConcentration(definition)) ? actor : null});
-  // Holders of effects a broken concentration ends are committed on too; a key another Actor already owns is
-  // ambiguous (copies of one base Actor) and is dropped, so lookups fall through to the holder's uuid.
-  for ( const holder of concentration?.holders ?? [] ) {
-    for ( const key of uniqueStrings([holder.uuid, holder.token?.uuid, holder.id, `actor:${holder.id}`]) ) {
-      if ( targetActors[key] && (targetActors[key] !== holder) ) delete targetActors[key];
-      else targetActors[key] = holder;
-    }
-  }
+  addConcentrationHolders(targetActors, concentration);
   if ( controller.actor ) targetActors[controller.actor.uuid] = controller.actor;
   const ownOffer = (definition?.attack || definition?.check)
     ? withAddedDice(inspirationOffer(actor, actorSystem, game, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, payers}), actor, game,
@@ -3539,8 +3532,9 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
  * ref). Scans the Scene's Token Actors and the world's Actors for those effects and returns, for the
  * targeted creatures that sustain any, the pipeline's `concentration` input plus the holders to commit on. `starting`, a
  * source the Action damages that starts a concentration with it, gets a state either way: its check keeps that one.
+ * A reaction's child builds its own the same way (foundry-v14-reaction-services).
  */
-function foundryConcentrationContext({targetEntries=[], game=globalThis.game, scene=null, sourceToken=null, starting=null}={}) {
+export function foundryConcentrationContext({targetEntries=[], game=globalThis.game, scene=null, sourceToken=null, starting=null}={}) {
   const holders = [...new Set([
     ...collectionContents(scene?.tokens).map(token => token?.actor).filter(Boolean),
     ...collectionContents(game?.actors)
@@ -3590,6 +3584,25 @@ function foundryConcentrationContext({targetEntries=[], game=globalThis.game, sc
   // WildPath's concentration save is Fortitude; the DC policy is ConcentrationResolver's default, with the ruleset's cap.
   return {input: {states, dependents, policy: {ability: "fortitude", saveKey: "concentration", ...WILDPATH.CONCENTRATION}},
     holders: [...usedHolders]};
+}
+
+/**
+ * Holders of effects a broken concentration ends (`concentration.holders`) are committed on too; a key another Actor
+ * already owns is ambiguous (copies of one base Actor) and is dropped, so lookups fall through to the holder's uuid;
+ * a dropped key stays dropped, so a later copy (or a second pass over a filled map: a reaction child's) cannot re-add it.
+ */
+export function addConcentrationHolders(targetActors, concentration) {
+  const dropped = new Set();
+  for ( const holder of concentration?.holders ?? [] ) {
+    for ( const key of uniqueStrings([holder.uuid, holder.token?.uuid, holder.id, `actor:${holder.id}`]) ) {
+      if ( dropped.has(key) ) continue;
+      if ( targetActors[key] && (targetActors[key] !== holder) ) {
+        delete targetActors[key];
+        dropped.add(key);
+      }
+      else targetActors[key] = holder;
+    }
+  }
 }
 
 /**

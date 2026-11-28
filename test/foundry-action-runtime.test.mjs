@@ -6784,6 +6784,51 @@ test("a reaction's save is prepared for its target (Hellish Rebuke): the attacke
   assert.equal(sourceActor.system.resources.health.value, 10, "14 fails against 13 + 2: the full 10");
 });
 
+test("addConcentrationHolders keeps an ambiguous base-Actor key dropped, across a second pass over a filled map (a reaction child's)", async () => {
+  const {addConcentrationHolders} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  // Two unlinked Goblins: one base Actor id X, each its own synthetic uuid.
+  const g1 = {id: "X", uuid: "Scene.s.Token.g1.Actor.X"};
+  const g2 = {id: "X", uuid: "Scene.s.Token.g2.Actor.X"};
+  const targetActors = {};
+  addConcentrationHolders(targetActors, {holders: [g2]});
+  assert.equal(targetActors["actor:X"], g2);
+  // The child's pass sees both: neither copy may own the base-Actor keys afterwards.
+  addConcentrationHolders(targetActors, {holders: [g1, g2]});
+  assert.equal("actor:X" in targetActors, false);
+  assert.equal("X" in targetActors, false);
+  assert.equal(targetActors[g1.uuid], g1);
+  assert.equal(targetActors[g2.uuid], g2);
+  // Three copies in one pass: the third does not re-add the key the second dropped.
+  const g3 = {id: "X", uuid: "Scene.s.Token.g3.Actor.X"};
+  const once = {};
+  addConcentrationHolders(once, {holders: [g1, g2, g3]});
+  assert.equal("actor:X" in once, false);
+  assert.equal(once[g3.uuid], g3);
+});
+
+test("a reaction's damage makes its concentrating target's Concentration check (Hellish Rebuke, a Riposte): a failure ends what it sustains on another creature", async t => {
+  // The attack's 18 (22), then the rebuke's save (a failed 9: 10 Fire) or none (the riposte's 3), then the attacker's check.
+  for ( const [spell, roll, kept] of [[true, 2, false], [true, 15, true], [false, 2, false]] ) {
+    const fixture = counterattackFixture(t, {...(spell ? {holderItems: [reactionSaveSpell("agility")]} : {}),
+      queue: [{natural: 18, total: 22}, ...(spell ? [{natural: 9, total: 9}] : []), {natural: roll, total: roll}]});
+    const {sourceActor, gm, player, intent, playerRollRequests, game} = fixture;
+    // A creature off the Scene holds the condition the attacker concentrates on (its Hold Person): only the check's commit
+    // reaches it.
+    const held = fakeActor("held", {system: targetActorSystem(), owners: []});
+    const paralyzed = {id: "paralyzed", type: "condition", name: "Paralyzed", system: {type: "paralyzed", level: null},
+      flags: {wildpath: {conditionEffect: {conditionId: "paralyzed", sourceRef: "token:source-token",
+        concentration: {required: true, sourceRef: "token:source-token", breakRemovesEffect: true}}}}};
+    held.effects = [{...paralyzed, parent: held, toObject: () => structuredClone(paralyzed)}];
+    game.actors.set(held.id, held);
+    const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    assert.equal(sourceActor.system.resources.health.value, spell ? 10 : 17, "the reaction's damage landed");
+    assert.equal(playerRollRequests.filter(request => request.metadata?.rollKind === "concentration").length, 1,
+      "the attacker's player rolls its check");
+    assert.equal(held.effects.length, kept ? 1 : 0, kept ? "a 15 keeps it" : "a 2 against DC 10 ends it");
+  }
+});
+
 test("a spell's effect row with its own repeated save DC expression gets its caster's spell save DC bonus, though the spell has no save", async () => {
   const seared = rowDC => ({schemaVersion: 1, id: "action:seared", label: "Seared", costs: {allOf: []}, tags: ["spell"],
     targeting: {type: "single", required: true, count: 1}, effects: [{id: "effect-1", type: "condition", conditionId: "frightened",

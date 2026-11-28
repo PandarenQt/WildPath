@@ -4297,8 +4297,6 @@ const FEATURE_ACTIONS = Object.freeze({
   // the mark, and once a turn is checked per Action (an own reaction damaging the marked creature inside the same Action
   // can offer it twice); upgrade with `retarget.eligible: {equals: {path: "seenBySource", value: true}}` and by reading
   // every damaged target.
-  // shortcut: reaction children carry no concentration input, so a concentrating creature it damages makes no check;
-  // upgrade by giving reactionChildState the runtime's concentration states.
   "superior-hunters-prey": {free: true, range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
     damage: [{id: "damage-1", expression: HUNTERS_MARK_DIE, damageType: "force"}], retarget: {range: 30},
     trigger: {kind: "reaction", event: "damage.applied", match: {phase: "interrupt", sourceTokenId: "{self}"},

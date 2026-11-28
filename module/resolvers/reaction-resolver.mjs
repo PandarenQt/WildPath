@@ -103,8 +103,11 @@ export function createReactionWindowStage({
       const answer = (request, response) => {
         state = updateResolutionState(state, {metadata: {...state.metadata,
           handledReactionRequestIds: [...(state.metadata.handledReactionRequestIds ?? []), request.id]}});
-        const stageChildStateFactory = typeof createChildState === "function"
-          ? (context) => createChildState({...context, services, event: selectedEvent, timing})
+        // A factory its discovery supplies (the Foundry reaction services') wins, and gets the services too: its child adds
+        // the Actors its commit reaches (a concentration's holders) to their `targetActors`.
+        const childFactory = options.createChildState ?? createChildState;
+        const stageChildStateFactory = typeof childFactory === "function"
+          ? (context) => childFactory({...context, services, event: selectedEvent, timing})
           : null;
         const resolved = resolveReactionChoiceResponse({
           state: updateResolutionState(state, {pendingRequests: [request]}),
@@ -112,8 +115,8 @@ export function createReactionWindowStage({
           event: selectedEvent,
           timing,
           stageId: id,
-          createChildState: stageChildStateFactory,
-          ...options
+          ...options,
+          createChildState: stageChildStateFactory
         });
         if ( !resolved.ok && !resolved.childState && !resolved.waiting ) {
           return failResolutionStage({

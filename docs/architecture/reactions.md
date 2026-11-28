@@ -707,9 +707,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     no event to answer, it fails too. Its before-damage window names that
     creature, so its own "when you take damage" reactions are offered. A Critical Hit on the target doesn't double it.
     shortcut: "that you can see" isn't checked (upgrade: the converter writing `retarget.eligible: {equals: {path:
-    "seenBySource", value: true}}`); only the first creature an Action damages is checked for the mark; once a
-    turn is checked per Action; and a reaction child carries no concentration input, so a concentrating creature it
-    damages makes no check.
+    "seenBySource", value: true}}`); only the first creature an Action damages is checked for the mark; and once a
+    turn is checked per Action.
 
   - **Protective Bond** (Tasha's): Emboldening Bond's "Bonded" effect carries a Trigger with its own Action
     (`data.action`). The provider offers it as an Item of its creature (`effectReactionItems`), only while the cleric
@@ -755,6 +754,15 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
       cover chip on its card and no test offers on it (Heroic Inspiration, Portent, a roll-mode offer), whose payers the
       child's commit does not hold; a movement reaction's save (`foundryMovementReactionServices`) is still not
       prepared; upgrade each when a reaction needs it.
+    - **A reaction child's Concentration checks (wave F, 2026-11-28).** A reaction's damage (an Opportunity Attack,
+      Hellish Rebuke, a Riposte) makes a concentrating creature's Concentration check as an Action's does:
+      `reactionChildState` builds the child's `concentration` input with the runtime's `foundryConcentrationContext`
+      (its target, and every other concentrating creature on the Scene but the reactor), in every path (an Action's
+      reactions, staged and native movement). The holders of what a broken concentration ends are added to the child's
+      `services.targetActors` (`addConcentrationHolders`, shared with the main path), so its commit reaches them; for
+      that a reaction's child factory now receives its services (`createActionReactionChildState` and the reaction
+      window pass them, a discovery-supplied factory included), and staged movement commits with the services' own
+      `targetActors` map.
     - Also on an automatic Trigger's Action (2026-11-14, `action.completed`: Beguiling Magic; `action.cast`: Protective Verses): the
       dispatcher passes the event it answers as the Action's top-level `sourceEvent`, and prepares every creature
       within `range` of its creature (itself too with `includeSelf`) as a target, so the one picked rolls its own save

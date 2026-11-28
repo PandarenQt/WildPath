@@ -16,6 +16,7 @@ import { economyResourcesFromActorResources } from "../helpers/action-economy.mj
 import { createAutomationEvent } from "../helpers/automation-events.mjs";
 import { publicName, tokenRef } from "../helpers/entity-refs.mjs";
 import { movementTransitionRelations } from "../helpers/movement-transition.mjs";
+import { addConcentrationHolders, foundryConcentrationContext } from "../resolvers/foundry-multiplayer-runtime.mjs";
 const PROPOSED_EVENT = "movement.transition-proposed";
 /** Whether its target is missing Hit Points (`targetDamaged`) and is Bloodied (`targetBloodied`), as the runtime's attacks read. */
 function healthContext(actor) {
@@ -66,7 +67,7 @@ function reactorFor(candidate, tokens) {
  * The reaction Action's child state: `reactor` acts on one target creature, standing on `targetFootprint`.
  * The reacting Action's own modifiers count for its attack (its Item is found on the reactor by definition id).
  */
-function reactionChildState({ args, reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers = [] }) {
+function reactionChildState({ args, game, reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers = [] }) {
     const definition = args.candidate.actionDefinition ?? args.candidate.action;
     if (!definition)
         throw new Error("A reaction requires an ActionDefinition.");
@@ -115,6 +116,12 @@ function reactionChildState({ args, reactor, target, targetFootprint, sourceFoot
     // Its save, prepared as an Action's target's is (its bonus, modes, forced outcomes, cover).
     const save = definition.save ? prepareSave?.({ definition, actor: reactor.actor, item: reactionItem, sourceToken: reactor,
         savers: savers.map(token => ({ actor: token.actor, token })) }) ?? null : null;
+    // Its damage makes a concentrating creature's Concentration check as an Action's does (its target, or another it moves
+    // to), and the effects a broken one ends are committed on their holders.
+    const concentration = foundryConcentrationContext({ game: game, scene: reactor.parent, sourceToken: reactor,
+        targetEntries: [{ actor: actor, hint: { tokenId: target.id, sceneId: target.parent?.id ?? null } }] });
+    if (concentration && args.services?.targetActors)
+        addConcentrationHolders(args.services.targetActors, concentration);
     return createActionResolutionState({ id: base.id, parentId: base.parentId, relationship: base.relationship,
         sourceEvent: base.sourceEvent, depth: base.depth, maxDepth: base.maxDepth, ancestry: base.ancestry,
         triggerIdentities: base.triggerIdentities, metadata: once ? { ...(base.metadata ?? {}), once } : base.metadata,
@@ -145,6 +152,7 @@ function reactionChildState({ args, reactor, target, targetFootprint, sourceFoot
         selectedPaymentOptionId: args.candidate.selectedPaymentOption?.id ?? null,
         // A spell cast as a Reaction rolls Boon of Spell Recall's d4 like any other (Shield, Divine Smite).
         slotRecall: slotRecallFor(reactor.actor),
+        ...(concentration ? { concentration: concentration.input } : {}),
         durability: { targetSystems: Object.fromEntries(targetKeys.map(key => [key, targetSystem])),
             ...(profile ? { adjustmentProfiles: Object.fromEntries(targetKeys.map(key => [key, structuredClone(profile)])) } : {}),
             // Its own damage's ignored Resistances (an Opportunity Attack with Boon of Irresistible Offense).
@@ -188,16 +196,16 @@ export function foundryMovementReactionServices({ game, token, supplied, adapter
                     const own = adapter.tokenToTargetFootprint(reactor, { position: reactor.toObject(true) });
                     if (!own.ok || !("tokenFootprint" in own) || !own.tokenFootprint)
                         throw new Error("Reaction source footprint is invalid.");
-                    return reactionChildState({ args, reactor, target: reactor, targetFootprint: own.tokenFootprint,
+                    return reactionChildState({ args, game, reactor, target: reactor, targetFootprint: own.tokenFootprint,
                         sourceFootprint: sourceResult.footprint, sceneContext });
                 }
                 const targetResult = adapter.tokenToTargetFootprint(token, { position: targetPosition(previous) });
                 if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint)
                     throw new Error("Logical movement target footprint is invalid.");
-                return reactionChildState({ args, reactor, target: token,
+                return reactionChildState({ args, game, reactor, target: token,
                     targetFootprint: targetResult.tokenFootprint, sourceFootprint: sourceResult.footprint, sceneContext });
             } } };
-    return { services, actorDocuments, controllers };
+    return { services, controllers };
 }
 /**
  * Reaction services for an ordinary Action: the acting creature and every Token whose triggers subscribe to
@@ -246,7 +254,7 @@ export function foundryActionReactionServices({ game, scene, token, supplied, pr
                     ? [...(reactor.parent.tokens ?? [])].filter(token => token.actor) : [target];
                 for (const [key, ids] of Object.entries(reactionParticipants(game, savers).controllers))
                     controllers[key] ??= ids;
-                return reactionChildState({ args, reactor, target, targetFootprint: targetResult.tokenFootprint,
+                return reactionChildState({ args, game, reactor, target, targetFootprint: targetResult.tokenFootprint,
                     sourceFootprint: sourceResult.footprint, sceneContext: grid, prepareSave, savers });
             } } };
     return { services, actorDocuments, controllers };

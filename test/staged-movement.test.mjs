@@ -63,7 +63,7 @@ function reactionDefinition({stop=false, targetChoice=null, weapon=null}={}) {
     ...(stop ? {effects: [{id: "test-stop", type: "condition", conditionId: "prone", metadata: {testMovementStop: true}}]} : {})};
 }
 function fixture({reaction=true, decision="decline", roll=10, stop=false, auto=true, size="medium", failOn=null, fields=false, count=1, hex=false,
-  observerId=i => `observer${i}`, targetChoice=null, weapon=null}={}) {
+  observerId=i => `observer${i}`, targetChoice=null, weapon=null, moverRoll=null}={}) {
   const mover = actor("mover", "mover-user"), reactors = Array.from({length: count}, (_,i) => actor(`reactor${i}`, "reactor-user"));
   const scene = {id: "scene", uuid: "Scene.scene", grid: squareGrid(), tokens: new Map(),
     dimensions: {sceneX: 0, sceneY: 0, sceneWidth: 1000, sceneHeight: 1000, columns: 20, rows: 20}};
@@ -97,7 +97,9 @@ function fixture({reaction=true, decision="decline", roll=10, stop=false, auto=t
   const gm = createMultiplayerActionCoordinator({userId: "gm", users, activeGMUserId: "gm", transport: transports.gm,
     actionIntentResolver: ({intent, envelope}) => foundryMovementIntentToStagedOptions({intent,
       resolutionId: envelope.resolutionId, senderUserId: envelope.senderUserId, game, persistencePort: persistence})});
-  const player = createMultiplayerActionCoordinator({userId: "mover-user", users, activeGMUserId: "gm", transport: transports["mover-user"]});
+  // The mover's own rolls (`moverRoll`: its Concentration check), else it rolls nothing.
+  const player = createMultiplayerActionCoordinator({userId: "mover-user", users, activeGMUserId: "gm", transport: transports["mover-user"],
+    ...(moverRoll ? {rollProviders: [createTestRollProvider({result: {total: moverRoll, natural: moverRoll}})]} : {})});
   const reactorClient = createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: transports["reactor-user"],
     promptPorts: [createTestPromptAdapter({queue: Array.from({length: count}, () => request => ({decision,
       ...(decision === "use" ? {candidateId: request.payload.candidates[0].id} : {})}))})],
@@ -204,6 +206,28 @@ test("an Opportunity Attack with a bound weapon carries its binding's key, as a 
     assert.equal(f.mover.system.resources.health.value, 14, "the attack hit");
     assert.deepEqual(attack?.enchantments, suppressed ? undefined : ["slayer"], suppressed ? "a suppressed binding: none" : "its key");
     assert.equal(attack?.weaponId, "sword", "its weapon, for its events' weapon:<id>");
+  }
+});
+
+test("an Opportunity Attack's damage makes its concentrating mover's Concentration check: a failure ends what it sustains on another creature", async () => {
+  for ( const [roll, kept] of [[2, false], [15, true]] ) {
+    const f = fixture({decision: "use", moverRoll: roll});
+    // A creature off the Scene holds the condition the mover concentrates on (its Hold Person), so only the check's
+    // commit reaches it.
+    const held = actor("held", "gm");
+    const paralyzed = {id: "paralyzed", type: "condition", name: "Paralyzed", system: {type: "paralyzed", level: null},
+      flags: {wildpath: {conditionEffect: {conditionId: "paralyzed", sourceRef: "token:mover-token",
+        concentration: {required: true, sourceRef: "token:mover-token", breakRemovesEffect: true}}}}};
+    held.effects = [{...paralyzed, parent: held, toObject: () => structuredClone(paralyzed)}];
+    f.game.actors = [held];
+    await f.start();
+    const state = f.record()?.state;
+    assert.equal(state?.status, "completed", diagnostic(state));
+    assert.equal(f.mover.system.resources.health.value, 14, "the attack hit for 6");
+    const check = f.hub.messages.find(m => (m.messageType === MESSAGE.PENDING_REQUEST)
+      && (m.payload?.request?.payload?.rollRequest?.metadata?.rollKind === "concentration"));
+    assert.equal(check?.recipientUserId, "mover-user", "the mover's player rolls its check");
+    assert.equal(held.effects.length, kept ? 1 : 0, kept ? "a 15 keeps it" : "a 2 against DC 10 ends it");
   }
 });
 
