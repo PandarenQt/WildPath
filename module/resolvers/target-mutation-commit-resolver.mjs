@@ -90,13 +90,20 @@ export function prepareTargetMutationCommitOperations({
       ...(((typeof snapshotActor === "function") && (innerPlan?.type !== "conditionEffect")) ? {
         commit: async operation => serializeActorWrite(actor, async () => {
           const plan = rebaseActorDurabilityMutationPlan(snapshotActor(actor), innerPlan);
-          if ( !await commitActorDurabilityMutationPlan(actor, plan, {persistencePort}) ) throw new Error("Target Actor commit adapter returned false.");
+          if ( !await commitActorDurabilityMutationPlan(actor, plan, {persistencePort, deferEndings: true}) ) throw new Error("Target Actor commit adapter returned false.");
           operation.updates = clonePlain(plan.updates);
           operation.metadata.mutationPlan = clonePlain({...mutationPlan, plan});
           // What landed, for a rollback: the document may have refused part of it (no healing under Chill Touch).
           commitResult = {ok: true, plan, landed: snapshotActor(actor)};
           return true;
         }),
+        // Its last Temporary Hit Points gone: what lasts while it has them ends once the whole transaction has committed,
+        // so a rolled-back Action, its Temporary Hit Points restored, never ended it (Armor of Agathys).
+        afterCommit: () => {
+          const temporary = commitResult?.plan?.temporary;
+          if ( (Number(temporary?.from) > 0) && (Number(temporary?.to) === 0) ) actor.endTemporaryHealthEffects?.()
+            ?.catch?.(error => console.warn("Wild Path | Ending effects on lost Temporary Hit Points failed", error));
+        },
         rollback: operation => serializeActorWrite(actor, () => rollbackActorUpdateOperation({...operation,
           rollbackUpdates: revertActorDurabilityMutationPlan(snapshotActor(actor), commitResult.plan, commitResult.landed)}))
       } : {

@@ -6081,6 +6081,22 @@ test("resolution result/error envelopes are rejected unless they come from the e
     "A forged resolution error from a non-authoritative sender must be rejected before being recorded.");
 });
 
+test("an area's bars.attacks refuse a short reach across its edge at the authority (Antilife Shell); a long reach passes", async t => {
+  const strike = syntheticRuntimeFixture(t);
+  strike.scene.tokens.get = id => strike.scene.tokens.find(token => token.id === id);
+  // A placed ward over the target's square, barring a 5-ft reach in either way.
+  strike.scene.regions = [{id: "ward", flags: {wildpath: {area: {schemaVersion: 1, label: "Ward", topology: "square",
+    fields: [{x: 1, y: 0}], shape: "radial", size: 5, attached: false, band: {bottom: null, top: null},
+    sourceTokenId: "target-token", sourceActorRef: strike.targetActor.uuid, persistence: {oncePerTurn: true, concentration: false,
+      duration: null, triggers: [], bars: {way: "both", attacks: {all: [{tagsAny: ["range:reach"]}, {notTagsAny: ["range:reach-long", "spell"]}]}}}}}}}];
+  const refused = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
+  assert.equal(refused.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+  assert.match(refused.reason, /REFUSAL.AreaBarredReach/);
+  strike.action.system.definition.range.distance.value = 10;
+  const glaive = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
+  assert.equal(glaive.ok, true, JSON.stringify(glaive.reason));
+});
+
 test("creatures on different planes can't target each other (an ethereal one, a homebrew plane); two ethereal ones can", async t => {
   const strike = syntheticRuntimeFixture(t, meleeStrikeDefinition());
   strike.targetActor.statuses = new Set(["ethereal"]);

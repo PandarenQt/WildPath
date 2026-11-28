@@ -24,7 +24,7 @@ import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaFieldsCenter, areaOfFlag, createFoundryPersistentAreas, ownArea, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaBarsReach, areaFieldsCenter, areaOfFlag,createFoundryPersistentAreas, ownArea, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, requiresContext} from "../helpers/combat.mjs";
 import {createFoundryTeleports, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, helpedByAlly} from "../adapters/foundry-v14-auras.mjs";
@@ -1208,6 +1208,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     && chosenEntries.some(({actor: target}) => (target !== actor) && (planeOf(target) !== planeOf(actor)) && !heldThere(target)) ) {
     return refused("WILDPATH.REFUSAL.OtherPlane");
   }
+  // A lasting area's bars (`bars.attacks`: Antilife Shell) keep its creature from aiming this Action across its edge; an
+  // Action the authority runs is exempt, as for Forbid. shortcut: an area Action is not judged per creature it covers.
+  const reachBar = (unchecked || !sourceToken || !definition || (targetingType === "area")) ? null
+    : chosenEntries.map(entry => areaBarsReach(sourceToken, tokenOf(entry), definition)).find(Boolean) ?? null;
+  if ( reachBar ) return refused("WILDPATH.REFUSAL.AreaBarredReach", {name: reachBar.label ?? ""});
   if ( targetEntries.some(({actor: target}) => charms(target)) ) return refused("WILDPATH.REFUSAL.Charmed");
   // Unlinked Tokens of one base Actor share its id (and `actor:<id>`); such a key would resolve every one of
   // them to whichever was registered last. Drop it so lookups fall through to the Token-specific keys.
@@ -3359,7 +3364,8 @@ const statusEndingsPending = new Set();
 /**
  * Ends `ended` (`[{effect, when}]`, `when` the ending that ended it) on `holder`, one deletion per ending, each passing
  * its cause (`{wildpath: {endedBy: when}}`): an `effect.ended` Trigger reads it as `event.data.endedBy` (the dispatcher's
- * onEffectDeleted, from a GM's deletion only), so Booming Blade's thunder answers its creature moving and not its
+ * onEffectDeleted, from whichever client deleted it, so a Trigger must not rely on it to tell a player's deletion from an
+ * automatic ending), so Booming Blade's thunder answers its creature moving and not its
  * duration running out. The ended effects' ids.
  */
 export async function endEffects(holder, ended) {

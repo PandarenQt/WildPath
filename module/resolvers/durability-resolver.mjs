@@ -243,7 +243,8 @@ export function revertActorDurabilityMutationPlan(liveSystem, committed, landedS
 
 /* -------------------------------------------- */
 
-export async function commitActorDurabilityMutationPlan(actor, mutationPlan, {persistencePort=null}={}) {
+/** `deferEndings`: inside a transaction, its update ends no `temporaryHealthGone` effect; the transaction's afterCommit does. */
+export async function commitActorDurabilityMutationPlan(actor, mutationPlan, {persistencePort=null, deferEndings=false}={}) {
   if ( !mutationPlan?.ok ) return false;
   if ( !Object.keys(mutationPlan.updates ?? {}).length ) return true;
   const persistence = persistencePort ?? createFoundryV14ActorPersistenceAdapter();
@@ -254,7 +255,8 @@ export async function commitActorDurabilityMutationPlan(actor, mutationPlan, {pe
     actor,
     actorRef: actor?.uuid ?? (actor?.id ? `actor:${actor.id}` : null),
     updates: mutationPlan.updates,
-    ...(damageTypes.length ? {operation: {wildpath: {damageTypes}}} : {}),
+    ...((damageTypes.length || deferEndings) ? {operation: {wildpath: {...(damageTypes.length ? {damageTypes} : {}),
+      ...(deferEndings ? {endsAfterCommit: true} : {})}}} : {}),
     metadata: {
       resolver: "DurabilityResolver",
       mutationPlan

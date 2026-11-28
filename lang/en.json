@@ -1528,6 +1528,7 @@
     "REFUSAL": {
       "Generic": "That can't be done right now. The GM can see why.",
       "Forbidden": "{name} can't do that: {by}.",
+      "AreaBarredReach": "{name} keeps that creature out of reach.",
       "Transformed": "A transformed creature can't cast spells.",
       "Gaseous": "{name} is a cloud of mist: it can't attack or cast spells.",
       "ArmorCasting": "{name} can't cast spells while wearing {by} without training in it.",

@@ -854,7 +854,9 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   `actions` (no Action brings them about).
   - **`temporaryHealthGone`**: its creature's Temporary Hit Points reach 0. `WildPathActor#_onUpdate` ends them on the
     client that made the update (the single writer, as a `temporaryHealth: "form"` transformation reverts), not on a
-    transaction's rollback setting the pool back (`wildpath.rollback`), whose Action's effects go with it.
+    transaction's rollback setting the pool back (`wildpath.rollback`), whose Action's effects go with it. An Action's
+    damage to a target (its update flagged `wildpath.endsAfterCommit`) ends them in its transaction's `afterCommit`
+    instead (`actor.endTemporaryHealthEffects()`), so a rolled-back Action never ended them.
   - **`{when: "statusEnds", status, of?}`**: its creature (`of: "self"`, the default) or its giver (`of: "source"`) has
     none of `status` (a status id or a list) any more. `status` is required, and `status` and `of` are refused on any
     other ending. Vitality of the Tree's ally's pool "when your Rage ends" is `{when: "statusEnds", status: <the Rage's

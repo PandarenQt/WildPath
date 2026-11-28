@@ -344,9 +344,9 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   targetToken, definition)` (the areas adapter) returns the first barring area's `{label, way}`, or null; without
   `attacks` an area bars no reach. The tags come from rule-elements' `actionTags`, so a predicate can tell a 5-ft reach
   (`range:reach`) from a longer one (`range:reach-long`), a spell (`spell`) and an attack's type (`attack:ranged`). The
-  authority's check beside NotEligible (`foundryActionIntentToStagedOptions`, its refusal
-  `WILDPATH.REFUSAL.AreaBarredReach`, authority Actions exempt as for `Forbid`) is wired in a later slice (B35); until
-  then nothing calls it. A bar is copied with the rest of `bars` into the Region flag, and a cast-time choice bound into
+  authority checks it for each chosen target (`foundryActionIntentToStagedOptions`, refusal
+  `WILDPATH.REFUSAL.AreaBarredReach`); authority Actions are exempt as for `Forbid`, and an area Action is not judged
+  per creature it covers (shortcut). The in-play bar does not grey such an Action out beforehand. A bar is copied with the rest of `bars` into the Region flag, and a cast-time choice bound into
   it (`bindChoice`, action-configuration.md) reaches the Region already bound. Uses: Antilife Shell's "can't reach
   through it" except with spells, Ranged or Reach attacks (`{all: [{tagsAny: ["range:reach"]}, {notTagsAny:
   ["range:reach-long", "spell"]}]}`, `way: "both"`), a homebrew bramble hedge creatures walk through but no one melees

@@ -358,6 +358,7 @@ test("temporaryHealthGone: its creature's Temporary Hit Points reaching 0 end it
     const {default: WildPathActor} = await import("../module/documents/actor.mjs");
     const update = (temp, {userId="me", options={}}={}) => {
       const actor = creature("warlock", {effects: [{id: "agathys", endsWhen: ["temporaryHealthGone"]}, {id: "other", endsWhen: "damaged"}]});
+      actor.endTemporaryHealthEffects = WildPathActor.prototype.endTemporaryHealthEffects;
       WildPathActor.prototype._onUpdate.call(actor, {system: {resources: {health: {temp}}}}, options, userId);
       return actor.deleted;
     };
@@ -365,6 +366,7 @@ test("temporaryHealthGone: its creature's Temporary Hit Points reaching 0 end it
     assert.deepEqual(update(3), [], "some left");
     assert.deepEqual(update(0, {userId: "other"}), [], "another client's update");
     assert.deepEqual(update(0, {options: {wildpath: {rollback: true}}}), [], "a rollback setting them back");
+    assert.deepEqual(update(0, {options: {wildpath: {endsAfterCommit: true}}}), [], "an Action's damage, which ends it after its commit");
   } finally {
     globalThis.Actor = base;
     globalThis.game = game;
@@ -474,15 +476,16 @@ test("an effect.ended Trigger reads its ending's cause (event.data.endedBy), fro
   const actor = {id: "pc", uuid: "Actor.pc", documentName: "Actor", items: [], effects: [], statuses: new Set(),
     getActiveTokens: () => [], getDependentTokens: () => [{id: "token-pc", parent: {id: "scene"}}]};
   const sheathed = {id: "sheathed", type: "effect", name: "Sheathed", disabled: false, parent: actor, system: {ruleElements: rules}};
-  const runs = async options => {
+  const runs = async (options, userId=null) => {
     const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
     const users = {activeGM: {id: "gm"}};
     const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users}, coordinator,
       resolveAction: async () => ({ok: true}), logger: {warn() {}}});
-    return (await automation.onEffectDeleted(sheathed, options)).length;
+    return (await automation.onEffectDeleted(sheathed, options, userId)).length;
   };
   // An ending a player's client committed (a potion's "healed") keeps its cause: the deleter is not asked.
   assert.equal(await runs(endedBy("moves")), 1, "its creature moved");
+  assert.equal(await runs(endedBy("moves"), "player"), 1, "a player's deletion's cause is trusted too");
   assert.equal(await runs(endedBy("damaged")), 0, "another ending");
   assert.equal(await runs({}), 0, "its duration ran out, or someone deleted it by hand");
 });
