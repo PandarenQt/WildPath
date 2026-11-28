@@ -133,10 +133,11 @@ export function createFoundryGmPrompts({ game, coordinator, resolveAction, logge
             return runOpenings(message, card, entry);
         let state = null;
         try {
+            // `noCover`: the GM chose its creatures (a tremor's, a fall's), so no wall between them and the caster keeps one out.
             state = await runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger,
                 senderUserId: String(game.user?.id), resolutionId: `gmPrompt:${message.id}:${entry.id}:${++sequence}`,
                 definition: entry.action ?? {}, label: entry.label, actorRef: card.sourceActorRef,
-                source: { tokenId: card.sourceTokenId, sceneId: card.sceneId }, targets });
+                source: { tokenId: card.sourceTokenId, sceneId: card.sceneId }, targets, noCover: true });
         }
         finally {
             // Not run (its source or target gone), failed or cancelled: the button works again.

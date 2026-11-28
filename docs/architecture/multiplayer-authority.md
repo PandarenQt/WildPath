@@ -273,7 +273,13 @@ runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, defi
 - `initiatorUserId`: the user on whose behalf it runs, who answers its choices, its target refinement and its own rolls.
   `playerOf(game, actor)` (exported) gives a creature's first active non-GM owner; the dispatcher passes it for the
   events it raises itself (a turn, an initiative, another creature's aura).
-- `noCover` (Q37) and `parentArea` (areas.md): see there.
+- `noCover` (Q37) and `parentArea` (areas.md): see there. A GM decision card's entry runs with `noCover` too, its
+  creatures being the GM's choice (action-definitions.md `gmPrompt`).
+- Every creature given left out (gone, behind Total Cover, on another plane, Unaffected): the authority refuses the
+  Action (`{ok: false, noTargets: true}`, `WILDPATH.NOTICE.AuthorityNoTargets`) and `runAuthorityAction` returns null
+  with a GM notice, rather than starting a required single or multiple targeting with no target, which would wait for
+  a target selection nobody is asked for. One that may complete on no one (`targeting.required: false`) still runs.
+  A used Action (`useActions`) is told once, as its UseRefused notice to its GM and user, not again by the notice.
 - `item`: the Item it runs for (a used Action Item; a Trigger's Action Item, the one it is on or the one its `actionId`
   names, else its owner). When `definition` is that Item's own (`item.system.definition.id === definition.id`), the
   Action is that Item: its id, its `system.ruleElements` and its `flags.wildpath` `grantedBy` and `source` (nothing

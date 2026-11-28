@@ -5201,12 +5201,28 @@ test("no cover against a lasting area's or an aura's own trigger (Q37); a creatu
   assert.deepEqual(covered(await resolve(["coverHalf"], {action, noCover: true})), [[], 0], "a lasting area's trigger: none");
   assert.deepEqual(covered(await resolve(["coverHalf"], {noCover: true})), [["half"], 2], "only the authority's own Actions");
   const swallowed = await resolve(["coverTotal"], {action, noCover: true});
-  assert.deepEqual([swallowed.ok, swallowed.options.targets.length], [true, 0], "a swallowed creature is left out");
+  assert.deepEqual([swallowed.ok, swallowed.noTargets], [false, true], "a swallowed creature is left out, so none is left");
   targetActor.statuses = new Set();
   walled(t, fixture.scene);
   const definition = fortitudeBlast("agility");
   assert.deepEqual([actionCover({definition, sourceToken, targetToken}), actionCover({definition, sourceToken, targetToken, noCover: true})],
     ["total", "none"], "walls give it nothing");
+});
+
+test("an authority Action whose every creature is left out ends with noTargets instead of waiting for targets", async t => {
+  const fixture = syntheticRuntimeFixture(t, fortitudeBlast("agility"));
+  const {action, intent, game} = fixture;
+  walled(t, fixture.scene);
+  const resolve = options => foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game, action, ...options});
+  const behind = await resolve({});
+  assert.deepEqual([behind.ok, behind.noTargets, behind.reason], [false, true, "WILDPATH.NOTICE.AuthorityNoTargets"],
+    "Total Cover from its source left none");
+  const chosen = await resolve({noCover: true});
+  assert.deepEqual([chosen.ok, chosen.options.targets.length], [true, 1], "a GM's chosen creature (noCover) is reached");
+  const definition = action.system.definition;
+  const sparing = {...action, system: {...action.system, definition: {...definition, targeting: {...definition.targeting, required: false}}}};
+  const optional = await resolve({action: sparing});
+  assert.deepEqual([optional.ok, optional.options.targets.length], [true, 0], "one that may complete on no one still does");
 });
 
 test("a placed area's trigger reaches a creature its caster sees only through a wall, with no cover (Q37)", async t => {
@@ -6142,7 +6158,7 @@ test("an Action reaching a creature its source holds with a plane status (source
   const other = await foundryActionIntentToStagedOptions({intent: free.intent, senderUserId: "player-a", game: free.game});
   assert.match(other.reason, /REFUSAL.OtherPlane|different planes/);
   const otherAutomatic = await foundryActionIntentToStagedOptions({intent: free.intent, senderUserId: "player-a", game: free.game, action: free.action});
-  assert.deepEqual(otherAutomatic.options.targets, [], "an automatic Action leaves it out");
+  assert.deepEqual([otherAutomatic.ok, otherAutomatic.noTargets], [false, true], "an automatic Action leaves it out, so none is left");
   // An Action without the key, or one naming a status with no plane, still can't reach it.
   const strike = syntheticRuntimeFixture(t, meleeStrikeDefinition());
   strike.targetActor.statuses = new Set(["trapped"]);
@@ -8751,6 +8767,16 @@ test("uses: a used Action runs at the using Action's targets once it completes, 
   assert.deepEqual([refused.completed.length, refused.targetActor.system.resources.health.value], [1, 29]);
   assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UseRefused")), true, told.join("\n"));
   assert.equal(toldPlayer(refused, "WILDPATH.NOTICE.UseRefused"), true);
+
+  // Its one creature Unaffected by it (noTargets): told once, as its UseRefused, not again as the GM's own notice.
+  const once = [];
+  const unaffected = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap"}]), actions: structuredClone(RAYS),
+    logger: tellingLogger(once), prepare: ({targetActor}) => {
+      targetActor.unaffectingRule = definition => (definition.id === "action:zap") ? {reason: "immune"} : null;
+    }});
+  assert.deepEqual([unaffected.completed.length, unaffected.targetActor.system.resources.health.value], [1, 29]);
+  assert.deepEqual(once.filter(line => line.startsWith("Wild Path | WILDPATH.NOTICE")), ["Wild Path | WILDPATH.NOTICE.UseRefused"], once.join("\n"));
+  assert.equal(toldPlayer(unaffected, "WILDPATH.NOTICE.UseRefused"), true);
 });
 
 test("uses: \"same\" never turns on its own creature, \"pick\" offers creatures in range but not its allies, and common:<id> is a common action", async t => {
@@ -9549,7 +9575,7 @@ test("an area and an Action the authority runs leave out a creature on another p
   const fixture = syntheticRuntimeFixture(t, fortitudeBlast("agility"));
   fixture.targetActor.statuses = new Set(["ethereal"]);
   const skipped = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game, action: fixture.action});
-  assert.deepEqual([skipped.ok, skipped.options.targets.length], [true, 0]);
+  assert.deepEqual([skipped.ok, skipped.noTargets], [false, true], "left out, so none is left: it ends rather than waiting");
 });
 
 test("a held creature only (targeting.sourceCondition): a target without that condition from its source is refused (Reel)", async t => {

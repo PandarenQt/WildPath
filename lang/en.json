@@ -1618,6 +1618,7 @@
       "PushNoToken": "WildPath: a push needs its source's Token on a Scene.",
       "FallNoToken": "WildPath: a fall needs its source's Token on a Scene, so nobody fell.",
       "GmPromptNoToken": "WildPath: a GM decision card needs its source's Token on a Scene, so none was posted.",
+      "AuthorityNoTargets": "WildPath: {name} reached none of its creatures (gone, behind Total Cover, on another plane or Unaffected), so it did not run.",
       "PushLanding": "WildPath: the space chosen for {name} by a reaction was no longer allowed, so it wasn't moved.",
       "AreaNoRoom": "WildPath: there is no free space beside the area for {name}, so it stays where it is.",
       "AreaFixed": "{name} walls off its space and can't be moved, so it was put back. End it and cast it again to place it elsewhere.",

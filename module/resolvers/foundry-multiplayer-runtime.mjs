@@ -52,9 +52,9 @@ const ineligible = (definition, token, sourceToken) => ineligibleTarget(definiti
 /**
  * The cover `targetToken` has against an Action of `sourceToken` (2024): from its corners, or from an area's point of
  * origin (a radial area's first point; a cone or line starts at the caster). "none" without walls to test (no canvas).
- * `noCover`: a lasting area's or aura's own trigger (Q37), which no wall or creature covers against; only a creature's own
- * Total Cover (a swallowed creature's) still keeps it out (Q103 default). `item`: the Action's Item, whose own
- * `cover.ignored` Modifiers count for it alone (Sacred Flame's save).
+ * `noCover`: a lasting area's or aura's own trigger (Q37), or a GM card's entry on creatures the GM chose, which no wall
+ * or creature covers against; only a creature's own Total Cover (a swallowed creature's) still keeps it out (Q103
+ * default). `item`: the Action's Item, whose own `cover.ignored` Modifiers count for it alone (Sacred Flame's save).
  */
 export function actionCover({definition, sourceToken, targetToken, points=[], noCover=false, item=null}) {
   if ( !sourceToken || !targetToken || (targetToken.id === sourceToken.id) ) return "none";
@@ -1143,6 +1143,12 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     }
     targetEntries.push({actor: targetActor, hint, cover, ...(landingIds.has(hint.tokenId) ? {landing: true} : {})});
     if ( (cover !== "none") && coverCounted ) coverByTarget.push({target: {...target}, degree: cover});
+  }
+  // An Action the authority runs on creatures given to it, every one left out above (gone, behind Total Cover, on another
+  // plane, Unaffected), ends here rather than waiting for targets nobody is asked for; `noTargets` has its GM told
+  // (runAuthorityAction). One that may complete on no one (`required: false`) still does.
+  if ( authorityAction && declaredTargets.length && !targetEntries.length && (definition?.targeting?.required !== false) ) {
+    return {...refused("WILDPATH.NOTICE.AuthorityNoTargets", {name: String(definition?.label ?? authorityAction.name ?? "")}), noTargets: true};
   }
   // 2024 Charmed: a charmed creature can't attack its charmer or target it with damage or harmful effects. A row that
   // only takes a condition off its target (levels below 0: Free from a Net) helps it, so it is not harmful. One whose

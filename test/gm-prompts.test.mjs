@@ -12,7 +12,7 @@ const quake = {schemaVersion: 1, id: "quake", label: "Quake", costs: {allOf: []}
   gmPrompt: [{for: "failed", action: fall}, {for: "picked", action: shaken}]};
 
 /** A table with the GM at `userId` (the active GM is "gm"), the caster and three creatures on one Scene. */
-function table({userId="gm", complete=true, resolves=true, openings=null}={}) {
+function table({userId="gm", complete=true, resolves=true, refusal={ok: false, reason: "gone"}, openings=null}={}) {
   const runs = [];
   const posted = [];
   const updates = [];
@@ -23,7 +23,7 @@ function table({userId="gm", complete=true, resolves=true, openings=null}={}) {
   scene.tokens = {get: id => list.find(entry => entry.id === id)};
   const messages = new Map();
   const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
-    runs.push({definition: resolved.action.system.definition, intent: resolved.intent});
+    runs.push({definition: resolved.action.system.definition, intent: resolved.intent, noCover: resolved.noCover});
     finish = () => onComplete({state: {status: complete ? "completed" : "cancelled"}});
     return {ok: true, state: {status: "running"}};
   }};
@@ -44,7 +44,7 @@ function table({userId="gm", complete=true, resolves=true, openings=null}={}) {
   }};
   const warnings = [];
   const prompts = createFoundryGmPrompts({game, coordinator, logger: {warn: (...args) => warnings.push(args.join(" "))},
-    resolveAction: async options => (resolves ? {ok: true, ...options} : {ok: false, reason: "gone"}),
+    resolveAction: async options => (resolves ? {ok: true, ...options} : refusal),
     fromUuid: uuid => (uuid === "Scene.scene.Token.caster" ? list[0] : null), openings});
   const save = (success, tokenId) => ({ok: true, success, target: {tokenId}});
   const state = {source: {tokenRef: "Scene.scene.Token.caster"}, actionDefinition: quake,
@@ -102,6 +102,7 @@ test("a press claims its entry before running its one authority Action; a second
   assert.deepEqual(runs[0].definition.costs, {allOf: []});
   assert.deepEqual(runs[0].intent.targetRefs, [{actorRef: "Actor.ana", tokenId: "ana", sceneId: "scene"}]);
   assert.deepEqual([runs[0].intent.actorRef, runs[0].intent.source], ["Actor.caster", {tokenId: "caster", sceneId: "scene"}]);
+  assert.equal(runs[0].noCover, true, "the GM chose its creature: no wall from the caster keeps it out");
   assert.deepEqual(await prompts.press({messageId: message.id, entryId: "0-ana"}, game.user), {ok: false}, "during the run");
   finish();
   await settle();
@@ -129,6 +130,14 @@ test("an entry whose Action cannot start or does not complete is released", asyn
   cancelled.finish();
   await settle();
   assert.equal(card.flags.wildpath.gmPrompt.entries[0].used, false, "cancelled at a prompt");
+
+  // Every creature it was given left out (the authority's noTargets): released, and its GM told rather than left waiting.
+  const unreached = table({resolves: false, refusal: {ok: false, reason: "none", noTargets: true}});
+  const left = await unreached.prompts.afterResolution({state: unreached.state});
+  await unreached.prompts.press({messageId: left.id, entryId: "0-ana"}, unreached.game.user);
+  await settle();
+  assert.equal(left.flags.wildpath.gmPrompt.entries[0].used, false);
+  assert.ok(unreached.warnings.some(text => text.includes("WILDPATH.NOTICE.AuthorityNoTargets")), unreached.warnings.join("; "));
 });
 
 test("a run's release waits for another entry's claim still on its way, so it neither clears that claim nor is lost", async () => {

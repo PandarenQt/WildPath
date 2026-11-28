@@ -166,7 +166,7 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
   coordinator: Coordinator; resolveAction: ResolveAction; senderUserId: string; resolutionId: string;
   definition: Data; label: string; actorRef: string; source: Data; target?: Data | null; targets?: Data[] | null;
   configuration?: Data | null; sourceEvent?: Data | null; initiatorUserId?: string | null; logger?: Logger;
-  /** A lasting area's or aura's own trigger: no cover against it (Q37). */
+  /** A lasting area's or aura's own trigger (Q37), or a GM card's entry on creatures the GM chose: no cover against it. */
   noCover?: boolean;
   /** The lasting area whose trigger runs it (`{sceneId, regionId}`): what its `push.out`, `fall` and `opens` read. */
   parentArea?: {sceneId: string; regionId: string} | null;
@@ -222,7 +222,9 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
     senderUserId, action, ...(noCover ? {noCover} : {}), ...(parentArea ? {parentArea} : {}), ...(ownUse ? {ownUse} : {}),
     ...(item ? {item} : {})});
   if ( !intended.ok ) {
-    logger.warn("Wild Path | An automatic effect could not resolve", intended.reason ?? intended);
+    // Every creature it was given was left out (behind Total Cover, gone): its GM is told, as nothing else shows it.
+    if ( intended.noTargets ) gmNotice("WILDPATH.NOTICE.AuthorityNoTargets", {name: String(definition.label ?? label)}, undefined, {logger});
+    else logger.warn("Wild Path | An automatic effect could not resolve", intended.reason ?? intended);
     return null;
   }
   // The event it answers (`sourceEvent`): a pick of its target (the pipeline's chosenTarget), a cost or restore worked out
@@ -723,7 +725,9 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         resolveAction: async options => {
           const resolved = await resolveAction(options);
           if ( !resolved.ok ) refusal = String(resolved.reason ?? "");
-          return resolved;
+          // Told below with its user, so runAuthorityAction does not tell its GM a second time (noTargets).
+          const {noTargets: _told, ...rest} = resolved;
+          return rest;
         },
         resolutionId, definition: {...definition, ...(use ? {} : {costs: {allOf: []}}), ...(confirm ? {configuration} : {})},
         label: used, actorRef: actor.uuid, source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {},

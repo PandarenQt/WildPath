@@ -170,7 +170,11 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
         senderUserId, action, ...(noCover ? { noCover } : {}), ...(parentArea ? { parentArea } : {}), ...(ownUse ? { ownUse } : {}),
         ...(item ? { item } : {}) });
     if (!intended.ok) {
-        logger.warn("Wild Path | An automatic effect could not resolve", intended.reason ?? intended);
+        // Every creature it was given was left out (behind Total Cover, gone): its GM is told, as nothing else shows it.
+        if (intended.noTargets)
+            gmNotice("WILDPATH.NOTICE.AuthorityNoTargets", { name: String(definition.label ?? label) }, undefined, { logger });
+        else
+            logger.warn("Wild Path | An automatic effect could not resolve", intended.reason ?? intended);
         return null;
     }
     // The event it answers (`sourceEvent`): a pick of its target (the pipeline's chosenTarget), a cost or restore worked out
@@ -662,7 +666,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                     const resolved = await resolveAction(options);
                     if (!resolved.ok)
                         refusal = String(resolved.reason ?? "");
-                    return resolved;
+                    // Told below with its user, so runAuthorityAction does not tell its GM a second time (noTargets).
+                    const { noTargets: _told, ...rest } = resolved;
+                    return rest;
                 },
                 resolutionId, definition: { ...definition, ...(use ? {} : { costs: { allOf: [] } }), ...(confirm ? { configuration } : {}) },
                 label: used, actorRef: actor.uuid, source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {},

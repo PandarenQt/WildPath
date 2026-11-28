@@ -1421,9 +1421,10 @@ The `foundry-v14-gm-prompts` adapter does the rest:
   server-attested sender is a GM (Assistant GMs included, Q92 (f) default) and the card's author, claims the entry
   (`used: true` written, inside the card's `claimCard`) and answers at once; then it runs the entry's Action as an
   authority Action (`runAuthorityAction`) with the card's source as its source and the entry's creatures (or the
-  presser's targets) as its targets, so saves go to each creature's controller and cover is counted as usual. Unless it
-  completes (its source or a target gone, a failure, a cancel) the entry is released (`used: false`) and its button
-  works again; a reload, a double press or a press during its saves never runs it twice.
+  presser's targets) as its targets, so saves go to each creature's controller. It runs with `noCover` (live round 11):
+  the GM chose those creatures, so a wall between one and the caster neither leaves it out nor covers its save. Unless it
+  completes (its source or a target gone, every creature left out, a failure, a cancel) the entry is released
+  (`used: false`) and its button works again; a reload, a double press or a press during its saves never runs it twice.
 
 Uses by data alone: Earthquake's "Falls into the fissure" (`failed`, with a `fall`) and its structure damage and
 collapse (`picked`, tagged `affects:objects`), the Thunderous Greatclub's collapsing structure, a DMG hazard such as a
