@@ -653,7 +653,9 @@ function normalizeRollResult(raw={}, {skipSerializableClone=false}={}) {
     formula: stringOrNull(source.formula ?? resultData.formula) ?? rollFormulaForRequestOrNull(request),
     terms: clonePlainData(source.terms ?? resultData.terms ?? [], "rollResult.terms") ?? [],
     modifiers: normalizeRollModifiers(source.modifiers ?? request?.modifiers ?? []),
-    rollMode: normalizeRollMode(source.rollMode ?? source.mode ?? request?.rollMode),
+    // The request's mode when there is one: a roller's answer can't set its own (a trust boundary; extra damage gated on
+    // the mode reads it, gateShown).
+    rollMode: normalizeRollMode(request?.rollMode ?? source.rollMode ?? source.mode),
     provider,
     provenance: normalizeRollProvenance({
       type: provider.type,

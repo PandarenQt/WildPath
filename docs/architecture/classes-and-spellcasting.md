@@ -1042,9 +1042,7 @@ roll stage before the d20 is requested (architecture approved, Q72):
   longer an Action with a by-hand note.
 - **Limits:** sheet rolls (`Actor#rollTest`) get no offer yet, though the owner includes them: they need a hook before the
   sheet roll's d20 (Q35's card offers come after it); Initiative is excluded (the owner's answer); an attack whose hits each roll their own d20 (Scorching Ray's
-  rays) gets none; a concentration save and a death save get none; extra damage gated on the attack's mode (Sneak
-  Attack) was settled from the mode before the cancel, as for Warding Flare's added mode, so a cancelled Disadvantage
-  does not grant it nor a cancelled Advantage take it away; the payment commits with the Action, so a reaction
+  rays) gets none; a concentration save and a death save get none; the payment commits with the Action, so a reaction
   window later in that Action still sees the bearer's Reaction; a cancelled Action (Counterspell) pays nothing; the
   premium books are not reconverted, so Restore Balance stays a by-hand Action until they are, and embedded copies until
   re-imported.

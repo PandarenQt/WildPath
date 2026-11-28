@@ -1,4 +1,4 @@
-import {combineRollModes} from "./rolls.mjs";
+import {combineRollModes, ROLL_MODES} from "./rolls.mjs";
 import {WILDPATH} from "../config.mjs";
 import {selectTableRows, warnUnknownAbility} from "./value-expressions.mjs";
 import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
@@ -257,17 +257,35 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const extraTags = [attackDefinition?.type, ...tags, statistic?.ability, ...(attackDefinition?.properties ?? [])].filter(Boolean);
   // The target's own (`attacked`: Hunter's Mark, Hex) count on an attack; its predicates see this attack
   // (`attack.fromAttacker`: the marks it bears from this attacker).
+  // Read under each roll mode the attack may still end up with, as a cancel or a rider (Warding Flare, Brutal Strike) can
+  // change it before the d20: one holding under only some (Sneak Attack's Advantage) carries them (`metadata.rollModes`),
+  // and only a hit rolled with one of them deals it (gateShown, action-resolver.mjs). Its current mode first, so the
+  // order of those holding now is kept.
+  const currentMode = context?.attack?.rollMode ?? ROLL_MODES.NORMAL;
+  const anyRollMode = read => {
+    if ( !context?.attack ) return read(context);
+    const modes = [currentMode, ...Object.values(ROLL_MODES).filter(mode => mode !== currentMode)];
+    const byKey = new Map();
+    for ( const rollMode of modes ) for ( const entry of read({...context, attack: {...context.attack, rollMode}}) ) {
+      const held = byKey.get(onceKey(entry));
+      byKey.set(onceKey(entry), held ? {...held, rollModes: [...held.rollModes, rollMode]} : {...entry, rollModes: [rollMode]});
+    }
+    return [...byKey.values()].map(({rollModes, ...entry}) => ((rollModes.length < modes.length) ? {...entry, rollModes} : entry));
+  };
   const markedOn = creature => ((components.length && attackDefinition && (typeof creature?.getExtraDamage === "function"))
-    ? creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context}) : []);
+    ? anyRollMode(context => creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context})) : []);
   const unused = entry => !((entry.once === "turn") && turn && (actor.flags?.wildpath?.onceUsed?.[onceKey(entry)] === turn));
   const found = [...((components.length && (typeof actor?.getExtraDamage === "function"))
-    ? actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context}) : []), ...markedOn(target)]
-    .filter(unused);
+    ? anyRollMode(context => actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context})) : []),
+  ...markedOn(target)].filter(unused);
   const extra = found.filter(entry => !entry.replacesBase);
   // A die rolled in place of the weapon's own when larger (Martial Arts with a Monk weapon): the largest, at its level.
+  // shortcut: one gated on the roll mode is settled from the mode now, as baseExpression has no gate; add one when content
+  // gates a replacing die on the mode.
   const own = components.find(component => component.provenance === "weapon-base");
   const average = expression => diceAverage(selectTableRows(expression, {actorSystem: actor?.system ?? null}));
-  const baseExpression = own ? found.filter(entry => entry.replacesBase).map(entry => entry.expression)
+  const baseExpression = own ? found.filter(entry => entry.replacesBase && (entry.rollModes?.includes(currentMode) ?? true))
+    .map(entry => entry.expression)
     .reduce((best, expression) => ((average(expression) > average(best)) ? expression : best), own.expression) : null;
   const replaced = (baseExpression && (baseExpression !== own?.expression)) ? selectTableRows(baseExpression, {actorSystem: actor?.system ?? null})
     : null;
@@ -280,7 +298,8 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
     damageType: entry.damageType ?? components[0]?.damageType ?? "untyped", provenance: "additional",
     metadata: {ruleId: entry.id, ...(((typeof entry.source?.parent?.name === "string") && !entry.source.parent.unidentified)
       ? {sourceName: entry.source.parent.name} : {}),
-      ...((entry.source?.parent?.type === "effect") ? {effectId: entry.source.parent.id} : {}), ...(entry.subtract ? {subtract: true, ...(entry.minimum ? {minimum: entry.minimum} : {})} : {}), ...(entry.natural ? {natural: entry.natural} : {}), ...metadata},
+      ...((entry.source?.parent?.type === "effect") ? {effectId: entry.source.parent.id} : {}), ...(entry.subtract ? {subtract: true, ...(entry.minimum ? {minimum: entry.minimum} : {})} : {}), ...(entry.natural ? {natural: entry.natural} : {}),
+      ...(entry.rollModes ? {rollModes: entry.rollModes} : {}), ...metadata},
     ...(((entry.once === "turn") && turn) ? {once: {key: onceKey(entry), turn}} : {})});
   // With several targets (Eldritch Blast's beams, Scorching Ray's rays), each creature's own (Hex, Hunter's Mark) counts
   // only on it (`metadata.targetRefs`), once for each of its entries; the damage resolver keeps it for that creature.

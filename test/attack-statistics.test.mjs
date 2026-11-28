@@ -161,9 +161,13 @@ test("Sneak Attack: a Finesse or ranged weapon, with Advantage or an ally beside
   const extra = (definition, attack) => actionCombatStatistics(actor, definition, {context: {attack}}).damage?.extraComponents ?? [];
   assert.deepEqual(extra(rapier, {rollMode: "advantage"}).map(entry => [entry.damageType, entry.expression.number]), [["piercing", 2]],
     "the weapon's own damage type");
-  assert.equal(extra(rapier, {rollMode: "normal", allyNearTarget: true}).length, 1, "an ally beside the target");
-  assert.equal(extra(rapier, {rollMode: "disadvantage", allyNearTarget: true}).length, 0, "but not with Disadvantage");
-  assert.equal(extra(rapier, {rollMode: "normal"}).length, 0, "neither");
+  // Each carries the modes it holds under (`metadata.rollModes`), as a cancel or a rider may still change the attack's
+  // before its d20 (Warding Flare): only a hit rolled with one of them deals it.
+  const modes = attack => extra(rapier, attack).map(entry => entry.metadata.rollModes);
+  assert.deepEqual(modes({rollMode: "advantage"}), [["advantage"]], "Advantage alone");
+  assert.deepEqual(modes({rollMode: "normal", allyNearTarget: true}), [["normal", "advantage"]], "an ally beside the target");
+  assert.deepEqual(modes({rollMode: "disadvantage", allyNearTarget: true}), [["normal", "advantage"]], "but not with Disadvantage");
+  assert.deepEqual(modes({rollMode: "normal"}), [["advantage"]], "neither: only if Advantage comes");
   const club = {...rapier, attack: {type: "melee", statistic: "weapon"}};
   assert.equal(extra(club, {rollMode: "advantage"}).length, 0, "not a Finesse weapon");
   const bow = {...rapier, attack: {type: "ranged", statistic: "weapon"}};

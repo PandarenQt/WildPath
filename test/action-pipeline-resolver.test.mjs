@@ -1410,6 +1410,41 @@ test("extra damage gated on the d20 (natural: Mace of Smiting's 20) counts only 
     {type: "ability-score", ability: "agility"}]}}).total, 22);
 });
 
+test("extra damage gated on the roll mode (rollModes: Sneak Attack's Advantage) counts only when its hit was rolled with one, as a cancel or rider left it", () => {
+  const definition = {schemaVersion: 1, id: "action:rapier", label: "Rapier", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "blade", expression: {type: "constant", value: 4}, damageType: "piercing", provenance: "weapon-base"}]};
+  const run = (id, rollMode, roll, rollModes=["advantage"]) => {
+    const events = [];
+    const services = {reactions: {discover: ({event}) => { events.push(event); return {}; }}};
+    let state = planStagedActionResolution({id, actorSystem: {...actorSystem(1), abilities: {might: {value: 10}, agility: {value: 10}}},
+      action: definitionAction(definition), source: {actorId: "actor-source"}, attack: {rollMode},
+      damage: {extraComponents: [{id: "extra:sneak", expression: {type: "constant", value: 7}, damageType: "piercing",
+        provenance: "additional", metadata: {ruleId: "sneak-attack", rollModes}, once: {key: "sneak", turn: "c:1:0"}}]},
+      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
+        actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}, services}).state;
+    const request = state.pendingRequests[0];
+    assert.equal(request.payload.rollRequest.rollMode, rollMode);
+    state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
+      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: state.id,
+        type: request.payload.rollRequest.type, natural: 15, total: 15, ...roll}}}).state;
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    const hit = events.find(event => event?.type === AUTOMATION_EVENT_TYPES.ATTACK_HIT);
+    return {total: state.results.damageResolution.results[0].total, tagged: hit.tags.includes("extra:sneak-attack"),
+      used: state.mutationPlans.some(entry => (entry.type === "sourceUpdate") && ("flags.wildpath.onceUsed.sneak" in entry.updates)),
+      rolled: state.input.damage.extraComponents.length};
+  };
+  assert.deepEqual(run("resolution:sneak-advantage", "advantage", {}), {total: 11, tagged: true, used: true, rolled: 1});
+  // A Warding Flare's Disadvantage (or a cancel) left it normal before the d20: no Sneak Attack, no tag, its use kept,
+  // and its dice are not rolled.
+  assert.deepEqual(run("resolution:sneak-flared", "normal", {}), {total: 4, tagged: false, used: false, rolled: 0});
+  assert.deepEqual(run("resolution:sneak-claimed", "normal", {rollMode: "advantage"}), {total: 4, tagged: false, used: false, rolled: 0},
+    "a roller's answer can't claim the mode it was asked for is Advantage");
+  // An ally beside the target: normal or Advantage, not Disadvantage.
+  assert.equal(run("resolution:sneak-ally", "normal", {}, ["normal", "advantage"]).total, 11);
+  assert.equal(run("resolution:sneak-ally-disadvantage", "disadvantage", {}, ["normal", "advantage"]).total, 4);
+});
+
 test("damage dealt with no roll has its own card row, after the damage roll and seen as openly as it (live 9, 4c)", () => {
   const strike = (id, attackRoll, {head={type: "dice", number: 2, faces: 6}, save=false, extras=[]}={}) => {
     const definition = {schemaVersion: 1, id: "action:mace", label: "Mace", costs: {allOf: []},

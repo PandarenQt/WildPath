@@ -77,7 +77,7 @@ import {
   commitPlannedActionResult,
   conditionEffectTargetsForRequest,
   finalTargetRefs,
-  naturalShown,
+  gateShown,
   resolveActionDamage,
   resolveActionEffects,
   resolveActionHealing,
@@ -663,7 +663,7 @@ function attackEventTags(state, input) {
     input.attack?.weaponId ? `weapon:${input.attack.weaponId}` : null,
     ...normalizeArray(input.attack?.enchantments).map(key => `enchanted:${key}`),
     hits.some(hit => hit.outcome === "criticalHit") ? "critical" : null,
-    ...normalizeArray(input.damage?.extraComponents).map(component => ((component.metadata?.ruleId && naturalShown(component, hitsRidden(component, hits)))
+    ...normalizeArray(input.damage?.extraComponents).map(component => ((component.metadata?.ruleId && gateShown(component, hitsRidden(component, hits)))
       ? `extra:${component.metadata.ruleId}` : null)),
     ...normalizeArray(input.riderTags)].filter(Boolean);
 }
@@ -1632,8 +1632,9 @@ function createAttackRollStage() {
       const before = rollModeCancel(state, input, {offer: attack.rollModeOffer, mode: attack.rollMode ?? attack.advantageState ?? attack.roll?.mode,
         key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, targets: input.targets ?? [],
         paid: new Set(rollModeCancelPayments({check: input.check}).flatMap(spentPaths))});
-      // shortcut: extra damage gated on the attack's mode (Sneak Attack) was settled from the mode before this cancel, as
-      // for a rider's added mode (Warding Flare); upgrade by working those predicates out again when the mode changes.
+      // Extra damage gated on the mode (Sneak Attack, `metadata.rollModes`) is judged on the mode its hit is rolled with
+      // (gateShown), so this cancel, as a rider's added or forgone mode, decides it for this d20; a reroll keeps the attack's
+      // own mode (Q72: the cancel is for that roll only), and the gate then follows the reroll's mode.
       if ( before.wait ) return before.wait;
       const attacking = before.cancelled ? {...input, attack: {...attack, rollModeCancelled: before.cancelled}} : input;
       const rollRequest = attackRollRequestForState(state, attacking, {mode: before.cancelled ? ROLL_MODES.NORMAL : null});
@@ -2711,6 +2712,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
       const retarget = (kind === "damage") ? retargeted(state, services) : null;
       if ( retarget?.stop ) return retarget.stop;
       if ( retarget?.state ) state = retarget.state;
+      if ( kind === "damage" ) state = withoutUnshownModeExtras(state);
       const input = preparedResolverInput(state);
       const resolves = kind === "damage" ? shouldResolveDamage(input.damage) : shouldResolveHealing(input.healing);
       if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state)) ) {
@@ -2742,6 +2744,22 @@ function createComponentRollStage({id, kind, rollType, request}) {
         ...own?.patch}})});
     }
   });
+}
+
+/**
+ * Its state without the extra damage gated on a roll mode (`metadata.rollModes`) none of its hits was rolled with
+ * (gateShown), so a Sneak Attack a Warding Flare took away is not rolled. One gated on the d20 (`natural`) is still
+ * rolled and then left out.
+ */
+function withoutUnshownModeExtras(state) {
+  const extras = state.input?.damage?.extraComponents;
+  const gated = component => Array.isArray(component?.metadata?.rollModes);
+  if ( !Array.isArray(extras) || !extras.some(gated) ) return state;
+  const hits = state.results?.attackResolution?.hits ?? [];
+  const kept = extras.filter(component => !gated(component)
+    || gateShown({metadata: {rollModes: component.metadata.rollModes}}, hitsRidden(component, hits)));
+  return (kept.length === extras.length) ? state
+    : updateResolutionState(state, {input: {...state.input, damage: {...state.input.damage, extraComponents: kept}}});
 }
 
 /**
@@ -4289,7 +4307,7 @@ function oncePerTurnPlans(once) {
 function onceUsePlans(damage, damageResolution, attackResolution) {
   if ( !(damageResolution?.results ?? []).some(result => (Number(result.total) || 0) > 0) ) return [];
   // And its weapon's dice rolled twice (Savage Attacker), and its dice rerolled (Piercer's Puncture).
-  return [...(damage?.extraComponents ?? []).filter(component => naturalShown(component, hitsRidden(component, attackResolution?.hits ?? []))),
+  return [...(damage?.extraComponents ?? []).filter(component => gateShown(component, hitsRidden(component, attackResolution?.hits ?? []))),
     damage?.bestOfTwo ?? null, ...normalizeArray(damage?.rerollDice)]
     .filter(component => component?.once?.key && component.once?.turn)
     .map(component => {

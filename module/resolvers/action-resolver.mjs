@@ -52,6 +52,7 @@ import {
 } from "../helpers/action-definitions.mjs";
 import {sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {normalizeEntityRef} from "../helpers/entity-refs.mjs";
+import {ROLL_MODES} from "../helpers/rolls.mjs";
 import {
   resolveActionConfiguration,
   validateResolvedActionConfiguration
@@ -1419,19 +1420,23 @@ function componentsForTargetFromDamage({damage, saveResolution, attackResolution
       && (!Number.isInteger(targetContext.instance) || (hit.targetContext?.instance === targetContext.instance)));
     // A further hit of a repeatable attack deals its own roll (Scorching Ray's second ray: `damage.byInstance`).
     const own = (damage.byInstance?.[targetContext.instance]?.components ?? components).filter(component => (!Array.isArray(component.metadata?.targetRefs)
-      || sameTargetRefs(component.metadata.targetRefs, refs)) && naturalShown(component, hits));
+      || sameTargetRefs(component.metadata.targetRefs, refs)) && gateShown(component, hits));
     return saved ? saved(targetContext, own) : own;
   };
 }
 
 /**
- * Whether extra damage gated on the attack's kept d20 (`metadata.natural`: Mace of Smiting's "roll a 20", N or higher)
- * counts on any of `hits`: always without a gate, never with no hit (a save's damage). Its amount may already be rolled;
- * a gated dice amount is rolled and then left out.
+ * Whether extra damage gated on an attack's hit counts on any of `hits`: on its kept d20 (`metadata.natural`: Mace of
+ * Smiting's "roll a 20", N or higher) and on the mode it was rolled with (`metadata.rollModes`: Sneak Attack's Advantage,
+ * as a cancel or a rider left it). Always without a gate, never with no hit (a save's damage). Its amount may already be
+ * rolled; a gated dice amount is rolled and then left out.
  */
-export function naturalShown(component, hits=[]) {
+export function gateShown(component, hits=[]) {
   const natural = component?.metadata?.natural;
-  return !natural || hits.some(hit => Number(hit?.roll?.die) >= natural);
+  const modes = component?.metadata?.rollModes;
+  if ( !natural && !Array.isArray(modes) ) return true;
+  return hits.some(hit => (!natural || (Number(hit?.roll?.die) >= natural))
+    && (!Array.isArray(modes) || modes.includes(hit?.roll?.mode ?? ROLL_MODES.NORMAL)));
 }
 
 function componentsForTargetFromSaveOutcomePolicy({damage, saveResolution}) {

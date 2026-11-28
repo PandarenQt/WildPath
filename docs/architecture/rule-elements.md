@@ -1486,7 +1486,7 @@ weapon, Boon of Irresistible Offense's Overwhelming Strike. Whether the hit is a
 19 gives nothing at `natural: 20`, and a 20 Guardian Emblem made a normal hit still does (owner question Q84; homebrew
 writes 19 for "a 19 or 20").
 - It is a gate on the same component (`metadata.natural`, copied by `actionCombatStatistics`), so it combines with
-  `predicate`, `once` and an effect's `{{host}}`. The damage resolver (`naturalShown`, in
+  `predicate`, `once` and an effect's `{{host}}`. The damage resolver (`gateShown`, in
   `componentsForTargetFromDamage`) keeps it per target: only on the creature whose own hit (its instance's, for a
   repeatable attack) showed the number. With no attack (a save's damage) it never counts.
 - `attack.hit` carries its `extra:<rule id>` tag only when a hit showed the number, and its `once: "turn"` use is spent
@@ -1499,6 +1499,20 @@ writes 19 for "a 19 or 20").
 - Its amount is rolled with the attack's damage; a dice amount on a lower d20 is rolled and then left out. A physical
   roll needs its natural die entered, as a Critical Hit does.
 - The rule rows show it as the extra damage row's **Only on a d20 of at least**.
+
+**Gated on the roll mode: `metadata.rollModes` (2026-11-28).** Extra damage whose predicate reads `attack.rollMode`
+(Sneak Attack's Advantage, or its ally beside the target without Disadvantage) is worked out again once the attack's
+mode is final, as a roll-mode cancel or a rider (Warding Flare's added Disadvantage, Brutal Strike's forgone Advantage)
+can change it before the d20.
+- `actionCombatStatistics` reads each rule under every roll mode (its current one first). One that holds under only
+  some is kept with them as `metadata.rollModes`; one holding under all, or a predicate that never reads the mode, gets
+  no key and is unchanged. Nothing is written by hand: any `ExtraDamage` predicate on `attack.rollMode` gets it.
+- `gateShown` (action-resolver.mjs) counts it only on a hit rolled with one of those modes, per target as for
+  `natural`, and the `extra:<rule id>` tag and its `once: "turn"` use follow it. The damage roll stage drops it first
+  when no hit was rolled with one (`withoutUnshownModeExtras`), so its dice are not rolled for nothing.
+- A hit's mode is its roll request's: a roller's answer cannot set its own (`normalizeRollResult`). A reroll (Heroic
+  Inspiration) is requested with the attack's own mode, a cancel being for that one d20 only (Q72), so the gate follows it.
+- Limit: a die rolled in place of the weapon's (`replacesBase`) is still settled from the mode before the d20.
 
 **On its target: a mark (2026-10-19).** A rule in the `attacked` domain adds damage to attacks against its bearer.
 - An attack on one target collects the target's own `attacked` and `attacked.<type>` extra damage
