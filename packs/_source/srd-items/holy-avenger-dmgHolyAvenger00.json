@@ -84,6 +84,40 @@
                     "weapon:{{host}}"
                   ]
                 }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "holy-avenger-fiend-undead",
+                "type": "ExtraDamage",
+                "data": {
+                  "domains": [
+                    "damage.weapon"
+                  ],
+                  "expression": {
+                    "type": "dice",
+                    "number": 2,
+                    "faces": 10
+                  },
+                  "damageType": "radiant"
+                },
+                "predicate": {
+                  "all": [
+                    {
+                      "tagsAny": [
+                        "weapon:{{host}}"
+                      ]
+                    },
+                    {
+                      "oneOf": {
+                        "path": "attack.targetType",
+                        "values": [
+                          "fiend",
+                          "undead"
+                        ]
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

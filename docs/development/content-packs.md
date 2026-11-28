@@ -496,6 +496,53 @@ equipped. Equipping it (`system.active`) turns its rules on.
     its sense of Invisible creatures; Magic Circle's longer duration at a higher slot ("upcast:").
   - Census: SRD real gaps 167 to 167 (informational 319 to 318): utility 26 to 22, passive 42 to 41, marker 6 to 5,
     rolled save 6 to 5, while "area:" went 2 to 8 and "upcast" 1 to 2; one concentration note gone.
+- **Hit riders (2026-11-28, wave E C4, hit-riders).** A magic weapon's wording becomes existing parts: ExtraDamage, and
+  reaction Triggers (`attack.hit` or the `damage.applied` interrupt) whose Action is always inline (`data.action`), so
+  no rider is a free Action Item a player could use by hand, `policy: "always"` unless the text gives a choice. No
+  engine code names an item. One carrier per document: a template's riders ride its enchantment's Action Item, a
+  weapon's its first attack's, so no two Items answer one hit. A passive save activity the sentence names (DC and
+  ability) is that inline rider and no Item (`textRiderSave`); a used one keeps its own Item as it was.
+  - W1 (`typeExtraDamage`): "When you hit a <Type>( or a <Type>) with (this (magic) weapon|it), (that creature|that
+    target|the <Type>) takes an extra NdM (<Type>) damage (of the weapon's type)" is ExtraDamage `<identifier>-<types>`
+    on `attack.targetType` (`equals`, or `oneOf`): in the binding with `weapon:{{host}}` for a template (Giant Slayer,
+    Holy Avenger), else on each attack's own rules (Sun Blade and its Two-Handed copy, Mace of Disruption, whose dnd5e
+    "0" part of that type is dropped). Types come only from the creature-type list, so "a creature" (Sword of Wounding)
+    reads nothing; Dragon Slayer's "if the target is a Dragon" keeps its `ENCHANT_TEXT_RULES` row.
+  - W2: W1's sentence going on "and must succeed on a DC N <Ability> saving throw or have the <Condition> condition" is
+    an `attack.hit` rider on `extra:<W1 id>` (Giant Slayer's Prone).
+  - W3: "If (the target|a <Type>) has N Hit Points or fewer after taking this damage, (it is destroyed|it must succeed on
+    a DC N <Ability> saving throw or be destroyed)" and "On a successful save, the creature has the <Condition> condition
+    until the end of your next turn" is a `damage.applied` interrupt rider on W1's (else the 20's) `extra:` tag,
+    `{atMost: {path: "event.data.health.to", value: N}}` and the type's `targetType`: Dead, on a failure when it saves,
+    the condition on a success (Mace of Smiting, and Mace of Disruption with its passive save, inline on the first attack).
+  - W4: the rest of a 20's sentence (naturalTwentyRule): "and gains N Exhaustion level(s)" is an Exhaustion rider, "you
+    gain Temporary Hit Points equal to the amount of <Type> damage taken" a `rider.healing` entry (`appliesTo:
+    "source"`, `amount: {damage: [<type>]}`, temporary), both on `extra:<the 20's id>` (Sword of Sharpness, Sword of
+    Life Stealing).
+  - W5: "When you (attack a creature that has fewer than N Hit Points with this weapon and) roll a 20 on the d20 for
+    (an|the) attack roll (made with this weapon)( against a <Type>), the creature must succeed on a DC N <Ability>
+    saving throw or (be slain|die)" copies its matching save activity's Action (only that one; `slainRider`) inline as an
+    `attack.hit` rider (`hit-rider-slain`) on `enchanted:<binding key>` for a template, else `hit:<item>` (riderTag, on
+    its attacks): the d20 (`event.data.attackResults.0.roll.die` at least 20), `targetHealth.value` at most N - 1, the
+    type, "<Type>s and <Type>s succeed on the save automatically" as a `not oneOf`, and "wearing either a <Item> or
+    <Item> to which you are also attuned" as `whileFeature: [slugs]` (noted: only those identifiers count). The copy
+    drops the Action cost, `requires` and damage parts (Hammer of Thunderbolts' Giants' Bane, its 1000 untyped now Dead)
+    and keeps its charge (Nine Lives Stealer's Life Stealing). The save's own Item stays as it was, costing its Action.
+  - Vorpal Sword: "roll a 20 ... you cut off one of the creature's heads" with "Such a creature instead takes an extra N
+    <Type> damage" is two offered options on `enchanted:<key>` sharing an `onceKey`, "(Cut Off a Head)" (Dead) and
+    "(Extra N <Type>)" (`rider.damage`); whether it has a head, is too big or immune, and Legendary Resistance stay its
+    chooser's (a "hit rider:" note), and dnd5e's Critical Hit bonus is no longer noted.
+  - Homebrew writes the same: a Banebrand template saying "When you hit a Fiend with this weapon, the Fiend takes an
+    extra 1d6 Radiant damage and must succeed on a DC 13 Charisma saving throw or have the Frightened condition" gets W1
+    and W2.
+  - Limits: a rider on `enchanted:<key>` answers every binding of that key (two copies of one template each answer
+    either weapon), where rule-elements.md asks a binding's own rider for `weapon:{{host}}`; that waits on the reaction
+    provider finding Triggers on an Item's enchantment effects. Nine Lives Stealer's charge is spent on any firing, not
+    only a kill. The Hill belt's identifier (`hil-belt-of-giant-strength`) does not open Giants' Bane (noted). Vorpal
+    Sword's options are read on a template only.
+  - Census: SRD real gaps 164 to 161 (informational 315 to 315): Giant Slayer's, Mace of Smiting's and Life Stealing's
+    notes and Mace of Disruption's passive save gone; Hammer of Thunderbolts gains the paired-identifier note; Sword of
+    Sharpness's note narrowed to objects, Vorpal Sword's replaced. No document added or removed.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

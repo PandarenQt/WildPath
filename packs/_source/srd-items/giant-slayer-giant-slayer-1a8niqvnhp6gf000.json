@@ -119,7 +119,55 @@
       },
       "label": "Giant Slayer (Giant Slayer)"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-save",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "extra:giant-slayer-giant"
+            ]
+          },
+          "policy": "always",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-giant-slayer-giant-slayer:save",
+            "label": "Giant Slayer",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "save": {
+              "ability": "might",
+              "dc": {
+                "value": 15
+              }
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "condition",
+                "conditionId": "prone",
+                "saveOutcomePolicy": "failure"
+              }
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
@@ -135,9 +183,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "Giant Slayer: a Giant's DC 15 Strength save or Prone on a hit is by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

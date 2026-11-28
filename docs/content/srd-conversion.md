@@ -680,7 +680,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Giant Scorpion | actors24 | Giant Scorpion (4 items) | — |
 | Giant Seahorse | actors24 | Giant Seahorse (5 items) | — |
 | Giant Shark | actors24 | Giant Shark (4 items) | — |
-| Giant Slayer | equipment24 | Giant Slayer (Giant Slayer) (automated) | Giant Slayer: a Giant's DC 15 Strength save or Prone on a hit is by hand |
+| Giant Slayer | equipment24 | Giant Slayer (Giant Slayer) (automated) | — |
 | Giant Spider | actors24 | Giant Spider (5 items) | — |
 | Giant Toad | actors24 | Giant Toad (6 items) | Swallow: "Escape Corpse" is passive or triggered: not automated |
 | Giant Venomous Snake | actors24 | Giant Venomous Snake (2 items) | — |
@@ -751,7 +751,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Halfling Nimbleness | origins24 | Halfling Nimbleness (feature) | — |
 | Hallow | spells24 | Hallow (automated) | area: what else its description says is by hand; activation: 24 hour is not an action-economy cost |
 | Hallucinatory Terrain | spells24 | Hallucinatory Terrain (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 10 minute is not an action-economy cost |
-| Hammer of Thunderbolts | equipment24 | Hammer of Thunderbolts (Hammer of Thunderbolts) (automated), Hammer of Thunderbolts (Hurl Hammer) (automated), Hammer of Thunderbolts (Giants' Bane (On Crit)) (automated) | enchant: "Giant's Bane: Paired Attunement Bonuses" (an add-on its text conditions) is by hand |
+| Hammer of Thunderbolts | equipment24 | Hammer of Thunderbolts (Hammer of Thunderbolts) (automated), Hammer of Thunderbolts (Hurl Hammer) (automated), Hammer of Thunderbolts (Giants' Bane (On Crit)) (automated) | enchant: "Giant's Bane: Paired Attunement Bonuses" (an add-on its text conditions) is by hand; hit rider: only an item with the identifier belt-of-giant-strength or gauntlets-of-ogre-power counts as its pair; another is by hand |
 | Hand Crossbow | equipment24 | Hand Crossbow (automated) | — |
 | Handaxe | equipment24 | Handaxe (automated), Handaxe (Thrown) (automated) | — |
 | Handy Haversack | equipment24 | Handy Haversack (gear) | — |
@@ -940,8 +940,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Lute | equipment24 | Lute (gear), Lute (Play a Known Tune) (automated), Lute (Improvise a Song) (automated) | — |
 | Lyre | equipment24 | Lyre (gear), Lyre (Play a Known Tune) (automated), Lyre (Improvise a Song) (automated) | — |
 | Mace | equipment24 | Mace (automated) | — |
-| Mace of Disruption | equipment24 | Mace of Disruption (attack) (automated) | "save" is passive or triggered: not automated |
-| Mace of Smiting | equipment24 | Mace of Smiting (attack) (automated), Mace of Smiting (Attack Construct) (automated) | Mace of Smiting: a Construct at 25 Hit Points or fewer after a 20's damage being destroyed is by hand |
+| Mace of Disruption | equipment24 | Mace of Disruption (attack) (automated) | — |
+| Mace of Smiting | equipment24 | Mace of Smiting (attack) (automated), Mace of Smiting (Attack Construct) (automated) | — |
 | Mace of Terror | equipment24 | Mace of Terror (attack) (automated), Mace of Terror (Wave of Terror) (automated) | — |
 | Mage | actors24 | Mage (14 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Mage Armor | spells24 | Mage Armor (automated) | — |
@@ -1502,8 +1502,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Swarm of Rats | actors24 | Swarm of Rats (4 items) | — |
 | Swarm of Ravens | actors24 | Swarm of Ravens (5 items) | — |
 | Swarm of Venomous Snakes | actors24 | Swarm of Venomous Snakes (4 items) | — |
-| Sword of Life Stealing | equipment24 | Sword of Life Stealing (automated) | drain: its user's Temporary Hit Points equal to the Necrotic damage taken on a 20 are by hand |
-| Sword of Sharpness | equipment24 | Sword of Sharpness (automated) | Sword of Sharpness: a 20's Exhaustion level, and maximum weapon dice against an object, are by hand |
+| Sword of Life Stealing | equipment24 | Sword of Life Stealing (automated) | — |
+| Sword of Sharpness | equipment24 | Sword of Sharpness (automated) | Sword of Sharpness: maximum weapon dice against an object are by hand |
 | Sword of Wounding | equipment24 | Sword of Wounding (Sword of Wounding) (automated), Sword of Wounding (Sword of Wounding Save) (automated) | — |
 | Symbol | spells24 | Symbol (Inscribe Glyph) (automated) | area: what else its description says is by hand; activation: 1 minute is not an action-economy cost |
 | Tactical Master | classes24 | Tactical Master (feature) | effect: "Tactial Master" change system.traits.weaponProf.mastery.bonus (add) not converted |
@@ -1604,7 +1604,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Visions of Distant Realms | classes24 | Visions of Distant Realms (automated) | — |
 | Vitriolic Sphere | spells24 | Vitriolic Sphere (save) (automated) | — |
 | Void | equipment24 | Void (gear) | "Card Effect" is passive or triggered (narrative): not automated |
-| Vorpal Sword | equipment24 | Vorpal Sword (automated) | damage: dnd5e's extra "30" on a Critical Hit is by hand |
+| Vorpal Sword | equipment24 | Vorpal Sword (automated) | hit rider: whether a creature has a head, needs it, is too big or immune to losing it, and its Legendary Resistance, are its chooser's (by hand) |
 | Vrock | actors24 | Vrock (7 items) | — |
 | Vulture | actors24 | Vulture (3 items) | — |
 | Wall of Fire | spells24 | Wall of Fire (Create Wall) (automated), Wall of Fire (Create Ring) (automated) | — |

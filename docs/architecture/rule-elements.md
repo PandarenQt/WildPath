@@ -992,9 +992,12 @@ four of its attack events (`attackEventTags`, reactions.md), from `input.attack.
 `weapon:{{host}}`, because a binding's rules count for the whole creature and a key is unique only per Item, so two
 bindings sharing a key (two Nine Lives Stealers, or Magic Weapon cast twice on two weapons) would each answer
 `enchanted:<key>` on either weapon and count twice. `enchanted:<key>` is for a rule outside the binding that asks "with
-any weapon bound by key X": a homebrew feat giving +2 damage with any weapon bearing a Banebrand. Uses of
-`weapon:{{host}}` on an attack event: a slaying weapon's hit rider (Nine Lives Stealer's Life Stealing, Hammer of
-Thunderbolts' Giants' Bane, converted in slice C4).
+any weapon bound by key X": a homebrew feat giving +2 damage with any weapon bearing a Banebrand. A slaying weapon's
+hit rider (Nine Lives Stealer's Life Stealing, Hammer of Thunderbolts' Giants' Bane, Vorpal Sword's options; converted in
+slice C4) is an inline Trigger on the template's Action Item keyed on `enchanted:<key>`, not `weapon:{{host}}`, because
+the reaction provider (`effectReactionItems`) does not read Triggers inside an Item's enchantment effect. shortcut: two
+bindings sharing that key each answer either weapon's 20; upgrade to `weapon:{{host}}` inside the binding once the
+provider reads them.
 
 **Automatic success and no Advantage (2026-10-31).** Two more `RollOutcome` outcomes:
 - `automatic-success` on `save`: the save succeeds unrolled, and wins over an `automatic-failure` (Trance: `{tagsAny:

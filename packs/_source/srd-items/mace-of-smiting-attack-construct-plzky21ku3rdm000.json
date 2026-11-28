@@ -128,9 +128,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "Mace of Smiting: a Construct at 25 Hit Points or fewer after a 20's damage being destroyed is by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

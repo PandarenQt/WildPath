@@ -460,9 +460,6 @@
   "Giant Octopus [mmGiantOctopus00]": [
     "Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand"
   ],
-  "Giant Slayer [dmgGiantSlayer00]": [
-    "Giant Slayer: a Giant's DC 15 Strength save or Prone on a hit is by hand"
-  ],
   "Giant Toad [mmGiantToad00000]": [
     "Swallow: \"Escape Corpse\" is passive or triggered: not automated"
   ],
@@ -509,7 +506,8 @@
     "activation: 10 minute is not an action-economy cost"
   ],
   "Hammer of Thunderbolts [dmgHammerOfThund]": [
-    "enchant: \"Giant's Bane: Paired Attunement Bonuses\" (an add-on its text conditions) is by hand"
+    "enchant: \"Giant's Bane: Paired Attunement Bonuses\" (an add-on its text conditions) is by hand",
+    "hit rider: only an item with the identifier belt-of-giant-strength or gauntlets-of-ogre-power counts as its pair; another is by hand"
   ],
   "Hat of Many Spells [dmgHatOfManySpel]": [
     "\"Unknown Spell Check\" is passive or triggered: not automated"
@@ -641,12 +639,6 @@
   ],
   "Luck Blade [dmgLuckBlade0000]": [
     "\"Luck\" is passive or triggered: not automated"
-  ],
-  "Mace of Disruption [dmgMaceOfDisrupt]": [
-    "\"save\" is passive or triggered: not automated"
-  ],
-  "Mace of Smiting [dmgMaceOfSmiting]": [
-    "Mace of Smiting: a Construct at 25 Hit Points or fewer after a 20's damage being destroyed is by hand"
   ],
   "Magic Circle [phbsplMagicCircl]": [
     "activation: 1 minute is not an action-economy cost",
@@ -1062,11 +1054,8 @@
   "Storm of Vengeance [phbsplStormofVen]": [
     "area: what else its description says is by hand"
   ],
-  "Sword of Life Stealing [dmgSwordOfLifeSt]": [
-    "drain: its user's Temporary Hit Points equal to the Necrotic damage taken on a 20 are by hand"
-  ],
   "Sword of Sharpness [dmgSwordOfSharpn]": [
-    "Sword of Sharpness: a 20's Exhaustion level, and maximum weapon dice against an object, are by hand"
+    "Sword of Sharpness: maximum weapon dice against an object are by hand"
   ],
   "Symbol [phbsplSymbol0000]": [
     "area: what else its description says is by hand",
@@ -1163,7 +1152,7 @@
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
   "Vorpal Sword [dmgVorpalSword00]": [
-    "damage: dnd5e's extra \"30\" on a Critical Hit is by hand"
+    "hit rider: whether a creature has a head, needs it, is too big or immune to losing it, and its Legendary Resistance, are its chooser's (by hand)"
   ],
   "Wall of Force [phbsplWallofForc]": [
     "not automated (utility): using it spends its cost; its description says the rest",

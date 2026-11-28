@@ -294,19 +294,22 @@ the local book module.
     Undead" spares left out, on `weapon:{{host}}` for an enchantment and as the attack Action's own rule otherwise (its
     id the item's). Sword of Life Stealing and Sword of Sharpness are so templates (free to bind, owner
     question Q43, by `ACTIVATIONS_BY_HAND`), Mace of Smiting's two attacks, the Axe of the Dwarvish Lords' and Wave's carry it. A bonus the text does not
-    confirm (Vorpal Sword's 30 for a creature it can't behead, Blade of Disaster's on any Critical Hit) is noted. What
-    else their text does on a 20 (Life Stealing's Temporary Hit Points, Sharpness's Exhaustion, the Mace's destroyed
-    Construct) is noted by hand (`ACTIONS_BY_HAND`); the Mace's plain attack gives 7 even against a Construct (Q86).
+    confirm (Blade of Disaster's on any Critical Hit) is noted; Vorpal Sword's 30 is one of its two offered options on a
+    20 (wave E C4). What else their text does on a 20 (Life Stealing's Temporary Hit Points, Sharpness's Exhaustion, the
+    Mace's destroyed Construct) is an inline hit rider on that 20's `extra:` tag (wave E C4, content-packs.md "Hit
+    riders"); the Mace's plain attack gives 7 even against a Construct (Q86).
   - A save or damage activity an item's text gives on its hit, carried by a template enchantment with extra damage
     (Sword of Wounding's save), answers only the hits that damage rode: its trigger matches `tagsAll: ["extra:<rule id>"]`,
     the tag `attack.hit` carries for each extra damage rule that applied, so only the enchanted weapon's hits. The extra
-    damage is any the enchantment puts on its Item: its changes', its riders' or its text's (`ENCHANT_TEXT_RULES`, so a
-    Giant Slayer's would answer only hits on a Giant). It is automatic (`reactionPolicy: "always"`) when it spends nothing.
+    damage is any the enchantment puts on its Item: its changes', its riders' or its text's (`ENCHANT_TEXT_RULES` or
+    `typeExtraDamage`, so a Giant Slayer's would answer only hits on a Giant). It is automatic (`reactionPolicy: "always"`) when it spends nothing.
     Any hit rider can answer "a hit that carried rule X". An enchantment with no extra damage has no such key; the engine
     now gives every weapon attack's events `weapon:<id>` and `enchanted:<key>` (wave E B6, rule-elements.md), so a
     binding's rider can answer "a hit with this weapon" alone, on `weapon:{{host}}` (`enchanted:<key>` would let two
-    bindings sharing a key both answer either weapon's hit). shortcut: the converter does not write it yet
-    (Nine Lives Stealer's Life Stealing stays its own costed Action until slice C4 reconverts it).
+    bindings sharing a key both answer either weapon's hit). shortcut: the converter does not write it yet, as the
+    reaction provider does not read a Trigger inside a binding; slice C4's slaying riders (Nine Lives Stealer's Life
+    Stealing, Giants' Bane, Vorpal Sword) ride the template's Action Item on `enchanted:<key>` instead (rule-elements.md),
+    and Life Stealing's own Item stays its own costed Action.
   - Re-import (2026-11-14): where a template Action now takes the document's id, a world copy of the old Item of another
     type is never refreshed (`refreshChanges` skips a type change): the DMG Rod of the Pact Keeper's gear (with its old
     +1, +2 and +3 all at once), Blessing of Weapon Enhancement's and Sword of Vengeance's features. Re-import them, as

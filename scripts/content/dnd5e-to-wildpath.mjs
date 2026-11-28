@@ -800,13 +800,12 @@ const ENCHANT_TEXT_RULES = Object.freeze({
     predicate: {all: [{tagsAny: ["weapon:{{host}}"]}, {equals: {path: "attack.fromAttacker.sworn-enemy", value: true}}]}})),
   "1-wand-of-the-war-mage": [{schemaVersion: 1, id: "war-mage-cover", type: "Modifier", predicate: {tagsAll: ["spell", "attack"]},
     data: {domains: ["cover.ignored"], modifierType: "untyped", value: 1}}],
-  // Giant Slayer: "When you hit a Giant with this weapon, the Giant takes an extra 2d6 damage of the weapon's type"; Dragon
-  // Slayer: "an extra 3d6 damage of the weapon's type if the target is a Dragon" (the attack's `targetType`).
-  "giant-slayer": [slayerDamage("giant", 2)],
+  // Dragon Slayer: "an extra 3d6 damage of the weapon's type if the target is a Dragon" (the attack's `targetType`), which
+  // W1's "When you hit a <type>" wording (typeExtraDamage: Giant Slayer's) does not read.
   "dragon-slayer": [slayerDamage("dragon", 3)]
 });
 
-/** Extra d6s of its weapon's own type on its hits against one creature type (a Giant Slayer's, a Dragon Slayer's). */
+/** Extra d6s of its weapon's own type on its hits against one creature type (a Dragon Slayer's). */
 function slayerDamage(type, number) {
   return {schemaVersion: 1, id: `${type}-slayer-${type}`, type: "ExtraDamage",
     data: {domains: ["damage.weapon"], expression: {type: "dice", number, faces: 6}},
@@ -841,6 +840,209 @@ function naturalTwentyRule(document, bonus, {id, host=false}) {
 const criticalBonusNote = bonus => `damage: dnd5e's extra "${bonus}" on a Critical Hit is by hand`;
 
 /**
+ * Hit riders a magic weapon's wording gives (wave E hit riders, W1-W5; docs/development/content-packs.md "Hit riders"). Each
+ * is an ordinary reaction Trigger with an inline Action (`data.action`, never a free Action Item a player could use by
+ * hand), matched by the tags its hit or damage carries (`extra:<rule id>`, `enchanted:<binding key>`, `hit:<item>`) and
+ * gated by its Trigger predicate; no engine code names an item. One carrier per document: a template's riders ride its
+ * enchantment's Action Item, a weapon's its first attack's, so no two Items answer one hit.
+ */
+const ABILITY_WORD = "(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)";
+/**
+ * W1: "When you hit a Fiend or an Undead with it, that creature takes an extra 2d10 Radiant damage" (Holy Avenger, Sun
+ * Blade, Mace of Disruption); "When you hit a Giant with this weapon, the Giant takes an extra 2d6 damage of the weapon's
+ * type" (Giant Slayer). Only creature types: "a creature" (Sword of Wounding) is no such rider. Its sentence's rest is
+ * W2's save.
+ */
+const TYPE_HIT = /\bWhen you hit (an? [A-Z]\w+(?: or an? [A-Z]\w+)*) with (?:this (?:magic )?weapon|it), (?:that creature|that target|the [A-Z]\w+) takes an extra (\d+)d(\d+)(?: ([A-Z][a-z]+))? damage(?: of the weapon's type)?([^.]*)/u;
+/** W2: the rest of W1's sentence, "and must succeed on a DC 15 Strength saving throw or have the Prone condition". */
+const TYPE_HIT_SAVE = new RegExp(String.raw`^ and must succeed on a DC (\d+) ${ABILITY_WORD} saving throw or have the (\w+) condition\b`, "u");
+/**
+ * W3: "If a Construct has 25 Hit Points or fewer after taking this damage, it is destroyed" (Mace of Smiting); "If the
+ * target has 25 Hit Points or fewer after taking this damage, it must succeed on a DC 15 Wisdom saving throw or be
+ * destroyed. On a successful save, the creature has the Frightened condition until the end of your next turn" (Mace of
+ * Disruption). "Destroyed" is Dead.
+ */
+const DESTROYED_AFTER = new RegExp(String.raw`\bIf (?:the target|an? ([A-Z]\w+)) has (\d+) Hit Points or fewer after taking this damage, `
+  + String.raw`(?:it is destroyed|it must succeed on a DC (\d+) ${ABILITY_WORD} saving throw or be destroyed)\.`
+  + String.raw`(?: On a successful save, the creature has the (\w+) condition (until the end of your next turn))?`, "u");
+/**
+ * W5: "When you attack a creature that has fewer than 100 Hit Points with this weapon and roll a 20 on the d20 for the attack
+ * roll, the creature must succeed on a DC 15 Constitution saving throw or be slain" (Nine Lives Stealer); "When you roll a
+ * 20 on the d20 for an attack roll made with this weapon against a Giant, the creature must succeed on a DC 17 Constitution
+ * saving throw or die" (Hammer of Thunderbolts' Giants' Bane).
+ */
+const SLAIN_ON_20 = new RegExp(String.raw`\bWhen you (?:attack a creature that has fewer than (\d+) Hit Points with this weapon and )?`
+  + String.raw`roll a 20 on the d20 for (?:an|the) attack roll(?: made with this weapon)?(?: against an? ([A-Z]\w+))?, `
+  + String.raw`the creature must succeed on a DC (\d+) ${ABILITY_WORD} saving throw or (?:be slain|die)\b`, "u");
+/** W5's companions: "Constructs and Undead succeed on the save automatically"; "wearing either a Belt of Giant Strength or Gauntlets of Ogre Power to which you are also attuned". */
+const SPARED_SAVE = /\b([A-Z]\w+) and ([A-Z]\w+) succeed on the save automatically\b/u;
+const PAIRED_ATTUNEMENT = /\bwearing either (?:an? )?([A-Z][\w' ]+?) or (?:an? )?([A-Z][\w' ]+?) to which you are also attuned\b/u;
+/** Vorpal Sword: "roll a 20 ... you cut off one of the creature's heads ... Such a creature instead takes an extra 30 Slashing damage". */
+const BEHEADS = /\broll a 20 on the d20 for the attack roll, you cut off one of the creature's heads\b/u;
+const INSTEAD_EXTRA = /\bSuch a creature instead takes an extra (\d+) ([A-Z][a-z]+) damage\b/u;
+
+/** Its text as the hit-rider reads see it: references and inline rolls read, curly apostrophes plain. */
+const riderText = document => lookupsRead(rolledText(document));
+
+/** W1's creature types, dice and type, and its sentence's rest; null when it says no such thing. */
+function typeHit(document) {
+  const said = TYPE_HIT.exec(riderText(document));
+  if ( !said ) return null;
+  const types = said[1].split(" or ").map(word => creatureTypeOf(word.replace(/^an? /u, "")));
+  const damageType = said[4]?.toLowerCase();
+  if ( types.some(type => !type) || (damageType && !DAMAGE_TYPES.includes(damageType)) ) return null;
+  return {types, number: Number(said[2]), faces: Number(said[3]), damageType, rest: said[5]};
+}
+
+/**
+ * W1's extra dice against its creature types (`attack.targetType`): an enchantment's (`host`: only its weapon's hits,
+ * `damage.weapon`), else its attack's own. Its id is its item's and its types' (`giant-slayer-giant`), so another
+ * weapon's `extra:` tag is not its own.
+ */
+function typeExtraDamage(document, {host=false}={}) {
+  const hit = typeHit(document);
+  if ( !hit ) return null;
+  const of = (hit.types.length > 1) ? {oneOf: {path: "attack.targetType", values: hit.types}}
+    : {equals: {path: "attack.targetType", value: hit.types[0]}};
+  return {schemaVersion: 1, id: `${identifierOf(document)}-${hit.types.join("-")}`, type: "ExtraDamage",
+    data: {domains: [host ? "damage.weapon" : "damage"], expression: {type: "dice", number: hit.number, faces: hit.faces},
+      ...(hit.damageType ? {damageType: hit.damageType} : {})},
+    predicate: host ? {all: [{tagsAny: ["weapon:{{host}}"]}, of]} : of};
+}
+
+/** The id of its extra damage on a 20 (naturalTwentyRule): its template enchantment's, else its first such attack's. */
+function naturalRuleId(document, activities) {
+  const enchant = templateEnchant(document, activities) ? activities.find(entry => entry.type === "enchant") : null;
+  if ( enchant ) return (enchant.effects ?? []).map(ref => (document.effects ?? []).find(effect => effect._id === ref._id)).filter(Boolean)
+    .flatMap(effect => enchantmentRules(effect, document)).find(rule => rule.data?.natural)?.id ?? null;
+  const bonus = activities.find(entry => (entry.type === "attack") && entry.damage?.critical?.bonus)?.damage.critical.bonus;
+  return bonus ? (naturalTwentyRule(document, bonus, {id: `${identifierOf(document)}-natural-20`})?.id ?? null) : null;
+}
+
+/** The `extra:` tag W3's destroying answers: W1's damage, else its 20's. */
+function destroyedKey(document, activities) {
+  return typeHit(document) ? typeExtraDamage(document).id : naturalRuleId(document, activities);
+}
+
+/** Whether a save activity is the one a sentence names (its DC and ability). */
+function savesAs(document, activity, dc, ability) {
+  const abilities = saveAbilitiesOf(document, activity);
+  return (activity?.type === "save") && (number(activity.save?.dc?.formula) === Number(dc)) && (abilities.length === 1)
+    && (ABILITY_MAP[abilities[0]] === ABILITY_NAMES[ability.toLowerCase()]);
+}
+
+/** A natural 20 on the attack's first creature (Q84: a 20 on the d20, not any Critical Hit). */
+const NATURAL_20_HIT = Object.freeze({atLeast: {path: "event.data.attackResults.0.roll.die", value: 20}});
+
+/** W3's predicate and effects: its Hit Points after the damage, the type its sentence names, and Dead (on a failed save). */
+function destroyedRider(said) {
+  const below = {atMost: {path: "event.data.health.to", value: Number(said[2])}};
+  const type = said[1] ? creatureTypeOf(said[1]) : null;
+  const saved = said[5] ? CONDITION_MAP[said[5].toLowerCase()] : null;
+  return {triggerPredicate: type ? {all: [{equals: {path: "targetType", value: type}}, below]} : below,
+    action: {...(said[3] ? {save: {ability: ABILITY_NAMES[said[4].toLowerCase()], dc: {value: Number(said[3])}}} : {}),
+      effects: [{id: "effect-1", type: "condition", conditionId: "dead", ...(said[3] ? {saveOutcomePolicy: "failure"} : {})},
+        ...(saved ? [{id: "effect-2", type: "condition", conditionId: saved, saveOutcomePolicy: "success", duration: nextTurnDuration(said[6])}] : [])]}};
+}
+
+/** W2's save and condition, from the rest of W1's sentence; null when it gives none. */
+function typeHitSave(document) {
+  const said = TYPE_HIT_SAVE.exec(typeHit(document)?.rest ?? "");
+  const conditionId = said ? CONDITION_MAP[said[3].toLowerCase()] : null;
+  return conditionId ? {dc: said[1], ability: said[2], action: {save: {ability: ABILITY_NAMES[said[2].toLowerCase()], dc: {value: Number(said[1])}},
+    effects: [{id: "effect-1", type: "condition", conditionId, saveOutcomePolicy: "failure"}]}} : null;
+}
+
+/** Whether a save activity is the one W2's or W3's sentence names (its DC and ability), which textHitRiders writes inline. */
+function textRiderSave(document, activity) {
+  const prone = typeHitSave(document);
+  const destroyed = DESTROYED_AFTER.exec(riderText(document));
+  return Boolean((prone && savesAs(document, activity, prone.dc, prone.ability))
+    || (destroyed?.[3] && savesAs(document, activity, destroyed[3], destroyed[4])));
+}
+
+/** The tag a W5 rider answers: its template binding's (`enchanted:<key>`), else its own attacks' (`hit:<item>`, riderTag). */
+function slainTag(document, activities) {
+  return templateEnchant(document, activities) ? `enchanted:${identifierOf(document)}` : `hit:${slugify(document.name)}`;
+}
+
+/**
+ * W5: the save activity its "roll a 20 ... or be slain" sentence names (DC and ability), as a Trigger for its carrier Item
+ * with that save's Action inline (`definition`, as converted): offered at once (`always`) on a natural 20, costing nothing
+ * of the turn's economy but keeping its charge (Nine Lives Stealer's), its damage parts (Giants' Bane's 1000) its
+ * effect's (Dead) instead. Inline, so there is no free save-or-die Action Item to use by hand; the activity's own Item
+ * stays as it was. shortcut: Nine Lives Stealer's charge is spent whenever it fires, a success too, where its text spends
+ * it only on a kill; upgrade with an outcome-gated spend. shortcut: a rider keyed on `enchanted:<key>` (here and Vorpal
+ * Sword's) answers every binding of that key, so two copies of one template on a creature each answer either weapon's 20;
+ * upgrade to `weapon:{{host}}` inside the binding once the reaction provider finds Triggers on an Item's enchantment
+ * effects.
+ */
+function slainRider(document, activity, activities, definition) {
+  if ( activity?.type !== "save" ) return null;
+  const text = riderText(document);
+  const slain = SLAIN_ON_20.exec(text);
+  if ( !slain || !savesAs(document, activity, slain[3], slain[4]) ) return null;
+  const spared = SPARED_SAVE.exec(text)?.slice(1).map(creatureTypeOf).filter(Boolean) ?? [];
+  const type = slain[2] ? creatureTypeOf(slain[2]) : null;
+  const parts = [NATURAL_20_HIT, ...(slain[1] ? [{atMost: {path: "targetHealth.value", value: Number(slain[1]) - 1}}] : []),
+    ...(type ? [{equals: {path: "targetType", value: type}}] : []),
+    ...(spared.length ? [{not: {oneOf: {path: "targetType", values: spared}}}] : [])];
+  const paired = PAIRED_ATTUNEMENT.exec(text);
+  const {damage: _damage, requires: _requires, ...kept} = structuredClone(definition);
+  return {schemaVersion: 1, id: "hit-rider-slain", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: [slainTag(document, activities)]}, policy: "always",
+    triggerPredicate: (parts.length > 1) ? {all: parts} : parts[0], ...(paired ? {whileFeature: paired.slice(1).map(slugify)} : {}),
+    action: {...kept, id: `${definition.id}:slain`, costs: {allOf: (kept.costs?.allOf ?? []).filter(cost => cost.capability !== "action")},
+      range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+      effects: [{id: "effect-1", type: "condition", conditionId: "dead", saveOutcomePolicy: "failure"}]}}};
+}
+
+/**
+ * The riders its text gives that no activity of its own carries, as Triggers with inline Actions for its carrier Item
+ * (whose Action's id is `actionId`): W2's save, W3's destroying (with the save its text names), W4's Exhaustion and
+ * Temporary Hit Points on a 20 (the rest of naturalTwentyRule's sentence), and Vorpal Sword's two offered options
+ * sharing one key, "cut off a head" (Dead) or the extra damage (a rider's), its chooser's ruling which applies. What stays
+ * by hand goes to `notes`.
+ */
+function textHitRiders(document, activities, actionId) {
+  const text = riderText(document);
+  const rules = [];
+  const notes = [];
+  const rider =(suffix, event, tags, action, data={policy: "always"}) => rules.push({schemaVersion: 1, id: `hit-rider-${suffix}`,
+    type: "Trigger", data: {kind: "reaction", event, match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: tags}, ...data,
+      action: {schemaVersion: 1, id: `${actionId}:${suffix}`, label: document.name, costs: {allOf: []}, range: {type: "special"},
+        targeting: {type: "single", required: true, count: 1}, ...action}}});
+  const prone = typeHitSave(document);
+  if ( prone ) rider("save", "attack.hit", [`extra:${typeExtraDamage(document).id}`], prone.action);
+  const destroyed = DESTROYED_AFTER.exec(text);
+  const destroyedBy = destroyed ? destroyedKey(document, activities) : null;
+  if ( destroyedBy ) {
+    const {triggerPredicate, action} = destroyedRider(destroyed);
+    rider("destroyed", "damage.applied", [`extra:${destroyedBy}`], action, {policy: "always", triggerPredicate});
+  }
+  const natural = naturalRuleId(document, activities);
+  const rest = natural ? (NATURAL_TWENTY.exec(text)?.[3] ?? "") : "";
+  const exhaustion = /\band gains? (\d+) Exhaustion levels?\b/u.exec(rest);
+  if ( exhaustion ) rider("exhaustion", "attack.hit", [`extra:${natural}`],
+    {effects: [{id: "effect-1", type: "condition", conditionId: "exhaustion", levels: Number(exhaustion[1])}]});
+  const drained = /\byou gain Temporary Hit Points equal to the amount of ([A-Z][a-z]+) damage taken\b/u.exec(rest);
+  if ( drained && DAMAGE_TYPES.includes(drained[1].toLowerCase()) ) rider("drain", "attack.hit", [`extra:${natural}`],
+    {rider: {healing: [{id: "drain", appliesTo: "source", amount: {damage: [drained[1].toLowerCase()]}, healingType: "temporary"}]}});
+  const instead = BEHEADS.test(text) && templateEnchant(document, activities) ? INSTEAD_EXTRA.exec(text) : null;
+  if ( instead && DAMAGE_TYPES.includes(instead[2].toLowerCase()) ) {
+    const option = {triggerPredicate: structuredClone(NATURAL_20_HIT), onceKey: identifierOf(document)};
+    const tags = [`enchanted:${identifierOf(document)}`];
+    rider("head", "attack.hit", tags, {label: `${document.name} (Cut Off a Head)`,
+      effects: [{id: "effect-1", type: "condition", conditionId: "dead"}]}, option);
+    rider("instead", "attack.hit", tags, {label: `${document.name} (Extra ${instead[1]} ${instead[2]})`,
+      rider: {damage: [{id: "instead", expression: {type: "constant", value: Number(instead[1])}, damageType: instead[2].toLowerCase()}]}},
+    option);
+    notes.push("hit rider: whether a creature has a head, needs it, is too big or immune to losing it, and its Legendary Resistance, are its chooser's (by hand)");
+  }
+  return {rules, notes};
+}
+
+/**
  * The rules one enchantment (`ref`, its `effect`) puts on its Item: its own changes', those of the effects it brings along
  * (`riders.effect`: Armor of Resistance's Acid Resistance), and its document's text's (ENCHANT_TEXT_RULES). What a rider
  * changes that converts to nothing goes to `riderNotes`; a rider with no rules stays its holder's, noted there
@@ -848,17 +1050,20 @@ const criticalBonusNote = bonus => `damage: dnd5e's extra "${bonus}" on a Critic
  */
 function enchantEffectRules(document, ref, effect, riderNotes=[]) {
   const byId = id => (document.effects ?? []).find(entry => entry._id === id);
-  // A critical bonus its text does not confirm as "roll a 20" (Vorpal Sword's 30) is noted.
+  // A critical bonus its text does not confirm as "roll a 20" is noted; Vorpal Sword's 30 is its offered option instead
+  // (textHitRiders).
   const own = enchantmentRules(effect, document);
   for ( const change of effectChanges(effect).filter(change => change.key === "activities[attack].damage.critical.bonus") ) {
-    if ( !own.some(rule => rule.data?.natural) && !riderNotes.includes(criticalBonusNote(change.value)) ) riderNotes.push(criticalBonusNote(change.value));
+    if ( !own.some(rule => rule.data?.natural) && !BEHEADS.test(riderText(document)) && !riderNotes.includes(criticalBonusNote(change.value)) ) {
+      riderNotes.push(criticalBonusNote(change.value));
+    }
   }
   return [...own, ...(ref.riders?.effect ?? []).map(byId).filter(Boolean).flatMap(rider => {
     const said = [];
     const rules = effectRules(rider, said);
     if ( rules.length ) riderNotes.push(...said);
     return rules;
-  }), ...structuredClone(ENCHANT_TEXT_RULES[identifierOf(document)] ?? [])];
+  }), ...structuredClone(ENCHANT_TEXT_RULES[identifierOf(document)] ?? []), typeExtraDamage(document, {host: true})].filter(Boolean);
 }
 
 function itemEnchantDefinition({document, activity, activities=[], system, spell, level, pool, usesOf={}, scales={}, notes=[]}) {
@@ -2595,8 +2800,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       && (pick(entry, system, "activation").type === "bonus"))), activities);
   // The tag a stat block attack's own save answers (attackRider), or an item's own "On a hit" rider (hitOffer: a Staff of
   // Withering's charge), on that attack's Action.
-  const riderTag = activities.flatMap(entry => (attackRider(document, entry, activities) ?? hitOffer(document, entry, activities))?.tagsAll ?? [])
-    .find(tag => tag.startsWith("hit:")) ?? null;
+  // A non-template weapon's W5 rider (slainRider) answers its own attacks the same way.
+  const riderTag = [...activities.flatMap(entry => (attackRider(document, entry, activities) ?? hitOffer(document, entry, activities))?.tagsAll ?? []),
+    ...(SLAIN_ON_20.test(riderText(document)) ? [slainTag(document, activities)] : [])].find(tag => tag.startsWith("hit:")) ?? null;
+  // Its W5 riders (slainRider), for its carrier Item once every activity is converted.
+  const slainRiders = [];
+  let carrierItem = null;
+  // Its text's hit riders no activity of its own carries (textHitRiders) ride one Item: its template enchantment's Action,
+  // else its first attack's.
+  const riderCarrier = (templateEnchant(document, activities) ? activities.find(entry => entry.type === "enchant") : null)
+    ?? activities.find(entry => entry.type === "attack") ?? null;
+  const typedHit = typeHit(document);
   const raised = raisedFromKilled(document, activities, creatures, system);
   let carried = carriedRetaliation({document, activities, system, spell, level, scales, saveDC, spellDC, creature, beasts, names});
   // What its effect gives while it lasts and when it ends (Haste's extra action and lethargy): on the first effect it applies.
@@ -3451,6 +3665,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
           && !onHit.dropNotes?.test(note))));
     }
     if ( riderTag && (activity.type === "attack") ) definition = {...definition, tags: [...new Set([...(definition.tags ?? []), riderTag])]};
+    // dnd5e's "0" part of W1's type (Mace of Disruption's Radiant) is its extra dice against those creatures instead (attackModifiers).
+    if ( typedHit && (activity.type === "attack") && definition.damage ) definition = {...definition, damage: definition.damage.filter(component =>
+      !((component.expression?.type === "constant") && (component.expression.value === 0) && (component.damageType === (typedHit.damageType ?? component.damageType))))};
     const named = smite ? (/unholy/i.test(activity.name ?? "") ? " (Undead or Fiend)" : "") : suffix;
     const reacting = action(id, `${itemName}${named}${choices ? title(choices[0]) : ""}`, definition);
     // A spell's hit too, for an offer marked `spell` (Repelling Blast on Eldritch Blast).
@@ -3469,6 +3686,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
         ...(trigger.ownTurn ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
+    const slain = slainRider(document, activity, activities, reacting.system.definition);
+    if ( slain ) slainRiders.push(slain);
+    if ( listed === riderCarrier ) {
+      carrierItem = reacting;
+      const riders = textHitRiders(document, activities, definition.id);
+      reacting.system.ruleElements.push(...riders.rules);
+      notes.push(...riders.notes);
+    }
     if ( flurry ) reacting.system.ruleElements.push(structuredClone(FLURRY_POOL));
     // Retaliation is no choice: it happens whenever it is hit (`reactionPolicy: always`).
     if ( retaliates || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
@@ -3558,9 +3783,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const definitions = items.map(item => item.system?.definition).filter(Boolean);
   const triggeredSaves = new Set(definitions.flatMap(definition => definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
     .filter(rule => rule.type === "Trigger").map(rule => rule.data?.action?.save?.ability).filter(Boolean));
+  carrierItem?.system.ruleElements.push(...slainRiders);
+  // Its paired items count by identifier only, so one whose identifier is spelt otherwise (the SRD Hill belt's) is the GM's.
+  for ( const paired of slainRiders.map(rule => rule.data.whileFeature).filter(Boolean) ) {
+    const note = `hit rider: only an item with the identifier ${paired.join(" or ")} counts as its pair; another is by hand`;
+    carrierItem.flags.wildpath.conversion.notes.push(note);
+    allNotes.push(note);
+  }
+  // So is a passive save its carrier's text rider asks (textRiderSave: Mace of Disruption's destroying).
   for ( const entry of activities.filter(entry => !pick(entry, system, "activation").type) ) {
     const saves = [].concat(entry.save?.ability ?? []).map(ability => ABILITY_MAP[ability]);
-    if ( ((entry.type === "save") && saves.some(ability => triggeredSaves.has(ability)))
+    if ( ((entry.type === "save") && (saves.some(ability => triggeredSaves.has(ability)) || (carrierItem && textRiderSave(document, entry))))
       || ((entry.type === "transform") && definitions.some(definition => definition.transform)) ) folded.add(entry);
   }
   for ( const entry of folded ) {
@@ -4198,6 +4431,10 @@ function attackModifiers({activity, system, definition, notes, document}) {
   if ( natural ) rules.push(natural);
   // Each of its Action's copies (two-handed, thrown) comes here with the same notes.
   else if ( critical && !notes.includes(criticalBonusNote(critical)) ) notes.push(criticalBonusNote(critical));
+  // Its extra dice against creature types (W1: Sun Blade's Undead), unless a template's enchantment carries them.
+  const typed = templateEnchant(document, Object.values(document.system?.activities ?? {}).filter(entry => entry?.type)) ? null
+    : typeExtraDamage(document);
+  if ( typed ) rules.push(typed);
   return rules;
 }
 
@@ -7222,19 +7459,13 @@ const ACTIONS_BY_HAND = Object.freeze({
       ? {...effect, duration: {value: 7, units: "days"}} : effect))}),
   notes: ["Swear Oath: one sworn enemy at a time (a new one only after it dies) and Disadvantage with other weapons are by hand"]},
   // Giant Slayer: its "Attack vs Giant" (a flat 2d6 attack with no weapon die) is the enchanted weapon's own extra damage
-  // against a Giant instead (ENCHANT_TEXT_RULES).
-  "giant-slayer/Giant Slayer": {folds: [], drops: ["Attack vs Giant"], definition: definition => definition,
-    notes: ["Giant Slayer: a Giant's DC 15 Strength save or Prone on a hit is by hand"]},
-  // What its text adds on a 20 beyond the extra damage (naturalTwentyRule). Its user's Temporary Hit Points from the
-  // damage dealt (owner question Q23's full amount) wait on a rule giving an Action's own healing; Exhaustion and a
-  // Construct destroyed wait on a hit rider an enchantment or weapon carries. Their "Requires Attunement" is their
-  // binding's (`enchant.attunement`, Q43).
-  "sword-of-life-stealing/Sword of Life Stealing": {folds: [], drops: [], definition: definition => definition,
-    notes: ["drain: its user's Temporary Hit Points equal to the Necrotic damage taken on a 20 are by hand"]},
+  // against a Giant instead (typeExtraDamage), its save its hit rider (textHitRiders).
+  "giant-slayer/Giant Slayer": {folds: [], drops: ["Attack vs Giant"], definition: definition => definition},
+  // What its text adds on a 20 beyond the extra damage (naturalTwentyRule) is its hit rider (textHitRiders: Exhaustion);
+  // maximum weapon dice against an object are not a hit rider. Its "Requires Attunement" is its binding's
+  // (`enchant.attunement`, Q43).
   "sword-of-sharpness/Sword of Sharpness": {folds: [], drops: [], definition: definition => definition,
-    notes: ["Sword of Sharpness: a 20's Exhaustion level, and maximum weapon dice against an object, are by hand"]},
-  "mace-of-smiting/Attack Construct": {folds: [], drops: [], definition: definition => definition,
-    notes: ["Mace of Smiting: a Construct at 25 Hit Points or fewer after a 20's damage being destroyed is by hand"]},
+    notes: ["Sword of Sharpness: maximum weapon dice against an object are by hand"]},
   // A template qualifier its enchantment can't read: "your Warlock spells" (class checks deferred, owner question Q44 (b)).
   // Its tier is its rod's rarity (option `rarity`, withGrantedRarity).
   "rod-of-the-pact-keeper/Rod of the Pact Keeper": {folds: [], drops: [], definition: definition => definition,

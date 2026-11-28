@@ -979,9 +979,10 @@ test("an enchantment that only makes its base item into the document it is on le
 });
 
 // A magic item made from a base item: its one enchantment, which dnd5e leaves no activation, carries every other activity.
-const madeFrom = ({name="Test Blade", identifier="test-blade", type="weapon", effects, others={}, activation=""}) => doc(type, name, identifier, {
-  properties: ["mgc"], description: {value: "<p>When you hit a creature with an attack using this magic weapon, the target must succeed on a DC 15 "
-    + "Constitution saving throw or be unable to regain Hit Points.</p>"},
+const madeFrom = ({name="Test Blade", identifier="test-blade", type="weapon", effects, others={}, activation="",
+  text="When you hit a creature with an attack using this magic weapon, the target must succeed on a DC 15 Constitution saving throw or be "
+    + "unable to regain Hit Points."}) => doc(type, name, identifier, {
+  properties: ["mgc"], description: {value: `<p>${text}</p>`},
   activities: {...others, e: passive("enchant", {_id: "actenchant", name, activation: {type: activation, override: false},
     effects: effects.filter(entry => !entry.type).map(({_id, riders}) => ({_id, riders: {activity: Object.values(others).map(entry => entry._id), effect: [], item: [], ...riders}}))})}},
 effects.map(({_id, name: effectName=name, changes, type: effectType="enchantment"}) => ({_id, name: effectName, type: effectType, transfer: true,
@@ -1110,7 +1111,9 @@ test("a magic weapon's own save answers the hits its enchantment's extra damage 
 });
 
 test("a slayer's weapon deals its extra dice to its creature type (Giant Slayer, Dragon Slayer); Attack vs Giant is its own", () => {
-  const giant = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", effects: [{_id: "giantenchant0000",
+  const text = "When you hit a Giant with this weapon, the Giant takes an extra 2d6 damage of the weapon’s type and must succeed on a DC 15 "
+    + "Strength saving throw or have the Prone condition.";
+  const giant = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", text, effects: [{_id: "giantenchant0000",
     changes: [["system.magicalBonus", 1, "upgrade"]]}], others: {a: activity("attack", {_id: "actgiant", name: "Attack vs Giant",
     attack: {type: {value: "melee", classification: "weapon"}}})}}));
   assert.deepEqual(actions(giant).map(item => item.name), ["Giant Slayer (Giant Slayer)"], "its Attack vs Giant is gone");
@@ -1119,13 +1122,14 @@ test("a slayer's weapon deals its extra dice to its creature type (Giant Slayer,
   const of = targetType => ({tags: ["weapon:sword"], attack: {targetType}});
   const bound = JSON.parse(JSON.stringify(extra.predicate).replaceAll("{{host}}", "sword"));
   assert.deepEqual([evaluatePredicate(bound, of("giant")).ok, evaluatePredicate(bound, of("dragon")).ok], [true, false]);
-  assert.ok(giant.notes.includes("Giant Slayer: a Giant's DC 15 Strength save or Prone on a hit is by hand"));
+  assert.equal(giant.notes.some(note => note.startsWith("Giant Slayer")), false, "its save is its hit rider (W2)");
   // A save its enchantment carries answers the hits its text's extra damage rode: only a Giant's.
-  const prone = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", effects: [{_id: "giantenchant0000",
+  const prone = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", text, effects: [{_id: "giantenchant0000",
     changes: [["system.magicalBonus", 1, "upgrade"]]}], others: {a: passive("save", {_id: "actprone", name: "Prone Save",
     save: {ability: ["str"], dc: {calculation: "", formula: "15"}}, damage: {parts: []}})}}));
-  assert.deepEqual(actions(prone).find(item => item.system.definition.save).system.ruleElements.find(rule => rule.type === "Trigger")
-    .data.match.tagsAll, ["extra:giant-slayer-giant"]);
+  assert.equal(actions(prone).some(item => item.system.definition.save), false, "its passive save is its binding's inline rider (W2)");
+  assert.deepEqual(actions(prone).flatMap(item => item.system.ruleElements).find(rule => rule.type === "Trigger").data.match.tagsAll,
+    ["extra:giant-slayer-giant"]);
   const dragon = convertItem(doc("weapon", "Dragon Slayer", "dragon-slayer", {activities: {e: activity("enchant", {effects: [{_id: "dragonenchant000"}]})}},
     [{_id: "dragonenchant000", name: "Dragon Slayer", type: "enchantment", system: {changes: [{key: "system.magicalBonus", value: 1, type: "upgrade"}]}}]));
   assert.deepEqual(enchantOf(dragon).enchant.effects[0].ruleElements.find(rule => rule.type === "ExtraDamage").predicate.all[1],
@@ -1150,7 +1154,7 @@ test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \
   assert.deepEqual([of("humanoid"), of("construct"), of("undead"), of("humanoid", ["weapon:axe"])].map(context => evaluatePredicate(bound, context).ok),
     [true, false, false, false]);
   assert.equal(life.notes.some(note => note.startsWith("not automated")), false);
-  assert.ok(life.notes.includes("drain: its user's Temporary Hit Points equal to the Necrotic damage taken on a 20 are by hand"));
+  assert.equal(life.notes.some(note => note.startsWith("drain:")), false, "its Temporary Hit Points are its hit rider (W4)");
   valid(actions(life)[0]);
   assert.deepEqual(actions(life)[0].system.definition.costs, {allOf: []}, "binding it is free (Q43), though dnd5e gives an Action");
   // The text's type over dnd5e's ("14d1[necrotic]" is 14), and no creature spared.
@@ -1164,7 +1168,7 @@ test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \
     + "Slashing damage from the hit.", [["system.magicalBonus", 3, "upgrade"], ["activities[attack].damage.critical.bonus", 30]]);
   assert.equal(natural(vorpal), null);
   assert.equal(enchantOf(vorpal).enchant.effects[0].ruleElements.length, 2, "its +3");
-  assert.ok(vorpal.notes.includes("damage: dnd5e's extra \"30\" on a Critical Hit is by hand"));
+  assert.equal(vorpal.notes.some(note => note.startsWith("damage: dnd5e's extra")), false, "its 30 is its offered option");
 
   // A weapon's own attacks: each Action its own amount, its id the weapon's.
   const weapon = (name, identifier, words, bonuses, types=["bludgeoning"], properties=[]) => convertItem(doc("weapon", name, identifier, {
@@ -1178,7 +1182,7 @@ test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \
   assert.deepEqual(own(mace).map(([, rule]) => [rule.id, rule.data, rule.predicate]), [
     ["mace-of-smiting-natural-20", {domains: ["damage"], expression: {type: "constant", value: 7}, damageType: "bludgeoning", natural: 20}, undefined],
     ["mace-of-smiting-natural-20", {domains: ["damage"], expression: {type: "constant", value: 14}, damageType: "bludgeoning", natural: 20}, undefined]]);
-  assert.ok(mace.notes.includes("Mace of Smiting: a Construct at 25 Hit Points or fewer after a 20's damage being destroyed is by hand"));
+  assert.equal(mace.notes.some(note => note.startsWith("Mace of Smiting")), false, "its destroying is its hit rider (W3)");
   // An untyped bonus takes the text's type; another weapon's rule is its own (its `extra:` tag).
   const axe = own(weapon("Axe of the Dwarvish Lords", "axe-of-the-dwarvish-lords", "When you attack a creature with the axe and roll a 20 "
     + "on the d20 for the attack roll, the axe deals an extra 20 Slashing damage.", [["Attack", "20"]], ["slashing"]))[0][1];

@@ -77,7 +77,49 @@
       },
       "label": "Sword of Sharpness"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-exhaustion",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "extra:sword-of-sharpness-natural-20"
+            ]
+          },
+          "policy": "always",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-sword-of-sharpness-sword-of-sharpness:exhaustion",
+            "label": "Sword of Sharpness",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "condition",
+                "conditionId": "exhaustion",
+                "levels": 1
+              }
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
@@ -94,7 +136,7 @@
       },
       "conversion": {
         "notes": [
-          "Sword of Sharpness: a 20's Exhaustion level, and maximum weapon dice against an object, are by hand"
+          "Sword of Sharpness: maximum weapon dice against an object are by hand"
         ]
       },
       "price": 40000,
