@@ -1005,7 +1005,8 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
   - Other uses: a homebrew Sticky Glue trap (a custom Slowed effect, DC 13), a creature's Blinding Cloak (Blinded,
     `escapeByOthers`), a curse escaped by Arcana.
   - Behaviour change: a condition other than Grappled or Restrained carrying `escapeDC` was ignored before and is a hold
-    now. No shipped document carries one (the converter writes `escapeDC` on Grappled and Restrained only).
+    now. Since wave E C7 the converter writes `escapeDC` on any effect whose wording gives an escape check (a
+    Cloaker's Blinded, a Bearded Devil's wound, Maze's Banished), not only on Grappled and Restrained.
 - **What an attempt adds: `escapeAdds` (2026-11-23, wave E B16).** An optional hold `metadata` key,
   `escapeAdds: {escape?: {effects?, sourceDamage?}, free?: {effects?, sourceDamage?}}`: what Escape (`escape`) or Free
   (`free`) adds when it is used on that hold. `effects` are ordinary effect rows; `sourceDamage` is the Action's
