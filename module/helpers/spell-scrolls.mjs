@@ -8,6 +8,7 @@
  * - only a creature with the spell on one of its classes' spell lists reads it (`metadata.spellLists`, from dnd5e's
  *   lists); a spell on no list (homebrew) any spellcaster reads.
  */
+import {destroyOne} from "../adapters/foundry-v14-item-outcomes.mjs";
 
 /** Whether `actor` has the spell on one of its classes' lists: its class Items' identifiers against the spell's lists. */
 export function onSpellList(actor, definition) {
@@ -51,13 +52,10 @@ export function highestSpellLevel(actor) {
   return Math.max(0, ...slots, pact);
 }
 
-/** A read Spell Scroll crumbles: one fewer of its gear, and gone (with its Actions) at none. */
+/** A read Spell Scroll crumbles: one fewer of its gear, and gone (with its Actions) at none (destroyOne, as an item row's). */
 export async function consumeScrollOf(action) {
   const scroll = action?.actor?.items?.get?.(action.flags?.wildpath?.grantedBy);
-  if ( !scroll ) return;
-  const left = (Number(scroll.system?.quantity) || 1) - 1;
-  if ( left > 0 ) await scroll.update({"system.quantity": left});
-  else await scroll.delete();
+  if ( scroll ) await destroyOne(scroll);
 }
 
 /** A spell Action Item's scroll: gear named for it, carrying the Action that casts it from the scroll. */

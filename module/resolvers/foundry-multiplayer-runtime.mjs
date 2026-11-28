@@ -78,6 +78,7 @@ export function actionCover({definition, sourceToken, targetToken, points=[], no
 import {createFoundryWeaponMastery} from "../adapters/foundry-v14-weapon-mastery.mjs";
 import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 import {consumeScrollOf} from "../helpers/spell-scrolls.mjs";
+import {applyItemOutcomes} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {placeReactionAim} from "../applications/area-placement.mjs";
 import {partyMembers} from "../applications/party-rest.mjs";
@@ -254,6 +255,9 @@ export function registerFoundryV14MultiplayerResolution({
       await dying.settleDeaths(killed);
       // Its `gmPrompt` card, once its killed creatures' leaving Tokens are gone (they get no button).
       await gmPrompts.afterResolution(event);
+      // Its item rows (an Item destroyed or dropped), once every step above has read the Items as they were, before the
+      // Triggers below start.
+      await applyItemOutcomes(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
       // Then the Actions its drawn options use and its creature's own Triggers, not awaited; its creature is held until
       // those Actions have run (`holdUntil`).
       return actionCompletedFollowUps(event, {automation, fromUuid: globalThis.fromUuid ?? (() => null),
@@ -869,7 +873,7 @@ function checkRollModes(sources) {
 }
 
 export async function foundryActionIntentToStagedOptions({intent={}, senderUserId=null, game=globalThis.game, persistencePort=null,
-  action: authorityAction=null, noCover=false, parentArea=null, ownUse=false}={}) {
+  action: authorityAction=null, noCover=false, parentArea=null, ownUse=false, item=null}={}) {
   // Only what the transport lets through, whoever calls (an internal Action, a test): a field it drops can't be relied on.
   intent = sanitizeActionIntentPayload({intent});
   const actorRef = intent.actorRef ?? intent.actorUuid ?? intent.source?.actorRef ?? intent.source?.uuid ?? null;
@@ -1402,6 +1406,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...(area.persistentArea ? {persistentArea: area.persistentArea} : {}),
       // The lasting area whose trigger runs it, as it stands now (an authority Action's only): its push out, fall and opens.
       ...((authorityAction && parentArea) ? {parentArea: parentAreaOf(game?.scenes?.get?.(parentArea.sceneId), parentArea.regionId)} : {}),
+      // The Item it runs for (an authority Action's only: a Trigger's owner, a used Action Item): where its item rows'
+      // `granting` Item is looked for (applyItemOutcomes).
+      ...((authorityAction && item) ? {item} : {}),
       ...(areaMove ? {areaMove: areaMove.move} : {}),
       ...(landing?.ok ? {teleport: {sceneId: sourceToken.parent.id, tokenId: sourceToken.id, ...landing.position}} : {}),
       ...(aimedPush ? {pushTo: aimedPush} : {}),

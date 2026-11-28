@@ -1002,6 +1002,49 @@ Live (two browsers):
 - It used Dodge: the Captain's attack on the Prone caster then rolled a single d20, the Captain's advantage and
   Dodge's disadvantage cancelling.
 
+## Item rows (2026-11-28, wave E B22)
+
+An effect row may act on an Item instead of a creature:
+
+```js
+{id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"}
+{id: "drops", type: "item", item: "held", outcome: "drop", saveOutcomePolicy: "failure"}
+```
+
+- `item`: `"granting"`, the Item this use belongs to (only with `appliesTo: "source"`), or `"held"`, what each creature
+  the row reaches holds (`WildPathActor#dropHeld`'s set: equipped Shields, gear whose Actions attack, a stat block's
+  manufactured weapons).
+- `outcome`: `"destroy"`, one fewer and deleted at none (its granted Actions go with it), or `"drop"`, unequipped
+  (`system.active: false`) and kept in the inventory (Q151 (a) default). Only `granting` is destroyed, so no Action
+  deletes a target's equipment. Validation refuses an unknown `item` or `outcome`, `granting` without `appliesTo:
+  "source"`, `held` with `destroy`, and a `duration` or `concentration`.
+- **Gates.** The row reaches creatures as a condition row does (`conditionEffectTargetsForRequest`) and passes the same
+  per-creature checks (`effectEntrySkip`: `maxSize`, `whenDamaged`, a draw's `metadata.targetRefs`), so
+  `saveOutcomePolicy`, `checkOutcomePolicy`, `whenDamaged`, `maxSize` and a draw's `keepEffect` (a d20 keeping
+  `destroyed` on a 1) apply. The request carries the rows in `effects.items`, beside `effects.conditions`; a draw filters
+  both, and the effects are none only when neither is left.
+- **No targets.** With nobody targeted (an area that caught no one) the effects stage still runs its `appliesTo:
+  "source"` item rows, and only those: a condition on its user is still skipped there, and a row its draw keeps waits for
+  a roll nobody made.
+- **Applied after the commit.** The effects stage records `results.itemOutcomes` (`[{rowId, item, outcome, target,
+  source?}]`), not mutation plans: deleting an Item cannot be rolled back. The runtime's `afterCompleted` applies them
+  on the authority (`applyItemOutcomes`, `foundry-v14-item-outcomes.mts`) after its other steps and before the
+  follow-up Triggers, and posts one line per Item destroyed or dropped, seen as the Action's card is. An outcome this
+  client cannot apply (no Item, no rights while no GM is connected) is told to the GM (`ItemOutcomeFailed`).
+- **The granting Item** (`owningItem`): from the run's `item` (runAuthorityAction's: a Trigger's owner, a used Action
+  Item), else the Action Item, up its `flags.wildpath.grantedBy` to the first gear (a wand's Fireball: the wand). A
+  top-level Action is its own; a chain ending at a class, species or feature is none. A row with `withPool: true` (only
+  on `granting` and `destroy`) also takes the destroyed top-level Action's **kin**: its creature's other top-level Actions
+  with the same GrantResource (rule id and pool id, the key `getGrantedResources` counts once), a weapon-staff's attack,
+  spells and Retributive Strike. It is stated, never inferred, as a stat block's "1/day each" spells share a pool and
+  are separate abilities. shortcut: two identical staves on one creature share that key, so destroying one deletes both
+  families.
+- **The Action sheet** shows an item row as "Edit this on the Advanced tab." and keeps it exactly as written.
+- `destroyOne` is shared: a read Spell Scroll crumbles through it (`consumeScrollOf`), its `scroll: true` branch kept.
+- Uses (data only): a wand's last-charge d20 (a `pool.changed` Trigger, wave E B23), Retributive Strike's staff,
+  Fear's "drop whatever it is holding" (`held`, `drop`, on a failed save), a homebrew Bottled Lightning destroyed as it
+  is thrown, a Disarming Ooze's pseudopod.
+
 ## Ability checks (2026-10-14)
 
 `check` is the acting creature's own ability check against a DC, the 2024 pattern: stabilizing an ally (DC 10

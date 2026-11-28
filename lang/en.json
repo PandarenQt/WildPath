@@ -1494,7 +1494,9 @@
       "NotPrepared": "{name} is not prepared.",
       "CannotUse": "{name} can't be used right now.",
       "Unavailable": "{name}: {reason}",
-      "Unidentified": "Unidentified item"
+      "Unidentified": "Unidentified item",
+      "Destroyed": "{item} is destroyed.",
+      "Dropped": "{name} drops {item}."
     },
     "REACTIONS": {
       "Decline": "Decline",
@@ -1570,6 +1572,7 @@
     },
     "NOTICE": {
       "StepFailed": "WildPath: {step} failed. The console has the details.",
+      "ItemOutcomeFailed": "WildPath: {action} couldn't destroy or drop {item} (no Item to act on, or no GM connected). Do it by hand.",
       "Step": {
         "AreaMove": "moving a lasting area",
         "AreaClock": "a lasting area's clock",

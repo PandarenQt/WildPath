@@ -119,6 +119,15 @@ test("an effect row can be a condition or a custom effect with a duration", () =
   assert.deepEqual(back.effects[0], {id: "trip-prone", type: "condition", conditionId: "restrained"});
 });
 
+test("a row of a kind the builder does not show (an item row) is kept as written when the sheet submits", () => {
+  const stored = packDefinitions.find(([file]) => file === "trip.json")[1];
+  const row = {id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"};
+  const withItem = {...stored, effects: [...stored.effects, row]};
+  // The browser picks the first kind it can show, "condition", for a kind its select lacks.
+  const result = submit(withItem, {effects: {1: {kind: "condition", conditionId: "prone", concentration: true}}}).definition;
+  assert.deepEqual(result.effects[1], row);
+});
+
 test("parts only Advanced can edit stay read-only, and their data is kept", () => {
   const stored = packDefinitions.find(([file]) => file === "scaling-bolt.json")[1];
   const alternatives = {...stored, costs: {allOf: [{capability: "action", amount: 1, scaling: {per: "level"}}]},

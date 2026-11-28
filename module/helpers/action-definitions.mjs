@@ -46,6 +46,13 @@ export const ACTION_ENDINGS = Object.freeze(["attacked", "attackedBySource", "at
  */
 export const REPEAT_SAVE_TIMINGS = Object.freeze(["turnEnd", "turnStart"]);
 
+/**
+ * An item row (`type: "item"`): which Item it acts on, `granting` (the Item this use belongs to, its user's own) or `held`
+ * (what each creature it reaches holds), and what happens to it, `destroy` (one fewer, gone at none) or `drop` (unequipped).
+ */
+export const ITEM_ROW_ITEMS = Object.freeze(["granting", "held"]);
+export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop"]);
+
 /** V14's ActiveEffect duration units and expiry events (CONST), for a custom effect's native duration. */
 export const CUSTOM_EFFECT_DURATION_UNITS = Object.freeze(["years", "months", "days", "hours", "minutes", "seconds", "rounds", "turns"]);
 // `sourceTurnStart`/`sourceTurnEnd`: the start or end of its source's next turn (Assist: "before the start of your next turn").
@@ -1062,8 +1069,16 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
         ...repeatSaveMetadata(effect, evaluationContext, runtimeEffects?.dcBonus)
       }
     }));
+  // Item rows (an Item destroyed or dropped) are records, not conditions: the same gates, applied once the Action is
+  // committed (the item-outcomes adapter).
+  const items = definition.effects.filter(effect => effect.type === "item").map(effect => ({id: effect.id, item: effect.item,
+    outcome: effect.outcome, saveOutcomePolicy: effect.application?.saveOutcomePolicy ?? effect.saveOutcomePolicy ?? null,
+    ...(effect.maxSize ? {maxSize: effect.maxSize} : {}), ...(effect.whenDamaged ? {whenDamaged: true} : {}),
+    ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}), ...(effect.withPool === true ? {withPool: true} : {}),
+    metadata: {...(effect.metadata ?? {}), actionDefinitionId: definition.id, effectDefinitionId: effect.id}}));
   return mergeResolverRequest({
     conditions,
+    ...(items.length ? {items} : {}),
     metadata: {actionDefinitionId: definition.id}
   }, runtimeEffects);
 }
@@ -2101,6 +2116,7 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
       validateDamage(effect.repeatDamage, errors, `${path}.repeatDamage`);
     }
     if ( effect.type === "effect" ) return validateCustomEffect(effect, path, errors);
+    if ( effect.type === "item" ) return validateItemRow(effect, path, errors);
     if ( effect.type === "condition" ) {
       if ( !effect.conditionId ) {
         errors.push(error(ACTION_DEFINITION_CODES.MISSING_EFFECT_REFERENCE, `${path}.conditionId`, "Condition effect requires a condition id."));
@@ -2111,8 +2127,24 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     }
     // An effect by reference is not applied when an Action runs, so it is refused rather than silently dropped.
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.type`,
-      `Effects are a condition or a custom effect; "${effect.type}" is not supported.`));
+      `Effects are a condition, a custom effect or an item row; "${effect.type}" is not supported.`));
   });
+}
+
+/**
+ * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`), and only `granting` is
+ * destroyed, so no Action deletes another creature's equipment. Nothing lasts, so no duration or concentration.
+ */
+function validateItemRow(effect, path, errors) {
+  const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
+  if ( !ITEM_ROW_ITEMS.includes(effect.item) ) fail("item", `An item row's item is one of: ${ITEM_ROW_ITEMS.join(", ")}.`);
+  if ( !ITEM_ROW_OUTCOMES.includes(effect.outcome) ) fail("outcome", `An item row's outcome is one of: ${ITEM_ROW_OUTCOMES.join(", ")}.`);
+  if ( (effect.item === "granting") && (effect.appliesTo !== "source") ) fail("appliesTo", "A granting item row applies to its source.");
+  if ( (effect.outcome === "destroy") && (effect.item === "held") ) fail("item", "Only the granting Item is destroyed.");
+  if ( effect.duration || effect.concentration ) fail("duration", "An item row has no duration or concentration.");
+  if ( (effect.withPool !== undefined) && ((effect.withPool !== true) || (effect.item !== "granting") || (effect.outcome !== "destroy")) ) {
+    fail("withPool", "withPool is true, on a granting item row that destroys.");
+  }
 }
 
 /**
@@ -2604,6 +2636,8 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
       // A spell its creature holds while it lasts, to be cast later at that level (Contingency's `{action: "{{stored-spell}}",
       // level: "{{stored-slot}}"}`, bound to the chosen spell's Item id and slot level).
       ...(effect.storedCast ? {storedCast: clonePlain(effect.storedCast)} : {})} : {}),
+    ...(type === "item" ? {item: stringOrNull(effect.item), outcome: stringOrNull(effect.outcome),
+      ...(effect.withPool !== undefined ? {withPool: effect.withPool} : {})} : {}),
     ...(effect.repeatSave ? {repeatSave: String(effect.repeatSave)} : {}),
     ...(effect.repeatOnDamage === true ? {repeatOnDamage: true} : {}),
     ...(normalizeArray(effect.repeatDamage).length ? {repeatDamage: normalizeArray(effect.repeatDamage).map(normalizeDamageDefinition)} : {}),

@@ -279,7 +279,8 @@ runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, defi
   Action is that Item: its id, its `system.ruleElements` and its `flags.wildpath` `grantedBy` and `source` (nothing
   else). So its own Modifiers count (`getStatistic` counts an Action Item's rules only for that Action), its gear is
   found (enchantments, the equip check) and a spell's cast level is recorded. A Trigger's inline Action runs under its
-  definition's id with no Item rules, as before.
+  definition's id with no Item rules, as before. Whichever it is, `item` reaches the run's options (`options.item`), where
+  its item rows find their `granting` Item (action-definitions.md "Item rows").
 - `ownUse: true`: its creature's own use of the Action (`useActions`: a drawn ray of an Action its user used). The four
   checks the authority skips for its own Actions apply again, as for a click: Forbid, the granting gear equipped and
   attuned, ammunition and Charmed. Costs, `requires`, "prepared" and a replaced Action stay skipped. An Action drawn by

@@ -508,7 +508,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       showUpcast: Boolean(slot.level) && (values.damage.length > 0),
       damage: rows("damage"),
       healing: rows("healing"),
-      effects: values.effects.map((row, index) => ({...row, isCondition: row.kind !== "effect", stacks: Boolean(conditions[row.conditionId]?.stacking),
+      effects: values.effects.map((row, index) => ({...row, isCondition: row.kind !== "effect", readOnly: !["condition", "effect"].includes(row.kind), stacks: Boolean(conditions[row.conditionId]?.stacking),
         r: row.kind === "effect" ? ruleRowsContext(definition.effects[index]?.ruleElements, {prefix: `wildpath.builder.effects.${index}.rules`,
           field: `effects.${index}.rules`, list: `effect:${index}`, errors: draft?.errors ?? [], draft: draft?.values?.effects?.[index]?.rules,
           editable: this.#mechanicsEditable}) : null})),

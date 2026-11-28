@@ -249,6 +249,7 @@
       {{#each b.effects as |row|}}
       <li>
         <input type="hidden" name="wildpath.builder.effects.{{@index}}.id" value="{{row.id}}">
+        {{#if row.readOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
         <select name="wildpath.builder.effects.{{@index}}.kind" aria-label="{{localize "WILDPATH.BUILDER.Effects.Kind"}}">
           {{selectOptions ../b.choices.effectKinds selected=row.kind localize=true}}</select>
         {{#if row.isCondition}}
@@ -282,6 +283,7 @@
               <option value="turnEnd" {{#if (eq row.repeatSave "turnEnd")}}selected{{/if}}>{{localize "WILDPATH.BUILDER.Effects.RepeatTurnEnd"}}</option>
               <option value="turnStart" {{#if (eq row.repeatSave "turnStart")}}selected{{/if}}>{{localize "WILDPATH.BUILDER.Effects.RepeatTurnStart"}}</option>
             </select></label>
+        {{/if}}
         {{/if}}
         {{#if ../b.editable}}<button type="button" class="icon" data-action="builderRemove" data-section="effects" data-index="{{@index}}"
           data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/if}}

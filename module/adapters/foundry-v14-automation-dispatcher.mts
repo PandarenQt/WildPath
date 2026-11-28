@@ -206,10 +206,11 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
     ...(own ? {ruleElements: item?.system?.ruleElements ?? []} : {})},
     ...(Object.keys(marks).length ? {flags: {wildpath: marks}} : {})};
   // Its choices, when already made (a "you can" set to Always); otherwise the authority asks for them.
-  // `noCover`, `parentArea` and `ownUse` beside the intent, never in it: only the authority's own callers give one, and the
-  // transport would strip it.
+  // `noCover`, `parentArea`, `ownUse` and `item` beside the intent, never in it: only the authority's own callers give one,
+  // and the transport would strip it. `item` is where its item rows find their `granting` Item (applyItemOutcomes).
   const intended = await resolveAction({intent: {actorRef, source, targetRefs, ...(configuration ? {configuration} : {})},
-    senderUserId, action, ...(noCover ? {noCover} : {}), ...(parentArea ? {parentArea} : {}), ...(ownUse ? {ownUse} : {})});
+    senderUserId, action, ...(noCover ? {noCover} : {}), ...(parentArea ? {parentArea} : {}), ...(ownUse ? {ownUse} : {}),
+    ...(item ? {item} : {})});
   if ( !intended.ok ) {
     logger.warn("Wild Path | An automatic effect could not resolve", intended.reason ?? intended);
     return null;

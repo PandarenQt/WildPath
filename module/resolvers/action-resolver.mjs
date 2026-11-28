@@ -800,7 +800,7 @@ export function shouldResolveHealing(healing) {
 export function shouldResolveEffects(effects) {
   if ( Array.isArray(effects) ) return effects.length > 0;
   if ( !effects ) return false;
-  return !!effects.condition || !!effects.conditions?.length;
+  return !!effects.condition || !!effects.conditions?.length || !!effects.items?.length;
 }
 
 export function finalTargetRefs(targetResolution) {
@@ -962,6 +962,24 @@ export function sameEffectTarget(left, right) {
   return !!(a?.actorId && (a.actorId === b?.actorId)) || !!(a?.id && (a.id === b?.id));
 }
 
+/**
+ * Why `entry` (a creature an effect row reached) is left out, else null: bigger than its `maxSize` (Prone on one Huge or
+ * smaller; an unknown size is not), not damaged by its Action (`whenDamaged`), or not one its part was drawn for
+ * (`metadata.targetRefs`: the ray each creature drew, as damage reads it). One check for condition and item rows alike.
+ */
+export function effectEntrySkip(request, entry, damagedTargets=null) {
+  const size = entry.targetContext?.size ?? entry.target?.size ?? null;
+  if ( request.maxSize && size && (CREATURE_SIZE_ORDER.indexOf(size) > CREATURE_SIZE_ORDER.indexOf(request.maxSize)) ) {
+    return {reason: `larger than ${request.maxSize}`, target: entry.target};
+  }
+  if ( request.whenDamaged && damagedTargets && !damagedTargets.some(target => sameEffectTarget(target, entry.target)) ) {
+    return {reason: "took no damage", target: entry.target};
+  }
+  const refs = request.metadata?.targetRefs;
+  if ( Array.isArray(refs) && !sameTargetRefs(targetLookupRefs(entry.target), refs) ) return {reason: "not drawn for it", target: entry.target};
+  return null;
+}
+
 export function resolveActionEffects({effects, targetResolution, attackResolution, saveResolution, actionContext, damagedTargets=null,
   amountOf=null}) {
   const requests = normalizeActionConditionEffectRequests({effects, actionContext});
@@ -969,6 +987,24 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
   const mutationPlans = [];
   const skipped = [];
   const failures = [];
+  // Item rows (`effects.items`): who each reaches, through the same targets and gates as a condition, recorded as
+  // `{rowId, item, outcome, target, source?}` (`source`: on its user) for the authority to apply once the Action is committed (no mutation plan: deleting
+  // an Item cannot be rolled back).
+  const itemOutcomes = [];
+  for ( const request of (Array.isArray(effects?.items) ? effects.items : []) ) {
+    const selection = conditionEffectTargetsForRequest({request, targetResolution, attackResolution, saveResolution, actionContext});
+    if ( !selection.ok ) {
+      failures.push({code: selection.code, reason: selection.reason, request});
+      continue;
+    }
+    skipped.push(...selection.skipped);
+    for ( const entry of selection.entries ) {
+      const skip = effectEntrySkip(request, entry, damagedTargets);
+      if ( skip ) skipped.push(skip);
+      else itemOutcomes.push({rowId: request.id, item: request.item, outcome: request.outcome, target: entry.target,
+        ...((request.appliesTo === "source") ? {source: true} : {}), ...(request.withPool ? {withPool: true} : {})});
+    }
+  }
 
   for ( const request of requests ) {
     const targetSelection = conditionEffectTargetsForRequest({
@@ -989,22 +1025,9 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     skipped.push(...targetSelection.skipped);
 
     for ( const entry of targetSelection.entries ) {
-      // An effect only for a creature no bigger than its `maxSize` (Prone on one Huge or smaller): a bigger one is
-      // skipped. A creature of unknown size is not.
-      const size = entry.targetContext?.size ?? entry.target?.size ?? null;
-      if ( request.maxSize && size && (CREATURE_SIZE_ORDER.indexOf(size) > CREATURE_SIZE_ORDER.indexOf(request.maxSize)) ) {
-        skipped.push({reason: `larger than ${request.maxSize}`, target: entry.target});
-        continue;
-      }
-      // An effect only for a creature its Action damaged (`whenDamaged`): one that took none is spared.
-      if ( request.whenDamaged && damagedTargets && !damagedTargets.some(target => sameEffectTarget(target, entry.target)) ) {
-        skipped.push({reason: "took no damage", target: entry.target});
-        continue;
-      }
-      // An effect meant for some of its targets only (`metadata.targetRefs`: the ray each creature drew), as damage is.
-      const refs = request.metadata?.targetRefs;
-      if ( Array.isArray(refs) && !sameTargetRefs(targetLookupRefs(entry.target), refs) ) {
-        skipped.push({reason: "not drawn for it", target: entry.target});
+      const skip = effectEntrySkip(request, entry, damagedTargets);
+      if ( skip ) {
+        skipped.push(skip);
         continue;
       }
       // An effect whose rules read an amount (`amount`: a Hit Point drain) gets this creature's, worked out by `amountOf`
@@ -1070,6 +1093,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
       effectType: "condition",
       conditionPlans,
       mutationPlans,
+      itemOutcomes,
       skipped,
       failures,
       context: {
@@ -1086,6 +1110,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     effectType: "condition",
     conditionPlans,
     mutationPlans,
+    itemOutcomes,
     skipped,
     failures: [],
     context: {

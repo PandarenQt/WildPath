@@ -599,6 +599,8 @@ const WRITERS = {
       const modelRow = (model as Data[]).find(entry => entry.id === row.id) ?? null;
       const changed = (field: string) => (row[field] !== undefined) && (!modelRow || differs(row[field], modelRow[field]));
       const effect: Data = {...(stored.get(row.id) ?? {id: row.id || `effect-${index + 1}`, type: "condition"})};
+      // A row of a kind the builder does not show (an item row) is kept exactly as written; it is edited on the Advanced tab.
+      if ( !["condition", "effect"].includes(effect.type) && !effect.conditionId ) return effect;
       if ( changed("kind") ) {
         if ( row.kind === "effect" ) {
           delete effect.conditionId; delete effect.levels;

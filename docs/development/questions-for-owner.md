@@ -1794,6 +1794,8 @@ Asked by the wave E item-lifecycle design.
   by hand? (c) Consumables dnd5e destroys on use (potions): one fewer per use? (d) Does a pool the GM empties on the
   sheet roll a wand's d20?
 - Default until answered: (a) unequipped; (b) yes, the Disadvantage is automated; (c) not built in wave E; (d) no.
+- Built meanwhile (2026-11-28, wave E B22): (a) as the default. An item row's `outcome: "drop"` unequips (`system.active:
+  false`) and keeps the Item in the inventory (action-definitions.md, "Item rows"); no pack writes one until lane A's C9.
 
 ### Q152. Effect endings: automatic damage and Invisibility; a wider `endsWhen` (2026-11-22)
 Asked by the wave E effect-end-conditions design.
