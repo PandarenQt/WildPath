@@ -234,32 +234,19 @@ test("ActionPipeline reads only choices from a configuration answer, never the c
   assert.equal(resumed.state.actionDefinition.label, "Focused Stance");
 });
 
-test("ActionPipeline requests target selection but never accepts targets the authority did not offer", () => {
+test("ActionPipeline refuses a required target with nothing targeted or offered", () => {
   const waiting = planStagedActionResolution({
     id: "resolution:targets",
     actorSystem: actorSystem(1),
     action: definitionAction(targetedDefinition()),
     source: {actorId: "actor-source"}
   });
-  const resumed = resumeStagedActionResolution({
-    state: waiting.state,
-    response: {
-      resolutionId: "resolution:targets",
-      requestId: "request:resolution:targets:targets",
-      type: RESOLUTION_REQUEST_TYPES.TARGET_SELECTION,
-      value: {
-        targets: [target("orc", {defenses: {ac: {value: 1}}})],
-        decisions: [{operation: "select", targetId: "orc"}]
-      }
-    }
-  });
 
-  assert.equal(waiting.state.status, RESOLUTION_STATE_STATUS.AWAITING_TARGETS);
-  assert.equal(waiting.state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.TARGET_SELECTION);
-  // A chooser-supplied target (and its defense) is never trusted: nothing was offered, so nothing resolves.
-  assert.equal(resumed.ok, false);
-  assert.equal(resumed.state.status, RESOLUTION_STATE_STATUS.FAILED);
-  assert.equal(JSON.stringify(resumed.state.results.actionResult?.context?.targets ?? []).includes("orc"), false);
+  // No empty chooser (live round 11: Cape of the Mountebank's damage opened "Choose targets" with no one in it).
+  assert.equal(waiting.ok, false);
+  assert.equal(waiting.state.status, RESOLUTION_STATE_STATUS.FAILED);
+  assert.equal(waiting.state.errors.at(-1).code, "NO_TARGETS");
+  assert.equal(waiting.state.pendingRequests.length, 0);
 });
 
 test("ActionPipeline target refinement accepts only decisions about the authority's own candidates", () => {

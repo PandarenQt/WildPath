@@ -91,7 +91,7 @@ still plan persisted ActionDefinition-derived targeting, attack, save, damage, h
 effects, and resource payment, then commit via `commitPlannedActionResult()`.
 
 `module/resolvers/action-pipeline-resolver.mjs` is now the normal architecture-proof execution path.
-It can pause for required configuration, target selection/refinement, attack/save/damage roll input,
+It can pause for required configuration, target refinement, attack/save/damage roll input,
 then resume with correlated responses and continue through explicit stages:
 
 ```text

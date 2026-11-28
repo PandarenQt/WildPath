@@ -335,6 +335,9 @@ candidate's refs include its wrapped `target`'s, so a candidate keeps its Token 
 **Target answers are decisions only.** A target-selection or target-refinement answer contributes
 `{operation, targetId}` decisions; the candidates, targets and selection policy remain the
 authority's own, so `refineTargetSet` rejects unknown ids, ineligible targets, and bad counts.
+So a chooser is only ever asked to refine candidates it is offered: an Action whose target is required but
+has no creature targeted and no candidate fails the targeting stage with `NO_TARGETS` (its user is told to
+target first, `WILDPATH.REFUSAL.TargetFirst`) instead of opening an empty "Choose targets" prompt.
 
 Remote request handling uses existing ports:
 

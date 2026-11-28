@@ -162,7 +162,7 @@ successfully.
 
 - create or resume a serializable `ResolutionState`
 - pause for required Action Configuration choices
-- pause for target selection or target refinement
+- pause for target refinement of offered candidates (a required target with none targeted or offered fails with `NO_TARGETS`)
 - pause for attack/save/damage roll input using typed roll requests
 - reject stale responses whose resolution id, request id, or request type does not match
 - preserve completed stage ids so resumed work does not rerun earlier stages

@@ -1540,6 +1540,7 @@
       "AreaTooFar": "The area moves at most {distance} feet.",
       "OptionUnavailable": "That choice isn't available for this creature.",
       "NeedsTarget": "Choose a target first.",
+      "TargetFirst": "Target a creature first, then use it again.",
       "TooManyTargets": "Too many targets are chosen.",
       "NotWilling": "That creature isn't willing.",
       "OutOfRange": "That target is out of range.",

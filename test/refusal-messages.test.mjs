@@ -44,6 +44,10 @@ test("a fault its user can't fix reaches the GM as its code; a known wrapper cod
   assert.equal(refusalMessage({code: "PAYMENT_UNAVAILABLE", reason: "COMMIT_FAILED"}, gm), lang.WILDPATH.NOTIFY.PaymentUnavailable);
 });
 
+test("an Action used with no creature targeted tells its player to target first", () => {
+  assert.equal(refusalMessage({code: "NO_TARGETS", reason: "NO_TARGETS"}, {...gm, user: {isGM: false}}), lang.WILDPATH.REFUSAL.TargetFirst);
+});
+
 test("a save with no DC (a caster with no spellcasting ability) says so instead of MISSING_DC", () => {
   assert.equal(refusalMessage({code: "SAVE_FAILED", reason: "MISSING_DC"}, gm), lang.WILDPATH.REFUSAL.NoSaveDC);
   assert.equal(refusalMessage({code: "MISSING_DC"}, {...gm, user: {isGM: false}}), lang.WILDPATH.REFUSAL.NoSaveDC);

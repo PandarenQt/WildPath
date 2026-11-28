@@ -97,7 +97,7 @@ import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {resolveActionTargets} from "./target-resolver.mjs";
+import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {effectEndings} from "../helpers/effect-sources.mjs";
 import {resolveDamageTargets} from "./damage-resolver.mjs";
@@ -1069,16 +1069,19 @@ function createTargetingStage() {
 
       const targeting = input.targeting;
       if ( !accepted && needsTargetInput({targeting, targets: input.targets ?? []}) ) {
-        const refinement = needsTargetRefinement(targeting);
-        const offered = refinement ? targetingWithDefaultSelection(state, input, targeting) : targeting;
+        // A required target with no creature targeted and no candidates offered: a chooser would open empty and could
+        // only confirm nothing (its answer is decisions about offered candidates), so it is refused here instead.
+        if ( !needsTargetRefinement(targeting) ) return failResolutionStage({state, code: TARGET_RESOLVER_CODES.NO_TARGETS,
+          reason: TARGET_RESOLVER_CODES.NO_TARGETS});
+        const offered = targetingWithDefaultSelection(state, input, targeting);
         return waitResolutionStage({
           state,
           request: createResolutionRequest({
-            id: requestIdFor(state, refinement ? "target-refinement" : "targets"),
+            id: requestIdFor(state, "target-refinement"),
             resolutionId: state.id,
             stageId: ACTION_PIPELINE_STAGE_IDS.TARGETING,
-            type: refinement ? RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT : RESOLUTION_REQUEST_TYPES.TARGET_SELECTION,
-            expectedResponseType: refinement ? "target-refinement" : "target-selection",
+            type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT,
+            expectedResponseType: "target-refinement",
             payload: {
               actionDefinitionId: state.actionDefinition?.id ?? null,
               targeting: offered,
@@ -1088,12 +1091,10 @@ function createTargetingStage() {
             },
             validation: {
               required: targeting?.required === true,
-              refinement
+              refinement: true
             }
           }),
-          reason: refinement
-            ? "Target refinement is required before action resolution can continue."
-            : "Target selection is required before action resolution can continue."
+          reason: "Target refinement is required before action resolution can continue."
         });
       }
 
