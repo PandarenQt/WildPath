@@ -571,6 +571,52 @@ equipped. Equipping it (`system.active`) turns its rules on.
     Deflect Attacks' "can see"); several dealt types redirect the first (Q153 default); the premium PHB and MM copies
     keep their notes until reconverted.
   - Census: SRD real gaps 161 to 158 (informational 315 to 315): the three "passive or triggered" notes gone.
+- **What an effect does after it lands (2026-11-28, wave E C6a, srd-effect-reads R1-R4, R6-R9).** Wording reads onto
+  existing parts; no engine code names a feature.
+  - R1: a spell whose activation condition says "immediately after hitting (a|the) (target|creature)" and that dnd5e
+    leaves at `self` with no affected type is the creature hit (`range: special`, one target), beside the existing
+    creature-type rule (Searing Smite, Ensnaring Strike; Divine Smite and Shining Smite were already).
+  - R2 (`turnSaveRepeat`): "At the start of each of its turns until the spell ends, the target takes ... damage and then
+    makes a <Ability> saving throw" with "On a successful save, the spell ends", and a save activity of that ability
+    with damage, is the first custom effect's own: a `turn.started` Trigger dealing that activity's damage (a table on
+    the slot, bound by `bindChoice`) and `metadata.repeatSave: {timing: "turnStart", ability, dc}` with the save's own
+    DC (an expression frozen as it lands, B12). The save activity is no Action and the marker note goes.
+  - R3: a damaging save with a lasting duration whose document deals damage at the start of each turn gets the wound
+    marker beside its damage (`givesLastingSave` counts it; the Horned Devil's Infernal Tail, as the Bearded Devil's).
+  - R4 (`restSave`, `restSaveEffects`): "Whenever the <Condition> target finishes a (Long|Short) Rest" with a drain
+    ("Hit Point maximum decreases by <dice>") and "Success: The <Condition> condition ends" is a companion effect of
+    that condition: a `rest.completed` Trigger on that rest while its creature has it, whose self Action is the save at
+    its DC, a failure a drain whose Modifier holds only while the condition does, a success its removal (an Otyugh's
+    Bite). shortcut (commented): the companion and drains stay, inert, after the condition ends.
+  - R6: "If the <name> dies, (a|the) swallowed (creature|target) is no longer Restrained" gives the Restrained row
+    `metadata.endsWhen: "sourceDies"` (Giant Toad, Behir, Giant Frog); a swallower's damage activity the swallowed
+    Trigger reads becomes that Trigger whatever its activation (the toad's was an Action). The frog's "next turn"
+    damage is unchanged.
+  - R7 (`restatedStatuses`): a passive utility whose dnd5e effects only give statuses another Item of its creature
+    applies through a save or attack is a restatement, with no note (`creature.appliedStatuses`; Ooze Cube's Total
+    Cover, which Engulf gives). shortcut (commented): the same status is taken to hold in the same circumstance.
+  - R8a: a Cube or square dnd5e never places on an activity affecting one creature is that creature (the `path` rule,
+    Phantasmal Force's cast; not Oil's Douse Space, a space). `turnFollowUp`: "On each of your turns, ... can deal ...
+    damage to the target" on a passive damage activity beside a marker is a follow-up (`metadata.followUp`) at the
+    marked creature only (the marker gets its name's `slug`; `targeting.sourceCondition`), on its user's turn
+    (`requires` ownTurn), once a turn (its own GrantResource, `recovery: "turn"`); where the target must be is noted.
+    A cast copy brings it (Hat of Many Spells).
+  - R8b (`hitMark`): `hitOffer` also takes a passive utility giving an effect, from its feature's own text; its mark
+    gets its name's `slug` and `replacesEarlier` for "only one creature under the effect of this feature at a time",
+    and the document's "End <...>" Action gets `sourceCondition` and `ends: {statuses, fromSource: true}` (Quivering
+    Palm's Instill and End Vibrations; targeting.md). Its duration in days and other endings are noted.
+  - R9 (`bloodiedRoll`): "Whenever the <name> starts its turn Bloodied, roll 1dN. On a K, the <name> goes <state>"
+    with "no longer Bloodied" is a `turn.started` Trigger while Bloodied and not in that state, drawing 1dN, K keeping
+    the dnd5e effect as a marker (slug of the state) that ends itself at a turn start once not Bloodied (Flesh and Clay
+    Golems' Berserk; noted as a draw's result text). A homebrew Cursed Idol's "roll 1d4; on a 1 the holder goes
+    frenzied" writes the same.
+  - SRD documents: Searing Smite (Damage) (Start of Turn Save removed), Ensnaring Strike (save), Horned Devil, Otyugh,
+    Giant Toad (its swallowed damage no longer an Action), Behir, Giant Frog (Restrained row), Gelatinous Cube (note),
+    Phantasmal Force (Cast) and the Hat of Many Spells copy, Phantasmal Force (Phantasm Damage) and the Hat's copy
+    (new), Quivering Palm (Instill Vibrations, new; End Vibrations) and Warrior of the Open Hand's grant list, Flesh
+    and Clay Golems. Not built here: the Robe of Eyes' Daylight (R5, its engine part cut) and the Wand of Wonder (R10, C6b).
+  - Limits: the wound's and the swallowed creature's escapes, Phantasmal Force's Study check, the golem creator's calm
+    and what a berserk golem attacks stay by hand; the premium books are not reconverted.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

@@ -510,7 +510,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   make the following saving throw" (a Ghoul's Claw, a Cockatrice's Petrifying Bite) keeps that save in an activity with
   no activation. It is an Action with no cost and a reaction Trigger on `attack.hit` by its own creature, matching the
   tag `hit:<item>` its attack's Action carries, set to Always: each hit with that attack rolls the save. A save with a
-  condition of its own (an Otyugh's after a Long Rest) or with no ability stays passive. shortcut: a clause on who is
+  condition of its own or with no ability stays passive; an Otyugh's after a Long Rest is a `rest.completed` Trigger
+  beside the Poisoned its hit gives (wave E C6a). shortcut: a clause on who is
   spared ("unless it is an Undead or an Elf") is by hand; a Homunculus's two outcomes are still an effect choice.
 - **Retaliation, Stone's Endurance, Countercharm (2026-10-20):**
   - **Retaliation** (barbarian): `damage.applied` on itself from another creature. Its Trigger names a common Action

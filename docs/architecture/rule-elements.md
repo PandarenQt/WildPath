@@ -926,7 +926,10 @@ creature you hit ... takes extra damage", with no "can" in its sentence, is no c
 parts' types (Divine Fury's and Divine Strike's Necrotic and Radiant) become one Action, the first, whose parts carry every
 one's types: its user picks the type as it is used (a required `damage-type` configuration choice, asked of its controller
 even when the offer is automatic). A decline, or a closed type prompt, spends nothing (Q116's default; a closed prompt ends its whole
-Action, as any closed prompt does, so that attack lands nothing either). An Action-activated activity never becomes a hit offer this way (Quivering Palm's End Vibrations).
+Action, as any closed prompt does, so that attack lands nothing either). An Action-activated activity never becomes a hit offer this way (Quivering Palm's End Vibrations). A passive utility
+giving an effect does (wave E C6a): its mark on the creature hit (Quivering Palm's Instill Vibrations, `slug` of its
+name, `replacesEarlier` for "only one creature under the effect of this feature at a time"), which its document's
+"End <...>" Action alone reaches and ends (targeting.md, `sourceCondition`).
 
 **Effects known by name (2026-10-21).** A dnd5e effect without changes takes its rules from its name
 (`EFFECTS_BY_NAME` in the converter), wherever it comes from: "Next Attack: Disadv." (a RollMode its next attack

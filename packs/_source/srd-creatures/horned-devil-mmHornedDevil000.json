@@ -480,6 +480,50 @@
               }
             }
           ],
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Infernal Tail",
+              "img": "icons/creatures/abilities/tail-strike-bone-orange.webp",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "infernal-tail-turn-damage",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "turn.started",
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:infernal-tail-turn-damage",
+                      "label": "Infernal Tail",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "damage": [
+                        {
+                          "id": "turn-1",
+                          "expression": {
+                            "type": "dice",
+                            "number": 3,
+                            "faces": 6
+                          },
+                          "damageType": "untyped",
+                          "provenance": "additional"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "duration": {
+                "value": 1,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure"
+            }
+          ],
           "label": "Infernal Tail (Save)"
         },
         "ruleElements": []
@@ -498,7 +542,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "save: what ends its wound early (its text) is by hand"
+            ]
           }
         }
       }
@@ -610,7 +656,7 @@
       },
       "conversion": {
         "notes": [
-          "Infernal Tail: \"Target: HP Loss\" is passive or triggered: not automated",
+          "Infernal Tail: save: what ends its wound early (its text) is by hand",
           "Infernal Tail: \"Stanch Wound Check\" is passive or triggered: not automated"
         ]
       }

@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1126 automated, 186 manual, 228 features. Creatures: 383.
+Items: 1128 automated, 186 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -285,7 +285,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Circlet of Blasting | equipment24 | Circlet of Blasting (gear), Circlet of Blasting: Scorching Ray (automated) | — |
 | Clairvoyance | spells24 | Clairvoyance (automated) | activation: 10 minute is not an action-economy cost |
 | Clawed Gauntlet | equipment24 | Clawed Gauntlet (automated) | — |
-| Clay Golem | actors24 | Clay Golem (9 items) | Berserk: "Berserk Check" is passive or triggered (narrative): not automated |
+| Clay Golem | actors24 | Clay Golem (9 items) | Berserk: draw: what else its result's text says is by hand |
 | Cleric | classes24 | Cleric (class) | — |
 | Climber's Kit | equipment24 | Climber's Kit (gear) | — |
 | Cloak of Arachnida | equipment24 | Cloak of Arachnida (gear), Cloak of Arachnida: Web (automated) | damage: what its text deals apart from the save is by hand; save: a failure gives restrained (its text); the rest is by hand |
@@ -616,7 +616,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Flaming Sphere | actors24 | Flaming Sphere (2 items) | — |
 | Flask | equipment24 | Flask (gear) | — |
 | Fleet Step | classes24 | Fleet Step (feature) | — |
-| Flesh Golem | actors24 | Flesh Golem (8 items) | Berserk: "Berserk Check" is passive or triggered: not automated; Berserk: "Calm Check" is passive or triggered: not automated |
+| Flesh Golem | actors24 | Flesh Golem (8 items) | Berserk: draw: what else its result's text says is by hand; Berserk: "Calm Check" is passive or triggered: not automated |
 | Flesh to Stone | spells24 | Flesh to Stone (automated) | — |
 | Floating Disk | spells24 | Floating Disk (automated) | — |
 | Floating Disk | actors24 | Floating Disk (1 items) | — |
@@ -648,7 +648,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gauntlets of Ogre Power | equipment24 | Gauntlets of Ogre Power (gear) | — |
 | Gaze of Two Minds | classes24 | Gaze of Two Minds (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Geas | spells24 | Geas (automated) | activation: 1 minute is not an action-economy cost |
-| Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Ooze Cube: "Total Cover" is passive or triggered: not automated; Ooze Cube: "Pull Check" is passive or triggered: not automated; Ooze Cube: "Puller Damage" is passive or triggered: not automated; Transparent: "check" is passive or triggered (narrative): not automated |
+| Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Ooze Cube: "Pull Check" is passive or triggered: not automated; Ooze Cube: "Puller Damage" is passive or triggered: not automated; Transparent: "check" is passive or triggered (narrative): not automated |
 | Gem | equipment24 | Gem (gear) | "Card Effect: Jewelry" is passive or triggered (narrative): not automated; "Card Effect: Gems" is passive or triggered (narrative): not automated |
 | Gem of Brightness | equipment24 | Gem of Brightness (gear), Gem of Brightness (First Command Word) (automated), Gem of Brightness (Second Command Word) (automated), Gem of Brightness (Third Command Word) (automated) | — |
 | Gem of Seeing | equipment24 | Gem of Seeing (gear), Gem of Seeing (automated) | — |
@@ -682,7 +682,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Giant Shark | actors24 | Giant Shark (4 items) | — |
 | Giant Slayer | equipment24 | Giant Slayer (Giant Slayer) (automated) | — |
 | Giant Spider | actors24 | Giant Spider (5 items) | — |
-| Giant Toad | actors24 | Giant Toad (6 items) | Swallow: "Escape Corpse" is passive or triggered: not automated |
+| Giant Toad | actors24 | Giant Toad (5 items) | Swallow: "Escape Corpse" is passive or triggered: not automated |
 | Giant Venomous Snake | actors24 | Giant Venomous Snake (2 items) | — |
 | Giant Vulture | actors24 | Giant Vulture (3 items) | — |
 | Giant Weasel | actors24 | Giant Weasel (2 items) | — |
@@ -759,7 +759,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Harpy | actors24 | Harpy (3 items) | — |
 | Haste | spells24 | Haste (Cast) (automated) | — |
 | Hat of Disguise | equipment24 | Hat of Disguise (gear), Hat of Disguise: Disguise Self (automated) | effect: "Disguised" marks its creature (narrative) |
-| Hat of Many Spells | equipment24 | Hat of Many Spells (gear), Hat of Many Spells: Enlarge/Reduce (automated), Hat of Many Spells: Faerie Fire (automated), Hat of Many Spells: Fireball (automated), Hat of Many Spells: Invisibility (automated), Hat of Many Spells: Lightning Bolt (automated), Hat of Many Spells: Phantasmal Force (automated), Hat of Many Spells: Polymorph (automated), Hat of Many Spells: Stinking Cloud (automated) | "Unknown Spell Check" is passive or triggered: not automated; effect: "Seeing Illusions" marks its creature only; its rules are by hand; "Phantasm Damage" is passive or triggered: not automated; transform: a Beast the caster chooses; what the creature may do in its form is by hand |
+| Hat of Many Spells | equipment24 | Hat of Many Spells (gear), Hat of Many Spells: Enlarge/Reduce (automated), Hat of Many Spells: Faerie Fire (automated), Hat of Many Spells: Fireball (automated), Hat of Many Spells: Invisibility (automated), Hat of Many Spells: Lightning Bolt (automated), Hat of Many Spells: Phantasmal Force (automated), Hat of Many Spells: Phantasmal Force (Phantasm Damage) (automated), Hat of Many Spells: Polymorph (automated), Hat of Many Spells: Stinking Cloud (automated) | "Unknown Spell Check" is passive or triggered: not automated; effect: "Seeing Illusions" marks its creature only; its rules are by hand; follow-up: where its target must be ("if it is in the phantasm's area or within 5 feet of the phantasm") is by hand; transform: a Beast the caster chooses; what the creature may do in its form is by hand |
 | Hawk | actors24 | Hawk (2 items) | — |
 | Headband of Intellect | equipment24 | Headband of Intellect (gear) | — |
 | Heal | spells24 | Heal (automated) | — |
@@ -802,7 +802,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Horn | equipment24 | Horn (gear), Horn (Play a Known Tune) (automated), Horn (Improvise a Song) (automated) | — |
 | Horn of Blasting | equipment24 | Horn of Blasting (gear), Horn of Blasting (Blow Horn) (automated), Horn of Blasting (Explosion Damage) (automated) | "Object Damage" is passive or triggered: not automated; "Roll for Explosion Chance" is passive or triggered: not automated |
 | Horn of Valhalla | equipment24 | Horn of Valhalla (gear), Horn of Valhalla (automated) | — |
-| Horned Devil | actors24 | Horned Devil (7 items) | Infernal Tail: "Target: HP Loss" is passive or triggered: not automated; Infernal Tail: "Stanch Wound Check" is passive or triggered: not automated |
+| Horned Devil | actors24 | Horned Devil (7 items) | Infernal Tail: save: what ends its wound early (its text) is by hand; Infernal Tail: "Stanch Wound Check" is passive or triggered: not automated |
 | Horseshoes of a Zephyr | equipment24 | Horseshoes of a Zephyr (gear), Horseshoes of a Zephyr (automated) | — |
 | Horseshoes of Speed | equipment24 | Horseshoes of Speed (gear), Horseshoes of Speed (automated) | — |
 | Huge Animated Object | actors24 | Huge Animated Object (2 items) | — |
@@ -1072,7 +1072,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Otherworldly Leap | classes24 | Otherworldly Leap (automated) | effect: "Jump" marks its creature (narrative) |
 | Otherworldly Presence | origins24 | Otherworldly Presence (feature) | — |
 | Otherworldly Steed | actors24 | Otherworldly Steed (5 items) | — |
-| Otyugh | actors24 | Otyugh (5 items) | Bite: "save" is passive or triggered: not automated |
+| Otyugh | actors24 | Otyugh (5 items) | — |
 | Overchannel | classes24 | Overchannel (feature) | — |
 | Owl | actors24 | Owl (3 items) | — |
 | Owlbear | actors24 | Owlbear (3 items) | — |
@@ -1105,7 +1105,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Periapt of Proof against Poison | equipment24 | Periapt of Proof against Poison (gear) | — |
 | Periapt of Wound Closure | equipment24 | Periapt of Wound Closure (gear) | — |
 | Persistent Rage | classes24 | Persistent Rage (feature) | — |
-| Phantasmal Force | spells24 | Phantasmal Force (Cast) (automated) | effect: "Seeing Illusions" marks its creature only; its rules are by hand; "Phantasm Damage" is passive or triggered: not automated |
+| Phantasmal Force | spells24 | Phantasmal Force (Cast) (automated), Phantasmal Force (Phantasm Damage) (automated) | effect: "Seeing Illusions" marks its creature only; its rules are by hand; follow-up: where its target must be ("if it is in the phantasm's area or within 5 feet of the phantasm") is by hand |
 | Phantasmal Killer | spells24 | Phantasmal Killer (automated) | — |
 | Phantom Steed | spells24 | Phantom Steed (automated) | activation: 1 minute is not an action-economy cost |
 | Phantom Steed | actors24 | Phantom Steed (1 items) | — |
@@ -1207,7 +1207,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Quasit | actors24 | Quasit (6 items) | — |
 | Quickened Spell | classes24 | Quickened Spell (feature) | — |
 | Quiver | equipment24 | Quiver (gear) | — |
-| Quivering Palm | classes24 | Quivering Palm (End Vibrations) (automated) | "Instill Vibrations" is passive or triggered: not automated |
+| Quivering Palm | classes24 | Quivering Palm (Instill Vibrations) (automated), Quivering Palm (End Vibrations) (automated) | mark: how long it lasts and other ways its text ends it are by hand |
 | Radiant Strikes | classes24 | Radiant Strikes (feature) | — |
 | Rage | classes24 | Rage (automated) | — |
 | Raise Dead | spells24 | Raise Dead (automated) | activation: 1 hour is not an action-economy cost |
@@ -1333,7 +1333,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sea Hag | actors24 | Sea Hag (20 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Vile Appearance: trigger: "can see" is by hand; Illusory Appearance: effect: "Disguised" marks its creature (narrative) |
 | Seahorse | actors24 | Seahorse (3 items) | — |
 | Sear Undead | classes24 | Sear Undead (automated) | — |
-| Searing Smite | spells24 | Searing Smite (Start of Turn Save) (automated), Searing Smite (Damage) (automated) | effect: "Seared" marks its creature only; its rules are by hand |
+| Searing Smite | spells24 | Searing Smite (Damage) (automated) | — |
 | Second Wind | classes24 | Second Wind (automated) | — |
 | Second-Story Work | classes24 | Second-Story Work (feature) | — |
 | Secret Chest | spells24 | Secret Chest (Hide Chest) (manual), Secret Chest (Recall Chest) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest |

@@ -255,75 +255,48 @@
               "id": "effect-3",
               "type": "condition",
               "conditionId": "restrained",
-              "maxSize": "medium"
+              "maxSize": "medium",
+              "metadata": {
+                "endsWhen": "sourceDies"
+              }
             }
           ],
           "label": "Swallow (Expend Use)"
         },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmSwallow0000000",
-            "type": "feat",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "swallow",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "s5kjurrjvued0000",
-      "_key": "!actors.items!mmGiantToad00000.s5kjurrjvued0000",
-      "name": "Swallow (Damage: Swallowed)",
-      "type": "action",
-      "img": "icons/creatures/abilities/mouth-teeth-rows-needles-purple.webp",
-      "system": {
-        "active": true,
-        "description": "<p>The giant toad swallows a Medium or smaller target it is grappling.</p><p>While swallowed, the target isn't Grappled but has the Blinded and Restrained conditions, and it has Total Cover against attacks and other effects outside the giant toad.</p><p>In addition, the target takes 10 (3d6) Acid damage at the end of each of the giant toad's turns. The giant toad can have only one target swallowed at a time, and it can't use Bite while it has a swallowed target.</p><p>If the giant toad dies, a swallowed creature is no longer Restrained and can escape from the corpse using 5 feet of movement, exiting with the Prone condition.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-swallow-damage-swallowed",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
-            ]
-          },
-          "range": {
-            "type": "special"
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "dice",
-                "number": 3,
-                "faces": 6
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "turn-damage-swallowed",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.ended",
+              "around": {
+                "swallowed": true
               },
-              "damageType": "acid",
-              "provenance": "additional"
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-swallow-damage-swallowed",
+                "label": "Swallow",
+                "costs": {
+                  "allOf": []
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 3,
+                      "faces": 6
+                    },
+                    "damageType": "acid",
+                    "provenance": "additional"
+                  }
+                ]
+              }
             }
-          ],
-          "label": "Swallow (Damage: Swallowed)"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {

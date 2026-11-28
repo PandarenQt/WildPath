@@ -9408,6 +9408,10 @@ test("a held creature only (targeting.sourceCondition): a target without that co
   fixture.targetActor.effects = [grappled(fixture.sourceActor.uuid)];
   const held = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
   assert.equal(held.ok, true, JSON.stringify(held.reason));
+  // A custom mark (Phantasmal Force's) is no condition: its refusal names none rather than showing its slug.
+  definition.targeting.sourceCondition = "seeing-illusions";
+  const unmarked = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  assert.deepEqual([unmarked.ok, unmarked.reason.split(":")[0], unmarked.reason.includes("seeing-illusions")], [false, "WILDPATH.COMMON.NotMarked", false]);
 });
 
 test("an aimed push (push.choose): the authority checks its landing again and passes options.pushTo; none or a far one is refused", async t => {

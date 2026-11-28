@@ -410,7 +410,10 @@
               "id": "effect-3",
               "type": "condition",
               "conditionId": "restrained",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "endsWhen": "sourceDies"
+              }
             }
           ],
           "label": "Swallow (Save)"

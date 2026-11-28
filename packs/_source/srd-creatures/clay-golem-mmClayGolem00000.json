@@ -101,7 +101,167 @@
       "system": {
         "active": true,
         "description": "<p>Whenever the clay golem starts its turn Bloodied, roll 1d6. On a 6, the clay golem goes berserk. On each of its turns while berserk, the clay golem attacks the nearest creature it can see. If no creature is near enough to move to and attack, the clay golem attacks an object. Once the clay golem goes berserk, it remains so until it is destroyed or it is no longer Bloodied.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "berserk-roll",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.started",
+              "predicate": {
+                "all": [
+                  {
+                    "bloodied": true
+                  },
+                  {
+                    "not": {
+                      "hasCondition": "berserk"
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:berserk-roll",
+                "label": "Berserk",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "self"
+                },
+                "targeting": {
+                  "type": "self"
+                },
+                "effects": [
+                  {
+                    "id": "berserk",
+                    "type": "effect",
+                    "name": "Berserk",
+                    "slug": "berserk",
+                    "img": "icons/magic/movement/abstract-ribbons-red-orange.webp",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "berserk-ends",
+                        "type": "Trigger",
+                        "data": {
+                          "kind": "automation",
+                          "event": "turn.started",
+                          "predicate": {
+                            "not": {
+                              "bloodied": true
+                            }
+                          },
+                          "action": {
+                            "schemaVersion": 1,
+                            "id": "action:berserk-ends",
+                            "label": "Berserk",
+                            "costs": {
+                              "allOf": []
+                            },
+                            "range": {
+                              "type": "self"
+                            },
+                            "targeting": {
+                              "type": "self"
+                            },
+                            "ends": {
+                              "statuses": [
+                                "berserk"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "configuration": [
+                  {
+                    "id": "roll",
+                    "type": "option",
+                    "label": "Berserk",
+                    "required": true,
+                    "options": [
+                      {
+                        "id": "roll-1",
+                        "label": "1",
+                        "range": [
+                          1,
+                          1
+                        ]
+                      },
+                      {
+                        "id": "roll-2",
+                        "label": "2",
+                        "range": [
+                          2,
+                          2
+                        ]
+                      },
+                      {
+                        "id": "roll-3",
+                        "label": "3",
+                        "range": [
+                          3,
+                          3
+                        ]
+                      },
+                      {
+                        "id": "roll-4",
+                        "label": "4",
+                        "range": [
+                          4,
+                          4
+                        ]
+                      },
+                      {
+                        "id": "roll-5",
+                        "label": "5",
+                        "range": [
+                          5,
+                          5
+                        ]
+                      },
+                      {
+                        "id": "roll-6",
+                        "label": "6",
+                        "range": [
+                          6,
+                          6
+                        ]
+                      }
+                    ],
+                    "effects": [
+                      {
+                        "type": "keepEffect",
+                        "effectIds": [
+                          "berserk"
+                        ],
+                        "keep": {
+                          "roll-1": [],
+                          "roll-2": [],
+                          "roll-3": [],
+                          "roll-4": [],
+                          "roll-5": [],
+                          "roll-6": [
+                            "berserk"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "draw": {
+                  "choiceId": "roll",
+                  "formula": "1d6"
+                }
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -118,7 +278,7 @@
           },
           "conversion": {
             "notes": [
-              "\"Berserk Check\" is passive or triggered (narrative): not automated"
+              "draw: what else its result's text says is by hand"
             ]
           }
         }
@@ -667,7 +827,7 @@
       },
       "conversion": {
         "notes": [
-          "Berserk: \"Berserk Check\" is passive or triggered (narrative): not automated"
+          "Berserk: draw: what else its result's text says is by hand"
         ]
       }
     }

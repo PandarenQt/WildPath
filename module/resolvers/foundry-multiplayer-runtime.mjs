@@ -1135,8 +1135,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     // Another creature only (`targeting.notSelf`: Help aids someone else).
     [entry => definition?.targeting?.notSelf && (entry.actor === actor), ["WILDPATH.COMMON.NotSelf"]],
     // Only a creature with this condition from its source (`targeting.sourceCondition`: Reel pulls one Grappled by it).
-    [entry => held && !conditionsFrom(entry.actor, actor, game)[held],
-      ["WILDPATH.COMMON.NotHeld", {condition: globalThis.game?.i18n?.localize?.(WILDPATH.CONDITIONS[held]?.name ?? held) ?? held}]]
+    // A custom mark's slug (Phantasmal Force's) is no condition name to show, so its refusal names none.
+    [entry => held && !conditionsFrom(entry.actor, actor, game)[held], WILDPATH.CONDITIONS[held]
+      ? ["WILDPATH.COMMON.NotHeld", {condition: globalThis.game?.i18n?.localize?.(WILDPATH.CONDITIONS[held].name) ?? held}]
+      : ["WILDPATH.COMMON.NotMarked"]]
   ];
   // An Action the authority runs on one creature picked from those it prepared (`targetChoice`: a used Action's "pick", a
   // Trigger's) leaves out one its limits or Charmed bar, as one behind Total Cover (above), rather than refusing the pick

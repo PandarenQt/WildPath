@@ -203,6 +203,103 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "poisoned"
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Bite (Long Rest)",
+              "slug": "bite-rest-save",
+              "img": "icons/svg/poison.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "bite-rest-save",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "rest.completed",
+                    "predicate": {
+                      "all": [
+                        {
+                          "equals": {
+                            "path": "event.data.restType",
+                            "value": "longRest"
+                          }
+                        },
+                        {
+                          "hasCondition": "poisoned"
+                        }
+                      ]
+                    },
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:bite-rest-save",
+                      "label": "Bite",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "range": {
+                        "type": "self"
+                      },
+                      "targeting": {
+                        "type": "self"
+                      },
+                      "save": {
+                        "ability": "fortitude",
+                        "dc": {
+                          "value": 15
+                        }
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "effect",
+                          "name": "Bite (Hit Point maximum)",
+                          "img": "icons/svg/blood.svg",
+                          "stack": "separate",
+                          "amount": {
+                            "formula": "1d10"
+                          },
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "hit-point-drain",
+                              "type": "Modifier",
+                              "label": "Bite",
+                              "data": {
+                                "domains": [
+                                  "resources.health.max"
+                                ],
+                                "valueExpression": {
+                                  "type": "multiply",
+                                  "terms": [
+                                    {
+                                      "type": "context",
+                                      "path": "amount"
+                                    },
+                                    -1
+                                  ]
+                                }
+                              },
+                              "predicate": {
+                                "hasCondition": "poisoned"
+                              }
+                            }
+                          ],
+                          "saveOutcomePolicy": "failure"
+                        },
+                        {
+                          "id": "effect-2",
+                          "type": "condition",
+                          "conditionId": "poisoned",
+                          "levels": -1,
+                          "saveOutcomePolicy": "success"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ],
           "label": "Bite (attack)"
@@ -454,9 +551,7 @@
         "challenge": 5
       },
       "conversion": {
-        "notes": [
-          "Bite: \"save\" is passive or triggered: not automated"
-        ]
+        "notes": []
       }
     }
   }

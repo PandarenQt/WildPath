@@ -34,14 +34,9 @@
         }
       },
       "targeting": {
-        "type": "area"
-      },
-      "area": {
-        "shape": "cube",
-        "size": {
-          "value": 10,
-          "unit": "ft"
-        }
+        "type": "single",
+        "required": true,
+        "count": 1
       },
       "save": {
         "ability": "intellect",
@@ -76,7 +71,8 @@
             "expiry": "turnStart"
           },
           "saveOutcomePolicy": "failure",
-          "concentration": true
+          "concentration": true,
+          "slug": "seeing-illusions"
         }
       ],
       "configuration": [

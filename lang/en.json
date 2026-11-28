@@ -480,6 +480,7 @@
       "NotSelf": "Only another creature: not yourself.",
       "NotEligible": "That creature isn't a valid target for this action.",
       "NotHeld": "Only a creature {condition} by you.",
+      "NotMarked": "Only a creature you marked.",
       "ChooseSkill": "{name}: which skill?"
     },
     "SUNLIGHT": {

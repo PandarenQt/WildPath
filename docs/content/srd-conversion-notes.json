@@ -162,7 +162,7 @@
     "activation: 10 minute is not an action-economy cost"
   ],
   "Clay Golem [mmClayGolem00000]": [
-    "Berserk: \"Berserk Check\" is passive or triggered (narrative): not automated"
+    "Berserk: draw: what else its result's text says is by hand"
   ],
   "Cloak of the Bat [dmgCloakOfTheBat]": [
     "\"Grip Edges\" is passive or triggered: not automated"
@@ -398,7 +398,7 @@
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
   "Flesh Golem [mmFleshGolem0000]": [
-    "Berserk: \"Berserk Check\" is passive or triggered: not automated",
+    "Berserk: draw: what else its result's text says is by hand",
     "Berserk: \"Calm Check\" is passive or triggered: not automated"
   ],
   "Forbiddance [phbsplForbiddanc]": [
@@ -430,7 +430,6 @@
     "activation: 1 minute is not an action-economy cost"
   ],
   "Gelatinous Cube [mmGelatinousCube]": [
-    "Ooze Cube: \"Total Cover\" is passive or triggered: not automated",
     "Ooze Cube: \"Pull Check\" is passive or triggered: not automated",
     "Ooze Cube: \"Puller Damage\" is passive or triggered: not automated",
     "Transparent: \"check\" is passive or triggered (narrative): not automated"
@@ -530,7 +529,7 @@
     "\"Roll for Explosion Chance\" is passive or triggered: not automated"
   ],
   "Horned Devil [mmHornedDevil000]": [
-    "Infernal Tail: \"Target: HP Loss\" is passive or triggered: not automated",
+    "Infernal Tail: save: what ends its wound early (its text) is by hand",
     "Infernal Tail: \"Stanch Wound Check\" is passive or triggered: not automated"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
@@ -771,9 +770,6 @@
   "Otherworldly Leap [phbinvOtherworld]": [
     "effect: \"Jump\" marks its creature (narrative)"
   ],
-  "Otyugh [mmOtyugh00000000]": [
-    "Bite: \"save\" is passive or triggered: not automated"
-  ],
   "Pact of the Chain [phbinvPactChain0]": [
     "summon: not in the SRD, so not offered: Slaad Tadpole"
   ],
@@ -782,7 +778,7 @@
   ],
   "Phantasmal Force [phbPhantasmalFor]": [
     "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
-    "\"Phantasm Damage\" is passive or triggered: not automated"
+    "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand"
   ],
   "Phantom Steed [phbsplPhantomSte]": [
     "activation: 1 minute is not an action-economy cost"
@@ -859,7 +855,7 @@
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
   "Quivering Palm [phbmnkQuiveringP]": [
-    "\"Instill Vibrations\" is passive or triggered: not automated"
+    "mark: how long it lasts and other ways its text ends it are by hand"
   ],
   "Raise Dead [phbsplRaiseDead0]": [
     "activation: 1 hour is not an action-economy cost"
@@ -957,9 +953,6 @@
   ],
   "Sea Hag [mmSeaHag00000000]": [
     "Vile Appearance: trigger: \"can see\" is by hand"
-  ],
-  "Searing Smite [phbsplSearingSmi]": [
-    "effect: \"Seared\" marks its creature only; its rules are by hand"
   ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

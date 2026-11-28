@@ -118,6 +118,15 @@ above:
   condition's config names a `plane` (Trapped's `"removed"`; [rule-elements.md](rule-elements.md)), a target holding
   it from the source is not refused as being on another plane (2026-11-21, wave D) and has no cover from walls around
   where it was caught: a mirror's Free reaches its own prisoner; another's stays out of reach, refused for its plane.
+  A mark (wave E C6a): the condition may be a custom effect's `slug`, the marker an earlier Action of the same source
+  left; its refusal is `WILDPATH.COMMON.NotMarked`, a slug being no name to show. The converter composes two shapes from it, data only. A mark and its ending: a hit offer leaves the mark
+  (Quivering Palm's Instill Vibrations, `slug: "lethal-vibrations"`, `replacesEarlier` when one creature at a time),
+  and the document's "End <...>" Action has `sourceCondition` of that slug and `ends: {statuses: [slug], fromSource:
+  true}`. A follow-up at the marked creature: a later Action of the spell (`metadata.followUp`) with `sourceCondition`
+  of the cast's marker, `requires: {equals: {path: "ownTurn", value: true}}` and a cost from its own GrantResource
+  `{maximum: 1, recovery: "turn"}`, its pool named after its document (`<identifier>-follow-up`) (Phantasmal Force's Phantasm Damage, once on each of its caster's turns). A homebrew
+  Hunter's Death Mark writes the same: a hit offer marks the creature, and a Bonus Action "Collect" reaches only it,
+  deals 3d10 and ends the mark.
   An automatic Action carries no `sourceCondition` (`runAuthorityAction` sets its own targeting), so a lasting area's
   trigger or an aura leaves out every creature on another plane, a held one too (`reaches` in the areas adapter).
 - `maxSize: "<size>"` (2026-11-20, Q41): no target larger than that creature size (`CREATURE_SIZE_ORDER`), judged as a

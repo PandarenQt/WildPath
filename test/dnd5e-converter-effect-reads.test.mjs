@@ -1,0 +1,271 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+
+// Wave E C6a (srd-effect-reads R1-R4, R6-R9): what an effect does after it lands, read from wording.
+// Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
+const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
+const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
+const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "", override: false, condition: ""},
+  range: {units: "self", override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
+  consumption: {targets: []}, duration: {units: "inst", override: false}, ...data});
+const effect = (_id, name, statuses=[], duration={}) => ({_id, name, statuses, changes: [], duration, transfer: false});
+const SPELL_SAVE = {ability: "con", dc: {calculation: "spellcasting", formula: ""}};
+const spell = (name, text, activities, effects=[], system={}) => convertItem({_id: id(name), name, type: "spell",
+  img: "icons/svg/fire.svg", effects, system: {source: SRD, identifier: name.toLowerCase().replace(/\W+/g, "-"), level: 1, school: "evo",
+    properties: ["vocal"], preparation: {mode: "prepared"}, activation: {type: "bonus", condition: ""}, duration: {value: "1", units: "minute"},
+    range: {units: "self"}, target: {affects: {type: ""}, template: {}}, description: {value: text}, activities, ...system}});
+const feat = (name, text, activities, effects=[], options={}) => convertItem({_id: id(name), name, type: "feat", img: "icons/svg/item-bag.svg",
+  effects, system: {source: SRD, identifier: name.toLowerCase().replace(/\W+/g, "-"), type: {value: "monster"}, description: {value: text},
+    activities}}, {creature: CREATURE, ...options});
+// What a stat block's Items read of their creature (convertActor's creature).
+const CREATURE = {name: "Monster", itemNames: {}, modifier: () => 3, proficiency: 3, challenge: 5, passive: () => 10};
+const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
+const d6 = (types, number=1) => ({parts: [{number, denomination: 6, bonus: "", types, custom: {enabled: false, formula: ""},
+  scaling: {mode: "whole", number: 1, formula: ""}}]});
+
+const SEARING = "<p>As you hit the target, it takes an extra 1d6 Fire damage from the attack. At the start of each of its turns until the"
+  + " spell ends, the target takes 1d6 Fire damage and then makes a Constitution saving throw. On a failed save, the spell continues. On a"
+  + " successful save, the spell ends.</p>";
+const AFTER_HIT = {type: "bonus", condition: "immediately after hitting a target with a Melee weapon or an Unarmed Strike"};
+
+test("R1+R2: Searing Smite's Seared is on the creature hit, burning at each turn start, then saved against at the caster's DC", () => {
+  const result = spell("Searing Smite", SEARING, {
+    s: activity("actturnsave00000", "save", {name: "Start of Turn Save", activation: {type: "action", override: false}, save: SPELL_SAVE,
+      damage: {...d6(["fire"]), onSave: "full"}, consumption: {targets: [], spellSlot: false}}),
+    d: activity("actdamage0000000", "damage", {name: "Damage", activation: {type: "action", override: false}, damage: d6(["fire"]),
+      effects: [{_id: "effseared0000000"}], consumption: {targets: [], spellSlot: true}})},
+  [effect("effseared0000000", "Seared", [], {value: 60, units: "seconds", expiry: "turnStart"})], {activation: AFTER_HIT});
+  assert.deepEqual(result.items.map(item => item.name), ["Searing Smite (Damage)"], "the Start of Turn Save is its effect's, no Action");
+  const {definition} = result.items[0].system;
+  assert.deepEqual([definition.range, definition.targeting], [{type: "special"}, {type: "single", required: true, count: 1}],
+    "the creature hit, not the caster");
+  const [seared] = definition.effects;
+  assert.deepEqual(seared.metadata.repeatSave, {timing: "turnStart", ability: "fortitude", dc: {valueExpression: {type: "add",
+    terms: [{type: "constant", value: 8}, {type: "proficiency-bonus"}, {type: "spellcasting-modifier"}]}}});
+  const [burn] = seared.ruleElements;
+  assert.deepEqual([burn.type, burn.data.event, burn.data.action.damage[0].damageType, burn.data.action.damage[0].expression.key],
+    ["Trigger", "turn.started", "fire", {type: "constant", value: "{{spell-slot}}"}]);
+  assert.deepEqual(burn.data.action.damage[0].expression.rows["3"], {type: "dice", number: 3, faces: 6}, "1d6 more per slot level");
+  assert.ok(definition.configuration[0].effects.some(entry => entry.type === "bindChoice"), "the slot reaches its turn damage");
+  assert.deepEqual(result.notes, [], "no marker note");
+  valid(definition);
+
+  // The save sorted after its effect's activity is skipped too.
+  const later = spell("Searing Smite", SEARING, {
+    d: activity("actdamage0000000", "damage", {name: "Damage", sort: 0, activation: {type: "action", override: false}, damage: d6(["fire"]),
+      effects: [{_id: "effseared0000000"}], consumption: {targets: [], spellSlot: true}}),
+    s: activity("actturnsave00000", "save", {name: "Start of Turn Save", sort: 1, activation: {type: "action", override: false},
+      save: SPELL_SAVE, damage: {...d6(["fire"]), onSave: "full"}, consumption: {targets: [], spellSlot: false}})},
+  [effect("effseared0000000", "Seared", [], {value: 60, units: "seconds", expiry: "turnStart"})], {activation: AFTER_HIT});
+  assert.deepEqual(later.items.map(item => item.name), ["Searing Smite (Damage)"], "in either activity order");
+
+  // Without "On a successful save, the spell ends" the save stays its own Action and the marker its note.
+  const unread = spell("Searing Smite", SEARING.replace(" On a successful save, the spell ends.", ""), {
+    s: activity("actturnsave00000", "save", {name: "Start of Turn Save", activation: {type: "action", override: false}, save: SPELL_SAVE,
+      damage: {...d6(["fire"]), onSave: "full"}}),
+    d: activity("actdamage0000000", "damage", {name: "Damage", activation: {type: "action", override: false}, damage: d6(["fire"]),
+      effects: [{_id: "effseared0000000"}]})}, [effect("effseared0000000", "Seared")], {activation: AFTER_HIT});
+  assert.equal(unread.items.length, 2);
+  assert.ok(unread.notes.some(note => note.startsWith("effect: \"Seared\" marks its creature only")));
+});
+
+test("R1: a spell cast immediately after hitting a creature targets it (Ensnaring Strike); one with another condition stays on itself", () => {
+  const strike = condition => spell("Ensnaring Strike", "<p>As you hit the target, grasping vines appear on it.</p>", {
+    s: activity("actsave000000000", "save", {save: {ability: "str", dc: {calculation: "spellcasting", formula: ""}}, damage: d6(["piercing"])})},
+  [], {activation: {type: "bonus", condition}}).items[0].system.definition;
+  assert.deepEqual(strike("Immediately after hitting a creature with a weapon").targeting, {type: "single", required: true, count: 1});
+  assert.deepEqual(strike("when you take the Attack action").targeting, {type: "self"});
+});
+
+const HORNED = "<p><em>Dexterity Saving Throw:</em> DC 17, one creature the devil can see within 10 feet.</p><p><em>Failure:</em> 10 (1d8 + 5)"
+  + " Necrotic damage, and the target receives an infernal wound if it doesn't have one. While wounded, the target loses 10 (3d6) Hit"
+  + " Points at the start of each of its turns. The wound closes after 1 minute.</p>";
+const tail = duration => ({
+  s: activity("acttailsave00000", "save", {activation: {type: "action", override: false}, range: {units: "ft", value: "10", override: false},
+    target: {override: false, template: {}, affects: {type: "creature", count: "1"}}, save: {ability: ["dex"], dc: {calculation: "", formula: "17"}},
+    damage: {...d6(["necrotic"]), onSave: "none"}, duration}),
+  d: activity("acttaildamage000", "damage", {name: "Target: HP Loss", damage: d6([], 3)})});
+
+test("R3: a damaging save's lasting wound (Horned Devil's Infernal Tail) keeps its damage and gets the wound's turn damage", () => {
+  const result = feat("Infernal Tail", HORNED, tail({units: "minute", value: "1", override: false}));
+  const [action] = result.items.filter(item => item.type === "action");
+  const {definition} = action.system;
+  assert.deepEqual(definition.damage.map(part => part.damageType), ["necrotic"]);
+  const [wound] = definition.effects;
+  assert.deepEqual([wound.type, wound.saveOutcomePolicy, wound.duration, wound.ruleElements[0].data.event,
+    wound.ruleElements[0].data.action.damage[0].damageType], ["effect", "failure", {value: 1, units: "minutes"}, "turn.started", "untyped"]);
+  assert.deepEqual(result.items.length, 1, "its HP Loss is the wound's");
+  assert.ok(result.notes.includes("save: what ends its wound early (its text) is by hand"));
+  valid(definition);
+  // An instantaneous save gives no wound, and its HP Loss stays a passive note.
+  const instant = feat("Infernal Tail", HORNED, tail({units: "inst", override: false}));
+  assert.equal(instant.items[0].system.definition.effects, undefined);
+  assert.ok(instant.notes.some(note => note.startsWith("\"Target: HP Loss\" is passive")));
+});
+
+const OTYUGH = "<p>Melee Attack Roll: +6, reach 10 ft. 12 (2d8 + 3) Piercing damage, and the target has the &amp;Reference[Poisoned"
+  + " apply=false] condition. Whenever the Poisoned target finishes a Long Rest, it is subjected to the following effect.</p><p><em>Constitution"
+  + " Saving Throw:</em> DC 15.</p><p><em>Failure:</em> The target's Hit Point maximum decreases by [[/damage 1d10 average]] and doesn't return"
+  + " to normal until the Poisoned condition ends on the target.</p><p><em>Success:</em> The Poisoned condition ends.</p>";
+const bite = text => convertItem({_id: id("Bite"), name: "Bite", type: "weapon", img: "icons/svg/item-bag.svg",
+  effects: [effect("effpoisoned00000", "Poisoned", ["poisoned"])], system: {source: SRD, identifier: "bite", type: {value: "natural"},
+    description: {value: text}, damage: {base: {number: 2, denomination: 8, types: ["piercing"], bonus: ""}}, activities: {
+      a: activity("actattack0000000", "attack", {activation: {type: "action", override: false}, attack: {type: {value: "melee"}},
+        effects: [{_id: "effpoisoned00000"}]}),
+      s: activity("actrestsave00000", "save", {activation: {type: "special", override: false, condition: "Whenever the Poisoned target finishes a Long Rest"},
+        save: {ability: ["con"], dc: {calculation: "", formula: "15"}}, damage: {parts: [{number: 1, denomination: 10, bonus: "", types: []}],
+          onSave: "none"}})}}}, {creature: CREATURE});
+
+test("R4: a save at each Long Rest while Poisoned (an Otyugh's Bite) is a companion of that condition: a drain on failure, the cure on success", () => {
+  const result = bite(OTYUGH);
+  assert.equal(result.items.length, 1, "the rest save is no Action");
+  const {definition} = result.items[0].system;
+  const [poisoned, companion] = definition.effects;
+  assert.deepEqual([poisoned.conditionId, companion.type], ["poisoned", "effect"]);
+  const [rule] = companion.ruleElements;
+  assert.deepEqual([rule.data.event, rule.data.predicate], ["rest.completed", {all: [{equals: {path: "event.data.restType", value: "longRest"}},
+    {hasCondition: "poisoned"}]}]);
+  const {save, targeting, effects} = rule.data.action;
+  assert.deepEqual([save, targeting], [{ability: "fortitude", dc: {value: 15}}, {type: "self"}]);
+  assert.deepEqual([effects[0].amount, effects[0].saveOutcomePolicy, effects[0].ruleElements[0].predicate],
+    [{formula: "1d10"}, "failure", {hasCondition: "poisoned"}], "its maximum lowered only while Poisoned");
+  assert.deepEqual(effects[1], {id: "effect-2", type: "condition", conditionId: "poisoned", levels: -1, saveOutcomePolicy: "success"});
+  assert.deepEqual(result.notes, []);
+  valid(definition);
+  valid(rule.data.action);
+  // Without its success sentence nothing is read, and the save keeps its note.
+  const unread = bite(OTYUGH.replace("<p><em>Success:</em> The Poisoned condition ends.</p>", ""));
+  assert.equal(unread.items[0].system.definition.effects.length, 1);
+  assert.ok(unread.notes.some(note => note.includes("is passive or triggered")));
+});
+
+const TOAD = "<p>The toad swallows a Medium or smaller target it is grappling.</p><p>While swallowed, the target isn't Grappled but has the"
+  + " &amp;Reference[Blinded apply=false] and &amp;Reference[Restrained apply=false] conditions.</p><p>In addition, the target takes"
+  + " [[/damage average]] damage at the end of each of the [[lookup @name lowercase]]{monster}'s turns.</p><p>If the [[lookup @name"
+  + " lowercase]]{monster} dies, a swallowed creature is no longer Restrained and can escape from the corpse.</p>";
+
+test("R6: a swallow's Restrained ends with its swallower, and its damage each turn is a swallowed Trigger whatever its activation", () => {
+  const result = feat("Swallow", TOAD, {
+    s: activity("actswallow000000", "save", {activation: {type: "action", override: false}, save: {ability: ["dex"], dc: {calculation: "", formula: "13"}},
+      target: {override: false, template: {}, affects: {type: "creature", count: "1"}}, effects: [{_id: "effswallowed0000"}]}),
+    d: activity("actswallowed0000", "damage", {name: "Damage: Swallowed", activation: {type: "action", override: false},
+      target: {override: false, template: {}, affects: {type: "creature"}}, damage: d6(["acid"], 3)})},
+  [effect("effswallowed0000", "Blinded and Restrained", ["blinded", "restrained"])]);
+  const actions = result.items.filter(item => item.type === "action");
+  assert.deepEqual(actions.length, 1, "its swallowed damage is no Action");
+  const {definition, ruleElements} = actions[0].system;
+  assert.deepEqual(definition.effects.map(entry => [entry.conditionId, entry.metadata?.endsWhen ?? null]),
+    [["blinded", null], ["restrained", "sourceDies"]]);
+  const swallowed = ruleElements.find(rule => rule.data?.around?.swallowed);
+  assert.deepEqual([swallowed.data.event, swallowed.data.action.damage[0].damageType], ["turn.ended", "acid"]);
+  valid(definition);
+  // Without the death sentence nothing ends it.
+  const lasting = feat("Swallow", TOAD.replace(/<p>If the .*<\/p>$/u, ""), {
+    s: activity("actswallow000000", "save", {activation: {type: "action", override: false}, save: {ability: ["dex"], dc: {calculation: "", formula: "13"}},
+      effects: [{_id: "effswallowed0000"}]})}, [effect("effswallowed0000", "Restrained", ["restrained"])]);
+  assert.equal(lasting.items[0].system.definition.effects[0].metadata, undefined);
+});
+
+test("R7: a passive status another Item of its creature applies (Ooze Cube's Total Cover, Engulf's) is a restatement, not a gap", () => {
+  const cube = applied => feat("Ooze Cube", "<p>Creatures inside the cube have &amp;Reference[Total Cover].</p>", {
+    u: activity("actcover00000000", "utility", {name: "Total Cover", effects: [{_id: "effcover00000000"}]})},
+  [effect("effcover00000000", "Total Cover", ["coverTotal"])], {creature: {...CREATURE, appliedStatuses: applied}});
+  assert.deepEqual(cube({testEngulf000000: ["coverTotal", "restrained"]}).notes, []);
+  assert.ok(cube({}).notes[0].startsWith("\"Total Cover\" is passive or triggered"), "a lone passive status keeps its note");
+  assert.deepEqual(cube({[id("Ooze Cube")]: ["coverTotal"]}).notes.length, 1, "its own Item is not another's");
+});
+
+const PHANTASMAL = "<p>You attempt to craft an illusion in the mind of a creature you can see within range. The target makes an Intelligence"
+  + " saving throw.</p><p>An affected target can even take damage from the illusion. On each of your turns, such a phantasm can deal 2d8"
+  + " Psychic damage to the target if it is in the phantasm's area or within 5 feet of the phantasm.</p>";
+
+test("R8a: Phantasmal Force's cast is one creature, its marker a status, and its Phantasm Damage a once-a-turn follow-up at that creature", () => {
+  const result = spell("Phantasmal Force", PHANTASMAL, {
+    c: activity("actcast000000000", "save", {name: "Cast", activation: {type: "action", override: false}, save: {ability: ["int"],
+      dc: {calculation: "spellcasting", formula: ""}}, range: {override: false},
+    target: {override: true, prompt: false, template: {type: "cube", size: "10", units: "ft"}, affects: {type: "creature", count: "1"}},
+    effects: [{_id: "effseeing0000000", onSave: false}]}),
+    d: activity("actphantasm00000", "damage", {name: "Phantasm Damage", activation: {type: "", override: true}, range: {override: true, units: "ft",
+      value: "5"}, damage: {parts: [{number: 2, denomination: 8, bonus: "", types: ["psychic"]}]}})},
+  [effect("effseeing0000000", "Seeing Illusions", [], {value: 60, units: "seconds", expiry: "turnStart"})],
+  {level: 2, school: "ill", activation: {type: "action", condition: ""}, range: {units: "ft", value: 60}, properties: ["vocal", "concentration"]});
+  const [cast, phantasm] = result.items;
+  assert.deepEqual([cast.system.definition.targeting, cast.system.definition.area], [{type: "single", required: true, count: 1}, undefined],
+    "the 10-foot Cube is the phantasm's size, not an area");
+  assert.equal(cast.system.definition.effects[0].slug, "seeing-illusions");
+  const {definition} = phantasm.system;
+  assert.deepEqual([definition.costs, definition.targeting, definition.requires, definition.metadata.followUp],
+    [{allOf: [{capability: "phantasmal-force-follow-up", amount: 1}]}, {type: "single", required: true, count: 1, sourceCondition: "seeing-illusions"},
+      {equals: {path: "ownTurn", value: true}}, true]);
+  assert.deepEqual(phantasm.system.ruleElements.map(rule => [rule.type, rule.data.resourceId, rule.data.maximum, rule.data.recovery]),
+    [["GrantResource", "phantasmal-force-follow-up", 1, "turn"]], "its pool is its document's, not its activity name's");
+  assert.ok(result.notes.some(note => note.startsWith("follow-up: where its target must be (\"if it is in the phantasm's area")));
+  assert.ok(!result.notes.some(note => note.includes("is passive or triggered")));
+  for ( const item of result.items ) valid(item.system.definition);
+});
+
+test("R8a: a never-placed square on a space (Oil's Douse Space) stays an area", () => {
+  const oil = convertItem({_id: id("Oil"), name: "Oil", type: "consumable", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD,
+    identifier: "oil", description: {value: "<p>You can douse a 5-foot-square area.</p>"}, activities: {
+      d: activity("actdouse00000000", "damage", {name: "Douse Space", activation: {type: "action", override: false}, range: {units: "ft", value: "5"},
+        target: {override: false, prompt: false, template: {type: "square", size: "5", units: "ft"}, affects: {type: "space", count: "1"}},
+        damage: d6(["fire"])})}}});
+  assert.deepEqual(oil.items.find(item => item.type === "action").system.definition.area, {shape: "cube", size: {value: 5, unit: "ft"}});
+});
+
+const QUIVERING = "<p>When you hit a creature with an Unarmed Strike, you can expend 4 Focus Points to start these imperceptible vibrations,"
+  + " which last for a number of days equal to your Monk level. The vibrations are harmless unless you take an action to end them.</p><p>You"
+  + " can have only one creature under the effect of this feature at a time.</p>";
+
+test("R8b: a passive utility's mark on the creature hit (Quivering Palm), and its End Action only at that creature, ending it", () => {
+  const palm = text => convertItem({_id: id("Quivering Palm"), name: "Quivering Palm", type: "feat", img: "icons/svg/item-bag.svg",
+    effects: [effect("effvibrations000", "Lethal Vibrations")], system: {source: SRD, identifier: "quivering-palm", type: {value: "class"},
+      description: {value: text}, activities: {
+        e: activity("actend0000000000", "save", {name: "End Vibrations", activation: {type: "action", override: false}, save: {ability: ["con"],
+          dc: {calculation: "wis", formula: ""}}, target: {override: false, template: {}, affects: {type: "creature", count: "1"}},
+          damage: {parts: [{number: 10, denomination: 12, bonus: "", types: ["force"]}], onSave: "half"}}),
+        i: activity("actinstill000000", "utility", {name: "Instill Vibrations", activation: {type: "", override: false,
+          condition: "When you hit a creature with an Unarmed Strike"}, target: {override: false, template: {}, affects: {type: "creature", count: "1"}},
+          effects: [{_id: "effvibrations000"}], consumption: {targets: [{type: "itemUses", value: "4", target: "Compendium.dnd5e.classes24.Item.phbmnkMonksFocus"}]}})}}},
+  {names: {phbmnkMonksFocus: "Monk's Focus"}});
+  const result = palm(QUIVERING);
+  const instill = result.items.find(item => item.name.includes("Instill"));
+  const end = result.items.find(item => item.name.includes("End"));
+  assert.deepEqual(instill.system.definition.effects.map(entry => [entry.slug, entry.replacesEarlier]), [["lethal-vibrations", true]]);
+  assert.deepEqual(instill.system.definition.costs, {allOf: [{capability: "monk-s-focus", amount: 4}]});
+  const [offer] = instill.system.ruleElements;
+  assert.deepEqual([offer.data.kind, offer.data.event, offer.data.match.tagsAll], ["reaction", "attack.hit", ["unarmed"]]);
+  assert.deepEqual([end.system.definition.targeting.sourceCondition, end.system.definition.ends],
+    ["lethal-vibrations", {statuses: ["lethal-vibrations"], fromSource: true}]);
+  assert.ok(!result.notes.some(note => note.includes("is passive or triggered")));
+  for ( const item of result.items ) valid(item.system.definition);
+  // Without "only one creature ... at a time" a new mark does not replace the last.
+  assert.equal(palm(QUIVERING.replace(/<p>You can have only one.*<\/p>/u, "")).items.find(item => item.name.includes("Instill"))
+    .system.definition.effects[0].replacesEarlier, undefined);
+});
+
+const BERSERK = "<p>Whenever the [[lookup @name lowercase]]{monster} starts its turn &amp;Reference[Bloodied], roll [[/r 1d6]]. On a 6, the"
+  + " [[lookup @name lowercase]]{monster} goes berserk. On each of its turns while berserk, the golem attacks the nearest creature it can see."
+  + " Once the golem goes berserk, it remains so until it is destroyed or it is no longer Bloodied.</p>";
+const berserk = text => feat("Berserk", text, {u: activity("actberserk000000", "utility", {name: "Berserk Check", activation: {type: "special",
+  override: false, condition: "starts its turn &Reference[Bloodied]"}, effects: [{_id: "effberserk000000"}], roll: {formula: "1d6"}})},
+[effect("effberserk000000", "Berserk", [], {value: 99, units: "rounds"})]);
+
+test("R9: a state rolled for as a Bloodied turn starts (a golem's Berserk) is a draw keeping its marker on a 6, ended once not Bloodied", () => {
+  const result = berserk(BERSERK);
+  const [rule] = result.items[0].system.ruleElements;
+  assert.deepEqual([rule.data.event, rule.data.predicate], ["turn.started", {all: [{bloodied: true}, {not: {hasCondition: "berserk"}}]}]);
+  const {action} = rule.data;
+  assert.deepEqual(action.draw, {choiceId: "roll", formula: "1d6"});
+  const [keep] = action.configuration[0].effects;
+  assert.deepEqual([keep.keep["roll-6"], keep.keep["roll-3"]], [["berserk"], []]);
+  const [marker] = action.effects;
+  assert.deepEqual([marker.slug, marker.ruleElements[0].data.predicate, marker.ruleElements[0].data.action.ends],
+    ["berserk", {not: {bloodied: true}}, {statuses: ["berserk"]}]);
+  assert.deepEqual(result.notes, ["draw: what else its result's text says is by hand"]);
+  valid(action);
+  // Without its ending ("no longer Bloodied") nothing is read.
+  assert.ok(berserk(BERSERK.replace(" or it is no longer Bloodied", "")).notes[0].includes("is passive or triggered"));
+});

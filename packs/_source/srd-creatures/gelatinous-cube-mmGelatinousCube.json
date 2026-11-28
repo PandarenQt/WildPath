@@ -82,7 +82,6 @@
           },
           "conversion": {
             "notes": [
-              "\"Total Cover\" is passive or triggered: not automated",
               "\"Pull Check\" is passive or triggered: not automated",
               "\"Puller Damage\" is passive or triggered: not automated"
             ]
@@ -362,7 +361,6 @@
       },
       "conversion": {
         "notes": [
-          "Ooze Cube: \"Total Cover\" is passive or triggered: not automated",
           "Ooze Cube: \"Pull Check\" is passive or triggered: not automated",
           "Ooze Cube: \"Puller Damage\" is passive or triggered: not automated",
           "Transparent: \"check\" is passive or triggered (narrative): not automated"

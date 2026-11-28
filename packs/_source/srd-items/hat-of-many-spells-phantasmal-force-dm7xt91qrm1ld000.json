@@ -34,14 +34,9 @@
         }
       },
       "targeting": {
-        "type": "area"
-      },
-      "area": {
-        "shape": "cube",
-        "size": {
-          "value": 10,
-          "unit": "ft"
-        }
+        "type": "single",
+        "required": true,
+        "count": 1
       },
       "save": {
         "ability": "intellect",
@@ -76,7 +71,8 @@
             "expiry": "turnStart"
           },
           "saveOutcomePolicy": "failure",
-          "concentration": true
+          "concentration": true,
+          "slug": "seeing-illusions"
         }
       ],
       "metadata": {
@@ -103,7 +99,7 @@
       "conversion": {
         "notes": [
           "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
-          "\"Phantasm Damage\" is passive or triggered: not automated"
+          "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand"
         ]
       },
       "price": 40000,

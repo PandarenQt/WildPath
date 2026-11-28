@@ -239,8 +239,9 @@ debuff with its own rules.
     (4d6)" on a save, and a curse's "decreases by 10 (3d6) every 24 hours" (Mummy, Mummy Lord: a `time.elapsed`
     Trigger beside the curse whose self Action applies a rolled drain, with no `restsLeft`). Each drain applies on the
     outcome its sentence follows. A drain whose outcome or ending sits elsewhere in its text stays by hand with a note
-    (a 2014 "must succeed on ... or", "Subsequent Failures", "until removed by greater restoration"). So do the Death
-    Dog's and Otyugh's drains, which come from repeated saves the engine can't run yet.
+    (a 2014 "must succeed on ... or", "Subsequent Failures", "until removed by greater restoration"). So does the Death
+    Dog's drain, which comes from a repeated save the engine can't run yet. The Otyugh's, a save at each Long Rest
+    while Poisoned, is a `rest.completed` Trigger beside that condition (wave E C6a; content-packs.md).
     Its "and the vampire regains Hit Points equal to that amount" is a healing entry on its user by the same damage
     (`appliesTo: "source"`, `amount: {damage}`, the drain's outcome: "Healing for its user" under Component Model); a
     drain by dice keeps that by hand. The converter also reads a user's own share ("you regain Hit Points equal to half
@@ -331,7 +332,7 @@ with the combat not started, or outside combat, it is true, any time being its t
 action bar (redrawn as the turn moves on, the combat starts or ends: `updateCombat`, `deleteCombat`), never taken from
 an intent, and is not stored. `{equals: {path: "ownTurn", value: true}}` makes an Action
 usable only on its creature's turn: Phantasmal Force's Phantasm Damage ("on each of your turns", once a turn by its own
-resource; not converted yet, wave E C6a), or a homebrew "as a Bonus Action on your turn" follow-up of a lasting spell; `{not: ...}` makes one usable
+resource, at the creature its cast marked: converted in wave E C6a), or a homebrew "as a Bonus Action on your turn" follow-up of a lasting spell; `{not: ...}` makes one usable
 only off it in combat. `controller.ownTurn` is the running-turn fact for a vehicle's or companion's `controller`, false
 outside a started combat (Q33). A Trigger's own
 `ownTurn` key (reactions.md) is separate and gates an offer, not `requires`, with the same meaning outside combat.

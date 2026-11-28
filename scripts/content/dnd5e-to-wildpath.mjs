@@ -1648,11 +1648,15 @@ function featureStatus(name) {
 }
 
 function hitOffer(document, activity, activities=[]) {
-  if ( !["damage", "save"].includes(activity?.type) ) return null;
+  // A passive utility giving an effect is one too: the mark it leaves on the creature hit (Quivering Palm's Instill
+  // Vibrations: hitMark).
+  if ( !["damage", "save"].includes(activity?.type) && !((activity?.type === "utility") && !activity.activation?.type
+    && (activity.effects ?? []).length) ) return null;
   // One its text names no paragraph for, whose activation says when it is used ("Take Fire damage from failing a saving
   // throw": a Helm of Brilliance's Explosive Emanation), is used then: another property's "when you hit" is not its own.
+  // A mark's (a utility's) is its feature's own text.
   const condition = activity.activation?.condition ?? "";
-  const own = (condition && (activityParagraph(document, activity) == null)) ? "" : activityText(document, activity);
+  const own = (condition && (activity.type !== "utility") && (activityParagraph(document, activity) == null)) ? "" : activityText(document, activity);
   const text = `${condition} ${own}`;
   const hit = /\bwhen (?:you|it|the [^.,]{1,40}?) hits? (?:a creature|a target|an enemy|one or more creatures|a creature or an object)? ?with (an attack roll|a weapon|a melee weapon|a melee attack|an attack)/iu
     .exec(text);
@@ -2444,8 +2448,11 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
   const areaScaling = scaled ? {perStep: scaledAt(2) - size, steps} : null;
   const rangeUnits = pick(activity, system, "range").units ?? system.range?.units;
   // A line dnd5e never places (`prompt: false`) on an activity that affects one creature is the path to that creature, not
-  // an area (Conjure Infernal Chain's chain): that creature.
-  const path = (template.type === "line") && (target.prompt === false) && (number(affects.count) === 1);
+  // an area (Conjure Infernal Chain's chain): that creature. So is such a Cube or square: the size of what it makes for that
+  // creature (Phantasmal Force's phantasm, "no larger than a 10-foot Cube"), not an area the others in it save against.
+  // Not a space doused (Oil's Douse Space: one 5-foot square).
+  const path = ((template.type === "line") || (["cube", "square"].includes(template.type) && CREATURE_TARGETS.has(affects.type ?? "")))
+    && (target.prompt === false) && (number(affects.count) === 1);
   if ( template.type && !path ) {
     // A Cube (or a square) is a block of fields; a circle is radial, as a sphere is.
     const shape = {sphere: "radial", cylinder: "radial", circle: "radial", radius: rangeUnits === "self" ? "emanation" : "radial", cone: "cone",
@@ -2848,6 +2855,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // What its effect gives while it lasts and when it ends (Haste's extra action and lethargy): on the first effect it applies.
   let ended = effectEndedTrigger({document, activities, system, spell, level, scales, saveDC, spellDC, creature, beasts, names});
   let extra = extraActionGrant(document);
+  // Its effect's damage and repeated save at the start of each of its creature's turns (Searing Smite's Seared).
+  let turnSave = turnSaveRepeat({document, activities, system, spell, level, scales, saveDC, spellDC, creature, beasts, names});
+  // Kept apart from turnSave, which is cleared once its effect carries the rule, so the save is skipped in any activity order.
+  const turnSaveActivity = turnSave?.activity;
+  // Its damage dealt on its user's later turns to the creature it marked (Phantasmal Force's Phantasm Damage).
+  const followUp = turnFollowUp(document, activities);
+  // The mark its hit offer leaves, which its End Action reaches and ends (Quivering Palm's Lethal Vibrations).
+  const mark = hitMark(document, activities);
   const hazard = hazardOf(document, activities, system);
   // What else a hazard's text says (its growth, its AC and HP, a Disadvantage while in it) is by hand.
   if ( hazard ) allNotes.push("hazard: what else its description says is by hand");
@@ -2933,6 +2948,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // So is its damage every so often while that condition lasts (Mucus Cloud's curse: intervalDamageEffects).
     // And its drain's dice every so often (a Mummy's "HP Max Decrease": intervalDrainEffects).
     if ( turnStartDamage(document, activity) || intervalDamage(document, activity) || drainRollOf(document, activity) ) continue;
+    // So is the damage and save its effect repeats each turn (turnSaveRepeat: Searing Smite's Start of Turn Save).
+    if ( activity === turnSaveActivity ) continue;
+    // And the save its condition's creature makes as it finishes a rest (restSaveEffects: an Otyugh's Bite).
+    if ( restSave(document, activity) ) continue;
     // dnd5e's passive helper rolling a feature's dice less those an option gave up ("(... - @scaling)d6": Cunning Sneak
     // Attack) is no Action: the option's own `rider.forgoDice` gives them up.
     if ( (activity.type === "damage") && ["", "none", "special"].includes(activation)
@@ -2991,20 +3010,33 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // What dnd5e says happens as its creature's turn starts (`turnStart`: a Barbed Devil's Barbed Hide, Tasha's Unarmed
     // Fighting's grappled damage) is the same automatic Trigger as a passive one's, not a free Action anyone may use.
     // One it can't read (a Stirge's Attached damage) stays the Action it was.
-    const turnStart = (activation === "turnStart") ? turnAreaTrigger({document, activity, system, spell, level, scales, notes, pool, names,
-      saveDC, spellDC, creature, beasts}) : null;
+    // So is what a swallower does to the swallowed each turn, whatever activation dnd5e gives it (a Giant Toad's "action").
+    const swallowedNotes = [];
+    const swallowing = ((activity.type === "damage") && !["", "none", "special", "turnStart"].includes(activation))
+      ? turnAreaTrigger({document, activity, system, spell, level, scales, notes: swallowedNotes, pool, names, saveDC, spellDC, creature, beasts})
+      : null;
+    const turnStart = swallowing?.data?.around?.swallowed ? swallowing : ((activation === "turnStart") ? turnAreaTrigger({document, activity, system,
+      spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts}) : null);
+    if ( turnStart && (turnStart === swallowing) ) notes.push(...swallowedNotes);
     if ( turnStart ) {
       initiativeRules.push(turnStart);
       allNotes.push(...notes);
       continue;
     }
     if ( ["", "none", "special"].includes(activation) && !onHit && !enchant && !template && !trades && !trapTier && !setTrap && !retaliates
-      && !lights && !crafted && !listed.activation?.free && !USED_AT_TURN_START.has(identifierOf(document)) ) {
+      && !lights && !crafted && !listed.activation?.free && !USED_AT_TURN_START.has(identifierOf(document)) && (activity !== followUp?.activity) ) {
       // A recharge when its creature rolls Initiative (Persistent Rage, Uncanny Metabolism, Archdruid): automatic.
       const recharge = initiativeTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
         beasts}) ?? restTrigger(document, activity);
       if ( recharge ) {
         initiativeRules.push(recharge);
+        continue;
+      }
+      // A state it may fall into as its turn starts Bloodied (a golem's Berserk): automatic.
+      const bloodied = bloodiedRoll(document, activity);
+      if ( bloodied ) {
+        initiativeRules.push(bloodied.rule);
+        allNotes.push(...bloodied.notes);
         continue;
       }
       // Healing as world time passes (Ring of Regeneration's "every 10 minutes"): a time.elapsed Trigger.
@@ -3078,7 +3110,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const escape = (activity.type === "check") && /escape/i.test(activity.name ?? "");
       // A free cast's own use (Dragon Companion's Expend Use) is its free cast.
       if ( !trait && !marked && !metamagic && !escape && !OFFERED_BY_ENGINE.has(identifierOf(document)) && !FEATURE_ACTIONS[identifierOf(document)]
-        && !FREE_CASTS[identifierOf(document)] && !restatesItself(document, activity) ) {
+        && !FREE_CASTS[identifierOf(document)] && !restatesItself(document, activity) && !restatedStatuses(document, activity, creature) ) {
         // A trait whose text names no game rule (an option's heading, a 2014 trait's flavor) is its own description. So is
         // a check that only tells an illusion or a disguise for what it is (revealsOnly).
         const narrative = NARRATIVE_ACTIVITIES.has(activity.name ?? "") || revealsOnly(document, activity)
@@ -3222,6 +3254,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ?? etherealDefinition({document, activity, system, spell, level, pool, names, scales})
       ?? otherFormDefinition({document, activity, system, spell, level, pool, names, scales, img})
       ?? swallowDefinition({document, activity, system, spell, level, pool, names, scales});
+    // "If the toad dies, a swallowed creature is no longer Restrained": its Restrained ends with its giver (`sourceDies`).
+    if ( definition?.effects?.length && SWALLOWER_DIES.test(lookupsRead(plainText(document))) ) definition = {...definition,
+      effects: definition.effects.map(effect => ((effect.conditionId === "restrained")
+        ? {...effect, metadata: {...(effect.metadata ?? {}), endsWhen: "sourceDies"}} : effect))};
     // What a text rule made it sustain (Flame Blade's light, Expeditious Retreat's marker) is what it concentrates on.
     if ( definition && sustainsConcentration(definition) ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
     if ( !definition ) {
@@ -3291,6 +3327,31 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       if ( ended ) folded.add(ended.activity);
       notes.push(...(extra?.notes ?? []), ...(ended?.notes ?? []));
       ended = extra = null;
+    }
+    const seared = turnSave ? (definition.effects ?? []).find(effect => effect.type === "effect") : null;
+    if ( seared ) {
+      definition = bindSlot({...definition, effects: definition.effects.map(effect => ((effect === seared) ? {...effect,
+        ruleElements: [...(effect.ruleElements ?? []), structuredClone(turnSave.rule)],
+        metadata: {...(effect.metadata ?? {}), repeatSave: turnSave.repeatSave}} : effect))});
+      notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${seared.name}" marks its creature only; its rules are by hand`),
+        ...turnSave.notes);
+      turnSave = null;
+    }
+    // Its marker has the status its follow-up (turnFollowUp) or its End Action (hitMark) reaches; one its text keeps on one
+    // creature at a time replaces the last.
+    for ( const marked of [followUp, mark].filter(Boolean) ) if ( definition.effects?.some(effect => (effect.type === "effect") && (effect.name === marked.name)) ) {
+      definition = {...definition, effects: definition.effects.map(effect => ((effect.name === marked.name)
+        ? {...effect, slug: marked.slug, ...(marked.only ? {replacesEarlier: true} : {})} : effect))};
+    }
+    if ( mark && (activity === mark.activity) ) notes.push("mark: how long it lasts and other ways its text ends it are by hand");
+    if ( mark && /^End\b/u.test(activity.name ?? "") && ["single", "multiple"].includes(definition.targeting?.type) ) {
+      definition = {...definition, targeting: {...definition.targeting, sourceCondition: mark.slug},
+        ends: {...(definition.ends ?? {}), statuses: [mark.slug], fromSource: true}};
+    }
+    if ( activity === followUp?.activity ) {
+      definition = turnFollowUpDefinition(definition, followUp);
+      notes.splice(0, notes.length, ...notes.filter(note => !/^(?:not automated|activation:|range:)/u.test(note)),
+        `follow-up: where its target must be ("${/\bif it is [^.]*/iu.exec(plainText(document))?.[0] ?? "its text"}") is by hand`);
     }
     // What a summoned creature does at its summoner's cost (dnd5e's "Bonus Action used by summoner"; "As a Bonus Action,
     // you can move the sphere up to 30 feet"): its summoner pays (`controllerCosts`), and moving it is that many feet of
@@ -3734,6 +3795,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       notes.push(...riders.notes);
     }
     if ( flurry ) reacting.system.ruleElements.push(structuredClone(FLURRY_POOL));
+    if ( activity === followUp?.activity ) reacting.system.ruleElements.push({schemaVersion: 1, id: `${followUp.resourceId}-uses`,
+      type: "GrantResource", data: {resourceId: followUp.resourceId, label: activity.name || document.name, maximum: 1, recovery: "turn"}});
     // Retaliation is no choice: it happens whenever it is hit (`reactionPolicy: always`).
     if ( retaliates || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
     items.push(reacting);
@@ -4574,6 +4637,19 @@ function restatesItself(document, activity) {
     const effect = (document.effects ?? []).find(each => each._id === entry._id);
     return effect && effectChanges(effect).every(({key, value}) => RESTATED_KEYS.test(key) || (RESTATED_OWN.test(key)
       && (Array.isArray(own(key)) ? own(key).includes(value) : (String(own(key)) === String(value)))));
+  });
+}
+/**
+ * A passive utility whose dnd5e effects only give statuses another Item of its creature applies through a save or an attack
+ * (a Gelatinous Cube's Ooze Cube "Total Cover", which its Engulf gives): a restatement, not a gap. shortcut: the same
+ * status is taken to hold in the same circumstance; upgrade if a stat block restates a status under a narrower one.
+ */
+function restatedStatuses(document, activity, creature) {
+  if ( (activity.type !== "utility") || !(activity.effects ?? []).length ) return false;
+  const others = Object.entries(creature?.appliedStatuses ?? {}).filter(([id]) => id !== document._id).flatMap(([, statuses]) => statuses);
+  return activity.effects.every(ref => {
+    const statuses = (document.effects ?? []).find(effect => effect._id === ref._id)?.statuses ?? [];
+    return statuses.length && statuses.every(status => others.includes(status));
   });
 }
 const RESTATED_KEYS = /^(?:name|img|system\.(?:description\.value|unidentified\.\w+|rarity|price\.\w+|attunement))$/u;
@@ -6664,8 +6740,9 @@ function turnStartDamage(document, activity) {
 /** A save of its document's that gives something lasting: an effect, or only how long it lasts (its marker carries it). */
 const givesLastingSave = document => Object.values(document.system?.activities ?? {}).some(entry => (entry.type === "save")
   && ((entry.effects ?? []).length
-    // A save with nothing but how long it lasts (a Bearded Devil's infernal wound, 1 minute): its marker carries it.
-    || (!(entry.damage?.parts ?? []).length && lastingDuration(entry.duration))));
+    // A save with nothing but how long it lasts (a Bearded Devil's infernal wound, 1 minute), or that and its own damage (a
+    // Horned Devil's Infernal Tail): its marker carries it.
+    || lastingDuration(entry.duration)));
 
 /**
  * A stat block's damage activity, without an activation, its text deals every so often as world time passes beside a save
@@ -6865,6 +6942,44 @@ function intervalDrainEffects(document, effects, notes) {
     id: slug, type: "Trigger", data: {event: "time.elapsed", every: drain.every, predicate: {hasCondition: carrier.conditionId},
       action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
         targeting: {type: "self"}, effects: [{id: "effect-1", ...drainEffect(document, {formula: drain.formula})}]}}}]);
+}
+
+/**
+ * "Whenever the Poisoned target finishes a Long Rest, it is subjected to the following effect. ... Failure: The target's
+ * Hit Point maximum decreases by 1d10 ... Success: The Poisoned condition ends." (an Otyugh's Bite): its save activity,
+ * which its document's other Action gives that condition, else null.
+ */
+const REST_SAVE = /\bWhenever the (\w+) target finishes a (Long|Short) Rest\b/u;
+function restSave(document, activity) {
+  const said = (activity?.type === "save") ? REST_SAVE.exec(plainText(document)) : null;
+  const text = inlineRolls(lookupsRead(plainText(document)));
+  const formula = said ? DRAIN_ROLL.exec(text)?.[1].replace(/\s+/gu, "") : null;
+  return (formula && simpleFormulaBounds(formula) && new RegExp(String.raw`\bSuccess:\s*The ${said[1]} condition ends\b`, "u").test(text)
+    && Object.values(document.system?.activities ?? {}).some(entry => (entry !== activity) && (entry.effects ?? []).length))
+    ? {name: said[1], rest: said[2], formula} : null;
+}
+
+/**
+ * Its rest save (restSave) as an effect beside the condition its Action gives: an automatic `rest.completed` Trigger, on
+ * that rest while its creature has that condition, whose Action is the save at its own DC on that creature. A failure
+ * drains its Hit Point maximum by the dice (DRAIN_ROLL), only while it has the condition; a success removes the condition.
+ * shortcut: the drains and this effect stay, inert, after the condition ends, and count again if it is given again by
+ * anything (intervalDamageEffects' precedent); upgrade when an effect can end with the condition it came beside.
+ */
+function restSaveEffects(document, effects, options) {
+  const activity = Object.values(document.system?.activities ?? {}).find(entry => restSave(document, entry));
+  const {name, rest, formula} = activity ? restSave(document, activity) : {};
+  const carrier = effects.find(effect => (effect.type === "condition") && (effect.conditionId === name?.toLowerCase()));
+  const save = carrier ? convertActivity({...options, document, activity, notes: [], pool: null})?.save : null;
+  if ( !save ) return [];
+  const condition = {hasCondition: carrier.conditionId};
+  const slug = `${slugify(document.name)}-rest-save`;
+  const drain = drainEffect(document, {formula}, {saveOutcomePolicy: "failure"});
+  return conditionCompanions(effects, carrier, `${document.name} (${rest} Rest)`, [{schemaVersion: 1, id: slug, type: "Trigger",
+    data: {kind: "automation", event: "rest.completed", predicate: {all: [{equals: {path: "event.data.restType", value: `${rest.toLowerCase()}Rest`}},
+      condition]}, action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
+      targeting: {type: "self"}, save, effects: [{id: "effect-1", ...drain, ruleElements: drain.ruleElements.map(rule => ({...rule, predicate: condition}))},
+        {id: "effect-2", type: "condition", conditionId: carrier.conditionId, levels: -1, saveOutcomePolicy: "success"}]}}}]);
 }
 
 /** A utility activity rolling its document's interval drain's dice (a Mummy's "HP Max Decrease"): that drain's own. */
@@ -8183,6 +8298,71 @@ function effectEndedTrigger({document, activities, system, spell, level, scales,
       label: document.name, costs: {allOf: []}, effects}}}};
 }
 
+/**
+ * "At the start of each of its turns until the spell ends, the target takes 1d6 Fire damage and then makes a Constitution
+ * saving throw. ... On a successful save, the spell ends." (Searing Smite), its damage and save an activity of their own:
+ * what the effect its Action gives does while it lasts. `{activity, rule, repeatSave}`: an automatic `turn.started`
+ * Trigger dealing that activity's damage (a table on the slot, slotGrowth), then that save repeated at the start of the
+ * turn at its DC, its own ability and DC on the effect (`metadata.repeatSave`, an expression frozen as it lands), so a
+ * success ends it. Null without that wording or a save activity of that ability.
+ */
+const TURN_SAVE = /\bAt the start of each of its turns until the (?:spell|effect) ends, the target takes [^.]*?\bdamage and then makes an? (\w+) saving throw\b/iu;
+function turnSaveRepeat({document, activities, system, spell, level, scales, saveDC, spellDC, creature, beasts, names}) {
+  const text = plainText(document);
+  const said = TURN_SAVE.exec(text);
+  if ( !said || !/\bOn a successful save, the (?:spell|effect) ends\b/iu.test(text) ) return null;
+  const activity = activities.find(entry => (entry.type === "save") && (entry.damage?.parts ?? []).length
+    && [].concat(entry.save?.ability ?? []).some(ability => ABILITY_WORDS[ability]?.test(said[1])));
+  const save = activity ? convertActivity({document, activity, system, spell, level, scales, notes: [], pool: null, saveDC, spellDC, creature,
+    beasts, names})?.save : null;
+  const dc = save?.dc?.valueExpression ? {valueExpression: save.dc.valueExpression} : number(save?.dc?.value);
+  const notes = [];
+  const damage = (save && (dc != null)) ? activityDamage(activity, {spell, scales, notes, slotted: true, level}) : [];
+  if ( !damage.length ) return null;
+  const slug = `${slugify(document.name)}-turn-damage`;
+  return {activity, notes, repeatSave: {timing: "turnStart", ability: save.ability, dc}, rule: {schemaVersion: 1, id: slug, type: "Trigger",
+    data: {kind: "automation", event: "turn.started", action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []},
+      damage}}}};
+}
+
+/**
+ * "On each of your turns, such a phantasm can deal 2d8 Psychic damage to the target" (Phantasmal Force): a passive damage
+ * activity its user deals on its own turns to the creature its other activity marked. `{activity, name, slug, resourceId}`:
+ * that activity, the marker's name and slug (its dnd5e effect with no status) and its once-a-turn pool's id, else null. Its Action
+ * (turnFollowUpDefinition) reaches only a creature with that marker from its user (`targeting.sourceCondition`), on its
+ * user's turn (`requires` ownTurn), once a turn (a GrantResource refilled each turn, Blink Steps' shape).
+ */
+function turnFollowUp(document, activities) {
+  if ( !/\bOn each of your turns, [^.]*?\bcan deal [^.]*?\bdamage to the target\b/iu.test(plainText(document)) ) return null;
+  const activity = activities.find(entry => (entry.type === "damage") && !entry.activation?.type && (entry.damage?.parts ?? []).length);
+  const marked = activities.flatMap(entry => (entry.effects ?? []).map(ref => (document.effects ?? []).find(effect => effect._id === ref._id)))
+    .find(effect => effect && !effectStatuses(effect).length);
+  // Its pool is its document's, not its activity's name (often "Damage" or ""); the Hat's copy of the spell shares it.
+  return (activity && marked) ? {activity, name: marked.name, slug: slugify(marked.name), resourceId: `${identifierOf(document)}-follow-up`} : null;
+}
+
+/** Its follow-up's Action (turnFollowUp): at the marked creature, on its user's turn, once a turn; a later use of its spell. */
+const turnFollowUpDefinition = (definition, followUp) => ({...definition, costs: {allOf: [{capability: followUp.resourceId, amount: 1}]},
+  range: {type: "special"}, targeting: {type: "single", required: true, count: 1, sourceCondition: followUp.slug},
+  requires: {equals: {path: "ownTurn", value: true}}, metadata: {...(definition.metadata ?? {}), followUp: true}});
+
+/**
+ * The mark its hit offer leaves on the creature hit (a passive utility's dnd5e effect with no status: Quivering Palm's
+ * Lethal Vibrations): `{activity, name, slug, only}`, `only` for "only one creature under the effect of this feature at a
+ * time" (each new mark replaces the last: `replacesEarlier`). Its document's "End <...>" Action then reaches only a
+ * creature with that mark from its user and ends it (`targeting.sourceCondition`, `ends.statuses` with `fromSource`).
+ */
+function hitMark(document, activities) {
+  const activity = activities.find(entry => (entry.type === "utility") && hitOffer(document, entry, activities));
+  const effect = (activity?.effects ?? []).map(ref => (document.effects ?? []).find(each => each._id === ref._id))
+    .find(each => each && !effectStatuses(each).length);
+  return effect ? {activity, name: effect.name, slug: slugify(effect.name),
+    only: /\bonly one creature under the effect of this (?:feature|spell) at a time\b/iu.test(plainText(document))} : null;
+}
+
+/** A swallower's death freeing what it swallowed from Restrained (a Giant Toad's, a Behir's, a Giant Frog's). */
+const SWALLOWER_DIES = /\bif (?:the|it) [^.,]{0,60}?\bdies, (?:a|the) swallowed (?:creature|target) is no longer Restrained\b/iu;
+
 /** The tags of each action a limited extra action may take (extraActionGrant): the Attack action's attack, Grapple or Shove. */
 const EXTRA_ACTION_TAGS = Object.freeze({Attack: ["attack", "id:common:grapple", "id:common:shove", "id:common:push"],
   Dash: ["id:common:dash"], Disengage: ["id:common:disengage"], Hide: ["id:common:hide"], Utilize: ["id:common:utilize"],
@@ -9438,6 +9618,38 @@ function restTrigger(document, activity) {
       targeting: {type: "self"}, effects: [{id: "effect-1", type: "condition", conditionId: "exhaustion", levels: -1}]}}};
 }
 
+/**
+ * "Whenever the golem starts its turn Bloodied, roll 1d6. On a 6, the golem goes berserk. ... it remains so until it is
+ * destroyed or it is no longer Bloodied." (a Flesh or Clay Golem's Berserk Check): an automatic `turn.started` Trigger,
+ * while its creature is Bloodied and not yet in that state, drawing its dice (`draw`, one option per number); the number
+ * named keeps its dnd5e effect as a marker of that state (its slug), which ends itself at the start of a turn its creature
+ * is no longer Bloodied (its own Trigger, `ends.statuses`); any other keeps nothing. What it does in that state is noted.
+ * Null for any other activity.
+ */
+// shortcut: the state ends at a turn start, not the moment healing lifts its creature above Bloodied; end it then once an
+// automatic Trigger can run on a hit-point change.
+const BLOODIED_ROLL = /\bWhenever (?:the|it) [^.]{0,40}?\bstarts its turn (?:&(?:amp;)?Reference\[)?Bloodied\]?, roll (?:\[\[\/r )?(\d*)d(\d+)(?:\]\])?\. On an? (\d+), (?:the|it) [^.]{0,40}?\bgoes (\w+)\b/iu;
+function bloodiedRoll(document, activity) {
+  const said = (activity?.type === "utility") ? BLOODIED_ROLL.exec(lookupsRead(plainText(document))) : null;
+  const effect = said ? (activity.effects ?? []).map(ref => (document.effects ?? []).find(each => each._id === ref._id)).find(Boolean) : null;
+  const [count, faces, on] = said ? [Number(said[1] || 1), Number(said[2]), Number(said[3])] : [];
+  if ( !effect || (count !== 1) || !(on >= 1) || (on > faces) || !/\bno longer Bloodied\b/iu.test(plainText(document)) ) return null;
+  const slug = slugify(said[4]);
+  const self = {costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}};
+  const numbers = Array.from({length: faces}, (_, index) => index + 1);
+  return {notes: ["draw: what else its result's text says is by hand"], rule: {schemaVersion: 1, id: `${slug}-roll`, type: "Trigger",
+    data: {kind: "automation", event: "turn.started", predicate: {all: [{bloodied: true}, {not: {hasCondition: slug}}]},
+      action: {schemaVersion: 1, id: `action:${slug}-roll`, label: document.name, ...self,
+        effects: [{id: slug, type: "effect", name: effect.name, slug, ...(effect.img ? {img: effect.img} : {}),
+          ruleElements: [{schemaVersion: 1, id: `${slug}-ends`, type: "Trigger", data: {kind: "automation", event: "turn.started",
+            predicate: {not: {bloodied: true}}, action: {schemaVersion: 1, id: `action:${slug}-ends`, label: effect.name, ...self,
+              ends: {statuses: [slug]}}}}]}],
+        configuration: [{id: "roll", type: "option", label: document.name, required: true,
+          options: numbers.map(roll => ({id: `roll-${roll}`, label: String(roll), range: [roll, roll]})),
+          effects: [{type: "keepEffect", effectIds: [slug], keep: Object.fromEntries(numbers.map(roll => [`roll-${roll}`, (roll === on) ? [slug] : []]))}]}],
+        draw: {choiceId: "roll", formula: `1d${faces}`}}}}};
+}
+
 /** How often as world time passes: "every 10 minutes", "once per hour" (the number, then the unit). */
 const INTERVAL = /\b(?:every|each|per)\s+(?:(\d+)\s+)?(minute|hour|day)s?\b/iu;
 
@@ -9914,8 +10126,11 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Something done to another creature that dnd5e leaves at "self" range (a Gelatinous Cube's Engulf save, a Basilisk's
   // second Petrifying Gaze save, Raise Dead's dead creature, a smite's creature hit): that creature, wherever it is.
   // A heal stays its user's unless it is a spell's (a potion is drunk; an Aboleth's Psychic Drain heals the aboleth).
+  // So is a spell cast "immediately after hitting a target" (Searing Smite, Ensnaring Strike), whose dnd5e affects leaves
+  // no type: the creature hit.
   const affected = pick(activity, system, "target").affects?.type ?? "";
-  if ( (definition.targeting?.type === "self") && CREATURE_TARGETS.has(affected) && !["utility", "summon", "transform"].includes(activity.type)
+  const afterHit = spell && /\bimmediately after hitting (?:a|the) (?:target|creature)\b/iu.test(pick(activity, system, "activation").condition ?? "");
+  if ( (definition.targeting?.type === "self") && (CREATURE_TARGETS.has(affected) || afterHit) && !["utility", "summon", "transform"].includes(activity.type)
     && ((activity.type !== "heal") || spell) )
     Object.assign(definition, {range: {type: "special"}, targeting: {type: "single", required: true, count: 1}});
 
@@ -10318,6 +10533,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( activity.type === "save" ) effects.push(...turnStartDamageEffects(document, effects, {spell, scales, notes, slotted}));
   // And every so often as world time passes while it lasts (an Aboleth's Mucus Cloud curse, outside water).
   if ( activity.type === "save" ) effects.push(...intervalDamageEffects(document, effects, {spell, scales, notes}));
+  // And its save as its creature finishes a rest while it lasts (an Otyugh's Bite).
+  if ( !restSave(document, activity) ) effects.push(...restSaveEffects(document, effects, {system, spell, level, scales, saveDC, spellDC, creature,
+    beasts, names}));
   // "While Poisoned, the target can't regain Hit Points" (a Bone Devil's Sting; "Until this poison ends": a Bearded
   // Devil's Beard; "While cursed": a Mummy's Rotting Fist): beside the effect bringing that condition, one capping its
   // healing at 0 for as long as it has the condition (Lesser Restoration ending it ends the cap too).
@@ -10372,11 +10590,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
     }
     if ( effects.length ) definition.effects = effects;
   }
-  if ( definition.save && !damage.length && !healing.length && !effects.length && !definition.check && !forcedMovement(document, definition) ) {
+  // A damaging save whose failure also leaves a lasting wound dealing damage at the start of each turn (a Horned Devil's
+  // Infernal Tail) gets that wound's marker too.
+  const wounds = (activity.type === "save") && damage.length && lastingDuration(pick(activity, system, "duration"))
+    && turnStartDamageRules(document, {spell, scales, notes: [], slotted}).length;
+  if ( definition.save && (!damage.length || wounds) && !healing.length && !effects.length && !definition.check && !forcedMovement(document, definition) ) {
     const outcome = failedSaveOutcome(document);
     const {levels, choose} = outcome;
     const lasts = outcomeLasts(outcome, outcome.duration);
-    const conditions = (lasts === false) ? [] : outcome.conditions;
+    const conditions = ((lasts === false) || wounds) ? [] : outcome.conditions;
     // "a Huge or smaller creature", "succeeds automatically if it is Huge or larger" (a Net): none bigger is affected.
     const maxSize = sizeLimitOf(document);
     for ( const conditionId of conditions ) effects.push({id: `effect-${effects.length + 1}`, type: "condition", conditionId,
@@ -10593,6 +10815,10 @@ export function convertActor(document, options={}) {
     // The spell that makes it, when its biography is that spell's (a Flaming Sphere's: "@Embed[...Item.phbsplFlamingSph").
     madeBy: spells[/@Embed\[Compendium\.[\w.-]*?\.Item\.(\w+)/u.exec(String(system.details?.biography?.value ?? ""))?.[1] ?? ""] ?? null,
     legendaryResistances: number(system.resources?.legres?.max) ?? 0,
+    // The dnd5e statuses each of its Items' save and attack activities apply, by Item id (restatedStatuses).
+    appliedStatuses: Object.fromEntries((document.items ?? []).map(item => [item._id, Object.values(item.system?.activities ?? {})
+      .filter(activity => ["save", "attack"].includes(activity?.type)).flatMap(activity => (activity.effects ?? [])
+        .flatMap(ref => (item.effects ?? []).find(effect => effect._id === ref._id)?.statuses ?? []))])),
     // An activity linked by its Item ("[[/item .mmSpellcasting00.Activity.DJGc...]]": an Ancient Silver Dragon's Ice
     // Knife) by its name, else its spell's.
     itemNames: Object.fromEntries((document.items ?? []).flatMap(item => [[item._id, item.name],
