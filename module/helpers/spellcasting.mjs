@@ -15,12 +15,24 @@ export const hitDiePoolId = (faces) => `hit-die.d${faces}`;
  * Spending `count` Hit Dice of `faces`: each heals its roll plus the Fortitude modifier, at least `minimum` (2024: 1;
  * 2014: 0). Each die counts as at least what reaches that minimum (its `min`, as Great Weapon Fighting's), so the dice's
  * total alone, typed physical dice too, gives the healing: the total plus the modifier per die.
+ * A creature's Hit Die outcomes (`hitDieOutcomes`) change it: `maximum` gives `fixed`, the dice's total unrolled (each
+ * die its largest face), and `factor` multiplies the healing once floored.
  */
-export function hitDiceSpend(count, faces, modifier, { minimum = 1 } = {}) {
+export function hitDiceSpend(count, faces, modifier, { minimum = 1, maximum = false, factor = 1 } = {}) {
     // A floor above the die (a modifier of -faces or less) leaves every die at its minimum: the healing's own floor.
     const floor = Math.min(minimum - modifier, faces);
-    return { formula: `${count}d${faces}${floor > 1 ? `min${floor}` : ""}`,
-        healing: (total) => Math.max(count * minimum, total + (count * modifier)) };
+    return { formula: `${count}d${faces}${floor > 1 ? `min${floor}` : ""}`, fixed: maximum ? count * faces : null,
+        // shortcut: a doubled heal doubles the modifier part too (Q154 (b) default); split it if the owner rules otherwise.
+        healing: (total) => factor * Math.max(count * minimum, total + (count * modifier)) };
+}
+/**
+ * What a creature's `RollOutcome`s on `healing.hitDie` do to the Hit Point Dice it spends: `maximum` (Potion of
+ * Vitality: each die heals its largest face, unrolled) and `factor` (2 under any `double`, Periapt of Wound Closure;
+ * two doubles still give 2).
+ */
+export function hitDieOutcomes(outcomes = []) {
+    return { maximum: outcomes.some(entry => entry?.outcome === "maximum"),
+        factor: outcomes.some(entry => entry?.outcome === "double") ? 2 : 1 };
 }
 /**
  * 2014: a Long Rest gives back spent Hit Dice up to half of all of them (at least one), the largest dice first (a

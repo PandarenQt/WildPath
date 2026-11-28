@@ -23,7 +23,7 @@ import {trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs
 import {selectTableRows} from "../helpers/value-expressions.mjs";
 import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
-import {effectiveSpellcasting, hitDiceSpend, hitDiePoolId, longRestHitDice} from "../helpers/spellcasting.mjs";
+import {effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, hitDiePoolId, longRestHitDice} from "../helpers/spellcasting.mjs";
 import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, resolveActorCheckStatistic, resolveActorSaveStatistic}
   from "../helpers/combat-statistics.mjs";
 import {ROLL_TYPES, bonusDiceRequest, combineRollModes, countedRollTotal, createD20RollRequest, d20FormulaWith} from "../helpers/rolls.mjs";
@@ -1123,13 +1123,20 @@ export default class WildPathActor extends Actor {
     return {...result, messageId: message?.id ?? null};
   }
 
+  /** What this creature's `RollOutcome`s on `healing.hitDie` do to the Hit Point Dice it spends: `{maximum, factor}`. */
+  hitDieOutcomes() {
+    return hitDieOutcomes(this.getRollOutcomes(["healing.hitDie"]));
+  }
+
   /**
    * Spend Hit Dice on a short rest (2024): `{faces: count}`, each healing its roll plus the Fortitude modifier, at
-   * least 1 (0 under the 2014 rules), rolled in chat. Returns the hit points regained.
+   * least 1 (0 under the 2014 rules), rolled in chat. Its Hit Die outcomes apply: under `maximum` nothing is rolled
+   * (each die heals its largest face), and `factor` multiplies the healing. Returns the hit points regained.
    */
   async spendHitDice(dice) {
     const fortitude = actorAbilityModifier(this, "fortitude") ?? 0;
     const minimum = game.settings.get("wildpath", "rulesVersion") === "2014" ? 0 : 1;
+    const outcomes = this.hitDieOutcomes();
     let healed = 0;
     const values = {};
     for ( const [faces, wanted] of Object.entries(dice ?? {}) ) {
@@ -1137,7 +1144,16 @@ export default class WildPathActor extends Actor {
       const left = this.system.pools?.find(entry => entry.id === id)?.value ?? 0;
       const count = Math.min(Math.max(Math.floor(Number(wanted) || 0), 0), left);
       if ( !count ) continue;
-      const spend = hitDiceSpend(count, Number(faces), fortitude, {minimum});
+      const spend = hitDiceSpend(count, Number(faces), fortitude, {minimum, ...outcomes});
+      const flavor = amount => game.i18n.format("WILDPATH.REST.HitDice", {name: this.name, count, die: `d${faces}`, amount});
+      if ( spend.fixed != null ) {
+        const amount = spend.healing(spend.fixed);
+        values[id] = left - count;
+        healed += amount;
+        await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor: this}),
+          content: `<p>${foundry.utils.escapeHTML(flavor(amount))}</p>`});
+        continue;
+      }
       const shown = await requestShownDice(spend.formula, {type: ROLL_TYPES.HEALING,
         title: game.i18n.format("WILDPATH.REST.ShortRestTitle", {name: this.name})});
       // Closed unrolled: the roller backs out, so no further size is asked for.
@@ -1146,8 +1162,7 @@ export default class WildPathActor extends Actor {
       const amount = spend.healing(shown.result.total);
       values[id] = left - count;
       healed += amount;
-      await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this}),
-        flavor: game.i18n.format("WILDPATH.REST.HitDice", {name: this.name, count, die: `d${faces}`, amount})});
+      await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this}), flavor: flavor(amount)});
     }
     if ( foundry.utils.isEmpty(values) ) return 0;
     const health = this.system.resources.health;

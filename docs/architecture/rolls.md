@@ -80,7 +80,9 @@ total alone gives the healing. A creature's refill, Recharge and Portent prompts
 GM's Party Rest asks the GM for every character's dice. Closing the prompt rolls nothing: Hit Dice stay unspent (no
 further size is asked for), initiative stays unrolled and the rest of the set waits, Recharge stays spent, level-up keeps
 the fixed Hit Points, a refill gives nothing back, the ability-score button rolls the rest on the next click, and
-Portent's unrolled dice are lost with the old ones.
+Portent's unrolled dice are lost with the old ones. A creature whose rules give `maximum` on `healing.hitDie` spends
+its Hit Dice unrolled (each die its largest face), so no prompt is asked; `double` doubles the rolled healing
+(rule-elements.md, Hit Point Dice outcomes).
 
 The rule for what stays on Foundry dice: a roll the rules give a creature (its test, its initiative, its Hit Dice, its
 feature's dice) follows the policy, whoever's client rolls it; a timer or event table the system rolls for the GM's

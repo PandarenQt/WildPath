@@ -1047,11 +1047,13 @@ function rollOutcomeRuleElement(ruleElement) {
   // `reroll-damage-die`: on `damage.*`, `count` of its damage dice (default 1) below their average are rolled again, the
   // lowest first, `once` a turn if set (Piercer's Puncture). `critical-dice`: on `damage.*`, a Critical Hit rolls `dice`
   // more of its first component's die (Piercer). Both only when the damage has one of `damageTypes`, if any are named.
+  // `maximum` and `double`: on `healing.hitDie`, each Hit Point Die it spends heals its largest face unrolled, or twice
+  // its healing (Potion of Vitality, Periapt of Wound Closure; hitDieOutcomes in spellcasting).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "critical-range", "minimum-natural", "no-advantage",
-    "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice"].includes(data.outcome) ) {
+    "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double"].includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, critical-range, minimum-natural, no-advantage, minimum-score, half-on-success, ignore-resistance, "
-      + "reroll-damage-die or critical-dice.");
+      + "reroll-damage-die, critical-dice, maximum or double.");
   }
   const count = (data.count == null) ? 1 : Number(data.count);
   if ( (data.outcome === "reroll-damage-die") && !(Number.isInteger(count) && (count >= 1) && (count <= 10)) ) {

@@ -1070,6 +1070,19 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
 - Both are read only when the Action's damage has one of `damageTypes` (`actionCombatStatistics`: `criticalDice`,
   `rerollDice`).
 
+**Hit Point Dice outcomes (2026-11-28, wave E HDS).** Two `RollOutcome` outcomes on `healing.hitDie`, with no other
+fields, change the Hit Point Dice its creature spends:
+- `maximum`: each die heals its largest face, unrolled (Potion of Vitality's Full of Vitality effect).
+- `double`: the dice's healing, after its floor, is doubled (Periapt of Wound Closure). Two `double`s still give 2.
+
+`hitDieOutcomes(outcomes)` (spellcasting) reads them into `{maximum, factor}`; `WildPathActor#hitDieOutcomes()` asks its
+own rules. A Short Rest's spend (`spendHitDice`) passes them to `hitDiceSpend`, whose `fixed` is the unrolled total under
+`maximum`: no dice prompt, the healing posted as a plain chat line (`WILDPATH.REST.HitDice`), the ruleset minimum still
+applied. Example: `{"type": "RollOutcome", "data": {"domains": ["healing.hitDie"], "outcome": "maximum"}}` on an
+effect lasting an hour. Other uses: a shrine or tonic doubling rest healing; Supreme Healing's "highest number possible"
+could later read `maximum` on `healing.spell`. shortcut: a doubled heal also doubles the Fortitude modifier part (Q154
+(b) default). A Hit Die spent by an Action (`metadata.hitDie`) does not read them yet (wave E B33).
+
 **Saves another creature imposes (2026-10-31).** A `RollMode` on `imposed.save` or `imposed.save.<ability>` gives the
 saves its creature's Actions force Advantage or Disadvantage. Its predicate sees the Action's tags and its own creature's
 conditions (Magical Ambush: `{all: [{tagsAny: ["spell"]}, {hasCondition: "invisible"}]}`, Disadvantage). The target

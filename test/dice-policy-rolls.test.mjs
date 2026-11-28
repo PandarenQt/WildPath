@@ -98,6 +98,23 @@ test("Hit Dice with physical dice: the roller types the total, each die floored 
   assert.deepEqual([backing.asked.length, multiclass.updates], [1, []]);
 });
 
+test("Hit Die outcomes on a rest: maximum heals unrolled with a chat line, double doubles the rolled healing", async () => {
+  const outcomes = list => domains => (domains.includes("healing.hitDie") ? list.map(outcome => ({outcome})) : []);
+  const full = table({policy: "physical", typed: [{total: 2}]});
+  const potion = Object.assign(creature({fortitude: 14, pools: [{id: "hit-die.d8", value: 3, max: 3}]}), {getRollOutcomes: outcomes(["maximum"])});
+  assert.equal(await potion.spendHitDice({8: 2}), 20, "8 + 2 a die, nothing asked");
+  assert.deepEqual([full.asked.length, full.posted.length, full.created.length], [0, 0, 1]);
+  assert.match(full.created[0].data.content, /WILDPATH\.REST\.HitDice.*"amount":20/);
+  assert.deepEqual([potion.updates[0]["system.pools"], potion.updates[0]["system.resources.health.value"]],
+    [[{id: "hit-die.d8", value: 1, max: 3}], 25]);
+
+  const twice = table({policy: "physical", typed: [{total: 5}]});
+  const periapt = Object.assign(creature({fortitude: 14, pools: [{id: "hit-die.d8", value: 3, max: 3}]}),
+    {getRollOutcomes: outcomes(["double", "double"])});
+  assert.equal(await periapt.spendHitDice({8: 1}), 14, "(5 + 2) x 2, two doubles once");
+  assert.deepEqual([twice.asked[0].formula, twice.created.length], ["1d8", 0]);
+});
+
 test("Recharge is rolled by the GM with the table's dice: a typed d6 recharges; closed unrolled it stays spent", async () => {
   const recharging = async typed => {
     const {posted} = table({policy: "physical", typed});

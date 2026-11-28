@@ -477,6 +477,8 @@ test("RollOutcome half-on-success and ignore-resistance validate; ignore-resista
   assert.equal(evaluateRuleElement(outcome({outcome: "ignore-resistance", domains: ["damage"], damageTypes: ["fire"]})).ok, true);
   const bare = evaluateRuleElement(outcome({outcome: "ignore-resistance", domains: ["damage"]}));
   assert.deepEqual([bare.ok, bare.code], [false, RULE_ELEMENT_CODES.INVALID], "no damage types");
+  assert.deepEqual(["maximum", "double"].map(name => evaluateRuleElement(outcome({outcome: name, domains: ["healing.hitDie"]})).ok), [true, true],
+    "the Hit Die outcomes");
   assert.equal(evaluateRuleElement(outcome({outcome: "halve-everything", domains: ["damage"]})).ok, false, "an unknown outcome");
   const rule = {...outcome({outcome: "ignore-resistance", domains: ["damage.spell"], damageTypes: ["fire"]}), predicate: {tagsAll: ["spell"]}};
   const found = tags => rollOutcomesFromRuleElements([{ruleElements: [rule]}], {domains: ["damage.spell", "damage"], context: {tags}});
