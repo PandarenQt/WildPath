@@ -544,6 +544,49 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   - The Region's flag keeps the clock (`persistentAreaRegionData`); triggers are copied whole, `ticks` with them.
     Only `at`, `every`, `ends`, `resize` and `drift` are read: validation refuses any other clock key rather than
     ignore it.
+  - **What the converter reads (wave E C3).** Wording and dnd5e's activity data, never names (`dnd5e-to-wildpath.mjs`:
+    `lastingArea`, `sheddingArea`, `targetingOf` and the helpers named here); each read fires only on the sentence quoted:
+    - *Stages* (`turnStages`): "At the start of each of your later turns" makes each passive save or damage named
+      "Turn N", "Turns N-M" or "Turn N+" a `turn.started` trigger with `turnOf: "source"` and `ticks: {from: N - 1, to:
+      M - 1}` (open for "+") under `clock: {}`; "strike six different creatures" in its paragraph gives its Action
+      `targeting: {type: "multiple", count: 6, refinementPolicy: {requiresSelection: true, minSelections: 6}}` (Storm of
+      Vengeance).
+    - *An end* (`endsExploding`): "When the spell ends, the <it> explodes" makes the passive save or damage whose own
+      condition is "when the spell ends" an `area.ended` trigger, the area placed at that activity's template (Delayed
+      Blast Fireball's 20-ft sphere); "the damage increases by XdY whenever your turn ends (starts)" is `clock: {at:
+      "turn.ended"}` (or the default) and its first damage part's dice plus `X × area.ticks` dY. Its damage keeps its slot
+      scaling (`ownedRepeat`), its other passive activities fold away, and the rest is an "area:" note.
+    - *Drift* (`areaDrift`): one sentence with "moves N feet away from you" and "at the start of each of your turns" is
+      `clock.drift: {distance: N}`, with `carries: true` for "along with any creatures in it" (Cloudkill, Incendiary Cloud,
+      Tsunami), and an "area:" note for the rest of its text (what the creatures in it must do, "in a direction you
+      choose": Q150 (b) default, straight away). A spell's lasting area on a clock drops dnd5e's itemUses note
+      (its uses counted the rounds its clock now counts); an item's stays. A drifting area
+      also lasts for that alone. On one, "height is reduced by N feet" is `resize.top: -N` with the band `{bottom: 0,
+      top: <its height>}`, "N feet thick" a wall's `width`, and its passive repeat whose condition names "start of each of
+      your turns" its caster-turn trigger (`driftTurnTrigger`): the dice of the sentence after the drift's ("or take 5d10")
+      less one die a tick ("damage ... is reduced by 1d10": `(5 + 1) - area.ticks`, so its first tick deals 5d10), only on
+      creatures that sentence allows ("Huge or smaller": `eligible` on `size`).
+    - *Growth* (`sheddingArea`): "Each minute ..., the size of the Emanation increases by N feet until it reaches its
+      maximum size of M feet" is `clock: {every: {value: 1, units: "minutes"}, resize: {size: N, max: M}}` in place of
+      dnd5e's size step (Eversmoking Bottle; closing it, `moveArea.detach`, is not built and stays by hand).
+    - *A glyph* (`springingArea`): "Once triggered, the <glyph> ... filling a N-foot-radius Sphere with Dim Light for M
+      minutes" is a radial area at its template (at least 5 ft) with `budget: {springs: 1, leaves: {radial N, duration,
+      light: {dim: N}, triggers}}` and one action-less `area.entered` trigger (Q150 (c) default: stepping on it); each
+      passive save with that Sphere's template is a leaves trigger with its option's id on `area.created` and the events
+      of the sentence naming its activation, kept by a select-one choice's `keepEffect` (Symbol).
+    - *Layers* (`layeredArea`): "one layer at a time through all the layers" makes each row of the table its text embeds
+      (the table-row reader `tableOptions`, shared with a drawn table) an `area.entered` trigger with the save of the
+      passive save whose parts every row names, `oncePerTurn: false`; "You and creatures you designate" is `affects:
+      "enemies"` (Q150 (d) default), "sheds Bright Light within N feet and Dim Light for an additional M feet" its light
+      (Prismatic Wall). Its 20-ft blinding zone (`margin`, not built) stays a passive note.
+    - *Rings and globes* (`targetingOf`): a dnd5e `ring` template is radial with its width (else 5 ft), a `sphere` with a
+      width below its size hollow with at least 5 ft (Blade Barrier's Blade Ring; Prismatic Wall's globe).
+    - *A repeat's typo*: "ends it turn there" reads as "ends its turn" (`LASTING_WORDING`, `BOUNDARIES`), so Blade
+      Barrier's and Black Tentacles' saves repeat on entering or ending a turn there.
+
+    The same data serves homebrew written by hand: a fused bomb (`clock: {at: "turn.ended", ends: 3}` with an `area.ended`
+    blast of 2d6 + `area.ticks`d6), a rune trap that springs three times and leaves burning ground, a rolling boulder
+    (`drift: {distance: 30, carries: true}`), a ring of thorns (radial `size: 20, width: 5`).
 - **Entering.** Being moved into an area counts as entering, and so does an aura moving over a creature.
 - **A move into an area stops there.** If an area affects a creature during its own (voluntary) move, the
   move stops after the step that entered, and the rest of the move stays unspent (WildPath pays only the
@@ -778,7 +821,7 @@ went with it, and the Dagger was back to 75%.
     duration: {unit: "round", value: 100}, light: {dim: 60}, triggers: [{on: ["area.created", "area.entered"], action: {/* … */}}]}}},
   triggers: [{on: ["area.entered"]}]
   ```
-  Uses: Symbol's glyph and its 60-ft sphere (its read is lane A's C3), a 2024 trap that springs only once
+  Uses: Symbol's glyph and its 60-ft sphere (read by the converter since wave E C3, "An area's clock" above), a 2024 trap that springs only once
   (`springs: 1`, not yet written by the converter), a homebrew rune trap that bursts three times and leaves burning
   ground, Cordon of Arrows' pieces and the Ring of Shooting Stars' spheres (by hand until converted).
   shortcut: `springs` is a whole number, not the design's ValueExpression of the cast level (Cordon of Arrows' extra

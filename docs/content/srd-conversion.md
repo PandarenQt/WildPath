@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1122 automated, 190 manual, 228 features. Creatures: 383.
+Items: 1126 automated, 186 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -174,7 +174,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Black Dragon Wyrmling | actors24 | Black Dragon Wyrmling (5 items) | — |
 | Black Pudding | actors24 | Black Pudding (6 items) | Split: summon: what it gains with the spell's level (hp) is not added |
 | Black Tentacles | spells24 | Black Tentacles (automated) | — |
-| Blade Barrier | spells24 | Blade Barrier (Blade Wall) (automated), Blade Barrier (Blade Ring) (automated) | area: 30-ft ring is not supported; the user picks the targets; concentration: its caster concentrates; what it sustains is by hand |
+| Blade Barrier | spells24 | Blade Barrier (Blade Wall) (automated), Blade Barrier (Blade Ring) (automated) | — |
 | Blanket | equipment24 | Blanket (gear) | — |
 | Blanket | equipment24 | Blanket (gear) | — |
 | Bless | spells24 | Bless (automated) | — |
@@ -301,7 +301,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Clothes, Traveler's | equipment24 | Clothes, Traveler's (gear) | — |
 | Cloud Giant | actors24 | Cloud Giant (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand; Spellcasting: effect: "Gaseous Form" change img (override) not converted; Spellcasting: push: objects, lifting it into the air, switching targets by hand; its creature's move is automated |
 | Cloud's Jaunt | origins24 | Cloud's Jaunt (automated) | — |
-| Cloudkill | spells24 | Cloudkill (automated) | — |
+| Cloudkill | spells24 | Cloudkill (automated) | area: what else its description says is by hand |
 | Club | equipment24 | Club (automated) | — |
 | Cobbler's Tools | equipment24 | Cobbler's Tools (gear), Cobbler's Tools (automated) | — |
 | Cockatrice | actors24 | Cockatrice (4 items) | Petrifying Bite: activation: turnEnd is not an action-economy cost |
@@ -395,7 +395,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Deflect Attacks | classes24 | Deflect Attacks (Reduce) (automated) | "Redirect" is passive or triggered: not automated |
 | Deflect Energy | classes24 | Deflect Energy (Reduce) (automated) | "Redirect" is passive or triggered: not automated |
 | Deft Explorer | classes24 | Deft Explorer (feature) | — |
-| Delayed Blast Fireball | spells24 | Delayed Blast Fireball (Create Bead) (manual) | not automated (utility): using it spends its cost; its description says the rest; consumption: itemUses @item.uses.value not converted; concentration: its caster concentrates; what it sustains is by hand; "Touch Bead" is passive or triggered: not automated; "Turn End Damage Increase" is passive or triggered: not automated; "Trigger Explosion" is passive or triggered: not automated |
+| Delayed Blast Fireball | spells24 | Delayed Blast Fireball (Create Bead) (automated) | area: what else its description says is by hand |
 | Demiplane | spells24 | Demiplane (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Demon Armor | equipment24 | Demon Armor (gear), Demon Armor (automated) | — |
 | Detect Evil and Good | spells24 | Detect Evil and Good (automated) | effect: "Detect Evil and Good" marks its creature (narrative) |
@@ -836,7 +836,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Improved Critical | classes24 | Improved Critical (feature) | — |
 | Improved Cunning Strike | classes24 | Improved Cunning Strike (feature) | — |
 | Improved Elemental Fury | classes24 | Improved Elemental Fury (feature) | — |
-| Incendiary Cloud | spells24 | Incendiary Cloud (Create Cloud) (automated) | — |
+| Incendiary Cloud | spells24 | Incendiary Cloud (Create Cloud) (automated) | area: what else its description says is by hand |
 | Incubus | actors24 | Incubus (9 items) | Succubus Form: "Shape-Shift: Succubus" is passive or triggered (narrative): not automated; Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost |
 | Indomitable | classes24 | Indomitable (feature) | — |
 | Indomitable Might | classes24 | Indomitable Might (feature) | — |
@@ -1188,7 +1188,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Primal Order: Magician | classes24 | Primal Order: Magician (feature) | — |
 | Primal Order: Warden | classes24 | Primal Order: Warden (feature) | — |
 | Prismatic Spray | spells24 | Prismatic Spray (Cast) (automated), Prismatic Spray (Indigo Save (Con)) (automated), Prismatic Spray (Violet Save (Wis)) (automated) | rolled (save); what it does is by hand; rolled (save, narrative): who failed is all there is; its description says the rest |
-| Prismatic Wall | spells24 | Prismatic Wall (Create Wall) (manual), Prismatic Wall (Create Globe) (manual) | not automated (utility): using it spends its cost; its description says the rest; "Blinding Save" is passive or triggered: not automated; "Traversal Save" is passive or triggered: not automated |
+| Prismatic Wall | spells24 | Prismatic Wall (Create Wall) (automated), Prismatic Wall (Create Globe) (automated) | area: what else its description says is by hand; "Blinding Save" is passive or triggered: not automated |
 | Private Sanctum | spells24 | Private Sanctum (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 10 minute is not an action-economy cost |
 | Produce Flame | spells24 | Produce Flame (Cast) (automated), Produce Flame (Hurl Fire) (automated) | — |
 | Programmed Illusion | spells24 | Programmed Illusion (automated) | — |
@@ -1472,7 +1472,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Stonecunning | origins24 | Stonecunning (automated) | — |
 | Stoneskin | spells24 | Stoneskin (automated) | — |
 | Storm Giant | actors24 | Storm Giant (9 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand |
-| Storm of Vengeance | spells24 | Storm of Vengeance (Create Storm) (automated) | "Turn 2: Acid Rain" is passive or triggered: not automated; "Turn 3: Lightning" is passive or triggered: not automated; "Turn 4: Hailstones" is passive or triggered: not automated; "Turn 5+: Gusts and Rain" is passive or triggered: not automated |
+| Storm of Vengeance | spells24 | Storm of Vengeance (Create Storm) (automated) | area: what else its description says is by hand |
 | Storm's Thunder | origins24 | Storm's Thunder (automated) | — |
 | String | equipment24 | String (gear) | — |
 | Stroke of Luck | classes24 | Stroke of Luck (feature) | — |
@@ -1505,7 +1505,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sword of Life Stealing | equipment24 | Sword of Life Stealing (automated) | drain: its user's Temporary Hit Points equal to the Necrotic damage taken on a 20 are by hand |
 | Sword of Sharpness | equipment24 | Sword of Sharpness (automated) | Sword of Sharpness: a 20's Exhaustion level, and maximum weapon dice against an object, are by hand |
 | Sword of Wounding | equipment24 | Sword of Wounding (Sword of Wounding) (automated), Sword of Wounding (Sword of Wounding Save) (automated) | — |
-| Symbol | spells24 | Symbol (Inscribe Glyph) (manual) | not automated (utility): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost; "Death" is passive or triggered: not automated; "Discord" is passive or triggered: not automated; "Fear" is passive or triggered: not automated; "Pain" is passive or triggered: not automated; "Sleep" is passive or triggered: not automated; "Stunning" is passive or triggered: not automated |
+| Symbol | spells24 | Symbol (Inscribe Glyph) (automated) | area: what else its description says is by hand; activation: 1 minute is not an action-economy cost |
 | Tactical Master | classes24 | Tactical Master (feature) | effect: "Tactial Master" change system.traits.weaponProf.mastery.bonus (add) not converted |
 | Tactical Mind | classes24 | Tactical Mind (feature) | — |
 | Tactical Shift | classes24 | Tactical Shift (feature) | — |
@@ -1573,7 +1573,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | True Seeing | spells24 | True Seeing (automated) | — |
 | True Strike | spells24 | True Strike (Enchant Weapon) (manual), True Strike (Spellcasting Attack) (automated), True Strike (Spellcasting Attack) (automated) | not automated (enchant): using it spends its cost; its description says the rest; rolled (attack); what it does is by hand |
 | Truth Serum | equipment24 | Truth Serum (automated) | — |
-| Tsunami | spells24 | Tsunami (Create Tsunami) (automated) | activation: 1 minute is not an action-economy cost; consumption: itemUses -6 not converted; concentration: its caster concentrates; what it sustains is by hand; "Start of Turn Effects" is passive or triggered: not automated |
+| Tsunami | spells24 | Tsunami (Create Tsunami) (automated) | activation: 1 minute is not an action-economy cost; area: what else its description says is by hand |
 | Twinned Spell | classes24 | Twinned Spell (feature) | — |
 | Two Extra Attacks | classes24 | Two Extra Attacks (feature) | — |
 | Two-Weapon Fighting | feats24 | Two-Weapon Fighting (feature) | — |
@@ -1644,7 +1644,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Water (Pint) | equipment24 | Water (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
 | Water Breathing | spells24 | Water Breathing (automated) | effect: "Water Breathing" marks its creature (narrative) |
 | Water Elemental | actors24 | Water Elemental (6 items) | — |
-| Water Ring of Elemental Command | equipment24 | Water Ring of Elemental Command (gear), Water Ring of Elemental Command (Elemental Compulsion) (automated), Water Ring of Elemental Command: Create or Destroy Water (manual), Water Ring of Elemental Command: Ice Storm (automated), Water Ring of Elemental Command: Tsunami (automated), Water Ring of Elemental Command: Wall of Ice (automated), Water Ring of Elemental Command: Wall of Ice (Create Panels) (automated), Water Ring of Elemental Command: Water Walk (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost; consumption: itemUses -6 not converted; concentration: its caster concentrates; what it sustains is by hand; "Start of Turn Effects" is passive or triggered: not automated; effect: "Water Walking" marks its creature (narrative) |
+| Water Ring of Elemental Command | equipment24 | Water Ring of Elemental Command (gear), Water Ring of Elemental Command (Elemental Compulsion) (automated), Water Ring of Elemental Command: Create or Destroy Water (manual), Water Ring of Elemental Command: Ice Storm (automated), Water Ring of Elemental Command: Tsunami (automated), Water Ring of Elemental Command: Wall of Ice (automated), Water Ring of Elemental Command: Wall of Ice (Create Panels) (automated), Water Ring of Elemental Command: Water Walk (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost; area: what else its description says is by hand; concentration: its caster concentrates; what it sustains is by hand; effect: "Water Walking" marks its creature (narrative) |
 | Water Walk | spells24 | Water Walk (automated) | effect: "Water Walking" marks its creature (narrative) |
 | Water, fresh (Pint) | equipment24 | Water, fresh (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |
 | Water, salt (Pint) | equipment24 | Water, salt (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |

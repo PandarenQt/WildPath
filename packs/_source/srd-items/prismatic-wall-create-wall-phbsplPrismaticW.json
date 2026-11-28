@@ -47,6 +47,409 @@
           "effects": []
         }
       ],
+      "targeting": {
+        "type": "area"
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 60,
+          "unit": "ft"
+        }
+      },
+      "area": {
+        "shape": "wall",
+        "size": {
+          "value": 90,
+          "unit": "ft"
+        },
+        "height": {
+          "value": 30,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": false,
+          "affects": "enemies",
+          "light": {
+            "bright": 100,
+            "dim": 200
+          },
+          "oncePerTurn": false,
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-prismatic-wall-create-wall:red",
+                "label": "Red",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:prismatic-wall"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1-fire",
+                    "expression": {
+                      "type": "dice",
+                      "number": 12,
+                      "faces": 6
+                    },
+                    "damageType": "fire",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-prismatic-wall-create-wall:orange",
+                "label": "Orange",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:prismatic-wall"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1-acid",
+                    "expression": {
+                      "type": "dice",
+                      "number": 12,
+                      "faces": 6
+                    },
+                    "damageType": "acid",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-prismatic-wall-create-wall:yellow",
+                "label": "Yellow",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:prismatic-wall"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1-lightning",
+                    "expression": {
+                      "type": "dice",
+                      "number": 12,
+                      "faces": 6
+                    },
+                    "damageType": "lightning",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-prismatic-wall-create-wall:green",
+                "label": "Green",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:prismatic-wall"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1-poison",
+                    "expression": {
+                      "type": "dice",
+                      "number": 12,
+                      "faces": 6
+                    },
+                    "damageType": "poison",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-prismatic-wall-create-wall:blue",
+                "label": "Blue",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:prismatic-wall"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1-cold",
+                    "expression": {
+                      "type": "dice",
+                      "number": 12,
+                      "faces": 6
+                    },
+                    "damageType": "cold",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-prismatic-wall-create-wall:indigo",
+                "label": "Indigo",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:prismatic-wall"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "restrained",
+                    "saveOutcomePolicy": "failure"
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-prismatic-wall-create-wall:violet",
+                "label": "Violet",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:prismatic-wall"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "effects": [
+                  {
+                    "id": "effect-2",
+                    "type": "condition",
+                    "conditionId": "blinded",
+                    "saveOutcomePolicy": "failure",
+                    "duration": {
+                      "value": 1,
+                      "units": "rounds",
+                      "expiry": "turnStart"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
       "metadata": {
         "spellLevel": 9,
         "spellLists": [
@@ -73,7 +476,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest"
+          "area: what else its description says is by hand"
         ]
       }
     }

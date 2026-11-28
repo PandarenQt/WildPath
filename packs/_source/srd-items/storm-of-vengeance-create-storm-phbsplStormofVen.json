@@ -44,7 +44,181 @@
           "difficultTerrain": {
             "types": []
           },
-          "triggers": []
+          "clock": {},
+          "oncePerTurn": false,
+          "triggers": [
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "ticks": {
+                "from": 1,
+                "to": 1
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:turn-2-acid-rain",
+                "label": "Turn 2: Acid Rain",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 4,
+                      "faces": 6
+                    },
+                    "damageType": "acid",
+                    "provenance": "spell-base"
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "ticks": {
+                "from": 2,
+                "to": 2
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:turn-3-lightning",
+                "label": "Turn 3: Lightning",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 10,
+                      "faces": 6
+                    },
+                    "damageType": "lightning",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ],
+                "targeting": {
+                  "type": "multiple",
+                  "count": 6,
+                  "refinementPolicy": {
+                    "requiresSelection": true,
+                    "minSelections": 6
+                  }
+                }
+              }
+            },
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "ticks": {
+                "from": 3,
+                "to": 3
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:turn-4-hailstones",
+                "label": "Turn 4: Hailstones",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 6
+                    },
+                    "damageType": "bludgeoning",
+                    "provenance": "spell-base"
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "ticks": {
+                "from": 4
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:turn-5-gusts-and-rain",
+                "label": "Turn 5+: Gusts and Rain",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 1,
+                      "faces": 6
+                    },
+                    "damageType": "cold",
+                    "provenance": "spell-base"
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
       "save": {
@@ -143,7 +317,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: what else its description says is by hand"
+        ]
       }
     }
   }

@@ -2212,15 +2212,23 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
   if ( template.type && !path ) {
     // A Cube (or a square) is a block of fields; a circle is radial, as a sphere is.
     const shape = {sphere: "radial", cylinder: "radial", circle: "radial", radius: rangeUnits === "self" ? "emanation" : "radial", cone: "cone",
-      line: "line", cube: "cube", square: "cube", wall: "wall"}[template.type];
+      line: "line", cube: "cube", square: "cube", wall: "wall", ring: "radial"}[template.type];
+    // A ring (Blade Barrier's Blade Ring: its width, else 5 feet) or a sphere with a width below its size (Prismatic Wall's
+    // globe, 1 inch) is a hollow radial area (`area.width`). shortcut: a shell thinner than a field is one ring of fields;
+    // upgrade with gridless shells.
+    const [over, under=1] = String(template.width ?? "").split("/").map(Number);
+    const shell = (template.type === "ring") ? (number(template.width) || 5)
+      : ((template.type === "sphere") && (over / under > 0)) ? Math.max(5, over / under) : null;
+    // A shell as thick as its radius (a 5-ft sphere 1 inch thick) is the whole radial area.
+    const hollow = (shell < size) ? shell : null;
     if ( shape && size ) {
       // A panel wall (Wall of Stone: ten 10-foot panels) is its panels end to end; shortcut: in a straight line.
       const length = (shape === "wall") ? size * (number(template.count) || 1) : size;
       const text = plainText({system});
-      // How high it reaches: a Cylinder's or a wall's height, else its text's ("40-foot-tall ... Cylinder": Sleet Storm,
-      // Ice Storm, Moonbeam); a circle lies on the ground only where its text says so (Earthquake), else it is a Sphere
-      // (a cloud's "each creature under", a Lich's "within 10 ft.").
-      const written = ["cylinder", "wall"].includes(template.type) ? number(template.height) : null;
+      // How high it reaches: a Cylinder's, a wall's or a ring's height, else its text's ("40-foot-tall ... Cylinder": Sleet
+      // Storm, Ice Storm, Moonbeam); a circle lies on the ground only where its text says so (Earthquake), else it is a
+      // Sphere (a cloud's "each creature under", a Lich's "within 10 ft.").
+      const written = ["cylinder", "wall", "ring"].includes(template.type) ? number(template.height) : null;
       const height = ((template.type === "circle") && ON_THE_GROUND.test(text)) ? 0
         : (written ?? ((shape === "radial") ? number(CYLINDER_HEIGHT.exec(text)?.[1]) : null));
       // "Each creature of your choice in" it: its user leaves creatures it covers out of its targets (target refinement,
@@ -2229,7 +2237,7 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
       const chosen = (upTo != null) || CHOSEN_IN_AREA.test(text);
       return {targeting: {type: "area", ...(upTo ? {count: upTo} : {}), ...(chosen ? {refinementPolicy: {requiresSelection: true}} : {})},
         area: {shape, size: {value: length, unit: "ft"},
-        ...(shape === "line" ? {width: {value: number(template.width) ?? 5, unit: "ft"}} : {}),
+        ...(shape === "line" ? {width: {value: number(template.width) ?? 5, unit: "ft"}} : {}), ...(hollow ? {width: {value: hollow, unit: "ft"}} : {}),
         ...(height != null ? {height: {value: height, unit: "ft"}} : {})}, ...(areaPerLevel ? {areaPerLevel} : {}),
         ...(areaScaling ? {areaScaling} : {})};
     }
@@ -2294,21 +2302,46 @@ const ROLLED_FOR_EACH = /\bFor each (?:target|creature)\b[^.]*?\broll (\d*d\d+) 
 
 /**
  * A table it embeds whose result its text rolls for each creature (2024 Prismatic Spray's Prismatic Rays: `rollTables`, the
- * raw dnd5e tables by id) becomes a choice its dice fill for each target (`draw: {choiceId, formula, perTarget}`). Each
- * result is an option over its `range`: "[[/damage 12d6 fire]]" or "[[/damage 12d6]] acid damage" a copy of its one damage
- * component in that type, "&Reference[Restrained]" its effects giving that condition, "Roll twice, rerolling any 8" that
- * many more rolls. The user's choices those replace (the damage type, one of its effects) go. With any result unread, or the
- * damage named by another choice, it stays as it was, noted by hand.
+ * raw dnd5e tables by id) becomes a choice its dice fill for each target (`draw: {choiceId, formula, perTarget}`), each
+ * result an option as the table-row reader (tableOptions) reads it. The user's choices those replace (the damage type, one
+ * of its effects) go. With any result unread, or the damage named by another choice, it stays as it was, noted by hand.
  */
 function drawnOptions(definition, document, rollTables, notes) {
   const rolled = ROLLED_FOR_EACH.exec(plainText(document));
   const table = rolled ? rollTables[TABLE_LINK.exec(String(document.system?.description?.value ?? ""))?.[1]] : null;
   if ( !table || !definition ) return definition;
   const configuration = definition.configuration ?? [];
-  const damage = definition.damage ?? [];
-  const component = (damage.length === 1) ? damage[0] : null;
+  const {component, parts, keep, unread, options} = tableOptions(table, definition);
   const typeChoice = component ? configuration.find(choice => (choice.effects ?? [])
     .some(effect => (effect.type === "replaceDamageType") && (effect.componentIds ?? []).includes(component.id))) : null;
+  // An activity with none of the parts its results name is not the one that rolls it (Prismatic Spray's Indigo follow-up save).
+  if ( !Object.values(keep).some(ids => ids.length) ) return definition;
+  // Its damage named by a choice other than its type's (a slot's dice) would lose that choice's reach.
+  const named = parts.length && configuration.some(choice => (choice !== typeChoice)
+    && JSON.stringify(choice.effects ?? []).includes(`"${component.id}"`));
+  if ( unread.length || named || !options.length ) {
+    notes.push(`draw: "${table.name}" rolled for each target is chosen by its user instead; by hand`);
+    return definition;
+  }
+  const {choice: drawn, draw} = drawnChoice({id: "drawn", label: table.name, options, keep, formula: rolled[1]});
+  const listed = drawn.effects[0].effectIds;
+  // The user's own pick of one of these effects (Indigo's or Violet's) is the draw's now.
+  const pickedEffect = choice => (choice.type === "option") && (choice.effects ?? []).some(effect => (effect.type === "keepEffect")
+    && (effect.effectIds ?? []).every(id => listed.includes(id)));
+  return {...definition, ...(parts.length ? {damage: parts} : {}),
+    configuration: [...configuration.filter(choice => (choice !== typeChoice || !parts.length) && !pickedEffect(choice)), drawn], draw};
+}
+
+/**
+ * The table-row reader for a roll table's results (drawnOptions' drawn rays, layeredArea's layers): each result an option
+ * over its `range`, "[[/damage 12d6 fire]]" or "[[/damage 12d6]] acid damage" a copy of `definition`'s one damage
+ * component in that type (`parts`), "&Reference[Restrained]" its effects giving that condition, "Roll twice, rerolling
+ * any 8" that many more rolls (`again`). `keep` lists each option's part and effect ids; `unread` the results it could
+ * not read.
+ */
+function tableOptions(table, definition) {
+  const damage = definition.damage ?? [];
+  const component = (damage.length === 1) ? damage[0] : null;
   const parts = [];
   const keep = {};
   const unread = [];
@@ -2328,22 +2361,7 @@ function drawnOptions(definition, document, rollTables, notes) {
     } else if ( (typed && !typedOk) || !keep[option.id].length ) unread.push(result.name);
     return option;
   });
-  // An activity with none of the parts its results name is not the one that rolls it (Prismatic Spray's Indigo follow-up save).
-  if ( !Object.values(keep).some(ids => ids.length) ) return definition;
-  // Its damage named by a choice other than its type's (a slot's dice) would lose that choice's reach.
-  const named = parts.length && configuration.some(choice => (choice !== typeChoice)
-    && JSON.stringify(choice.effects ?? []).includes(`"${component.id}"`));
-  if ( unread.length || named || !options.length ) {
-    notes.push(`draw: "${table.name}" rolled for each target is chosen by its user instead; by hand`);
-    return definition;
-  }
-  const {choice: drawn, draw} = drawnChoice({id: "drawn", label: table.name, options, keep, formula: rolled[1]});
-  const listed = drawn.effects[0].effectIds;
-  // The user's own pick of one of these effects (Indigo's or Violet's) is the draw's now.
-  const pickedEffect = choice => (choice.type === "option") && (choice.effects ?? []).some(effect => (effect.type === "keepEffect")
-    && (effect.effectIds ?? []).every(id => listed.includes(id)));
-  return {...definition, ...(parts.length ? {damage: parts} : {}),
-    configuration: [...configuration.filter(choice => (choice !== typeChoice || !parts.length) && !pickedEffect(choice)), drawn], draw};
+  return {component, parts, keep, unread, options};
 }
 
 /**
@@ -3064,7 +3082,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A spell that fills its area with light (2024 Daylight's sunlight) is a lasting area shedding it.
     // So does an item whose utility area is Heavily Obscured (an Eversmoking Bottle's smoke). shortcut: with no duration of
-    // its own it lasts until removed; the bottle's growth each minute is its size step, and closing it is by hand.
+    // its own it lasts until removed; the bottle's growth each minute is its clock's, and closing it is by hand.
     // Its area's repeat, a save dnd5e leaves passive (Stinking Cloud's Start of Turn Save, Wall of Thorns' Traversal Save):
     // what the lasting area does to a creature in it, not an Action.
     // Several, each on its own turn boundary (Hunger of Hadar's start and end of turn), are each a trigger of its area,
@@ -3080,8 +3098,26 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // caster's enemies), at the area dnd5e gives it.
     const wards = Boolean(spell) && (activity.type === "utility")
       && Boolean(areaBarsOf(plainText(document), Boolean(chosenTypesChoice(plainText(document)))) || ENEMY_TERRAIN.test(plainText(document)));
-    const placed = ((repeats || placesUtility || wards) && (definition.targeting?.type !== "area"))
-      ? targetingOf({activity, system, notes: [], level, scales}) : null;
+    const convert = entry => convertActivity({document, activity: entry, system, spell, level, scales, notes: [], pool, saveDC, spellDC, creature,
+      beasts, names});
+    // Its life (lastingArea): its stages by its age (Storm of Vengeance's later turns), and what it does as it ends (Delayed
+    // Blast Fireball's explosion), whose activity's template is where the cast places it.
+    const stages = turnStages(document, system, activity)?.map(stage => ({...stage, definition: convert(stage.activity)})) ?? null;
+    const explodes = endsExploding(document, system, activity);
+    const exploding = explodes ? {activity: explodes, definition: convert(explodes)} : null;
+    const placed = ((repeats || placesUtility || wards || exploding) && (definition.targeting?.type !== "area"))
+      ? targetingOf({activity: exploding?.activity ?? activity, system, notes: [], level, scales}) : null;
+    // Or a utility spell's lasting area built whole: a glyph that springs once and leaves its Sphere (Symbol), a wall crossed
+    // in layers (Prismatic Wall). What else its text says is by hand.
+    const built = (spell && (activity.type === "utility") && (definition.targeting?.type !== "area"))
+      ? (springingArea({document, system, activity, definition, convert})
+        ?? layeredArea({document, system, activity, definition, rollTables, convert, level, scales})) : null;
+    if ( built ) {
+      definition = built.definition;
+      for ( const entry of built.folded ) folded.add(entry);
+      notes.splice(0, notes.length, ...notes.map(note => (note.startsWith("not automated (utility)")
+        ? AREA_BY_HAND : note)));
+    }
     // Or the area only its text gives (Forbiddance's floor): used only when it lasts, and only when the document places none
     // (dnd5e's template on it or an activity).
     const written = ((placed?.targeting?.type !== "area") && (definition.targeting?.type !== "area")
@@ -3096,7 +3132,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...shedding.notes);
     }
     // An area that keeps acting while it lasts (Moonbeam, Web, Cloudkill): a lasting area whose trigger repeats it.
-    const lasting = shedding ? null : lastingArea({document, system, activity, repeat, repeats, definition: (placed?.targeting?.type === "area")
+    const lasting = shedding ? null : lastingArea({document, system, activity, repeat, repeats, stages, ended: exploding, definition: (placed?.targeting?.type === "area")
       ? {...definition, targeting: placed.targeting, area: placed.area, range: definition.range ?? rangeOf({activity, system, document, attack: null})}
       : written ? {...definition, targeting: {type: "area"}, area: written, range: definition.range ?? rangeOf({activity, system, document, attack: null})}
         : definition});
@@ -3107,13 +3143,29 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // A held zone's area is all it does (Silence; sound itself is narrative); a wall's enclosing, permanence and the
     // like are by hand.
     if ( lasting && placesUtility ) notes.splice(0, notes.length, ...notes.flatMap(note => (!note.startsWith("not automated (utility)") ? [note]
-      : (lasting.area.persistence.blocks ? ["area: what else its description says is by hand"] : []))));
+      : (lasting.area.persistence.blocks ? [AREA_BY_HAND] : []))));
     if ( lasting && repeats ) {
       for ( const entry of repeats ) folded.add(entry.activity);
       // A utility's area does what its repeats do; the rest of its text (Hunger of Hadar's Darkness, its Blinded) is by hand.
       notes.splice(0, notes.length, ...notes.map(note => (note.startsWith("not automated (utility)")
-        ? "area: what else its description says is by hand" : note)));
+        ? AREA_BY_HAND : note)));
     }
+    // Its stages and its end are its area's, and its other passive uses beside an end (Delayed Blast Fireball's growth, a
+    // creature touching the bead) the area's or by hand; so is what else its text says (Storm of Vengeance's later wind).
+    if ( lasting && (stages || exploding) ) {
+      for ( const entry of stages ?? [] ) folded.add(entry.activity);
+      if ( exploding ) for ( const entry of activities ) if ( (entry !== activity) && !pick(entry, system, "activation").type ) folded.add(entry);
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated (utility)")));
+      addAreaByHand(notes);
+    }
+    // A spell's clock counts what dnd5e's uses tracked (Delayed Blast Fireball's rounds, Tsunami's rounds left): not a cost.
+    // An item's uses (a wand's charges) stay a gap.
+    if ( spell && lasting?.area.persistence.clock ) {
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("consumption: itemUses")));
+    }
+    // A drift is its movement only: what its text says of the creatures in it (Tsunami's Athletics check to move, its fall)
+    // and a direction other than straight away from its caster ("in a direction you choose", Q150 (b) default) are by hand.
+    if ( lasting?.area.persistence.clock?.drift ) addAreaByHand(notes);
     // Or the repeated save of an effect it gives, whose failure deals damage (Weird's End of Turn Save: repeatDamage).
     if ( repeatActivity && !shedding && !lasting && definition.effects?.some(effect => effect.repeatDamage) ) folded.add(repeatActivity);
     if ( lasting ) {
@@ -3124,12 +3176,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // So is an allies' side's past what it gives them (Nature's Sanctuary's ending, the Rod of Alertness being planted).
       const sided = lasting.area.persistence.affects === "allies";
       if ( lasting.area.persistence.bars || written || wards || sided ) notes.splice(0, notes.length, ...new Set(notes.flatMap(note => {
-        if ( /^(?:not automated \(utility[,)]|rolled \(save\))/u.test(note) ) return ["area: what else its description says is by hand"];
+        if ( /^(?:not automated \(utility[,)]|rolled \(save\))/u.test(note) ) return [AREA_BY_HAND];
         return (/^effect: "[^"]*" marks its creature only/u.test(note) && !lasting.effects?.length) ? [] : [note];
       })));
-      if ( sided && !notes.includes("area: what else its description says is by hand") ) {
-        notes.push("area: what else its description says is by hand");
-      }
+      if ( sided ) addAreaByHand(notes);
       // "The duration increases by 1 hour for each spell slot level above 3" (Magic Circle): its own level's.
       if ( String(system.duration?.value ?? "").includes("@item.level") ) notes.push("upcast: a higher slot's longer duration is by hand");
       for ( const entry of activities ) if ( readSave(lasting, entry, system) ) folded.add(entry);
@@ -3145,7 +3195,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...definition, targeting: {type: "none"}, moveArea: movesSibling};
       // Where it may go past its distance ("to ground within 120 feet of yourself") is by hand.
       notes.splice(0, notes.length, ...notes.map(note => (note.startsWith("not automated (utility)")
-        ? "area: what else its description says is by hand" : note)));
+        ? AREA_BY_HAND : note)));
     }
     // A concentration spell that sustains nothing converted (Fog Cloud, Detect Thoughts): its caster still concentrates
     // on it, for its duration. What it sustains is by hand.
@@ -5203,8 +5253,8 @@ const OBSCURED_AREA = Object.freeze({heavily: /\b(?:is|are)\b[^.]{0,60}?\bheavil
 
 /**
  * How obscured its area is from the moment it is made, "heavily" before "lightly" (Web, Insect Plague: Q118 (c) default),
- * else null: not when the text says so only for later turns (Storm of Vengeance's "Turns 5-10"). shortcut: an area has no
- * stages; upgrade when lasting areas gain per-round stages.
+ * else null: not when the text says so only for later turns (Storm of Vengeance's "Turns 5-10"). shortcut: only an area's
+ * triggers have stages (`ticks`), not its obscurement; upgrade when a persistence key can be gated on its clock.
  */
 function obscuredFromCast(document) {
   const text = plainText(document);
@@ -5235,10 +5285,16 @@ function sheddingArea({document, activity, system, definition, scales={}, spell=
     || (written ? Number(written[1]) * ROUNDS[written[2].toLowerCase()] : 0)
     || ((!spell && light) ? (Number(lasting.value) || 0) * (ROUNDS[lasting.units] ?? 0) : 0);
   const concentration = (system.properties ?? []).includes("concentration") || Boolean(!spell && light && lasting.concentration);
+  // An emanation growing on its own ("Each minute the bottle remains open, the size of the Emanation increases by 10 feet
+  // until it reaches its maximum size of 120 feet": an Eversmoking Bottle) grows by its clock (`clock.resize`), not by a
+  // size its user picks. shortcut: closing the bottle (fixed in place, gone 10 minutes later) is by hand.
+  const grows = (area.shape === "emanation") ? GROWS_EACH.exec(plainText(document)) : null;
+  const clock = grows ? {...((grows[1].toLowerCase() === "round") ? {} : {every: {value: 1, units: `${grows[1].toLowerCase()}s`}}),
+    resize: {size: Number(grows[2]), max: Number(grows[3])}} : null;
   const configuration = [...(definition.configuration ?? []).filter(choice => choice.id !== "area-scaling")
     .map(choice => ((areaPerLevel && (choice.id === "spell-slot"))
       ? {...choice, effects: [...(choice.effects ?? []), ...levelScaling("spell-slot", level, [], {areaPerLevel})]} : choice)),
-  ...(areaScaling ? [scalingChoice(areaScaling)] : [])];
+  ...((areaScaling && !grows) ? [scalingChoice(areaScaling)] : [])];
   // Its repeat on a creature that starts or ends its turn in it (Stinking Cloud's Constitution save).
   const turn = (!light && repeat) ? /\b(starts|ends) (?:its|their) turn in\b/iu.exec(plainText(document)) : null;
   const triggers = turn ? [{on: [(turn[1].toLowerCase() === "starts") ? "turn.started" : "turn.ended"], action: repeatAction(definition, document, repeat)}] : [];
@@ -5247,11 +5303,14 @@ function sheddingArea({document, activity, system, definition, scales={}, spell=
     area: {...area, persistence: {
       ...(rounds ? {duration: {unit: "round", value: rounds}} : {}), ...(concentration ? {concentration: true} : {}),
       ...(light ? {light: {...light(area.size.value), spellLevel: level}, ...(spell ? {onObject: ON_OBJECT.id} : {})} : {obscures}),
-      ...(triggers.length ? {triggers} : {})}}},
+      ...(clock ? {clock} : {}), ...(triggers.length ? {triggers} : {})}}},
     // Its fog is its area; what else it does with no repeat of its own stays by hand.
     notes: (!light && !triggers.length && (!spell || (Object.keys(system.activities ?? {}).length > 1)))
       ? ["not automated (utility): its area obscures; the rest of its description is by hand"] : []};
 }
+
+/** "Each minute ..., the size of the Emanation increases by 10 feet until it reaches its maximum size of 120 feet". */
+const GROWS_EACH = /\bEach (round|minute|hour)\b[^.]*?\bsize of the \w+ increases by (\d+) feet until it reaches its maximum size of (\d+) feet\b/iu;
 
 /** A number choice of how far its user scales an area (1 to `steps`), each step past the first `perStep` feet larger. */
 function scalingChoice({perStep, steps}) {
@@ -5275,8 +5334,11 @@ function areaRepeat(system, activity) {
   return (only.length === 1) ? only[0] : (saves.length === 1) ? saves[0] : null;
 }
 
-/** The turn boundaries a sentence of a lasting area's text names, as the events its trigger answers. */
-const BOUNDARIES = Object.freeze([[/\bstarts (?:its|their) turn\b/iu, "turn.started"], [/\bends (?:its|their) turn\b/iu, "turn.ended"],
+/**
+ * The turn boundaries a sentence of a lasting area's text names, as the events its trigger answers; "it" too, the
+ * source's typo ("enters the wall's space or ends it turn there": Blade Barrier, Black Tentacles).
+ */
+const BOUNDARIES = Object.freeze([[/\bstarts (?:its?|their) turn\b/iu, "turn.started"], [/\bends (?:its?|their) turn\b/iu, "turn.ended"],
   [/\benters?\b/iu, "area.entered"]]);
 
 /**
@@ -5592,7 +5654,177 @@ function areaEffects(effects, document) {
     ? {...effect, metadata: {...(effect.metadata ?? {}), endsWhen: "leavesArea"}} : effect));
 }
 
-const LASTING_WORDING = /[^.]*\b(?:enters?|moves? into)\b[^.]*?\b(starts|ends) (?:its|their) turn\b/iu;
+/** The age of the lasting area a trigger runs in (`area.ticks`, written in by the areas adapter), `times` dice a tick. */
+const ticksTimes = times => ((times === 1) ? {type: "context", path: "area.ticks"}
+  : {type: "multiply", terms: [{type: "constant", value: times}, {type: "context", path: "area.ticks"}]});
+
+/** "moves 10 feet away from you" with "at the start of each of your turns", in one sentence. */
+const DRIFTS = /\bmoves (\d+) feet away from you\b/iu;
+/** The note for what an area's text says past what its area does. */
+const AREA_BY_HAND = "area: what else its description says is by hand";
+/** Adds AREA_BY_HAND to `notes` once. */
+function addAreaByHand(notes) {
+  if ( !notes.includes(AREA_BY_HAND) ) notes.push(AREA_BY_HAND);
+}
+const EACH_TURN_START = /\bat the start of each of your turns\b/iu;
+/**
+ * The sentence of a lasting area's text that drifts it away from its caster at each of its turn starts (Cloudkill: "The
+ * Sphere moves 10 feet away from you at the start of each of your turns"; Tsunami: "..., the wall, along with any creatures
+ * in it, moves 50 feet away from you"): its index among `sentences` and its `clock.drift` (areas.md), `carries` when the
+ * creatures in it go along. It always drifts straight away, "in a direction you choose" too (Q150 (b) default), the GM
+ * dragging the Region for another. Null otherwise: a creature moved away (Lightning Bolt, Gust of Wind) is no drift.
+ */
+function areaDrift(sentences) {
+  const index = sentences.findIndex(sentence => DRIFTS.test(sentence) && EACH_TURN_START.test(sentence));
+  if ( index < 0 ) return null;
+  const sentence = sentences[index];
+  return {index,
+    drift: {distance: Number(DRIFTS.exec(sentence)[1]), ...(/\balong with any creatures in it\b/iu.test(sentence) ? {carries: true} : {})}};
+}
+/** "the wall's height is reduced by 50 feet" (Tsunami): how far a drifting area's top sinks each tick (`clock.resize.top`). */
+const HEIGHT_REDUCED = /\bheight is reduced by (\d+) feet\b/iu;
+/** "the damage the wall deals on later rounds is reduced by 1d10": the dice its turn damage loses each tick. */
+const DAMAGE_REDUCED = /\bdamage\b[^.]*?\breduced by (\d*)d(\d+)\b/iu;
+/** "or take 5d10 Bludgeoning damage": a drifting area's turn damage, in the sentence after its drift's. */
+const TURN_DAMAGE = /\bor take (\d+)d(\d+) (\w+) damage\b/iu;
+
+/**
+ * A drifting area's damage on its caster's turn (Tsunami's Start of Turn Effects), after the drift, on every creature it
+ * covers then: its own passive `repeat` (`condition` its activity's, naming the start or end "of each of your turns"),
+ * with the dice of the sentence after its drift's (`moved`: TURN_DAMAGE) and only the creatures that sentence allows ("Any
+ * Huge or smaller creature": `targeting.eligible` on `size`). DAMAGE_REDUCED makes its count (N + X) - X × area.ticks, so
+ * the first tick's is the text's N (the clock ticks before its turn's triggers). Null without them.
+ */
+function driftTurnTrigger({definition, document, repeat, condition, moved, text}) {
+  const boundary = /\b(start|end) of each of your turns\b/iu.exec(condition ?? "");
+  const base = TURN_DAMAGE.exec(moved);
+  if ( !repeat || !boundary || !base ) return null;
+  const faces = Number(base[2]);
+  const reduced = DAMAGE_REDUCED.exec(text);
+  const less = (reduced && (Number(reduced[2]) === faces)) ? (Number(reduced[1]) || 1) : 0;
+  const number = less ? {type: "subtract", terms: [{type: "constant", value: Number(base[1]) + less}, ticksTimes(less)]} : Number(base[1]);
+  const smaller = /\b(Tiny|Small|Medium|Large|Huge) or smaller\b/iu.exec(moved);
+  const larger = smaller ? CREATURE_SIZES.slice(CREATURE_SIZES.indexOf(smaller[1].toLowerCase()) + 1) : [];
+  const action = repeatAction(definition, document, repeat);
+  return {on: [`turn.${(boundary[1].toLowerCase() === "start") ? "started" : "ended"}`], turnOf: "source", action: {...action,
+    damage: [{id: repeat.damage?.[0]?.id ?? "damage-1", expression: {type: "dice", number, faces}, damageType: base[3].toLowerCase(),
+      ...(action.save ? {saveOutcomePolicy: {success: "none", failure: "full"}} : {})}],
+    ...(larger.length ? {targeting: {type: "single", eligible: {not: {oneOf: {path: "size", values: larger}}}}} : {})}};
+}
+
+/** "the damage increases by 1d6 whenever your turn ends": an area's clock at that boundary, and that many dice a tick. */
+const GROWS = /\bdamage increases by (\d*)d(\d+) whenever your turn (ends|starts)\b/iu;
+/**
+ * "When the spell ends, the bead explodes" (Delayed Blast Fireball): its passive save or damage whose own condition is
+ * "when the spell ends" is what its lasting area does as it ends (`area.ended`, areas.md), placed at that activity's
+ * template. Null otherwise.
+ */
+function endsExploding(document, system, activity) {
+  if ( !/\bWhen the spell ends, the \w+ explodes\b/iu.test(plainText(document)) ) return null;
+  return Object.values(system.activities ?? {}).find(entry => (entry !== activity) && ["save", "damage"].includes(entry.type)
+    && !entry.activation?.type && /^when the spell ends$/iu.test((entry.activation?.condition ?? "").trim())) ?? null;
+}
+
+/** "Turn 2: Acid Rain", "Turns 5-10", "Turn 5+: Gusts and Rain": a stage of a lasting area's life, by its dnd5e name. */
+const STAGE_NAME = /^Turns? (\d+)(?:\s*[–-]\s*(\d+)|(\+))?/u;
+/**
+ * A lasting area's stages ("At the start of each of your later turns, the storm produces different effects": Storm of
+ * Vengeance): each passive save or damage beside `activity` named for its turn (STAGE_NAME), as `{activity, ticks}` in its
+ * area's clock (turn N is tick N - 1, the clock ticking at each of its caster's turn starts; "5+" open), with `count` when
+ * its paragraph strikes "six different creatures" (its caster picks exactly that many). Null without the sentence or a stage.
+ */
+function turnStages(document, system, activity) {
+  const text = plainText(document);
+  if ( !/\bat the start of each of your later turns\b/iu.test(text) ) return null;
+  const stages = Object.values(system.activities ?? {}).filter(entry => (entry !== activity) && ["save", "damage"].includes(entry.type)
+    && !entry.activation?.type && STAGE_NAME.test(entry.name ?? "")).map(entry => {
+    const [, from, to, open] = STAGE_NAME.exec(entry.name);
+    const paragraph = new RegExp(`\\bTurns? ${from}\\b[^.]*\\.\\s*(.*?)(?=\\bTurns? \\d|$)`, "su").exec(text)?.[1] ?? "";
+    const count = COUNTS[/\bstrike (\w+) different creatures\b/iu.exec(paragraph)?.[1]?.toLowerCase()];
+    return {activity: entry, ticks: {from: Number(from) - 1, ...(open ? {} : {to: Number(to ?? from) - 1})}, ...(count ? {count} : {})};
+  });
+  return stages.length ? stages : null;
+}
+
+/** "Once triggered, the glyph glows, filling a 60-foot-radius Sphere with Dim Light for 10 minutes" (Symbol). */
+const SPRINGS_ONCE = /\bOnce triggered, the (\w+)\b[^.]*?\bfilling an? (\d+)-foot-radius Sphere with Dim Light for (\d+) (minute|hour)s?\b/iu;
+/**
+ * A glyph that springs once (SPRINGS_ONCE): a lasting area at its template (at least 5 feet) with `budget.springs: 1` and
+ * one trigger with no Action (a creature stepping on it, Q150 (c) default), leaving that Sphere (`budget.leaves`) for that
+ * long in Dim Light. Each effect its caster picks (its passive saves with that Sphere's template: Symbol's Death, Discord,
+ * ...) is a trigger of the Sphere with that option's id, kept by a select-one choice (`keepEffect`), acting on everyone
+ * in it as it appears and on the events of the sentence naming its activation ("enters the Sphere for the first time on a
+ * turn or ends its turn there"), once a turn as its text says (repeatTriggers). `convert` converts a sibling activity.
+ * `{definition, folded}` (its option activities), or null.
+ */
+function springingArea({document, system, activity, definition, convert}) {
+  const text = plainText(document);
+  const sprung = SPRINGS_ONCE.exec(text);
+  if ( !sprung ) return null;
+  const size = Number(sprung[2]);
+  const options = Object.values(system.activities ?? {}).filter(entry => (entry !== activity) && (entry.type === "save")
+    && !entry.activation?.type && (pick(entry, system, "target").template?.type === "sphere")
+    && (number(pick(entry, system, "target").template.size) === size));
+  const sentence = text.split(/(?<=\.)\s/u).find(entry => new RegExp(`\\bwhen the ${sprung[1]} activates\\b`, "iu").test(entry));
+  if ( !options.length || !sentence ) return null;
+  const on = ["area.created", ...BOUNDARIES.filter(([words]) => words.test(sentence)).map(([, event]) => event)];
+  const triggers = options.map(entry => {
+    const id = slugify(entry.name);
+    const action = {...repeatAction(definition, document, convert(entry)), id: `${definition.id}:${id}`, label: entry.name};
+    const made = repeatTriggers(on, action, document, sentence);
+    return (made.length === 1) ? {id, ...made[0]} : null;
+  });
+  if ( !triggers.every(Boolean) ) return null;
+  const glyph = number(pick(activity, system, "target").template?.size) || 0;
+  return {folded: options, definition: {...definition, targeting: {type: "area"},
+    range: definition.range ?? rangeOf({activity, system, document, attack: null}),
+    area: {shape: "radial", size: {value: Math.max(5, glyph), unit: "ft"}, persistence: {
+      concentration: (system.properties ?? []).includes("concentration"),
+      budget: {springs: 1, leaves: {shape: "radial", size: {value: size, unit: "ft"}, persistence: {
+        duration: {unit: "round", value: Number(sprung[3]) * ROUNDS[sprung[4].toLowerCase()]}, light: {dim: size}, triggers}}},
+      triggers: [{on: ["area.entered"]}]}},
+    configuration: [...(definition.configuration ?? []), {id: "glyph", type: "select-one", label: document.name, required: true,
+      options: options.map(entry => ({id: slugify(entry.name), label: entry.name, value: slugify(entry.name)})),
+      effects: [{type: "keepEffect", effectIds: options.map(entry => slugify(entry.name))}]}]}};
+}
+
+/** "it does so one layer at a time through all the layers" (Prismatic Wall). */
+const LAYERED = /\bone layer at a time through all the layers\b/iu;
+/** "sheds Bright Light within 100 feet and Dim Light for an additional 100 feet": an area's light, from its center. */
+const SHEDS_WITHIN = /\bsheds Bright ?Light within (\d+) feet and Dim ?Light for an additional (\d+) feet\b/iu;
+/**
+ * A lasting area crossed in layers (LAYERED): at `activity`'s template, each row of the table its text embeds (read by the
+ * table-row reader, tableOptions) a trigger on entering it, with the save of the passive save beside it whose parts every
+ * row names (Prismatic Wall's Traversal Save: Red its 12d6 fire, Indigo its Restrained), `oncePerTurn: false` so a crossing
+ * meets every layer. "You and creatures you designate" are spared (Q150 (d) default: the caster's side, `affects:
+ * "enemies"`); SHEDS_WITHIN is its light. `{definition, folded}`, or null without the wording, the table or that save.
+ */
+function layeredArea({document, system, activity, definition, rollTables, convert, level, scales}) {
+  if ( !LAYERED.test(plainText(document)) ) return null;
+  const table = rollTables[TABLE_LINK.exec(String(document.system?.description?.value ?? ""))?.[1]];
+  const {targeting, area} = targetingOf({activity, system, notes: [], level, scales});
+  if ( !table || (targeting?.type !== "area") ) return null;
+  const text = rolledText(document);
+  const light = SHEDS_WITHIN.exec(text);
+  const rounds = (Number(system.duration?.value) || 0) * (AREA_ROUNDS[system.duration?.units] ?? 0);
+  for ( const entry of Object.values(system.activities ?? {}) ) {
+    if ( (entry === activity) || (entry.type !== "save") || entry.activation?.type ) continue;
+    const crossed = convert(entry);
+    const {options, parts, keep, unread} = tableOptions(table, crossed ?? {});
+    if ( !crossed || unread.length || !options.length || options.some(option => !keep[option.id].length) ) continue;
+    const kept = (list, option) => list.filter(part => keep[option.id].includes(part.id));
+    const triggers = options.map(option => ({on: ["area.entered"], action: {...repeatAction(definition, document, {save: crossed.save,
+      damage: kept(parts, option), effects: kept(crossed.effects ?? [], option)}), id: `${definition.id}:${option.id}`, label: option.label}}));
+    return {folded: [entry], definition: {...definition, targeting, range: definition.range ?? rangeOf({activity, system, document, attack: null}),
+      area: {...area, persistence: {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
+        concentration: (system.properties ?? []).includes("concentration"),
+        ...(/\bYou and creatures you designate\b/iu.test(text) ? {affects: "enemies"} : {}),
+        ...(light ? {light: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}} : {}), oncePerTurn: false, triggers}}}};
+  }
+  return null;
+}
+
+const LASTING_WORDING = /[^.]*\b(?:enters?|moves? into)\b[^.]*?\b(starts|ends) (?:its?|their) turn\b/iu;
 /**
  * "at the end of each of your turns for the duration, each creature on the ground in the area makes a Dexterity saving
  * throw" (Earthquake): the save again on its caster's turn (`turnOf: "source"`), for every creature in the area.
@@ -5720,7 +5952,7 @@ const unsavedRepeat = system => Object.values(system.activities ?? {}).find(entr
  * creature once per turn. Null for an area without that wording, or with nothing to repeat. Its damage keeps the ids of
  * the Action's own, so a higher slot's dice reach the repeat too (action-configuration.mjs `applyScaleDamageEffect`).
  */
-export function lastingArea({document, system, definition, activity=null, repeat=null, repeats=null}) {
+export function lastingArea({document, system, definition, activity=null, repeat=null, repeats=null, stages=null, ended=null}) {
   if ( (definition.targeting?.type !== "area") || !definition.area || definition.area.persistence ) return null;
   // An area that is Difficult Terrain lasts for that alone (Spike Growth, Entangle).
   const terrain = difficultTerrainOf(document, activity);
@@ -5740,7 +5972,12 @@ export function lastingArea({document, system, definition, activity=null, repeat
   // What it gives "you and your allies" while in it (Nature's Sanctuary's Half Cover, Rod of Alertness): its allies only.
   const allies = Boolean(definition.effects?.length) && text.split(/(?<=\.)\s/u).some(sentence => WHILE_IN.test(sentence)
     && /\byou and your allies\b/iu.test(sentence));
-  if ( !(definition.damage?.length || definition.effects?.length || terrain || repeats || sectioned || bars) ) return null;
+  // Its life (areaDrift, turnStages, endsExploding): it drifts each turn (Cloudkill, Tsunami), changes by its age (Storm of
+  // Vengeance) or acts as it ends (Delayed Blast Fireball).
+  const sentences = text.split(/(?<=\.)\s/u);
+  const drift = areaDrift(sentences);
+  const lives = Boolean(stages?.length || ended || drift);
+  if ( !(definition.damage?.length || definition.effects?.length || terrain || repeats || sectioned || bars || lives) ) return null;
   const wording = LASTING_WORDING.exec(text);
   const distance = DISTANCE_WORDING.exec(text);
   const casterTurn = CASTER_TURN_WORDING.exec(text);
@@ -5757,10 +5994,10 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const dispelled = sided && (system.duration?.units === "disp");
   // Something with no duration of its own (a flask of Oil; Ice Storm's terrain "until the end of your next turn") is not
   // a lasting area. shortcut: Ice Storm's Difficult Terrain is by hand.
-  if ( !(wording || terrain || repeats || distance || casterTurn || sectioned || holds.length || sided) || !(rounds || dispelled) ) return null;
+  if ( !(wording || terrain || repeats || distance || casterTurn || sectioned || holds.length || sided || lives) || !(rounds || dispelled) ) return null;
   // One lasting for its bars alone keeps nothing its cast did that only marked or gated it: Antilife Shell's marker, Magic
   // Circle's teleport save (by hand), which gate nothing once the bars are its rules.
-  const barsOnly = bars && !(wording || terrain || repeats || distance || casterTurn || sectioned || holds.length || allies)
+  const barsOnly = bars && !(wording || terrain || repeats || distance || casterTurn || sectioned || holds.length || allies || lives)
     && !definition.damage?.length && (definition.effects ?? []).every(effect => (effect.type === "effect") && !effect.ruleElements?.length);
   // Several repeats (areaRepeats: Hunger of Hadar), each its own trigger on its own boundary. Their damage ids are their
   // own, so a higher slot reaches only the repeat it scales.
@@ -5809,6 +6046,28 @@ export function lastingArea({document, system, definition, activity=null, repeat
   triggers.unshift(...(openings ? [openings] : []), ...(structures?.turn ? [{on: [structures.turn], turnOf: "source",
     action: {schemaVersion: 1, id: `${definition.id}:structures`, label: definition.label ?? document.name, costs: {allOf: []},
       ...(definition.tags ? {tags: definition.tags} : {}), targeting: {type: "self"}, gmPrompt: structures.entries}}] : []));
+  // Its life's triggers: each stage on its caster's turn start at its age, its caster picking exactly `count` of those in it;
+  // its end on everyone it covers then, its growth (GROWS) that many more dice a tick; a drifting area's turn damage.
+  const staged = (stages ?? []).map(({activity: stage, ticks, count, definition: converted}) => ({on: ["turn.started"], turnOf: "source", ticks,
+    action: {...repeatAction(definition, document, converted), id: `${definition.id}:${slugify(stage.name)}`, label: stage.name,
+      ...(count ? {targeting: {type: "multiple", count, refinementPolicy: {requiresSelection: true, minSelections: count}}} : {})}}));
+  const grows = ended ? GROWS.exec(text) : null;
+  const blast = ended ? ownedRepeat(definition, document, ended.definition, id => `ended-${id}`) : null;
+  const part = ended?.activity.damage?.parts?.[0];
+  if ( blast && grows && (Number(part?.number) > 0) && (Number(part?.denomination) > 0) ) {
+    blast.action.damage = (blast.action.damage ?? []).map((component, index) => (index ? component : {...component, expression: {type: "add",
+      terms: [dice(Number(part.number), Number(part.denomination)), {type: "dice", number: ticksTimes(Number(grows[1]) || 1), faces: Number(grows[2])}]}}));
+  }
+  const turnRepeat = (drift && !wording) ? areaRepeat(system, activity) : null;
+  const drifting = turnRepeat ? driftTurnTrigger({definition, document, repeat, condition: turnRepeat.activation?.condition,
+    moved: sentences[drift.index + 1] ?? "", text}) : null;
+  triggers.push(...staged, ...(drifting ? [drifting] : []), ...(blast ? [{on: ["area.ended"],
+    action: {...blast.action, id: `${definition.id}:ended`, label: ended.activity.name || blast.action.label}}] : []));
+  // A drifting wall's top sinks each tick ("height is reduced by 50 feet") from the band its height gives, "N feet thick" its width.
+  const sinks = (drift && (Number(definition.area.height?.value) > 0)) ? (Number(HEIGHT_REDUCED.exec(text)?.[1]) || 0) : 0;
+  const thick = (drift && (definition.area.shape === "wall")) ? (Number(/\b(\d+) feet thick\b/iu.exec(text)?.[1]) || 0) : 0;
+  const clock = (stages?.length || grows || drift) ? {...((grows?.[3].toLowerCase() === "ends") ? {at: "turn.ended"} : {}),
+    ...(sinks ? {resize: {top: -sinks}} : {}), ...(drift ? {drift: drift.drift} : {})} : null;
   // What it holds while in it whatever the save (Spirit Guardians' Half Speed) the area gives on entering and as it appears
   // (foundry-v14-persistent-areas.mts heldOnly), so it ends on leaving: the cast does not give it too.
   const held = triggers.filter(trigger => trigger.on.includes("area.entered")).flatMap(trigger => trigger.action.effects ?? [])
@@ -5817,7 +6076,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
     && (entry.name === effect.name) && (entry.conditionId === effect.conditionId)))};
   if ( !acting.effects.length ) delete acting.effects;
   if ( structures?.cast ) acting.gmPrompt = [...(definition.gmPrompt ?? []), ...structures.entries];
-  const upcast = [...several, ...(sectioned?.leaves ? [sectioned.leaves] : [])];
+  const upcast = [...several, ...(sectioned?.leaves ? [sectioned.leaves] : []), ...(blast ? [blast] : [])];
   const floor = FLOOR_SPACE.exec(text);
   const persistence = {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
     concentration: (system.properties ?? []).includes("concentration"),
@@ -5830,8 +6089,9 @@ export function lastingArea({document, system, definition, activity=null, repeat
     ...(allies ? {affects: "allies", ...((definition.area?.shape === "emanation") ? {includesAnchor: true} : {})} : {}),
     ...(terrain ? {difficultTerrain: terrain} : {}), ...(obscures ? {obscures} : {}),
     // Its floor's band, "to a height of 30 feet" (Forbiddance), else only those on its ground.
-    ...(floor ? {elevation: {bottom: 0, top: Number(floor[2])}} : ON_THE_GROUND.test(text) ? {elevation: {bottom: 0, top: 0}} : {}),
-    ...(bars ? {bars} : {}),
+    ...(floor ? {elevation: {bottom: 0, top: Number(floor[2])}} : ON_THE_GROUND.test(text) ? {elevation: {bottom: 0, top: 0}}
+      : sinks ? {elevation: {bottom: 0, top: Number(definition.area.height.value)}} : {}),
+    ...(bars ? {bars} : {}), ...(clock ? {clock} : {}),
     ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})} : {}),
     // "can't be dispelled by Dispel Magic" (Wall of Force) keeps no cast level (persistent-areas), whatever its shape.
     ...(/\bcan[’']t be dispelled by\s+Dispel Magic\b/iu.test(plainText(document).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"))
@@ -5849,7 +6109,8 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const configuration = [...own, ...(repeat?.configuration ?? []).filter(choice => (choice.type === "damage-type")
     && !own.some(entry => entry.id === choice.id)),
   ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : [])];
-  return {...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}), area: {...definition.area, persistence}};
+  return {...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}),
+    area: {...definition.area, ...(thick ? {width: {value: thick, unit: "ft"}} : {}), persistence}};
 }
 
 /**

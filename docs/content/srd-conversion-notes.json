@@ -126,10 +126,6 @@
   "Black Pudding [mmBlackPudding00]": [
     "Split: summon: what it gains with the spell's level (hp) is not added"
   ],
-  "Blade Barrier [phbsplBladeBarri]": [
-    "area: 30-ft ring is not supported; the user picks the targets",
-    "concentration: its caster concentrates; what it sustains is by hand"
-  ],
   "Book of Shadows [phbwlkBookOfShad]": [
     "rolled (attack); what it does is by hand"
   ],
@@ -180,6 +176,9 @@
   ],
   "Cloud Giant [mmCloudGiant0000]": [
     "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
+  ],
+  "Cloudkill [phbsplCloudkill0]": [
+    "area: what else its description says is by hand"
   ],
   "Cockatrice [mmCockatrice0000]": [
     "Petrifying Bite: activation: turnEnd is not an action-economy cost"
@@ -274,12 +273,7 @@
     "\"Redirect\" is passive or triggered: not automated"
   ],
   "Delayed Blast Fireball [phbsplDelayedBla]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "consumption: itemUses @item.uses.value not converted",
-    "concentration: its caster concentrates; what it sustains is by hand",
-    "\"Touch Bead\" is passive or triggered: not automated",
-    "\"Turn End Damage Increase\" is passive or triggered: not automated",
-    "\"Trigger Explosion\" is passive or triggered: not automated"
+    "area: what else its description says is by hand"
   ],
   "Demiplane [phbsplDemiplane0]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -571,6 +565,9 @@
   "Imprisonment [phbsplImprisonme]": [
     "activation: 1 minute is not an action-economy cost"
   ],
+  "Incendiary Cloud [phbsplIncendiary]": [
+    "area: what else its description says is by hand"
+  ],
   "Incubus [mmIncubus0000000]": [
     "Succubus Form: \"Shape-Shift: Succubus\" is passive or triggered (narrative): not automated"
   ],
@@ -859,9 +856,8 @@
     "rolled (save, narrative): who failed is all there is; its description says the rest"
   ],
   "Prismatic Wall [phbsplPrismaticW]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "\"Blinding Save\" is passive or triggered: not automated",
-    "\"Traversal Save\" is passive or triggered: not automated"
+    "area: what else its description says is by hand",
+    "\"Blinding Save\" is passive or triggered: not automated"
   ],
   "Private Sanctum [phbPrivateSanctu]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
@@ -1064,10 +1060,7 @@
     "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
   ],
   "Storm of Vengeance [phbsplStormofVen]": [
-    "\"Turn 2: Acid Rain\" is passive or triggered: not automated",
-    "\"Turn 3: Lightning\" is passive or triggered: not automated",
-    "\"Turn 4: Hailstones\" is passive or triggered: not automated",
-    "\"Turn 5+: Gusts and Rain\" is passive or triggered: not automated"
+    "area: what else its description says is by hand"
   ],
   "Sword of Life Stealing [dmgSwordOfLifeSt]": [
     "drain: its user's Temporary Hit Points equal to the Necrotic damage taken on a 20 are by hand"
@@ -1076,14 +1069,8 @@
     "Sword of Sharpness: a 20's Exhaustion level, and maximum weapon dice against an object, are by hand"
   ],
   "Symbol [phbsplSymbol0000]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "activation: 1 minute is not an action-economy cost",
-    "\"Death\" is passive or triggered: not automated",
-    "\"Discord\" is passive or triggered: not automated",
-    "\"Fear\" is passive or triggered: not automated",
-    "\"Pain\" is passive or triggered: not automated",
-    "\"Sleep\" is passive or triggered: not automated",
-    "\"Stunning\" is passive or triggered: not automated"
+    "area: what else its description says is by hand",
+    "activation: 1 minute is not an action-economy cost"
   ],
   "Tactical Master [phbftrTacticalMa]": [
     "effect: \"Tactial Master\" change system.traits.weaponProf.mastery.bonus (add) not converted"
@@ -1157,9 +1144,7 @@
   ],
   "Tsunami [phbsplTsunami000]": [
     "activation: 1 minute is not an action-economy cost",
-    "consumption: itemUses -6 not converted",
-    "concentration: its caster concentrates; what it sustains is by hand",
-    "\"Start of Turn Effects\" is passive or triggered: not automated"
+    "area: what else its description says is by hand"
   ],
   "Universal Solvent [dmgUniversalSolv]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

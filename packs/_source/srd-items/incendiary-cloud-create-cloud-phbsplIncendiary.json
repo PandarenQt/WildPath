@@ -49,6 +49,11 @@
           },
           "concentration": true,
           "obscures": "heavily",
+          "clock": {
+            "drift": {
+              "distance": 10
+            }
+          },
           "triggers": [
             {
               "on": [
@@ -199,7 +204,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: what else its description says is by hand"
+        ]
       }
     }
   }

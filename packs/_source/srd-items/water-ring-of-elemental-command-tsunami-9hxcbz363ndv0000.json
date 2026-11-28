@@ -42,6 +42,97 @@
         "height": {
           "value": 300,
           "unit": "ft"
+        },
+        "width": {
+          "value": 50,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 6
+          },
+          "concentration": true,
+          "elevation": {
+            "bottom": 0,
+            "top": 300
+          },
+          "clock": {
+            "resize": {
+              "top": -50
+            },
+            "drift": {
+              "distance": 50,
+              "carries": true
+            }
+          },
+          "triggers": [
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-tsunami-create-tsunami:lasting",
+                "label": "Tsunami",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:tsunami"
+                ],
+                "save": {
+                  "ability": "might",
+                  "dc": {
+                    "value": 18
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": {
+                        "type": "subtract",
+                        "terms": [
+                          {
+                            "type": "constant",
+                            "value": 6
+                          },
+                          {
+                            "type": "context",
+                            "path": "area.ticks"
+                          }
+                        ]
+                      },
+                      "faces": 10
+                    },
+                    "damageType": "bludgeoning",
+                    "saveOutcomePolicy": {
+                      "success": "none",
+                      "failure": "full"
+                    }
+                  }
+                ],
+                "targeting": {
+                  "type": "single",
+                  "eligible": {
+                    "not": {
+                      "oneOf": {
+                        "path": "size",
+                        "values": [
+                          "gargantuan"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
       },
       "save": {
@@ -66,12 +157,6 @@
           }
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 6,
-          "units": "rounds"
-        }
-      },
       "metadata": {
         "spellLevel": 8
       },
@@ -127,9 +212,7 @@
       "conversion": {
         "notes": [
           "activation: 1 minute is not an action-economy cost",
-          "consumption: itemUses -6 not converted",
-          "concentration: its caster concentrates; what it sustains is by hand",
-          "\"Start of Turn Effects\" is passive or triggered: not automated"
+          "area: what else its description says is by hand"
         ]
       },
       "price": 200000,
