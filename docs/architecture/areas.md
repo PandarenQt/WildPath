@@ -1293,8 +1293,11 @@ each Token's own x/y, not snapped through the grid again (on a hex grid a hex's 
 - **Converted:** a chosen redirect whose text says "swap places" gets `rider.swap` (the Goblin Boss, both books). No
   converter path writes an Action's `swap` yet: no SRD document has it to read, so the premium Bait and Switch needs
   its own converter read, built against its document, when the books are next converted.
-- shortcut: the two Tokens move one after the other, so region and movement hooks see two teleports, with a moment
-  where they overlap; upgrade with one batched Token update if a region trigger misreads it.
+- **One update for the pair:** both Tokens move through `blinkAll` (the teleport adapter's part for moving several
+  Tokens at once) in one Scene `updateEmbeddedDocuments("Token", ...)`, its `movement`
+  keyed by each Token's id (each a Blink) and `wildpath.movementKind: "teleport"`, as V14's keyboard move of several
+  Tokens batches them. Region and movement hooks run once both have landed, so the two never share a space and neither
+  enters an area through a moment where only one has moved.
 - Not yet converted: the premium Bait and Switch (its AC bonus "you or the other creature" by hand) and Trickster's
   Transposition, whose partner is Invoke Duplicity's illusion, not yet a summoned Token (Q113 (b)).
 

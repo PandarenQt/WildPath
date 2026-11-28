@@ -71,8 +71,15 @@ export function spaceBeside(token, nextTo, accept = () => true) {
  * "forced" for a creature thrown there (a push's `thrown`), which is moved, not teleported.
  */
 export function blink(token, point, movementKind = "teleport") {
-    return token.update(point, { movement: { [token.id]: { waypoints: [{ ...point, action: "blink" }], showRuler: false } },
-        wildpath: { movementKind } });
+    return token.update(point, { movement: { [token.id]: blinkMovement(point) }, wildpath: { movementKind } });
+}
+const blinkMovement = (point) => ({ waypoints: [{ ...point, action: "blink" }], showRuler: false });
+/**
+ * Moves several Tokens of one Scene as Blinks in one Scene update (V14 keys `movement` by Token id, as its keyboard move
+ * of several Tokens does), so Region and movement hooks see them all already landed, never one moved alone.
+ */
+export function blinkAll(scene, moves, movementKind = "teleport") {
+    return scene.updateEmbeddedDocuments("Token", moves.map(({ token, point }) => ({ _id: token.id, ...point })), { movement: Object.fromEntries(moves.map(({ token, point }) => [token.id, blinkMovement(point)])), wildpath: { movementKind } });
 }
 /**
  * Where two Tokens land when they swap places (Q49: `swap` on an Action, `rider.swap` on a redirect): each at the other's
@@ -95,13 +102,16 @@ export function swapLandings(a, b) {
         return { ok: false, code: "Occupied" };
     return { ok: true, a: toA.position, b: toB.position };
 }
-/** Two Tokens swap places, each as a Blink (no movement spent, no Opportunity Attack); nothing moves when it is refused. */
+/**
+ * Two Tokens swap places, each as a Blink (no movement spent, no Opportunity Attack); nothing moves when it is refused.
+ * One blinkAll moves both, so Region and movement hooks see both already landed: no moment where they share a space,
+ * no area entered twice.
+ */
 export async function swapTokens(a, b) {
     const landings = swapLandings(a, b);
     if (!landings.ok)
         return false;
-    await blink(a, landings.a);
-    await blink(b, landings.b);
+    await blinkAll(a.parent, [{ token: a, point: landings.a }, { token: b, point: landings.b }]);
     return true;
 }
 /**

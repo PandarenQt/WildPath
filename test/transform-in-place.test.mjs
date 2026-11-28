@@ -71,6 +71,10 @@ function world({others=[], bodySize=1}={}) {
   scene.tokens = [token("ana", 500, 500, ana), token("guard", 900, 500, guard, bodySize),
     ...others.map(([id, x, y]) => token(id, x, y, {uuid: `Actor.${id}`, statuses: new Set()}))];
   scene.tokens.get = id => scene.tokens.find(each => each.id === id);
+  // A swap moves both Tokens in one Scene update: each logged as a move, in order.
+  scene.updateEmbeddedDocuments = async (type, changes) => {
+    for ( const {_id, x, y} of changes ) { log.push(["move", _id, x, y]); Object.assign(scene.tokens.get(_id), {x, y}); }
+  };
   return {log, scene, ana, guard, tokens: Object.fromEntries(scene.tokens.map(each => [each.id, each]))};
 }
 

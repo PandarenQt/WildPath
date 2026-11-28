@@ -21,6 +21,7 @@ export interface TeleportScene {
   tokens: Iterable<TeleportToken> & {get?(id: string): TeleportToken | undefined};
   grid: {getOffset(point: Point): unknown; getTopLeftPoint(offset: unknown): Point; measurePath(points: Point[]): {distance: number}};
   dimensions?: {sceneRect?: {contains(x: number, y: number): boolean}};
+  updateEmbeddedDocuments(type: "Token", updates: object[], operation?: object): Promise<unknown>;
 }
 
 /** Why a destination is refused: a lang key under WILDPATH.TELEPORT. */
@@ -88,8 +89,19 @@ export function spaceBeside(token: TeleportToken, nextTo: Pick<TeleportToken, "g
  * "forced" for a creature thrown there (a push's `thrown`), which is moved, not teleported.
  */
 export function blink(token: Pick<TeleportToken, "id" | "update">, point: Point & {elevation?: number}, movementKind = "teleport") {
-  return token.update(point, {movement: {[token.id]: {waypoints: [{...point, action: "blink"}], showRuler: false}},
-    wildpath: {movementKind}});
+  return token.update(point, {movement: {[token.id]: blinkMovement(point)}, wildpath: {movementKind}});
+}
+
+const blinkMovement = (point: Point) => ({waypoints: [{...point, action: "blink"}], showRuler: false});
+
+/**
+ * Moves several Tokens of one Scene as Blinks in one Scene update (V14 keys `movement` by Token id, as its keyboard move
+ * of several Tokens does), so Region and movement hooks see them all already landed, never one moved alone.
+ */
+export function blinkAll(scene: Pick<TeleportScene, "updateEmbeddedDocuments">,
+  moves: {token: Pick<TeleportToken, "id">; point: Point & {elevation?: number}}[], movementKind = "teleport") {
+  return scene.updateEmbeddedDocuments("Token", moves.map(({token, point}) => ({_id: token.id, ...point})),
+    {movement: Object.fromEntries(moves.map(({token, point}) => [token.id, blinkMovement(point)])), wildpath: {movementKind}});
 }
 
 /**
@@ -111,12 +123,15 @@ export function swapLandings(a: TeleportToken | null | undefined, b: TeleportTok
   return {ok: true, a: toA.position, b: toB.position};
 }
 
-/** Two Tokens swap places, each as a Blink (no movement spent, no Opportunity Attack); nothing moves when it is refused. */
+/**
+ * Two Tokens swap places, each as a Blink (no movement spent, no Opportunity Attack); nothing moves when it is refused.
+ * One blinkAll moves both, so Region and movement hooks see both already landed: no moment where they share a space,
+ * no area entered twice.
+ */
 export async function swapTokens(a: TeleportToken | null | undefined, b: TeleportToken | null | undefined) {
   const landings = swapLandings(a, b);
   if ( !landings.ok ) return false;
-  await blink(a!, landings.a);
-  await blink(b!, landings.b);
+  await blinkAll(a!.parent!, [{token: a!, point: landings.a}, {token: b!, point: landings.b}]);
   return true;
 }
 

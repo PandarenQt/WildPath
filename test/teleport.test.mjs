@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createFoundryTeleports, swapLandings, teleportDestination} from "../module/adapters/foundry-v14-teleport.mjs";
+import {blinkAll, createFoundryTeleports, swapLandings, teleportDestination} from "../module/adapters/foundry-v14-teleport.mjs";
 import {sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authority.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -22,6 +22,16 @@ function scene(positions) {
     },
     async update(data, operation) { this.updates.push({data, operation}); Object.assign(this, data); }}));
   result.tokens.get = id => result.tokens.find(token => token.id === id);
+  // One Scene update moving several Tokens (a swap): each change lands in its Token's `updates` with the shared operation.
+  result.batches = [];
+  result.updateEmbeddedDocuments = async (type, changes, operation) => {
+    result.batches.push({type, ids: changes.map(change => change._id)});
+    for ( const {_id, ...data} of changes ) {
+      const token = result.tokens.get(_id);
+      token.updates.push({data, operation});
+      Object.assign(token, data);
+    }
+  };
   return result;
 }
 
@@ -88,6 +98,17 @@ test("withTargets: each target blinks to the free field beside the landing neare
   assert.deepEqual([stuck.x, stuck.y, stuck.updates.length], [600, 600, 0]);
 });
 
+test("blinkAll: several Tokens move as Blinks in one Scene update, with the movementKind given", async () => {
+  const where = scene([["a", 0, 0], ["b", 100, 0], ["c", 200, 0]]);
+  const [a, b, c] = where.tokens;
+  await blinkAll(where, [{token: a, point: {x: 300, y: 0}}, {token: b, point: {x: 400, y: 0}}, {token: c, point: {x: 500, y: 0}}], "forced");
+  assert.deepEqual(where.batches, [{type: "Token", ids: ["a", "b", "c"]}]);
+  assert.deepEqual([a.x, b.x, c.x], [300, 400, 500]);
+  assert.deepEqual(c.updates[0].operation, {movement: {a: {waypoints: [{x: 300, y: 0, action: "blink"}], showRuler: false},
+    b: {waypoints: [{x: 400, y: 0, action: "blink"}], showRuler: false}, c: {waypoints: [{x: 500, y: 0, action: "blink"}], showRuler: false}},
+    wildpath: {movementKind: "forced"}});
+});
+
 test("swapLandings: each lands on the other's top-left, refused onto a third creature, off the Scene or onto each other (Q113)", () => {
   const {tokens: [goblin, ally]} = scene([["goblin", 500, 500], ["ally", 600, 500]]);
   assert.deepEqual(swapLandings(goblin, ally), {ok: true, a: {x: 600, y: 500}, b: {x: 500, y: 500}}, "the partner's space is no obstacle");
@@ -114,17 +135,21 @@ test("swapLandings: each lands on the other's top-left, refused onto a third cre
 });
 
 test("swaps after an Action, on the active GM: a rider's riderSwap (Redirect Attack), an Action's swap with its one target", async () => {
+  let where;
   const run = async (state, userId="gm", positions=[["goblin", 500, 500], ["ally", 600, 500]]) => {
-    const where = scene(positions);
+    where = scene(positions);
     const game = {user: {id: userId}, users: {activeGM: {id: "gm"}}, scenes: [where]};
     await createFoundryTeleports({game}).afterResolution({state});
     return where.tokens;
   };
   const [goblin, ally] = await run({input: {riderSwap: {goblin: "ally"}}});
   assert.deepEqual([goblin.x, goblin.y, ally.x, ally.y], [600, 500, 500, 500]);
-  assert.deepEqual(goblin.updates[0].operation, {movement: {goblin: {waypoints: [{x: 600, y: 500, action: "blink"}], showRuler: false}},
-    wildpath: {movementKind: "teleport"}}, "a Blink: no movement spent, no Opportunity Attack");
-  assert.deepEqual(ally.updates[0].operation.movement.ally.waypoints, [{x: 500, y: 500, action: "blink"}]);
+  // One Scene update moves both, so Region and movement hooks never see them share a space or one moved alone.
+  assert.deepEqual(where.batches, [{type: "Token", ids: ["goblin", "ally"]}], "one update for the pair");
+  assert.deepEqual(goblin.updates[0].operation, {movement: {goblin: {waypoints: [{x: 600, y: 500, action: "blink"}], showRuler: false},
+    ally: {waypoints: [{x: 500, y: 500, action: "blink"}], showRuler: false}},
+    wildpath: {movementKind: "teleport"}}, "each a Blink: no movement spent, no Opportunity Attack");
+  assert.equal(ally.updates[0].operation, goblin.updates[0].operation);
   const [still] = await run({input: {riderSwap: {goblin: "ally"}}}, "player");
   assert.deepEqual(still.updates, [], "nobody but the active GM moves them");
   // Bait and Switch: its creature and the target it completed with (in the intent, or chosen at the prompt).
@@ -147,6 +172,7 @@ test("swaps after an Action, on the active GM: a rider's riderSwap (Redirect Att
   const pairs = await run({input: {riderSwap: {goblin: "ally", boss: "guard"}}}, "gm",
     [["goblin", 500, 500], ["ally", 600, 500], ["boss", 900, 900], ["guard", 1000, 900]]);
   assert.deepEqual(pairs.map(token => token.x), [600, 500, 1000, 900]);
+  assert.deepEqual(where.batches.map(batch => batch.ids), [["goblin", "ally"], ["boss", "guard"]], "one update per pair");
   // Refused (a Large creature would land on a third): neither moves.
   const [ogre, goblinToo, wolf] = await run({input: {riderSwap: {ogre: "goblin"}}}, "gm",
     [["ogre", 500, 500, 2], ["goblin", 700, 500], ["wolf", 800, 600]]);
