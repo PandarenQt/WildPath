@@ -87,7 +87,7 @@ third creature ended in the same commit (`wildpath.representative-actions`).
   area, a concentration summon, or `concentration` (a spell sustaining nothing automated: a marker on its caster,
   action-definitions.md).
   - A converted follow-up of the same spell (`metadata.followUp`, an activity spending no slot: Move Mark, Curse
-    New Creature) continues its concentration instead.
+    New Creature, or one its text gives a later turn: Detect Thoughts' Probe Deeper, requiring the cast's concentration marker) continues its concentration instead.
   - **At the level it was cast (2026-10-21).** A follow-up whose dice scale (Flame Blade's attack, Acid Arrow's
     lingering acid, Heat Metal's reheat, Searing Smite's later saves) has a `cast-level` choice marked `fromCast`. The
     prompt never asks it: the authority answers it from its caster's record (`flags.wildpath.castLevels.<spell>`,

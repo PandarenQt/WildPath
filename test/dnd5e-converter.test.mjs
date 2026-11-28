@@ -1786,6 +1786,60 @@ test("a follow-up attack of a spell is at the level the spell was cast, answered
   assert.equal(castLevelChoices({configuration: []}, action, {}), null);
 });
 
+test("a spell's activity its text gives a later turn is a follow-up though dnd5e has it spend a slot (Detect Thoughts' Probe Deeper)", () => {
+  const spell = text => ({_id: "testThoughts0001", name: "Test Thoughts", type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [],
+    system: {source: SRD, identifier: "test-thoughts", level: 2, school: "div", preparation: {mode: "prepared"},
+      properties: ["vocal", "concentration"], activation: {type: "action"}, duration: {value: "1", units: "minute"},
+      range: {units: "self"}, target: {template: {}, affects: {}}, description: {value: text},
+      activities: {
+        a: activity("utility", {_id: "actSense", name: "Sense Thoughts", sort: 1, consumption: {spellSlot: true, targets: []}}),
+        b: activity("save", {_id: "actProbe", name: "Probe Deeper", sort: 2, consumption: {spellSlot: true, targets: []},
+          save: {ability: ["wis"], dc: {calculation: "spellcasting", formula: ""}},
+          target: {template: {}, affects: {type: "creature", count: "1"}, override: true}})}}});
+  const later = spell("<p>You sense thoughts.</p><p>As a Magic action on your next turn, you can try to probe deeper into the target's mind.</p>");
+  const [sense, probe] = convertItem(later).items;
+  assert.deepEqual([sense.system.definition.metadata?.followUp, probe.system.definition.metadata?.followUp], [undefined, true]);
+  assert.deepEqual([sense.system.definition.configuration?.[0]?.id, probe.system.definition.configuration], ["spell-slot", undefined],
+    "the cast spends a slot, probing none");
+  valid(probe);
+  // Only while the spell runs: the cast's marker on its caster, which its concentration sustains, not begun this turn.
+  assert.equal(sense.system.definition.concentration, undefined);
+  assert.deepEqual(sense.system.definition.effects.map(effect => [effect.slug, effect.appliesTo, effect.concentration, effect.duration]),
+    [["test-thoughts", "source", true, {value: 1, units: "minutes"}]]);
+  assert.deepEqual(probe.system.definition.requires, {all: [{hasCondition: "test-thoughts"},
+    {not: {equals: {path: "startedThisTurn.test-thoughts", value: true}}}]});
+  // Named in no later turn's sentence, it is another cast, spending a slot as dnd5e has it.
+  const [, cast] = convertItem(spell("<p>You can probe deeper. Until the spell ends, you can sense thoughts on your later turns.</p>")).items;
+  assert.deepEqual([cast.system.definition.metadata?.followUp, cast.system.definition.configuration?.[0]?.id], [undefined, "spell-slot"]);
+  // An item's cast of it: probing spends none of the item's charges, nor a stat block's daily use.
+  const medallion = {_id: "testMedallion001", name: "Test Medallion", type: "equipment", system: {source: SRD, type: {value: "trinket"},
+    properties: ["mgc"], uses: {max: "3", spent: 0, recovery: [{period: "dawn", type: "recoverAll"}]},
+    activities: {c: activity("cast", {spell: {uuid: "Compendium.dnd5e.spells24.Item.testThoughts0001", level: "2", ability: ""},
+      consumption: {targets: [{type: "itemUses", value: "1"}]}})}}};
+  const [, castSense, castProbe] = convertItem(medallion, {spells: {testThoughts0001: later}}).items;
+  assert.deepEqual([castSense.system.definition.costs.allOf, castProbe.system.definition.costs.allOf],
+    [[{capability: "action", amount: 1}, {capability: "test-medallion", amount: 1}], [{capability: "action", amount: 1}]]);
+  assert.equal(castProbe.system.definition.metadata.followUp, true);
+  const block = {_id: "testCasting00002", name: "Spellcasting", type: "feat", system: {source: SRD, activities: {c: activity("cast", {spell: {uuid:
+    "Compendium.dnd5e.spells24.Item.testThoughts0001", level: "2", ability: ""}, uses: {max: "1", recovery: [{period: "day", type: "recoverAll"}]},
+    consumption: {targets: [{type: "activityUses", value: "1"}]}})}}};
+  const [blockSense, blockProbe] = convertItem(block, {spells: {testThoughts0001: later}, creature: {name: "Test"}}).items;
+  assert.equal(blockSense.system.definition.costs.allOf.length, 2, "the cast spends its daily use");
+  assert.deepEqual(blockProbe.system.definition.costs.allOf, [{capability: "action", amount: 1}], "probing spends none");
+  assert.equal(blockProbe.system.definition.requires.all[0].hasCondition, "test-thoughts", "nor without the cast's marker");
+  assert.equal(blockSense.system.definition.effects.some(effect => effect.slug === "test-thoughts"), true);
+  // A 2014 stat block's copy with uses a day (modernSpellCopy): the cast spends one, probing none.
+  const copy = {_id: "legacyThoughts01", name: "Test Thoughts", type: "spell", system: {source: {license: "", rules: "2014"}, level: 2,
+    preparation: {mode: "innate"}, uses: {value: 1, max: "1", per: "day"}, activation: {type: "action", cost: 1}, description: {value: "<p>Thoughts.</p>"}}};
+  const {actor} = convertActor({_id: "testMind00000001", name: "Test Mind", type: "npc", system: {source: {license: "", rules: "2014"},
+    details: {cr: 3}, abilities: {int: {value: 16}}, attributes: {hp: {max: 30}, movement: {walk: "30"}, spellcasting: "int"}, traits: {size: "med"}},
+    items: [copy]}, {licensed: () => true, spells: {testThoughts0001: later}});
+  const [copySense, copyProbe] = actor.items.filter(item => item.type === "action");
+  assert.equal(copySense.system.definition.costs.allOf.some(cost => cost.capability === "test-thoughts"), true, "one of its uses");
+  assert.deepEqual([copyProbe.system.definition.costs.allOf, copyProbe.system.definition.metadata.followUp],
+    [[{capability: "action", amount: 1}], true]);
+});
+
 test("Hunter's Mark and Hex mark their target: extra damage on the caster's hits, Hex's one chosen ability, no slot to move it", () => {
   const spell = (id, name, effects, activities) => ({_id: id, name, type: "spell", img: "systems/dnd5e/icons/spell.webp", effects,
     system: {source: SRD, identifier: name === "Hex" ? "hex" : "hunters-mark", level: 1, preparation: {mode: "prepared"},
@@ -5066,8 +5120,13 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const druid = creature("druid-mmDruid000000000");
   const [moonbeam, move] = ["Moonbeam", "Moonbeam (Move)"].map(name => druid.find(item => item.name === name).system.definition);
   assert.deepEqual([move.moveArea.of, move.costs], [moonbeam.id, {allOf: [{capability: "action", amount: 1}]}], "no use of its own");
-  assert.deepEqual(read("potion-of-mind-reading-detect-thoughts-").flags.wildpath.conversion.notes.filter(note => note.startsWith("cast: only")),
-    ["cast: only Detect Thoughts (Sense Thoughts) is offered; Detect Thoughts (Probe Deeper) is by hand"]);
+  // A potion's drinker probes deeper too, only while the potion's Detect Thoughts marker lasts.
+  assert.deepEqual(read("potion-of-mind-reading-detect-thoughts-8c00").flags.wildpath.conversion.notes.filter(note => note.startsWith("cast: only")), []);
+  assert.deepEqual(read("potion-of-mind-reading-detect-thoughts-probe-deeper").system.definition.requires.all[0], {hasCondition: "detect-thoughts"});
+  // A Brass Dragon's 1/day Detect Thoughts probes deeper on a later turn without spending another (its text's "on your next turn").
+  const probe = creature("adult-brass-dragon-mmAdultBrassDrag").find(item => item.name === "Detect Thoughts (Probe Deeper)").system.definition;
+  assert.deepEqual([probe.costs, probe.metadata.followUp, probe.requires.all[0]], [{allOf: [{capability: "action", amount: 1}]}, true,
+    {hasCondition: "detect-thoughts"}], "only while its cast's marker lasts");
   // Escapes the text names: Web's hold ends on leaving its webs; Iron Bands' passive Break Check is its Restrained's DC 20.
   assert.deepEqual(read("web-phbspl").system.definition.area.persistence.triggers[0].action.effects[0].metadata,
     {escapeDC: "save", escapeSkills: ["athletics"], endsWhen: "leavesArea"});

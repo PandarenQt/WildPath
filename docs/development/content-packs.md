@@ -292,7 +292,7 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   - A cantrip's later activity (Dancing Lights' Move Lights) no longer says it sustains nothing (2026-10-24); it goes on with
     its first's concentration.
   - A cast keeps every Action of its spell (wave E CS, 2026-11-22; `castSpell`). Each of the spell's other Actions (Wall
-    of Ice's Panels beside its Globe, Detect Thoughts' Probe Deeper, Scrying's eight other forms, Gate's other portals)
+    of Ice's Panels beside its Globe, Scrying's eight other forms, Gate's other portals)
     is another cast of it: `<item>: <spell Action>` on an item, the spell Action's name on a creature, with the first's
     costs (the same pool: "1/Day each", a staff's charges, a Helm of Brilliance's gem through `TEXT_POOLS`), DC,
     casting ability and level rules. On a creature only the first keeps the stat block's section; the others take the
@@ -300,6 +300,9 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
     others only spend it. A later use is carried as the spell's own, at its own timing and cost with no pool (the
     "Caster-granted actions" decision): one that spends a pool the cast fills, one that requires the cast's marker,
     one dnd5e spends no slot on (`metadata.followUp`: Dispel Evil and Good's Dismissal, Hunter's Mark's Move Mark,
+    Detect Thoughts' Probe Deeper, whose text gives it "on your next turn" though dnd5e spends a slot: `laterTurnUse`,
+    requiring the marker its cast leaves on its caster, not begun this turn, as Telekinesis (Again) does, so a Potion of
+    Mind Reading's drinker probes deeper too,
     Prismatic Spray's Indigo save, which spends no Helm gem), and one that moves an area one of the cast's Actions
     leaves (Moonbeam (Move), its `moveArea.of` re-pointed to that Action's cast). It keeps its own notes. shortcut: a
     later use nothing of its cast gates is offered without the cast, as the spell's own is; upgrade when its cast

@@ -499,9 +499,10 @@ pool spent "up to the level of the slot you expend".
   "levelByResourceId": {...}, "metadata": {"freeCastLevel": 0}, "effects": [{"type": "bindChoice"}]}`, both bound into its
   self effect's `storedCast` (action-definitions.md). Other plausible uses: Glyph of Warding's spell glyph
   (`atMost` on `spellLevel`), Ring of Spell Storing's casting into the ring, a homebrew item that empowers one of its
-  wielder's spells of 3rd level or lower. Shortcut: the converter marks a follow-up only where dnd5e's activity spends no slot,
-  so a cantrip's later activity that costs an Action (Produce Flame's Hurl Fire) and a leveled spell's that dnd5e writes
-  as spending one (Dimension Door's damage, Detect Thoughts' Probe Deeper, Meld into Stone's damage) are listed as casts;
+  wielder's spells of 3rd level or lower. Shortcut: the converter marks a follow-up only where dnd5e's activity spends no slot
+  or the spell's text names the activity in a sentence giving it "on your next turn" or "on your later turns" (Detect
+  Thoughts' Probe Deeper, `laterTurnUse`, which requires the cast's marker on its caster), so a cantrip's later activity that costs an Action (Produce Flame's Hurl Fire)
+  and a leveled spell's that dnd5e writes as spending one (Dimension Door's damage, Meld into Stone's damage) are listed as casts;
   Q92(f)'s one-Action limit is held for the rest until the converter marks them.
 
 Weapon enchantments use both (content-packs.md): Magic Weapon, Sacred Weapon, Pact of the Blade and Shillelagh. A

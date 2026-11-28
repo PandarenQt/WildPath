@@ -2780,7 +2780,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const system = document.system ?? {};
   // An activity with no type is a stale leftover (Tasha's infusions carry one), not something it does.
   const activities = Object.values(system.activities ?? {}).filter(activity => activity?.type)
-    .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).map(activity => activationByHand(document, poisonUse(activity)))
+    .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+    .map((activity, index) => activationByHand(document, poisonUse(laterTurnUse(document, activity, index))))
     // "Action or Bonus Action" (2024 Scimitar of Speed: "one attack with it as a Bonus Action on each of your turns"): an
     // attack that costs the Action, and a copy that costs the Bonus Action.
     .map(activity => (((activity.type === "attack") && (activity.activation?.type === "special")
@@ -3526,12 +3527,18 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( spell && (system.properties ?? []).includes("concentration") && !sustainsConcentration(definition)
       && !definition.metadata?.followUp && !(!level && (index > 0)) ) {
       const duration = lastingDuration(pick(activity, system, "duration"));
-      definition = {...definition, concentration: duration ? {duration} : {}};
+      // A later turn's use of it (laterTurnUse: Detect Thoughts' Probe Deeper) requires its marker, which its concentration sustains.
+      definition = activities.some(entry => entry.laterTurn)
+        ? {...definition, effects: [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`,
+          ...laterTurnMarker(document, duration)}]}
+        : {...definition, concentration: duration ? {duration} : {}};
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")),
         "concentration: its caster concentrates; what it sustains is by hand");
     }
     // A cantrip's later activity (Dancing Lights' Move Lights) goes on with its first's concentration; it sustains nothing itself.
     else if ( spell && !level && (index > 0) ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
+    if ( activity.laterTurn ) definition = {...definition, requires: {all: [...(definition.requires ? [definition.requires] : []),
+      ...laterTurnRequires(identifierOf(document))]}};
     // A spell's level, for what ends spells by level (Dispel Magic); a slot cast at a higher one says so when used. And
     // the class spell lists it is on (`spellLists`: who may read its Spell Scroll).
     if ( spell && Number.isFinite(Number(level)) ) definition = {...definition, metadata: {...(definition.metadata ?? {}), spellLevel: Number(level),
@@ -3853,7 +3860,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       items.push(action(stableId(`${id}:again`), `${document.name}${suffix} (Again)`, {...cast, id: `${definition.id}-again`,
         costs: {allOf: [{capability: later, amount: 1}]}, ...(kept.length ? {configuration: kept} : {}),
         metadata: {...(definition.metadata ?? {}), followUp: true},
-        requires: {all: [{hasCondition: marker}, {not: {equals: {path: `startedThisTurn.${marker}`, value: true}}}]},
+        requires: {all: laterTurnRequires(marker)},
         effects: (definition.effects ?? []).filter(effect => effect.appliesTo !== "source")}));
     }
     // Its common action again as a Bonus Action while its spell lasts (Expeditious Retreat): its own Action, no slot spent.
@@ -7310,8 +7317,11 @@ function modernSpellCopy(copy, spells) {
   const spell = ((copy.type === "spell") && !copy.system?.activities) ? spell2024Named(spells, copy.name) : null;
   if ( !spell ) return copy;
   const uses = upgradeLegacy(copy).system?.uses ?? {};
+  // A later turn's use (laterTurnUse) spends none of them either; indexed as convertItem indexes them.
+  const sorted = Object.values(spell.system.activities ?? {}).filter(activity => activity?.type).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   const activities = Object.fromEntries(Object.entries(spell.system.activities ?? {}).map(([id, activity]) => [id,
-    (uses.max && (activity.consumption?.spellSlot !== false)) ? {...activity, consumption: {...activity.consumption,
+    (uses.max && (laterTurnUse(spell, activity, sorted.indexOf(activity)).consumption?.spellSlot !== false))
+      ? {...activity, consumption: {...activity.consumption,
       targets: [...(activity.consumption?.targets ?? []), {type: "itemUses", value: "1"}]}} : activity]));
   return {...spell, _id: copy._id, name: copy.name, system: {...spell.system, preparation: copy.system.preparation, uses, activities}};
 }
@@ -7497,9 +7507,9 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   // A pool the cast fills (Heroes' Feast's servings) comes with it, and so do the spell's Actions that spend it (Consume Feast).
   const filled = new Set((definition.restores ?? []).map(entry => entry.resourceId));
   const spellPools = (action.system.ruleElements ?? []).filter(rule => (rule.type === "GrantResource") && filled.has(rule.data?.resourceId));
-  // So do those its cast's marker allows while the spell lasts (Telekinesis again on later turns: the marker in an `all`),
-  // its later uses at their own timing and cost (`metadata.followUp`: Dispel Evil and Good's Dismissal, Hunter's Mark's Move
-  // Mark), and those that move an area one of its Actions leaves (Moonbeam (Move): none without it).
+  // So do those its cast's marker allows while the spell lasts (Telekinesis again on later turns, Detect Thoughts' Probe
+  // Deeper (laterTurnUse): the marker in an `all`), its later uses at their own timing and cost (`metadata.followUp`: Dispel
+  // Evil and Good's Dismissal, Hunter's Mark's Move Mark), and those that move an area one of its Actions leaves (Moonbeam (Move): none without it).
   // shortcut: a later use nothing of its cast gates is offered without the cast, as the spell's own is; upgrade when its
   // cast leaves a marker it can require, as Telekinesis (Again) does.
   const requiresMarker = requires => [requires, ...(requires?.all ?? [])].some(part => part?.hasCondition === identifierOf(spellDocument));
@@ -7512,9 +7522,9 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const followUps = converted.items.filter(item => (item !== action) && (item.type === "action") && !unpaid.includes(item)
     && ((item.system.definition?.costs?.allOf ?? []).some(cost => filled.has(cost.capability))
       || requiresMarker(item.system.definition?.requires) || later(item) || spellActions.has(item.system.definition?.moveArea?.of)));
-  // Every other Action of the spell (Wall of Ice's Panels beside its Globe, Detect Thoughts' Probe Deeper) is another cast
+  // Every other Action of the spell (Wall of Ice's Panels beside its Globe) is another cast
   // of it, spending the same pool. Not where its text gives "the effect of" the spell (a potion's drinker gains it: what it
-  // then does with it, Probe Deeper, is the drinker's, and stays by hand, said so).
+  // then does with it is the drinker's, and stays by hand, said so, unless the cast's marker gates it: Probe Deeper).
   const others = converted.items.filter(item => (item !== action) && (item.type === "action") && !followUps.includes(item)
     && !unpaid.includes(item));
   if ( effectOf && others.length ) notes.push(`cast: only ${action.name} is offered; ${others.map(item => item.name).join(", ")} ${(others.length > 1) ? "are" : "is"} by hand`);
@@ -7859,6 +7869,30 @@ function withTextPools(document, items) {
     if ( needed ) definition.requires = also(definition.requires, needed);
   }
 }
+
+/**
+ * A spell's activity, other than its first, that its text gives a later turn of the running spell, in a sentence naming it
+ * ("As a Magic action on your next turn, you can try to probe deeper": Detect Thoughts' Probe Deeper): a follow-up spending
+ * no slot, as dnd5e's own `consumption.spellSlot: false` ones are, though dnd5e has it spend one.
+ */
+function laterTurnUse(document, activity, index) {
+  if ( (document.type !== "spell") || !(index > 0) || !activity.name || (activity.consumption?.spellSlot === false) ) return activity;
+  const name = new RegExp(`\\b${activity.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "iu");
+  const later = plainText(document).split(/(?<=[.!?])\s+/u)
+    .some(sentence => /\bon (?:each of )?your (?:next|later) turns?\b/iu.test(sentence) && name.test(sentence));
+  // `laterTurn`: its spell's cast leaves a marker this use requires (laterTurnMarker), so it is not offered without the cast.
+  return later ? {...activity, consumption: {...activity.consumption, spellSlot: false}, laterTurn: true} : activity;
+}
+
+/**
+ * The marker a spell's cast leaves on its caster while it lasts (its identifier as a status, `appliesTo: "source"`), which
+ * its later turns' use (laterTurnUse) requires, not begun this combat turn (`startedThisTurn`), as Telekinesis (Again)'s.
+ */
+function laterTurnMarker(document, duration) {
+  return {type: "effect", name: document.name, slug: identifierOf(document), ...(document.img ? {img: document.img} : {}),
+    appliesTo: "source", ...(duration ? {duration} : {}), concentration: true, ruleElements: []};
+}
+const laterTurnRequires = marker => [{hasCondition: marker}, {not: {equals: {path: `startedThisTurn.${marker}`, value: true}}}];
 
 function activationByHand(document, activity) {
   const byHand = ACTIVATIONS_BY_HAND[`${identifierOf(document)}/${activity.name}`];

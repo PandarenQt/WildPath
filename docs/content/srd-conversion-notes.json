@@ -807,8 +807,7 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Potion of Mind Reading [dmgPotionOfMindR]": [
-    "cast: its 10 minutes (its text) is by hand; it lasts as the spell does",
-    "cast: only Detect Thoughts (Sense Thoughts) is offered; Detect Thoughts (Probe Deeper) is by hand"
+    "cast: its 10 minutes (its text) is by hand; it lasts as the spell does"
   ],
   "Potion of Vitality [dmgPotionOfVital]": [
     "effect: \"Full of Vitality\" marks its creature only; its rules are by hand"

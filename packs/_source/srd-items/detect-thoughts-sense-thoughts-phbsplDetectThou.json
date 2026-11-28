@@ -97,12 +97,22 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "minutes"
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Detect Thoughts",
+          "slug": "detect-thoughts",
+          "img": "icons/skills/social/diplomacy-handshake-yellow.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "ruleElements": []
         }
-      },
+      ],
       "metadata": {
         "spellLevel": 2,
         "spellLists": [
