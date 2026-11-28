@@ -1010,6 +1010,99 @@ test("a number choice's maximum may read its creature (Healing Light: up to its 
   assert.equal(resolveActionConfiguration({definition, actorSystem: withPresence(8), choices: {spent: 1}}).ok, true, "at least 1");
 });
 
+test("spendAmount pools pay Hit Point Dice of mixed sizes, largest first, keeping an add's flat terms (Arcane Vigor)", () => {
+  const pools = [{resourceId: "hit-die.d10", faces: 10}, {resourceId: "hit-die.d8", faces: 8}];
+  const vigor = ({expression={type: "add", terms: [{type: "dice", number: 1, faces: 6}, {type: "spellcasting-modifier"}]},
+    hitDie=true, extra={}}={}) => ({schemaVersion: 1, id: "action:vigor", costs: {allOf: []}, targeting: {type: "self"},
+    healing: [{id: "healing-1", expression, healingType: "healing"}],
+    damage: [{id: "damage-1", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire"}], ...extra,
+    configuration: [{id: "hit-dice", type: ACTION_CHOICE_TYPES.NUMBER, label: "Dice", required: true, min: 0,
+      effects: [{type: "spendAmount", componentIds: ["healing-1"], pools, hitDie}]}]});
+  const system = {...actorSystem(), pools: [{id: "hit-die.d10", value: 1, max: 1}, {id: "hit-die.d8", value: 3, max: 3}]};
+  const configure = (choice, definition=vigor(), actor=system) => resolveActionConfiguration({definition, actorSystem: actor,
+    choices: {"hit-dice": choice}});
+  const three = configure(3);
+  assert.equal(three.ok, true, JSON.stringify(three.errors));
+  const healing = three.configuration.effectiveDefinition.healing[0];
+  assert.deepEqual(healing.expression, {type: "add", terms: [{type: "dice", number: 1, faces: 10}, {type: "dice", number: 2, faces: 8},
+    {type: "spellcasting-modifier"}]});
+  assert.deepEqual(healing.metadata.hitDie, {count: 3});
+  const costs = three.configuration.effectiveDefinition.costs.allOf.map(cost => [cost.capability, cost.amount]);
+  assert.deepEqual(costs, [["hit-die.d10", 1], ["hit-die.d8", 2]], "a requirement on each pool used");
+  // A single pool; a lone placeholder replaced whole; a minimum carried.
+  const one = configure(1, vigor({expression: {type: "constant", value: 1}, hitDie: {minimum: 1}}));
+  assert.deepEqual(one.configuration.effectiveDefinition.healing[0].expression, {type: "dice", number: 1, faces: 10});
+  assert.deepEqual(one.configuration.effectiveDefinition.healing[0].metadata.hitDie, {count: 1, minimum: 1});
+  assert.deepEqual(one.configuration.effectiveDefinition.costs.allOf.map(cost => cost.capability), ["hit-die.d10"]);
+  // Without hitDie the pools are only a cost.
+  assert.equal(configure(2, vigor({hitDie: false})).configuration.effectiveDefinition.healing[0].metadata?.hitDie, undefined);
+  // 0 drops the healing and keeps the damage; 0 with nothing else to do is refused.
+  const none = configure(0);
+  assert.equal(none.ok, true, JSON.stringify(none.errors));
+  assert.deepEqual([none.configuration.effectiveDefinition.healing.length, none.configuration.effectiveDefinition.damage.length], [0, 1]);
+  const lone = vigor();
+  delete lone.damage;
+  assert.equal(configure(0, lone).ok, false, "spending 0 leaves nothing to do");
+  // Too few in all: refused at configuration.
+  const five = configure(5);
+  assert.equal(five.ok, false);
+  assert.equal(five.errors[0].code, ACTION_CONFIGURATION_CODES.RESOURCE_UNAVAILABLE);
+  // A pool the creature lacks pays nothing: the next pays the rest.
+  const noD10 = configure(2, vigor(), {...system, pools: [{id: "hit-die.d8", value: 3, max: 3}]});
+  assert.deepEqual(noD10.configuration.effectiveDefinition.costs.allOf.map(cost => [cost.capability, cost.amount]), [["hit-die.d8", 2]]);
+});
+
+test("a number choice's maximum may read an earlier choice's slot level; one it can't work out allows nothing", () => {
+  const definition = (order="slot-first") => {
+    const slot = scalableSpellDefinition().configuration[0];
+    delete slot.effects;
+    const dice = {id: "hit-dice", type: ACTION_CHOICE_TYPES.NUMBER, label: "Dice", required: true, min: 1,
+      max: {type: "context", path: "choices.casting-resource.metadata.castingLevel"}};
+    return {...scalableSpellDefinition(), configuration: (order === "slot-first") ? [slot, dice] : [dice, slot]};
+  };
+  const cast = (slot, count, order) => resolveActionConfiguration({definition: definition(order), actorSystem: actorSystem(),
+    choices: {"casting-resource": slot, "hit-dice": count}});
+  assert.equal(cast("spell-slot.3", 4).ok, false, "4 above a 3rd-level slot");
+  assert.equal(cast("spell-slot.3", 3).ok, true, JSON.stringify(cast("spell-slot.3", 3).errors));
+  assert.equal(cast("spell-slot.4", 4).ok, true, "4 at a 4th-level slot");
+  assert.equal(cast("spell-slot.3", 1, "dice-first").ok, false, "a bound reading a later choice fails visibly");
+  const absent = resolveActionConfiguration({definition: definition(), actorSystem: actorSystem(), choices: {"hit-dice": 1}});
+  assert.equal(absent.errors.some(error => error.choiceId === "hit-dice"), true, "no slot chosen: the bound allows nothing");
+});
+
+test("a select-many's max and budget may read an earlier choice's slot level, as a number's bounds do", () => {
+  const definition = (bound, order="slot-first") => {
+    const slot = scalableSpellDefinition().configuration[0];
+    delete slot.effects;
+    const level = {type: "context", path: "choices.casting-resource.metadata.castingLevel"};
+    const many = {id: "objects", type: ACTION_CHOICE_TYPES.SELECT_MANY, label: "Objects", required: true, [bound]: level,
+      options: ["a", "b", "c", "d"].map(id => ({id, label: id, value: 1}))};
+    return {...scalableSpellDefinition(), configuration: (order === "slot-first") ? [slot, many] : [many, slot]};
+  };
+  const cast = (bound, slot, picks, order) => resolveActionConfiguration({definition: definition(bound, order),
+    actorSystem: actorSystem(), choices: {"casting-resource": slot, objects: picks}});
+  for ( const bound of ["max", "budget"] ) {
+    assert.equal(cast(bound, "spell-slot.3", ["a", "b", "c", "d"]).ok, false, `${bound}: 4 above a 3rd-level slot`);
+    assert.equal(cast(bound, "spell-slot.3", ["a", "b", "c"]).ok, true, `${bound}: 3 at a 3rd-level slot`);
+    assert.equal(cast(bound, "spell-slot.4", ["a", "b", "c", "d"]).ok, true, `${bound}: 4 at a 4th-level slot`);
+    assert.equal(cast(bound, "spell-slot.3", ["a"], "objects-first").ok, false, `${bound}: reading a later choice allows nothing`);
+  }
+});
+
+test("spendAmount with one resourceId and faces keeps an add's flat terms and stamps hitDie, as pools do", () => {
+  const definition = {schemaVersion: 1, id: "action:ki-heal", costs: {allOf: []}, targeting: {type: "self"},
+    healing: [{id: "healing-1", expression: {type: "add", terms: [{type: "dice", number: 1, faces: 8}, {type: "spellcasting-modifier"}]},
+      healingType: "healing"}],
+    configuration: [{id: "spent", type: ACTION_CHOICE_TYPES.NUMBER, label: "Dice", required: true, min: 1,
+      effects: [{type: "spendAmount", resourceId: "hit-die.d8", faces: 8, hitDie: {minimum: 1}, componentIds: ["healing-1"]}]}]};
+  const result = resolveActionConfiguration({definition, actorSystem: {...actorSystem(), pools: [{id: "hit-die.d8", value: 3, max: 3}]},
+    choices: {spent: 2}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const healing = result.configuration.effectiveDefinition.healing[0];
+  assert.deepEqual(healing.expression, {type: "add", terms: [{type: "dice", number: 2, faces: 8}, {type: "spellcasting-modifier"}]});
+  assert.deepEqual(healing.metadata.hitDie, {count: 2, minimum: 1});
+});
+
 test("Arcane Recovery: after a Short Rest, slots whose levels add up to half its wizard level at most, none above 5", async () => {
   const fs = await import("node:fs");
   const recovery = JSON.parse(fs.readFileSync("packs/_source/srd-items/arcane-recovery-phbwzdArcaneReco.json", "utf8"));

@@ -176,7 +176,10 @@ export function resolveActionConfiguration({
       continue;
     }
 
-    const selection = resolveChoiceSelection(request, responseMap.get(request.id), {actorSystem});
+    // A bound (a number.s, a select-many.s min, max or budget) may read a choice resolved before it (`choices.<id>`: Arcane
+    // Vigor.s dice up to the slot.s level).
+    const choices = Object.fromEntries(selections.map(entry => [entry.id, entry]));
+    const selection = resolveChoiceSelection(request, responseMap.get(request.id), {actorSystem, choices});
     if ( !selection.ok ) errors.push(...selection.errors);
     else selections.push(selection.selection);
   }
@@ -731,13 +734,17 @@ function resolveBooleanSelection(request, rawResponse) {
   });
 }
 
-function resolveNumberSelection(request, rawResponse, {actorSystem=null}={}) {
+function resolveNumberSelection(request, rawResponse, {actorSystem=null, choices={}}={}) {
   const value = finiteNumber(rawResponse?.value ?? rawResponse);
   if ( value == null ) return invalidSelection(request.id, "Number choices require a finite number.");
 
-  // Its bounds may read its creature (Healing Light: "up to your Charisma modifier").
-  const min = evaluateMaybeExpression(request.min, {choice: request, actorSystem});
-  const max = evaluateMaybeExpression(request.max, {choice: request, actorSystem});
+  // Its bounds may read its creature (Healing Light: "up to your Charisma modifier") or an earlier choice
+  // (`choices.<id>.metadata.castingLevel`).
+  const min = evaluateMaybeExpression(request.min, {choice: request, actorSystem, choices});
+  const max = evaluateMaybeExpression(request.max, {choice: request, actorSystem, choices});
+  // One it can't work out (a choice listed after it, or not made) allows nothing, never anything, as `budget` does.
+  const unknown = [request.min, request.max].some((bound, index) => (bound != null) && ([min, max][index] == null));
+  if ( unknown ) return invalidSelection(request.id, "Choice bound cannot be worked out.");
   if ( min != null && value < min ) return invalidSelection(request.id, `Choice value is below minimum ${min}.`);
   if ( max != null && value > max ) return invalidSelection(request.id, `Choice value is above maximum ${max}.`);
 
@@ -763,7 +770,7 @@ function resolveOneSelection(request, rawResponse) {
   });
 }
 
-function resolveManySelection(request, rawResponse, {actorSystem=null}={}) {
+function resolveManySelection(request, rawResponse, {actorSystem=null, choices={}}={}) {
   // A bare array's `values` is Array.prototype.values, not its picks.
   const rawValues = normalizeArray(Array.isArray(rawResponse) ? rawResponse : (rawResponse?.values ?? rawResponse?.value ?? rawResponse));
   const selectedOptions = [];
@@ -774,15 +781,19 @@ function resolveManySelection(request, rawResponse, {actorSystem=null}={}) {
     selectedOptions.push(option);
   }
 
-  const min = evaluateMaybeExpression(request.min, {choice: request}) ?? 0;
-  const max = evaluateMaybeExpression(request.max, {choice: request}) ?? Infinity;
-  if ( selectedOptions.length < min ) return invalidSelection(request.id, `Choice requires at least ${min} selections.`);
-  const budget = evaluateMaybeExpression(request.budget, {choice: request, actorSystem});
+  const min = evaluateMaybeExpression(request.min, {choice: request, actorSystem, choices});
+  const max = evaluateMaybeExpression(request.max, {choice: request, actorSystem, choices});
+  // A bound it can't work out (a choice listed after it, or not made) allows nothing, as a number's does.
+  if ( [request.min, request.max].some((bound, index) => (bound != null) && ([min, max][index] == null)) ) {
+    return invalidSelection(request.id, "Choice bound cannot be worked out.");
+  }
+  if ( selectedOptions.length < (min ?? 0) ) return invalidSelection(request.id, `Choice requires at least ${min} selections.`);
+  const budget = evaluateMaybeExpression(request.budget, {choice: request, actorSystem, choices});
   const spent = selectedOptions.reduce((total, option) => total + (finiteNumber(option.value) ?? 0), 0);
   // One it can't work out allows nothing, never anything.
   if ( (request.budget != null) && ((budget == null) || (spent > budget)) ) return {ok: false, errors: [choiceError(
     ACTION_CONFIGURATION_CODES.EXCEEDED_CHOICE_LIMIT, request.id, `Choice allows a total of ${budget ?? 0}; ${spent} chosen.`)]};
-  if ( selectedOptions.length > max ) {
+  if ( selectedOptions.length > (max ?? Infinity) ) {
     return {
       ok: false,
       errors: [choiceError(
@@ -941,7 +952,7 @@ function applySelectionsToDefinition({baseDefinition, selections, context}) {
   // once every choice has applied; otherwise its Bonus Action would buy nothing.
   const zero = selections.find(selection => selection.active && (Number(selection.value) === 0)
     && normalizeArray(selection.choiceDefinition?.effects).some(effect => (normalizeEffectType(effect.type ?? effect.kind) === "spend-amount")
-      && effect.resourceId && (effect.collection !== "summon")));
+      && (effect.resourceId || normalizeArray(effect.pools).length) && (effect.collection !== "summon")));
   if ( zero && !["healing", "damage", "effects", "restores"].some(key => normalizeArray(definition[key]).length) ) {
     errors.push(choiceError(ACTION_CONFIGURATION_CODES.INVALID_CHOICE, zero.id, "Spending 0 leaves the Action nothing to do."));
   }
@@ -962,7 +973,7 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
     case "scale-targets":
       return applyScaleTargetsEffect({definition, effect, selection, selectionsById});
     case "spend-amount":
-      return applySpendAmountEffect({definition, effect, selection});
+      return applySpendAmountEffect({definition, effect, selection, context});
     case "restore":
       return applyRestoreEffect({definition, effect, selection, selectionsById, context});
     case "replace-cost":
@@ -1168,26 +1179,72 @@ function applyAddCostEffect({definition, effect, selection}) {
  * `collection: "summon"` it is how many creatures come, spent from the pool if it names one (Pipes of the Sewers:
  * "one Swarm of Rats with each expended charge"; a Horn of Valhalla's spirits, chosen without a cost).
  */
-function applySpendAmountEffect({definition, effect, selection}) {
+function applySpendAmountEffect({definition, effect, selection, context}) {
   const amount = Math.trunc(finiteNumber(selection.value) ?? 0);
+  const pools = normalizeArray(effect.pools).filter(pool => pool?.resourceId);
+  const paid = effect.resourceId || pools.length;
   if ( (effect.collection === "summon") && (amount > 0) && definition.summon ) definition.summon = {...definition.summon, count: amount};
   // None spent is none of it (Lay on Hands used only for Restoring Touch's conditions).
-  if ( (amount === 0) && effect.resourceId && (effect.collection !== "summon") ) {
+  if ( (amount === 0) && paid && (effect.collection !== "summon") ) {
     const collection = effect.collection === "damage" ? "damage" : "healing";
     const ids = new Set(effect.componentIds ?? []);
     definition[collection] = (definition[collection] ?? []).filter(component => ids.size && !ids.has(component.id));
   }
-  if ( !(amount > 0) || !effect.resourceId ) return {ok: true, trace: [appliedTrace(selection, "spend-amount-noop", {amount})], errors: []};
+  if ( !(amount > 0) || !paid ) return {ok: true, trace: [appliedTrace(selection, "spend-amount-noop", {amount})], errors: []};
+  if ( pools.length ) return applySpendPoolsEffect({definition, effect, selection, context, amount, pools});
   appendCostRequirements(definition, activationCostRequirements({allOf: [{capability: effect.resourceId, amount}]}), {
     source: selection.source, choiceId: selection.id});
   if ( effect.collection === "summon" ) return {ok: true, trace: [appliedTrace(selection, "spent-amount", {amount, value: amount})], errors: []};
-  const collection = effect.collection === "damage" ? "damage" : "healing";
-  const ids = new Set(effect.componentIds ?? []);
   const value = amount * (finiteNumber(effect.per) ?? 1);
   const faces = finiteNumber(effect.faces);
-  definition[collection] = (definition[collection] ?? []).map(component => ((!ids.size || ids.has(component.id))
-    ? {...component, expression: faces ? {type: "dice", number: value, faces} : {type: "constant", value}} : component));
+  if ( faces ) spendIntoComponents(definition, effect, [{type: "dice", number: value, faces}], amount);
+  else spendIntoComponents(definition, effect, null, amount, {type: "constant", value});
   return {ok: true, trace: [appliedTrace(selection, "spent-amount", {amount, value})], errors: []};
+}
+
+/**
+ * Writes what `spend-amount` spent into its listed components (`componentIds`, every one when empty, of `collection`).
+ * Spent `dice` (one term per size): a lone placeholder is replaced whole, an `add` keeps its flat terms (a spellcasting
+ * modifier), and `hitDie: true | {minimum}` stamps `metadata.hitDie = {count, minimum?}` for the roll to read. Without
+ * dice the component is `constant` whole.
+ */
+function spendIntoComponents(definition, effect, dice, amount, constant=null) {
+  const collection = effect.collection === "damage" ? "damage" : "healing";
+  const ids = new Set(effect.componentIds ?? []);
+  const marker = (dice && effect.hitDie) ? {hitDie: {count: amount,
+    ...((finiteNumber(effect.hitDie?.minimum) != null) ? {minimum: finiteNumber(effect.hitDie.minimum)} : {})}} : null;
+  const spentExpression = expression => (!dice ? constant : ((expression?.type === "add")
+    ? {...expression, terms: [...dice, ...normalizeArray(expression.terms).filter(term => term?.type !== "dice")]}
+    : ((dice.length === 1) ? dice[0] : {type: "add", terms: dice})));
+  definition[collection] = (definition[collection] ?? []).map(component => ((!ids.size || ids.has(component.id))
+    ? {...component, expression: spentExpression(component.expression),
+      ...(marker ? {metadata: {...(component.metadata ?? {}), ...marker}} : {})} : component));
+}
+
+/**
+ * `spend-amount` paid from several pools in their order, each pool's die its own size (Hit Point Dice of mixed sizes):
+ * `pools: [{resourceId, faces}]`, used in place of `resourceId` and `faces`. Each pool gives what it holds until the
+ * amount is met; too few in all (or no creature known, which payment refuses anyway) is refused here. Each listed component
+ * becomes the spent dice, one term per size, as spendIntoComponents writes them; without `hitDie` the pools are a plain
+ * cost (a feat paying necrotic dice with Hit Point Dice).
+ */
+function applySpendPoolsEffect({definition, effect, selection, context, amount, pools}) {
+  const held = new Map(normalizeArray(context?.actorSystem?.pools).map(pool => [pool.id, Number(pool.value) || 0]));
+  let left = amount;
+  const spent = [];
+  for ( const pool of pools ) {
+    const take = Math.min(left, held.get(pool.resourceId) ?? 0);
+    if ( take > 0 ) spent.push({...pool, count: take});
+    left -= take;
+  }
+  if ( left > 0 ) return {ok: false, trace: [], errors: [choiceError(ACTION_CONFIGURATION_CODES.RESOURCE_UNAVAILABLE, selection.id,
+    `Only ${amount - left} of ${amount} can be spent from ${pools.map(pool => pool.resourceId).join(", ")}.`)]};
+  appendCostRequirements(definition, activationCostRequirements({allOf: spent.map(pool => ({capability: pool.resourceId, amount: pool.count}))}), {
+    source: selection.source, choiceId: selection.id});
+  const trace = [appliedTrace(selection, "spent-amount", {amount, pools: spent.map(pool => [pool.resourceId, pool.count])})];
+  if ( effect.collection === "summon" ) return {ok: true, trace, errors: []};
+  spendIntoComponents(definition, effect, spent.map(pool => ({type: "dice", number: pool.count, faces: finiteNumber(pool.faces) ?? 0})), amount);
+  return {ok: true, trace, errors: []};
 }
 
 /**
