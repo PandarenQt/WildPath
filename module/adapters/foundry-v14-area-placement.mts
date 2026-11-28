@@ -35,6 +35,12 @@ export function areaClickCount(definition: AreaDefinition): number {
   return shape === AREA_SHAPES.EMANATION ? 0 : (((shape === AREA_SHAPES.RADIAL) || (shape === AREA_SHAPES.CUBE)) ? 1 : 2);
 }
 
+/** The lang key telling the player how to place this area: a wall starts on any field in range, a cone or line on the caster's edge. */
+export function areaPlacementHint(definition: AreaDefinition): string {
+  if (areaClickCount(definition) === 1) return "WILDPATH.AREA.PlaceRadial";
+  return definition.area?.shape === AREA_SHAPES.WALL ? "WILDPATH.AREA.PlaceWall" : "WILDPATH.AREA.PlaceFromEdge";
+}
+
 /**
  * The grid fields an area Action covers, from the canvas points that placed it. The client's preview and the
  * authority's resolution both call this, so the highlighted fields are exactly the ones that resolve.

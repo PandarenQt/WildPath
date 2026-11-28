@@ -1,4 +1,4 @@
-import { areaClickCount, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange } from "../adapters/foundry-v14-area-placement.mjs";
+import { areaClickCount, areaPlacementHint, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange } from "../adapters/foundry-v14-area-placement.mjs";
 import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { teleportDestination } from "../adapters/foundry-v14-teleport.mjs";
 import { pushLanding } from "../adapters/foundry-v14-forced-movement.mjs";
@@ -20,8 +20,8 @@ const CODE_KEYS = {
 };
 /**
  * Place an area Action with WildPath's own clicks. A radial area takes one click on a field; a cone or line
- * takes a corner on the caster's Token edge, then a direction. While the cursor moves, the highlight shows
- * exactly the fields the authority will resolve (it runs the same `foundryAreaFootprint`). Clicks go to the
+ * takes a corner on the caster's Token edge, then a direction; a wall takes its start field in range, then a direction.
+ * While the cursor moves, the highlight shows exactly the fields the authority will resolve (it runs the same `foundryAreaFootprint`). Clicks go to the
  * placement only, never to Foundry's Token selection. Escape or right-click cancels.
  * @returns the placement points, or null when cancelled.
  */
@@ -31,7 +31,7 @@ export function placeFoundryArea({ definition, sourceToken }) {
     const needed = areaClickCount(definition);
     return pickPoints({
         needed,
-        hint: needed === 1 ? "WILDPATH.AREA.PlaceRadial" : "WILDPATH.AREA.PlaceFromEdge",
+        hint: areaPlacementHint(definition),
         highlight: (points, cursor) => {
             const result = foundryAreaFootprint({ definition, sourceToken, points: [...points, cursor] });
             if (!result.ok)
