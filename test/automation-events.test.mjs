@@ -268,6 +268,11 @@ test("an effect that ends runs only its own effect.ended Triggers, on the active
   assert.deepEqual([intents[0].action.id, intents[0].intent.actorRef, intents[0].intent.targetRefs],
     ["action:haste-ended", "Actor.pc", [{actorRef: "Actor.pc", tokenId: "token-pc", sceneId: "scene"}]], "on its creature, as its own Action, on a Scene the GM is not viewing");
   assert.deepEqual(await automation.onEffectDeleted(ended, {wildpath: {ended: false}}), [], "a rollback or replacement is no ending");
+  assert.deepEqual(await automation.onEffectDeleted(ended, {wildpath: {endsAfterCommit: true}}, "gm"), [],
+    "its own transaction's deletion waits for the commit");
+  assert.equal((await automation.onEffectDeleted(ended, {wildpath: {endsAfterCommit: true}}, "player")).length, 1,
+    "another client's transaction (a rest) runs it as it lands, as before");
+  intents.length = 1;
   const plain = {...effect("plain"), parent: actor, system: {ruleElements: hasted.ruleElements.filter(rule => rule.type !== "Trigger")}};
   assert.deepEqual(await automation.onEffectDeleted(plain, {}), [], "an effect with no effect.ended Trigger");
   assert.equal(intents.length, 1);

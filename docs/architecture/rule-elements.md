@@ -484,8 +484,11 @@ happens to that creature:
   ending carries the operation flag `{wildpath: {ended: false}}` and runs none: the rollback of the Action that
   made the effect, and its replacement by another choice of itself (`condition-effect-commit-resolver.mjs`).
   Every other deletion counts, an expiry, a concentration ending or a GM's by hand alike; code that deletes an
-  effect for bookkeeping must pass the flag. Limit: an Action that removes such an effect through a condition
-  delta and then rolls back restores the effect, but its `effect.ended` Action has already run. Haste's lethargy is one: `{type: "Trigger", data: {event:
+  effect for bookkeeping must pass the flag. An effect an Action's condition delta ends inside its transaction is
+  deleted with `{wildpath: {endsAfterCommit: true}}`: the active GM's hook skips such a deletion it made itself, and
+  the transaction's `afterCommit` runs its `effect.ended` Triggers once every write has landed, so a rollback that
+  restores it (with `{wildpath: {rollback: true}}`) never ran them. One another client's transaction made (a rest on a
+  Player's client) still runs as it lands (shortcut: its rollback cannot take that run back). Haste's lethargy is one: `{type: "Trigger", data: {event:
   "effect.ended", action: {..., costs: {allOf: []}, effects: [/* Incapacitated, Speed 0, until the end of its
   next turn */]}}}` on Hasted. An ending passes its cause (`endedBy`, an `endsWhen` value: action-definitions.md, "Ending
   on a move, and an ending's cause"), which reaches the Trigger as `event.data.endedBy` from whichever client deleted it;
@@ -500,8 +503,9 @@ happens to that creature:
     Only a binding on an Item a creature holds ends, and not while a copy (same key, creator and `at`) lives on a
     creature: a world or compendium copy, or a duplicate a drop left, goes as nothing. An Item effect naming no creator
     still runs none. Uses: Magic Jar's vessel destroyed ending its caster's state, a soul cage or a prison gem broken, a
-    homebrew infusion whose ending warns its artificer. Limit: an Item that goes with its whole Actor (a summon
-    dismissed, a Token deleted) raises no `deleteItem`, so its enchantments' `effect.ended` does not run.
+    homebrew infusion whose ending warns its artificer. An Item that goes with its whole creature raises no
+    `deleteItem`, so the active GM's `deleteActor` (a world Actor) and `deleteToken` (an unlinked Token's own Actor:
+    a summon dismissed) pass each of its Items' effects the same way; a linked Token's Actor stays.
 - `initiative.rolled` comes from any client's roll, through the Combatant update the GM sees
   (`event.data.initiative`): only an initiative set where it had none (`Combatant#_preUpdate` marks it), so a GM's
   later edit, a re-sort or Portent's replacement refills nothing. A tracker Reroll of a set initiative is no new roll.

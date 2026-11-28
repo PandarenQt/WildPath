@@ -873,9 +873,12 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
    * The ending that ended it (`{wildpath: {endedBy}}`: an endsWhen value, the runtime's endEffects) reaches the Trigger as
    * `event.data.endedBy` from whichever client deleted it: an ending a player's client commits (a potion's `healed`)
    * keeps its cause, and only an owner of the effect, who could delete it anyway, can delete it with one.
+   * A deletion this client made inside a transaction (`{wildpath: {endsAfterCommit: true}}`, by `userId`) waits: the
+   * transaction runs it once it has committed (endEffectsAfterCommit), and never once it has rolled back.
    */
   async function onEffectDeleted(effect: Owner & {parent?: unknown; flags?: {wildpath?: {enchantment?: {key?: string; creatorRef?: string; at?: number}}}},
-    options: {wildpath?: {ended?: boolean; endedBy?: unknown}} = {}) {
+    options: {wildpath?: {ended?: boolean; endedBy?: unknown; endsAfterCommit?: boolean}} = {}, userId: string | null = null) {
+    if ( options?.wildpath?.endsAfterCommit && (userId === game.user.id) ) return [];
     const parent = effect?.parent as {documentName?: string; parent?: {documentName?: string}} | null;
     const enchantment = effect.flags?.wildpath?.enchantment;
     const creatorRef = ((parent?.documentName === "Item") && (parent.parent?.documentName === "Actor")) ? enchantment?.creatorRef : null;

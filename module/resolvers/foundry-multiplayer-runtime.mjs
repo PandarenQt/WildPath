@@ -355,14 +355,21 @@ export function registerFoundryV14MultiplayerResolution({
   // The GM's Release of a stored cast (Contingency), pressed on another GM's client.
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[RELEASE_QUERY] = automation.handleRelease;
   // An effect that ends runs its own `effect.ended` Triggers (Haste's lethargy); a rollback or replacement is no ending.
-  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void automation.onEffectDeleted(effect, options)
-    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
+  const effectEndedFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed",
+    {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error);
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options, userId) => void automation.onEffectDeleted(effect, options, userId)
+    .catch(effectEndedFailed));
   // An Item deleted ends its effects (an enchantment's run on its creator), with the Item deletion's options: V14 raises
-  // no deleteActiveEffect for the effects of an Item it deletes, so none runs twice. A hand-over is no ending.
-  globalThis.Hooks?.on?.("deleteItem", (item, options) => {
-    for ( const effect of item.effects ?? [] ) void automation.onEffectDeleted(effect, options)
-      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error));
-  });
+  // no deleteActiveEffect for the effects of an Item it deletes, so none runs twice. A hand-over is no ending. Nor does
+  // it raise a deleteItem for the Items of a creature it deletes whole: a world Actor, or an unlinked Token's own (a
+  // summon dismissed); a linked Token's Actor stays.
+  const itemsGone = (items, options) => {
+    for ( const item of items ?? [] ) for ( const effect of item.effects ?? [] ) void automation.onEffectDeleted(effect, options)
+      .catch(effectEndedFailed);
+  };
+  globalThis.Hooks?.on?.("deleteItem", (item, options) => itemsGone([item], options));
+  globalThis.Hooks?.on?.("deleteActor", (actor, options) => itemsGone(actor.items, options));
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => { if ( !token.actorLink ) itemsGone(token.actor?.items, options); });
   // World time the GM moves on runs the `time.elapsed` Triggers it covered (Ring of Regeneration), on the active GM.
   globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => void automation.onWorldTime(dt)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Interval") ?? "Interval"}, error)));

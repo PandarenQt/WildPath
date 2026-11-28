@@ -8,6 +8,7 @@ import {
 } from "./durability-resolver.mjs";
 import {
   commitConditionEffectMutationPlan,
+  endEffectsAfterCommit,
   rollbackConditionEffectMutationPlan
 } from "./condition-effect-commit-resolver.mjs";
 
@@ -99,10 +100,11 @@ export function prepareTargetMutationCommitOperations({
           rollbackUpdates: revertActorDurabilityMutationPlan(snapshotActor(actor), commitResult.plan, commitResult.landed)}))
       } : {
         commit: async () => {
-          commitResult = await commitPlan(actor, innerPlan, mutationPlan, {persistencePort});
+          commitResult = await commitPlan(actor, innerPlan, mutationPlan, {persistencePort, deferEndings: true});
           if ( commitResult?.ok === false ) throw new Error(commitResult.reason ?? commitResult.code ?? "Target mutation commit failed.");
           return commitResult !== false;
         },
+        afterCommit: () => endEffectsAfterCommit(commitResult),
         ...(rollbackCommitPlan ? {
           rollback: () => rollbackCommitPlan(actor, innerPlan, mutationPlan, commitResult)
         } : {})
@@ -295,8 +297,8 @@ function normalizeAuthorityResult(result) {
   };
 }
 
-async function defaultCommitPlan(actor, mutationPlan, _outerMutationPlan=null, {persistencePort=null}={}) {
-  if ( mutationPlan?.type === "conditionEffect" ) return commitConditionEffectMutationPlan(actor, mutationPlan, {persistencePort});
+async function defaultCommitPlan(actor, mutationPlan, _outerMutationPlan=null, {persistencePort=null, deferEndings=false}={}) {
+  if ( mutationPlan?.type === "conditionEffect" ) return commitConditionEffectMutationPlan(actor, mutationPlan, {persistencePort, deferEndings});
   return commitActorDurabilityMutationPlan(actor, mutationPlan, {persistencePort});
 }
 

@@ -25,6 +25,8 @@ mutation plans
 - carries live Actors only in transient runtime operations, not in `ResolutionState`
 - derives rollback updates from durability `path/from` data or resource-payment `payments`
 - accepts custom commit/rollback callbacks for document operations such as condition effects
+- accepts an `afterCommit` callback, run only once every operation has committed and never for a
+  rolled-back transaction: a condition effect a target mutation ended runs its `effect.ended` Actions there
 - accepts a `persistencePort` for typed document mutation
 - marks non-noop operations unsafe when rollback data is missing
 

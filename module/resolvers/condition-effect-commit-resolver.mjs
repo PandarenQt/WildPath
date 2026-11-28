@@ -12,6 +12,15 @@ import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
  */
 const NOT_ENDED = Object.freeze({wildpath: {ended: false}});
 
+/**
+ * An ending made inside a transaction (`deferEndings`): its `effect.ended` Triggers wait for the whole transaction
+ * (endEffectsAfterCommit, the operation's afterCommit), so one rolled back, its effect restored, never ran them. The
+ * active GM's hook skips such a deletion it made itself; one another client made runs there as before.
+ * shortcut: a transaction another client commits (a rest on a Player's client) still runs them as the deletion lands,
+ * so its rollback cannot take them back; send that client's endings to the GM after its commit if that shows in play.
+ */
+const ENDS_AFTER_COMMIT = Object.freeze({wildpath: {endsAfterCommit: true}});
+
 export const CONDITION_EFFECT_COMMIT_CODES = Object.freeze({
   OK: "OK",
   INVALID_PLAN: "INVALID_PLAN",
@@ -23,7 +32,7 @@ export const CONDITION_EFFECT_COMMIT_CODES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export async function commitConditionEffectMutationPlan(actor, plan, {persistencePort=null}={}) {
+export async function commitConditionEffectMutationPlan(actor, plan, {persistencePort=null, deferEndings=false}={}) {
   if ( !actor || plan?.type !== "conditionEffect" || !plan.conditionId ) {
     return commitFailure(CONDITION_EFFECT_COMMIT_CODES.INVALID_PLAN, "Condition effect commit requires an Actor and conditionEffect plan.", plan);
   }
@@ -45,12 +54,15 @@ export async function commitConditionEffectMutationPlan(actor, plan, {persistenc
     const others = (plan.allInstances && (Number(plan.levels) < 0))
       ? conditionInstances(actor, plan.conditionId).filter(effect => effect !== beforeEffect) : [];
     const alsoRemoved = others.map(snapshotConditionEffect);
-    const afterEffect = await applyConditionDelta(actor, plan, beforeEffect, persistence);
+    const ending = deferEndings ? ENDS_AFTER_COMMIT : {};
+    const afterEffect = await applyConditionDelta(actor, plan, beforeEffect, persistence, ending);
     if ( others.length && before ) removed.push(before);
     for ( const [index, effect] of others.entries() ) {
-      await deleteConditionEffect(effect, persistence);
+      await deleteConditionEffect(effect, persistence, ending);
       removed.push(alsoRemoved[index]);
     }
+    // The effects this delta ended (none replaced: that is no ending), for endEffectsAfterCommit.
+    const ended = deferEndings ? [...((beforeEffect && !afterEffect) ? [beforeEffect] : []), ...others] : [];
     return {
       ok: true,
       code: CONDITION_EFFECT_COMMIT_CODES.OK,
@@ -59,11 +71,22 @@ export async function commitConditionEffectMutationPlan(actor, plan, {persistenc
       before,
       ...(alsoRemoved.length ? {alsoRemoved} : {}),
       after: snapshotConditionEffect(afterEffect),
-      effectId: afterEffect?.id ?? beforeEffect?.id ?? null
+      effectId: afterEffect?.id ?? beforeEffect?.id ?? null,
+      ...(ended.length ? {ended} : {})
     };
   } catch (error) {
     for ( const snapshot of removed ) await restoreConditionEffectSnapshot(actor, snapshot, persistence).catch(() => false);
     return commitFailure(CONDITION_EFFECT_COMMIT_CODES.COMMIT_FAILED, error?.message ?? String(error), plan);
+  }
+}
+
+/* -------------------------------------------- */
+
+/** Once its transaction has committed: the `effect.ended` Actions of the effects a deferred commit ended (its `ended`). */
+export function endEffectsAfterCommit(commitResult) {
+  for ( const effect of commitResult?.ended ?? [] ) {
+    globalThis.game?.wildpath?.automation?.onEffectDeleted?.(effect, {})
+      ?.catch?.(error => console.warn("Wild Path | An ended effect's Actions failed", error));
   }
 }
 
@@ -95,19 +118,19 @@ export async function rollbackConditionEffectMutationPlan(actor, plan, _mutation
 
 /* -------------------------------------------- */
 
-async function applyConditionDelta(actor, plan, existingEffect, persistence) {
+async function applyConditionDelta(actor, plan, existingEffect, persistence, ending={}) {
   const levels = Number(plan.levels ?? 0);
   if ( !Number.isFinite(levels) || !Number.isInteger(levels) ) {
     throw new Error("Condition effect level delta must be a finite integer.");
   }
 
-  if ( plan.stacking ) return applyStackingConditionDelta(actor, plan, existingEffect, levels, persistence);
-  return applyBinaryConditionDelta(actor, plan, existingEffect, levels, persistence);
+  if ( plan.stacking ) return applyStackingConditionDelta(actor, plan, existingEffect, levels, persistence, ending);
+  return applyBinaryConditionDelta(actor, plan, existingEffect, levels, persistence, ending);
 }
 
-async function applyBinaryConditionDelta(actor, plan, existingEffect, levels, persistence) {
+async function applyBinaryConditionDelta(actor, plan, existingEffect, levels, persistence, ending) {
   if ( levels <= 0 ) {
-    if ( existingEffect ) await deleteConditionEffect(existingEffect, persistence);
+    if ( existingEffect ) await deleteConditionEffect(existingEffect, persistence, ending);
     return null;
   }
 
@@ -131,12 +154,12 @@ async function applyBinaryConditionDelta(actor, plan, existingEffect, levels, pe
   return effect;
 }
 
-async function applyStackingConditionDelta(actor, plan, existingEffect, levels, persistence) {
+async function applyStackingConditionDelta(actor, plan, existingEffect, levels, persistence, ending) {
   if ( existingEffect ) {
     const current = normalizeExistingLevel(existingEffect.system?.level ?? existingEffect.level ?? 1);
     const rawLevel = current + levels;
     if ( rawLevel <= 0 ) {
-      await deleteConditionEffect(existingEffect, persistence);
+      await deleteConditionEffect(existingEffect, persistence, ending);
       return null;
     }
 
