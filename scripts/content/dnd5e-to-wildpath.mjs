@@ -2664,8 +2664,11 @@ const REPEATED_HITS = /\b(?:to hit one creature or several|at one target within 
 /** dnd5e's inline count of them in its description ("[[@item.level + 1]]{Total Rays}"): its formula. */
 const INLINE_TOTAL = /\[\[([^\]]+)\]\]\{Total\b/u;
 
-/** dnd5e's target types that are another creature, not its own (`self`) nor a space or an object. */
-const CREATURE_TARGETS = new Set(["creature", "enemy", "ally", "creatureOrObject"]);
+/**
+ * dnd5e's target types that are another creature, not its own (`self`) nor a space or an object; `any` (a creature or a
+ * location: Scrying's save) is the creature, its sensor in a location being its summon activity's.
+ */
+const CREATURE_TARGETS = new Set(["creature", "enemy", "ally", "creatureOrObject", "any"]);
 
 /** dnd5e's "up to three creatures": at least one, at most the count. */
 const UP_TO = Object.freeze({refinementPolicy: {minSelections: 1}});

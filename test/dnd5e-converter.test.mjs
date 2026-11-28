@@ -4980,6 +4980,10 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual(["raise-dead-phbspl", "shining-smite-phbspl", "potion-of-healing-dmg"].map(prefix => read(prefix).system.definition)
     .map(({targeting, range}) => [targeting.type, range.type]), [["single", "special"], ["single", "special"], ["single", "touch"]],
   "Raise Dead's dead creature, a smite's creature hit; a potion is drunk or given within 5 feet, never healing one anywhere");
+  // Scrying's save (dnd5e's "any" target at self range) is its target's, wherever it is, on the spell, an item's and a creature's cast.
+  assert.deepEqual([read("scrying-secondhand-and-picture-phbspl").system.definition, read("crystal-ball-scrying-1").system.definition,
+    hag.items.find(item => item.name === "Scrying").system.definition].map(({targeting, range}) => [targeting.type, range.type]),
+  [["single", "special"], ["single", "special"], ["single", "special"]], "the scried creature saves, not its caster");
   assert.deepEqual(read("energy-bow-attack-").system.definition.damage[0].expression, {type: "dice", number: 1, faces: 8},
     "a magic weapon with no damage of its own has its base weapon's (a longbow)");
   const burst = read("sorcerous-burst-").system.definition;
