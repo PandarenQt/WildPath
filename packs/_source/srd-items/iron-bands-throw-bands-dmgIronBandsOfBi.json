@@ -49,7 +49,67 @@
             "escapeSkills": [
               "athletics"
             ],
-            "escapeByOthers": true
+            "escapeByOthers": true,
+            "escapeAdds": {
+              "escape": {
+                "effects": [
+                  {
+                    "id": "lockout",
+                    "type": "effect",
+                    "name": "Iron Bands: Locked Out",
+                    "appliesTo": "source",
+                    "checkOutcomePolicy": "failure",
+                    "duration": {
+                      "value": 24,
+                      "units": "hours"
+                    },
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "lockout",
+                        "type": "Forbid",
+                        "data": {
+                          "actions": {
+                            "tagsAny": [
+                              "escape:action:srd-iron-bands-throw-bands"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "free": {
+                "effects": [
+                  {
+                    "id": "lockout",
+                    "type": "effect",
+                    "name": "Iron Bands: Locked Out",
+                    "appliesTo": "source",
+                    "checkOutcomePolicy": "failure",
+                    "duration": {
+                      "value": 24,
+                      "units": "hours"
+                    },
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "lockout",
+                        "type": "Forbid",
+                        "data": {
+                          "actions": {
+                            "tagsAny": [
+                              "escape:action:srd-iron-bands-throw-bands"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
           }
         }
       ],
@@ -72,7 +132,7 @@
       },
       "conversion": {
         "notes": [
-          "escape: what its check does besides freeing it is by hand"
+          "escape: a success destroying the item is by hand"
         ]
       },
       "price": 4000,

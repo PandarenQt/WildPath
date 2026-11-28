@@ -1238,7 +1238,9 @@ and `deleteToken` hooks and on the active GM only:
   creature's way and holds no space for movement (`occupantsAround`), a push's walk (`forcedStepBlocker`), a throw's
   landing (`pushLanding`: never one of its occupants), a teleport's landing (`freeLanding`) or a summon's placement.
 
-Other uses, as data only: a Falling Net trap's net, a homebrew bola or animated chain, a vine that holds until it is cut.
+The converter writes it from "Destroying the Net (AC 10; 5 HP; Immunity to ...) also frees" and from a text pointing to
+those statistics (wave E C7, content-packs.md): the SRD Net and Falling Net's four trigger tiers carry it. Other uses,
+as data only: a homebrew bola or animated chain, a vine that holds until it is cut.
 
 shortcut: the body does not follow its creature through a forced move, and stays when the held creature's Token is
 deleted (the GM deletes it). Upgrade when play needs one.

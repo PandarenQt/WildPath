@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1128 automated, 186 manual, 228 features. Creatures: 383.
+Items: 1126 automated, 185 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -149,7 +149,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Beacon of Hope | spells24 | Beacon of Hope (automated) | — |
 | Bead of Force | equipment24 | Bead of Force (automated) | — |
 | Bead of Nourishment | equipment24 | Bead of Nourishment (gear) | "Consume" is passive or triggered (narrative): not automated |
-| Bearded Devil | actors24 | Bearded Devil (7 items) | Infernal Glaive: save: what ends its wound early (its text) is by hand |
+| Bearded Devil | actors24 | Bearded Devil (6 items) | Infernal Glaive: save: what ends its wound early (its text) is by hand |
 | Beast Spells | classes24 | Beast Spells (feature) | — |
 | Bedroll | equipment24 | Bedroll (gear) | — |
 | Bedroll | equipment24 | Bedroll (gear) | — |
@@ -295,7 +295,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Cloak of Protection | equipment24 | Cloak of Protection (gear) | — |
 | Cloak of the Bat | equipment24 | Cloak of the Bat (gear), Cloak of the Bat: Polymorph (automated) | "Grip Edges" is passive or triggered: not automated; transform: a Beast the caster chooses; what the creature may do in its form is by hand |
 | Cloak of the Manta Ray | equipment24 | Cloak of the Manta Ray (gear) | — |
-| Cloaker | actors24 | Cloaker (7 items) | Attach: "Detach Attempt" is passive or triggered: not automated |
+| Cloaker | actors24 | Cloaker (8 items) | — |
 | Clone | spells24 | Clone (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 hour is not an action-economy cost |
 | Clothes, Fine | equipment24 | Clothes, Fine (gear) | — |
 | Clothes, Traveler's | equipment24 | Clothes, Traveler's (gear) | — |
@@ -561,7 +561,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Faithful Hound | spells24 | Faithful Hound (summon) (automated), Faithful Hound (Move Hound) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Faithful Hound | actors24 | Faithful Hound (2 items) | — |
 | Faithful Steed | classes24 | Faithful Steed (feature) | — |
-| Falling Net | equipment24 | Falling Net (gear), Falling Net (Trigger (1-4)) (automated), Falling Net (Trigger (5-10)) (automated), Falling Net (Trigger (11-16)) (automated), Falling Net (Trigger (17-20)) (automated), Falling Net (Escape Check (1-4)) (automated), Falling Net (Escape Check (5-10)) (automated), Falling Net (Escape Check (11-16)) (automated), Falling Net (Escape Check (17-20)) (automated), Falling Net (Set Trap) (automated) | escape: destroying what holds it is by hand; activation: 10 minute is not an action-economy cost |
+| Falling Net | equipment24 | Falling Net (gear), Falling Net (Trigger (1-4)) (automated), Falling Net (Trigger (5-10)) (automated), Falling Net (Trigger (11-16)) (automated), Falling Net (Trigger (17-20)) (automated), Falling Net (Set Trap) (automated) | activation: 10 minute is not an action-economy cost |
 | False Life | spells24 | False Life (automated) | — |
 | Fast Hands | classes24 | Fast Hands (Sleight of Hand) (automated), Fast Hands (Thieves' Tools) (automated), Fast Hands (Use an Object) (automated) | — |
 | Fast Movement | classes24 | Fast Movement (feature) | — |
@@ -648,7 +648,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gauntlets of Ogre Power | equipment24 | Gauntlets of Ogre Power (gear) | — |
 | Gaze of Two Minds | classes24 | Gaze of Two Minds (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Geas | spells24 | Geas (automated) | activation: 1 minute is not an action-economy cost |
-| Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Ooze Cube: "Pull Check" is passive or triggered: not automated; Ooze Cube: "Puller Damage" is passive or triggered: not automated; Transparent: "check" is passive or triggered (narrative): not automated |
+| Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Ooze Cube: silent: its text names a rule that is not converted (by hand); Transparent: "check" is passive or triggered (narrative): not automated |
 | Gem | equipment24 | Gem (gear) | "Card Effect: Jewelry" is passive or triggered (narrative): not automated; "Card Effect: Gems" is passive or triggered (narrative): not automated |
 | Gem of Brightness | equipment24 | Gem of Brightness (gear), Gem of Brightness (First Command Word) (automated), Gem of Brightness (Second Command Word) (automated), Gem of Brightness (Third Command Word) (automated) | — |
 | Gem of Seeing | equipment24 | Gem of Seeing (gear), Gem of Seeing (automated) | — |
@@ -802,7 +802,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Horn | equipment24 | Horn (gear), Horn (Play a Known Tune) (automated), Horn (Improvise a Song) (automated) | — |
 | Horn of Blasting | equipment24 | Horn of Blasting (gear), Horn of Blasting (Blow Horn) (automated), Horn of Blasting (Explosion Damage) (automated) | "Object Damage" is passive or triggered: not automated; "Roll for Explosion Chance" is passive or triggered: not automated |
 | Horn of Valhalla | equipment24 | Horn of Valhalla (gear), Horn of Valhalla (automated) | — |
-| Horned Devil | actors24 | Horned Devil (7 items) | Infernal Tail: save: what ends its wound early (its text) is by hand; Infernal Tail: "Stanch Wound Check" is passive or triggered: not automated |
+| Horned Devil | actors24 | Horned Devil (7 items) | Infernal Tail: save: what ends its wound early (its text) is by hand |
 | Horseshoes of a Zephyr | equipment24 | Horseshoes of a Zephyr (gear), Horseshoes of a Zephyr (automated) | — |
 | Horseshoes of Speed | equipment24 | Horseshoes of Speed (gear), Horseshoes of Speed (automated) | — |
 | Huge Animated Object | actors24 | Huge Animated Object (2 items) | — |
@@ -872,7 +872,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ioun Stone of Reserve | equipment24 | Ioun Stone of Reserve (gear), Ioun Stone of Reserve (manual) | not automated (utility): using it spends its cost; its description says the rest; consumption: itemUses -1 not converted |
 | Ioun Stone of Strength | equipment24 | Ioun Stone of Strength (gear) | — |
 | Ioun Stone of Sustenance | equipment24 | Ioun Stone of Sustenance (gear) | — |
-| Iron Bands | equipment24 | Iron Bands (gear), Iron Bands (Throw Bands) (automated) | escape: what its check does besides freeing it is by hand |
+| Iron Bands | equipment24 | Iron Bands (gear), Iron Bands (Throw Bands) (automated), Iron Bands (Release) (automated) | escape: a success destroying the item is by hand |
 | Iron Flask | equipment24 | Iron Flask (gear), Iron Flask (Attempt to Trap Creature) (automated), Iron Flask (Release Creature) (manual), Iron Flask (Add Trapped Creature) (manual) | rolled (save, narrative): who failed is all there is; its description says the rest; not automated (summon, narrative): using it spends its cost; its description says the rest; not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Iron Golem | actors24 | Iron Golem (8 items) | — |
 | Iron Horn of Valhalla | equipment24 | Iron Horn of Valhalla (gear), Iron Horn of Valhalla (automated) | — |
@@ -985,7 +985,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Master of Myriad Forms | classes24 | Master of Myriad Forms (Aquatic Adaptation) (automated), Master of Myriad Forms (Change Appearance) (automated), Master of Myriad Forms (Natural Weapons) (automated), Master of Myriad Forms (Attack: Claws) (automated), Master of Myriad Forms (Attack: Fangs/Horns) (automated), Master of Myriad Forms (Attack: Hooves) (automated) | effect: "Altered Appearance" marks its creature (narrative); effect: "Natural Weapon" marks its creature (narrative) |
 | Mastiff | actors24 | Mastiff (2 items) | — |
 | Maul | equipment24 | Maul (automated) | — |
-| Maze | spells24 | Maze (manual) | not automated (check): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand |
+| Maze | spells24 | Maze (automated) | — |
 | Medallion of Thoughts | equipment24 | Medallion of Thoughts (gear), Medallion of Thoughts: Detect Thoughts (manual), Medallion of Thoughts: Detect Thoughts (Probe Deeper) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand; save: a failure marks its creature (narrative) |
 | Medium Animated Object | actors24 | Medium Animated Object (2 items) | — |
 | Medusa | actors24 | Medusa (8 items) | Petrifying Gaze: activation: turnEnd is not an action-economy cost |
@@ -1038,7 +1038,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Necklace of Fireballs | equipment24 | Necklace of Fireballs (gear), Necklace of Fireballs: Fireball (automated) | — |
 | Necklace of Prayer Beads | equipment24 | Necklace of Prayer Beads (gear), Necklace of Prayer Beads: Bless (automated), Necklace of Prayer Beads: Cure Wounds (automated), Necklace of Prayer Beads: Greater Restoration (automated), Necklace of Prayer Beads: Shining Smite (automated), Necklace of Prayer Beads: Guardian of Faith (automated), Necklace of Prayer Beads: Wind Walk (automated) | activation: 1 minute is not an action-economy cost |
 | Needles | equipment24 | Needles (gear) | — |
-| Net | equipment24 | Net (gear), Net (automated) | escape: destroying what holds it is by hand; save: a failure gives restrained (its text); the rest is by hand |
+| Net | equipment24 | Net (gear), Net (automated) | save: a failure gives restrained (its text); the rest is by hand |
 | Night Hag | actors24 | Night Hag (26 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Soul Bag: "Soul Bag" is passive or triggered (narrative): not automated; Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest; Nightmare Haunting: activation: 1 minute is not an action-economy cost |
 | Nightmare | actors24 | Nightmare (6 items) | — |
 | Nine Lives Stealer | equipment24 | Nine Lives Stealer (Life Stealing) (automated), Nine Lives Stealer (Nine Lives Stealer) (automated) | rolled (save); what it does is by hand |

@@ -82,8 +82,7 @@
           },
           "conversion": {
             "notes": [
-              "\"Pull Check\" is passive or triggered: not automated",
-              "\"Puller Damage\" is passive or triggered: not automated"
+              "silent: its text names a rule that is not converted (by hand)"
             ]
           }
         }
@@ -257,7 +256,27 @@
               "conditionId": "restrained",
               "saveOutcomePolicy": "failure",
               "metadata": {
-                "escapeDC": 12
+                "escapeDC": 12,
+                "escapeSkills": [
+                  "athletics"
+                ],
+                "escapeEndsAll": true,
+                "escapeByOthers": true,
+                "escapeAdds": {
+                  "free": {
+                    "sourceDamage": [
+                      {
+                        "id": "puller",
+                        "expression": {
+                          "type": "dice",
+                          "number": 3,
+                          "faces": 6
+                        },
+                        "damageType": "acid"
+                      }
+                    ]
+                  }
+                }
               }
             },
             {
@@ -361,8 +380,7 @@
       },
       "conversion": {
         "notes": [
-          "Ooze Cube: \"Pull Check\" is passive or triggered: not automated",
-          "Ooze Cube: \"Puller Damage\" is passive or triggered: not automated",
+          "Ooze Cube: silent: its text names a rule that is not converted (by hand)",
           "Transparent: \"check\" is passive or triggered (narrative): not automated"
         ]
       }

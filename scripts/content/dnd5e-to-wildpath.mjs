@@ -2968,6 +2968,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // One its user takes an action for stays its own (a Portable Hole's way out is no condition's).
     if ( (activity.type === "check") && !pick(activity, system, "activation").type && (number(activity.check?.dc?.formula) != null)
       && (escapeCheckOf(document)?.dc === number(activity.check.dc.formula)) ) continue;
+    // So is any check its text's escape names, a hold's escape now (escapeConsumed: a Bearded Devil's Stanch Wound).
+    if ( !spell && escapeConsumed(document, activity, activities, creature) ) continue;
+    // A stat block's puller check and damage (PULLER: a Gelatinous Cube's) are its holds' Free (pullers).
+    if ( ["check", "damage"].includes(activity.type) && ["", "none", "special"].includes(pick(activity, system, "activation").type ?? "")
+      && PULLER.test(plainText({system: {description: {value: description}}})) ) continue;
     // Brutal Strike's Actions are its own (brutalStrikeActions), not its dnd5e damage activity.
     if ( ["brutal-strike", "improved-brutal-strike", "elemental-affinity", "defensive-tactics"].includes(identifierOf(document)) ) continue;
     // A choice it adds to another feature's Action (Restoring Touch on Lay on Hands) is its flag, not an Action; but the
@@ -3800,6 +3805,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Retaliation is no choice: it happens whenever it is hit (`reactionPolicy: always`).
     if ( retaliates || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
     items.push(reacting);
+    // Its holder letting go of the hold it applied (releaseOf: a Cloaker's Detach, Iron Bands' Release).
+    const release = releaseOf(document, definition);
+    if ( release ) items.push(action(stableId(`${id}:${release.name.toLowerCase()}`), `${document.name} (${release.name})`, release.definition));
     const selfMove = (onHit && trigger && !onHit.always && !selfMoved) ? selfMoveOffer(document, definition) : null;
     if ( selfMove ) {
       selfMoved = true;
@@ -5859,6 +5867,11 @@ const WALL_PUSH = /\bIf the wall cuts through a creature's space when it appears
 /** A list of damage types ("Cold, Poison, and Psychic"): each one, lowercase. */
 const damageTypesOf = list => String(list ?? "").split(/,\s*(?:and\s+)?|\s+and\s+/u).map(entry => entry.trim().toLowerCase())
   .filter(entry => DAMAGE_TYPES.includes(entry));
+/** An object's damage traits its words list (SECTION_TRAITS: a wall section's, a hold's body's), each a rule `<prefix>-<trait>`. */
+const objectTraits = (text, prefix) => SECTION_TRAITS.flatMap(([word, type]) => {
+  const damageTypes = damageTypesOf(new RegExp(`\\b${word} to ([\\w ,]+?) damage\\b`, "iu").exec(text)?.[1]);
+  return damageTypes.length ? [{schemaVersion: 1, id: `${prefix}-${word.toLowerCase()}`, type, data: {damageTypes}}] : [];
+});
 
 /**
  * What an area gives each creature only while it is inside (Silence): "creatures have the Deafened condition while
@@ -5911,10 +5924,7 @@ function sectionedWall({document, system, definition, activity, repeat}) {
   // "An Invisible wall" blocks movement only.
   const own = {blocks: (pushed && /\bAn Invisible wall\b/u.test(text)) ? ["move"] : ["move", "sight"]};
   if ( !sectioned ) return {...own, leaves: null};
-  const ruleElements = SECTION_TRAITS.flatMap(([word, type]) => {
-    const damageTypes = damageTypesOf(new RegExp(`\\b${word} to ([\\w ,]+?) damage\\b`, "iu").exec(read[4])?.[1]);
-    return damageTypes.length ? [{schemaVersion: 1, id: `section-${word.toLowerCase()}`, type, data: {damageTypes}}] : [];
-  });
+  const ruleElements = objectTraits(read[4], "section");
   const left = LEAVES_WORDING.exec(text)?.[1].toLowerCase();
   const sentence = left && text.split(/(?<=\.)\s/u).find(entry => entry.toLowerCase().includes(`the ${left}`) && !LEAVES_WORDING.test(entry));
   const on = !sentence ? [] : (/\bmov(?:es|ing) through\b/iu.test(sentence) ? ["area.entered", "area.exited"]
@@ -8743,39 +8753,87 @@ function commonAgainDefinition({document, activity, system, spell, level, pool, 
 }
 
 /**
- * The escape DC of what an Item grapples or restrains with: its "Escape Check" activity's DC (a number, a creature's
- * passive Athletics `@skills.ath.passive`, or 8 + proficiency + an ability's modifier), else "escape DC 13" in its text.
+ * An escape check activity's DC: a number, a creature's passive skill (`@skills.ath.passive`), or 8 + proficiency + an
+ * ability's modifier. Null when it gives none of them.
  */
-function escapeDCOf(document, {creature=null, saveDC=null}={}) {
-  const check = Object.values(document.system?.activities ?? {}).find(activity => (activity.type === "check") && /escape/i.test(activity.name ?? ""));
-  const dc = check?.check?.dc ?? {};
+function activityDC(activity, {creature=null, saveDC=null}={}) {
+  const dc = activity?.check?.dc ?? {};
   const passive = /^@skills\.(\w+)\.passive$/.exec(String(dc.formula ?? "").trim());
   const written = number(dc.formula) ?? (passive ? creature?.passive?.(passive[1]) : null)
     ?? (dc.calculation ? saveDC?.(dc.calculation)?.value : null);
-  if ( Number.isFinite(written) ) return written;
+  return Number.isFinite(written) ? written : null;
+}
+
+/** "Trigger (5-10)", "Escape Check (5-10)": a tiered trap activity's tier (2024 DMG), shared by its tier's activities. */
+const tierOf = activity => /\((\d+[–-]\d+)\)\s*$/u.exec(activity?.name ?? "")?.[1] ?? null;
+
+/**
+ * The escape DC of what an Item grapples or restrains with: its "Escape Check" activity's DC (activityDC; a tiered trap's
+ * own tier's: Falling Net's "Escape Check (5-10)" for its "Trigger (5-10)"), else "escape DC 13" in its text.
+ */
+function escapeDCOf(document, {creature=null, saveDC=null, tier=null}={}) {
+  const checks = Object.values(document.system?.activities ?? {}).filter(activity => (activity.type === "check") && /escape/i.test(activity.name ?? ""));
+  const written = activityDC((tier && checks.find(activity => tierOf(activity) === tier)) || checks[0], {creature, saveDC});
+  if ( written != null ) return written;
   const text = /\bescape DC (\d+)/i.exec(plainText(document))
     ?? /(?:\bDC (\d+) Strength \(Athletics\)|\[\[\/skill ath (\d+)\]\]) check,? freeing\b/i.exec(plainText(document));
   return text ? Number(text[1] ?? text[2]) : null;
 }
 
+/** dnd5e's key for a WildPath skill id ("athletics": "ath"). */
+const dndSkillKey = skill => Object.keys(DND_SKILLS).find(key => slugify(DND_SKILLS[key]) === skill) ?? null;
+
+/** Its check activities rolling a skill (dnd5e's `associated`: a list, or one key), else its only check activity. */
+function skillChecks(document, skill) {
+  const checks = Object.values(document.system?.activities ?? {}).filter(activity => activity.type === "check");
+  const key = dndSkillKey(skill);
+  return key ? checks.filter(activity => [activity.check?.associated ?? []].flat().includes(key)) : ((checks.length === 1) ? checks : []);
+}
+
 /**
  * "can take an action to make a [DC N] Strength (Athletics) check [against your spell save DC]", with the roll written
  * out or inline ([[/check ability=str skill=ath dc=@attributes.spell.dc]], [[/skill ath 10]]): how a held creature
- * frees itself (2024 Web, Entangle, Iron Bands, a Net).
+ * frees itself (2024 Web, Entangle, Iron Bands, a Net). "An engulfed target can try to escape by taking an action to make"
+ * (a Gelatinous Cube's Engulf) too.
  */
-const ESCAPE_CHECK = /\b(?:can|must) take an action to make an? (?:DC (\d+) )?(?:\w+ \(([\w ]+)\)|\[\[\/(check|skill) ([^\]]+)\]\]) check\b( against (?:your|its) spell save DC)?/iu;
+const ESCAPE_CHECK = /\b(?:(?:can|must) take|can try to escape by taking) an action to make an? (?:DC (\d+) )?(?:\w+ \(([\w ]+)\)|\[\[\/(check|skill) ([^\]]+)\]\]) check\b( against (?:your|its) spell save DC)?/iu;
 
 /**
- * The check its text frees a held creature with (ESCAPE_CHECK): its skill (a WildPath id, or null), its written DC (or
- * `spell` for its caster's spell save DC), whether a success ends the whole spell ("On a success, the spell ends":
- * Ensnaring Strike) and whether another creature may make it for the held one ("or a creature within 5 feet of it",
- * "freeing itself or another creature": the hold's `escapeByOthers`), and whether its outcome does more ("On a successful check, the item is destroyed", "On a failed
- * check, any further attempts ... automatically fail": Iron Bands). Null for none.
+ * Read 1 (wave E C7), on its described text (its numbers filled in): "The target or a creature within 5 feet of it can
+ * take an action to try to detach the cloaker, doing so by succeeding on a DC 13 Strength (Athletics) check" (a Cloaker;
+ * "takes an action to stanch the wound": a Bearded Devil's wound), or "A creature can take an action to try to detach the
+ * darkmantle from itself, doing so with a successful ..." (only "from itself"). Its subject is the held creature, and its
+ * verb one that frees it, so a trap's "a character can take an action to try to disarm the trap" (Poisoned Needle) and a
+ * bag's "A creature inside the bag" (Bag of Devouring) are none.
  */
-function escapeCheckOf(document) {
+const ESCAPE_TRY = /\b(the target(?: or a creature within \d+ feet of it)?|a creature) (?:can )?takes? an action to (?:try to )?(detach|escape|stanch|break|free|pull)\b([^.,]*), doing so (?:by succeeding on|with) a (?:successful )?(?:DC (\d+) |DC )?\w+ \(([\w ]+)\) check\b/iu;
+/**
+ * "The target can take a Study action to try to escape. When it does so, it makes a DC 20 Intelligence (Investigation)
+ * check" (Maze; Phantasmal Force's "... with an Intelligence (Investigation) check against your spell save DC"): that
+ * sentence and the next, with its check. Only "The target", so a trap's "a character can take a Study action" is none.
+ */
+const ESCAPE_STUDY = /\bThe target can take a Study action to [^.]*\.(?:[^.]*\.)?/u;
+const STUDY_CHECK = /\b(?:DC (\d+) )?\w+ \(([\w ]+)\) check\b( against (?:your|its) spell save DC)?/u;
+/**
+ * A success ending the whole of it (`escapeEndsAll`): "On a success, the spell ends" (Ensnaring Strike), "If it succeeds,
+ * it escapes, and the spell ends" (Maze), "If the check succeeds, ..., and the spell ends" (Phantasmal Force), "On a
+ * successful check, the target escapes" (Engulf), in the sentence after its check.
+ */
+const ENDS_ALL = /^[^.]*\.\s*(?:(?:On a success|If (?:it|the check) succeeds), (?:[^.]*?, and )?the spell ends\b|On a successful check, the target escapes\b)/iu;
+
+/**
+ * The check its text frees a held creature with (ESCAPE_CHECK, else read 1's ESCAPE_TRY or ESCAPE_STUDY): its skill (a
+ * WildPath id, or null), its written DC (or `spell` for its caster's spell save DC), whether a success ends the whole
+ * spell (ENDS_ALL; or detaching what holds it: a Darkmantle covering its target), whether another creature may make it
+ * for the held one ("or a creature within 5 feet of it", "freeing itself or another creature": the hold's
+ * `escapeByOthers`), whether its outcome does more ("On a successful check, the item is destroyed", "On a failed check,
+ * any further attempts ... automatically fail": Iron Bands), and `anyRow` for read 1's, whose hold is any row its
+ * activity applies (a Cloaker's Blinded, a wound, an illusion's marker), not only Grappled or Restrained. Null for none.
+ */
+function escapeCheckOf(document, {creature=null}={}) {
   const text = plainText(document);
   const check = ESCAPE_CHECK.exec(text);
-  if ( !check ) return null;
+  if ( !check ) return escapeTryOf(document, creature);
   const inline = check[4] ?? "";
   const rolled = (check[3]?.toLowerCase() === "skill") ? inline.split(" ") : [];
   const name = DND_SKILLS[/\bskill=(\w+)/u.exec(inline)?.[1] ?? rolled[0]] ?? check[2];
@@ -8784,33 +8842,154 @@ function escapeCheckOf(document) {
   return {skill: Object.values(DND_SKILLS).includes(name) ? slugify(name) : null,
     dc: number(check[1] ?? /\bdc=(\d+)/u.exec(inline)?.[1] ?? rolled[1])
       ?? ((check[5] || /\bdc=@attributes\.spell\.dc\b/u.test(inline)) ? "spell" : null),
-    endsAll: /^[^.]*\.\s*(?:On a success|If it succeeds), the spell ends\b/iu.test(rest),
+    endsAll: ENDS_ALL.test(rest),
     others: /\b(?:or a creature|creature that can touch|or another creature)\b/iu.test(sentence),
     aftermath: /\bOn a (?:successful|failed) check, [^.]*\b(?:is destroyed|automatically fail)/iu.test(rest.split(".").slice(0, 3).join("."))};
 }
 
+/** Read 1's two forms (ESCAPE_TRY, ESCAPE_STUDY) in escapeCheckOf's shape, with `anyRow`; null for neither. */
+function escapeTryOf(document, creature) {
+  const text = plainText({system: {description: {value: describe(document, {creature})}}});
+  const tried = ESCAPE_TRY.exec(text);
+  if ( tried && /^a creature$/iu.test(tried[1]) && !/\bfrom itself\b/iu.test(tried[3]) ) return null;
+  const study = tried ? null : ESCAPE_STUDY.exec(text);
+  const studied = study ? STUDY_CHECK.exec(study[0]) : null;
+  if ( !tried && !studied ) return null;
+  const skill = tried?.[5] ?? studied[2];
+  const end = tried ? (tried.index + tried[0].length) : (study.index + studied.index + studied[0].length);
+  return {skill: Object.values(DND_SKILLS).includes(skill) ? slugify(skill) : null,
+    dc: number(tried?.[4] ?? studied?.[1]) ?? (studied?.[3] ? "spell" : null),
+    endsAll: (tried?.[2].toLowerCase() === "detach") || ENDS_ALL.test(text.slice(end)),
+    others: Boolean(tried && /\bor a creature\b/iu.test(tried[1])), aftermath: false, anyRow: true};
+}
+
+/**
+ * Read 6: "Destroying the Net (AC 10; 5 HP; Immunity to Bludgeoning, Poison, and Psychic damage) also frees the target":
+ * the body holding its creature, by name, with its statistics. nameIndex keeps each (`holder:<name>`) for a text that
+ * points to them: "Reducing the Net to 0 Hit Points frees any creature trapped in it (see Adventuring Gear for the Net's
+ * statistics)" (HOLDER_ELSEWHERE: Falling Net). "frees" is required, so a trap's "Destroy the Stone" is none.
+ */
+const HOLDER_STATS = /\bDestroying the ([\w ]+?) \((AC \d+; \d+ HP[^)]*)\) also frees\b/iu;
+const HOLDER_ELSEWHERE = /\bReducing the ([\w ]+?) to 0 Hit Points frees\b[^.]*?\(see [^)]*? for the \1['’]s statistics\)/iu;
+
+/** Read 10: "You banish a creature that you can see within range into a labyrinthine demiplane" (Maze). */
+const BANISHED_TO_DEMIPLANE = /\bYou banish [^.]*\binto an? [^.]*\bdemiplane\b/iu;
+
+/** A hold's body (metadata.holder: {name, ac, hp, ruleElements?}) from HOLDER_STATS or HOLDER_ELSEWHERE; null for none. */
+function holderOf(document, names={}) {
+  const text = plainText(document);
+  const own = HOLDER_STATS.exec(text);
+  const name = own?.[1] ?? HOLDER_ELSEWHERE.exec(text)?.[1];
+  const read = /^AC (\d+); (\d+) HP\b(.*)$/u.exec(own?.[2] ?? (name ? names[`holder:${name.toLowerCase()}`] : null) ?? "");
+  if ( !read ) return null;
+  const ruleElements = objectTraits(read[3], "holder");
+  return {name, ac: Number(read[1]), hp: Number(read[2]), ...(ruleElements.length ? {ruleElements} : {})};
+}
+
+/**
+ * Read 7: "On a failed check, any further attempts made by that creature automatically fail until 24 hours have elapsed"
+ * (Iron Bands): a failed Escape or Free bars its attempter from that hold for that long (`escapeAdds`, Q147 (b) default:
+ * barred rather than failed).
+ */
+const ESCAPE_LOCKOUT = /\bany further attempts made by that creature automatically fail until (\d+) hours have elapsed\b/iu;
+
 /**
  * What a hold an Item grapples or restrains with carries for its creature to end it (the common Escape reads it): its
- * escape DC (escapeDCOf, else its text's check: N, or its save's DC for "your spell save DC", the number when written,
- * else `"save"`, the DC its save resolves to when applied); that check's skill, the only one it rolls (`escapeSkills`);
- * `escapeEndsAll` when a success ends the spell; `escapeByOthers` when another creature may make that check for it
- * (the common Free). Ending on leaving its area ("condition while in the webs") is its lasting area's (areaEffects).
- * Null with no escape. Destroying what holds it ("Destroying the Net ... frees") is noted.
+ * escape DC (escapeDCOf, a tiered trap's from its own tier; else its text's check: N, or its save's DC for "your spell
+ * save DC", the number when written, else `"save"`, the DC its save resolves to when applied; else the DC of its check
+ * activity rolling that skill, for a text leaving the DC to it: a Cloaker's); that check's skill, the only one it rolls
+ * (`escapeSkills`); `escapeEndsAll` when a success ends the spell; `escapeByOthers` when another creature may make that
+ * check for it (the common Free); its body (`holder`, holderOf); a failed attempt's lockout (`escapeAdds`,
+ * ESCAPE_LOCKOUT, barring the hold of `actionId`). Ending on leaving its area ("condition while in the webs") is its
+ * lasting area's (areaEffects). Null with no escape. Destroying what holds it with no statistics read is noted.
  */
-function holdMetadata(document, {creature=null, saveDC=null, save=null, notes=null}={}) {
-  const check = escapeCheckOf(document);
+function holdMetadata(document, {creature=null, saveDC=null, save=null, notes=null, activity=null, actionId=null, names={}}={}) {
+  const check = escapeCheckOf(document, {creature});
   const spellDC = (check?.dc === "spell") || /\bescape DC equal to (?:your|its) spell save DC\b/iu.test(plainText(document));
-  const escapeDC = escapeDCOf(document, {creature, saveDC}) ?? ((check?.dc !== "spell") ? check?.dc : null)
+  const escapeDC = escapeDCOf(document, {creature, saveDC, tier: tierOf(activity)}) ?? ((check?.dc !== "spell") ? check?.dc : null)
+    ?? ((check && (check.dc == null)) ? activityDC(skillChecks(document, check.skill)[0], {creature, saveDC}) : null)
     ?? ((spellDC && save) ? (number(save.dc?.value) ?? "save") : null);
   if ( escapeDC == null ) return null;
-  // Damaging what holds it (a Net's AC and Hit Points) is no check: by hand.
+  const holder = holderOf(document, names);
+  // Damaging what holds it with no statistics read: by hand.
   const destroyed = "escape: destroying what holds it is by hand";
-  if ( /\b(?:destroying|reducing) the \w+\b[^.]*\bfrees\b|\buntil the \w+ is destroyed\b/iu.test(plainText(document)) && notes
+  if ( !holder && /\b(?:destroying|reducing) the \w+\b[^.]*\bfrees\b|\buntil the \w+ is destroyed\b/iu.test(plainText(document)) && notes
     && !notes.includes(destroyed) ) notes.push(destroyed);
-  const aftermath = "escape: what its check does besides freeing it is by hand";
-  if ( check?.aftermath && notes && !notes.includes(aftermath) ) notes.push(aftermath);
+  const lockout = actionId ? ESCAPE_LOCKOUT.exec(plainText(document)) : null;
+  const row = lockout ? {id: "lockout", type: "effect", name: `${document.name}: Locked Out`, appliesTo: "source",
+    checkOutcomePolicy: "failure", duration: {value: Number(lockout[1]), units: "hours"}, ruleElements: [{schemaVersion: 1, id: "lockout",
+      type: "Forbid", data: {actions: {tagsAny: [`escape:${actionId}`]}}}]} : null;
+  // With its lockout read, a success destroying the item is all its check still does by hand (Iron Bands).
+  const aftermath = row ? "escape: a success destroying the item is by hand" : "escape: what its check does besides freeing it is by hand";
+  if ( check?.aftermath && (!row || /\bOn a successful check, [^.]*\bis destroyed\b/iu.test(plainText(document))) && notes
+    && !notes.includes(aftermath) ) notes.push(aftermath);
   return {escapeDC, ...(check?.skill ? {escapeSkills: [check.skill]} : {}), ...(check?.endsAll ? {escapeEndsAll: true} : {}),
-    ...(check?.others ? {escapeByOthers: true} : {})};
+    ...(check?.others ? {escapeByOthers: true} : {}), ...(holder ? {holder} : {}),
+    ...(row ? {escapeAdds: {escape: {effects: [row]}, free: {effects: [structuredClone(row)]}}} : {})};
+}
+
+/**
+ * Read 4: a check activity its text's escape names, a hold's escape now (a Bearded Devil's Stanch Wound, a Darkmantle's
+ * Crush (check), Falling Net's four Escape Checks, a Cloaker's Detach Attempt): no Action of its own. It rolls the read's
+ * skill and is an escape check, has the read's DC (or one not written as a number: a Horned Devil's "8 + @mod + @prof"),
+ * or the read leaves the DC to it; only on a document whose save or
+ * attack can apply the hold. Not a spell's check (its target's, by hand), nor one applying effects (Maze's own).
+ */
+function escapeConsumed(document, activity, activities, creature) {
+  if ( (activity.type !== "check") || activity.effects?.length || !activities.some(entry => ["save", "attack"].includes(entry.type)) ) return false;
+  const read = escapeCheckOf(document, {creature});
+  if ( !read?.skill || !skillChecks(document, read.skill).some(entry => entry._id === activity._id) ) return false;
+  return /escape/i.test(activity.name ?? "") || (read.dc == null) || ((number(activity.check?.dc?.formula) ?? read.dc) === read.dc);
+}
+
+/**
+ * Read 8: "The cloaker can detach itself by spending 5 feet of movement" (a Cloaker, a Darkmantle), "until you take a
+ * Bonus Action to issue a command that releases it" (Iron Bands): its holder letting go, an Action of its own beside the
+ * one applying the hold (on the same activity: a Stirge's attachment, with no hold row, has none). It costs that much
+ * movement or a Bonus Action and ends, on one creature, the hold conditions its own user gave (`ends.fromSource`), each
+ * with its group. Null for none.
+ */
+function releaseOf(document, definition) {
+  const held = [...new Set((definition.effects ?? []).filter(effect => (effect.type === "condition") && (effect.metadata?.escapeDC != null))
+    .map(effect => effect.conditionId))];
+  if ( !held.length ) return null;
+  const moved = /\bcan detach itself by (?:spending|using) (\d+) feet of (?:its )?movement\b/iu.exec(plainText(document));
+  const commanded = /\btake a Bonus Action to issue a command that releases it\b/iu.test(plainText(document));
+  if ( !moved && !commanded ) return null;
+  const name = moved ? "Detach" : "Release";
+  // Only a creature it holds (`sourceCondition`, when one condition holds it); a command's release reaches it at any distance,
+  // so only a detach keeps the hold's range.
+  return {name, definition: {schemaVersion: 1, id: `${definition.id}-${name.toLowerCase()}`,
+    costs: {allOf: [moved ? {capability: "movement", amount: Number(moved[1])} : {capability: "bonus-action", amount: 1}]},
+    ...((moved && definition.range) ? {range: structuredClone(definition.range)} : {}),
+    targeting: {type: "single", required: true, count: 1, ...((held.length === 1) ? {sourceCondition: held[0]} : {})},
+    ends: {statuses: held, fromSource: true}}};
+}
+
+/**
+ * Read 9: "As an action, a creature within 5 ft. of the gelatinous cube can pull a creature or an object out of the
+ * gelatinous cube by succeeding on a DC 12 Strength (Athletics) check, and the puller takes 10 (3d6) Acid damage" (on its
+ * described text): its stat block's holds of that DC may be freed by another (`escapeByOthers`), the puller taking that
+ * damage on every attempt (`escapeAdds.free.sourceDamage`, Q147 (a) default). A pull with no damage (a Water Elemental's
+ * Whelm) is none.
+ */
+const PULLER = /\bAs an action, a creature within \d+ (?:ft\.|feet) of the [\w ]+? can pull a creature\b[^.]*? by succeeding on a DC (\d+) \w+ \([\w ]+\) check, and the puller takes \d+ \((\d+)d(\d+)\) (\w+) damage\b/iu;
+
+/** Read 9 on a stat block's Items: each PULLER sentence's damage on Free from its holds of that DC (escapeAdds). */
+function pullers(items) {
+  for ( const item of items ) {
+    const read = PULLER.exec(String(item.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+    if ( !read ) continue;
+    const dc = Number(read[1]);
+    const damage = {id: "puller", expression: {type: "dice", number: Number(read[2]), faces: Number(read[3])}, damageType: read[4].toLowerCase()};
+    for ( const held of items ) {
+      const definition = held.system?.definition;
+      if ( !definition?.effects?.some(effect => effect.metadata?.escapeDC === dc) ) continue;
+      definition.effects = definition.effects.map(effect => ((effect.metadata?.escapeDC === dc) ? {...effect, metadata: {...effect.metadata,
+        escapeByOthers: true, escapeAdds: {...(effect.metadata.escapeAdds ?? {}), free: {...(effect.metadata.escapeAdds?.free ?? {}),
+          sourceDamage: [structuredClone(damage)]}}}} : effect));
+    }
+  }
 }
 
 /** Effects named as a common action's own (Step of the Wind's "Disengaged"): that action's effect. */
@@ -10165,7 +10344,21 @@ function convertActivity({document, activity, system, spell, level, scales, note
 
   // An ability check its user makes against a DC (picking a lock, slipping manacles): the creature's own check.
   if ( activity.type === "check" ) {
-    // A spell's check is its target's (Maze's escape), not the caster's: by hand.
+    // Read 10: "You banish a creature ... into a labyrinthine demiplane" its creature escapes by its Study check (Maze): that
+    // creature Banished (off the scene, still acting) and held, as long as its caster concentrates.
+    const banishes = (spell && BANISHED_TO_DEMIPLANE.test(plainText(document))) ? escapeCheckOf(document, {creature}) : null;
+    const banished = banishes?.anyRow ? holdMetadata(document, {creature, saveDC, notes, activity, actionId: definition.id, names}) : null;
+    if ( banished ) {
+      const {check: _check, ...cast} = definition;
+      // It returns before the spell tail below, so it takes the slot choice and the spell's duration ("up to 10 minutes") itself.
+      const duration = lastingDuration(pick(activity, system, "duration"));
+      const slotted = level && SLOT_MODES.has(system.preparation?.mode ?? "prepared") && (activity.consumption?.spellSlot !== false);
+      return bindSlot({...cast, ...(slotted ? {configuration: slotConfiguration(level, [])} : {}),
+        targeting: {type: "single", required: true, count: 1}, effects: [{id: "effect-1", type: "condition",
+          conditionId: "banished", ...(duration ? {duration} : {}),
+          ...((system.properties ?? []).includes("concentration") ? {concentration: true} : {}), metadata: banished}]});
+    }
+    // Any other spell's check is its target's, not the caster's: by hand.
     if ( spell ) return null;
     // One whose DC the GM sets (Fast Hands' Sleight of Hand): its skill, chosen and checked when it is used, the GM judging
     // it (Search's shape: `metadata.test`).
@@ -10267,8 +10460,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const byHand = effectsByHand(document, activity);
   // A grapple's or restraint's escape (holdMetadata): its DC, from its Escape Check activity, "(escape DC 13)" or the check
   // its text names, and what else ends it. Null for any other condition.
-  const holding = conditionId => (["grappled", "restrained"].includes(conditionId)
-    ? holdMetadata(document, {creature, saveDC, save: definition.save, notes}) : null);
+  const hold = () => holdMetadata(document, {creature, saveDC, save: definition.save, notes, activity, actionId: definition.id, names});
+  const holding = conditionId => (["grappled", "restrained"].includes(conditionId) ? hold() : null);
   // What each of the activity's dnd5e effects became (one can be several conditions), for the choice below.
   const groups = [];
   for ( const reference of references ) {
@@ -10636,6 +10829,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Its success's immunity is added last, beside whatever its failure gives (or the "rolled" note below).
   const immune = saveImmunity(document, definition, {spell, creature, notes});
   if ( immune ) definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, ...immune}];
+  // Read 2: a hold read 1 reads on any other row (escapeCheckOf's `anyRow`: a Cloaker's Blinded, a Bearded Devil's wound,
+  // Phantasmal Force's marker) is the first row its activity applies, unless a Grappled or Restrained already holds.
+  const [first] = definition.effects ?? [];
+  const anyHold = (first && !definition.effects.some(effect => effect.metadata?.escapeDC != null)
+    && escapeCheckOf(document, {creature})?.anyRow) ? hold() : null;
+  if ( anyHold ) definition.effects = [{...first, metadata: {...(first.metadata ?? {}), ...anyHold}}, ...definition.effects.slice(1)];
   if ( converted ) return bindSlot(definition);
   // A save that does nothing itself but roll its target's behaviour (Gibbering): its rows, drawn (textRowDraw).
   const drawn = definition.save ? textRowDraw(definition, document, lookupsRead(plainText(document)), notes) : definition;
@@ -10852,6 +11051,7 @@ export function convertActor(document, options={}) {
 
   multiattack(items, notes);
   moveThenAttack(items, notes);
+  pullers(items);
 
   const traits = traitRules(system, notes);
   // Its initiative bonus beyond Agility (2024 stat blocks: proficiency once or twice, "@prof * 2"): an initiative Modifier.
@@ -12019,6 +12219,9 @@ export function nameIndex(documents=[]) {
     if ( value.type && value.system?.identifier && (typeof value.name === "string") ) names[`${value.type}:${value.system.identifier}`] = value.name;
     // A tool by its dnd5e key ("baseItem:thief": "Thieves' Tools"), which a check enricher names; the first item seen wins.
     if ( (value.type === "tool") && value.system?.type?.baseItem && (typeof value.name === "string") ) names[`baseItem:${value.system.type.baseItem}`] ??= value.name;
+    // A hold's body by its name ("holder:net": "AC 10; 5 HP; Immunity to ..."), for a text pointing to it (holderOf).
+    const holder = HOLDER_STATS.exec(String(value.system?.description?.value ?? "").replace(/<[^>]+>/g, " "));
+    if ( holder ) names[`holder:${holder[1].toLowerCase()}`] ??= holder[2];
     // A rule page by its dnd5e reference key ("&Reference[heavilyobscured]" names the "Heavily Obscured" page).
     for ( const page of Array.isArray(value.pages) ? value.pages : [] ) {
       if ( typeof page?.name === "string" ) names[`reference:${referenceKey(page.name)}`] ??= page.name;

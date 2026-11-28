@@ -401,7 +401,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   which armor training reads; magic armor "of any kind" has none.
 - **Checks (2026-10-18).** An item's check activity (Thieves' Tools, escaping Manacles or a Chain, a Grappling Hook)
   becomes its user's own check (`definition.check`, `checkOf`): its ability, or the first skill it names, and its DC.
-  The card shows success or failure. A spell's check stays by hand, because Maze's is its target's escape.
+  The card shows success or failure. A spell's check stays by hand, because it is its target's (Maze's is its target's
+  escape, read as a `banished` hold since wave E C7).
   - shortcut: a tool's proficiency bonus is not added yet.
   - The census row fell from 179 to 10; automated SRD Items went from 522 to 607, and the Player's Handbook's from
     400 to 475.
@@ -616,7 +617,57 @@ equipped. Equipping it (`system.active`) turns its rules on.
     (new), Quivering Palm (Instill Vibrations, new; End Vibrations) and Warrior of the Open Hand's grant list, Flesh
     and Clay Golems. Not built here: the Robe of Eyes' Daylight (R5, its engine part cut) and the Wand of Wonder (R10, C6b).
   - Limits: the wound's and the swallowed creature's escapes, Phantasmal Force's Study check, the golem creator's calm
-    and what a berserk golem attacks stay by hand; the premium books are not reconverted.
+    and what a berserk golem attacks stay by hand; the premium books are not reconverted. (The wound's escape and the
+    Study check are read since wave E C7, below.)
+- **Holds on any effect, read from wording (2026-11-28, wave E C7, escape-any-effect reads 1-4 and 6-10).** Each read
+  writes a hold key that already exists (action-definitions.md "Escape", areas.md "A hold's body"); no engine code
+  names a feature. Read 5 (a spell healing ends a wound) is not here: it is wave E C8's (plan conflict 2).
+  - Read 1 (`escapeCheckOf`, on the described text for its two new forms): "The target [or a creature within N feet of
+    it] can take an action to try to (detach|escape|stanch|break|free|pull) ..., doing so (by succeeding on|with a
+    successful) [DC N] <Ability> (<Skill>) check" (`ESCAPE_TRY`; "A creature ... from itself" only), and "The target can
+    take a Study action to ..." with the check in that sentence or the next (`ESCAPE_STUDY`, "against your spell save
+    DC" giving `"save"`). The existing form also takes "can try to escape by taking an action to make" (Engulf). A DC
+    the text leaves out (a Cloaker's lookup) is its check activity's rolling that skill (`skillChecks`, `activityDC`).
+  - Read 2 (`anyRow`): a hold read 1 reads lands on the first row its activity applies when no Grappled or Restrained
+    holds (a Cloaker's and a Darkmantle's Blinded, the devils' wounds, Phantasmal Force's Seeing Illusions); "detach
+    the <creature>" also gives `escapeEndsAll`.
+  - Read 3 (`ENDS_ALL`): "If (it|the check) succeeds, ..., and the spell ends" and "On a successful check, the target
+    escapes" give `escapeEndsAll` too.
+  - Read 4 (`escapeConsumed`): a check activity rolling the read's skill that is an escape check, has its DC (or one
+    not written as a number), or gives the DC the text left out, on a document with a save or attack, is that hold's
+    escape and no Action or note: the Bearded Devil's Stanch Wound, the Darkmantle's Crush (check), Falling Net's four
+    Escape Checks, the Cloaker's Detach Attempt, the Horned Devil's Stanch Wound Check. A tiered trap pairs each
+    trigger with its own tier's Escape Check (`tierOf`), so Falling Net's escape DCs are 10, 12, 14 and 16.
+  - Read 6 (`holderOf`): "Destroying the X (AC N; N HP; Immunity to ... damage) also frees" gives `metadata.holder`
+    (its traits as `holder-immunity` and the like, `objectTraits`, shared with a wall's sections); "Reducing the X to 0
+    Hit Points frees ... (see ... for the X's statistics)" reads them from that document through the name index
+    (`holder:<name>`). The Net and Falling Net; their "destroying what holds it" note goes.
+  - Read 7 (`ESCAPE_LOCKOUT`): "any further attempts made by that creature automatically fail until N hours have
+    elapsed" gives `escapeAdds.escape` and `.free` a lockout row on a failed check (`appliesTo: "source"`, a Forbid on
+    `escape:<the hold's Action id>`, for N hours; Q147 (b) default). Iron Bands' note narrows to its destruction.
+  - Read 8 (`releaseOf`): "can detach itself by (spending|using) N feet of [its] movement" and "take a Bonus Action to
+    issue a command that releases it" give a Detach or Release Action beside the one applying the hold, costing that
+    movement or a Bonus Action, with `ends: {statuses: <its hold conditions>, fromSource: true}` (Cloaker, Darkmantle,
+    Iron Bands). A Stirge's attachment, with no hold row, gets none.
+  - Read 9 (`PULLER`, `pullers` after `moveThenAttack`): a stat block's "As an action, a creature within N ft. of the X
+    can pull a creature ... out ... by succeeding on a DC N ... check, and the puller takes N (XdY) <Type> damage" gives
+    its holds of that DC `escapeByOthers` and `escapeAdds.free.sourceDamage` (Q147 (a) default), and its passive check
+    and damage activities are no notes (Gelatinous Cube; a Water Elemental's Whelm, with no damage, is unchanged).
+  - Read 10 (`BANISHED_TO_DEMIPLANE`): "You banish ... into a ... demiplane" with read 1's Study escape makes the spell's
+    check activity a one-creature cast of a `banished` hold on concentration (Maze).
+  - Other plausible uses, as wording only: a homebrew Strangling Vine ("The target or a creature within 5 feet of it can
+    take an action to try to break the vine, doing so by succeeding on a DC 13 Strength (Athletics) check") or a trap's
+    cage with its own AC and HP.
+  - SRD documents: Net, Falling Net (its trigger tiers; its four Escape Check documents removed), Cloaker (Detach new),
+    Darkmantle (Detach new, Crush (check) removed), Gelatinous Cube, Bearded Devil (Stanch Wound removed), Horned Devil
+    (plan conflict 6), Maze, Phantasmal Force (Cast) and the Hat of Many Spells copy, Iron Bands (Release new).
+    Unchanged: Poisoned Needle, Bag of Devouring, the Flesh Golem's calm, the Stirge, the swallow escapes, Rolling Stone,
+    the Fire-Casting Statue's Study check.
+  - Census: SRD real gaps 159 to 154, informational 314 to 313. The Ooze Cube's two passive notes became one "silent"
+    note: its text's Disadvantage on the save of a creature entering it and its capacity stay by hand.
+  - Limits: a spell healing the wounds stays by hand (C8); the Gelatinous Cube escapee's landing space and the puller's
+    reach from the cube's edge (Free measures from the held creature); the Darkmantle's own Speed 0 row stays on it when
+    its target escapes; Iron Bands' contracting and destruction; the premium books are not reconverted.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;
@@ -877,6 +928,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   creature within ..." / "or another creature" / "a creature that can touch" adds `escapeByOthers` (the common Free).
   Destroying what holds it ("Destroying the Net ... frees", "until the net is destroyed") is noted ("escape:
   destroying what holds it is by hand"), and so is a check's outcome that does more ("the item is destroyed", "further attempts ... automatically fail": Iron Bands).
+  Since wave E C7 a body with statistics is the hold's `holder` and the lockout its `escapeAdds` (above), so those
+  notes stay only where nothing is read.
   Web keeps its "the rest is by hand" note (Lightly Obscured, anchoring, the first time on a turn). SRD: Entangle, Black Tentacles, Ensnaring Strike, Web and its casts (Cloak of Arachnida,
   Wand of Web, Staff of the Magi, the Drider), Iron Bands, the Net and the Falling Net; the Druid's, Dryad's and
   Unicorn's Entangle.

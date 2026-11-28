@@ -167,9 +167,6 @@
   "Cloak of the Bat [dmgCloakOfTheBat]": [
     "\"Grip Edges\" is passive or triggered: not automated"
   ],
-  "Cloaker [mmCloaker0000000]": [
-    "Attach: \"Detach Attempt\" is passive or triggered: not automated"
-  ],
   "Clone [phbsplClone00000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 1 hour is not an action-economy cost"
@@ -358,7 +355,6 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Falling Net [dmgFallingNet000]": [
-    "escape: destroying what holds it is by hand",
     "activation: 10 minute is not an action-economy cost"
   ],
   "Fates [dmgDmtFates00000]": [
@@ -430,8 +426,7 @@
     "activation: 1 minute is not an action-economy cost"
   ],
   "Gelatinous Cube [mmGelatinousCube]": [
-    "Ooze Cube: \"Pull Check\" is passive or triggered: not automated",
-    "Ooze Cube: \"Puller Damage\" is passive or triggered: not automated",
+    "Ooze Cube: silent: its text names a rule that is not converted (by hand)",
     "Transparent: \"check\" is passive or triggered (narrative): not automated"
   ],
   "Gem [dmgDmtGem0000000]": [
@@ -529,8 +524,7 @@
     "\"Roll for Explosion Chance\" is passive or triggered: not automated"
   ],
   "Horned Devil [mmHornedDevil000]": [
-    "Infernal Tail: save: what ends its wound early (its text) is by hand",
-    "Infernal Tail: \"Stanch Wound Check\" is passive or triggered: not automated"
+    "Infernal Tail: save: what ends its wound early (its text) is by hand"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
     "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
@@ -577,7 +571,7 @@
     "consumption: itemUses -1 not converted"
   ],
   "Iron Bands [dmgIronBandsOfBi]": [
-    "escape: what its check does besides freeing it is by hand"
+    "escape: a success destroying the item is by hand"
   ],
   "Iron Flask [dmgIronFlask0000]": [
     "rolled (save, narrative): who failed is all there is; its description says the rest",
@@ -676,10 +670,6 @@
     "effect: \"Altered Appearance\" marks its creature (narrative)",
     "effect: \"Natural Weapon\" marks its creature (narrative)"
   ],
-  "Maze [phbsplMaze000000]": [
-    "not automated (check): using it spends its cost; its description says the rest",
-    "concentration: its caster concentrates; what it sustains is by hand"
-  ],
   "Medusa [mmMedusa00000000]": [
     "Petrifying Gaze: activation: turnEnd is not an action-economy cost"
   ],
@@ -735,7 +725,6 @@
     "area: what else its description says is by hand"
   ],
   "Net [phbagNet00000000]": [
-    "escape: destroying what holds it is by hand",
     "save: a failure gives restrained (its text); the rest is by hand"
   ],
   "Night Hag [mmNightHag000000]": [

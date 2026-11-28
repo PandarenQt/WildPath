@@ -72,6 +72,13 @@
           },
           "saveOutcomePolicy": "failure",
           "concentration": true,
+          "metadata": {
+            "escapeDC": "save",
+            "escapeSkills": [
+              "investigation"
+            ],
+            "escapeEndsAll": true
+          },
           "slug": "seeing-illusions"
         }
       ],

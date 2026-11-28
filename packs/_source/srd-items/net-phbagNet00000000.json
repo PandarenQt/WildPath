@@ -63,7 +63,26 @@
             "escapeSkills": [
               "athletics"
             ],
-            "escapeByOthers": true
+            "escapeByOthers": true,
+            "holder": {
+              "name": "Net",
+              "ac": 10,
+              "hp": 5,
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "holder-immunity",
+                  "type": "GrantImmunity",
+                  "data": {
+                    "damageTypes": [
+                      "bludgeoning",
+                      "poison",
+                      "psychic"
+                    ]
+                  }
+                }
+              ]
+            }
           }
         }
       ],
@@ -86,7 +105,6 @@
       },
       "conversion": {
         "notes": [
-          "escape: destroying what holds it is by hand",
           "save: a failure gives restrained (its text); the rest is by hand"
         ]
       },

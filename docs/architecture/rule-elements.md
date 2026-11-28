@@ -1222,9 +1222,10 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   that sent it, and nothing it does places, moves or ends anything on the scene: an area, a teleport, a summon, a moved
   or dispelled area are refused (`WILDPATH.REFUSAL.RemovedFromScene`, for any `removes` status). Trapped keeps Q134's
   meaning (no actions). As data: Maze is a condition hold, `{type: "condition",
-  conditionId: "banished", concentration: true, metadata: {escapeDC: 20, escapeSkills: ["investigation"],
-  escapeEndsAll: true}}`; another use is a homebrew "banished to a pocket plane until it solves the puzzle" curse, or
-  Banishment carrying it beside its Incapacitated. No converter reads it yet (lane A's C7).
+  conditionId: "banished", duration: {value: 10, units: "minutes"}, concentration: true, metadata: {escapeDC: 20,
+  escapeSkills: ["investigation"], escapeEndsAll: true}}` on a cast that spends its slot; another use is a homebrew
+  "banished to a pocket plane until it solves the puzzle" curse, or Banishment carrying it beside its Incapacitated. The
+  SRD converter gives it to a spell that banishes its target "into a ... demiplane" with a Study escape (Maze).
 - **Surprised** (2024): its Initiative roll has Disadvantage (`initiative` RollMode). The GM marks it from the Token HUD;
   once its Combatant's initiative is set, the active GM ends it. Live (14.369): a Surprised creature rolled `2d20kl`, and
   Surprised was gone after.

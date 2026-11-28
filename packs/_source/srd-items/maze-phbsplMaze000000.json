@@ -25,6 +25,18 @@
           }
         ]
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 60,
+          "unit": "ft"
+        }
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1
+      },
       "configuration": [
         {
           "id": "spell-slot",
@@ -54,12 +66,25 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 10,
-          "units": "minutes"
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "banished",
+          "duration": {
+            "value": 10,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "metadata": {
+            "escapeDC": 20,
+            "escapeSkills": [
+              "investigation"
+            ],
+            "escapeEndsAll": true
+          }
         }
-      },
+      ],
       "metadata": {
         "spellLevel": 8,
         "spellLists": [
@@ -84,10 +109,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (check): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
-        ]
+        "notes": []
       }
     }
   }

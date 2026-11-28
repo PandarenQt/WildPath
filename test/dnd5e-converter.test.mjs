@@ -5066,12 +5066,18 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual(read("web-phbspl").system.definition.area.persistence.triggers[0].action.effects[0].metadata,
     {escapeDC: "save", escapeSkills: ["athletics"], endsWhen: "leavesArea"});
   assert.deepEqual(read("entangle-phbspl").system.definition.effects[0].metadata, {escapeDC: "save", escapeSkills: ["athletics"]});
-  assert.deepEqual(read("iron-bands-throw-bands-").system.definition.effects[0].metadata, {escapeDC: 20, escapeSkills: ["athletics"],
-    escapeByOthers: true}, "a creature that can touch the bands may break them (Free)");
-  assert.deepEqual(read("iron-bands-1j4").flags.wildpath.conversion.notes, ["escape: what its check does besides freeing it is by hand"],
-    "its item destroyed and its 24-hour lockout are by hand");
-  assert.ok(read("falling-net-trigger-1-4-").flags.wildpath.conversion.notes.includes("escape: destroying what holds it is by hand"),
-    "reducing the Net to 0 Hit Points is no check");
+  const bands = read("iron-bands-throw-bands-").system.definition.effects[0].metadata;
+  assert.deepEqual([bands.escapeDC, bands.escapeSkills, bands.escapeByOthers], [20, ["athletics"], true],
+    "a creature that can touch the bands may break them (Free)");
+  assert.deepEqual(Object.keys(bands.escapeAdds), ["escape", "free"], "a failed try locks its attempter out (wave E C7)");
+  assert.deepEqual(read("iron-bands-1j4").flags.wildpath.conversion.notes, ["escape: a success destroying the item is by hand"],
+    "its item destroyed is by hand");
+  const sprung = read("falling-net-trigger-1-4-");
+  assert.ok(!sprung.flags.wildpath.conversion.notes.includes("escape: destroying what holds it is by hand"),
+    "reducing the Net to 0 Hit Points is its body's (wave E C7)");
+  assert.deepEqual(sprung.system.definition.area.persistence.triggers[0].action.effects[0].metadata.holder,
+    {name: "Net", ac: 10, hp: 5, ruleElements: [{schemaVersion: 1, id: "holder-immunity", type: "GrantImmunity",
+      data: {damageTypes: ["bludgeoning", "poison", "psychic"]}}]});
   assert.deepEqual(read("freedom-of-movement-phbspl").system.definition.effects[0].ruleElements
     .filter(rule => rule.data.domains?.[0]?.startsWith("terrain")).map(rule => rule.data), [{domains: ["terrain.ignore"],
     modifierType: "untyped", value: 1}], "it ignores all Difficult Terrain");

@@ -521,7 +521,14 @@
                 "value": 1,
                 "units": "minutes"
               },
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "escapeDC": 17,
+                "escapeSkills": [
+                  "medicine"
+                ],
+                "escapeByOthers": true
+              }
             }
           ],
           "label": "Infernal Tail (Save)"
@@ -656,8 +663,7 @@
       },
       "conversion": {
         "notes": [
-          "Infernal Tail: save: what ends its wound early (its text) is by hand",
-          "Infernal Tail: \"Stanch Wound Check\" is passive or triggered: not automated"
+          "Infernal Tail: save: what ends its wound early (its text) is by hand"
         ]
       }
     }
