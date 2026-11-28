@@ -165,6 +165,13 @@ export function effectReactionItems(actor, { fromUuidSync = globalThis.fromUuidS
                 ...(policy ? { flags: { wildpath: { reactionPolicy: policy } } } : {}) }];
     }));
 }
+/** Whether an Action's own `requires` holds, read as the bar and the authority read it (its creature, and where its Token stands). */
+function requiresChecker(token) {
+    const actor = token.actor;
+    let place = null;
+    return (definition) => !definition.requires || evaluatePredicate(definition.requires, { ...requiresContext(actor), ...(place ??= placeContext(token)),
+        actorSystem: actor.system ?? null, tags: definition.tags ?? [] }).ok;
+}
 function tokenReactions(token, { avoidedModes = [], scene } = {}) {
     const actor = token.actor;
     const items = [...(actor.items ?? []), ...effectReactionItems(actor)];
@@ -176,10 +183,7 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
         const gear = item.flags?.wildpath?.grantedBy ? items.find(entry => entry.id === item.flags?.wildpath?.grantedBy) : null;
         return !(gear && ((gear.system?.active === false) || (gear.system?.attunement === "required")));
     };
-    // An Action's own `requires`, read as the bar and the authority read it (its creature, and where its Token stands).
-    let place = null;
-    const requiresMet = (definition) => !definition.requires || evaluatePredicate(definition.requires, { ...requiresContext(actor), ...(place ??= placeContext(token)),
-        actorSystem: actor.system ?? null, tags: definition.tags ?? [] }).ok;
+    const requiresMet = requiresChecker(token);
     return items.flatMap(item => {
         if (!usable(item))
             return [];
@@ -202,7 +206,7 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
             // Antennae attack), as its Item and at its Item's costs; naming none or itself, it is its own Action.
             const answers = !data.eachAction && !data.commonAction && !data.action && (item.type === "action") && Boolean(named) && (named !== item);
             const actionItems = data.eachAction ? items.filter(entry => (entry !== item) && (entry.type === "action") && usable(entry))
-                : [data.commonAction ? common(actor, String(data.commonAction), { localize })
+                : [data.commonAction ? common(actor, String(data.commonAction), { localize, meets: requiresMet })
                         : data.action ? { id: item.id, type: "action", system: { active: true, definition: data.action },
                             ...(data.policy ? { flags: { wildpath: { reactionPolicy: String(data.policy) } } } : {}) }
                             : (item.type === "action") && !answers ? item : named];
@@ -221,8 +225,9 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
                 if (data.eachAction && !evaluatePredicate(data.eachAction, { tags: actionTags(definition.definition),
                     action: targeting ? { ...definition.definition, targeting: { ...targeting, count } } : definition.definition }).ok)
                     return [];
-                // Each such Action only while it could be used at all (Telekinesis (Again) only while its Telekinesis runs).
-                if (data.eachAction && !requiresMet(definition.definition))
+                // Its Action only while it could be used at all (`requires`: Telekinesis (Again) only while its Telekinesis runs,
+                // Sword of Wounding's save only through its working binding), and an answering Item's own too.
+                if (!requiresMet(definition.definition) || (answers && !requiresMet(carrying.definition)))
                     return [];
                 // Offered under its feature's name: "War Caster (Fire Bolt)".
                 if (data.eachAction)
@@ -374,7 +379,7 @@ function opportunityPredicate(avoidedModes) {
 /** The common Opportunity Attack Action of `token`'s creature and that Action, or null. */
 function opportunityDefinition(token) {
     const localize = (key) => globalThis.game?.i18n?.localize(key) ?? key;
-    const action = common(token.actor, "opportunity", { localize });
+    const action = common(token.actor, "opportunity", { localize, meets: requiresChecker(token) });
     const definition = action ? definitionFor(action) : null;
     return action && definition?.ok && definition.definition ? { action, definition: definition.definition } : null;
 }

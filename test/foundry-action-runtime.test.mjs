@@ -6748,6 +6748,18 @@ test("a reaction to taking damage (Hellish Rebuke) is offered once the damage is
   assert.equal(targetActor.system.resources.health.value, 24, "and the Action's own damage still lands");
 });
 
+// As a committed Incapacitated would: a free reaction of its own is still offered.
+for ( const [health, offered, free] of [[6, false, false], [7, true, false], [6, true, true]] ) test(`a creature the same Action drops to 0 Hit Points is not asked for a reaction to its damage (${health} Hit Points before a 6${free ? ", a free reaction" : ""})`, async t => {
+  const {sourceActor, targetActor, targetSource, player, offers, intent} = counterattackFixture(t, {event: "damage.applied"});
+  for ( const system of [targetSource, targetActor.system] ) system.resources.health.value = health;
+  if ( free ) targetActor.items[0].system.definition.costs = {allOf: []};
+  const declared = await player.declareActionIntent(intent);
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  assert.equal(offers.length, offered ? 1 : 0);
+  assert.equal(sourceActor.system.resources.health.value, offered ? 17 : 20, "its counterattack lands only while it stays up");
+  assert.equal(targetActor.system.resources.health.value, health - 6, "the Action's own damage lands either way");
+});
+
 /** A hand-written reaction spell with a save (Hellish Rebuke's shape): 10 Fire, half on a success against DC 13. */
 function reactionSaveSpell(ability, extra={}) {
   return {id: "rebuke", type: "action", name: "Hellish Rebuke", system: {active: true, definition: {schemaVersion: 1,

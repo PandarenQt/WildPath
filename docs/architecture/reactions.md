@@ -345,6 +345,15 @@ offered Parry first and declined; then Player1 was offered Divine Smite, chose a
   `flags.wildpath.source.identifier` (`actionRef`, kept on the staged state's action, and on an attack made as a
   reaction from its Action Item's flags), so a hit Trigger can answer one Item's hits:
   `triggerPredicate: {oneOf: {path: "event.data.action.identifier", values: [...]}}` (Rend Mind).
+- **Who is asked at all (wave F):** a reaction's Action is offered only while its own `requires` holds (the provider
+  reads it for every reaction, as the action bar does; an Item answering with another Action, `reaction.actionId`,
+  needs its own too). The common Opportunity Attack and a `commonAction: "opportunity"` Trigger (Retaliation) take the
+  first melee Action whose `requires` holds, else the Unarmed Strike (a Martial Arts strike while armored is passed over).
+  A creature the same Action's planned damage leaves at 0 Hit Points pays, in the windows after that damage
+  (after-damage, damage reduced, before a push: `actionReactionDiscoveryOptions` in the action pipeline), as its
+  Incapacitated will once committed: no Action, Bonus Action or Reaction, so a reaction costing one is not offered and a
+  free Trigger of its own still is. One a rule keeps up (Relentless Endurance) has its kept Hit Points in its plan and
+  is asked. Before, both were offered.
 - **Once a turn (Stunning Strike, 2026-10-19):** a Trigger with `once: "turn"` is not offered again in the same combat
   turn once used. The provider passes its record key and the turn on the trigger's `payload.once`; the reaction's child
   state carries it as `metadata.once`, and the child's payment writes `flags.wildpath.onceUsed.<key>` on its creature (as

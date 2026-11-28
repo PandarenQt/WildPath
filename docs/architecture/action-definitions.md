@@ -363,8 +363,8 @@ gridless Scene, so an `atMost` fails then (shortcut: and an `atLeast` never fire
 `{not: {atLeast: {path: "form.distance", value: 101}}}` ("if the container is within 100 feet of you"; wave D MJ1), so an
 unmeasured distance does not bar it; a homebrew puppet body's Actions can need their master near the same
 way. Automatic Triggers see it too (rule-elements.md). A gear magic item's Actions need none: its own
-gear gates them (`grantedBy`). shortcut: the reaction provider does not read `requires`; a hit rider an enchantment's
-extra damage carries (Sword of Wounding's save) is gated by that damage instead (inventory.md).
+gear gates them (`grantedBy`). A reaction's Action is offered only while its `requires` holds, read as the bar reads
+it (wave F; before, only an `eachAction` reaction's was), so Sword of Wounding's save rider needs its working binding too.
 
 It also sees `ownTurn` (2026-11-23, wave E E4; `requiresContext`): true while a started combat's running combatant is
 its creature (by Actor uuid, so an unlinked Token's synthetic Actor on its own Token's turn), false on another's turn;

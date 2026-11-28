@@ -93,6 +93,7 @@ import {
   shouldResolveTargets
 } from "./action-resolver.mjs";
 import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
+import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
@@ -693,9 +694,8 @@ function createBeforePushReactionStage() {
 /**
  * `push.applied` in its `before` phase: its targets are the creatures the Action's push (or a reaction's, `riderPush`)
  * will move, as the forced-movement adapter picks them (not its source, none above its `maxSize`). A reaction may
- * shorten it (Dwarven Plate's `rider.reducePush`). Null when it pushes nobody.
- * shortcut: like the damage windows, a creature the same Action drops to 0 Hit Points is still asked; upgrade with an
- * incapacitation check in reaction discovery.
+ * shorten it (Dwarven Plate's `rider.reducePush`). Null when it pushes nobody. A creature the same Action drops to 0 Hit
+ * Points pays as Incapacitated (actionReactionDiscoveryOptions).
  */
 function pushComingReactionEvent(state) {
   const input = preparedResolverInput(state);
@@ -4460,7 +4460,35 @@ function reactionOptionsForState(state, services={}) {
   };
 }
 
+/** The economy resources an Incapacitated creature has none of (config.mjs's INCAPACITATED `ResourceCap`). */
+const INCAPACITATED_ECONOMY = new Set(["action", "bonus", "reaction"].map(key => ACTOR_RESOURCE_TO_ECONOMY_ID[key]));
+
+/**
+ * A creature the Action's planned damage leaves at 0 Hit Points pays, in the windows that follow (after the damage, a
+ * reduction, a push), as its Incapacitated will once committed: no Action, Bonus Action or Reaction, so a reaction
+ * costing one is not offered, and a free Trigger of its own still is. One a rule keeps up (Relentless Endurance) has its
+ * kept Hit Points in its plan. Before the damage is planned no creature is dropped.
+ * shortcut: the cap is the Incapacitated one, not read from the condition its dying applies; upgrade if a 0 Hit Points
+ * condition ever caps otherwise.
+ */
 function actionReactionDiscoveryOptions({state, services, event, timing}) {
+  const discovery = reactionDiscoveryOptions({state, services, event, timing});
+  const dropped = new Set((discovery?.triggers ?? []).filter(trigger => droppedByAction(state, trigger))
+    .map(trigger => trigger.reaction?.actorId ?? trigger.owner?.actorId).filter(Boolean));
+  if ( !dropped.size ) return discovery;
+  const resourcesByActor = {...(discovery.resourcesByActor ?? {})};
+  for ( const actorId of dropped ) resourcesByActor[actorId] = (resourcesByActor[actorId] ?? [])
+    .map(resource => (INCAPACITATED_ECONOMY.has(resource.id) ? {...resource, current: 0} : resource));
+  return {...discovery, resourcesByActor};
+}
+
+/** Whether the Action's planned damage leaves a trigger's creature at 0 Hit Points. */
+function droppedByAction(state, trigger) {
+  const owner = trigger?.owner ?? trigger?.reaction ?? {};
+  return damagedHealth(state, {tokenId: owner.tokenId ?? undefined, uuid: owner.actorId ?? undefined})?.to === 0;
+}
+
+function reactionDiscoveryOptions({state, services, event, timing}) {
   const options = reactionOptionsForState(state, services);
   if ( typeof options.discover === "function" ) {
     return options.discover({state: createResolutionState(state), services, event, timing}) ?? {};

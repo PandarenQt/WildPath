@@ -109,11 +109,12 @@ const COMMON = {
 export const COMMON_ACTION_IDS = Object.freeze([...Object.keys(COMMON), "opportunity"]);
 /**
  * The creature's Opportunity Attack: its first melee attack Action, else its Unarmed Strike, costing its Reaction.
- * The weapon's own definition id is kept, so the weapon's own modifiers still count.
+ * The weapon's own definition id is kept, so the weapon's own modifiers still count. `meets` passes over an Action whose
+ * own `requires` does not hold (a Martial Arts strike while armored), so the next melee Action is taken.
  */
-function opportunityDefinition(actor) {
+function opportunityDefinition(actor, meets = () => true) {
     const weapon = [...(actor.items ?? [])].find(item => (item.type === "action") && (item.system?.active !== false)
-        && (definitionOf(item).definition?.attack?.type === "melee"));
+        && (definitionOf(item).definition?.attack?.type === "melee") && meets(definitionOf(item).definition));
     const definition = weapon ? definitionOf(weapon).definition : { schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) };
     // Tagged as one (Sentinel's Halt answers its hits).
     return { weapon: weapon?.name ?? null, definition: { ...definition, costs: { allOf: [{ capability: "reaction", amount: 1 }] },
@@ -180,13 +181,14 @@ export function commonActionId(ref) {
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action. Free needs `target`, the held creature it would free (its first target).
+ * Bonus Action. Free needs `target`, the held creature it would free (its first target). The Opportunity Attack takes
+ * only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, target = null } = {}) {
+export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, target = null, meets } = {}) {
     const creature = (actor ?? {});
     const flags = { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } };
     if (id === "opportunity") {
-        const { weapon, definition } = opportunityDefinition(creature);
+        const { weapon, definition } = opportunityDefinition(creature, meets);
         const name = `${localize("WILDPATH.COMMON.OpportunityAttack")}${weapon ? ` (${weapon})` : ""}`;
         return { id: "common-opportunity", uuid: "common:opportunity", type: "action", name, img: "icons/svg/sword.svg", flags,
             activationCost: costOf(definition), system: { active: true, definition: { ...definition, label: name } }, actor };

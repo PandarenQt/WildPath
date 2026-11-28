@@ -287,6 +287,28 @@ test("a Trigger naming a common Action (Retaliation) reacts with that Action, at
   assert.equal((never.reactions?.triggers ?? []).some(trigger => trigger.id.includes("retaliation")), false, "its Item set to Never");
 });
 
+test("the common Opportunity Attack and Retaliation pass over a melee Action whose `requires` does not hold", () => {
+  const retaliation = {id: "retaliation", name: "Retaliation", type: "action", system: {active: true, definition: {schemaVersion: 1,
+    id: "action:retaliation", label: "Retaliation", costs: {allOf: [{capability: "reaction", amount: 1}]}},
+  ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "interrupt", targetTokenId: "{self}", notSourceTokenId: "{self}"}, commonAction: "opportunity"}}]}};
+  // A Martial Arts strike's shape: a melee Action only while its creature is unarmored (here: while "bound").
+  const martial = {...strike(), id: "martial", system: {...strike().system, ruleElements: [],
+    definition: {...strike().system.definition, id: "action:martial", requires: {hasCondition: "bound"}}}};
+  const actions = (statuses) => {
+    const mover = token("mover", 1);
+    const monk = token("monk", -1, [martial, retaliation]);
+    monk.actor.statuses = new Set(statuses);
+    const triggers = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, monk]},
+      token: mover}).reactions.triggers;
+    return triggers.map(trigger => [trigger.id, trigger.reaction.action.id]);
+  };
+  assert.deepEqual(actions([]), [["reaction:monk:retaliation:reaction", "common:unarmed"],
+    ["reaction:monk:common-opportunity", "common:unarmed"]], "unmet: both fall back to an Unarmed Strike");
+  assert.deepEqual(actions(["bound"]), [["reaction:monk:retaliation:reaction", "action:martial"],
+    ["reaction:monk:common-opportunity", "action:martial"]], "met: both take it");
+});
+
 test("its own Action's damage to itself (a fall, its Bleeding) offers its own reactions on itself (Stone's Endurance)", () => {
   const stone = {id: "stone", name: "Stone's Endurance", type: "action", system: {active: true, definition: {schemaVersion: 1,
     id: "action:stone", label: "Stone's Endurance", costs: {allOf: [{capability: "reaction", amount: 1}]}, range: {type: "self"},
@@ -633,6 +655,29 @@ test("War Caster offers a spell only while its own `requires` holds (Telekinesis
     .some(trigger => trigger.id === "reaction:caster:war-caster:war-caster-reactive-spell:telekinesis-again");
   assert.equal(offered([]), false, "no Telekinesis running: not offered");
   assert.equal(offered(["telekinesis"]), true, "while it runs");
+});
+
+test("an ordinary reaction, and an answering Item, is offered only while its Action's own `requires` holds", () => {
+  const needs = (item, status) => ({...item, system: {...item.system, definition: {...item.system.definition,
+    requires: {hasCondition: status}}}});
+  const ids = (items, statuses = []) => {
+    const mover = token("mover", 1);
+    const guard = token("guard", -1, items);
+    guard.actor.statuses = new Set(statuses);
+    return (createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, guard]}, token: mover})
+      .reactions?.triggers ?? []).map(trigger => trigger.id).filter(id => !id.includes("common"));
+  };
+  assert.deepEqual(ids([needs(strike(), "bound")]), [], "its requirement unmet: not offered");
+  assert.deepEqual(ids([needs(strike(), "bound")], ["bound"]), ["reaction:guard:strike:opportunity"], "met: offered");
+  // An Item answering with another Action (reaction.actionId) is barred by its own requires, and by the named Action's.
+  const named = {...strike(), id: "blade", system: {...strike().system, ruleElements: [],
+    definition: {...strike().system.definition, id: "action:blade"}}};
+  const answer = {id: "answer", name: "Answer", type: "action", system: {active: true, definition: {schemaVersion: 1, id: "action:answer",
+    label: "Answer", costs: {allOf: [{capability: "reaction", amount: 1}]}},
+  ruleElements: [{...opportunityTrigger, data: {...opportunityTrigger.data, reaction: {actionId: "action:blade"}}}]}};
+  assert.deepEqual(ids([named, needs(answer, "bound")]), [], "the answering Item's own requirement unmet");
+  assert.deepEqual(ids([needs(named, "bound"), answer]), [], "the named Action's unmet");
+  assert.deepEqual(ids([named, needs(answer, "bound")], ["bound"]), ["reaction:guard:answer:opportunity"]);
 });
 
 test("War Caster's gated options each have their own redirectable key (Q47)", () => {
