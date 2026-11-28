@@ -1263,19 +1263,46 @@ function validateSummon(summon, errors) {
   }
   // The lasting area each summoned creature carries (Flaming Sphere's flames): an emanation around it that lasts as it
   // does, so it has no concentration, duration or object of its own.
-  const area = summon.area;
-  if ( area == null ) return;
+  if ( summon.area == null ) return;
+  validateCarriedEmanation(summon.area, errors, "summon.area", ["duration", "onObject"],
+    ["A summon's carried area is an emanation.",
+      "A summon's carried area lasts as its summon does: no concentration, duration or onObject of its own."]);
+}
+
+/**
+ * An emanation a Token carries for as long as something else lasts (a summon, a rule's owner): `{shape: "emanation",
+ * size?, persistence?}`, with no concentration nor any of `lifetime` (persistence keys) of its own; then its persistence
+ * as any lasting area's. `reasons`: [not an emanation, a lifetime of its own].
+ */
+function validateCarriedEmanation(area, errors, path, lifetime, reasons) {
   if ( !isPlainObject(area) || (area.shape !== "emanation") ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "summon.area", "A summon's carried area is an emanation."));
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, path, reasons[0]));
     return;
   }
-  if ( area.size ) validateDistanceDefinition(area.size, "summon.area.size", errors);
+  if ( area.size ) validateDistanceDefinition(area.size, `${path}.size`, errors);
   const persistence = area.persistence ?? {};
-  if ( (persistence.concentration === true) || (persistence.duration != null) || (persistence.onObject != null) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "summon.area.persistence",
-      "A summon's carried area lasts as its summon does: no concentration, duration or onObject of its own."));
+  if ( (persistence.concentration === true) || lifetime.some(key => persistence[key] != null) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}.persistence`, reasons[1]));
   }
-  validateAreaPersistence(persistence, errors, "summon.area.persistence", "emanation");
+  validateAreaPersistence(persistence, errors, `${path}.persistence`, "emanation");
+}
+
+/**
+ * The full check of a `CarriedArea` rule element (rule-elements.mjs checks its shape only, as this module imports that
+ * one): its `data.area` is an emanation with no lifetime of its own (it lasts as its owner counts: no concentration,
+ * duration, onObject, budget or endsWhen), a valid lasting area otherwise; and the rule has no `predicate` (put it on an
+ * effect to gate it). `{ok, errors}`, as validateActionDefinition. The areas adapter's ownAreas runs it before it makes
+ * anything, and the content-packs test over every pack Item.
+ */
+export function validateCarriedArea(rule) {
+  const errors = [];
+  if ( rule?.predicate != null ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "predicate", "A CarriedArea has no predicate: put it on an effect to gate it."));
+  }
+  validateCarriedEmanation(rule?.data?.area, errors, "data.area", ["duration", "onObject", "budget", "endsWhen"],
+    ["A CarriedArea's area is an emanation.",
+      "A CarriedArea lasts as its owner counts: no concentration, duration, onObject, budget or endsWhen of its own."]);
+  return {ok: !errors.length, errors};
 }
 
 /**

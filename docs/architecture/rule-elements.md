@@ -34,7 +34,7 @@ The default registry currently supports these contribution types:
 - `Trigger`
 - `Phase` (read by the zero-HP hook; contributes nothing)
 - `CarriedArea` (a lasting emanation its creature carries; contributes nothing; the handler checks only that `area` is
-  an emanation with no lifetime of its own; its full check and the areas adapter that reads it come with lane A's
+  an emanation with no lifetime of its own; `validateCarriedArea` and the areas adapter's `ownAreas` read it: the
   `CarriedArea` section)
 
 Handlers return contribution bundles only:
@@ -1744,6 +1744,33 @@ a context path. Any rule type and field taking a ValueExpression can read it: a 
 (a Hit Point drain: Wraith's Life Drain, Harm, a Mummy's curse) or an `AbilityScore` add. A creature's own rules have
 no `amount` in their context, so a rule written with it outside such an effect fails to evaluate (the GM is told once,
 as for any rule that can't be read).
+
+## CarriedArea (2026-11-28, wave E B3 shape, A15 runtime)
+
+`{type: "CarriedArea", data: {label?, area: {shape: "emanation", size: {value, unit: "ft"}, persistence?}}}`, on an
+Item's or an effect's `system.ruleElements`: a lasting emanation its creature carries for as long as that Item or effect
+counts. `area` is `summon.area`'s shape. It contributes nothing to any rule read; the areas adapter reads it.
+
+```json
+{"schemaVersion": 1, "id": "aberrant-ground", "type": "CarriedArea",
+ "data": {"label": "Aberrant Ground", "area": {"shape": "emanation", "size": {"value": 10, "unit": "ft"},
+   "persistence": {"difficultTerrain": {"types": []}, "triggers": []}}}}
+```
+
+- **Validation.** The handler (`carriedAreaRuleElement`) checks the shape only: an emanation with no concentration,
+  duration, onObject, budget or endsWhen of its own, as `action-definitions.mjs` imports this module. The full check,
+  `validateCarriedArea(rule)` (exported from `action-definitions.mjs`, `{ok, errors}`), adds no rule-level `predicate`
+  (gate it by putting it on an effect) and the area's persistence as any lasting area's (`validateAreaPersistence`). It
+  shares its emanation check with `summon.area`, which keeps its own lifetime rule (a budget and `endsWhen` allowed).
+  The areas adapter runs it before it makes anything, and `content-packs.test.mjs` over every pack Item (srd-items,
+  actions, srd-classes), its effects and each creature's Items. A `suppressed` or disabled rule carries nothing.
+- **Runtime.** The areas adapter's `ownAreas(token)` makes, keeps and ends one Region per counted rule on each of its
+  creature's Tokens (made again when the rule is edited), the GM's only while the Token is hidden; its Difficult
+  Terrain never slows its own carrier unless it `includesAnchor`. See
+  areas.md, "A creature's own carried area".
+- **Uses.** A gibbering mouther's Aberrant Ground, a Fire Elemental's Fire Form (size 0, `includesSpace`, a trigger with
+  `mover: "anchor"`), a cloak of moving silence (an effect carrying Silence's held effects), a briar golem's Spike Growth
+  ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`).
 
 ## Future Types
 

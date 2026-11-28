@@ -926,6 +926,53 @@ went with it, and the Dagger was back to 75%.
     walls until its Open. Not verified in live Foundry: Wall updates and pieces made on a
     Scene the canvas does not show, and whether the pieces' edges refresh at once.
 
+### A creature's own carried area: `CarriedArea` (2026-11-28, wave E A15)
+
+A creature can carry a lasting area of its own for as long as an Item or effect of its gives it, not because an Action
+left one: the `CarriedArea` rule element (rule-elements.md, "CarriedArea"), `{label?, area: {shape: "emanation", size,
+persistence}}`, `area` in `summon.area`'s shape. Uses: a gibbering mouther's Aberrant Ground (10-foot Difficult
+Terrain), a Fire Elemental's Fire Form (size 0, `includesSpace`, a `mover: "anchor"` entering trigger), a cloak of
+moving silence, a briar golem's Spike Growth ring, a rage that carries an enemies-only aura.
+
+- **Reconcile (`ownAreas(token)`).** The areas adapter keeps a Token's own areas to what its creature carries, on the
+  active GM only, one run at a time per Token (two runs at once make one Region).
+  - Wanted: each enabled, unsuppressed `CarriedArea` rule of an Item that counts (`itemCounts`: equipped gear, not
+    suppressed; and attuned when it needs attunement) or of an enabled, unsuppressed effect, while its creature is not
+    dead. Rules are read as the creature reads them: an Item's recorded choices filled in (`withRecordedChoices`), an
+    effect's `{{host}}` its Item's id (`hostedRules`). A rule with no id is told apart by its place (`#<index>`). Each
+    rule is checked in full first (`validateCarriedArea`, action-definitions.mjs); an invalid one makes nothing, and the
+    GM is told once per rule.
+  - Present: the Regions attached to this Token whose flag's `carriedBy: {owner: <Item or effect uuid>, rule: <rule
+    id>, stamp}` names it; `stamp` is the label and area it was made from.
+  - One present and not wanted as it was made ends (through Region deletion, as any area's end), so an edited rule's
+    size or label is made again; one wanted and missing is made with
+    `create(..., {anchor: token, carriedBy})` around the Token, the same `attach` step a summon's carried area uses: the
+    creature's own (`sourceTokenId`, `sourceActorRef`, so its triggers use its DCs), `actionDefinitionId`
+    `carried:<owner id>:<rule id>`, named by the rule's `label`, else its owner's name, with no cast level (Dispel Magic
+    ends it only by ending its owner effect).
+  - Once made, it is any lasting area: it moves with its Token, sweeps, enters and exits, keeps its once records, gives
+    no cover (Q37), and filters by plane.
+- **When it runs.** The runtime's hook block calls it for a Token placed (`createToken`), a Token hidden or revealed
+  (`updateToken` changing `hidden`), every Token of a creature whose Item or ActiveEffect is created, updated or
+  deleted (`creatureTokens`: a synthetic Actor's own Token, a world Actor's linked ones), and on `canvasReady`,
+  `combatStart` and start-up for the viewed Scene and each combat's Scene. A deleted Token's attached Regions go with
+  it (V14). A reload finds the Regions already there, so nothing is made twice.
+- **Hidden (GM-only).** Any attached area's Region (its own, a summon's, a caster's aura) is seen by the GM only
+  (`REGION_VISIBILITY.GAMEMASTER`) while its Token is hidden, and by everyone (`ALWAYS`) otherwise, so a hidden
+  mouther's ring never gives its ambush away: `create` sets it, and `ownAreas` corrects it on every attached Region of
+  the Token as it is hidden or revealed.
+- **Its own terrain.** `difficultTerrainPolicy` (terrain.mts) never slows the creature an area is attached to
+  (`anchorTokenId`, else `sourceTokenId`), as the anchor is not inside its own area (`areaCovers`): the mouther crosses
+  its Aberrant Ground at single cost, any other creature at double. This holds for every attached area with Difficult
+  Terrain, except one that `includesAnchor` (its anchor is inside it, so it slows its bearer too). A placed area (a
+  Web) still slows its own caster. Foundry's own ruler may still show the doubled cost (the
+  shared terrain shortcut).
+- **Persistence.** Additive: the optional `carriedBy` key on the Region flag. A Region without it is never touched by
+  the reconcile.
+- shortcut: a transformed creature's form keeps all of its own Items' rules here (rules reads drop some through the
+  transformation policy), and a change to a world Actor's Items reaches its unlinked Tokens only at the next
+  `canvasReady` or `combatStart`; upgrade if a form must drop one, or with a hook on Token delta changes.
+
 ### Openings across an area: `opens` (2026-11-22, wave D A19, Q140 defaults)
 
 An Action run by a lasting area's trigger (`parentArea`) can open lanes across that area, each a lasting area of its own

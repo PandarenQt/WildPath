@@ -14,7 +14,8 @@ import type {SidedToken} from "./foundry-v14-hostility.mjs";
 type Data = Record<string, unknown>;
 interface Behavior {type?: string; disabled?: boolean; system?: {difficulties?: Record<string, number | null>}}
 /** What a lasting area's Region flag says about its terrain and whom it slows. */
-interface AreaTerrain {difficultTerrain?: {types?: string[]} | null; sourceTokenId?: string | null; persistence?: {affects?: string | null}}
+interface AreaTerrain {difficultTerrain?: {types?: string[]} | null; sourceTokenId?: string | null; persistence?: {affects?: string | null;
+  includesAnchor?: boolean | null}; attached?: boolean; anchorTokenId?: string | null}
 interface TerrainRegion {
   behaviors?: Iterable<Behavior>; testPoint?(point: {x: number; y: number; elevation: number}): boolean;
   flags?: {wildpath?: {area?: AreaTerrain | null}};
@@ -47,11 +48,14 @@ export function difficultTerrainPolicy(token: TerrainToken | null | undefined) {
   const ignores = (domain: string) => (Number(token?.actor?.getStatistic?.([domain])?.totalModifier) || 0) > 0;
   if ( ignores("terrain.ignore") ) return null;
   const elevation = Number(token?.elevation) || 0;
-  // A lasting area's terrain slows only the side it `affects` (Conjure Minor Elementals: enemies). shortcut: Foundry's core
-  // ruler still shows the doubled cost to a spared creature (the core behavior has no Token filter, unverified in V14);
-  // the authority charges it nothing. Upgrade if V14 can filter a Modify Movement Cost behavior by Token.
-  const spared = (area: AreaTerrain) => areaSpares(area.persistence?.affects,
-    area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token!);
+  // A lasting area's terrain slows only the side it `affects` (Conjure Minor Elementals: enemies), and never the creature
+  // it is attached to, which is not inside its own area unless it `includesAnchor` (areaCovers: a gibbering mouther in its
+  // Aberrant Ground). shortcut: Foundry's core ruler still shows the doubled cost to a spared creature (the core behavior
+  // has no Token filter, unverified in V14); the authority charges it nothing. Upgrade if V14 can filter a Modify Movement
+  // Cost behavior by Token.
+  const spared = (area: AreaTerrain) => (area.attached && (area.persistence?.includesAnchor !== true)
+    && ((area.anchorTokenId ?? area.sourceTokenId) === token?.id))
+    || areaSpares(area.persistence?.affects, area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token!);
   return ({toFootprint, defaultAmount, movementKind, movementMode}: Step) => {
     if ( (movementKind && (movementKind !== "voluntary")) || !toFootprint?.fields?.length ) return null;
     const points = toFootprint.fields.map(field => toCenter(field, {scene, grid: scene.grid}).point).filter(Boolean) as Array<{x: number; y: number}>;

@@ -707,6 +707,10 @@ wall between them its attacks had no Disadvantage.
   (Conjure Minor Elementals) lets its caster's side walk, `"allies"` terrain slows only them. shortcut: Foundry's core
   ruler still shows the doubled cost to a spared creature (the core behavior has no Token filter, unverified in V14);
   the authority charges it nothing. Upgrade if V14 can filter a Modify Movement Cost behavior by Token.
+- **Not its own carrier (2026-11-28, wave E A15).** An attached area's terrain never slows the Token it is attached to
+  (`anchorTokenId`, else `sourceTokenId`), which is not inside its own area unless it `includesAnchor`: a gibbering
+  mouther crosses its own Aberrant Ground (a `CarriedArea`, areas.md) at single cost. The same shortcut on Foundry's
+  ruler applies.
 - **Which areas.** The converter reads dnd5e's `difficultTerrain` region behavior on an activity (Web's `web`, Entangle
   and Spike Growth's `plants`, Sleet Storm's `ice`), else 2024 text such as "its space is Difficult Terrain" (Grease,
   Blade Barrier, Earthquake), but not one its caster only may make ("you can turn": Speak with Plants). Such an area

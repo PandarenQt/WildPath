@@ -3,7 +3,7 @@ import {movementMessage, refusalMessage} from "../helpers/refusal-messages.mjs";
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
-import {combatOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {combatOf, creatureTokens, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {WILDPATH} from "../config.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../helpers/rule-elements.mjs";
@@ -294,6 +294,28 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("canvasReady", trackTokenEffects);
   globalThis.Hooks?.on?.("combatStart", trackTokenEffects);
   trackTokenEffects();
+  // A creature's own carried areas (CarriedArea rules: a gibbering mouther's Aberrant Ground): the active GM keeps each of
+  // its Tokens' Regions to what its Items and effects carry (areas.ownAreas, which only the active GM runs), as a Token is
+  // placed or hidden, as an Item or effect of its creature changes, and for the viewed Scene and each combat's Scene.
+  const ownAreasOf = tokens => {
+    for ( const token of tokens ) void areas.ownAreas(token).catch(error => gmNotice("WILDPATH.NOTICE.StepFailed",
+      {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.OwnAreas") ?? "OwnAreas"}, error));
+  };
+  const ownAreasOnScenes = () => {
+    const scenes = new Set([game.scenes?.viewed, ...(game.combats?.contents ?? []).map(combat => combat.scene)].filter(Boolean));
+    for ( const scene of scenes ) ownAreasOf(scene.tokens);
+  };
+  globalThis.Hooks?.on?.("canvasReady", ownAreasOnScenes);
+  globalThis.Hooks?.on?.("combatStart", ownAreasOnScenes);
+  ownAreasOnScenes();
+  globalThis.Hooks?.on?.("createToken", token => ownAreasOf([token]));
+  globalThis.Hooks?.on?.("updateToken", (token, changed) => { if ( changed && ("hidden" in changed) ) ownAreasOf([token]); });
+  for ( const hook of ["createItem", "updateItem", "deleteItem"] ) {
+    globalThis.Hooks?.on?.(hook, item => ownAreasOf(creatureTokens(item.parent)));
+  }
+  for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] ) {
+    globalThis.Hooks?.on?.(hook, effect => ownAreasOf(creatureTokens((effect.parent?.documentName === "Item") ? effect.parent.parent : effect.parent)));
+  }
   // An effect whose duration runs out is deleted by V14 itself (CONFIG.ActiveEffect.expiryAction "delete", wildpath.mjs).
   globalThis.Hooks?.on?.("deleteRegion", region => areas.onRegionDeleted(region));
   // A wall section's Token gone (at 0 Hit Points or by hand) opens that section: its walls go.

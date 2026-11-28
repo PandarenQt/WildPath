@@ -4,7 +4,8 @@ import {mkdtempSync, readdirSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {compilePack, extractPack} from "@foundryvtt/foundryvtt-cli";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
+import {normalizeRuleElementType, RULE_ELEMENT_TYPES} from "../module/helpers/rule-elements.mjs";
 
 const SOURCE = "packs/_source";
 const sources = name => readdirSync(join(SOURCE, name)).map(file => JSON.parse(readFileSync(join(SOURCE, name, file), "utf8")));
@@ -64,6 +65,18 @@ test("the SRD 5.2 packs hold only CC-BY-4.0 content as valid WildPath Documents 
       assert.equal(item._key, `!actors.items!${actor._id}.${item._id}`, `${actor.name}: ${item.name}`);
       if ( item.type === "action" ) assert.equal(validateActionDefinition(item.system.definition).ok, true, `${actor.name}: ${item.name}`);
     }
+  }
+});
+
+// A CarriedArea rule's handler checks its shape only (rule-elements.mjs): the full check runs here over every pack Item, its
+// effects and each creature's Items, as the areas adapter's ownAreas runs it before it makes anything.
+test("every CarriedArea rule in the packs is a valid carried area", () => {
+  const items = [...sources("srd-items"), ...sources("actions"), ...sources("srd-classes"), ...sources("srd-creatures").flatMap(actor => actor.items ?? [])];
+  const rules = items.flatMap(item => [item, ...(item.effects ?? [])].flatMap(owner => (owner.system?.ruleElements ?? [])
+    .filter(rule => normalizeRuleElementType(rule?.type) === RULE_ELEMENT_TYPES.CARRIED_AREA).map(rule => [`${item.name}: ${rule.id}`, rule])));
+  for ( const [name, rule] of rules ) {
+    const validation = validateCarriedArea(rule);
+    assert.equal(validation.ok, true, `${name}: ${JSON.stringify(validation.errors)}`);
   }
 });
 

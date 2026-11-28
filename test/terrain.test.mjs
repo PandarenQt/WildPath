@@ -69,3 +69,18 @@ test("a lasting area's Difficult Terrain slows only the side it affects (Conjure
   assert.equal(difficultTerrainPolicy(mover([sided(undefined)], 1))(step(11)).amount, 10, "without affects it slows everyone");
   assert.equal(difficultTerrainPolicy(mover([sided("enemies"), region()], 1))(step(11)).amount, 10, "painted terrain still slows");
 });
+
+test("an attached area's Difficult Terrain never slows the creature it is attached to, only the others (Aberrant Ground)", () => {
+  const ground = (area={}) => ({...region(), flags: {wildpath: {area: {difficultTerrain: {types: []}, sourceTokenId: "mouther", attached: true,
+    persistence: {}, ...area}}}});
+  const mover = (regions, id) => ({...hero(regions), id, disposition: -1});
+  assert.equal(difficultTerrainPolicy(mover([ground()], "mouther"))(step(11)), null, "its own ground carries it at single cost");
+  assert.equal(difficultTerrainPolicy(mover([ground()], "goblin"))(step(11)).amount, 10, "another creature pays double");
+  assert.equal(difficultTerrainPolicy(mover([ground({anchorTokenId: "object"})], "mouther"))(step(11)).amount, 10,
+    "attached to another Token, its caster is slowed");
+  assert.equal(difficultTerrainPolicy(mover([ground({anchorTokenId: "object"})], "object"))(step(11)), null, "but not that Token");
+  assert.equal(difficultTerrainPolicy(mover([ground({attached: false})], "mouther"))(step(11)).amount, 10,
+    "a placed Web slows its caster as anyone");
+  assert.equal(difficultTerrainPolicy(mover([ground({persistence: {includesAnchor: true}})], "mouther"))(step(11)).amount, 10,
+    "one that includesAnchor holds its carrier, so it slows it too (a mire its bearer wades in)");
+});

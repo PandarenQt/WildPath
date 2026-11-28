@@ -1575,7 +1575,8 @@
         "Control": "giving or ending control of a creature",
         "Removed": "hiding or bringing back a creature held away from the scene",
         "FormRelease": "giving a possessed body back its Hit Points",
-        "FormPlace": "putting a possessed body and its rider back in place"
+        "FormPlace": "putting a possessed body and its rider back in place",
+        "OwnAreas": "a creature's own carried areas"
       },
       "FormMissing": "WildPath: the form this Action names can't be found, so nothing was transformed.",
       "FormGone": "WildPath: the body {name} took can't be found, so only {name}'s own Hit Points were restored.",
@@ -1602,6 +1603,7 @@
       "OpensNoArea": "WildPath: {name} opens its openings across the area that runs it, and no area ran it, so nothing opened.",
       "OpensNoCaster": "WildPath: {name} needs its caster's Token on the Scene, so nothing opened. Press the button again once it is back.",
       "OpensNone": "WildPath: no {name} fits across the area, so nothing opened.",
+      "CarriedAreaInvalid": "WildPath: the carried area {rule} on {name} isn't valid, so it wasn't made. The console has the details.",
       "SocketFailed": "WildPath couldn't set up its multiplayer channel; players' Actions won't resolve. Reload the world.",
       "BrokenRules": "WildPath: some rules on {name} ({actor}) can't be read and are skipped. Open it to see which."
     },

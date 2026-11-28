@@ -29,7 +29,7 @@ import {automationTriggers, createFoundryAutomationDispatcher, playerOf, RELEASE
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {createFoundryRemoved} from "../module/adapters/foundry-v14-removed.mjs";
 import {inspectResolution} from "../module/helpers/resolution-inspection.mjs";
-import {ACTION_DEFINITION_CODES, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {ACTION_DEFINITION_CODES, validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {damageProfileFromRuleElements, OBJECT_RULE, rollModesFromRuleElements, rollOutcomesFromRuleElements, unaffectingRule} from "../module/helpers/rule-elements.mjs";
 import {WILDPATH} from "../module/config.mjs";
@@ -4762,6 +4762,163 @@ test("a summon's carried area: attached to its creature, drawn as it is worked o
   assert.equal(kept.flags.wildpath.area.castLevel, null, "summon.dispellable: false reaches the area it carries");
   game.users.activeGM = game.users.get("player-a");
   assert.deepEqual(await areas.carry(event, [sphere]), [], "only the active GM");
+});
+
+/** A CarriedArea rule (a gibbering mouther's Aberrant Ground: 10-foot Difficult Terrain around it), `rest` its other rule keys. */
+const aberrantGround = (rest={}) => ({schemaVersion: 1, id: "aberrant-ground", type: "CarriedArea", data: {label: "Aberrant Ground",
+  area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {difficultTerrain: {types: []}, triggers: []}}}, ...rest});
+
+test("validateCarriedArea: an emanation with no lifetime of its own, a valid lasting area, and no predicate; a summon's area keeps its own rules", () => {
+  assert.deepEqual(validateCarriedArea(aberrantGround()), {ok: true, errors: []});
+  const paths = rule => validateCarriedArea(rule).errors.map(entry => entry.path);
+  const persisting = extra => aberrantGround({data: {area: {...aberrantGround().data.area, persistence: {...aberrantGround().data.area.persistence, ...extra}}}});
+  assert.deepEqual([{concentration: true}, {duration: {unit: "round", value: 10}}, {onObject: "o"}, {budget: {damage: 60}}, {endsWhen: "sourceDies"}]
+    .map(extra => paths(persisting(extra))), Array(5).fill(["data.area.persistence"]), "concentration, a duration, an object, a budget, an ending");
+  assert.deepEqual(paths(aberrantGround({predicate: {equals: {path: "a", value: 1}}})), ["predicate"], "gated by an effect, not a predicate");
+  assert.deepEqual([paths({...aberrantGround(), data: {area: {shape: "radial"}}}), paths({...aberrantGround(), data: {}})],
+    [["data.area"], ["data.area"]], "not an emanation, or none");
+  assert.deepEqual(paths(persisting({affects: "everyone"})), ["data.area.persistence.affects"], "then its persistence as any lasting area's");
+  // A summon's carried area may still spend a budget (Guardian of Faith), but has no duration of its own.
+  const summon = persistence => validateActionDefinition({schemaVersion: 1, id: "action:guardian", label: "Guardian", costs: {allOf: []},
+    summon: {actorRef: "Actor.guardian", area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence}}}).errors
+    .filter(entry => entry.path.startsWith("summon.area")).map(entry => entry.path);
+  assert.deepEqual([summon({budget: {damage: 60}}), summon({duration: {unit: "round", value: 1}})], [[], ["summon.area.persistence"]]);
+});
+
+test("a creature's own carried areas: one Region per counted CarriedArea rule, its own, GM-only while hidden, gone with its owner (ownAreas)", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {scene, game, areas} = fixture;
+  const mouther = summonedToken(fixture, "mouther", {i: 4, j: 0});
+  const actor = mouther.actor;
+  const item = {id: "feat", uuid: `${actor.uuid}.Item.feat`, name: "Aberrant Ground", type: "feature", system: {ruleElements: [aberrantGround()]}};
+  Object.assign(actor, {items: [item], effects: [], statuses: new Set()});
+  const own = () => scene.regions.filter(region => region.flags.wildpath.area.carriedBy);
+  // Two runs at once (a Token placed while its creature's effects change) make one Region.
+  await Promise.all([areas.ownAreas(mouther), areas.ownAreas(mouther)]);
+  assert.equal(own().length, 1, "one, however often it runs");
+  const [region] = own();
+  const flag = region.flags.wildpath.area;
+  assert.deepEqual([flag.carriedBy.owner, flag.carriedBy.rule, flag.anchorTokenId, flag.sourceTokenId, flag.sourceActorRef, flag.castLevel, region.attachment.token,
+    region.name, flag.actionDefinitionId, region.visibility, region.behaviors?.[0]?.type],
+  [item.uuid, "aberrant-ground", "mouther", "mouther", actor.uuid, null, "mouther", "Aberrant Ground", "carried:feat:aberrant-ground",
+    2, "modifyMovementCost"], "the creature's own, carried around it, seen by everyone, Difficult Terrain");
+  assert.deepEqual(flag.fields, areaFields(flag, scene));
+  await areas.ownAreas(mouther);
+  assert.deepEqual(own(), [region], "a second run keeps it");
+  // Hidden, only the GM sees it; revealed, everyone again.
+  mouther.hidden = true;
+  await areas.ownAreas(mouther);
+  assert.deepEqual([own().length, region.visibility], [1, 1], "the same Region, the GM's only");
+  mouther.hidden = false;
+  await areas.ownAreas(mouther);
+  assert.equal(region.visibility, 2);
+  // Gone while its owner doesn't count; back when it does.
+  const cases = [["unequipped", () => { item.system.active = false; }, () => { delete item.system.active; }],
+    ["needing attunement", () => { item.system.attunement = "required"; }, () => { item.system.attunement = "attuned"; }],
+    ["the rule disabled", () => { item.system.ruleElements[0].enabled = false; }, () => { delete item.system.ruleElements[0].enabled; }],
+    ["dead", () => actor.statuses.add("dead"), () => actor.statuses.delete("dead")],
+    ["deleted", () => actor.items.splice(0), () => actor.items.push(item)]];
+  for ( const [label, off, on] of cases ) {
+    off();
+    await areas.ownAreas(mouther);
+    assert.equal(own().length, 0, `${label}: it ends`);
+    on();
+    await areas.ownAreas(mouther);
+    assert.equal(own().length, 1, `${label} no more: it is made again`);
+  }
+  // A hidden Token's area is made the GM's only.
+  mouther.hidden = true;
+  actor.items.splice(0);
+  await areas.ownAreas(mouther);
+  actor.items.push(item);
+  await areas.ownAreas(mouther);
+  assert.equal(own()[0].visibility, 1, "made hidden");
+  mouther.hidden = false;
+  // An effect's rule: while it is enabled and not suppressed (an Antimagic Field over its source).
+  actor.items.splice(0);
+  const effect = {id: "cloak", uuid: `${actor.uuid}.ActiveEffect.cloak`, name: "Cloak of Hush", disabled: false, isSuppressed: false,
+    system: {ruleElements: [aberrantGround({id: "hush", data: {area: {shape: "emanation", size: {value: 5, unit: "ft"}}}})]}};
+  actor.effects.push(effect);
+  await areas.ownAreas(mouther);
+  assert.deepEqual(own().map(entry => [entry.name, entry.flags.wildpath.area.carriedBy.rule]), [["Cloak of Hush", "hush"]],
+    "the Item's gone, the effect's made, named by its owner when the rule has no label");
+  effect.isSuppressed = true;
+  await areas.ownAreas(mouther);
+  assert.equal(own().length, 0, "suppressed");
+  effect.isSuppressed = false;
+  effect.disabled = true;
+  await areas.ownAreas(mouther);
+  assert.equal(own().length, 0, "disabled");
+  effect.disabled = false;
+  // Each Token of one creature carries its own.
+  const twin = summonedToken(fixture, "twin", {i: 9, j: 0});
+  twin.actor = actor;
+  await areas.ownAreas(mouther);
+  await areas.ownAreas(twin);
+  assert.deepEqual(own().map(entry => entry.flags.wildpath.area.anchorTokenId).sort(), ["mouther", "twin"]);
+  // Only the active GM makes or ends any.
+  game.users.activeGM = game.users.get("player-a");
+  actor.effects.splice(0);
+  assert.deepEqual(await areas.ownAreas(mouther), []);
+  assert.equal(own().length, 2, "a non-GM client ends nothing");
+});
+
+test("ownAreas reads rules as its creature does: suppressed is not wanted, an edit is made again, id-less rules are each one, {{host}} is bound", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {scene, areas} = fixture;
+  const mouther = summonedToken(fixture, "mouther", {i: 4, j: 0});
+  const item = {id: "feat", uuid: "Item.feat", name: "Aberrant Ground", type: "feature", system: {ruleElements: [aberrantGround()]}};
+  Object.assign(mouther.actor, {items: [item], effects: [], statuses: new Set()});
+  const own = () => scene.regions.filter(region => region.flags.wildpath.area.carriedBy);
+  await areas.ownAreas(mouther);
+  item.system.ruleElements[0].suppressed = true;
+  await areas.ownAreas(mouther);
+  assert.equal(own().length, 0, "a suppressed rule carries nothing");
+  delete item.system.ruleElements[0].suppressed;
+  await areas.ownAreas(mouther);
+  const [before] = own();
+  item.system.ruleElements[0].data.area.size.value = 15;
+  await areas.ownAreas(mouther);
+  assert.deepEqual([own().length, own()[0] === before, own()[0].flags.wildpath.area.size], [1, false, 15], "an edited rule is made again");
+  await areas.ownAreas(mouther);
+  assert.equal(own()[0].flags.wildpath.area.size, 15, "and then kept");
+  // Two rules with no id (the sheet's default) are two areas.
+  item.system.ruleElements = [aberrantGround({id: ""}), aberrantGround({id: ""})];
+  await areas.ownAreas(mouther);
+  assert.deepEqual(own().map(region => region.flags.wildpath.area.carriedBy.rule).sort(), ["#0", "#1"]);
+  // An effect's {{host}} is the Item holding it.
+  mouther.actor.items.splice(0);
+  mouther.actor.effects.push({id: "ward", uuid: "Item.staff.ActiveEffect.ward", name: "Ward", parent: {documentName: "Item", id: "staff"},
+    system: {ruleElements: [aberrantGround({data: {label: "{{host}} ward", area: {shape: "emanation", size: {value: 5, unit: "ft"}}}})]}});
+  await areas.ownAreas(mouther);
+  assert.deepEqual(own().map(region => region.name), ["staff ward"]);
+});
+
+test("every area attached to a Token is the GM's only while it is hidden, a summon's too (create, ownAreas)", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {sourceToken, areas} = fixture;
+  const sphere = summonedToken(fixture, "sphere", {i: 2, j: 0});
+  Object.assign(sphere.actor, {items: [], effects: [], statuses: new Set()});
+  sphere.hidden = true;
+  const [region] = await areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: carrying(4)}}, [sphere]);
+  assert.equal(region.visibility, 1, "made hidden");
+  sphere.hidden = false;
+  await areas.ownAreas(sphere);
+  assert.equal(region.visibility, 2, "revealed with its Token");
+});
+
+test("an invalid CarriedArea rule makes nothing, and the GM is told once (ownAreas)", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {scene, areas} = fixture;
+  const mouther = summonedToken(fixture, "mouther", {i: 4, j: 0});
+  const warn = t.mock.method(globalThis.console, "warn", () => {});
+  Object.assign(mouther.actor, {effects: [], statuses: new Set(), items: [{id: "feat", uuid: "Item.feat", name: "Aberrant Ground", type: "feature",
+    system: {ruleElements: [aberrantGround({predicate: {equals: {path: "a", value: 1}}}), aberrantGround({id: "lasting",
+      data: {area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "round", value: 10}}}}})]}}]});
+  await areas.ownAreas(mouther);
+  await areas.ownAreas(mouther);
+  assert.equal(scene.regions.length, 0, "neither is made");
+  assert.equal(warn.mock.calls.filter(call => String(call.arguments[0]).includes("CarriedAreaInvalid")).length, 2, "once for each rule");
 });
 
 test("an area that includesSpace covers its anchor's space, not its anchor, and a mover: \"anchor\" trigger answers only its anchor's step (Fire Form)", async t => {

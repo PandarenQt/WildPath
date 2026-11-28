@@ -2,7 +2,7 @@ import { createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridFiel
 import { createReachFootprint, fieldDistance, fieldKey, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
 import { AREA_SHAPES, createRadialFootprint, suggestLanes, wallSections } from "../helpers/tactical-areas.mjs";
 import { rollAmount } from "./foundry-digital-roll-provider.mjs";
-import { customEffectId, damageExpressionOf } from "../helpers/action-definitions.mjs";
+import { customEffectId, damageExpressionOf, validateCarriedArea } from "../helpers/action-definitions.mjs";
 import { MAX_INTERVAL_RUNS, playerOf, runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
 import { difficultTerrainBehavior } from "./foundry-v14-terrain.mjs";
 import { combatOf, combatStart, deadCreature, planeOf, roundsPassed } from "./foundry-v14-creature-tokens.mjs";
@@ -16,7 +16,9 @@ import { areaWallData, cellPolygons, outlineEdges, sectionWallData, segmentOutsi
 import { forcedDestination, forcedStepBlocker, lineFields, stepOut } from "./foundry-v14-forced-movement.mjs";
 import { areaSpares } from "./foundry-v14-hostility.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
-import { OBJECT_RULE, actionTags } from "../helpers/rule-elements.mjs";
+import { OBJECT_RULE, RULE_ELEMENT_TYPES, actionTags, normalizeRuleElementType } from "../helpers/rule-elements.mjs";
+import { hostedRules, itemCounts } from "../helpers/effect-sources.mjs";
+import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/metamagic.mjs";
 import { fillContextPaths } from "../helpers/value-expressions.mjs";
@@ -433,6 +435,11 @@ export function heavilyObscuredAt(token) {
 function removedMarker(token) {
     return Boolean(token.flags?.wildpath?.removed);
 }
+/** An attached area's Region visibility (create, ownAreas): the GM's only while its Token is hidden, everyone's otherwise. */
+function attachedVisibility(token) {
+    const visibility = globalThis.CONST?.REGION_VISIBILITY;
+    return token?.hidden ? (visibility?.GAMEMASTER ?? 1) : (visibility?.ALWAYS ?? 2);
+}
 export function sceneAreas(scene) {
     return [...(scene.regions ?? [])].flatMap(region => region.flags?.wildpath?.area ? [{ region, flag: region.flags.wildpath.area }] : []);
 }
@@ -502,7 +509,11 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     // The creatures a drifting area is carrying right now, by Token id to its Region id (driftArea): their carried step neither
     // enters, leaves nor moves in that area (crossed, moved), as they stay where they are in it.
     const carrying = new Map();
-    async function create({ options, state }, { anchor = null, pending = null } = {}) {
+    // Each Token's own-area reconcile in flight (ownAreas), by Scene and Token id, so two never make the same area twice.
+    const owning = new Map();
+    // The invalid CarriedArea rules (owner uuid|rule id) the GM has been told of once (ownAreas).
+    const refused = new Set();
+    async function create({ options, state }, { anchor = null, pending = null, carriedBy = null } = {}) {
         // The area as cast: its configured definition, so an upcast's dice stay in its triggers for its whole life.
         const placement = options.persistentArea && state?.configuration?.effectiveDefinition
             ? { ...options.persistentArea, definition: state.configuration.effectiveDefinition } : options.persistentArea;
@@ -528,6 +539,12 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const object = anchor ?? (chosen ? tokenAt(token.parent, areaCenter(flag, token.parent)) : null);
         if (object)
             Object.assign(flag, { attached: true, anchorTokenId: object.id }), data.attachment = { token: object.id };
+        if (carriedBy)
+            flag.carriedBy = carriedBy;
+        // An attached area (a creature's own, an aura, a summon's): seen by the GM only while its Token is hidden, so it never
+        // gives an ambush away (ownAreas keeps it so as the Token is hidden or revealed).
+        if (flag.attached)
+            data.visibility = attachedVisibility(object ?? token);
         // An opening laid out for the GM to confirm or drag (rollOpenings): seen by the GM only and nothing more until Open.
         if (pending) {
             Object.assign(flag, { pending: true, depth: pending.depth });
@@ -712,24 +729,115 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (!area || !casterId || !isActiveGM())
             return [];
         const regions = [];
+        // Only the slot: the whole configuration would swap in its effective definition, which has no top-level area.
+        const castingLevel = state?.configuration?.castingLevel ?? null;
         for (const token of tokens) {
-            const scene = token.parent;
-            if (!scene?.tokens.get(casterId))
+            if (!token.parent?.tokens.get(casterId))
                 continue;
-            const footprint = createFoundryV14TacticalGridAdapter({ scene }).tokenToFootprint(token);
-            if (!footprint.ok || !footprint.footprint)
-                continue;
-            // Drawn as it is worked out: the fields within its size around the Token (areaFields), its own only with `includesSpace`.
-            const fields = areaFields({ attached: true, anchorTokenId: token.id, size: Number(area.size?.value) || 0,
-                persistence: area.persistence ?? {} }, scene);
-            // Only the slot: the whole configuration would swap in its effective definition, which has no top-level area.
-            const castingLevel = state?.configuration?.castingLevel ?? null;
-            const region = await create({ options: { persistentArea: { footprint: { topology: footprint.footprint.topology, fields },
-                        definition: { ...definition, area }, sourceTokenId: casterId, sceneId: scene.id } }, state: { configuration: { castingLevel } } }, { anchor: token });
+            const region = await attach(token, { ...definition, area }, { sourceTokenId: casterId, castingLevel });
             if (region)
                 regions.push(region);
         }
         return regions;
+    }
+    /**
+     * `definition`'s emanation (its `area`) made a lasting area attached to `token` (carry, ownAreas), of the creature on
+     * `sourceTokenId`. Null when the Token has no footprint.
+     */
+    async function attach(token, definition, { sourceTokenId, castingLevel = null, carriedBy = null }) {
+        const scene = token.parent;
+        const footprint = createFoundryV14TacticalGridAdapter({ scene }).tokenToFootprint(token);
+        if (!footprint.ok || !footprint.footprint)
+            return null;
+        // Drawn as it is worked out: the fields within its size around the Token (areaFields), its own only with `includesSpace`.
+        const fields = areaFields({ attached: true, anchorTokenId: token.id, size: Number(definition.area.size?.value) || 0,
+            persistence: definition.area.persistence ?? {} }, scene);
+        return create({ options: { persistentArea: { footprint: { topology: footprint.footprint.topology, fields },
+                    definition: definition, sourceTokenId, sceneId: scene.id } }, state: { configuration: { castingLevel } } }, { anchor: token, carriedBy });
+    }
+    /**
+     * A creature's own carried areas (each `CarriedArea` rule its counted Items and effects carry: a gibbering mouther's
+     * Aberrant Ground, a cloak's moving silence) made, kept and ended on `token`, on the active GM, one run at a time for
+     * each Token. Wanted: each enabled rule of an Item that counts (itemCounts, and attuned when it needs it) or an enabled,
+     * unsuppressed effect, while its creature is not dead; each a valid rule (validateCarriedArea; an invalid one makes
+     * nothing, and the GM is told once). Present: the Regions attached to this Token whose flag's `carriedBy` names the
+     * owner's uuid and the rule's id (else `#<its index>`). One present and not wanted as it was made (its `stamp`) ends;
+     * one wanted and missing is made around the Token as its creature's own (its DCs, no cast level: Dispel Magic ends it
+     * only by ending its owner), labelled by the rule's `label`, else its owner's name. Rules are read as the creature reads
+     * them (recorded choices, `{{host}}`); a disabled or suppressed one is not wanted. Every area attached to the Token, its
+     * own or not, is seen by the GM only while the Token is hidden (attachedVisibility).
+     * shortcut: a transformed creature's form keeps all its own Items' rules here, and a change to a world Actor reaches
+     * its unlinked Tokens only at the next canvasReady or combatStart; upgrade if a form must drop one, or with a delta hook.
+     */
+    function ownAreas(token) {
+        if (!isActiveGM() || !token?.parent)
+            return Promise.resolve([]);
+        const key = `${token.parent.id}.${token.id}`;
+        const run = (owning.get(key) ?? Promise.resolve()).catch(() => null).then(() => reconcileOwnAreas(token));
+        owning.set(key, run);
+        return run.finally(() => {
+            if (owning.get(key) === run)
+                owning.delete(key);
+        });
+    }
+    async function reconcileOwnAreas(token) {
+        const scene = token.parent;
+        const actor = token.actor;
+        // A Token deleted meanwhile takes its attached Regions with it (V14).
+        if (!scene?.tokens.get(token.id))
+            return [];
+        const wanted = new Map();
+        if (actor && !deadCreature(actor)) {
+            const items = [...(actor.items ?? [])].filter(item => (item.type !== "action") && itemCounts(item, actor)
+                && (item.system?.attunement !== "required"));
+            const effects = [...(actor.allApplicableEffects?.() ?? (actor.effects ?? []))].filter(effect => !effect.disabled && !effect.isSuppressed);
+            // Read as the creature reads them (actor.mjs): an Item's recorded choices filled in, `{{host}}` an effect's Item.
+            const owners = [
+                ...items.map(item => [item, withRecordedChoices(item.system?.ruleElements ?? [], item.flags?.wildpath?.training ?? [])]),
+                ...effects.map(effect => [effect, hostedRules(effect)])
+            ];
+            for (const [owner, rules] of owners) {
+                rules.forEach((rule, index) => {
+                    if ((normalizeRuleElementType(rule?.type) !== RULE_ELEMENT_TYPES.CARRIED_AREA) || (rule.enabled === false)
+                        || (rule.suppressed === true))
+                        return;
+                    // A rule with no id (the sheet's default) is told apart by its place, so two of them on one owner are two areas.
+                    const id = rule.id || `#${index}`;
+                    const key = `${owner.uuid}|${id}`;
+                    const checked = validateCarriedArea(rule);
+                    if (!checked.ok) {
+                        if (!refused.has(key))
+                            gmNotice("WILDPATH.NOTICE.CarriedAreaInvalid", { name: owner.name ?? "", rule: id }, checked.errors, { game, logger });
+                        refused.add(key);
+                        return;
+                    }
+                    const data = rule.data;
+                    const label = data.label ?? owner.name ?? "Area";
+                    wanted.set(key, { owner, id, label, area: data.area, stamp: JSON.stringify({ label, area: data.area }) });
+                });
+            }
+        }
+        const visibility = attachedVisibility(token);
+        for (const { region, flag } of sceneAreas(scene).filter(({ flag }) => flag.attached && !flag.pending && (anchorOf(flag) === token.id))) {
+            // Any area attached to it follows its hidden state; its own ends unless its rule is wanted as it was made (an edited
+            // size or label is made again from the rule as it now stands).
+            const key = flag.carriedBy ? `${flag.carriedBy.owner}|${flag.carriedBy.rule}` : null;
+            if (key && (wanted.get(key)?.stamp !== flag.carriedBy.stamp)) {
+                await region.delete();
+                continue;
+            }
+            if (key)
+                wanted.delete(key);
+            if (region.visibility !== visibility)
+                await region.update({ visibility });
+        }
+        const made = [];
+        for (const { owner, id, label, area, stamp } of wanted.values()) {
+            const region = await attach(token, { id: `carried:${owner.id}:${id}`, label, area }, { sourceTokenId: token.id, carriedBy: { owner: owner.uuid, rule: id, stamp } });
+            if (region)
+                made.push(region);
+        }
+        return made;
     }
     /**
      * A lasting area that sheds light (Daylight) or darkness (Darkness) gets it at its center, tagged as sunlight when its
@@ -1755,5 +1863,5 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     }
     return { create, carry, end, endWithSource, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
         hasCrossingAreas, afterResolution, onEffectDeleted,
-        onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime };
+        onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas };
 }

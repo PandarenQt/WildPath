@@ -28,10 +28,14 @@ export function difficultTerrainPolicy(token) {
     if (ignores("terrain.ignore"))
         return null;
     const elevation = Number(token?.elevation) || 0;
-    // A lasting area's terrain slows only the side it `affects` (Conjure Minor Elementals: enemies). shortcut: Foundry's core
-    // ruler still shows the doubled cost to a spared creature (the core behavior has no Token filter, unverified in V14);
-    // the authority charges it nothing. Upgrade if V14 can filter a Modify Movement Cost behavior by Token.
-    const spared = (area) => areaSpares(area.persistence?.affects, area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token);
+    // A lasting area's terrain slows only the side it `affects` (Conjure Minor Elementals: enemies), and never the creature
+    // it is attached to, which is not inside its own area unless it `includesAnchor` (areaCovers: a gibbering mouther in its
+    // Aberrant Ground). shortcut: Foundry's core ruler still shows the doubled cost to a spared creature (the core behavior
+    // has no Token filter, unverified in V14); the authority charges it nothing. Upgrade if V14 can filter a Modify Movement
+    // Cost behavior by Token.
+    const spared = (area) => (area.attached && (area.persistence?.includesAnchor !== true)
+        && ((area.anchorTokenId ?? area.sourceTokenId) === token?.id))
+        || areaSpares(area.persistence?.affects, area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token);
     return ({ toFootprint, defaultAmount, movementKind, movementMode }) => {
         if ((movementKind && (movementKind !== "voluntary")) || !toFootprint?.fields?.length)
             return null;
