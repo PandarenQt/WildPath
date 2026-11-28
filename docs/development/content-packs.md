@@ -543,6 +543,34 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Census: SRD real gaps 164 to 161 (informational 315 to 315): Giant Slayer's, Mace of Smiting's and Life Stealing's
     notes and Mace of Disruption's passive save gone; Hammer of Thunderbolts gains the paired-identifier note; Sword of
     Sharpness's note narrowed to objects, Vorpal Sword's replaced. No document added or removed.
+- **A reduction's answer and its zero outcome (2026-11-28, wave E C5, reduce-to-zero-redirect).** Two wording reads
+  onto existing parts (reactions.md, "After a reduction"); no engine code names a feature.
+  - `reductionAnswer`, after `REACTIONS` and `spellAnswer` (`reactionOf`): a reaction `heal` activity whose condition, else
+    its text, says "reduces the damage (it|you) take(s)" is a `damage.applied` before-phase Trigger on itself, `hit`
+    and the kind from "hit by a (ranged|melee) attack roll", `tagsAny` from "takes X, Y, or Z damage", and
+    `rider.reduceDamage` with the heal's dice and bonus apart (`dice` a plain dice, `bonus` the formula), so the heal is
+    gone (2024 Stone Giant's Deflect Missile: 1d10 + its Strength modifier off a ranged B/P/S hit).
+  - `zeroOutcomeTriggers` (the passive chain): a passive `save` or `damage` activity, on a document whose own reaction
+    reduces (`reactionOf(...).reduces`), saying "reduce the damage to 0" or "(that|the) damage is reduced to 0" in its
+    condition or its text, is reaction Triggers on `damage.reduced` in the interrupt phase, on the reducing Item, bound
+    by `triggerPredicate` to `event.data.reducers.{self}.to` at most 0 and `.actionId` that reaction's Action id. Its
+    Action is the activity's own (cost, save, damage), at one creature picked (`targetChoice: {from: "creatures",
+    range}`): "N feet for melee attacks or M feet for ranged attacks" in its range is one Trigger per kind
+    (`tagsAll: [kind]`, `-melee`/`-ranged` ids), else its range for the one kind the reduction answers. "can see" or
+    "isn't behind Total Cover" is `eligible: seenBySource`; "the same type dealt by the attack", or a damage part offering
+    several types (dnd5e's pick in its roll dialog), is `damageTypeFrom: "event"` with no damage-type choice. A
+    template with no size is no area. The gate is the activity and a reducing reaction, not the wording alone: Gloves of
+    Missile Snaring say "If you reduce the damage to 0" with no such activity, the Ring of Warmth has no reaction.
+  - SRD documents: Deflect Attacks (Reduce) and Deflect Energy (Reduce) (two Redirect Triggers each, a Focus Point,
+    the Focus DC, 2 Martial Arts dice + Dexterity of the attack's type), Stone Giant (its Reduce Damage a reduction, its
+    Save a ranged Trigger: DC 17, 1d10 + 6 Force, 60 ft, seen, free). Unchanged: Gloves of Missile Snaring (both), Ring
+    of Warmth.
+  - Homebrew writes the same: a Mirror Shield whose reaction "reduces the damage you take" and whose passive save says
+    "if that damage is reduced to 0" gets both reads.
+  - Limits: `seenBySource` misses a held Total Cover (a swallowed creature) and asks sight of Deflect Energy too (its
+    Deflect Attacks' "can see"); several dealt types redirect the first (Q153 default); the premium PHB and MM copies
+    keep their notes until reconverted.
+  - Census: SRD real gaps 161 to 158 (informational 315 to 315): the three "passive or triggered" notes gone.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

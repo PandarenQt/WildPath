@@ -594,7 +594,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   nothing to take), and a creature brought to 0 is still not one of `damage.applied`'s targets (Hellish Rebuke is not
   offered to it). The reduction entry carries `by` and `actionId` in memory only (`riderDurability`); planning ignores
   them.
-  - **Deflect Attacks' Redirect** (the shape lane A's converter writes): a Trigger on `damage.reduced`,
+  - **Deflect Attacks' Redirect** (the shape the converter writes, wave E C5, from the wording: Deflect Attacks, Deflect
+    Energy, a Stone Giant's Deflect Missile; content-packs.md): a Trigger on `damage.reduced`,
     `match: {phase: "interrupt", tagsAll: ["melee"]}` (another for `ranged` with its own range),
     `triggerPredicate: {all: [{atMost: {path: "event.data.reducers.{self}.to", value: 0}}, {equals: {path:
     "event.data.reducers.{self}.actionId", value: "<its Reduce's Action id>"}}]}`, its inline Action paying the Focus
@@ -678,7 +679,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   - **Two results on one creature.** A creature taking two damage results plans each on the snapshot the first left.
   - **Deflect Attacks** (SRD): a hit with bludgeoning, piercing or slashing damage. 1d10 + its Dexterity modifier + its
     monk level comes off the damage it takes, where before it was a manual heal. **Deflect Energy:** any damage type.
-    Its Redirect is a new attack and stays a manual Action.
+    Its Redirect is converted (wave E C5) as Triggers on `damage.reduced` (below, "After a reduction").
   - **Interception** (PHB): a creature it sees hits another creature within 5 ft of it. 1d10 + its Proficiency Bonus
     comes off that creature's damage. shortcut: its "holding a Shield or a weapon" isn't checked.
   - **Cloud Rune** (Tasha's): it or a creature it sees within 30 ft is hit. The attack becomes another creature's within

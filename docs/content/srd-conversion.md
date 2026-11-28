@@ -392,8 +392,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Defender | equipment24 | Defender (automated) | — |
 | Defense | feats24 | Defense (feature) | — |
 | Defensive Tactics | classes24 | Defensive Tactics (feature), Defensive Tactics (Choose) (automated) | — |
-| Deflect Attacks | classes24 | Deflect Attacks (Reduce) (automated) | "Redirect" is passive or triggered: not automated |
-| Deflect Energy | classes24 | Deflect Energy (Reduce) (automated) | "Redirect" is passive or triggered: not automated |
+| Deflect Attacks | classes24 | Deflect Attacks (Reduce) (automated) | — |
+| Deflect Energy | classes24 | Deflect Energy (Reduce) (automated) | — |
 | Deft Explorer | classes24 | Deft Explorer (feature) | — |
 | Delayed Blast Fireball | spells24 | Delayed Blast Fireball (Create Bead) (automated) | area: what else its description says is by hand |
 | Demiplane | spells24 | Demiplane (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -1463,7 +1463,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Steam Mephit | actors24 | Steam Mephit (5 items) | — |
 | Stinking Cloud | spells24 | Stinking Cloud (Create Cloud) (automated) | — |
 | Stirge | actors24 | Stirge (3 items) | Proboscis: activation: turnStart is not an action-economy cost |
-| Stone Giant | actors24 | Stone Giant (5 items) | Deflect Missile: "Save" is passive or triggered: not automated |
+| Stone Giant | actors24 | Stone Giant (5 items) | — |
 | Stone Golem | actors24 | Stone Golem (7 items) | — |
 | Stone of Controlling Earth Elementals | equipment24 | Stone of Controlling Earth Elementals (gear), Stone of Controlling Earth Elementals (automated) | — |
 | Stone of Good Luck (Luckstone) | equipment24 | Stone of Good Luck (Luckstone) (gear) | — |

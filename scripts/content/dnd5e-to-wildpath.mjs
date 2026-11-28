@@ -389,7 +389,7 @@ const REACTIONS = Object.freeze({
   "stones-endurance": {event: "damage.applied", match: {phase: "before", targetTokenId: "{self}"},
     reduces: {dice: {type: "dice", number: 1, faces: 12}, bonus: {type: "ability-modifier", ability: "fortitude"}}},
   // 2024 Deflect Attacks: "When an attack roll hits you and its damage includes Bludgeoning, Piercing, or Slashing damage";
-  // Deflect Energy, any damage. Its Redirect is a new attack, not this damage (by hand).
+  // Deflect Energy, any damage. Its Redirect answers this reduction bringing the damage to 0 (zeroOutcomeTriggers).
   "deflect-attacks": {event: "damage.applied", match: {phase: "before", targetTokenId: "{self}", tagsAll: ["hit"],
     tagsAny: ["damage:bludgeoning", "damage:piercing", "damage:slashing"]}, reduces: DEFLECTION},
   // Dwarven Plate: "moves you against your will along the ground" is a push or pull, before its Tokens move; it takes off
@@ -514,6 +514,38 @@ function spellAnswer(document, activity) {
   counters: true, byLevel: true, wastes: true,
   ...(/\bexplodes\b/iu.test(paragraph) ? {byHand: "an explosion past its most charges"} : {})};
 }
+
+/** "reduces the damage it takes" (2024 Stone Giant's Deflect Missile), "reduces the damage you take". */
+const REDUCES_TAKEN = /\breduces the damage (?:it|you) takes?\b/iu;
+
+/**
+ * A reaction heal dnd5e uses to stand for damage taken off a hit (2024 Stone Giant's Deflect Missile: "hit by a ranged
+ * attack roll and takes Bludgeoning, Piercing, or Slashing damage from it ... reduces the damage it takes from the attack
+ * by 1d10 + its Strength modifier"), read from its condition, else its text: a `damage.applied` before-phase Trigger on
+ * itself, `hit` and the attack's kind when named, any of the damage types named, and the heal's dice and bonus apart as
+ * `rider.reduceDamage` wants them (its dice a plain dice, its bonus the formula). Null for any other activity.
+ */
+function reductionAnswer(document, activity) {
+  if ( activity?.type !== "heal" ) return null;
+  const condition = String(activity.activation?.condition ?? "");
+  const text = REDUCES_TAKEN.test(condition) ? condition : plainText(document);
+  const healing = activity.healing ?? {};
+  const [count, faces] = [number(healing.number), number(healing.denomination)];
+  if ( !REDUCES_TAKEN.test(text) || healing.custom?.enabled || !(count > 0) || !(faces > 0) ) return null;
+  const said = `${condition} ${text}`;
+  const hit = /\bhit by an? (?:(melee|ranged) )?attack roll\b/iu.exec(said);
+  const types = (/\btakes ((?:[A-Z][a-z]+,? )*(?:or )?[A-Z][a-z]+) damage\b/u.exec(said)?.[1].match(/[A-Z][a-z]+/gu) ?? [])
+    .map(type => type.toLowerCase()).filter(type => DAMAGE_TYPES.includes(type));
+  const bonus = String(healing.bonus ?? "").trim() ? formulaExpression(healing.bonus) : null;
+  return {event: "damage.applied", match: {phase: "before", targetTokenId: "{self}",
+    ...(hit ? {tagsAll: ["hit", ...(hit[1] ? [hit[1].toLowerCase()] : [])]} : {}),
+    ...(types.length ? {tagsAny: types.map(type => `damage:${type}`)} : {})},
+  reduces: {dice: {type: "dice", number: count, faces}, ...(bonus ? {bonus} : {})}};
+}
+
+/** The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels or damage it reduces). */
+const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
+  ?? reductionAnswer(document, activity);
 
 /**
  * The pool a spell's energy is stored in ("the spell's energy ... is stored in the rod": a Rod of Absorption), beside its
@@ -3031,6 +3063,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         allNotes.push(...notes);
         continue;
       }
+      // What its own reaction bringing a hit's damage to 0 lets it do (Deflect Attacks' Redirect): reaction Triggers.
+      const zero = zeroOutcomeTriggers({document, activity, activities, system, spell, level, scales, notes, pool, names, saveDC, spellDC,
+        creature, beasts});
+      if ( zero.length ) {
+        initiativeRules.push(...zero);
+        allNotes.push(...notes);
+        continue;
+      }
       // A mark's bonus damage (Hunter's Mark's, Hex's, Favored Enemy's) is its effect's own rule.
       const marked = (activity.type === "damage") && Object.values(EFFECTS_BY_HAND).some(hand => hand.bonusDamage === label);
       // A feature the engine offers on its own (Eldritch Master, in Magical Cunning) needs no Action; one that becomes its
@@ -3551,8 +3591,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const choices = taken?.choices ?? null;
     const title = common => ` (${common.charAt(0).toUpperCase()}${common.slice(1)})`;
     // A reaction its 2024 text triggers (Shield, Parry, Counterspell): a Trigger on its Action, which the engine offers.
-    const reaction = (activation === "reaction") ? (REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity))
-      : (retaliates ? RETALIATION : null);
+    const reaction = (activation === "reaction") ? reactionOf(document, activity) : (retaliates ? RETALIATION : null);
     if ( retaliates ) definition = {...definition, ...structuredClone(RETALIATION_ACTION)};
     // Its failed save cancels the spell it answers (or its use, with no save): that is what it does.
     if ( reaction?.counters ) {
@@ -9470,6 +9509,59 @@ function castTrigger({document, activity, system, spell, level, scales, notes, p
     action: {...definition, label: document.name, targeting: {type: "single", required: true, count: 1},
       targetChoice: {from: "creatures", range: Number(reach[2]), ...(reach[1] ? {includeSelf: true} : {})},
       configuration: [...(definition.configuration ?? []), useChoice(document.name)]}}};
+}
+
+/** "If you reduce the damage to 0" (2024 Deflect Attacks), "if that damage is reduced to 0" (a Stone Giant's Deflect Missile). */
+const REDUCED_TO_ZERO = /\b(?:reduce the damage to 0|(?:that|the) damage is reduced to 0)\b/iu;
+
+/**
+ * What a passive save or damage activity does once its document's own reaction brought a hit's damage to 0 (2024 Deflect
+ * Attacks' and Deflect Energy's Redirect, a Stone Giant's Deflect Missile): reaction Triggers on `damage.reduced`, bound
+ * to that reaction's Action and to the damage it left being 0 (`event.data.reducers.{self}`), each the activity's own
+ * Action (its cost, save and damage) at one creature its user picks. Its reach is the activity's "N feet for melee
+ * attacks or M feet for ranged attacks" (a Trigger per kind), else its range for the kinds the reduction answers;
+ * "can see" or "isn't behind Total Cover" is `seenBySource`; "the same type dealt by the attack", or a damage dnd5e
+ * lets its user pick among several types, takes the attack's (`damageTypeFrom: "event"`). Gated on the activity and a
+ * reaction that reduces, not the wording alone (Gloves of Missile Snaring's "If you reduce the damage to 0" has none).
+ * Empty for any other activity.
+ * shortcut: `seenBySource` misses a held Total Cover (a swallowed creature), and stands in for Deflect Energy's "isn't
+ * behind Total Cover" with sight too (its Deflect Attacks' "can see"); upgrade with a cover predicate on `targetChoice`.
+ */
+function zeroOutcomeTriggers({document, activity, activities, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
+  beasts}) {
+  if ( !["save", "damage"].includes(activity?.type) ) return [];
+  const reducing = activities.find(entry => (pick(entry, system, "activation").type === "reaction") && reactionOf(document, entry)?.reduces);
+  const text = activityText(document, activity);
+  if ( !reducing || !(REDUCED_TO_ZERO.test(activity.activation?.condition ?? "") || REDUCED_TO_ZERO.test(text)) ) return [];
+  const own = [];
+  // A template with no size (the giant's "radius" of "") is no area: its one creature is picked.
+  const template = number(activity.target?.template?.size) ? null : {...activity.target, template: {}};
+  const definition = convertActivity({document, activity: template ? {...activity, target: template} : activity, system, spell, level,
+    scales, notes: own, pool, saveDC, spellDC, creature, beasts, names});
+  if ( !definition?.damage?.length ) return [];
+  const range = pick(activity, system, "range");
+  const byKind = /\b(\d+) feet for melee attacks or (\d+) feet for ranged attacks\b/iu.exec(range.special ?? "");
+  const kinds = (reactionOf(document, reducing).match.tagsAll ?? []).filter(tag => ["melee", "ranged"].includes(tag));
+  const reaches = byKind ? [["melee", Number(byKind[1])], ["ranged", Number(byKind[2])]]
+    : ((number(range.value) > 0) ? [[kinds.length === 1 ? kinds[0] : null, number(range.value)]] : []);
+  if ( !reaches.length ) return [];
+  notes.push(...own.filter(note => !note.startsWith("activation:")));
+  const seen = /\bcan see\b/iu.test(text) || /\bbehind Total Cover\b/iu.test(pick(activity, system, "target").affects?.special ?? "");
+  const fromEvent = /\bthe same type dealt by the attack\b/iu.test(text)
+    || (definition.configuration ?? []).some(choice => choice.type === "damage-type");
+  const action = {...definition, ...(fromEvent ? {damage: definition.damage.map(component => ({...component, damageTypeFrom: "event"})),
+    configuration: (definition.configuration ?? []).filter(choice => choice.type !== "damage-type")} : {})};
+  if ( action.configuration && !action.configuration.length ) delete action.configuration;
+  return reaches.map(([kind, feet]) => {
+    const suffix = (reaches.length > 1) ? `-${kind}` : "";
+    return {schemaVersion: 1, id: `zero-${slugify(activity.name || activity.type)}${suffix}`, type: "Trigger", data: {kind: "reaction",
+      event: "damage.reduced", match: {phase: "interrupt", ...(kind ? {tagsAll: [kind]} : {})},
+      triggerPredicate: {all: [{atMost: {path: "event.data.reducers.{self}.to", value: 0}},
+        {equals: {path: "event.data.reducers.{self}.actionId", value: definitionIdOf(document, reducing)}}]},
+      action: {...structuredClone(action), id: `${definition.id}${suffix}`, label: `${document.name} (${activity.name || activity.type})`,
+        range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+        targetChoice: {from: "creatures", range: feet, ...(seen ? {eligible: structuredClone(SEEN_BY_SOURCE)} : {})}}}};
+  });
 }
 
 /**

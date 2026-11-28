@@ -266,12 +266,6 @@
   "Decanter of Endless Water [dmgDecanterOfEnd]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Deflect Attacks [phbmnkDeflectAtt]": [
-    "\"Redirect\" is passive or triggered: not automated"
-  ],
-  "Deflect Energy [phbmnkDeflectEne]": [
-    "\"Redirect\" is passive or triggered: not automated"
-  ],
   "Delayed Blast Fireball [phbsplDelayedBla]": [
     "area: what else its description says is by hand"
   ],
@@ -1041,9 +1035,6 @@
   ],
   "Stirge [mmStirge00000000]": [
     "Proboscis: activation: turnStart is not an action-economy cost"
-  ],
-  "Stone Giant [mmStoneGiant0000]": [
-    "Deflect Missile: \"Save\" is passive or triggered: not automated"
   ],
   "Stone Shape [phbsplStoneShape]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
