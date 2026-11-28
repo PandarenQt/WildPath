@@ -5,6 +5,7 @@ import { discoverActionConfigurationChoices } from "./action-configuration.mjs";
 import { actionDefinitionFromAction, actionDefinitionActivationCost } from "./action-definitions.mjs";
 import { economyResourcesFromActorResources, resolvePaymentOptions } from "./action-economy.mjs";
 import { isUnprepared } from "./spellcasting.mjs";
+import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
 import { requiresContext } from "./combat.mjs";
 import { WILDPATH } from "../config.mjs";
@@ -35,14 +36,11 @@ const GROUP_LABELS = {
 const EXTRA_GROUPS = [...Array.from({ length: 10 }, (_, level) => `spell-${level}`), "items"];
 const definitionOf = actionDefinitionFromAction;
 const discover = discoverActionConfigurationChoices;
-/** A spell's level on the bar: 0 for a cantrip, else the lowest slot it can use; null for anything else. */
+/** A spell's level on the bar, the one its scroll casts at (spellLevelOf); null for anything else. */
 function spellLevel(definition) {
     if (!definition?.tags?.includes("spell"))
         return null;
-    // Foundry stores `{"spell-slot.3": 3}` as `{"spell-slot": {"3": 3}}`; both shapes count.
-    const levels = (definition?.configuration ?? []).flatMap(choice => Object.values(choice.levelByResourceId ?? {}).flatMap(value => (value && (typeof value === "object") ? Object.values(value) : [value])))
-        .map(Number).filter(Number.isFinite);
-    return levels.length ? Math.min(...levels) : 0;
+    return spellLevelOf(definition);
 }
 /** The slots a spell can be cast with now, when the slot is its only choice: a button for each, by level. */
 function slotButtons(item, actorSystem) {

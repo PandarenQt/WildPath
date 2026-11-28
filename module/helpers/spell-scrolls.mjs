@@ -10,6 +10,8 @@
  */
 import {destroyOne} from "../adapters/foundry-v14-item-outcomes.mjs";
 
+import {spellBaseLevel} from "./spellcasting.mjs";
+
 /** Whether `actor` has the spell on one of its classes' lists: its class Items' identifiers against the spell's lists. */
 export function onSpellList(actor, definition) {
   const lists = definition?.metadata?.spellLists ?? [];
@@ -24,13 +26,14 @@ export function onSpellList(actor, definition) {
 export const SCROLL_STATS = Object.freeze([[13, 5], [13, 5], [13, 5], [15, 7], [15, 7], [17, 9], [17, 9], [18, 10], [18, 10], [19, 11]]
   .map(([dc, attack]) => ({dc, attack})));
 
-/** A spell Action's own level: its `metadata.spellLevel`, else the lowest its slot choice names (0 for a cantrip). */
+/**
+ * A spell Action's own level: its `metadata.spellLevel` when a finite number, else the lowest its slot choice names
+ * (spellBaseLevel), else 0 (a cantrip). The action bar groups spells by it too.
+ */
 export function spellLevelOf(definition) {
-  const own = Number(definition?.metadata?.spellLevel);
-  if ( Number.isFinite(own) ) return own;
-  const slot = (definition?.configuration ?? []).find(choice => choice.id === "spell-slot");
-  const levels = Object.keys(slot?.levelByResourceId ?? {}).map(id => Number(String(id).split(".").pop())).filter(Number.isFinite);
-  return levels.length ? Math.min(...levels) : 0;
+  const own = definition?.metadata?.spellLevel;
+  if ( (typeof own === "number") && Number.isFinite(own) ) return own;
+  return spellBaseLevel(definition) ?? 0;
 }
 
 /** The spell its scroll casts: no slot, at its own level, with the scroll's DC and attack bonus; reading it uses it up. */

@@ -186,6 +186,29 @@ test("spells go by level with a button per slot they can use; magic items' Actio
     [["fireball", false, undefined], ["wand-fireball", false, undefined]]);
 });
 
+test("a spell's bar level is its metadata.spellLevel, else its spell-slot choice's lowest, else 0", async () => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
+    .find(file => file.startsWith(prefix))}`, "utf8"));
+  const contingency = {...read("contingency-"), id: "contingency"};
+  const fireball = read("fireball-phb");
+  const without = (item, id, change) => {
+    const definition = structuredClone(item.system.definition);
+    delete definition.metadata.spellLevel;
+    change?.(definition);
+    return {...item, id, system: {...item.system, definition}};
+  };
+  // Slotless, as a creature's innate cast or a follow-up carries it.
+  const slotless = without(fireball, "slotless", definition => { definition.configuration = []; definition.metadata.spellLevel = 2; });
+  const items = [contingency, slotless,
+    without(contingency, "no-metadata"), // its spell-slot choice (6..9), not its stored spell's slot (1..9)
+    without(fireball, "bare", definition => { definition.configuration = []; })];
+  const actor = {name: "Mage", items, effects: [], system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1},
+    reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}}, pools: []}};
+  const placed = Object.fromEntries(actionBarContext({actor}).groups.flatMap(group => group.actions.map(action => [action.id, group.id])));
+  assert.deepEqual(placed, {contingency: "spell-6", slotless: "spell-2", "no-metadata": "spell-6", bare: "spell-0"});
+});
+
 test("Steady Aim (SRD) is greyed once its creature has moved this turn (`requires`)", async () => {
   const fs = await import("node:fs");
   const aim = JSON.parse(fs.readFileSync("packs/_source/srd-items/steady-aim-phbrgeSteadyAim0.json", "utf8"));

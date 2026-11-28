@@ -59,8 +59,10 @@ was not outlined, since the authority does not target it either. Escape cancelle
 Live: Player1's bar showed Prone's summary on hover, and the common actions as a row of icons.
 
 **Spells by level, items, and slots on the button (2026-10-15, after Baldur's Gate 3).**
-- **Groups.** Spells leave their cost group for one per level: Cantrips (a spell that spends no slot), then 1st to
-  9th level by the lowest slot they use. A magic item's Actions (`flags.wildpath.grantedBy`) go in Items.
+- **Groups.** Spells leave their cost group for one per level, Cantrips then 1st to 9th: the spell's
+  `metadata.spellLevel`, else the lowest slot its `spell-slot` choice uses (not another slot choice, such as
+  Contingency's stored spell's), else Cantrips: `spellLevelOf`, the level its scroll casts at too. A magic item's
+  Actions (`flags.wildpath.grantedBy`) go in Items.
   Reactions stay together, with their Always, Ask or Never settings.
 - **Slot buttons.** A spell whose only choice is its slot shows a small button for each slot level it can use now
   (a spent level has none). Clicking one casts it with that slot, with no dialog: `Item.use({configuration})`, which
