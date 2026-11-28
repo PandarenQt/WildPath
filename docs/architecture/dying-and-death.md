@@ -109,25 +109,30 @@ When it runs:
   `afterPlans` reports the death, Combat calls the dying adapter's `endAreas` (the same `endWithSource` port) before
   the turn's `turn.started` step, so none of them answers the turn start its creature died in; `onTurnStart`'s
   settle then finds them gone.
-- **Exhaustion 6** settles as it is given. Exhaustion 6 an Action gives settles from its effect hook too, not with
-  the Action's killed (a shortcut, noted in the code).
+- **Exhaustion 6** settles as it is given. Exhaustion 6 an Action gives dies among that Action's killed and settles
+  with them: the Action's effect writes carry `{wildpath: {byAction: true}}` (executeActionMutationTransaction), so the
+  effect hook on the client that made them leaves the creature to `afterResolution`. One no `afterResolution` took (a
+  reaction's, whose `afterChildCompleted` runs `settleDeaths` as it completes, as its parent may never complete) dies
+  and settles at the next `settleDeaths`, if it still has Exhaustion 6 (a rolled-back Action's does not).
 
 ## Data and hooks
 
 - `system.deathSaves: {successes, failures}`, 0–3 each, on every Actor.
 - **After an Action** (the coordinator's `afterCompleted`): each damage or healing plan the Action
   committed, with its target found the way the commit found it. A critical hit on that target counts. Each Dead it
-  gave a target too.
+  gave a target too, and each it gave Exhaustion 6.
 - **At turn start** (`WildPathCombat#_onStartTurn`): first a condition's damage that turn, then the death
   save.
-- **Effect hooks** (`createActiveEffect`, `updateActiveEffect`): Exhaustion reaching level 6.
+- **Effect hooks** (`createActiveEffect`, `updateActiveEffect`): Exhaustion reaching level 6, except an Action's own
+  write on this client (its `options.wildpath.byAction` and `userId`), which waits for the Action.
 
 ## Evidence
 
 - **Node:** the 2024 rule table; the Foundry glue with fake documents (Unconscious, two failures from a
   critical, death and Defeated, and the dead past further rules); Exhaustion 6; a committed Dead killing once and a
   toggled one not; a death settled in order (areas, `sourceDies` effects, leaving Tokens), an Action's only when
-  `settleDeaths` runs, a turn start's last in it (after Regeneration's write), Exhaustion 6 at once.
+  `settleDeaths` runs, a turn start's last in it (after Regeneration's write), Exhaustion 6 at once, an Action's
+  Exhaustion 6 among its killed.
 - **Quench:**
   - real dropping to 0, failures, and the Dead condition with no actions;
   - Exhaustion 6 killing through the live hook;

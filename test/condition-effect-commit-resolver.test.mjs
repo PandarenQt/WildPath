@@ -111,6 +111,27 @@ test("condition effect commit adapter rolls stacking updates back to the previou
   assert.equal(actor.effects[0].duration, null);
 });
 
+test("an Action's commit operation rides on the effects it updates and creates, for the hooks that answer them", async () => {
+  const run = async options => {
+    const actor = actorWithEffects([{id: "effect-exhaustion", name: "Exhaustion (4)", system: {type: "exhaustion", level: 4}}]);
+    const seen = [];
+    const update = actor.effects[0].update;
+    actor.effects[0].update = async (updates, operation) => { seen.push(["update", operation]); return update(updates); };
+    const create = actor.createEmbeddedDocuments;
+    actor.createEmbeddedDocuments = async (name, documents, operation) => { seen.push(["create", operation]); return create.call(actor, name, documents); };
+    const condition = (conditionId, stacking) => ({type: "conditionEffect", conditionId, levels: 2, action: "update", stacking,
+      maxLevel: stacking ? 6 : null, definition: {name: conditionId}, duration: null, concentration: null, sourceRef: null, originRef: null,
+      metadata: {}});
+    assert.equal((await commitConditionEffectMutationPlan(actor, condition("exhaustion", true), options)).ok, true);
+    assert.equal((await commitConditionEffectMutationPlan(actor, condition("poisoned", false), options)).ok, true);
+    assert.equal(actor.effects[0].system.level, 6);
+    return seen;
+  };
+  const byAction = {wildpath: {byAction: true}};
+  assert.deepEqual(await run({operation: byAction}), [["update", byAction], ["create", byAction]]);
+  assert.deepEqual(await run({}), [["update", {}], ["create", {}]], "no operation: as before");
+});
+
 test("a condition lasting until its source's next turn (Stunning Strike) shows V14's turnStart; the lifecycle keeps whose turn", async () => {
   const actor = actorWithEffects([{id: "stunned", name: "Stunned", system: {type: "stunned"}}]);
   const plan = {type: "conditionEffect", conditionId: "stunned", levels: 1, action: "update", definition: {name: "Stunned"},

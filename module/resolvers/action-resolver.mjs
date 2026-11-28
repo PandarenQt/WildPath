@@ -20,6 +20,8 @@ import {
   revertActorResourceMutationPlan
 } from "./resource-resolver.mjs";
 import {prepareTargetMutationCommitOperations, serializeActorWrite} from "./target-mutation-commit-resolver.mjs";
+import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
+import {dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {
   commitActorUpdateOperation,
   createActorUpdateTransactionOperation,
@@ -525,6 +527,8 @@ export async function executeActionMutationTransaction({result, actor, targetAct
     authority,
     persistencePort,
     snapshotActor,
+    // An Action's effect writes: its own Exhaustion 6 is settled with its killed (dying.afterResolution), not by the hook.
+    commitOperation: ACTION_COMMIT_OPERATION,
     metadata: {action: result.context?.action ?? null}
   });
   if ( !targetOperations.ok ) {
@@ -573,26 +577,29 @@ export async function executeActionMutationTransaction({result, actor, targetAct
     persistencePort,
     metadata: {role: "sourceUpdate", action: result.context?.action ?? null, mutationPlan}
   }));
+  const drops = [];
   const transaction = await executeResolutionTransaction({
-    operations: [...targetOperations.operations, ...updateOperations, ...sourceOperations],
+    operations: [...targetOperations.operations, ...updateOperations, ...sourceOperations].map(operation => onDrop(operation, drops)),
     persistencePort,
     metadata: {action: result.context?.action ?? null}
   });
   if ( transaction.ok ) {
     const committedPlans = new Map(transaction.committed.filter(entry => entry.metadata?.role === "targetMutation")
-      .map(entry => [Number(String(entry.id).split(":")[1]), entry.metadata.mutationPlan]));
+      .map(entry => [Number(String(entry.id).split(":")[1]), entry]));
     // A payment as it committed (chained and rebased on its payer's pools then), so `pool.changed` reads what it did.
     const committedPayments = new Map(transaction.committed.filter(entry => entry.metadata?.role === "sourcePayment")
-      .map(entry => [Number(String(entry.id).split(":")[1]), entry.metadata.mutationPlan]));
+      .map(entry => [Number(String(entry.id).split(":")[1]), entry]));
     return {
       ok: true,
       transaction,
-      mutationPlans: result.mutationPlans.map(plan => {
+      // A plan its drop to 0 no longer held (whenDropped) wrote nothing, so it is left out.
+      mutationPlans: result.mutationPlans.flatMap(plan => {
         const payment = paymentMutationPlans.indexOf(plan);
-        if ( payment >= 0 ) return committedPayments.get(payment) ?? plan;
-        const index = targetMutationPlans.indexOf(plan);
-        const committedPlan = (index >= 0) ? committedPlans.get(index) : null;
-        return committedPlan?.plan?.rebased ? committedPlan : plan;
+        const committed = (payment >= 0) ? committedPayments.get(payment)
+          : committedPlans.get(targetMutationPlans.indexOf(plan));
+        if ( committed?.metadata?.skipped ) return [];
+        if ( payment >= 0 ) return [committed?.metadata?.mutationPlan ?? plan];
+        return [committed?.metadata?.mutationPlan?.plan?.rebased ? committed.metadata.mutationPlan : plan];
       })
     };
   }
@@ -606,6 +613,45 @@ export async function executeActionMutationTransaction({result, actor, targetAct
     reason: transaction.code,
     data: {transaction}
   };
+}
+
+/** An Action's own effect writes carry this, so a hook can tell them from others (foundry-v14-dying's Exhaustion 6). */
+const ACTION_COMMIT_OPERATION = Object.freeze({wildpath: {byAction: true}});
+
+/**
+ * A plan that holds only while its Action's damage drops a creature to 0 Hit Points (`whenDropped: {targets, down?}`: a
+ * rescue's payment, Dark One's Blessing's reward), judged on that damage as it committed (rebased on its creature's
+ * health then), not as it was planned: from above 0 to 0, not by massive damage, and with `down` still at 0 (not kept
+ * up). Each damage operation records what it committed in `drops`, ahead of the plans that depend on it; one that no
+ * longer holds writes nothing and is marked `metadata.skipped`.
+ */
+function onDrop(operation, drops) {
+  const mutationPlan = operation.metadata?.mutationPlan;
+  const commit = operation.commit ?? commitActorUpdateOperation;
+  if ( mutationPlan?.type === "durabilityDamage" ) return {...operation, commit: async live => {
+    const ok = await commit(live);
+    drops.push({refs: targetLookupRefs(mutationTargetIdentity(mutationPlan.target ?? mutationPlan.plan?.target ?? {})),
+      plan: live.metadata?.mutationPlan?.plan ?? mutationPlan.plan ?? {}});
+    return ok;
+  }};
+  const when = mutationPlan?.whenDropped;
+  if ( !when ) return operation;
+  const rollback = operation.rollback ?? rollbackActorUpdateOperation;
+  let skipped = false;
+  return {...operation,
+    commit: live => {
+      const targets = (when.targets ?? []).map(target => targetLookupRefs(mutationTargetIdentity(target ?? {})));
+      // With `down`, a drop only the commit made (zeroHpUnchecked) does not count: its rescue, checked after, may keep it up.
+      const holds = drops.some(({refs, plan}) => targets.some(target => sameTargetRefs(target, refs))
+        && dropsToZero(plan) && (!when.down || (!keptUp(plan) && !plan.zeroHpUnchecked)));
+      if ( holds ) return commit(live);
+      skipped = true;
+      live.updates = {};
+      live.rollbackUpdates = {};
+      live.metadata.skipped = true;
+      return true;
+    },
+    rollback: live => (skipped ? true : rollback(live))};
 }
 
 /**

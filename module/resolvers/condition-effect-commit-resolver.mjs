@@ -32,7 +32,11 @@ export const CONDITION_EFFECT_COMMIT_CODES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export async function commitConditionEffectMutationPlan(actor, plan, {persistencePort=null, deferEndings=false}={}) {
+/**
+ * `operation` (an Action's `{wildpath: {byAction: true}}`) rides on the effect it creates or updates, for the hooks that
+ * answer them.
+ */
+export async function commitConditionEffectMutationPlan(actor, plan, {persistencePort=null, deferEndings=false, operation=null}={}) {
   if ( !actor || plan?.type !== "conditionEffect" || !plan.conditionId ) {
     return commitFailure(CONDITION_EFFECT_COMMIT_CODES.INVALID_PLAN, "Condition effect commit requires an Actor and conditionEffect plan.", plan);
   }
@@ -43,7 +47,7 @@ export async function commitConditionEffectMutationPlan(actor, plan, {persistenc
       before: null, after: null, effectId: null};
   }
 
-  const persistence = persistencePort ?? createFoundryV14EffectPersistenceAdapter();
+  const persistence = withOperation(persistencePort ?? createFoundryV14EffectPersistenceAdapter(), operation);
   // What an every-instance removal deleted before a later delete failed: a failed commit gets no rollback, so it is
   // brought back here.
   const removed = [];
@@ -78,6 +82,15 @@ export async function commitConditionEffectMutationPlan(actor, plan, {persistenc
     for ( const snapshot of removed ) await restoreConditionEffectSnapshot(actor, snapshot, persistence).catch(() => false);
     return commitFailure(CONDITION_EFFECT_COMMIT_CODES.COMMIT_FAILED, error?.message ?? String(error), plan);
   }
+}
+
+/** `persistence` whose creations and updates carry `operation` too. */
+function withOperation(persistence, operation) {
+  if ( !operation ) return persistence;
+  return Object.assign(Object.create(persistence), {
+    createEmbeddedDocuments: options => persistence.createEmbeddedDocuments({...options, operation: {...operation, ...(options.operation ?? {})}}),
+    updateDocument: options => persistence.updateDocument({...options, operation: {...operation, ...(options.operation ?? {})}})
+  });
 }
 
 /* -------------------------------------------- */

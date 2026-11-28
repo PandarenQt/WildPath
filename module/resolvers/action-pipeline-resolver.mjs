@@ -94,7 +94,7 @@ import {
 } from "./action-resolver.mjs";
 import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
-import {createActorHealingMutationPlan} from "./durability-resolver.mjs";
+import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {resolveActionTargets} from "./target-resolver.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
@@ -424,7 +424,8 @@ export async function executeStagedActionResolution(options={}) {
     events: actionResult.events,
     results: {
       ...committing.results,
-      actionResult
+      actionResult,
+      ...((actionResult.ok && committing.results?.zeroHp) ? {zeroHp: committedZeroHp(committing.results.zeroHp, actionResult.mutationPlans)} : {})
     },
     errors: actionResult.ok ? committing.errors : [...committing.errors, ...actionResult.errors]
   }), {
@@ -3607,8 +3608,7 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
   const mutationPlans = [];
   for ( const entry of entries ) {
     const plan = entry.plan;
-    if ( (entry.type !== "durabilityDamage") || !plan || !(plan.from > 0) || (plan.to !== 0)
-      || ((Number(plan.overflow) || 0) >= (Number(plan.max) || 0)) ) {
+    if ( (entry.type !== "durabilityDamage") || !plan || !dropsToZero(plan) ) {
       mutationPlans.push(entry);
       continue;
     }
@@ -3652,8 +3652,9 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
           // A Phase begins once the damage commits (its flag set on `actorUuid`).
           ...(rule.flag ? {flag: rule.flag, actorUuid: rule.actorUuid ?? null} : {})});
       }
+      // Paid only if the damage as it commits still drops it (executeActionMutationTransaction's whenDropped).
       if ( rule.payment ) plans.push({type: "resourcePayment", resolver: "ResourceResolver", plan: rule.payment.plan,
-        payerRef: rule.payment.payerRef});
+        payerRef: rule.payment.payerRef, whenDropped: {targets: [clonePlain(entry.target)]}});
     }
     if ( kept ) {
       const to = Math.min(rule.hitPoints, Number(plan.max) || rule.hitPoints);
@@ -3667,14 +3668,37 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
       const reward = createActorHealingMutationPlan(input.actorSystem ?? {}, {healingResult: {total: amount,
         byHealingType: {temporary: amount}}, target: input.source ?? null});
       if ( reward?.ok ) {
+        // Given only if a creature it may come from is still at 0 once the damage commits, rebased on its health then.
+        // shortcut: no reward is planned when none dropped at planning, so a drop only the commit makes gives none; plan
+        // it with every eligible creature listed if that shows in play.
+        const eligible = entries.filter(other => (other.type === "durabilityDamage") && other.plan
+          && (!onReduce.hostileOnly || (onReduce.hostileKeys ?? []).includes(rollModeTargetKey(other.target))));
         plans.push({type: "durabilityHealing", resolver: "DurabilityResolver", targetRef: onReduce.sourceRef,
-          target: clonePlain(input.source ?? null), plan: reward});
+          target: clonePlain(input.source ?? null), plan: reward,
+          whenDropped: {targets: eligible.map(other => clonePlain(other.target)), down: true}});
         records.push({targetKey: key, name: onReduce.name, temporaryHitPoints: amount});
       }
     }
   }
   return {durabilityResolution: {...durabilityResolution, mutationPlans}, plans, records, state: current,
     rolled: Object.keys(rolled).length ? rolled : null};
+}
+
+/**
+ * Its zeroHp records as the commit left them (each damage plan rebased on its creature's health then): one kept up whose
+ * damage no longer drops it was not kept (no ward ends, no phase begins, the card shows none), and Dark One's Blessing's
+ * record goes with a reward its whenDropped left out.
+ */
+function committedZeroHp(records, mutationPlans) {
+  const plans = normalizeArray(mutationPlans);
+  const rewarded = plans.some(entry => (entry?.type === "durabilityHealing") && entry.whenDropped);
+  return records.flatMap(record => {
+    if ( Object.hasOwn(record, "temporaryHitPoints") ) return rewarded ? [record] : [];
+    if ( record.kept !== true ) return [record];
+    const own = plans.filter(entry => (entry?.type === "durabilityDamage") && entry.plan && (rollModeTargetKey(entry.target) === record.targetKey));
+    const kept = !own.length || own.some(({plan}) => keptUp(plan));
+    return [kept ? record : {...record, kept: false, hitPoints: 0}];
+  });
 }
 
 /**

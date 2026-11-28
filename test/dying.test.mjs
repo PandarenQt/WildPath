@@ -426,6 +426,53 @@ test("a death settles: its areas end first, then the effects it gave that end wi
   assert.deepEqual(listed.calls, SETTLED);
 });
 
+test("an Action's Exhaustion 6 dies among that Action's killed and settles with them, not from its effect hook mid-Action", async () => {
+  const exhaustion = level => ({system: {type: "exhaustion", level}, parent: null});
+  const byAction = {wildpath: {byAction: true}};
+  const plan = {type: "conditionEffect", conditionId: "exhaustion", levels: 1, target: {actorRef: "Actor.hero", tokenId: "hero-token"}};
+  const event = hero => ({options: {targetActors: {"token:hero-token": hero}}, state: {mutationPlans: [plan]}});
+
+  const action = settling({type: "character", health: 9});
+  const effect = {...exhaustion(6), parent: action.dead};
+  action.dead.effects.push(effect);
+  await action.dying.onEffectChanged(effect, byAction, "gm");
+  assert.deepEqual([action.dead.system.deathSaves.failures, action.calls], [0, []], "its own Action's write waits for the Action");
+  const killed = await action.dying.afterResolution(event(action.dead));
+  assert.deepEqual(killed, ["Actor.hero"], "among the Action's killed (a summon.fromKilled Action reads them)");
+  assert.equal(action.dead.system.deathSaves.failures, 3);
+  assert.deepEqual(action.calls, [], "nothing settled before the Action's settleDeaths");
+  await action.dying.settleDeaths(killed);
+  assert.deepEqual(action.calls, SETTLED);
+
+  // Another client's write (its own afterResolution runs there, not here), or no Action's: dies and settles at once.
+  for ( const [options, userId] of [[byAction, "player"], [null, "gm"]] ) {
+    const other = settling({type: "character", health: 9});
+    await other.dying.onEffectChanged({...exhaustion(6), parent: other.dead}, options, userId);
+    assert.deepEqual([other.dead.system.deathSaves.failures, other.calls], [3, SETTLED]);
+  }
+
+  // A reaction's (no afterResolution takes it) dies at the next settleDeaths, only while it still has Exhaustion 6.
+  const reaction = settling({type: "character", health: 9});
+  const reacted = {...exhaustion(6), parent: reaction.dead};
+  reaction.dead.effects.push(reacted);
+  await reaction.dying.onEffectChanged(reacted, byAction, "gm");
+  await reaction.dying.settleDeaths([]);
+  assert.deepEqual([reaction.dead.system.deathSaves.failures, reaction.calls], [3, SETTLED]);
+  const undone = settling({type: "character", health: 9});
+  await undone.dying.onEffectChanged({...exhaustion(6), parent: undone.dead}, byAction, "gm");
+  await undone.dying.settleDeaths([]);
+  assert.deepEqual([undone.dead.system.deathSaves.failures, undone.calls], [0, []], "rolled back: its Exhaustion is no longer 6");
+});
+
+test("the runtime passes an effect write's options and user to the dying rules on creation and update", () => {
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /"createActiveEffect", \(effect, options, userId\) => void dying\.onEffectChanged\(effect, options, userId\)/u);
+  assert.match(runtime, /"updateActiveEffect", \(effect, _changed, options, userId\) => void dying\.onEffectChanged\(effect, options, userId\)/u);
+  // A reaction's Exhaustion 6 settles as it completes: a parent it stops (Counterspell) never reaches afterCompleted.
+  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
+  assert.match(child, /await dying\.settleDeaths\(\[\]\);/u);
+});
+
 test("the runtime wires a death's areas to the areas adapter and settles an Action's killed after its concentration ends", () => {
   // registerFoundryV14MultiplayerResolution's afterCompleted has no harness of its own; its order is read from its source.
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");

@@ -176,3 +176,14 @@ test("a payment rebased at commit finds a restored counted resource by its actor
   const full = rebaseActorResourceMutationPlan({...warlock, pools: [{id: "spell-slot.pact", value: 1, max: 2}, {id: "hurl", value: 1, max: 1}]}, regain);
   assert.deepEqual([full.ok, full.code], [false, "RESOURCE_FULL"]);
 });
+
+test("movement rebased at commit is checked against its Speed again: a move or a lowered Speed since planning refuses it", () => {
+  const walker = actorSystem({resources: {movement: {value: 30, max: 30, spent: 0}}});
+  const move = createActorResourceMutationPlan(walker, {resources: [{resourceId: "economy.movement", amount: 20}]});
+  assert.equal(move.ok, true, move.reason);
+  const after = (value, spent, extra={}) => rebaseActorResourceMutationPlan({...walker, ...extra,
+    resources: {...walker.resources, movement: {value, max: 30, spent}}}, move);
+  assert.deepEqual(after(20, 10).updates, {"system.resources.movement.spent": 30}, "10 moved meanwhile: 20 more is its Speed");
+  assert.deepEqual([after(15, 15).ok, after(15, 15).code], [false, "INSUFFICIENT_RESOURCE"], "15 moved meanwhile: 15 left");
+  assert.deepEqual([after(10, 0).ok, after(10, 0).code], [false, "INSUFFICIENT_RESOURCE"], "its Speed lowered to 10, nothing moved");
+});

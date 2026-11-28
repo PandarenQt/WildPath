@@ -1776,6 +1776,45 @@ test("drop to 0: Relentless Endurance keeps 1 HP for a use; a save keeps it up (
   assert.deepEqual([radiant.state.pendingRequests.length, health(radiant.state)], [0, 0], "radiant damage bars it");
 });
 
+test("drop to 0 at commit: a creature healed after it was kept up was not kept, and its Relentless Endurance use is not spent", async () => {
+  const blast = {schemaVersion: 1, id: "action:blast", label: "Blast", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "blast", expression: {type: "constant", value: 10}, damageType: "force"}]};
+  const run = async healedTo => {
+    const orc = {id: "actor-orc", uuid: "Actor.orc", now: {resources: {health: {value: 3, max: 30}}, pools: [{id: "relentless", value: 1, max: 1}]},
+      async update(updates) {
+        for ( const [path, next] of Object.entries(updates) ) {
+          const keys = path.replace(/^system\./, "").split(".");
+          keys.slice(0, -1).reduce((node, key) => node[key], this.now)[keys.at(-1)] = next;
+        }
+        return true;
+      }};
+    const targetActors = {"actor:actor-orc": orc, "token:token-orc": orc, "Actor.orc": orc};
+    const services = {targetActors, snapshotActor: actor => structuredClone(actor.now)};
+    const payment = {plan: {ok: true, updates: {"system.pools.0.value": 0},
+      payments: [{resourceId: "relentless", path: "system.pools.0.value", from: 1, to: 0, amount: 1}]}, payerRef: "Actor.orc"};
+    const planned = planStagedActionResolution({id: `resolution:kept-${healedTo}`, actorSystem: actorSystem(1), action: definitionAction(blast),
+      source: {actorId: "actor-source"}, targets: [target("orc")], services,
+      durability: {targetSystems: {"actor:actor-orc": {resources: {health: {value: 3, max: 30}}}},
+        zeroHpByTarget: {"token-orc": {name: "Relentless Endurance", mode: "set", hitPoints: 1, payment}}}});
+    assert.equal(planned.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(planned.state.errors));
+    assert.equal(planned.state.results.zeroHp[0].kept, true, "planned on 3 Hit Points: kept up");
+    // Healed by another Action before this one commits.
+    if ( healedTo ) orc.now.resources.health.value = healedTo;
+    const done = await executeStagedActionResolution({state: planned.state, actor: {id: "actor-source", system: actorSystem(1), async update() { return true; }},
+      targetActors, services, authority: true});
+    assert.equal(done.ok, true, JSON.stringify(done.state.errors));
+    return {orc: orc.now, zeroHp: done.state.results.zeroHp, payers: done.state.mutationPlans.map(entry => entry.payerRef).filter(Boolean)};
+  };
+  const healed = await run(20);
+  assert.deepEqual([healed.orc.resources.health.value, healed.orc.pools[0].value], [10, 1]);
+  assert.deepEqual(healed.zeroHp.map(record => [record.kept, record.hitPoints]), [[false, 0]], "no longer kept: its card and ward follow");
+  assert.deepEqual(healed.payers, [], "the use it no longer spent is not among what committed");
+  const kept = await run(null);
+  assert.deepEqual([kept.orc.resources.health.value, kept.orc.pools[0].value], [1, 0]);
+  assert.deepEqual(kept.zeroHp.map(record => [record.kept, record.hitPoints]), [[true, 1]]);
+  assert.deepEqual(kept.payers, ["Actor.orc"]);
+});
+
 test("Blessed Healer: healing another creature with a spell heals its caster 2 + the slot's level, once; on top when it is healed too", () => {
   const definition = count => ({schemaVersion: 1, id: "action:cure", label: "Cure", costs: {allOf: []},
     targeting: (count > 1) ? {type: "multiple", required: true, count} : {type: "single", required: true, count: 1},

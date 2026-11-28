@@ -194,6 +194,13 @@ reads it, and no dispatcher runs it.
     (manual) policy prompts the target's controller, a digital one rolls.
   - A use is paid on every attempt.
   - A hostile creature still at 0 gives the source its Temporary Hit Points, once.
+  - At commit each damage plan is rebased on its creature's health then. The use's payment and the reward carry
+    `whenDropped: {targets, down?}` and commit only while that damage, as it commits, still takes one of `targets`
+    from above 0 to 0 (not by massive damage; with `down`, it stays at 0 and planning saw it drop, as a drop only the
+    commit makes is rescued after it). One that no longer holds writes nothing and
+    is left out of the committed plans; a kept record whose creature no longer drops is corrected to not kept, so no
+    ward ends and the card shows none. A drop only the commit makes is rescued after it (`zeroHpUnchecked`); it gives
+    no reward when none dropped at planning (a shortcut, noted in the code).
   - The card shows "<feature>: stays up", never the DC or roll.
 - **Outside an Action (2026-10-20):** falling, lasting areas and turn triggers run as authority Actions, so the damage
   stage covers them. A condition's damage at turn start (Bleeding, Envenomed) is checked by the dying adapter

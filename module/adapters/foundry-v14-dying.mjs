@@ -79,6 +79,10 @@ const regenerationsOf = (actor) => [...(actor.items ?? [])].filter(item => itemC
     .flatMap(item => item.system?.ruleElements ?? [])
     .filter(rule => (rule.type === "Trigger") && (rule.enabled !== false) && (rule.data?.stoppedBy?.length || rule.data?.deferDeath));
 const hasCondition = (actor, id) => [...actor.effects].some(effect => effect.system?.type === id);
+/** Exhaustion's sixth level is death. */
+const diesOfExhaustion = (effect) => (effect.system?.type === "exhaustion")
+    && ((Number(effect.system.level) || 0) >= 6);
+const exhaustedToDeath = (actor) => [...actor.effects].some(diesOfExhaustion);
 const deathSavesOf = (actor) => ({ successes: Number(actor.system.deathSaves?.successes) || 0,
     failures: Number(actor.system.deathSaves?.failures) || 0 });
 const savesForDeath = (actor) => makesDeathSaves({ type: actor.type, dyingMode: actor.system.dyingMode,
@@ -90,6 +94,15 @@ async function rollStableHours() {
 }
 export function createFoundryDying({ game, coordinator, resolveAction, logger = globalThis.console, rollHours = rollStableHours, fromUuid = uuid => globalThis.fromUuid?.(uuid), removeTokens = async () => { }, endWithSource = async () => { } }) {
     let sequence = 0;
+    /**
+     * The creatures an Action this client committed gave Exhaustion 6 (its effect write's `wildpath.byAction`), killed with
+     * that Action's killed by its afterResolution rather than by the effect hook mid-Action. One no afterResolution took (a
+     * reaction's, settled as it completes; a rolled-back Action's) is settled by the next settleDeaths if it still has
+     * Exhaustion 6.
+     * shortcut: that next settleDeaths may be another creature's Action or a reaction finishing first, which settles it
+     * before its own Action's other steps; key the set by resolution if Actions overlapping that way shows in play.
+     */
+    const exhaustedByAction = new Set();
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
     const isDead = (actor) => hasCondition(actor, "dead") || (deathSavesOf(actor).failures >= 3);
     const worldTime = () => Number(game.time?.worldTime) || 0;
@@ -174,12 +187,20 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     }
     /**
      * The creatures an Action killed (its `killed`), settled last in the runtime's afterCompleted, before the follow-ups
-     * it starts and does not await (the active GM).
+     * it starts and does not await (the active GM); first, an Action's Exhaustion 6 no afterResolution took dies with them.
      */
     async function settleDeaths(actorUuids) {
         if (!isActiveGM())
             return;
-        for (const uuid of new Set(actorUuids)) {
+        const left = [...exhaustedByAction];
+        exhaustedByAction.clear();
+        const exhausted = [];
+        for (const uuid of left) {
+            const actor = await fromUuid(uuid);
+            if (actor && exhaustedToDeath(actor) && await apply(actor, { die: true }))
+                exhausted.push(uuid);
+        }
+        for (const uuid of new Set([...actorUuids, ...exhausted])) {
             const actor = await fromUuid(uuid);
             if (actor)
                 await settle(actor);
@@ -378,7 +399,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     }
     /**
      * After an Action: each target whose health it changed, a critical hit counting as two failed saves at 0, and each it
-     * gave the Dead condition (Divine Word; a Dead the GM toggles from the HUD is no Action's and stays a status). The uuids
+     * gave the Dead condition (Divine Word; a Dead the GM toggles from the HUD is no Action's and stays a status), and each
+     * its Exhaustion took to 6 (onEffectChanged left it to this Action). The uuids
      * of the creatures it killed (a `summon.fromKilled` Action raises them). Run once the Action has committed, so a
      * rolled-back Action kills no one.
      */
@@ -392,10 +414,17 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const dropped = new Set();
         for (const entry of state?.mutationPlans ?? []) {
             const givesDead = (entry.type === "conditionEffect") && (entry.conditionId === "dead") && ((Number(entry.levels) || 0) > 0);
-            if (!givesDead && !DAMAGE.has(String(entry.type)) && !HEALING.has(String(entry.type)))
+            // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death.
+            const condition = !givesDead && (entry.type === "conditionEffect");
+            if (!givesDead && !condition && !DAMAGE.has(String(entry.type)) && !HEALING.has(String(entry.type)))
                 continue;
             const target = mutationTargetIdentity((entry.target ?? entry.plan?.target ?? {}));
             const actor = lookupActor(options?.targetActors, target, entry, { selectValue: value => value?.actor ?? value });
+            if (condition) {
+                if (actor && exhaustedByAction.delete(actor.uuid) && await apply(actor, { die: true }))
+                    killed.push(actor.uuid);
+                continue;
+            }
             if (givesDead) {
                 // isDead already counts the committed status, so not `apply`; three failures mean it was dead already.
                 if (actor && (deathSavesOf(actor).failures < 3)) {
@@ -512,14 +541,20 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             if (actor.flags?.wildpath?.stableSince)
                 await recoverIfDue(actor, now);
     }
-    /** Exhaustion's sixth level is death. */
-    async function onEffectChanged(effect) {
-        if (!isActiveGM() || (effect.system?.type !== "exhaustion") || ((Number(effect.system.level) || 0) < 6))
+    /**
+     * A condition's death (diesOfExhaustion). One an Action this client is committing gave (its write's `wildpath.byAction`)
+     * waits for that Action's afterResolution, so it dies among its killed and nothing leaves mid-Action.
+     */
+    async function onEffectChanged(effect, options = null, userId = null) {
+        if (!isActiveGM() || !diesOfExhaustion(effect))
             return;
-        // shortcut: an Action's Exhaustion 6 settles here too, from its effect hook, not with the Action's killed; fold it
-        // into afterResolution if a leavesAtDeath creature reaches Exhaustion 6 mid-Action.
-        if (await apply(effect.parent, { die: true }))
-            await settle(effect.parent);
+        const actor = effect.parent;
+        if ((options?.wildpath?.byAction === true) && (userId === game.user.id) && actor?.uuid) {
+            exhaustedByAction.add(actor.uuid);
+            return;
+        }
+        if (await apply(actor, { die: true }))
+            await settle(actor);
     }
     return { afterResolution, afterPlans, onTurnStart, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
 }

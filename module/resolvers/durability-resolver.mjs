@@ -171,14 +171,22 @@ export function createActorDurabilityMutationPlan(actorSystem, {
 
 /* -------------------------------------------- */
 
+/** A damage plan that keeps its creature above what its damage leaves (Relentless Endurance's 1 Hit Point at 0). */
+export const keptUp = plan => (Number(plan?.to) || 0) > Math.max((Number(plan?.from) || 0) - (Number(plan?.amount) || 0), 0);
+
+/** A damage plan that takes its creature from above 0 to 0 Hit Points, not by massive damage (also when kept up). */
+export const dropsToZero = plan => ((Number(plan?.from) || 0) > 0) && ((Number(plan.from) - (Number(plan.amount) || 0)) <= 0)
+  && ((Number(plan.overflow) || 0) < (Number(plan.max) || 0));
+
 /**
  * A damage or healing plan redone on its creature's health as it is now (`liveSystem`), for a commit after another
  * write landed on it since planning (two Actions planned from one snapshot). The rolled and adjusted amount stays; what
  * depends on its Hit Points (Temporary Hit Points absorbing, the clamp, overflow, the drop to 0, a pool's index) is
  * redone. The same plan when nothing changed. A creature kept up at 0 (Relentless Endurance) stays kept while the damage
  * still drops it; `zeroHpUnchecked` marks a drop to 0 that planning never saw, so its rescue is checked after commit.
- * shortcut: what was decided from the planned drop (Dark One's Blessing's reward, a rescue's payment, the damage event's
- * numbers) is kept even if the creature no longer drops; re-plan zeroHpOutcomes at commit if that shows in play.
+ * What was decided from the planned drop follows the rebased one: a rescue's payment and Dark One's Blessing's reward
+ * commit only while it holds (executeActionMutationTransaction's whenDropped), and a kept record is corrected after
+ * (committedZeroHp).
  */
 export function rebaseActorDurabilityMutationPlan(liveSystem, plan) {
   const isDamage = plan?.type === DURABILITY_CHANGE_TYPES.DAMAGE;
@@ -205,13 +213,12 @@ export function rebaseActorDurabilityMutationPlan(liveSystem, plan) {
   }
   const dealt = plan.amount + Math.max((plan.temporary?.from ?? 0) - (plan.temporary?.to ?? 0), 0);
   const next = createActorDamageMutationPlan(liveSystem, {...options, amount: dealt});
-  const drops = entry => (entry.from > 0) && (entry.to === 0) && (entry.overflow < entry.max);
-  const kept = plan.to > Math.max(plan.from - plan.amount, 0);
-  if ( kept && drops(next) ) {
+  const kept = keptUp(plan);
+  if ( kept && dropsToZero(next) ) {
     const to = Math.min(plan.to, next.max);
     return {...next, to, updates: {...next.updates, [next.path]: to}, rebased: true};
   }
-  return {...next, ...((drops(next) && !kept && !drops(plan)) ? {zeroHpUnchecked: true} : {}), rebased: true};
+  return {...next, ...((dropsToZero(next) && !kept && !dropsToZero(plan)) ? {zeroHpUnchecked: true} : {}), rebased: true};
 }
 
 /**

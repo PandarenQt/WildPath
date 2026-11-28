@@ -234,8 +234,9 @@ export function withResourceRestores(actorSystem, mutationPlan, restores=[], cos
  * A payment's mutation plan redone on its payer's resources as they are now (`liveSystem`), for a commit after another
  * write landed on them since the Action began (another Action's payment, a refill): each resource keeps its own change
  * (`to - from`), a restore up to its maximum, and a spend that what is left can no longer pay fails
- * (`INSUFFICIENT_RESOURCE`). The same plan when nothing changed.
- * shortcut: counted movement is not checked against Speed again; do so if a move between plan and commit shows in play.
+ * (`INSUFFICIENT_RESOURCE`), as does a counted spend (movement, an Action) what it has left now no longer covers: movement
+ * is checked against its Speed again after a move or a lowered Speed landed since planning. The same plan when nothing
+ * changed.
  */
 export function rebaseActorResourceMutationPlan(liveSystem, plan) {
   if ( !plan?.ok || !plan.payments?.length ) return plan;
@@ -249,6 +250,10 @@ export function rebaseActorResourceMutationPlan(liveSystem, plan) {
     if ( !ref ) return {...plan, ok: false, code: RESOURCE_RESOLUTION_CODES.RESOURCE_NOT_FOUND,
       reason: `Actor resource not found for ${payment.resourceId}`};
     const live = ref.counted ? (Number(ref.spent) || 0) : ref.current;
+    // A counted spend is checked as planning checked it, on what is left now (createActorResourceMutationPlan).
+    const amount = Number(payment.amount) || 0;
+    if ( ref.counted && (amount > ref.current) ) return {...plan, ok: false, code: RESOURCE_RESOLUTION_CODES.INSUFFICIENT_RESOURCE,
+      reason: `${payment.resourceId} has ${ref.current} but needs ${amount}`};
     const max = ref.counted ? Infinity : Number(valueAtPath(liveSystem, ref.path.replace(/\.value$/u, ".max")));
     moved.set(payment.path, {path: ref.path, counted: !!ref.counted, live, offset: live - (Number(payment.from) || 0),
       max: Number.isFinite(max) ? Math.max(max, live) : Infinity});

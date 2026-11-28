@@ -199,6 +199,8 @@ export function registerFoundryV14MultiplayerResolution({
     // A reaction's own push (Gathered Swarm's aimed move): only its state, so its landing is its own (`input.pushTo`).
     afterChildCompleted: async ({resolutionId, state}) => {
       await pushes.afterResolution({state});
+      // The Exhaustion 6 it gave dies as it completes, not when its parent does: a parent it stops never completes.
+      await dying.settleDeaths([]);
       // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
       // goes on meanwhile.
       raiseActionPoolChanges({resolutionId, state}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
@@ -379,7 +381,7 @@ export function registerFoundryV14MultiplayerResolution({
     // Built below; only called once a death settles.
     removeTokens: (scene, tokenIds) => summons.dismiss(scene, tokenIds),
     endWithSource: actor => areas.endWithSource(actor)});
-  globalThis.Hooks?.on?.("createActiveEffect", effect => void dying.onEffectChanged(effect));
+  globalThis.Hooks?.on?.("createActiveEffect", (effect, options, userId) => void dying.onEffectChanged(effect, options, userId));
   // A creature in the air that gets Prone, or loses its Speed, falls (2024).
   const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null),
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
@@ -439,7 +441,7 @@ export function registerFoundryV14MultiplayerResolution({
   // 2024: an Incapacitated creature's concentration ends; everything it sustains ends with it (active GM).
   globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EndConcentration") ?? "EndConcentration"}, error)));
-  globalThis.Hooks?.on?.("updateActiveEffect", effect => void dying.onEffectChanged(effect));
+  globalThis.Hooks?.on?.("updateActiveEffect", (effect, _changed, options, userId) => void dying.onEffectChanged(effect, options, userId));
   // The status watcher (active GM): `statusEnds` and `sourceAway` endings, and the Temporary Hit Points an ending takes back.
   for ( const [hook, created] of [["createActiveEffect", true], ["deleteActiveEffect", false]] ) {
     globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game})
