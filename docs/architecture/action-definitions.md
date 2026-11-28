@@ -115,7 +115,7 @@ debuff with its own rules.
   - **Content keys (2026-11-21).** A key saying what the effect does that its readers find on that stored definition
     while it lasts sits at the top level of the effect entry and is on one list, `CUSTOM_EFFECT_CONTENT_KEYS`
     (action-definitions.mjs), which the condition definition copies as written: `amount` (a drain, below),
-    `drawsAtTurnStart` (below), `magicWeapon` (action-configuration.md) and `storedCast` (below). Applied again with another value of one
+    `drawsAtTurnStart` (below), `grantedActions` (below), `magicWeapon` (action-configuration.md) and `storedCast` (below). Applied again with another value of one
     (Magic Weapon on another weapon), the effect is replaced like another choice, not refreshed with the old value.
     Before this list the condition definition dropped `drawsAtTurnStart` and `magicWeapon`, so neither a committed Magic
     Weapon nor a committed Confusion worked; only hand-made flags did. An effect committed before the fix lacks them
@@ -137,6 +137,47 @@ debuff with its own rules.
     same spell at the same level refreshes it in place with the old clock. Other uses of the record by data alone: a
     spell-holding ring or rod kept as an effect its giver puts on the wearer (Ring of Spell Storing, cast with the
     giver's DC), a homebrew "held spell" boon given to an ally; the release below serves only those cast at their holder.
+  - **Actions an effect gives (2026-11-28, wave E B34).** `grantedActions` is a content key: a list of Action Item
+    data, the same entries a Spell Scroll carries in `flags.wildpath.grantedActions` (`{name, type?: "action", img?,
+    system: {definition, ruleElements?, description?}}`). While the effect lasts on a creature, that creature (its
+    holder, not its giver) has each as an Action Item of its own, used from its action bar like any other:
+    ```json
+    {"type": "effect", "id": "breath", "name": "Dragon's Breath", "concentration": true,
+     "grantedActions": [{"name": "Dragon's Breath (Exhale)", "system": {"definition": {"...": "an ActionDefinition"}}}]}
+    ```
+    - Validation checks only the shape at definition time (a list; each entry a non-empty `name`, `type` "action" or
+      left out, `system.definition` an object, `system.ruleElements` a valid rule list), since a definition may still
+      hold its cast's `{{choice}}` tokens (`{{damage-type-1}}` as a damage type, `{{spell-slot}}` as a table key),
+      which `bindChoice` fills deep inside `effects` (a lone token by its raw value, so a slot stays a number). Each
+      bound definition is checked whole as it becomes an Item.
+    - `effectGrantedItems(effect)` (effect-sources.mjs) makes the Item data from the committed effect: an `_id` made
+      now, with `{item}` anywhere in the entry replaced by it (its own pool: a cost `{capability: "<pool>.{item}"}`
+      beside a `GrantResource` of that id); its definition through `effectActionDefinition` (a `save.dc` with
+      `fromSource: true` worked out now from the giver its `sourceRef` names, `"{{level}}"` the effect's level; the
+      same helper the reactions an effect carries use, rule-elements.md); `requires` gaining
+      `{hasCondition: <the effect's own status>}` (combined with its own under `all`), so a disabled or suppressed
+      effect (an Antimagic Field) greys it and a copy on another creature is refused; `system.active: true`; and
+      `flags.wildpath.grantedByEffect: <effect id>` (reserved: `RESERVED_SPELL_FLAGS`). An entry whose bound definition
+      is not a valid Action, or whose giver's DC has no giver to read, is left out and named to the creating user
+      (`WILDPATH.NOTICE.GrantedActionRefused`).
+    - `WildPathActiveEffect#_onCreate`, on the creating client only and only when its parent is an Actor, creates
+      them (`keepId`); `_onDelete`, on the deleting client and only on an Actor, deletes that Actor's Items flagged
+      with its id, as `WildPathItem#_onDelete` takes an Item's `grantedBy` Actions. An effect on an Item (an infusion)
+      gives none: an Item's own Actions are its `grantedActions`/`grants`. Another value (a recast with another damage
+      type) replaces the effect, its new Actions made before the old ones go.
+    - `grantedByEffect` is kept apart from `grantedBy`, which about twenty readers take as an Item id.
+    - A creature imported or duplicated with the effect does not run the effect's `_onCreate` (V14 calls it only for
+      documents created on their own), but its granted Items come with it, flagged with the same effect id, which
+      survives the copy; deleting the effect then still takes them.
+    - Reactions stay on Triggers: an effect's reaction is a Trigger with an inline `data.action` (rule-elements.md,
+      *Reactions an effect carries*); `grantedActions` is for Actions used from the bar.
+    - The DC and `"{{level}}"` are fixed as the effect lands (a stacking effect's later level does not rebuild its
+      Actions, unlike a reaction it carries, read anew each time); a giver gone is named by its own lang key
+      (`WILDPATH.NOTICE.GrantedActionNoGiver`). Uses running out do not end the effect (its Action is greyed once its
+      cost can't be paid). No pack writes the key yet (wave E C12 converts Dragon's Breath and Goodberry). Other uses
+      by data alone: a potion whose effect gives its drinker a breath for an hour (Potion of Fire Breath), a boon
+      granting a one-use Action with its own `boon.{item}` pool, a banner's Emanation giving each ally a Bonus Action
+      heal.
   - **The GM's release (2026-11-21, wave D A12).** An enabled effect with a bound record (`storedCastOf`, in the
     automation dispatcher: a `{{token}}` its casting never bound reads as none) shows a GM-only **Release** command on
     its row of the actor sheet, its title naming the stored spell and level. Deciding that the circumstance arose stays

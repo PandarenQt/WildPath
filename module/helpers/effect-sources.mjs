@@ -3,6 +3,8 @@ import {ENTITY_REF_KINDS, parseEntityRef} from "./entity-refs.mjs";
 import {RULE_ELEMENT_TYPES, collectRuleElementContributions, normalizeRuleElementType} from "./rule-elements.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
+// A cycle (action-definitions reaches this module through combat-statistics); read only inside functions.
+import {validateActionDefinition} from "./action-definitions.mjs";
 
 /**
  * Where a creature's effects came from. A condition or custom effect names its source by Actor or Token ref, or by
@@ -44,6 +46,64 @@ export function sourceRefDocument(ref, {fromUuidSync=globalThis.fromUuidSync, ga
     .flatMap(scene => collectionContents(scene.tokens)).find(token => token?.id === parsed.id)?.actor ?? null;
   const uuid = (parsed.kind === ENTITY_REF_KINDS.UUID) ? parsed.key : String(ref ?? "").trim();
   return uuid ? (fromUuidSync?.(uuid) ?? null) : null;
+}
+
+/**
+ * An Action an effect carries (a Trigger's `data.action`, an entry of its `grantedActions`) as its creature uses it: a
+ * save at its giver's DC (`save.dc: {valueExpression, fromSource: true}`: Sanctuary's caster's spell save DC, Dragon's
+ * Breath's) worked out now from the creature its `sourceRef` names, and `"{{level}}"` its effect's level (Mirror Image's
+ * duplicates left). Null when a `fromSource` DC has no giver to read.
+ */
+export function effectActionDefinition(effect, action, {fromUuidSync=globalThis.fromUuidSync}={}) {
+  const dc = action?.save?.dc ?? null;
+  let fixed = null;
+  if ( dc?.fromSource ) {
+    const sourceRef = effect?.flags?.wildpath?.conditionEffect?.sourceRef;
+    const giver = sourceRef ? sourceRefDocument(sourceRef, {fromUuidSync}) : null;
+    const source = giver?.actor ?? giver;
+    fixed = (dc.valueExpression && source)
+      ? Number(evaluateValueExpression(dc.valueExpression, {actor: source, actorSystem: source.system}).value) : null;
+    if ( !Number.isFinite(fixed) ) return null;
+  }
+  const fixedDC = Number.isFinite(fixed) ? {...action, save: {...action.save, dc: {value: fixed}}} : action;
+  return JSON.parse(JSON.stringify(fixedDC).replaceAll("\"{{level}}\"", String(Number(effect?.system?.level) || 1)));
+}
+
+/**
+ * The Action Items a custom effect gives its creature while it lasts (its definition's `grantedActions`: Item data, as
+ * a Spell Scroll carries, Dragon's Breath's Exhale), for its Actor to create: each with an id of its own made now
+ * (`{item}` anywhere in the entry is that id: its own pool, as a cost and a GrantResource name it), its definition as
+ * effectActionDefinition reads it, usable only while its creature has the effect's status (`requires` gains
+ * `hasCondition`, so a disabled or suppressed effect greys it), and flagged `grantedByEffect: <effect id>` to go with it.
+ * An entry whose bound definition is not a valid Action (its validator's `reason`), or whose giver's DC can't be read
+ * (a lang key, `reasonKey`), is left out and listed in `refused` (`{name, reason?, reasonKey?}`).
+ * shortcut: the DC and `"{{level}}"` are read once, as the effect lands; a stacking effect's later level does not
+ * rebuild its Actions. Upgrade when an effect's Action must scale with its count (refresh on system.level changing).
+ */
+export function effectGrantedItems(effect, {fromUuidSync=globalThis.fromUuidSync, randomID=globalThis.foundry?.utils?.randomID}={}) {
+  const flag = effect?.flags?.wildpath?.conditionEffect ?? {};
+  const items = [];
+  const refused = [];
+  for ( const entry of flag.definition?.grantedActions ?? [] ) {
+    const id = randomID();
+    const own = JSON.parse(JSON.stringify(entry).replaceAll("{item}", id));
+    const definition = effectActionDefinition(effect, own.system?.definition ?? {}, {fromUuidSync});
+    if ( !definition ) {
+      refused.push({name: own.name, reasonKey: "WILDPATH.NOTICE.GrantedActionNoGiver"});
+      continue;
+    }
+    const gate = flag.conditionId ? {hasCondition: flag.conditionId} : null;
+    const requires = (definition.requires && gate) ? {all: [definition.requires, gate]} : (definition.requires ?? gate);
+    const bound = requires ? {...definition, requires} : definition;
+    const validation = validateActionDefinition(bound);
+    if ( !validation.ok ) {
+      refused.push({name: own.name, reason: validation.errors.map(entry => `${entry.path}: ${entry.reason}`).join("; ")});
+      continue;
+    }
+    items.push({...own, _id: id, type: "action", system: {...own.system, active: true, definition: bound},
+      flags: {...own.flags, wildpath: {...own.flags?.wildpath, grantedByEffect: effect.id}}});
+  }
+  return {items, refused};
 }
 
 /**

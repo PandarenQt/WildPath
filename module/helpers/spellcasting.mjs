@@ -169,10 +169,11 @@ export function atCastLevel(definition, level) {
 }
 /**
  * `flags.wildpath` keys the system writes or reads on an Item itself: a spell choice may not mark spells with one, or
- * marking a spell would change what it was granted by, its source, its training, its free casts, or make the spell a
- * feature (`damageTwice`, `ignoresResistance`, `slotRecall`, `choiceFor`: read from any active Item).
+ * marking a spell would change what it was granted by (an Item, or an effect: `grantedByEffect`), its source, its
+ * training, its free casts, or make the spell a feature (`damageTwice`, `ignoresResistance`, `slotRecall`, `choiceFor`:
+ * read from any active Item).
  */
-export const RESERVED_SPELL_FLAGS = Object.freeze(["grantedBy", "source", "training", "freeCast", "conversion", "replaced",
+export const RESERVED_SPELL_FLAGS = Object.freeze(["grantedBy", "grantedByEffect", "source", "training", "freeCast", "conversion", "replaced",
     "reactionPolicy", "buildCost", "spellChoice", "damageTwice", "ignoresResistance", "slotRecall", "choiceFor", "summonSource", "onceUsed",
     "grants", "grantedActions", "castingAbilities", "metamagic", "trainingPermanent", "prerequisites", "price", "rarity", "scrollLevel"]);
 /** A feature's spell choice read: the choice, the problem that makes it unreadable, or null without one. */

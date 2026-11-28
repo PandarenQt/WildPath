@@ -1,6 +1,6 @@
 import {WILDPATH} from "../config.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
-import {itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {effectGrantedItems, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {refuseBrokenRules, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
 
 /**
@@ -41,7 +41,8 @@ export default class WildPathActiveEffect extends ActiveEffect {
 
   /**
    * An effect may grant a resource that needs its pool on the Actor (`GrantResource`), and a condition may bring
-   * others with it (2024 Unconscious is also Prone).
+   * others with it (2024 Unconscious is also Prone). A custom effect's Actions (`grantedActions`) are its creature's
+   * while it lasts, made here by the creating client; an effect on an Item (an infusion) gives none.
    */
   _onCreate(data, options, userId) {
     super._onCreate(data, options, userId);
@@ -50,6 +51,14 @@ export default class WildPathActiveEffect extends ActiveEffect {
     for ( const implied of WILDPATH.CONDITIONS[this.system?.type]?.implies ?? [] ) {
       const present = [...(this.parent?.effects ?? [])].some(effect => effect.system?.type === implied);
       if ( !present ) void this.parent?.toggleCondition?.(implied);
+    }
+    if ( (this.parent?.documentName === "Actor") && this.flags?.wildpath?.conditionEffect?.definition?.grantedActions?.length ) {
+      const {items, refused} = effectGrantedItems(this);
+      for ( const {name, reason, reasonKey} of refused ) {
+        globalThis.ui?.notifications?.warn?.(game.i18n.format("WILDPATH.NOTICE.GrantedActionRefused",
+          {effect: this.name, name, reason: reasonKey ? game.i18n.localize(reasonKey) : reason}));
+      }
+      if ( items.length ) void this.parent.createEmbeddedDocuments("Item", items, {keepId: true});
     }
   }
 
@@ -71,10 +80,17 @@ export default class WildPathActiveEffect extends ActiveEffect {
     }
   }
 
-  /** A transformation effect deleted directly (e.g. from the sheet) still takes the form's copied Items. */
+  /**
+   * A transformation effect deleted directly (e.g. from the sheet) still takes the form's copied Items. The Actions it
+   * gave its creature (`grantedByEffect`) go with it, as an Item's go with that Item.
+   */
   _onDelete(options, userId) {
     super._onDelete(options, userId);
-    if ( (userId === game.user.id) && this.flags?.wildpath?.transformation ) void this.parent?.deleteTransformationCopies?.(this.id, this);
+    if ( userId !== game.user.id ) return;
+    if ( this.flags?.wildpath?.transformation ) void this.parent?.deleteTransformationCopies?.(this.id, this);
+    if ( this.parent?.documentName !== "Actor" ) return;
+    const granted = [...(this.parent.items ?? [])].filter(item => item.flags?.wildpath?.grantedByEffect === this.id).map(item => item.id);
+    if ( granted.length ) void this.parent.deleteEmbeddedDocuments("Item", granted);
   }
 
   /** @inheritDoc */

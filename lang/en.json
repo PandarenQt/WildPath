@@ -1573,6 +1573,8 @@
     "NOTICE": {
       "StepFailed": "WildPath: {step} failed. The console has the details.",
       "ItemOutcomeFailed": "WildPath: {action} couldn't destroy or drop {item} (no Item to act on, or no GM connected). Do it by hand.",
+      "GrantedActionRefused": "WildPath: {effect} couldn't give {name} ({reason}).",
+      "GrantedActionNoGiver": "the creature that gave it is gone",
       "Step": {
         "AreaMove": "moving a lasting area",
         "AreaClock": "a lasting area's clock",

@@ -995,12 +995,13 @@ function resolverRequestFromHealingDefinition(definition, runtimeHealing, evalua
  * A custom effect's content keys (what it does), kept as written on its committed effect's definition
  * (`flags.wildpath.conditionEffect.definition`), where their readers find them while it lasts: the amount written into
  * its rules (stampEffectAmount), the RollTable its creature draws as its turn starts (the automation dispatcher), the
- * weapon it makes magical (magicalItem), the spell it holds for a later release (storedCast: Contingency). Applied again
+ * weapon it makes magical (magicalItem), the spell it holds for a later release (storedCast: Contingency), the Actions it
+ * gives its creature (grantedActions: WildPathActiveEffect#_onCreate, effectGrantedItems). Applied again
  * with another value of one, it replaces the old effect (the commit resolver). A new content key a reader finds there
  * joins this list beside its normalizeEffectApplicationDefinition line; its lifecycle keys (endsWhen, restsLeft) keep
  * their own lines.
  */
-export const CUSTOM_EFFECT_CONTENT_KEYS = Object.freeze(["amount", "drawsAtTurnStart", "magicWeapon", "storedCast"]);
+export const CUSTOM_EFFECT_CONTENT_KEYS = Object.freeze(["amount", "drawsAtTurnStart", "grantedActions", "magicWeapon", "storedCast"]);
 
 function customEffectContent(effect) {
   return Object.fromEntries(CUSTOM_EFFECT_CONTENT_KEYS.filter(key => effect[key]).map(key => [key, clonePlain(effect[key])]));
@@ -2223,6 +2224,7 @@ function validateCustomEffect(effect, path, errors) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.storedCast`,
       "A stored cast is {action, level}: an Action Item id, and a level from 0 to 9 (either may be a {{choice}} token)."));
   }
+  if ( effect.grantedActions != null ) validateGrantedActions(effect.grantedActions, `${path}.grantedActions`, errors);
   const duration = effect.duration;
   if ( duration && duration.units && !CUSTOM_EFFECT_DURATION_UNITS.includes(duration.units) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.duration.units`, `Unknown duration unit: ${duration.units}`));
@@ -2230,6 +2232,36 @@ function validateCustomEffect(effect, path, errors) {
   if ( duration && duration.expiry && !CUSTOM_EFFECT_EXPIRY_EVENTS.includes(duration.expiry) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.duration.expiry`, `Unknown duration expiry: ${duration.expiry}`));
   }
+}
+
+/**
+ * A custom effect's `grantedActions`: Item data as a Spell Scroll carries (`{name, type?: "action", img?, system:
+ * {definition, ruleElements?}}`). Only their shape is checked here: a definition may still hold its cast's
+ * `{{choice}}` tokens (a `{{damage-type-1}}` damage type), so each is checked whole once bound, as it becomes its
+ * creature's Item (effectGrantedItems).
+ */
+function validateGrantedActions(grantedActions, path, errors) {
+  if ( !Array.isArray(grantedActions) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, path, "grantedActions is a list of Action Item data."));
+    return;
+  }
+  grantedActions.forEach((entry, index) => {
+    const at = `${path}.${index}`;
+    if ( !isPlainObject(entry) || (typeof entry.name !== "string") || !entry.name.trim() ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${at}.name`, "A granted Action needs a name."));
+      return;
+    }
+    if ( (entry.type != null) && (entry.type !== "action") ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${at}.type`, "A granted Action's type is \"action\"."));
+    }
+    if ( !isPlainObject(entry.system?.definition) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${at}.system.definition`, "A granted Action needs its definition."));
+    }
+    const rules = entry.system?.ruleElements;
+    if ( (rules != null) && !Array.isArray(rules) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${at}.system.ruleElements`, "A granted Action's RuleElements are a list."));
+    } else if ( rules ) validateRuleElementList(rules, `${at}.system.ruleElements`, errors);
+  });
 }
 
 /**
@@ -2639,7 +2671,9 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
       ...(effect.magicWeapon ? {magicWeapon: String(effect.magicWeapon)} : {}),
       // A spell its creature holds while it lasts, to be cast later at that level (Contingency's `{action: "{{stored-spell}}",
       // level: "{{stored-slot}}"}`, bound to the chosen spell's Item id and slot level).
-      ...(effect.storedCast ? {storedCast: clonePlain(effect.storedCast)} : {})} : {}),
+      ...(effect.storedCast ? {storedCast: clonePlain(effect.storedCast)} : {}),
+      // The Actions its creature may use while it lasts (Dragon's Breath's Exhale): effectGrantedItems.
+      ...(effect.grantedActions ? {grantedActions: clonePlain(effect.grantedActions)} : {})} : {}),
     ...(type === "item" ? {item: stringOrNull(effect.item), outcome: stringOrNull(effect.outcome),
       ...(effect.withPool !== undefined ? {withPool: effect.withPool} : {})} : {}),
     ...(effect.repeatSave ? {repeatSave: String(effect.repeatSave)} : {}),

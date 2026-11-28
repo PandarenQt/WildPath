@@ -11,7 +11,7 @@ import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { alliedTokens } from "./foundry-v14-auras.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
-import { conditionsFrom, sourceRefDocument } from "../helpers/effect-sources.mjs";
+import { conditionsFrom, effectActionDefinition, sourceRefDocument } from "../helpers/effect-sources.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
 import { replacedCosts } from "../helpers/action-configuration.mjs";
@@ -149,22 +149,16 @@ export function effectReactionItems(actor, { fromUuidSync = globalThis.fromUuidS
         .flatMap(element => {
         const { action, giverItem, policy, ...data } = element.data;
         const sourceRef = effect.flags?.wildpath?.conditionEffect?.sourceRef;
-        const giver = (sourceRef && (giverItem || action.save?.dc) ? sourceRefDocument(sourceRef, { fromUuidSync }) : null);
         if (giverItem) {
+            const giver = (sourceRef ? sourceRefDocument(sourceRef, { fromUuidSync }) : null);
             const items = [...((giver?.items ?? giver?.actor?.items) ?? [])];
             if (!items.some(item => (item.system?.active !== false) && (item.flags?.wildpath?.source?.identifier === giverItem)))
                 return [];
         }
-        // A save at the DC of the creature that gave the effect (Sanctuary's: its caster's spell save DC), worked out now.
-        const dc = (action.save?.dc ?? null);
-        const source = (giver?.actor ?? giver);
-        const fixed = (dc?.fromSource && dc.valueExpression && source)
-            ? Number(evaluateValueExpression(dc.valueExpression, { actor: source, actorSystem: source.system }).value) : null;
-        if (dc?.fromSource && !Number.isFinite(fixed))
+        // Its giver's DC worked out now, and its effect's level (effectActionDefinition); none without a giver to read.
+        const definition = effectActionDefinition(effect, action, { fromUuidSync });
+        if (!definition)
             return [];
-        const fixedDC = Number.isFinite(fixed) ? { ...action, save: { ...action.save, dc: { value: fixed } } } : action;
-        // Its effect's level where the Action names it (`"{{level}}"`: Mirror Image's d6 for each duplicate left).
-        const definition = JSON.parse(JSON.stringify(fixedDC).replaceAll("\"{{level}}\"", String(Number(effect.system?.level) || 1)));
         return [{ id: `${effect.id}-${String(element.id ?? "reaction")}`, type: "action", name: String(action.label ?? effect.name ?? ""),
                 system: { active: true, definition: definition, ruleElements: [{ ...element, data }] },
                 // One that is no choice (Sanctuary's ward) is used at once (`policy: "always"`).
