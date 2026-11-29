@@ -793,6 +793,32 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Limits: a doubled heal also doubles its flat part (Q154 (b) default); Supreme Healing is still a silent gap (not in
     this slice); Lifedrinker still answers any weapon; the premium books are not reconverted; nothing checked in live
     Foundry.
+- **Actions an effect gives (2026-11-29, wave E C12, effect-grants-action).** Two reads onto a custom effect's existing
+  `grantedActions` (action-definitions.md, "Actions an effect gives"), in `withEffectGrants`, only on a spell whose cast
+  is otherwise "not automated (utility)"; no engine code and no persisted key is new, and nothing names a feature.
+  - `grantedFollowUp`: "(the target|it|that creature) can take a(n) (Magic action|Bonus Action|action) to <verb>", the
+    verb not "make", "repeat", "collect" or "free" (Ensnaring Strike's check and Irresistible Dance's "collect itself"
+    are that effect's way out), on a touch spell with a follow-up that spends no slot: the follow-up is folded out of its
+    own document into the cast's concentration effect as Item data. It rolls at the cast's slot (slotGrowth's table on
+    `{{spell-slot}}`, its cast-level choice dropped), saves against its caster's DC (`fromSource`), loses its component
+    tags, and a damage type the cast's text has it "choose" moves to the cast (`bindChoice`; `{{damage-type-1}}` in the
+    damage and its tag), else it is asked at each use. The cast touches one willing creature, maybe its caster (the
+    potion's ADMINISTERED shape). Other uses: a 2014 Dragon's Breath or a homebrew "gift of flame" worded the same way;
+    the DMG's Potion of Fire Breath needs a "you can take a Bonus Action to" read on its drink when that book is reconverted.
+  - `conjuredConsumable`: "<number> <things> appear", "A creature can take a <cost> to <verb> one <thing>" and "<Verb>ing
+    a <thing> restores N Hit Point(s)" make the cast a self effect for the spell's duration, `stack: "separate"` (each
+    casting its own batch and clock), giving "<Spell> (<Verb>)" in a potion's shape: the read cost plus its own pool
+    (`<spell>.{item}`, that many, never regained), touch at 5 feet, healing N. What its heal sentence goes on to say
+    (", and the berry provides enough nourishment") is noted by hand, and so is who pays: its holder feeds itself or a
+    creature within 5 feet with its own cost, where the text has the eater spend its own. Other use: a homebrew "healing
+    mushrooms" spell.
+  - SRD reconverted: Dragon's Breath (Cast) and Goodberry change; Dragon's Breath (Exhale) is removed (only Draconic
+    Sorcery's grant list named it, and it drops the id; the Exhale's definition id lives on in the grant). Census: SRD
+    real gaps unchanged (both utility notes closed; Goodberry's nourishment and who pays noted), informational one
+    fewer (Dragon's Breath's concentration note).
+  - Limits: only a cast at touch is read (shortcut); another creature eating from its caster's batch with its own
+    Bonus Action is by hand (noted on the item), as for a potion; an Actor holding the old Exhale keeps it as it worked before; the premium
+    books are not reconverted; nothing checked in live Foundry.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;
@@ -1110,7 +1136,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **A follow-up spends no slot (2026-10-19).** An activity dnd5e marks as spending no spell slot
   (`consumption.spellSlot: false`) has no slot choice. Before, 26 SRD follow-ups spent a slot each time:
   - Hunter's Mark's Move Mark and Hex's Curse New Creature;
-  - Flame Blade's attack, Heat Metal's reheat, Dragon's Breath's exhale, Sunbeam's new beam, and more.
+  - Flame Blade's attack, Heat Metal's reheat, Sunbeam's new beam, and more (Dragon's Breath's exhale was one until
+    wave E C12 made it an Action its effect gives the creature touched, above).
   - shortcut: such a follow-up rolls its base level's dice.
 - **Weapon kind (G8).** A weapon's attack carries `attack.weapon`: its base weapon (`longsword`, `light-crossbow`),
   `simple` or `martial`, and its 2024 mastery (`sap`), which weapon training and Weapon Mastery read. 93 SRD weapon

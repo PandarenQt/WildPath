@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1129 automated, 180 manual, 228 features. Creatures: 383.
+Items: 1130 automated, 178 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -446,7 +446,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Dragon Slayer | equipment24 | Dragon Slayer (automated) | — |
 | Dragon Turtle | actors24 | Dragon Turtle (6 items) | — |
 | Dragon Wings | classes24 | Dragon Wings (Dragon Wings) (automated), Dragon Wings (Restore Use) (automated) | — |
-| Dragon's Breath | spells24 | Dragon's Breath (Cast) (manual), Dragon's Breath (Exhale) (automated) | not automated (utility): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand |
+| Dragon's Breath | spells24 | Dragon's Breath (Cast) (automated) | — |
 | Dragonborn | origins24 | Dragonborn (species) | — |
 | Dragonchess | equipment24 | Dragonchess (gear), Dragonchess (Catch Cheating) (automated), Dragonchess (Play to Win) (automated) | — |
 | Dream | spells24 | Dream (automated) | activation: 1 minute is not an action-economy cost |
@@ -716,7 +716,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gold Dragon Wyrmling | actors24 | Gold Dragon Wyrmling (6 items) | — |
 | Golden Lions | equipment24 | Golden Lions (gear), Golden Lions (Use First Lion) (automated), Golden Lions (Use Second Lion) (automated) | — |
 | Goliath | origins24 | Goliath (species) | — |
-| Goodberry | spells24 | Goodberry (manual) | not automated (utility): using it spends its cost; its description says the rest |
+| Goodberry | spells24 | Goodberry (automated) | "Goodberry (Eat)": its holder uses one on itself or a creature within 5 feet, paying the cost; another creature using one itself is by hand; "Goodberry (Eat)": what else its text says using one does is by hand |
 | Gorgon | actors24 | Gorgon (4 items) | — |
 | Grappler | feats24 | Grappler (feature) | — |
 | Grappling Hook | equipment24 | Grappling Hook (gear), Grappling Hook (automated) | — |

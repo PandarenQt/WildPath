@@ -2947,6 +2947,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const usable = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
     .filter(entry => (entry !== summonArea?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
       && (pick(entry, system, "activation").type === "bonus"))), activities);
+  // The Action each activity became, by activity id (withEffectGrants' follow-up).
+  const made = new Map();
   // The tag a stat block attack's own save answers (attackRider), or an item's own "On a hit" rider (hitOffer: a Staff of
   // Withering's charge), on that attack's Action.
   // A non-template weapon's W5 rider (slainRider) answers its own attacks the same way.
@@ -3244,6 +3246,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         creatures, forms, beasts, tables, rollTables, castNotes}});
       if ( cast ) {
         items.push(...cast);
+        made.set(listed._id, cast[0]);
         allNotes.push(...notes);
         continue;
       }
@@ -3937,6 +3940,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( retaliates || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
     if ( reaction?.overfillsAs ) overfills.push({item: reacting, name: reaction.overfillsAs});
     items.push(reacting);
+    made.set(listed._id, reacting);
     // Its holder letting go of the hold it applied (releaseOf: a Cloaker's Detach, Iron Bands' Release).
     const release = releaseOf(document, definition);
     if ( release ) items.push(action(stableId(`${id}:${release.name.toLowerCase()}`), `${document.name} (${release.name})`, release.definition));
@@ -4010,6 +4014,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     allNotes.push(...notes);
   }
   numberedDraw({document, activities: usable, items, itemName, system, notes: allNotes});
+  // The Actions its spell's effect gives its holder (wave E C12): a follow-up its target takes, berries it conjures.
+  if ( spell ) withEffectGrants({document, activities, items, made, folded, allNotes, system, level});
   // Its damage every so often, skipped above, is passive after all when its save carried no effect for it (the save left
   // by hand, or giving no condition).
   const interval = activities.find(entry => intervalDamage(document, entry));
@@ -9655,6 +9661,119 @@ function explosionTrigger(item, {chance, dice, damageType}) {
 }
 
 /**
+ * "the target can take a Magic action to exhale a 15-foot Cone" (Dragon's Breath): an Action its spell's effect gives its
+ * target. Not a check, a save again or freeing itself (Ensnaring Strike's "make a Strength (Athletics) check", Irresistible
+ * Dance's "collect itself"), which are that effect's own ways out.
+ */
+const TARGET_TAKES = /\b(?:the target|it|that creature) can take an? (?:Magic action|Bonus Action|action) to (?!make\b|repeat\b|collect\b|free)\w/iu;
+/** "choose Acid, Cold, Fire, Lightning, or Poison": a damage type chosen as it is cast. */
+const CHOSEN_AT_CAST = /\bchoose \w+(?:, \w+)*,? or \w+\b/iu;
+/** Goodberry's "Ten berries appear", "A creature can take a Bonus Action to eat one berry", "Eating a berry restores 1 Hit Point". */
+const CONJURED = /\b(\w+) \w+ appear\b/iu;
+const CONJURED_USE = /\bA creature can take an? (Magic action|Bonus Action|action) to (\w+) one (\w+)\b/iu;
+const CONJURED_HEALS = /\b\w+ing an? (\w+) restores (\d+) Hit Points?\b/iu;
+
+/**
+ * A spell that does nothing itself but give its holder an Action while its effect lasts (wave E C12), as that effect's
+ * `grantedActions` (action-definitions.md "Actions an effect gives"); its cast's "not automated (utility)" and
+ * "concentration ... by hand" notes go:
+ * - a follow-up its target takes (TARGET_TAKES: Dragon's Breath's exhale), folded from its own document into the effect the
+ *   cast puts on the willing creature it touches (grantedFollowUp);
+ * - things it conjures that a creature uses up to heal (Goodberry's berries: conjuredConsumable), an effect on its caster.
+ */
+function withEffectGrants({document, activities, items, made, folded, allNotes, system, level}) {
+  const cast = items.find(item => (item.type === "action") && !item.system.definition.metadata?.followUp);
+  const notes = cast?.flags.wildpath.conversion.notes ?? [];
+  if ( !notes.some(note => note.startsWith("not automated (utility)")) ) return;
+  // A link's label is its words ("@UUID[...]{Ten berries} appear").
+  const text = plainText(document).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1");
+  const activity = TARGET_TAKES.test(text) ? activities.find(entry => (entry.consumption?.spellSlot === false) && made.has(entry._id)) : null;
+  const granted = activity ? grantedFollowUp({followUp: made.get(activity._id), activity, cast, document, text, system, level})
+    : conjuredConsumable(cast, text, document, system);
+  if ( !granted ) return;
+  cast.system.definition = bindSlot(granted.definition);
+  const dropped = note => note.startsWith("not automated (utility)") || note.startsWith("concentration: its caster concentrates");
+  notes.splice(0, notes.length, ...notes.filter(note => !dropped(note)), ...granted.notes);
+  allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !dropped(note)), ...granted.notes);
+  if ( activity ) {
+    items.splice(items.indexOf(made.get(activity._id)), 1);
+    folded.add(activity);
+  }
+}
+
+/**
+ * The follow-up its target takes (TARGET_TAKES) as Item data its cast's effect gives that creature: its spell's level as the
+ * cast's slot (slotGrowth's table on `{{spell-slot}}`, not its own cast-level choice), its caster's DC (`fromSource`), a
+ * damage type the cast's text has it choose (CHOSEN_AT_CAST) moved to the cast (`bindChoice`, `{{<choice id>}}` in the
+ * damage and its tag), and no component tags (exhaling is not casting). The cast touches one willing creature, maybe its
+ * caster (ADMINISTERED). `{definition, notes}`, or null when its cast-level choice does more than scale damage.
+ * shortcut: only a cast at touch is read; upgrade when a ranged spell gives its target an Action.
+ */
+function grantedFollowUp({followUp, activity, cast, document, text, system, level}) {
+  const own = followUp.system.definition;
+  const castLevel = (own.configuration ?? []).find(choice => choice.fromCast);
+  if ( (system.range?.units !== "touch") || castLevel?.effects?.some(effect => effect.type !== "scaleDamage") ) return null;
+  const typed = CHOSEN_AT_CAST.test(text) ? (own.configuration ?? []).find(choice => choice.type === "damage-type") : null;
+  const retyped = new Set(typed?.effects?.flatMap(effect => effect.componentIds ?? []) ?? []);
+  const typeTags = new Set((own.damage ?? []).filter(component => retyped.has(component.id)).map(component => `damage:${component.damageType}`));
+  const notes = [];
+  const damage = (own.damage ?? []).map(component => {
+    const grown = castLevel ? slotGrowth(component.expression, activity.damage?.parts?.[Number(component.id.split("-").pop()) - 1],
+      {spell: true, level}) : null;
+    if ( grown?.byHand ) notes.push(`"${followUp.name}": its damage growing with a higher spell slot is by hand`);
+    return {...component, ...(grown?.expression ? {expression: grown.expression} : {}),
+      ...(retyped.has(component.id) ? {damageType: `{{${typed.id}}}`} : {})};
+  });
+  const configuration = (own.configuration ?? []).filter(choice => (choice !== castLevel) && (choice !== typed));
+  const {configuration: _choices, ...rest} = own;
+  const definition = {...rest, ...(configuration.length ? {configuration} : {}),
+    tags: [...new Set((own.tags ?? []).filter(tag => !tag.startsWith("component:")).map(tag => (typeTags.has(tag) ? `damage:{{${typed.id}}}` : tag)))],
+    ...(own.save ? {save: {...own.save, dc: own.save.dc?.valueExpression ? {...own.save.dc, fromSource: true} : own.save.dc}} : {}),
+    ...(damage.length ? {damage} : {})};
+  const {concentration, ...casting} = cast.system.definition;
+  const duration = concentration?.duration ?? lastingDuration(system.duration);
+  const entry = {name: followUp.name, type: "action", img: followUp.img,
+    system: {description: followUp.system.description, ruleElements: followUp.system.ruleElements, definition}};
+  return {notes, definition: {...casting, ...structuredClone(ADMINISTERED),
+    configuration: [...(casting.configuration ?? []), ...(typed ? [{...typed, effects: [{type: "bindChoice"}]}] : [])],
+    effects: [{id: identifierOf(document), type: "effect", name: document.name, img: cast.img, ruleElements: [],
+      ...(duration ? {duration} : {}), ...(concentration ? {concentration: true} : {}), grantedActions: [entry]}]}};
+}
+
+/**
+ * Things a spell conjures that a creature uses up, one at a time, to heal (CONJURED, CONJURED_USE, CONJURED_HEALS:
+ * Goodberry's ten berries, a Bonus Action to eat one restoring 1 Hit Point), as its caster's effect for the spell's duration
+ * giving "<Spell> (<Verb>)" in a potion's shape: its own pool of that many (`<spell>.{item}`, never regained), paid with the
+ * read cost, used on its holder or a creature within 5 feet not hostile to it (ADMINISTERED). Each casting is its own batch
+ * with its own clock (`stack: "separate"`). What else using one does ("and the berry provides enough nourishment") is noted.
+ * `{definition, notes}`, or null without that wording.
+ */
+function conjuredConsumable(cast, text, document, system) {
+  const count = CONJURED.exec(text);
+  const use = CONJURED_USE.exec(text);
+  const heals = CONJURED_HEALS.exec(text);
+  const amount = COUNTS[count?.[1].toLowerCase()] ?? number(count?.[1]);
+  if ( !(amount > 0) || !use || !heals || (use[3].toLowerCase() !== heals[1].toLowerCase()) ) return null;
+  const pool = `${identifierOf(document)}.{item}`;
+  const name = `${document.name} (${capitalize(use[2].toLowerCase())})`;
+  const duration = lastingDuration(system.duration);
+  const entry = {name, type: "action", img: cast.img, system: {description: cast.system.description,
+    ruleElements: [{schemaVersion: 1, id: `${identifierOf(document)}-uses`, type: "GrantResource", data: {resourceId: pool,
+      label: document.name, maximum: {type: "constant", value: amount}, recovery: "none"}}],
+    definition: {schemaVersion: 1, id: `${cast.system.definition.id}-${slugify(use[2])}`, label: name, tags: ["magical"],
+      costs: {allOf: [{capability: /bonus/iu.test(use[1]) ? "bonus-action" : "action", amount: 1}, {capability: pool, amount: 1}]},
+      ...structuredClone(ADMINISTERED),
+      healing: [{id: "healing-1", expression: {type: "constant", value: Number(heals[2])}, healingType: "healing"}]}}};
+  const more = /^,? and\b/u.test(text.slice(heals.index + heals[0].length));
+  // Its holder feeds one with its own cost (a potion's shape), so a creature eating one itself, as its text says, is the GM's.
+  return {notes: [`"${name}": its holder uses one on itself or a creature within 5 feet, paying the cost; another creature`
+    + " using one itself is by hand", ...(more ? [`"${name}": what else its text says using one does is by hand`] : [])],
+    definition: {...cast.system.definition, range: {type: "self"}, targeting: {type: "self"},
+      effects: [{id: identifierOf(document), type: "effect", name: document.name, img: cast.img, ruleElements: [],
+        ...(duration ? {duration} : {}), stack: "separate", grantedActions: [entry]}]}};
+}
+
+/**
  * What ends an item, on the Items it became (wave E C9): its last charge (lastChargeEnd) as a Trigger beside each copy of
  * its pool's GrantResource, which identical Triggers answer once (rule-elements.md "Identical Triggers count once"); its
  * reaction's overfill ("explodes as if you activated its Retributive Strike") as a `pool.changed` Trigger on that
@@ -11768,7 +11887,7 @@ function armorClass(document, agility, notes) {
   return value;
 }
 
-const COUNTS = Object.freeze({one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8});
+const COUNTS = Object.freeze({one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10});
 
 /**
  * How many attacks a Multiattack's text makes: each "one/two/... attack(s)" of its first sentence, up to an

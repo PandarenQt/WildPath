@@ -174,7 +174,9 @@ debuff with its own rules.
     - The DC and `"{{level}}"` are fixed as the effect lands (a stacking effect's later level does not rebuild its
       Actions, unlike a reaction it carries, read anew each time); a giver gone is named by its own lang key
       (`WILDPATH.NOTICE.GrantedActionNoGiver`). Uses running out do not end the effect (its Action is greyed once its
-      cost can't be paid). No pack writes the key yet (wave E C12 converts Dragon's Breath and Goodberry). Other uses
+      cost can't be paid). The SRD writes it since wave E C12 (content-packs.md, "Actions an effect gives"): Dragon's
+      Breath's exhale on the creature it touches, and Goodberry's "Goodberry (Eat)" with its own pool of ten
+      (`goodberry.{item}`) on a `stack: "separate"` self effect, one batch per casting. Other uses
       by data alone: a potion whose effect gives its drinker a breath for an hour (Potion of Fire Breath), a boon
       granting a one-use Action with its own `boon.{item}` pool, a banner's Emanation giving each ally a Bonus Action
       heal.
