@@ -33,7 +33,8 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   AURA: "Aura",
   TRIGGER: "Trigger",
   PHASE: "Phase",
-  CARRIED_AREA: "CarriedArea"
+  CARRIED_AREA: "CarriedArea",
+  COMPEL: "Compel"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -155,7 +156,8 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.GRANT_LANGUAGE, grantLanguageRuleElement],
     [RULE_ELEMENT_TYPES.TRIGGER, triggerRuleElement],
     [RULE_ELEMENT_TYPES.PHASE, phaseRuleElement],
-    [RULE_ELEMENT_TYPES.CARRIED_AREA, carriedAreaRuleElement]
+    [RULE_ELEMENT_TYPES.CARRIED_AREA, carriedAreaRuleElement],
+    [RULE_ELEMENT_TYPES.COMPEL, compelRuleElement]
   ]);
 }
 
@@ -1184,6 +1186,35 @@ function carriedAreaRuleElement(ruleElement) {
   return success(emptyContributions());
 }
 
+/** The ways a `Compel` directs its creature's own movement, measured from its effect's giver (foundry-v14-fear.mts). */
+export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside"]);
+/** The creatures a `Compel` lets its creature attack: only the nearest it can see. */
+export const COMPEL_ATTACKS = Object.freeze(["nearest"]);
+
+/**
+ * What a compulsion makes its creature do (frightened, Command, a berserk golem, Compelled Duel):
+ * `{move?: "away" | "toward" | "within" | "outside", feet?, attack?: "nearest"}`. `move` is measured from its effect's
+ * giver: no willing step closer (`away`) or farther (`toward`), none farther while more than `feet` away (`within`: a
+ * leash), none closer while within `feet` (`outside`: a keep-out). `attack: "nearest"` lets its attacks target only the
+ * nearest creature it can see. Read from effects only, where its giver is known.
+ */
+function compelRuleElement(ruleElement) {
+  const {move, feet, attack} = ruleElement.data;
+  if ( (move == null) && (attack == null) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Compel RuleElement requires move or attack.");
+  if ( (move != null) && !COMPEL_MOVES.includes(move) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Compel RuleElement's move is one of ${COMPEL_MOVES.join(", ")}.`);
+  }
+  const banded = ["within", "outside"].includes(move);
+  if ( banded !== (feet != null) || (banded && !(Number.isFinite(feet) && (feet > 0))) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Compel RuleElement's feet (a positive number) goes with move within or outside only.");
+  }
+  if ( (attack != null) && !COMPEL_ATTACKS.includes(attack) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Compel RuleElement's attack is one of ${COMPEL_ATTACKS.join(", ")}.`);
+  }
+  return success({compulsions: [{id: ruleElement.id, ...(move ? {move} : {}), ...(banded ? {feet} : {}), ...(attack ? {attack} : {}),
+    source: ruleElementSource(ruleElement)}]});
+}
+
 function triggerRuleElement(ruleElement) {
   const data = ruleElement.data;
   const event = data.event ?? data.eventType ?? null;
@@ -1304,6 +1335,7 @@ function emptyContributions() {
     extraAttacks: [],
     armorClasses: [],
     reveals: [],
+    compulsions: [],
     triggers: []
   };
 }
@@ -1338,6 +1370,7 @@ function mergeContributions(target, source={}) {
   target.extraAttacks.push(...(source.extraAttacks ?? []));
   target.armorClasses.push(...(source.armorClasses ?? []));
   target.reveals.push(...(source.reveals ?? []));
+  target.compulsions.push(...(source.compulsions ?? []));
   target.triggers.push(...(source.triggers ?? []));
 
   const damage = source.damageAdjustments ?? {};

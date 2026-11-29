@@ -43,7 +43,7 @@ import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-re
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
 import {attackSight, ineligibleTarget, placeContext} from "../adapters/foundry-v14-senses.mjs";
-import {fearContext} from "../adapters/foundry-v14-fear.mjs";
+import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
 import {COVER_BONUS, COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "../adapters/foundry-v14-cover.mjs";
 
 /** Whether a creature's Token fails its Action's `targeting.eligible` (ineligibleTarget). */
@@ -1210,6 +1210,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     // Only a creature its `targeting.eligible` admits (Dreadful Glare: one that sees the mummy); refused, nothing spent (Q127
     // default). An area leaves the others out instead (foundryActionArea).
     [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), sourceToken), ["WILDPATH.COMMON.NotEligible"]],
+    // A compulsion's attack (`Compel` `attack: "nearest"`: a berserk golem) only at the nearest creature it can see.
+    [entry => !unchecked && Boolean(definition?.attack) && compelledAttackBarred(sourceToken, tokenOf(entry)),
+      ["WILDPATH.REFUSAL.CompelledNearest", {name: actor.name ?? ""}]],
     // Another creature only (`targeting.notSelf`: Help aids someone else).
     [entry => definition?.targeting?.notSelf && (entry.actor === actor), ["WILDPATH.COMMON.NotSelf"]],
     // Only a creature with this condition from its source (`targeting.sourceCondition`: Reel pulls one Grappled by it).

@@ -149,7 +149,7 @@
     "activation: 10 minute is not an action-economy cost"
   ],
   "Clay Golem [mmClayGolem00000]": [
-    "Berserk: draw: what else its result's text says is by hand"
+    "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand"
   ],
   "Cloak of the Bat [dmgCloakOfTheBat]": [
     "\"Grip Edges\" is passive or triggered: not automated"
@@ -366,7 +366,7 @@
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
   "Flesh Golem [mmFleshGolem0000]": [
-    "Berserk: draw: what else its result's text says is by hand",
+    "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand",
     "Berserk: \"Calm Check\" is passive or triggered: not automated"
   ],
   "Forbiddance [phbsplForbiddanc]": [

@@ -524,6 +524,15 @@ test("a CarriedArea is a known rule that contributes nothing and checks its shap
   assert.equal(carried({...ground, persistence: {...ground.persistence, concentration: false}}).ok, true, "concentration false is none");
 });
 
+test("a Compel contributes its move or attack, and refuses a move without its band or a band without its move", () => {
+  const compel = data => evaluateRuleElement({schemaVersion: 1, id: "c", type: "Compel", data});
+  assert.deepEqual(compel({move: "within", feet: 30}).contributions.compulsions.map(({id, move, feet}) => [id, move, feet]), [["c", "within", 30]]);
+  assert.deepEqual(compel({attack: "nearest"}).contributions.compulsions.map(({move, attack}) => [move, attack]), [[undefined, "nearest"]]);
+  const refused = [{}, {move: "sideways"}, {move: "within"}, {move: "outside", feet: 0}, {move: "away", feet: 10}, {attack: "random"}].map(compel);
+  assert.deepEqual(refused.map(entry => [entry.ok, entry.code]), refused.map(() => [false, RULE_ELEMENT_CODES.INVALID]),
+    "nothing, an unknown move, a band without feet or with none, feet on a plain move, an unknown attack");
+});
+
 test("damage dice outcomes: reroll-damage-die (count, once a turn) and critical-dice, each limited to its damage types", () => {
   const outcome = data => evaluateRuleElement({schemaVersion: 1, id: "o", type: "RollOutcome", data: {domains: ["damage.melee"], damageTypes: ["piercing"], ...data}});
   assert.deepEqual(outcome({outcome: "reroll-damage-die", once: "turn"}).contributions.rollOutcomes.map(entry => [entry.count, entry.once,

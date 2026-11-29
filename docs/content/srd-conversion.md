@@ -285,7 +285,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Circlet of Blasting | equipment24 | Circlet of Blasting (gear), Circlet of Blasting: Scorching Ray (automated) | — |
 | Clairvoyance | spells24 | Clairvoyance (automated) | activation: 10 minute is not an action-economy cost |
 | Clawed Gauntlet | equipment24 | Clawed Gauntlet (automated) | — |
-| Clay Golem | actors24 | Clay Golem (9 items) | Berserk: draw: what else its result's text says is by hand |
+| Clay Golem | actors24 | Clay Golem (9 items) | Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand |
 | Cleric | classes24 | Cleric (class) | — |
 | Climber's Kit | equipment24 | Climber's Kit (gear) | — |
 | Cloak of Arachnida | equipment24 | Cloak of Arachnida (gear), Cloak of Arachnida: Web (automated) | damage: what its text deals apart from the save is by hand; save: a failure gives restrained (its text); the rest is by hand |
@@ -616,7 +616,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Flaming Sphere | actors24 | Flaming Sphere (2 items) | — |
 | Flask | equipment24 | Flask (gear) | — |
 | Fleet Step | classes24 | Fleet Step (feature) | — |
-| Flesh Golem | actors24 | Flesh Golem (8 items) | Berserk: draw: what else its result's text says is by hand; Berserk: "Calm Check" is passive or triggered: not automated |
+| Flesh Golem | actors24 | Flesh Golem (8 items) | Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand; Berserk: "Calm Check" is passive or triggered: not automated |
 | Flesh to Stone | spells24 | Flesh to Stone (automated) | — |
 | Floating Disk | spells24 | Floating Disk (automated) | — |
 | Floating Disk | actors24 | Floating Disk (1 items) | — |

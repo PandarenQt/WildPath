@@ -36,6 +36,7 @@ The default registry currently supports these contribution types:
 - `CarriedArea` (a lasting emanation its creature carries; contributes nothing; the handler checks only that `area` is
   an emanation with no lifetime of its own; `validateCarriedArea` and the areas adapter's `ownAreas` read it: the
   `CarriedArea` section)
+- `Compel` (what a compulsion makes its creature do; contributes `compulsions`: the `Compel` section)
 
 Handlers return contribution bundles only:
 
@@ -2002,6 +2003,34 @@ counts. `area` is `summon.area`'s shape. It contributes nothing to any rule read
 - **Uses.** A gibbering mouther's Aberrant Ground, a Fire Elemental's Fire Form (size 0, `includesSpace`, a trigger with
   `mover: "anchor"`), a cloak of moving silence (an effect carrying Silence's held effects), a briar golem's Spike Growth
   ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`).
+
+## Compel (2026-11-29, gap-analysis framework 8)
+
+`{type: "Compel", data: {move?: "away" | "toward" | "within" | "outside", feet?, attack?: "nearest"}}`: a compulsion on
+its effect's creature, measured from the effect's giver (effect-sources.mjs). At least one of `move` and `attack`;
+`feet` (a positive number) goes with `within` and `outside` only. It contributes `compulsions` entries `{id, move?,
+feet?, attack?, source}`; `foundry-v14-fear.mts` reads them from each enabled effect (its own rules, and its statuses'
+condition rules read live), so a Compel on an Item, with no giver, does nothing.
+
+| Key | Its rule | Uses |
+| --- | --- | --- |
+| `move: "away"` | no willing step closer to the giver | Frightened (config.mjs), Command's Flee |
+| `move: "toward"` | no willing step farther | Command's Approach |
+| `move: "within", feet` | no willing step farther while beyond `feet` (a leash) | Compelled Duel (books) |
+| `move: "outside", feet` | no willing step closer while within `feet` (a keep-out) | Abjure the Extraplanar (books) |
+| `attack: "nearest"` | its attacks may target only the nearest creature it can see (`compelledAttackBarred`, the authority's targeting limits, `WILDPATH.REFUSAL.CompelledNearest`) | a Clay or Flesh Golem's Berserk |
+
+- The movement half is the movement authority's `directedMovementPolicy` (movement-paths.md); forced movement is not
+  willing. The attack half is checked as its creature's own Action is (not for an Action the authority runs).
+- "Nearest" counts living creatures it can see (`tokenSees`) by the distance between their spaces; with none it can see,
+  any target stands.
+- The converter writes it from words, "you" being the effect's giver (`compelRules`): "can't willingly move to a space
+  (that is) more than N feet away from you", "can't willingly end its move in a space within N feet of you", "attacks the
+  nearest creature it can see" (a Bloodied roll's marker, `bloodiedRoll`); and on Command's Approach and Flee.
+- shortcut: "nearest" is measured where it stands as it attacks, and on any turn; that it must attack at all (an object
+  when no creature is near), a move in a random direction or an attack on a random creature (a gibbering mouther,
+  Confusion), and a compulsion anchored on something other than its giver (Antipathy/Sympathy's target, Symbol's glyph)
+  are not built: forced turns and anchors are the next slice (framework 5).
 
 ## Future Types
 

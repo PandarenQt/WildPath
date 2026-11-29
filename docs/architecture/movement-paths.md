@@ -683,6 +683,13 @@ and it "can't willingly move closer to the source of its fear" (`adapters/foundr
 - **Moving.** The movement authority's transition policy (`directedMovementPolicy`, for voluntary movement) refuses a
   step that brings it closer to a source of its fear. Commanded Flee works the same way; Commanded Approach refuses a
   step away. Forced movement is not willing.
+- **Compulsions (2026-11-29, gap-analysis framework 8).** What directs a creature is data, a `Compel` RuleElement on
+  its effect (rule-elements.md), measured from that effect's giver, no longer a table of status ids. Frightened's is in
+  its condition's rules (config.mjs), read live by status so a Frightened effect made before it still directs; Command's
+  Approach and Flee carry theirs on the converted effect, and a Command effect written before (only its status) reads as
+  the rule it now carries. Beside `away` and `toward`, `within` (a leash: no willing step farther while more than `feet`
+  from the giver, Compelled Duel) and `outside` (a keep-out: no willing step closer while within `feet`, Abjure the
+  Extraplanar), measured in feet between the nearest spaces. Each refusal names the effect (`WILDPATH.REFUSAL.Compel*`).
 
 Live (GM browser, 14.369): QA Ally Frightened of the Bandit Captain could not step toward it, but stepped away. With a
 wall between them its attacks had no Disadvantage.

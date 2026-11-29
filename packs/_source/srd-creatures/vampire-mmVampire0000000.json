@@ -756,6 +756,14 @@
                     ],
                     "maximum": 0
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "commanded-toward",
+                  "type": "Compel",
+                  "data": {
+                    "move": "toward"
+                  }
                 }
               ],
               "duration": {
@@ -797,7 +805,16 @@
               "type": "effect",
               "name": "Commanded: Flee",
               "slug": "commanded-flee",
-              "ruleElements": [],
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "commanded-away",
+                  "type": "Compel",
+                  "data": {
+                    "move": "away"
+                  }
+                }
+              ],
               "duration": {
                 "value": 1,
                 "units": "rounds",

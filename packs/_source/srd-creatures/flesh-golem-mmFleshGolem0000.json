@@ -230,6 +230,14 @@
                             }
                           }
                         }
+                      },
+                      {
+                        "schemaVersion": 1,
+                        "id": "compel-nearest",
+                        "type": "Compel",
+                        "data": {
+                          "attack": "nearest"
+                        }
                       }
                     ]
                   }
@@ -334,7 +342,7 @@
           },
           "conversion": {
             "notes": [
-              "draw: what else its result's text says is by hand",
+              "draw: its result attacks only the nearest creature it can see; what else its text says is by hand",
               "\"Calm Check\" is passive or triggered: not automated"
             ]
           }
@@ -686,7 +694,7 @@
       },
       "conversion": {
         "notes": [
-          "Berserk: draw: what else its result's text says is by hand",
+          "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand",
           "Berserk: \"Calm Check\" is passive or triggered: not automated"
         ]
       }

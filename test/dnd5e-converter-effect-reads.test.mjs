@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, corpseEscape} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {compelRules, convertItem, corpseEscape} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -320,7 +320,12 @@ test("R9: a state rolled for as a Bloodied turn starts (a golem's Berserk) is a 
   const [marker] = action.effects;
   assert.deepEqual([marker.slug, marker.ruleElements[0].data.predicate, marker.ruleElements[0].data.action.ends],
     ["berserk", {not: {bloodied: true}}, {statuses: ["berserk"]}]);
-  assert.deepEqual(result.notes, ["draw: what else its result's text says is by hand"]);
+  // "attacks the nearest creature it can see": its marker's Compel; without that sentence, nothing more is read.
+  assert.deepEqual(marker.ruleElements.slice(1), [{schemaVersion: 1, id: "compel-nearest", type: "Compel", data: {attack: "nearest"}}]);
+  assert.deepEqual(result.notes, ["draw: its result attacks only the nearest creature it can see; what else its text says is by hand"]);
+  const plain = berserk(BERSERK.replace(" On each of its turns while berserk, the golem attacks the nearest creature it can see.", ""));
+  assert.deepEqual([plain.items[0].system.ruleElements[0].data.action.effects[0].ruleElements.length, plain.notes],
+    [1, ["draw: what else its result's text says is by hand"]]);
   valid(action);
   // Without its ending ("no longer Bloodied") nothing is read.
   assert.ok(berserk(BERSERK.replace(" or it is no longer Bloodied", "")).notes[0].includes("is passive or triggered"));
@@ -370,4 +375,31 @@ test("B21: a die rolled as its creature gains a condition is an effect.applied T
   valid(action);
   // Without a DC in its text or its save activity nothing is read.
   assert.ok(topple(TOPPLE, "").notes.some(note => note.includes("is passive or triggered")));
+});
+
+// Framework 8 (compulsions): a leash, a keep-out and an attack on the nearest creature, "you" being the effect's giver.
+// The leash and keep-out wordings are synthetic, in the shape of the book spells that use them.
+test("compelRules reads a leash, a keep-out and a nearest-creature attack, and nothing anchored elsewhere", () => {
+  const compel = (id, data) => [{schemaVersion: 1, id, type: "Compel", data}];
+  assertReads(compelRules, {none: [], reads: [
+    {name: "leash", text: "It can't willingly move to a space that is more than 20 feet away from you.", expected: compel("compel-within", {move: "within", feet: 20})},
+    {name: "leash, curly", text: "the target can’t willingly move to a space more than 15 feet from you", expected: compel("compel-within", {move: "within", feet: 15})},
+    {name: "keep-out", text: "The creature can't willingly end its move in a space within 10 feet of you.", expected: compel("compel-outside", {move: "outside", feet: 10})},
+    {name: "berserk", text: "While raging, the beast attacks the nearest creature it can see.", expected: compel("compel-nearest", {attack: "nearest"})}],
+  misses: [
+    {name: "anchored on another creature", text: "If the creature is within 5 feet of the target, the creature can't willingly move away."},
+    {name: "fleeing, no distance", text: "It must spend its turns trying to move as far away from you as it can."},
+    {name: "nearest, not an attack", text: "It moves toward the nearest creature it can see."}]});
+});
+
+test("an effect whose failed save leashes its creature to the caster takes that Compel", () => {
+  const leash = text => spell("Tether Hex", text, {s: activity("actsave000000000", "save", {save: {...SPELL_SAVE, ability: ["wis"]},
+    effects: [{_id: "efftether0000000"}], consumption: {targets: [], spellSlot: true}})}, [effect("efftether0000000", "Tethered")]);
+  const result = leash("<p>The target makes a Wisdom saving throw. On a failed save, it can't willingly move to a space that is more than"
+    + " 30 feet away from you for the duration.</p>");
+  const tethered = result.items[0].system.definition.effects[0];
+  assert.deepEqual(tethered.ruleElements, [{schemaVersion: 1, id: "compel-within", type: "Compel", data: {move: "within", feet: 30}}]);
+  valid(result.items[0].system.definition);
+  const loose = leash("<p>The target makes a Wisdom saving throw. On a failed save, it feels the pull of your voice.</p>");
+  assert.deepEqual(loose.items[0].system.definition.effects[0].ruleElements ?? [], []);
 });

@@ -9620,6 +9620,24 @@ test("a willing creature only (targeting.notHostile): a target hostile to its so
   assert.deepEqual([enemy.ok, enemy.reason], [false, "WILDPATH.COMMON.NotWilling"]);
 });
 
+test("a compulsion to attack the nearest creature it can see (Compel attack: nearest) refuses an attack on a farther one", async t => {
+  const fixture = syntheticRuntimeFixture(t);
+  const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  const bystander = fakeTokenDocument({id: "bystander", actor: withFoundryActorSystem(fakeActor("bystander", {system: actorSystem()})),
+    scene: fixture.scene, offset: {i: 0, j: 1}});
+  fixture.scene.tokens.push(bystander);
+  fixture.sourceActor.effects = [{id: "berserk", name: "Berserk", statuses: new Set(["berserk"]),
+    system: {ruleElements: [{schemaVersion: 1, id: "compel-nearest", type: "Compel", data: {attack: "nearest"}}]}}];
+  const near = await use();
+  assert.equal(near.ok, true, JSON.stringify(near.reason));
+  // The target steps back two fields: the bystander beside the golem is now the nearest.
+  Object.assign(fixture.targetToken, {x: 3 * fixture.scene.grid.sizeX, getOccupiedGridSpaceOffsets: () => [{i: 3, j: 0}]});
+  const far = await use();
+  assert.deepEqual([far.ok, far.reason], [false, "WILDPATH.REFUSAL.CompelledNearest"]);
+  fixture.sourceActor.effects = [];
+  assert.equal((await use()).ok, true, "without its Compel any target stands");
+});
+
 test("another creature only (targeting.notSelf): its source targeting itself is refused, another creature is not", async t => {
   const definition = {schemaVersion: 1, id: "action:help", label: "Help", costs: {allOf: []},
     range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, notHostile: true, notSelf: true}};

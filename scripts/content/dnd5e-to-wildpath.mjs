@@ -5288,7 +5288,7 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
     ...[...new Set((restChosen ? [] : sentences).map(part => SPEED_EQUAL.exec(part)?.[1]?.toLowerCase()).filter(Boolean))]
       .map(mode => movementEqualToSpeed(`${MOVEMENT_WORDS[mode] ?? mode}-speed`, MOVEMENT_WORDS[mode] ?? mode)),
     // "You can read any language" (The Third Eye): written text in every language, not speech (`writtenOnly`).
-    ...rule(restChosen ? /(?!)/u : READS_ANY, {id: "read-any-language", type: "GrantLanguage", data: {language: "any", writtenOnly: true}})];
+    ...rule(restChosen ? /(?!)/u : READS_ANY, {id: "read-any-language", type: "GrantLanguage", data: {language: "any", writtenOnly: true}}), ...compelRules(words)];
   // One effect has one duration: the others' sentence's "until", the effect's own beside another rule read, else the first
   // list's. A list timed otherwise is left unread (by hand), never cut or stretched to it.
   // One hindering attacks on its source alone is timed by any of its sentences ("glimmers ... until the start of your next turn").
@@ -5338,6 +5338,22 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   return {slug, ruleElements, unread, repeats: (ruleElements.length < read.length) || nextHeld, ...(alsoUser ? {alsoUser} : {}),
     ...(nextKept ? {nextAttack: nextKept} : {}), ...(attackedNext ? {attackedNext} : {}), ...(rests ? {restsLeft: 1} : {}),
     ...(again ? {replacesEarlier: true} : {}), ...(duration ? {duration} : {})};
+}
+/**
+ * What a compulsion's words make its creature do, "you" being the effect's giver (a `Compel` rule each, rule-elements.md):
+ * "can't willingly move to a space more than 30 feet away from you" (a leash, `within`), "can't willingly end its move in
+ * a space within 30 feet of you" (a keep-out, `outside`), "attacks the nearest creature it can see" (a berserk golem).
+ */
+const COMPEL_WITHIN = /\bcan(?:not|[’']t) willingly (?:move to|end its move in) a space (?:that is )?more than (\d+) feet (?:away )?from you\b/iu;
+const COMPEL_OUTSIDE = /\bcan(?:not|[’']t) willingly (?:move to|end its move in) a space within (\d+) feet of you\b/iu;
+const COMPEL_NEAREST = /\battacks the nearest creature it can see\b/iu;
+export function compelRules(words) {
+  const text = String(words ?? "");
+  const compel = (id, data) => ({schemaVersion: 1, id, type: "Compel", data});
+  const [within, outside] = [COMPEL_WITHIN, COMPEL_OUTSIDE].map(pattern => pattern.exec(text)?.[1]);
+  return [...(within ? [compel("compel-within", {move: "within", feet: Number(within)})] : []),
+    ...(outside ? [compel("compel-outside", {move: "outside", feet: Number(outside)})] : []),
+    ...(COMPEL_NEAREST.test(text) ? [compel("compel-nearest", {attack: "nearest"})] : [])];
 }
 // "have its Speed reduced to 0" (a Hunting Trap's failure, effectTextRules); and a sentence saying only that, read whole.
 const SPEED_ZERO = /\bSpeed (?:is )?reduced to 0\b/iu;
@@ -8080,20 +8096,22 @@ const effectsByHand = (document, activity) => EFFECTS_BY_HAND[`${identifierOf(do
 const commanded = (name, rules=[], slug=null) => ({type: "effect", name: `Commanded: ${name}`, ...(slug ? {slug} : {}),
   ruleElements: rules, duration: {value: 1, units: "rounds", expiry: "turnEnd"}});
 const turnCap = (id, resources) => ({schemaVersion: 1, id, type: "ResourceCap", data: {resources, maximum: 0}});
+// Its movement from its commander (`Compel`, foundry-v14-fear.mts).
+const compelMove = move => ({schemaVersion: 1, id: `commanded-${move}`, type: "Compel", data: {move}});
 
 /**
  * Options an Action's effect is chosen from when it is used, by its 2024 text (Command's five commands). Each option is
  * one or more effects; a failed save applies the one chosen:
- * - Approach: it moves toward its commander, and can't move away (`commanded-approach`) or take an action.
+ * - Approach: it moves toward its commander, and can't move away (its `Compel`) or take an action.
  * - Drop: it drops what it holds when its turn starts (documents/actor.mjs) and ends its turn.
- * - Flee: it moves away (`commanded-flee`: it can't move closer), with only Dash or Disengage as its action.
+ * - Flee: it moves away (its `Compel`: it can't move closer), with only Dash or Disengage as its action (`commanded-flee`).
  * - Grovel: Prone, and its turn ends. Halt: it doesn't move or take an action or Bonus Action.
  */
 const CHOICES_BY_HAND = Object.freeze({
   command: {chooseOne: "Command", options: [
-    {label: "Approach", effects: [commanded("Approach", [turnCap("approach", ["action", "bonus"])], "commanded-approach")]},
+    {label: "Approach", effects: [commanded("Approach", [turnCap("approach", ["action", "bonus"]), compelMove("toward")], "commanded-approach")]},
     {label: "Drop", effects: [commanded("Drop", [turnCap("drop", ["movement", "action", "bonus"])], "commanded-drop")]},
-    {label: "Flee", effects: [commanded("Flee", [], "commanded-flee")]},
+    {label: "Flee", effects: [commanded("Flee", [compelMove("away")], "commanded-flee")]},
     {label: "Grovel", effects: [{type: "condition", conditionId: "prone"}, commanded("Grovel", [turnCap("grovel", ["movement", "action", "bonus"])])]},
     {label: "Halt", effects: [commanded("Halt", [turnCap("halt", ["movement", "action", "bonus"])])]}
   ]}
@@ -11142,13 +11160,16 @@ function bloodiedRoll(document, activity) {
   if ( !effect || (count !== 1) || !(on >= 1) || (on > faces) || !/\bno longer Bloodied\b/iu.test(plainText(document)) ) return null;
   const slug = slugify(said[4]);
   const self = {costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}};
-  return {notes: ["draw: what else its result's text says is by hand"], rule: {schemaVersion: 1, id: `${slug}-roll`, type: "Trigger",
+  // "On each of its turns while berserk, the golem attacks the nearest creature it can see": its marker's Compel.
+  const compelled = compelRules(plainText(document));
+  return {notes: [compelled.length ? "draw: its result attacks only the nearest creature it can see; what else its text says is by hand"
+    : "draw: what else its result's text says is by hand"], rule: {schemaVersion: 1, id: `${slug}-roll`, type: "Trigger",
     data: {kind: "automation", event: "turn.started", predicate: {all: [{bloodied: true}, {not: {hasCondition: slug}}]},
       action: {schemaVersion: 1, id: `action:${slug}-roll`, label: document.name, ...self,
         effects: [{id: slug, type: "effect", name: effect.name, slug, ...(effect.img ? {img: effect.img} : {}),
           ruleElements: [{schemaVersion: 1, id: `${slug}-ends`, type: "Trigger", data: {kind: "automation", event: "turn.started",
             predicate: {not: {bloodied: true}}, action: {schemaVersion: 1, id: `action:${slug}-ends`, label: effect.name, ...self,
-              ends: {statuses: [slug]}}}}]}],
+              ends: {statuses: [slug]}}}}, ...compelled]}],
         ...dieKeepDraw(document.name, faces, slug, roll => roll === on)}}}};
 }
 
