@@ -1810,6 +1810,9 @@ Asked by the wave E effect-end-conditions design.
 - Built meanwhile (2026-11-23, wave E B18): (a) as the default. The `damages` and `forcesSave` endings count its
   creature's automatic runs too, `acts` only an Action it used (action-definitions.md, "Endings an Action brings
   about"); no pack writes them until lane A's C8.
+- Built (2026-11-29, wave E C8): (a) and (b) as the defaults. The converter's withEndings writes the wider `endsWhen`
+  lists: Invisibility and its carriers, One with Shadows and Sanctuary end on an attack roll, damage or a spell; the
+  Aboleth's charm on its death or another plane; the devils' wounds on a spell's healing.
 
 ### Q153. Redirect after damage is reduced to 0: which damage type? (2026-11-22)
 Asked by the wave E reduce-to-zero-redirect design.

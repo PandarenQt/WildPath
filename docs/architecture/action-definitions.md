@@ -1161,7 +1161,8 @@ end itself: Hideous Laughter's Prone ("it can't end the Prone condition on itsel
   condition (Q19) still ends. A deletion marked `{wildpath: {ended: false}}` is a move, not an ending (a condition handed
   to a possessed body, `giveFormConditions`), and passes.
 - **What still ends it.** A GM, and its own endings (its duration, a repeated save, concentration, an Escape), which
-  run on the active GM (multiplayer-authority.md).
+  run on the active GM (multiplayer-authority.md), and its `endsWhen` endings (endEffects' `{wildpath: {endedBy}}`),
+  which may commit on a player's client (a `healed` ending), so a locked row may carry C8's endings too.
 - **Converter.** `lockedCondition` reads "can't end the <condition> condition on itself" and locks that condition's row;
   with no such row the old by-hand note stays.
 - shortcut: standing up from Prone is not a modelled move, so the lock forbids only a player's ending of it by hand;

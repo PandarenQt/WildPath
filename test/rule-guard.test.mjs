@@ -72,6 +72,7 @@ test("a locked effect's sheet edits that end it are refused; a move to a possess
   assert.equal(refused({"duration.value": 0}), true, "a dotted duration key");
   assert.equal(refused({description: "x"}), false, "its text");
   assert.equal(refuseLockedEnding(prone, player, {options: {wildpath: {ended: false}}, ui, game}), false, "moved, not ended");
+  assert.equal(refuseLockedEnding(prone, player, {options: {wildpath: {endedBy: "healed"}}, ui, game}), false, "its own endsWhen ending");
   assert.equal(refuseLockedEnding(prone, player, {options: {}, ui, game}), true, "deleted");
 });
 

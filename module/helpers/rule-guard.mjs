@@ -88,8 +88,9 @@ export function refusePlayerMechanics(document, changes, user, {game=globalThis.
  * Whether `user`'s ending of `effect` must be refused: an effect row's `metadata.locked: true` is one its creature
  * cannot end itself (Hideous Laughter's Prone: "it can't end the Prone condition on itself"), so a player's Token HUD,
  * sheet toggle, delete, or effect sheet edit that switches it off, drops one of its statuses or changes its duration
- * leaves it. A GM may, and its own endings (its duration, a repeated save, concentration) run on the active GM; a move
- * that is no ending (`{wildpath: {ended: false}}`, a condition handed to a possessed body) passes. Its player is told so.
+ * leaves it. A GM may, and its own endings (its duration, a repeated save, concentration) run on the active GM; its
+ * `endsWhen` endings (`{wildpath: {endedBy}}`, from endEffects on whichever client commits them) and a move that is no
+ * ending (`{wildpath: {ended: false}}`, a condition handed to a possessed body) pass. Its player is told so.
  * @param {{name?: string, flags?: object, statuses?: Iterable<string>}} effect
  * @param {{isGM?: boolean}|null} user
  * @param {{changes?: object, options?: object, game?: any, ui?: any}} [options]   `changes` for an update, none for a
@@ -98,7 +99,8 @@ export function refusePlayerMechanics(document, changes, user, {game=globalThis.
  */
 export function refuseLockedEnding(effect, user, {changes=null, options=null, game=globalThis.game, ui=globalThis.ui}={}) {
   if ( !user || user.isGM || (effect?.flags?.wildpath?.conditionEffect?.metadata?.locked !== true) ) return false;
-  if ( options?.wildpath?.ended === false ) return false;
+  // Its own endsWhen ending (endEffects' `endedBy`) may commit on a player's client (a potion's `healed`).
+  if ( (options?.wildpath?.ended === false) || (typeof options?.wildpath?.endedBy === "string") ) return false;
   if ( changes && !endsLocked(effect, changes) ) return false;
   ui?.notifications?.warn?.(game?.i18n?.format?.("WILDPATH.RULES.Locked", {name: effect.name ?? ""}) ?? "Only the GM can end that.");
   return true;
