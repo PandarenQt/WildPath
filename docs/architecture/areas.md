@@ -391,6 +391,13 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     leaving) and `affects: "allies"` (Nature's Sanctuary, Rod of Alertness' Plant Rod), with `includesAnchor` on an
     emanation so "you" is inside it; its cover conditions are named in words ("Half Cover"); the rest of its text is an
     "area:" note. Difficult Terrain "for your enemies" is `affects: "enemies"` (Conjure Minor Elementals).
+  - Its caster's hits in it (2026-11-29, gap-analysis p-own-emanation): "any attack you make deals an extra 2d8 damage when
+    you hit a creature in the Emanation" (`ownAreaHitRules`) is the emanation's `sourceRules` (below): an ExtraDamage on
+    `damage` with the predicate `{atMost: {path: "attack.distance", value: <its size>}}`, "This damage is Acid, Cold, Fire,
+    or Lightning (your choice when you make the attack)" its `damageTypes` (one type its `damageType`; none the attack's
+    own), and "The damage increases by 1d8 for each spell slot level above 4" its dice count
+    `N + 1 × (castLevel - 4)`. Its passive damage activity of those dice ("Bonus Attack Damage") is folded, and the side's
+    "area:" note goes only when every sentence of its text is one it reads (`ownAreaHitAllRead`).
   - An area lasting for its bars alone drops what its cast only marked or gated (Antilife Shell's marker, Magic Circle's
     teleport save, which stays by hand). Such a ward or side may last "Until dispelled" (no duration: Hallow), a day
     (14400 rounds: Forbiddance), its activity's duration (a feature's minute) or a formula of its cast level (Magic
@@ -737,6 +744,20 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   marker names the caster as its concentration source, so the existing concentration checks see the
   caster concentrating. A broken check ends every concentration area that caster sustains. The Region and
   its marker end together: removing either one removes the other (active GM).
+- **Its caster's rules while it lasts: `sourceRules` (2026-11-29, gap-analysis p-own-emanation).**
+  `persistence.sourceRules: [RuleElement...]` (additive; absent means none) are rules its caster has for exactly as long
+  as the area: the areas adapter (`markSource`, on the active GM as it comes into effect) writes them on the caster's
+  marker (`system.ruleElements`), the same marker a concentration area makes, so one area has one marker. An area with
+  sourceRules and no concentration gets a marker too, named by the area's label and without the concentration flag; its
+  uuid is kept in `concentrationEffect` all the same, so the marker and the Region still end together. Each
+  `{type: "context", path: "castLevel"}` in them is written in once, with the level the area was cast at (else its
+  spell's own level): an upcast's dice. Validation checks each is a RuleElement the engine knows.
+  - Uses: Conjure Minor Elementals' extra damage on a hit against a creature in its Emanation (an ExtraDamage whose
+    predicate reads `attack.distance`, rule-elements.md); a homebrew aura that gives its caster Advantage while it lasts;
+    a zone that lowers its caster's speed while it holds it.
+  - shortcut: what the rules read about the area itself is its size only (`attack.distance` against its feet), not its
+    fields, so a creature in it on another plane or past its band still counts; upgrade with an "in this area" fact if
+    content needs it.
 
 Live (two browsers, 14.369, 2026-10-14): Player1 cast Burning Ground (2 fire on casting, then 4 fire on
 `area.entered` or `turn.started`) on a goblin in combat.

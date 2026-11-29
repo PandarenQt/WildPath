@@ -3734,15 +3734,25 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = lasting;
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
       // A ward's text past its bars (Hallow's Extra Effect, Magic Circle's teleport save) and a one-sided area's past its
-      // terrain (Conjure Minor Elementals' extra damage) are by hand; the marker its bars replace (Antilife Shell's) is gone.
+      // terrain are by hand, unless that is its caster's extra damage in it (Conjure Minor Elementals: sourceRules); the
+      // marker its bars replace (Antilife Shell's) is gone.
       // So is an allies' side's past what it gives them (Nature's Sanctuary's ending, the Rod of Alertness being planted).
       const sided = lasting.area.persistence.affects === "allies";
+      const read = lasting.area.persistence.sourceRules && !lasting.area.persistence.bars && !written && !sided
+        && ownAreaHitAllRead(plainText(document));
       if ( lasting.area.persistence.bars || written || wards || sided ) notes.splice(0, notes.length, ...new Set(notes.flatMap(note => {
-        if ( /^(?:not automated \(utility[,)]|rolled \(save\))/u.test(note) ) return [AREA_BY_HAND];
+        if ( /^(?:not automated \(utility[,)]|rolled \(save\))/u.test(note) ) return read ? [] : [AREA_BY_HAND];
         return (/^effect: "[^"]*" marks its creature only/u.test(note) && !lasting.effects?.length) ? [] : [note];
       })));
       if ( sided ) addAreaByHand(notes);
       for ( const entry of activities ) if ( readSave(lasting, entry, system) ) folded.add(entry);
+      // Its passive damage activity of that extra damage's dice is that extra damage ("Bonus Attack Damage").
+      const faces = lasting.area.persistence.sourceRules?.[0]?.data.expression.faces;
+      if ( faces ) for ( const entry of activities ) {
+        const parts = entry.damage?.parts ?? [];
+        if ( (entry.type === "damage") && !pick(entry, system, "activation").type && parts.length
+          && parts.every(part => Number(part.denomination) === faces) ) folded.add(entry);
+      }
       // What the collapse's sentence says past its damage and condition (Earthquake's buried in the rubble) is the GM's.
       if ( collapseOf(lasting) && COLLAPSE_WORDING.exec(rolledText(document))?.[5].trim() ) {
         notes.push("collapse: what else its sentence says is by hand");
@@ -6704,6 +6714,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
   if ( structures?.cast ) acting.gmPrompt = [...(definition.gmPrompt ?? []), ...structures.entries];
   const upcast = [...several, ...(sectioned?.leaves ? [sectioned.leaves] : []), ...(blast ? [blast] : [])];
   const floor = FLOOR_SPACE.exec(text);
+  const sourceRules = (definition.area?.shape === "emanation") ? ownAreaHitRules(text, definition.area.size?.value) : null;
   const persistence = {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
     concentration: (system.properties ?? []).includes("concentration"),
     // "Whenever an enemy you can see enters", or "you can designate creatures to be unaffected" (Spirit Guardians): its
@@ -6717,7 +6728,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
     // Its floor's band, "to a height of 30 feet" (Forbiddance), else only those on its ground.
     ...(floor ? {elevation: {bottom: 0, top: Number(floor[2])}} : ON_THE_GROUND.test(text) ? {elevation: {bottom: 0, top: 0}}
       : sinks ? {elevation: {bottom: 0, top: Number(definition.area.height.value)}} : {}),
-    ...(bars ? {bars} : {}), ...(clock ? {clock} : {}),
+    ...(bars ? {bars} : {}), ...(clock ? {clock} : {}), ...(sourceRules ? {sourceRules} : {}),
     ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})} : {}),
     // "can't be dispelled by Dispel Magic" (Wall of Force) keeps no cast level (persistent-areas), whatever its shape.
     ...(/\bcan[’']t be dispelled by\s+Dispel Magic\b/iu.test(plainText(document).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"))
@@ -6764,6 +6775,42 @@ function upcastRepeats(document, definition, several) {
 const DIFFICULT_TEXT = /\b(?:is|are|becomes?|into)\s+(?:&(?:amp;)?Reference\[difficult ?terrain[^\]]*\]|Difficult Terrain\b)/iu;
 /** "the ground in the Emanation is Difficult Terrain for your enemies" (Conjure Minor Elementals): its caster's enemies only. */
 const ENEMY_TERRAIN = new RegExp(`${DIFFICULT_TEXT.source}\\s+for your enem`, "iu");
+
+/** "any attack you make deals an extra 2d8 damage when you hit a creature in the Emanation" (Conjure Minor Elementals). */
+const OWN_AREA_HIT = /\bany attack you make deals an extra (\d+)d(\d+)(?: (\w+))? damage when you hit a creature in the Emanation\b/iu;
+/** "This damage is Acid, Cold, Fire, or Lightning (your choice when you make the attack)". */
+const CHOSEN_AS_ATTACKING = /\bThis damage is ((?:\w+, )*\w+,? or \w+) \(your choice when you make the attack\)/iu;
+/** "The damage increases by 1d8 for each spell slot level above 4." */
+const DICE_PER_SLOT = /\bThe damage increases by (\d+)d(\d+) for each spell slot level above (\d+)\b/iu;
+
+/** The sentences an own-hit emanation's text may hold beside those (its area, its upcast's heading) for none to be by hand. */
+const OWN_AREA_READ = [OWN_AREA_HIT, CHOSEN_AS_ATTACKING, DICE_PER_SLOT, ENEMY_TERRAIN,
+  /\bin an? \d+-foot Emanation for the duration\.$/iu, /^Using a Higher-Level Spell Slot\.$/iu];
+
+/** Every sentence of `text` is one the own-hit read reads (OWN_AREA_READ): its area's "area:" note can go. */
+export function ownAreaHitAllRead(text) {
+  return text.trim().split(/(?<=[.!?])\s+/u).every(sentence => OWN_AREA_READ.some(pattern => pattern.test(sentence)));
+}
+
+/**
+ * The extra damage an emanation's caster deals on a hit against a creature in it, while it lasts (OWN_AREA_HIT): its
+ * `persistence.sourceRules`, an ExtraDamage on any attack's damage against a creature within its `size` feet
+ * (`attack.distance`), of the types its text lets the attacker pick (`damageTypes`) or its one type; DICE_PER_SLOT more
+ * dice for each level its area was cast above the spell's (`castLevel`, written in by the areas adapter). Null otherwise.
+ */
+export function ownAreaHitRules(text, size) {
+  const hit = OWN_AREA_HIT.exec(text);
+  if ( !hit || !(Number(size) > 0) ) return null;
+  const chosen = CHOSEN_AS_ATTACKING.exec(text)?.[1].split(/,\s*(?:or\s+)?|\s+or\s+/u).map(word => word.toLowerCase()) ?? [];
+  const types = chosen.length ? chosen : (hit[3] ? [hit[3].toLowerCase()] : []);
+  if ( !types.every(type => DAMAGE_TYPES.includes(type)) ) return null;
+  const more = DICE_PER_SLOT.exec(text);
+  const number = (more && (more[2] === hit[2])) ? {type: "add", terms: [Number(hit[1]), {type: "multiply", terms: [Number(more[1]),
+    {type: "add", terms: [{type: "context", path: "castLevel"}, -Number(more[3])]}]}]} : Number(hit[1]);
+  return [{schemaVersion: 1, id: "own-area-hit", type: "ExtraDamage", predicate: {atMost: {path: "attack.distance", value: Number(size)}},
+    data: {domains: ["damage"], expression: {type: "dice", number, faces: Number(hit[2])},
+      ...((types.length > 1) ? {damageTypes: types} : types.length ? {damageType: types[0]} : {})}}];
+}
 
 /** The Difficult Terrain an area makes: dnd5e's region behavior on its activity (Web's `web`), else its text's; or null. */
 function difficultTerrainOf(document, activity) {

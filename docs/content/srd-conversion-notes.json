@@ -198,10 +198,6 @@
     "\"Healing Light\" is passive or triggered: not automated",
     "\"Searing Light\" is passive or triggered: not automated"
   ],
-  "Conjure Minor Elementals [phbsplConjureMin]": [
-    "area: what else its description says is by hand",
-    "\"Bonus Attack Damage\" is passive or triggered: not automated"
-  ],
   "Conjured Air Elemental [phbsplConjuredEl]": [
     "Air Element: \"Initial Save\" is passive or triggered (narrative): not automated",
     "Air Element: \"Save while Restrained\" is passive or triggered (narrative): not automated"

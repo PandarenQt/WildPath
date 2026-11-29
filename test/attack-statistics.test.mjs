@@ -494,6 +494,22 @@ test("a monk's Unarmored Defense counts without a Shield only; its Martial Arts 
   assert.deepEqual([dieOn(monk([])), dieOn(monk(["light"]))], [true, false], "a quarterstaff in leather armor is no Monk weapon strike");
 });
 
+test("an own emanation's extra damage counts on a creature within its feet, offering its attacker's types", async () => {
+  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+  const rule = {schemaVersion: 1, id: "own-area-hit", type: "ExtraDamage", predicate: {atMost: {path: "attack.distance", value: 15}},
+    data: {domains: ["damage"], expression: {type: "dice", number: 2, faces: 8}, damageTypes: ["acid", "cold", "fire", "lightning"]}};
+  const marker = {id: "marker", uuid: "Actor.caster.ActiveEffect.marker", name: "Conjure Minor Elementals", disabled: false, isSuppressed: false,
+    system: {ruleElements: [rule]}};
+  const caster = Object.assign(Object.create(WildPathActor.prototype), {id: "caster", uuid: "Actor.caster", effects: [marker], items: [],
+    statuses: new Set(), flags: {}, system: {abilities: {might: {value: 10}}}, allApplicableEffects: () => [marker]});
+  const sword = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "hit", expression: {type: "dice", number: 1, faces: 8},
+    damageType: "slashing", provenance: "weapon-base"}]};
+  const extra = distance => actionCombatStatistics(caster, sword, {context: {attack: {type: "melee", distance}}}).damage?.extraComponents ?? [];
+  const [within] = extra(15);
+  assert.deepEqual([within.damageType, within.metadata.damageTypeOptions], ["acid", ["acid", "cold", "fire", "lightning"]]);
+  assert.deepEqual([extra(20), extra(undefined)], [[], []], "beyond it, or with no attack facts (a save's damage), nothing");
+});
+
 test("Spell Sniper: a spell attack reaches 60 feet farther; a spell with a save doesn't", async () => {
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const sniper = Object.assign(Object.create(WildPathActor.prototype), {id: "sniper", uuid: "Actor.sniper", effects: [], statuses: new Set(),

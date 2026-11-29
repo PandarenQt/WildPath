@@ -3171,6 +3171,16 @@ test("a lasting area's walls: \"open\" only, not beside blocks, on an area place
   assert.ok(validateActionDefinition(summon).errors.some(error => error.path === "summon.area.persistence.walls"), "nor a summon's carried area");
 });
 
+test("a lasting area's sourceRules are a list of RuleElements the engine knows", () => {
+  const extra = {schemaVersion: 1, id: "hit", type: "ExtraDamage", data: {domains: ["damage"], expression: {type: "dice", number: 2, faces: 8},
+    damageTypes: ["acid", "cold"]}};
+  const reasons = sourceRules => validateActionDefinition({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
+    targeting: {type: "area"}, area: {shape: "emanation", size: {value: 15, unit: "ft"}, persistence: {sourceRules}}}).errors.map(error => error.path);
+  assert.deepEqual([reasons([extra]), reasons(undefined)], [[], []]);
+  assert.deepEqual([reasons(extra), reasons([{schemaVersion: 1, id: "x", type: "Unknown", data: {}}])],
+    [["area.persistence.sourceRules"], ["area.persistence.sourceRules.0"]]);
+});
+
 test("includesSpace is a boolean on an area that surrounds a Token, a size-0 lasting emanation does not need it, and mover is \"anchor\" on its entering or leaving", () => {
   const area = (persistence, shape="emanation", size=5) => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
     targeting: {type: "area"}, area: {shape, size: {value: size, unit: "ft"}, persistence}});
@@ -5672,6 +5682,31 @@ test("a concentration area marks its caster, and ends when that concentration en
   assert.equal(scene.regions.length, 1);
   await areas.onEffectDeleted(sourceActor.effects.at(-1));
   assert.equal(scene.regions.length, 0);
+});
+
+test("a lasting area's sourceRules are its caster's on its marker while it lasts, its cast level written in", async t => {
+  const rule = {schemaVersion: 1, id: "own-area-hit", type: "ExtraDamage", predicate: {atMost: {path: "attack.distance", value: 15}},
+    data: {domains: ["damage"], expression: {type: "dice", number: {type: "add", terms: [-2, {type: "context", path: "castLevel"}]}, faces: 8}}};
+  const {scene, sourceActor, sourceToken, player, areas, intent, action} = lastingAreaFixture(t, {persistence: {sourceRules: [rule]}});
+  action.system.definition.metadata = {spellLevel: 4};
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [region] = scene.regions;
+  const [marker] = sourceActor.effects;
+  assert.equal(marker.flags.wildpath.conditionEffect, undefined, "no concentration: the area is not a concentration one");
+  assert.deepEqual(marker.system.ruleElements, [{...rule, data: {...rule.data, expression: {type: "dice", number: 2, faces: 8}}}],
+    "cast at its own level 4: 2d8");
+  assert.equal(marker.name, "Runtime Burst");
+  assert.equal(region.flags.wildpath.area.concentrationEffect, marker.uuid);
+  await areas.onEffectDeleted(marker);
+  assert.equal(scene.regions.length, 0, "the marker and the area end together");
+  // One Dispel Magic never lists (no castLevel kept) still has its upcast's dice.
+  await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 1, y: 0}]},
+    definition: {id: "action:ward", label: "Ward", metadata: {spellLevel: 4}, area: {shape: "radial", size: {value: 15, unit: "ft"},
+      persistence: {dispellable: false, sourceRules: [rule]}}}, sourceTokenId: sourceToken.id, sceneId: scene.id}},
+    state: {configuration: {castingLevel: 6}}});
+  assert.equal(scene.regions[0].flags.wildpath.area.castLevel, null);
+  assert.deepEqual(sourceActor.effects.at(-1).system.ruleElements[0].data.expression, {type: "dice", number: 4, faces: 8},
+    "an undispellable area cast at 6th level: 4d8");
 });
 
 test("Action targets carry the Token's public name, never a hidden Token's or the base Actor's", async t => {

@@ -1732,7 +1732,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies",
  * blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
- * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}}`.
+ * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement]}`.
  * `sections` makes a wall whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
  * persistence (no duration, concentration, elevation, endsWhen, dispellable, budget, blocks, walls, sections or onObject of its own),
  * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
@@ -1783,6 +1783,10 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   } else if ( (persistence.includesSpace === true) && !surrounds ) {
     fail(".includesSpace", "Only an area that surrounds a creature or object covers its space: an emanation, or one cast on an object.");
   }
+  // The rules its caster has while it lasts (the areas adapter's markSource): Conjure Minor Elementals' extra damage.
+  if ( (persistence.sourceRules != null) && !Array.isArray(persistence.sourceRules) ) {
+    fail(".sourceRules", "A lasting area's sourceRules are a list of RuleElements.");
+  } else if ( persistence.sourceRules ) validateRuleElementList(persistence.sourceRules, `${path}.sourceRules`, errors);
   // How deep it is in feet (a pit's floor): a `fall` with no feet that its trigger runs drops that far.
   if ( (persistence.depth != null) && !(Number.isFinite(persistence.depth) && (persistence.depth > 0)) ) {
     fail(".depth", "A lasting area's depth is a positive number of feet.");

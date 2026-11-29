@@ -535,3 +535,17 @@ test("damage dice outcomes: reroll-damage-die (count, once a turn) and critical-
   assert.equal(outcome({outcome: "reroll-damage-die", once: "round"}).ok, false, "once a turn or unlimited");
   assert.equal(outcome({outcome: "reroll-damage-die", count: 11}).ok, false);
 });
+
+test("an ExtraDamage's damageTypes are the types its attacker picks from, the first its type; an empty list is refused", () => {
+  const extra = data => collectRuleElementContributions({ruleElements: [{schemaVersion: 1, id: "hit", type: "ExtraDamage",
+    data: {domains: ["damage"], expression: {type: "dice", number: 2, faces: 8}, ...data}}]}).contributions.extraDamage[0];
+  const picked = extra({damageTypes: ["acid", "cold"]});
+  assert.deepEqual([picked.damageType, picked.damageTypes], ["acid", ["acid", "cold"]]);
+  const one = extra({damageTypes: ["fire"]});
+  assert.deepEqual([one.damageType, one.damageTypes], ["fire", undefined], "one type is no choice");
+  assert.equal(extra({damageType: "fire"}).damageTypes, undefined);
+  const empty = evaluateRuleElement({schemaVersion: 1, id: "hit", type: "ExtraDamage",
+    data: {domains: ["damage"], expression: {type: "dice", number: 2, faces: 8}, damageTypes: []}});
+  assert.equal(empty.code, RULE_ELEMENT_CODES.INVALID);
+  assert.match(empty.reason, /damageTypes must list damage types/);
+});

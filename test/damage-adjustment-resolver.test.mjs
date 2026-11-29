@@ -205,3 +205,17 @@ test("a Resistance by tag halves only damage carrying it: Spell Resistance again
   const result = adjustDamageResult(spellDamage, {resistances: [{tags: ["spell"]}]});
   assert.deepEqual(result.damageResult.components.map(component => [component.id, component.amount]), [["bolt", 5], ["sword", 6]]);
 });
+
+test("a part whose type its attacker picks takes the option dealing this creature the most, the first on a tie", () => {
+  const picked = profile => {
+    const result = adjustDamageResult({ok: true, code: "OK", target: {id: "target-a"}, total: 18, byDamageType: {slashing: 8, acid: 10},
+      components: [{id: "hit", amount: 8, damageType: "slashing"},
+        {id: "extra", amount: 10, damageType: "acid", metadata: {damageTypeOptions: ["acid", "cold", "fire", "lightning"]}}]}, profile);
+    const extra = result.damageResult.components.find(component => component.id === "extra");
+    return [extra.damageType, extra.amount, result.damageResult.total, Object.hasOwn(extra.metadata, "damageTypeOptions")];
+  };
+  assert.deepEqual(picked({}), ["acid", 10, 18, false], "no defenses: the first, its options gone once picked");
+  assert.deepEqual(picked({immunities: ["acid"], resistances: ["cold"]}), ["fire", 10, 18, false]);
+  assert.deepEqual(picked({vulnerabilities: ["lightning"]}), ["lightning", 20, 28, false]);
+  assert.deepEqual(picked({resistances: ["acid", "cold", "fire", "lightning"]}), ["acid", 5, 13, false], "all halved: the first");
+});

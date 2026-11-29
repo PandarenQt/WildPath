@@ -298,7 +298,8 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
     damageType: entry.damageType ?? components[0]?.damageType ?? "untyped", provenance: "additional",
     metadata: {ruleId: entry.id, ...(((typeof entry.source?.parent?.name === "string") && !entry.source.parent.unidentified)
       ? {sourceName: entry.source.parent.name} : {}),
-      ...((entry.source?.parent?.type === "effect") ? {effectId: entry.source.parent.id} : {}), ...(entry.subtract ? {subtract: true, ...(entry.minimum ? {minimum: entry.minimum} : {})} : {}), ...(entry.natural ? {natural: entry.natural} : {}),
+      ...((entry.source?.parent?.type === "effect") ? {effectId: entry.source.parent.id} : {}),
+      ...(entry.damageTypes ? {damageTypeOptions: entry.damageTypes} : {}), ...(entry.subtract ? {subtract: true, ...(entry.minimum ? {minimum: entry.minimum} : {})} : {}), ...(entry.natural ? {natural: entry.natural} : {}),
       ...(entry.rollModes ? {rollModes: entry.rollModes} : {}), ...metadata},
     ...(((entry.once === "turn") && turn) ? {once: {key: onceKey(entry), turn}} : {})});
   // With several targets (Eldritch Blast's beams, Scorching Ray's rays), each creature's own (Hex, Hunter's Mark) counts

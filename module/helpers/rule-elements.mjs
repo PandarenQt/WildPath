@@ -813,8 +813,15 @@ function extraDamageRuleElement(ruleElement) {
   if ( (data.natural != null) && !(Number.isInteger(data.natural) && (data.natural >= 1) && (data.natural <= 20)) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement natural must be a whole number from 1 to 20.");
   }
+  // Types its user picks from as it attacks (Conjure Minor Elementals' Acid, Cold, Fire or Lightning): the damage
+  // adjustment takes, for each creature, the one that deals it the most (withChosenDamageTypes).
+  const damageTypes = normalizeStrings(data.damageTypes ?? []);
+  if ( (data.damageTypes != null) && !damageTypes.length ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement damageTypes must list damage types.");
+  }
   return success({
-    extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: clonePlain(expression), damageType: data.damageType ?? null,
+    extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: clonePlain(expression), damageType: data.damageType ?? damageTypes[0] ?? null,
+      ...(damageTypes.length > 1 ? {damageTypes} : {}),
       once: data.once ?? null, ...(data.replacesBase === true ? {replacesBase: true} : {}), ...(data.natural ? {natural: data.natural} : {}),
       ...(data.subtract === true ? {subtract: true, ...(Number(data.minimum) > 0 ? {minimum: Math.trunc(data.minimum)} : {})} : {}),
       source: ruleElementSource(ruleElement),

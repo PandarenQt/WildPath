@@ -205,7 +205,8 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
             ...(persistence.includesAnchor === true ? { includesAnchor: true } : {}),
             ...(persistence.includesSpace === true ? { includesSpace: true } : {}),
             ...(persistence.bars ? { bars: structuredClone(persistence.bars) } : {}),
-            ...(persistence.clock ? { clock: structuredClone(persistence.clock) } : {}) },
+            ...(persistence.clock ? { clock: structuredClone(persistence.clock) } : {}),
+            ...(persistence.sourceRules?.length ? { sourceRules: structuredClone(persistence.sourceRules) } : {}) },
         ...(persistence.bars ? { tags: actionTags(definition) } : {}),
         createdAt: combatStart(combat),
         applied: {},
@@ -565,9 +566,13 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     /**
      * A duration that is a ValueExpression of rounds (Magic Circle's hour more for each slot level above 3), worked out once
      * as the area is placed (create, deriveArea) with its caster and the level it was cast at; one that can't be read is told
-     * to the GM and lasts until ended.
+     * to the GM and lasts until ended. Its caster's rules (`sourceRules`) get that level written in here too (an upcast's dice),
+     * the level it was cast at rather than `flag.castLevel`, which an undispellable area keeps none of.
      */
     function workDuration(flag, caster, castLevel) {
+        if (flag.persistence.sourceRules?.length && (castLevel !== null)) {
+            flag.persistence.sourceRules = fillContextPaths(flag.persistence.sourceRules, { castLevel });
+        }
         const lasting = flag.persistence.duration?.value;
         if (!lasting || (typeof lasting !== "object"))
             return;
@@ -597,8 +602,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * slows or hides must wait for it. `created`: gathers its `area.created` triggers' states (springOut's mover).
      */
     async function appear(region, token, flag, definition, created = []) {
-        if (flag.persistence.concentration)
-            await markConcentration(region, token, flag.label);
+        if (flag.persistence.concentration || flag.persistence.sourceRules?.length)
+            await markSource(region, token, flag);
         const light = flag.persistence.light;
         if (light)
             await shedLight(region, token.parent, flag, light);
@@ -1087,13 +1092,19 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     }
     /**
      * A concentration area is sustained like any concentration effect: a marker on the caster names the caster
-     * as its concentration source, so a failed concentration check ends it, and with it the Region.
+     * as its concentration source, so a failed concentration check ends it, and with it the Region. The marker also holds
+     * the rules its caster has while the area lasts (`persistence.sourceRules`, their cast level written in by workDuration),
+     * so an area with such rules has one without concentration too. Either ending ends the other (onEffectDeleted,
+     * onRegionDeleted); its uuid is kept under `concentrationEffect`.
      */
-    async function markConcentration(region, caster, label) {
-        const name = game.i18n?.format("WILDPATH.AREA.Concentrating", { area: label }) ?? label;
-        const [effect] = await caster.actor?.createEmbeddedDocuments?.("ActiveEffect", [{ name, type: "effect", system: {},
+    async function markSource(region, caster, flag) {
+        const name = flag.persistence.concentration ? game.i18n?.format("WILDPATH.AREA.Concentrating", { area: flag.label }) ?? flag.label
+            : flag.label;
+        const rules = flag.persistence.sourceRules ?? [];
+        const [effect] = await caster.actor?.createEmbeddedDocuments?.("ActiveEffect", [{ name, type: "effect",
+                system: rules.length ? { ruleElements: structuredClone(rules) } : {},
                 flags: { wildpath: { areaRegion: { sceneId: caster.parent.id, regionId: region.id },
-                        conditionEffect: { concentration: { sourceRef: `token:${caster.id}` } } } } }]) ?? [];
+                        ...(flag.persistence.concentration ? { conditionEffect: { concentration: { sourceRef: `token:${caster.id}` } } } : {}) } } }]) ?? [];
         if (effect)
             await region.update({ "flags.wildpath.area.concentrationEffect": effect.uuid });
     }

@@ -1277,6 +1277,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
   // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
   // A die its effect adds to this attack sees it too (Inspiring Help's: an ally beside the target).
+  // shortcut: with several targets the attacker's own extra damage reads the first target's facts (its attack.distance,
+  // allyNearTarget) and counts on every target, so a ray at a far creature gets an own-Emanation hit's dice when the first is
+  // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
   const ownAttackContext = definition?.attack ? {attack: {...attackContext(definition.attack.type ?? null, spatial,
     targetEntries[0], game, sourceToken, actor).attack, rollMode: attackRollMode}} : {};
   const statistics = definition?.attack ? actionCombatStatistics(actor, definition, {item: action,
@@ -2472,7 +2475,8 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
   const distance = Number.isFinite(fields) ? fields * spatial.context.gridDistance : null;
   const sight = (attacker && entry?.actor) ? attackSight({attacker, target: entry.actor, attackerToken: sourceToken, targetToken: token,
     distance}) : {};
-  return {attack: {type, ...(Number.isFinite(fields) ? {adjacent: fields * spatial.context.gridDistance <= 5} : {}), ...sight,
+  // `distance`: feet between the two footprints (a target in its attacker's own 15-foot Emanation, Conjure Minor Elementals).
+  return {attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance <= 5, distance} : {}), ...sight,
     fromTarget: conditionsFrom(attacker, entry?.actor, game), fromAttacker: conditionsFrom(entry?.actor, attacker, game),
     allyNearTarget: allyNearTarget(sourceToken, token), targetDamaged: targetDamaged(entry?.actor), targetBloodied: targetBloodied(entry?.actor),
     // An ally of the attacker Helped against this target (2024 Help: its Distracted).

@@ -6,7 +6,8 @@ import {
 } from "../helpers/target-actor-refs.mjs";
 import {
   adjustDamageResult,
-  mergeDamageAdjustmentProfiles
+  mergeDamageAdjustmentProfiles,
+  withChosenDamageTypes
 } from "./damage-adjustment-resolver.mjs";
 import {planConcentrationChecks} from "./concentration-resolver.mjs";
 import {DAMAGE_RESOLVER_CODES} from "./damage-resolver.mjs";
@@ -115,7 +116,7 @@ export function planDamageDurabilityMutations({
       source,
       target,
       metadata: {
-        originalDamageResult: clonePlain(damageResult),
+        originalDamageResult: clonePlain(adjusted.picked),
         damageAdjustments: adjusted.applications,
         ...metadata
       }
@@ -146,7 +147,7 @@ export function planDamageDurabilityMutations({
       absorptionResults: adjusted.absorptionResults ?? [],
       source,
       target,
-      originalDamageResult: damageResult,
+      originalDamageResult: adjusted.picked,
       adjustedDamageResult: adjusted.damageResult,
       metadata
     });
@@ -229,7 +230,10 @@ function adjustDamageForTarget({damageResult, target, adjustments, adjustmentPro
   const reductions = (found && !spentReductions.has(found) && ((Number(damageResult.total) || 0) > 0)) ? found : null;
   if ( reductions ) spentReductions.add(reductions);
   const profile = mergeDamageAdjustmentProfiles(adjustments, targetProfile, ...(reductions ? [{reductions}] : []));
-  return adjustDamageResult(damageResult, profile);
+  // A type its attacker picks is picked for this creature before anything reads the result, so its damage events and
+  // their tags (originalDamageResult) name the type it took, not the first option.
+  const picked = withChosenDamageTypes(damageResult, profile);
+  return {...adjustDamageResult(picked, profile), picked};
 }
 
 function createAbsorptionMutationPlans({

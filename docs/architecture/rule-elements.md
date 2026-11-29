@@ -822,7 +822,8 @@ its domains:
   have Disadvantage" is a `perceived` Disadvantage, which the converter reads from that wording.
 
 Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft), so "advantage within
-5 ft, disadvantage beyond" is two RollModes. It also sees:
+5 ft, disadvantage beyond" is two RollModes; `attack.distance` (2026-11-29) is that measure in feet, for any other reach
+(`{atMost: {path: "attack.distance", value: 15}}`). It also sees:
 - `attack.allyNearTarget`: one of the attacker's allies (its disposition, not Incapacitated, on the target's plane)
   stands within 5 ft of the target. Pack Tactics is `{equals: {path: "attack.allyNearTarget", value: true}}` on `attack`.
 - `attack.attackerAllies` (2026-11-21): the Token ids of the attacker's allies on its Scene, by disposition, never the
@@ -1453,8 +1454,20 @@ component to an Action's own damage in the damage domains (`damage`, `damage.mel
 [{tagsAll: ["category:simple"]}, {tagsAll: ["category:martial", "light"]}]}]}`,
 with Dexterity in place of Strength (a Modifier adding the difference when better). Its predicates see
 the attack type, the Action's tags, the attack's ability, the weapon's properties (`finesse`) and the creature's
-conditions. They also see the attack against its first target: `attack.rollMode` and `attack.allyNearTarget`. With
-no `damageType`, it deals the Action's own (2026-10-14).
+conditions. They also see the attack against its first target: `attack.rollMode`, `attack.allyNearTarget` and (2026-11-29)
+`attack.distance`, the feet between the attacker's and the target's footprints, as `attack.adjacent` is measured (absent
+without a measure, and on a save's or other non-attack damage). With no `damageType`, it deals the Action's own (2026-10-14).
+
+**Its attacker's pick of types: `damageTypes` (2026-11-29, gap-analysis p-own-emanation).** `damageTypes: [...]` (two or
+more; additive, an empty list refused) is "This damage is Acid, Cold, Fire, or Lightning (your choice when you make the
+attack)": the component starts as the first and carries the list (`metadata.damageTypeOptions`), and the damage
+adjustment (`withChosenDamageTypes`, damage-adjustment-resolver.mjs) gives each creature hit the option that deals it the
+most after its Immunity, Resistance, Vulnerability and absorption, the first listed on a tie. One type is `damageType`.
+- shortcut: the pick is made for the attacker, never asked (a reason to deal less, such as fire to light something, is
+  the GM's); upgrade with an attack-time prompt. The roll line shows the first type; the damage applied and its
+  events (`damage.applied`, `damage.reduced`: the durability resolver picks before it keeps their result) the picked one.
+- Uses: Conjure Minor Elementals (an area's `sourceRules`, areas.md); a homebrew chromatic blade; an elemental weapon
+  whose wielder picks its element on each hit.
 
 Sneak Attack (G5) is `{domains: ["damage.weapon"], expression: <dice by Rogue level>, once: "turn"}` with the
 predicate "`finesse` or `ranged`, and `attack.rollMode` is advantage, or `attack.allyNearTarget` without

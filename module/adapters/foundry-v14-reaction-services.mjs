@@ -81,7 +81,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     const type = definition.attack?.type ?? null;
     const fields = footprintDistance(sourceFootprint, targetFootprint.footprint);
     const distance = Number.isFinite(fields) ? fields * sceneContext.grid.distance : null;
-    const context = { attack: { type, ...(Number.isFinite(fields) ? { adjacent: fields * sceneContext.grid.distance <= 5 } : {}),
+    const context = { attack: { type, ...(Number.isFinite(fields) ? { adjacent: distance <= 5, distance } : {}),
             ...attackSight({ attacker: reactor.actor, target: actor, attackerToken: reactor, targetToken: target, distance }),
             fromTarget: conditionsFrom(reactor.actor, actor),
             fromAttacker: conditionsFrom(actor, reactor.actor),

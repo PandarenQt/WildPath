@@ -62,6 +62,8 @@ export function adjustDamageResult(damageResult, profile={}) {
     };
   }
 
+  const chosen = withChosenDamageTypes(damageResult, profile);
+  if ( chosen !== damageResult ) return adjustDamageResult(chosen, profile);
   const originalComponents = damageResult.components.map(component => normalizeDamageComponentForAdjustment(component));
   // 2024: "Resistance and then Vulnerability are applied after all other modifiers", so reductions (Heavy Armor Master,
   // Deflect Attacks) come before them (Q94 (a) default). Absorption, like Temporary Hit Points, takes what is left.
@@ -103,6 +105,34 @@ export function adjustDamageResult(damageResult, profile={}) {
     applications,
     failures: []
   };
+}
+
+/**
+ * A part whose type its user picks as it attacks (`metadata.damageTypeOptions`, from an ExtraDamage's `damageTypes`:
+ * Conjure Minor Elementals' Acid, Cold, Fire or Lightning) takes, on this creature, the option that deals it the most after
+ * its Immunity, Resistance, Vulnerability and absorption; the first listed on a tie. Parts are picked in order. The same
+ * object when no part has options. The durability resolver picks before it keeps the result its damage events read
+ * (adjustDamageForTarget); adjustDamageResult picks for a caller that has not.
+ * shortcut: picked for its user, never asked (a reason to deal less, such as fire to light something); upgrade with an
+ * attack-time prompt.
+ */
+export function withChosenDamageTypes(damageResult, profile) {
+  const optionsOf = component => (Array.isArray(component?.metadata?.damageTypeOptions) ? component.metadata.damageTypeOptions.map(String) : []);
+  if ( !damageResult.components.some(component => optionsOf(component).length) ) return damageResult;
+  const stripped = component => {
+    const {damageTypeOptions: _options, ...metadata} = component?.metadata ?? {};
+    return {...component, metadata};
+  };
+  let components = damageResult.components.map(stripped);
+  damageResult.components.forEach((component, index) => {
+    const options = optionsOf(component);
+    if ( !options.length ) return;
+    const as = type => components.map((entry, at) => ((at === index) ? {...entry, damageType: type} : entry));
+    const dealt = type => adjustDamageResult({...damageResult, components: as(type)}, profile).damageResult?.total ?? 0;
+    const best = options.reduce((kept, type) => ((dealt(type) > dealt(kept)) ? type : kept));
+    components = as(best);
+  });
+  return {...damageResult, components, byDamageType: groupByDamageType(components)};
 }
 
 /* -------------------------------------------- */

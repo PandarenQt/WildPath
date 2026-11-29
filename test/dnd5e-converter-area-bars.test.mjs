@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, ownAreaHitAllRead, ownAreaHitRules} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 
@@ -149,6 +150,71 @@ test("Difficult Terrain for your enemies is a one-sided lasting terrain at dnd5e
   const both = spell("Spirits", "<p>The ground in the Emanation is &amp;Reference[DifficultTerrain].</p>", {a: activity("utility", {name: "Cast"})},
     {template: {type: "radius", size: "15", units: "ft"}, range: {units: "self"}, duration: {value: "10", units: "minute"}, level: 4});
   assert.equal(both.items[0].system.definition.area, undefined);
+});
+
+const OWN_HIT = "Until the spell ends, any attack you make deals an extra 2d8 damage when you hit a creature in the Emanation. This damage "
+  + "is Acid, Cold, Fire, or Lightning (your choice when you make the attack).";
+const UPCAST = "Using a Higher-Level Spell Slot. The damage increases by 1d8 for each spell slot level above 4.";
+const dice = (number, faces=8) => ({type: "dice", number, faces});
+const perSlot = (base, each, above) => ({type: "add", terms: [base, {type: "multiply", terms: [each,
+  {type: "add", terms: [{type: "context", path: "castLevel"}, -above]}]}]});
+const ownHit = (size, expression, types) => [{schemaVersion: 1, id: "own-area-hit", type: "ExtraDamage",
+  predicate: {atMost: {path: "attack.distance", value: size}}, data: {domains: ["damage"], expression, ...types}}];
+
+test("an emanation's caster's extra damage on a hit against a creature in it is read as its sourceRules", () => {
+  assertReads(text => ownAreaHitRules(text, 15), {reads: [
+    {name: "Conjure Minor Elementals", text: `${OWN_HIT} ${UPCAST}`,
+      expected: ownHit(15, dice(perSlot(2, 1, 4)), {damageTypes: ["acid", "cold", "fire", "lightning"]})},
+    {name: "two types, no upcast", text: "Any attack you make deals an extra 1d6 damage when you hit a creature in the Emanation. This damage "
+      + "is Fire or Cold (your choice when you make the attack).", expected: ownHit(15, dice(1, 6), {damageTypes: ["fire", "cold"]})},
+    {name: "one type, other upcast dice ignored", text: "Any attack you make deals an extra 1d6 Radiant damage when you hit a creature in the "
+      + "Emanation. The damage increases by 1d8 for each spell slot level above 2.", expected: ownHit(15, dice(1, 6), {damageType: "radiant"})},
+    {name: "the attack's own type", text: "any attack you make deals an extra 1d4 damage when you hit a creature in the Emanation.",
+      expected: ownHit(15, dice(1, 4), {})}
+  ], misses: [
+    {name: "Spirit Shroud: within feet of you, not the Emanation", text: "Until the spell ends, any attack you make deals 1d8 extra damage "
+      + "when you hit a creature within 10 feet of you."},
+    {name: "a type that is none", text: "Any attack you make deals an extra 1d6 damage when you hit a creature in the Emanation. This damage "
+      + "is Fire or Sparkles (your choice when you make the attack)."},
+    {name: "empty", text: ""}
+  ]});
+  assert.equal(ownAreaHitRules(OWN_HIT, 0), null, "no size, no distance to read it by");
+});
+
+test("Conjure Minor Elementals' caster deals its extra damage in its Emanation, its damage activity folded and no note left", () => {
+  const converted = spell("Spirits", `<p>You conjure spirits that flit around you in a 15-foot Emanation for the duration. ${OWN_HIT}</p>`
+    + `<p>In addition, the ground in the Emanation is &amp;Reference[DifficultTerrain] for your enemies.</p><p>${UPCAST}</p>`,
+  {a: activity("utility", {name: "Cast"}), b: activity("damage", {name: "Bonus Attack Damage", activation: {type: "", override: true},
+    damage: {parts: [{number: 2, denomination: 8, types: ["acid", "cold", "fire", "lightning"]}]}})},
+  {template: {type: "radius", size: "15", units: "ft"}, range: {units: "self"}, duration: {value: "10", units: "minute"},
+    properties: ["vocal", "somatic", "concentration"], level: 4});
+  const {definition} = converted.items[0].system;
+  assert.equal(converted.items.length, 1, "the passive damage activity is the extra damage");
+  assert.deepEqual(definition.area.persistence.sourceRules, ownHit(15, dice(perSlot(2, 1, 4)), {damageTypes: ["acid", "cold", "fire", "lightning"]}));
+  assert.equal(definition.area.persistence.affects, "enemies");
+  assert.deepEqual([definition.costs, converted.notes], [{allOf: [{capability: "action", amount: 1}]}, []]);
+  valid(definition);
+});
+
+test("an own-hit emanation's area note goes only when every sentence is read, and only a damage activity of its dice folds", () => {
+  const AREA = "You conjure spirits that flit around you in a 15-foot Emanation for the duration.";
+  assertReads(text => ownAreaHitAllRead(text) || null, {reads: [
+    {name: "Conjure Minor Elementals", text: `${AREA} ${OWN_HIT} In addition, the ground in the Emanation is `
+      + `&amp;Reference[DifficultTerrain] for your enemies. ${UPCAST}`, expected: true}
+  ], misses: [
+    {name: "a sentence nothing reads", text: `${AREA} ${OWN_HIT} A creature that ends its turn there is Deafened.`}
+  ]});
+  const convert = (extra, faces) => spell("Spirits", `<p>${AREA} ${OWN_HIT}</p><p>In addition, the ground in the Emanation is `
+    + `&amp;Reference[DifficultTerrain] for your enemies.${extra}</p><p>${UPCAST}</p>`,
+  {a: activity("utility", {name: "Cast"}), b: activity("damage", {name: "Bonus Attack Damage", activation: {type: "", override: true},
+    damage: {parts: [{number: 2, denomination: faces, types: ["acid"]}]}})},
+  {template: {type: "radius", size: "15", units: "ft"}, range: {units: "self"}, duration: {value: "10", units: "minute"},
+    properties: ["vocal", "somatic", "concentration"], level: 4});
+  const unread = convert(" A creature that ends its turn there is Deafened.", 8);
+  assert.ok(unread.items[0].system.definition.area.persistence.sourceRules, "the hit is still read");
+  assert.ok(unread.notes.some(note => note.startsWith("area:")), "the unread sentence keeps the area's by-hand note");
+  assert.deepEqual([convert("", 6).notes, convert("", 8).notes], [["\"Bonus Attack Damage\" is passive or triggered: not automated"], []],
+    "a passive 2d6 activity is not the 2d8 extra damage: not folded, its 2d8 one is");
 });
 
 const feature = (name, text, activities, effects) => convertItem({_id: `test${name.replaceAll(" ", "")}`.padEnd(16, "0").slice(0, 16), name,

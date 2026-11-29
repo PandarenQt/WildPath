@@ -101,6 +101,56 @@
           "difficultTerrain": {
             "types": []
           },
+          "sourceRules": [
+            {
+              "schemaVersion": 1,
+              "id": "own-area-hit",
+              "type": "ExtraDamage",
+              "predicate": {
+                "atMost": {
+                  "path": "attack.distance",
+                  "value": 15
+                }
+              },
+              "data": {
+                "domains": [
+                  "damage"
+                ],
+                "expression": {
+                  "type": "dice",
+                  "number": {
+                    "type": "add",
+                    "terms": [
+                      2,
+                      {
+                        "type": "multiply",
+                        "terms": [
+                          1,
+                          {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "context",
+                                "path": "castLevel"
+                              },
+                              -4
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "faces": 8
+                },
+                "damageTypes": [
+                  "acid",
+                  "cold",
+                  "fire",
+                  "lightning"
+                ]
+              }
+            }
+          ],
           "triggers": []
         }
       },
@@ -132,9 +182,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "area: what else its description says is by hand"
-        ]
+        "notes": []
       }
     }
   }

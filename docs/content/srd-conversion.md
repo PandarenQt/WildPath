@@ -322,7 +322,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Conjure Celestial | spells24 | Conjure Celestial (Conjure Pillar) (manual) | not automated (utility): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand; "Healing Light" is passive or triggered: not automated; "Searing Light" is passive or triggered: not automated |
 | Conjure Elemental | spells24 | Conjure Elemental (automated) | — |
 | Conjure Fey | spells24 | Conjure Fey (automated) | — |
-| Conjure Minor Elementals | spells24 | Conjure Minor Elementals (Cast) (automated) | area: what else its description says is by hand; "Bonus Attack Damage" is passive or triggered: not automated |
+| Conjure Minor Elementals | spells24 | Conjure Minor Elementals (Cast) (automated) | — |
 | Conjure Woodland Beings | spells24 | Conjure Woodland Beings (Cast) (automated), Conjure Woodland Beings (Disengage) (automated) | — |
 | Conjured Air Elemental | actors24 | Conjured Air Elemental (1 items) | Air Element: "Initial Save" is passive or triggered (narrative): not automated; Air Element: "Save while Restrained" is passive or triggered (narrative): not automated |
 | Conjured Animals | actors24 | Conjured Animals (2 items) | — |
