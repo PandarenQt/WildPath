@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1128 automated, 181 manual, 228 features. Creatures: 383.
+Items: 1129 automated, 180 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -92,7 +92,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Arcane Recovery | classes24 | Arcane Recovery (feature) | — |
 | Arcane Sword | spells24 | Arcane Sword (automated) | — |
 | Arcane Sword | actors24 | Arcane Sword (1 items) | — |
-| Arcane Vigor | spells24 | Arcane Vigor (Cast) (manual) | not automated (utility): using it spends its cost; its description says the rest; "Expend d6 Hit Dice" is passive or triggered: not automated; "Expend d8 Hit Dice" is passive or triggered: not automated; "Expend d10 Hit Dice" is passive or triggered: not automated; "Expend d12 Hit Dice" is passive or triggered: not automated |
+| Arcane Vigor | spells24 | Arcane Vigor (Cast) (automated) | — |
 | Arcanist's Magic Aura | spells24 | Arcanist's Magic Aura (automated) | effect: "Masked" marks its creature (narrative) |
 | Archdruid | classes24 | Archdruid (feature), Archdruid (automated) | — |
 | Archelon | actors24 | Archelon (4 items) | — |
@@ -919,7 +919,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Lich | actors24 | Lich (37 items) | Spirit Jar: "Days to Reform" is passive or triggered (narrative): not automated; Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated |
 | Life Domain | classes24 | Life Domain (subclass) | — |
 | Life Domain Spells | classes24 | Life Domain Spells (feature) | — |
-| Lifedrinker | classes24 | Lifedrinker (damage) (automated) | "Heal (Largest Hit Die)" is passive or triggered: not automated; "Heal (Smallest Hit Die)" is passive or triggered: not automated |
+| Lifedrinker | classes24 | Lifedrinker (damage) (automated) | — |
 | Light | spells24 | Light (automated) | — |
 | Light | actors24 | Light (0 items) | — |
 | Light Crossbow | equipment24 | Light Crossbow (automated) | — |
@@ -1103,7 +1103,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Perfume | equipment24 | Perfume (gear) | — |
 | Periapt of Health | equipment24 | Periapt of Health (gear), Periapt of Health (automated) | — |
 | Periapt of Proof against Poison | equipment24 | Periapt of Proof against Poison (gear) | — |
-| Periapt of Wound Closure | equipment24 | Periapt of Wound Closure (gear) | — |
+| Periapt of Wound Closure | equipment24 | Periapt of Wound Closure (gear) | death save: changing its roll is by hand |
 | Persistent Rage | classes24 | Persistent Rage (feature) | — |
 | Phantasmal Force | spells24 | Phantasmal Force (Cast) (automated), Phantasmal Force (Phantasm Damage) (automated) | effect: "Seeing Illusions" marks its creature only; its rules are by hand; follow-up: where its target must be ("if it is in the phantasm's area or within 5 feet of the phantasm") is by hand |
 | Phantasmal Killer | spells24 | Phantasmal Killer (automated) | — |
@@ -1167,7 +1167,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Potion of Poison | equipment24 | Potion of Poison (automated) | — |
 | Potion of Resistance | equipment24 | Potion of Resistance (automated) | — |
 | Potion of Speed | equipment24 | Potion of Speed: Haste (automated) | — |
-| Potion of Vitality | equipment24 | Potion of Vitality (automated) | effect: "Full of Vitality" marks its creature only; its rules are by hand |
+| Potion of Vitality | equipment24 | Potion of Vitality (automated) | — |
 | Potion of Water Breathing | equipment24 | Potion of Water Breathing (automated) | effect: "Water Breather" marks its creature (narrative) |
 | Potter's Tools | equipment24 | Potter's Tools (gear), Potter's Tools (automated) | — |
 | Pouch | equipment24 | Pouch (gear) | — |

@@ -15,6 +15,7 @@ import {parseFormula} from "../../module/helpers/formula.mjs";
 import {evaluateValueExpression} from "../../module/helpers/value-expressions.mjs";
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {assistedEffect, commonAction} from "../../module/helpers/common-actions.mjs";
+import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 
 /** dnd5e ability keys to WildPath's. */
 export const ABILITY_MAP = Object.freeze({str: "might", dex: "agility", con: "fortitude", int: "intellect", wis: "wits", cha: "presence"});
@@ -1867,8 +1868,8 @@ const OWN_HIT = Object.freeze({
   "blessed-strikes-divine-strike/Radiant Divine Strike": weaponHit("divine-strike"),
   // 2024 Elemental Fury: Primal Strike, Cold, Fire, Lightning or Thunder.
   "elemental-fury-primal-strike/Primal Strike": weaponHit("primal-strike"),
-  // Eldritch Invocation Lifedrinker: Necrotic, Psychic or Radiant 1d6. shortcut: any weapon, not only its pact weapon;
-  // its Hit Die heal is by hand.
+  // Eldritch Invocation Lifedrinker: Necrotic, Psychic or Radiant 1d6, and its Hit Point Die heal (hitDiceHealing).
+  // shortcut: any weapon, not only its pact weapon.
   "lifedrinker/": weaponHit("lifedrinker"),
   // Eldritch Invocation Repelling Blast: a cantrip's attack hit may push its creature 10 feet away (house rule: a
   // feature changing a chosen cantrip changes every cantrip). The push rides on the attack it answers (`rider.push`, as
@@ -3424,6 +3425,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...definition, healing: [...(definition.healing ?? []), {...healed.entry, id: `healing-${(definition.healing?.length ?? 0) + 1}`}]};
       folded.add(healed.activity);
     }
+    // Healing with its user's Hit Point Dice (hitDiceHealing): its heal activities fold into this Action, which then does more
+    // than spend its cost.
+    const hitDice = hitDiceHealing({document, activity, activities, definition, system, spell, level, scales});
+    if ( hitDice && !hitDice.folds.some(entry => folded.has(entry)) ) {
+      definition = hitDice.definition;
+      for ( const entry of hitDice.folds ) folded.add(entry);
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
+    }
     // A melee hit on the creature its effects are on answered by them (carriedRetaliation): each effect's reaction. A self
     // spell with none (Armor of Agathys) gives its caster one for its duration to carry it.
     const carrierLasts = (carried && spell && (definition.targeting?.type === "self") && !definition.effects?.length)
@@ -4052,6 +4061,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       if ( !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
     }
   }
+  // What its spent Hit Point Dice heal (Periapt of Wound Closure's double), unless an Action's effect already gives it for
+  // a while (Potion of Vitality's 24 hours): the Item itself would then give it just by being carried.
+  const effectRuleIds = new Set(items.flatMap(item => item.system?.definition?.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
+    .map(rule => rule.id));
+  for ( const rule of hitDieOutcomeRules(plainText(document), identifierOf(document)) ) {
+    if ( !effectRuleIds.has(rule.id) && !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
+  }
+  if ( /\bDeath Saving Throw, you can change a roll\b/u.test(plainText(document)) ) allNotes.push("death save: changing its roll is by hand");
   // A trait that moves through or shares other creatures' spaces (a swarm's, Incorporeal Movement).
   if ( document.type === "feat" ) {
     for ( const rule of occupancyRules(plainText(document), identifierOf(document)) ) {
@@ -5017,7 +5034,8 @@ function rollsOf(sentence) {
  * and from its own words (`told`: effectTextRules).
  */
 function textEffect(document, told) {
-  const rules = [...savesAgainstRules(plainText(document), identifierOf(document)), ...told.ruleElements,
+  const rules = [...savesAgainstRules(plainText(document), identifierOf(document)), ...hitDieOutcomeRules(plainText(document), identifierOf(document)),
+    ...told.ruleElements,
     ...(told.nextAttack ? [told.nextAttack] : [])];
   return (rules.length || told.slug) ? {...(told.slug ? {slug: told.slug} : {}), ruleElements: rules,
     ...(told.nextAttack ? {endsWhen: "attacks"} : {}), ...(told.restsLeft ? {restsLeft: told.restsLeft} : {}),
@@ -8368,6 +8386,79 @@ function sharedHealing({document, activity, activities, definition, system, spel
   return {activity: heal, entry: {...healing, appliesTo, ...(outcome ? {saveOutcomePolicy: outcome} : {})}};
 }
 
+/** The pools a creature's Hit Point Dice are spent from, largest first (Q154 (a) default). */
+const HIT_DIE_POOLS = Object.freeze([12, 10, 8, 6].map(faces => Object.freeze({resourceId: hitDiePoolId(faces), faces})));
+
+/**
+ * Healing with its user's Hit Point Dice (wave E HDS): dnd5e's heal activities with no activation that spend `hitDice`, in a
+ * document whose text says "your (unexpended) Hit Point Dice" (Arcane Vigor, Lifedrinker; not a Healer's "its Hit Point
+ * Dice"), folded into the Action it is converting as one healing entry and a `hit-dice` number choice that spends the dice
+ * (`spendAmount` `pools` with `hitDie`). Its count is the activity's; a spell's "amount" scaling raises the choice's maximum
+ * with the slot (`choices.spell-slot.metadata.castingLevel`), never the dice (no `scaleDice`). Its flat part is the
+ * healing's own, less dnd5e's `@attributes.hd.*` dice and its `max(1, ...)` floor; "(minimum of N Hit Point)" is the
+ * floor instead (`hitDie.minimum`). A self spell with no targets heals its caster; anything else heals its user only when
+ * its target earns it (`appliesTo: "source"`). At least one die when the healing is all it does, else none by default.
+ * `{folds, definition}`, or null. shortcut: activities with their own activation (Durable) are left as before; upgrade
+ * when a document needing them is converted.
+ */
+function hitDiceHealing({document, activity, activities, definition, system, spell, level, scales}) {
+  const heals = activities.filter(entry => (entry !== activity) && (entry.type === "heal")
+    && ["", "none", "special"].includes(pick(entry, system, "activation").type ?? "")
+    && (entry.consumption?.targets ?? []).some(target => target.type === "hitDice"));
+  const text = plainText(document);
+  if ( !definition || !heals.length || !/\byour (?:unexpended )?Hit Point Dice\b/u.test(text) ) return null;
+  const target = heals[0].consumption.targets.find(entry => entry.type === "hitDice");
+  const count = number(target.value) ?? 1;
+  const per = (spell && level && (target.scaling?.mode === "amount")) ? (number(target.scaling.formula) ?? 1) : 0;
+  const slot = {type: "context", path: "choices.spell-slot.metadata.castingLevel"};
+  const perSlot = (per === 1) ? slot : {type: "multiply", terms: [{type: "constant", value: per}, slot]};
+  const max = per ? (((count - (level * per)) === 0) ? perSlot : add([perSlot, {type: "constant", value: count - (level * per)}]))
+    : {type: "constant", value: count};
+  const healing = heals[0].healing ?? {};
+  const formula = String(healing.custom?.enabled ? healing.custom.formula : (healing.bonus ?? ""))
+    .replace(/@attributes\.hd\.\w+/gu, "").replace(/\bmax\(\s*1\s*,\s*([^()]+)\)/gu, "$1").replace(/^[\s+()]+|[\s+()]+$/gu, "");
+  const flat = formula ? formulaExpression(formula, {spell, ability: null, scales}) : null;
+  if ( formula && !flat ) return null;
+  const minimum = number(/\(minimum of (\d+) Hit Points?\)/u.exec(text)?.[1]);
+  const self = (pick(activity, system, "range").units === "self") && !definition.targeting;
+  const id = `healing-${(definition.healing?.length ?? 0) + 1}`;
+  const alone = !definition.damage?.length && !definition.effects?.length && !definition.healing?.length && !definition.save && !definition.attack;
+  const min = alone ? 1 : 0;
+  return {folds: heals, definition: {...definition, ...(self ? {range: {type: "self"}, targeting: {type: "self"}} : {}),
+    healing: [...(definition.healing ?? []), {id, expression: flat ? add([dice(1, 12), flat]) : dice(1, 12), healingType: "healing",
+      ...(self ? {} : {appliesTo: "source"})}],
+    configuration: [...(definition.configuration ?? []), {id: "hit-dice", type: "number", label: "WILDPATH.PROMPT.HitPointDice", required: true,
+      min, defaultValue: min, max, effects: [{type: "spendAmount", componentIds: [id], pools: structuredClone(HIT_DIE_POOLS),
+        hitDie: (minimum != null) ? {minimum} : true}]}]}};
+}
+
+/**
+ * What a creature's spent Hit Point Dice heal, by its text (wave E HDS): "regain the maximum number of Hit Points for any
+ * Hit Point Die you spend" (Potion of Vitality) is `maximum`, "roll a Hit Point Die to regain Hit Points, double the number
+ * of Hit Points it restores" (Periapt of Wound Closure) is `double`, each a RollOutcome on `healing.hitDie`.
+ */
+function hitDieOutcomeRules(text, base) {
+  return [["maximum", /\bregain the maximum number of Hit Points for any Hit Point Die you spend\b/u],
+    ["double", /\broll a Hit Point Die to regain Hit Points, double the number of Hit Points it restores\b/u]]
+    .filter(([, pattern]) => pattern.test(String(text ?? "")))
+    .map(([outcome]) => ({schemaVersion: 1, id: `${base || "rule"}-hit-die-${outcome}`, type: "RollOutcome",
+      data: {domains: ["healing.hitDie"], outcome}}));
+}
+
+/**
+ * The conditions a consumable's own text ends on its user (wave E HDS, Potion of Vitality): "removes any Exhaustion levels"
+ * all six levels, "ends the <Condition> condition on you" one. Only a consumable's, as a feature's "ends the Charmed
+ * condition on you" may say something else.
+ */
+function consumedRemovals(document) {
+  if ( document.type !== "consumable" ) return [];
+  // A condition may be a dnd5e reference ("the &Reference[Poisoned apply=false] condition"), as in savesAgainstRules.
+  const text = plainText(document).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\]/gu, "$1");
+  return [...(/\bremoves any Exhaustion levels\b/u.test(text) ? [{conditionId: "exhaustion", levels: -6}] : []),
+    ...[...text.matchAll(/\bends the (\w+) condition on you\b/gu)].map(match => CONDITION_MAP[match[1].toLowerCase()]).filter(Boolean)
+      .map(conditionId => ({conditionId, levels: -1}))];
+}
+
 /**
  * What a melee hit on the creature its effect is on costs the attacker (CARRIED_RETALIATION_TEXT): dnd5e's damage or save
  * activity with no activation (Armor of Agathys' Frost Damage, Holy Aura's Fiend/Undead Save), else the damage its text
@@ -10955,6 +11046,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
       if ( removal.chooseOne ) groups.push({label: conditionId.charAt(0).toUpperCase() + conditionId.slice(1), ids: [effects.at(-1).id]});
     }
   }
+  // Or by a consumable's own wording (Potion of Vitality: all Exhaustion levels and Poisoned).
+  if ( !removal ) for ( const ended of consumedRemovals(document) ) effects.push({id: `effect-${effects.length + 1}`, type: "condition", ...ended});
 
   if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
   if ( healing.length ) definition.healing = healing.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);

@@ -764,6 +764,35 @@ equipped. Equipping it (`system.active`) turns its rules on.
     referenced their ids). Census: SRD real gaps 154 to 151, informational 313.
   - Limits: a used Action's own `uses` do not nest (a True Strike a Contingency releases does nothing past its casting);
     the premium books are not reconverted; nothing checked in live Foundry.
+- **Hit Point Dice (2026-11-29, wave E C11, hit-dice-spend).** Three reads onto the existing `spendAmount` `pools` /
+  `hitDie`, the number bounds reading earlier choices (action-configuration.md, "Several pools") and the `RollOutcome`
+  outcomes on `healing.hitDie` (rule-elements.md, "Hit Point Dice outcomes"); no engine code and no persisted key is new,
+  and nothing names a feature.
+  - `hitDiceHealing`: dnd5e heal activities with no activation that spend `hitDice`, in a document whose text says "your
+    (unexpended) Hit Point Dice", fold into the Action being converted as one healing entry (a placeholder die plus the
+    healing's own flat part, dnd5e's `@attributes.hd.*` dice and `max(1, ...)` floor dropped) and a `hit-dice` number
+    choice spending the dice from `hit-die.d12` down to `hit-die.d6` (largest first, Q154 (a) default). Its maximum is
+    the activity's count, raised with the slot by a spell's "amount" scaling (`choices.spell-slot.metadata.castingLevel`),
+    never by slot dice; "(minimum of N Hit Point)" gives `hitDie: {minimum: N}`. A self spell with no targets heals its
+    caster (self range and targeting); otherwise it is own healing its target earns (`appliesTo: "source"`). At least one
+    die when the healing is all it does, else none by default. Its activities' "passive or triggered" notes and a
+    utility's "not automated" note go. Other uses: a homebrew weapon property worded as Lifedrinker, a feat spending
+    Hit Point Dice to heal. shortcut: heal activities with their own activation (the PHB's Durable) are left as before;
+    upgrade when that book is reconverted.
+  - `hitDieOutcomeRules`: "regain the maximum number of Hit Points for any Hit Point Die you spend" is `maximum`, "roll a
+    Hit Point Die to regain Hit Points, double the number of Hit Points it restores" is `double`, on an Action's empty
+    effect (`textEffect`) or on the Item's own passive rules, skipped there when an Action's effect already carries the
+    same rule (so a carried item never gives an effect's 24 hours for good). "Whenever you make a Death Saving Throw,
+    you can change a roll" is noted by hand (`minimum-natural` reads checks only). Other use: a tonic or shrine worded the same way.
+  - `consumedRemovals`: a consumable's "removes any Exhaustion levels" ends all six levels and "ends the <Condition>
+    condition on you" one (a `condition` effect with negative `levels`), only where `REMOVALS` has no entry, and only on
+    a consumable (a feature's "ends the Charmed condition on you" may mean something else).
+  - SRD reconverted: only Arcane Vigor (Cast), Lifedrinker (damage), Potion of Vitality and Periapt of Wound Closure
+    change; no cost changes. Census: SRD real gaps 151 to 148 (four closed, the Periapt's honest death-save note added),
+    informational 313.
+  - Limits: a doubled heal also doubles its flat part (Q154 (b) default); Supreme Healing is still a silent gap (not in
+    this slice); Lifedrinker still answers any weapon; the premium books are not reconverted; nothing checked in live
+    Foundry.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

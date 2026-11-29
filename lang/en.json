@@ -328,7 +328,8 @@
       },
       "CastLevel": "Cast at level",
       "UpcastDamage": "Higher slot adds damage to",
-      "CreatureTypes": "Creature types"
+      "CreatureTypes": "Creature types",
+      "HitPointDice": "Hit Point Dice"
     },
     "CREATURE_TYPES": {
       "Aberration": "Aberration",
