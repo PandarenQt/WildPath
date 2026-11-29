@@ -133,7 +133,10 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "last charge: becoming nonmagical is by hand",
+          "last charge: a 20 regaining charges is by hand"
+        ]
       },
       "price": 40000,
       "rarity": "veryRare"

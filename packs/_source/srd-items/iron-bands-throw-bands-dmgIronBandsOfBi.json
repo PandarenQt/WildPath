@@ -109,7 +109,8 @@
                   }
                 ]
               }
-            }
+            },
+            "escapeItem": "destroy"
           }
         }
       ],
@@ -131,9 +132,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "escape: a success destroying the item is by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

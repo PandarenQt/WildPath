@@ -112,6 +112,86 @@
             ]
           }
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "staff-of-the-magi-overfill",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "staff-of-the-magi"
+                }
+              },
+              {
+                "atLeast": {
+                  "path": "event.data.past",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          "around": {
+            "radius": 30,
+            "affects": "others"
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-staff-of-the-magi-retributive-strike:overfill",
+            "label": "Staff of the Magi (Retributive Strike)",
+            "costs": {
+              "allOf": []
+            },
+            "tags": [
+              "magical"
+            ],
+            "save": {
+              "ability": "agility",
+              "dc": {
+                "value": 17
+              }
+            },
+            "damage": [
+              {
+                "id": "damage-1",
+                "expression": {
+                  "type": "multiply",
+                  "terms": [
+                    {
+                      "type": "constant",
+                      "value": 6
+                    },
+                    {
+                      "type": "resource-current",
+                      "resource": "staff-of-the-magi"
+                    }
+                  ]
+                },
+                "damageType": "force",
+                "provenance": "additional",
+                "saveOutcomePolicy": {
+                  "success": "half",
+                  "failure": "full"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ]
+          }
+        }
       }
     ]
   },
@@ -130,7 +210,7 @@
       },
       "conversion": {
         "notes": [
-          "reaction: an explosion past its most charges is by hand"
+          "reaction: what its explosion does to its user is by hand"
         ]
       },
       "price": 200000,

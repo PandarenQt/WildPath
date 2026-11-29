@@ -71,7 +71,104 @@
       ],
       "label": "Horn of Blasting (Blow Horn)"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "horn-of-blasting-blow-horn-explodes",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "action.completed",
+          "triggerPredicate": {
+            "equals": {
+              "path": "event.data.actionDefinitionId",
+              "value": "action:srd-horn-of-blasting-blow-horn"
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-horn-of-blasting-blow-horn:explodes",
+            "label": "Horn of Blasting (Blow Horn)",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "damage": [
+              {
+                "id": "explosion",
+                "expression": {
+                  "type": "dice",
+                  "number": 10,
+                  "faces": 6
+                },
+                "damageType": "force"
+              }
+            ],
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ],
+            "configuration": [
+              {
+                "id": "explodes",
+                "type": "option",
+                "label": "Horn of Blasting (Blow Horn)",
+                "required": true,
+                "options": [
+                  {
+                    "id": "explodes",
+                    "label": "1-20",
+                    "range": [
+                      1,
+                      20
+                    ]
+                  },
+                  {
+                    "id": "holds",
+                    "label": "21-100",
+                    "range": [
+                      21,
+                      100
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "explosion",
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "explodes": [
+                        "explosion",
+                        "destroyed"
+                      ],
+                      "holds": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "explodes",
+              "formula": "1d100"
+            }
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

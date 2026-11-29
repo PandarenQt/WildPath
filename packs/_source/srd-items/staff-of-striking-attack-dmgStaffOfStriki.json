@@ -130,7 +130,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "last charge: becoming nonmagical is by hand"
+        ]
       },
       "price": 40000,
       "rarity": "veryRare"

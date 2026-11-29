@@ -133,7 +133,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "last charge: a 20 regaining charges is by hand"
+        ]
       },
       "price": 200000,
       "rarity": "legendary"

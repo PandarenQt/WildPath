@@ -495,11 +495,11 @@
     "\"Unknown Spell Check\" is passive or triggered: not automated"
   ],
   "Heat Metal [phbsplHeatMetal0]": [
-    "concentration: its caster concentrates; what it sustains is by hand",
-    "\"On Damage Save\" is passive or triggered: not automated"
+    "save: the held object dropped on a failure is by hand",
+    "concentration: its caster concentrates; what it sustains is by hand"
   ],
   "Helm of Brilliance [dmgHelmOfBrillia]": [
-    "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell, and the helm destroyed after, are by hand",
+    "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand",
     "armor: of any kind; give it its armor's AC by hand"
   ],
   "Heroes' Feast [phbsplHeroesFeas]": [
@@ -514,8 +514,7 @@
     "effect: its creature can't end Prone on itself, which is by hand"
   ],
   "Horn of Blasting [dmgHornOfBlastin]": [
-    "\"Object Damage\" is passive or triggered: not automated",
-    "\"Roll for Explosion Chance\" is passive or triggered: not automated"
+    "\"Object Damage\" is passive or triggered: not automated"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
     "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
@@ -560,9 +559,6 @@
   "Ioun Stone of Reserve [dmgReserveIounSt]": [
     "not automated (utility): using it spends its cost; its description says the rest",
     "consumption: itemUses -1 not converted"
-  ],
-  "Iron Bands [dmgIronBandsOfBi]": [
-    "escape: a success destroying the item is by hand"
   ],
   "Iron Flask [dmgIronFlask0000]": [
     "rolled (save, narrative): who failed is all there is; its description says the rest",
@@ -871,6 +867,9 @@
   "Ring of the Ram [dmgRingOfTheRam0]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
+  "Ring of Three Wishes [dmgRingOfThreeWi]": [
+    "last charge: becoming nonmagical is by hand"
+  ],
   "Ring of X-ray Vision [dmgRingOfXrayVis]": [
     "effect: \"X-Ray Vision\" marks its creature (narrative)"
   ],
@@ -921,9 +920,6 @@
   ],
   "Salamander [mmSalamander0000]": [
     "Fire Aura: activation: turnEnd is not an action-economy cost"
-  ],
-  "Scarab of Protection [dmgScarabOfProte]": [
-    "Preservation: the scarab crumbling to powder when its last charge is spent is by hand"
   ],
   "Scrying [phbsplScrying000]": [
     "activation: 10 minute is not an action-economy cost",
@@ -993,14 +989,23 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Staff of Power [dmgStaffOfPower0]": [
-    "\"Retributive Strike\": what it does besides the others' save (to its user, to the item) is by hand"
+    "\"Retributive Strike\": what it does to its user is by hand",
+    "last charge: becoming nonmagical is by hand",
+    "last charge: a 20 regaining charges is by hand"
+  ],
+  "Staff of Striking [dmgStaffOfStriki]": [
+    "last charge: becoming nonmagical is by hand"
   ],
   "Staff of Swarming Insects [dmgStaffOfSwarmi]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Staff of the Magi [dmgStaffOfTheMag]": [
-    "reaction: an explosion past its most charges is by hand",
-    "\"Retributive Strike\": what it does besides the others' save (to its user, to the item) is by hand"
+    "\"Retributive Strike\": what it does to its user is by hand",
+    "last charge: a 20 regaining charges is by hand",
+    "reaction: what its explosion does to its user is by hand"
+  ],
+  "Staff of the Woodlands [dmgStaffOfTheWoo]": [
+    "last charge: becoming nonmagical is by hand"
   ],
   "Star [dmgDmtStar000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"

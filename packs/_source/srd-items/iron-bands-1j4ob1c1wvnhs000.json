@@ -30,9 +30,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "escape: a success destroying the item is by hand"
-        ]
+        "notes": []
       },
       "grants": [
         "dmgIronBandsOfBi",

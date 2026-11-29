@@ -1119,7 +1119,8 @@ An effect row may act on an Item instead of a creature:
   and an escaped hold's Item through `destroyOriginItem` (`escapeItem`, "Escape" above).
 - Uses (data only): a wand's last-charge d20 (a `pool.changed` Trigger, wave E B23), Retributive Strike's staff,
   Fear's "drop whatever it is holding" (`held`, `drop`, on a failed save), a homebrew Bottled Lightning destroyed as it
-  is thrown, a Disarming Ooze's pseudopod.
+  is thrown, a Disarming Ooze's pseudopod. The SRD converter writes the first three, Explosive Emanation's helm, the
+  Horn of Blasting's explosion and Iron Bands' `escapeItem` since wave E C9 (content-packs.md "What ends an item").
 
 ## Ability checks (2026-10-14)
 

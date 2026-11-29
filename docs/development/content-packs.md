@@ -699,6 +699,52 @@ equipped. Equipping it (`system.active`) turns its rules on.
     your Rage ends, they vanish" (`statusEnds` with `of: "source"`, its note stays), Booming Blade's "willingly moves 5
     feet or more" and Evasive Footwork's "until you stop moving" (`moves`). Limits: the Aboleth's control and telepathy
     stay by hand; nothing checked in live Foundry.
+- **What ends an item (2026-11-29, wave E C9, item-lifecycle reads).** Wording reads onto the existing parts: the item
+  row (`{type: "item", item: "granting", outcome: "destroy", appliesTo: "source", withPool: true}`: `destroysOwn`;
+  `{item: "held", outcome: "drop"}`), `pool.changed` and `action.completed` Triggers with a `draw`, and a hold's
+  `escapeItem` (action-definitions.md "Item rows", "Escape"; rule-elements.md `pool.changed`). No engine code names a
+  feature; no persisted key is new.
+  - Last charge (`lastChargeEnd`, `withItemEnds`): "last charge, roll 1d20. On a 1, ..." with "is destroyed",
+    "destroys", "disappears", "vanishes" or "lost forever" is a `pool.changed` Trigger (`to` 0, its own pool) drawing
+    1d20 whose 1 keeps the destroy row; "is destroyed when its last charge is expended" / "When you expend the last
+    charge, ... is destroyed" the same Trigger with no draw. It goes beside every copy of the pool's GrantResource, as
+    identical Triggers answer once (S11). Becoming nonmagical and "On a 20, ... regains" are noted by hand.
+  - "The staff is destroyed" in a split Action's paragraph (dnd5e's "X" and "X: Save": Retributive Strike) adds the
+    destroy row; its note narrows to what it does to its user. Explosive Emanation (`ACTIONS_BY_HAND`) gains it too, its
+    d20 on Fire damage still by hand (Q92 (c)).
+  - "explodes as if you activated its <Action>" (Spell Absorption: `spellAnswer`'s `overfillsAs`) is a `pool.changed`
+    Trigger on that reaction (`past` at least 1, `around` the named Action's Emanation, `affects: "others"`) running a
+    copy of the named Action's save, damage and destroy row. Without that Action it stays noted.
+  - "N percent chance of causing the <item> to explode. The explosion deals XdY <type> damage to the user and destroys
+    the <item>" (`explosionChance`) is an `action.completed` Trigger on each of its Actions drawing 1d100, its 1-N
+    keeping the damage on its user and the destroy row; dnd5e's explosion damage and 1d100 chance activities are folded
+    (the Horn's Explosion Damage document goes).
+  - "On a successful check, the item is destroyed" (a word of the item's name, or "item") gives the hold
+    `escapeItem: "destroy"` (`holdMetadata`); with its lockout read too, nothing of Iron Bands' check is noted.
+  - "saving throw or drop whatever it is holding" (Fear) adds the held drop row on a failure (Q151 (a) default);
+    Command's "drops whatever it is holding" stays its status.
+  - "must succeed on a <Ability> saving throw or drop the object if it can. If it doesn't drop the object, it has
+    Disadvantage on attack rolls and ability checks until the start of your next turn" (`heatedObject`) gives each damage
+    Action that save at the spell save DC, its damage full, and a "Heated object" choice (Held first, Worn): a RollMode
+    Disadvantage until the start of the caster's next turn on a held object's success, on any outcome for a worn one; the
+    passive save is folded; the drop stays noted (Q151 (b) default).
+  - Other plausible uses, as wording only: a homebrew Wand of Sparks crumbling at its last charge; a homebrew Battery
+    Staff that "explodes as if you activated its Discharge"; a Bottle of Fizz with "a 10 percent chance of causing the
+    bottle to explode"; a homebrew snare whose escape destroys "the item"; a Terror Cry "or drop whatever it is holding".
+  - SRD documents (about 75): the pool documents of nine wands (Binding, Enemy Detection, Fear, Fireballs, Lightning
+    Bolts, Magic Missiles, Paralysis, Polymorph, Web), of the Staves of Charming, Fire, Frost, Healing and Swarming
+    Insects, the Rod of Resurrection, the Scarab of Protection's feature and both Talismans' Actions (Triggers); Striking,
+    Woodlands, Power and the Magi's attacks and the Ring of Three Wishes (notes); both Retributive Strikes, Spell
+    Absorption, Explosive Emanation and the Helm; the Horn (gear, Blow Horn; Explosion Damage removed); Iron Bands
+    (gear, Throw Bands, Release); Heat Metal (2); Fear, Wand of Fear: Fear, Ring of Animal Influence: Fear, and the Fear
+    casts of the Adult and Ancient Black and White Dragons and the Lich. The Wand of Wonder is left for C6b, whose draw
+    makes its pool documents.
+  - Census: SRD real gaps 150 to 153 (six honest last-charge notes for silent gaps, three closed), informational 313.
+  - Limits: an overfill with nobody within its Emanation runs nothing, so the staff is kept (the dispatcher skips an
+    `around` Trigger reaching no one); a reaction child's own item rows are not applied (B23), which the overfill's
+    Trigger avoids; what Retributive Strike does to its user, becoming nonmagical, a 20 regaining charges, the Horn's
+    glass objects and Heat Metal's drop stay by hand; the premium books are not reconverted; nothing checked in live
+    Foundry.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

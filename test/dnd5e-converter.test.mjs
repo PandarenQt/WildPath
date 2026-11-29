@@ -4797,10 +4797,11 @@ test("succeed instead on a failed save is a test offer: Ring of Evasion and Scar
     {any: [{tagsAll: ["school:necromancy"]}, {equals: {path: "save.sourceType", value: "undead"}}]});
   assert.deepEqual([scarab.type, scarab.flags.wildpath.testOffer.reaction, scarab.flags.wildpath.testOffer.pool, scarab.flags.wildpath.testOffer.unlessStatus],
     ["feature", true, "scarab-of-protection", "unconscious"]);
-  // Its Spell Resistance while worn; its crumbling stays by hand.
+  // Its Spell Resistance while worn; its crumbling at its last charge is its pool's Trigger on the feature (wave E C9).
   assert.deepEqual(scarabGear.system.ruleElements.map(rule => [rule.type, rule.predicate ?? null, rule.data.domains]),
     [["RollMode", {tagsAny: ["spell"]}, ["save"]], ["Modifier", null, ["defense.ac"]]]);
-  assert.deepEqual(scarabGear.flags.wildpath.conversion.notes, ["Preservation: the scarab crumbling to powder when its last charge is spent is by hand"]);
+  assert.deepEqual(scarabGear.flags.wildpath.conversion.notes, []);
+  assert.deepEqual(scarab.system.ruleElements.map(rule => [rule.type, rule.data.event ?? null]), [["GrantResource", null], ["Trigger", "pool.changed"]]);
 
   // 2024 Mage Slayer (PHB): Guarded Mind once per Short Rest, on an Intelligence, Wisdom or Charisma save, no Reaction.
   const {items: [slayer], ok} = convertItem({_id: "testMageSlayer01", name: "Mage Slayer", type: "feat", img: "icons/svg/item-bag.svg", effects: [],
@@ -5135,8 +5136,8 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual([bands.escapeDC, bands.escapeSkills, bands.escapeByOthers], [20, ["athletics"], true],
     "a creature that can touch the bands may break them (Free)");
   assert.deepEqual(Object.keys(bands.escapeAdds), ["escape", "free"], "a failed try locks its attempter out (wave E C7)");
-  assert.deepEqual(read("iron-bands-1j4").flags.wildpath.conversion.notes, ["escape: a success destroying the item is by hand"],
-    "its item destroyed is by hand");
+  assert.deepEqual([read("iron-bands-1j4").flags.wildpath.conversion.notes, bands.escapeItem], [[], "destroy"],
+    "its item destroyed once its creature escapes (wave E C9)");
   const sprung = read("falling-net-trigger-1-4-");
   assert.ok(!sprung.flags.wildpath.conversion.notes.includes("escape: destroying what holds it is by hand"),
     "reducing the Net to 0 Hit Points is its body's (wave E C7)");

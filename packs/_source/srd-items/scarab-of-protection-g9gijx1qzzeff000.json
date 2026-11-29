@@ -59,9 +59,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "Preservation: the scarab crumbling to powder when its last charge is spent is by hand"
-        ]
+        "notes": []
       },
       "grants": [
         "dmgScarabOfProte"

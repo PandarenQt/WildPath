@@ -535,8 +535,14 @@ function spellAnswer(document, activity) {
   // A cancelled spell was still cast, so what cast it is spent ("any resources used to cast it are wasted"; the Staff of
   // the Magi's absorbed spell alike): only Counterspell's own text keeps the slot, and it has a save, never read here.
   counters: true, byLevel: true, wastes: true,
-  ...(/\bexplodes\b/iu.test(paragraph) ? {byHand: "an explosion past its most charges"} : {})};
+  // "explodes as if you activated its Retributive Strike": that Action of its own item runs as the pool overfills
+  // (withItemEnds); any other explosion stays by hand.
+  ...(OVERFILL_AS.test(paragraph) ? {overfillsAs: OVERFILL_AS.exec(paragraph)[1]}
+    : (/\bexplodes\b/iu.test(paragraph) ? {byHand: "an explosion past its most charges"} : {}))};
 }
+
+/** "the staff explodes as if you activated its Retributive Strike": the item's own Action it runs past its most charges. */
+const OVERFILL_AS = /\bexplodes as if you activated its ([A-Z][\w'’]*(?: [A-Z][\w'’]*)*)/u;
 
 /** "reduces the damage it takes" (2024 Stone Giant's Deflect Missile), "reduces the damage you take". */
 const REDUCES_TAKEN = /\breduces the damage (?:it|you) takes?\b/iu;
@@ -2846,6 +2852,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const folded = new Set();
   let testOffer = null;
   let rollModeOffer = null;
+  // Its reactions running another of its Actions as its pool overfills (spellAnswer's `overfillsAs`), for withItemEnds.
+  const overfills = [];
+  // "N percent chance of causing the <item> to explode" (explosionChance): its folded activities and the Trigger's parts.
+  const blast = explosionChance(document, activities);
+  for ( const entry of blast?.folds ?? [] ) folded.add(entry);
   // Its hit offers' own move of their user (selfMoveOffer), added once beside the first.
   let selfMoved = false;
   const trait = traitOf(document, {activities, system, spell, level, scales, pool, saveDC, creature});
@@ -2904,6 +2915,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const startRoll = pool ? startingRoll(document)?.activity : null;
   for ( const [index, listed] of usable.entries() ) {
     if ( startRoll && (listed._id === startRoll._id) ) continue;
+    // Its explosion's damage and chance roll are its explosion Trigger's (explosionChance), not Actions of their own.
+    if ( blast?.folds.some(entry => entry._id === listed._id) ) continue;
     let activity = listed;
     // A capturing object's tally use is its prisoners' Trapped effects; its trap and Free are Actions though dnd5e leaves
     // them passive, spending none of its uses, free as its GM's (captureDefinition).
@@ -3026,15 +3039,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const retaliates = (activity.type === "damage") && RETALIATION_TEXT.test(plainText(document));
     // The others' save of an Action dnd5e splits in two ("Retributive Strike" and its "Retributive Strike: Save": the
     // explosion around a broken Staff of Power) is that Action: its cost, the save in an Emanation around its user. Not a
-    // free Action of its own. What else the Action does (its user's own damage, a chance to escape it, the staff's
-    // destruction) is noted by hand.
+    // free Action of its own. Its paragraph's "The staff is destroyed" is the item destroyed as it is used (destroysOwn);
+    // what else it does (its user's own damage, a chance to escape it) is noted by hand.
     const companionOf = entry => (entry.type === "save") && usable.some(main => (main !== entry) && (`${main.name}: Save` === entry.name)
       && !["", "none", "special"].includes(main.activation?.type ?? ""));
     if ( companionOf(activity) ) continue;
     const split = usable.find(entry => companionOf(entry) && (entry.name === `${activity.name}: Save`));
+    const breaksItself = Boolean(split) && namesItself(/\bThe (\w+) is destroyed\b/u.exec(activityParagraph(document, listed) ?? "")?.[1], document);
     if ( split ) {
       activity = {...split, _id: listed._id, name: listed.name, activation: listed.activation, range: {units: "self", override: true}};
-      notes.push(`"${label}": what it does besides the others' save (to its user, to the item) is by hand`);
+      notes.push(breaksItself ? `"${label}": what it does to its user is by hand`
+        : `"${label}": what it does besides the others' save (to its user, to the item) is by hand`);
     }
     // A light source's Light (a Candle's, which dnd5e leaves without an activation) is lit with a Bonus Action (below).
     const lights = (activity.name === "Light") && Boolean(LIGHT_SOURCES[identifierOf(document)]);
@@ -3811,6 +3826,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // dnd5e's "0" part of W1's type (Mace of Disruption's Radiant) is its extra dice against those creatures instead (attackModifiers).
     if ( typedHit && (activity.type === "attack") && definition.damage ) definition = {...definition, damage: definition.damage.filter(component =>
       !((component.expression?.type === "constant") && (component.expression.value === 0) && (component.damageType === (typedHit.damageType ?? component.damageType))))};
+    if ( breaksItself ) definition = {...definition, effects: [...(definition.effects ?? []), destroysOwn()]};
     const named = smite ? (/unholy/i.test(activity.name ?? "") ? " (Undead or Fiend)" : "") : suffix;
     const reacting = action(id, `${itemName}${named}${choices ? title(choices[0]) : ""}`, definition);
     // A spell's hit too, for an offer marked `spell` (Repelling Blast on Eldritch Blast).
@@ -3842,6 +3858,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       type: "GrantResource", data: {resourceId: followUp.resourceId, label: activity.name || document.name, maximum: 1, recovery: "turn"}});
     // Retaliation is no choice: it happens whenever it is hit (`reactionPolicy: always`).
     if ( retaliates || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
+    if ( reaction?.overfillsAs ) overfills.push({item: reacting, name: reaction.overfillsAs});
     items.push(reacting);
     // Its holder letting go of the hold it applied (releaseOf: a Cloaker's Detach, Iron Bands' Release).
     const release = releaseOf(document, definition);
@@ -3941,7 +3958,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // So is a passive save its carrier's text rider asks (textRiderSave: Mace of Disruption's destroying).
   for ( const entry of activities.filter(entry => !pick(entry, system, "activation").type) ) {
     const saves = [].concat(entry.save?.ability ?? []).map(ability => ABILITY_MAP[ability]);
-    if ( ((entry.type === "save") && (saves.some(ability => triggeredSaves.has(ability)) || (carrierItem && textRiderSave(document, entry))))
+    // And a heated object's save (heatedObject: Heat Metal's On Damage Save), which its damage Actions roll.
+    if ( ((entry.type === "save") && (saves.some(ability => triggeredSaves.has(ability)) || (carrierItem && textRiderSave(document, entry))
+      || HEATED_OBJECT.test(plainText(document))))
       || ((entry.type === "transform") && definitions.some(definition => definition.transform)) ) folded.add(entry);
   }
   for ( const entry of folded ) {
@@ -3987,6 +4006,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       system: {active: true, description, ruleElements: [pool?.rule].filter(Boolean)},
       flags: {wildpath: {source, conversion: {notes: []}, ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {})}}});
   }
+  // What ends it (its last charge, an overfill, an explosion), on its Items, before its gear takes its notes.
+  withItemEnds({document, items, pool, overfills, blast, allNotes});
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
   if ( GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length) ) {
     const gearId = items.some(item => item._id === document._id) ? stableId(`${document._id}:gear`) : document._id;
@@ -5383,10 +5404,9 @@ const TRAITS = Object.freeze({
   // Magic Resistance as a supernatural gift (the DMG's Blessing of Magic Resistance).
   "blessing-of-magic-resistance": (...args) => TRAITS["magic-resistance"](...args),
   // 2024 Scarab of Protection's Spell Resistance: Advantage on saves against spells. Its Preservation is a test offer
-  // (TEST_OFFERS); the scarab crumbling at its last charge is not.
+  // (TEST_OFFERS); the scarab crumbling at its last charge is its pool's last-charge Trigger (withItemEnds).
   "scarab-of-protection": () => ({rules: [{schemaVersion: 1, id: "scarab-of-protection-spell-resistance", type: "RollMode",
-    predicate: {tagsAny: ["spell"]}, data: {domains: ["save"], mode: "advantage"}}],
-    notes: ["Preservation: the scarab crumbling to powder when its last charge is spent is by hand"]}),
+    predicate: {tagsAny: ["spell"]}, data: {domains: ["save"], mode: "advantage"}}], notes: []}),
   // 2024 Mage Slayer: Guarded Mind is a test offer (TEST_OFFERS); a Concentration save has no offers or imposed roll modes.
   "mage-slayer": () => ({rules: [], notes: ["Concentration Breaker: Disadvantage on the Concentration save of a creature it damages is by hand"]}),
   // Attacks against it have Disadvantage unless it is Incapacitated (a displacer beast's Displacement).
@@ -7647,13 +7667,13 @@ const BEYOND_100_FEET = path => ({atLeast: {path, value: 101}});
 const ACTIONS_BY_HAND = Object.freeze({
   // 2024 Helm of Brilliance's Taking Fire Damage: "Each creature within a 60-foot Emanation originating from you must succeed
   // on a DC 17 Dexterity saving throw or be struck by a beam, taking Radiant damage equal to the number of gems in the helm"
-  // (its gem pools: TEXT_POOLS), none on a success, where dnd5e asks for the count (`@scaling`). Its d20 and the helm's
-  // destruction after are by hand.
+  // (its gem pools: TEXT_POOLS), none on a success, where dnd5e asks for the count (`@scaling`). "and is then destroyed":
+  // the helm, as it is used (destroysOwn). Its d20 is by hand (Q92 (c): the damage event lacks its source).
   "helm-of-brilliance/Explosive Emanation": {folds: [], dropNotes: /^(?:damage 1: |rolled \(save\); )/u, definition: definition => ({...definition,
     range: {type: "self"}, targeting: {type: "area"}, area: {shape: "emanation", size: {value: 60, unit: "ft"}},
     damage: [{id: "damage-1", expression: {type: "add", terms: textPoolIds("helm-of-brilliance").map(resource => ({type: "resource-current", resource}))},
-      damageType: "radiant", saveOutcomePolicy: {success: "none", failure: "full"}}]}),
-  notes: ["Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell, and the helm destroyed after, are by hand"]},
+      damageType: "radiant", saveOutcomePolicy: {success: "none", failure: "full"}}], effects: [destroysOwn()]}),
+  notes: ["Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand"]},
   // 2024 Oathbow: "The target of your attack becomes your sworn enemy until it dies or until dawn seven days later": the
   // creature it is about to shoot, marked for 7 days; sworn once until dawn (its use: ACTIVATIONS_BY_HAND). Its "Attack
   // Sworn Enemy" (a flat 3d6 attack with no bow die) is the Oathbow's own rules on the bow's attacks instead (`drops`).
@@ -8982,13 +9002,18 @@ function holdMetadata(document, {creature=null, saveDC=null, save=null, notes=nu
   const row = lockout ? {id: "lockout", type: "effect", name: `${document.name}: Locked Out`, appliesTo: "source",
     checkOutcomePolicy: "failure", duration: {value: Number(lockout[1]), units: "hours"}, ruleElements: [{schemaVersion: 1, id: "lockout",
       type: "Forbid", data: {actions: {tagsAny: [`escape:${actionId}`]}}}]} : null;
-  // With its lockout read, a success destroying the item is all its check still does by hand (Iron Bands).
-  const aftermath = row ? "escape: a success destroying the item is by hand" : "escape: what its check does besides freeing it is by hand";
-  if ( check?.aftermath && (!row || /\bOn a successful check, [^.]*\bis destroyed\b/iu.test(plainText(document))) && notes
-    && !notes.includes(aftermath) ) notes.push(aftermath);
+  // "On a successful check, the item is destroyed" (Iron Bands): the Item the hold came from is destroyed once its creature
+  // escapes (`escapeItem`, wave E C9); only the item itself, named "item" or by a word of its name.
+  const destroyedSaid = /\bOn a successful check, [^.]*?\bthe (\w+) is destroyed\b/iu.exec(plainText(document));
+  const destroys = namesItself(destroyedSaid?.[1], document);
+  // What its check still does by hand: a lockout not read, or a success destroying something other than the item.
+  const aftermath = "escape: what its check does besides freeing it is by hand";
+  const failsLater = /\bOn a failed check, [^.]*\bautomatically fail/iu.test(plainText(document));
+  if ( check?.aftermath && ((failsLater && !row) || (destroyedSaid && !destroys)) && notes && !notes.includes(aftermath) ) notes.push(aftermath);
   return {escapeDC, ...(check?.skill ? {escapeSkills: [check.skill]} : {}), ...(check?.endsAll ? {escapeEndsAll: true} : {}),
     ...(check?.others ? {escapeByOthers: true} : {}), ...(holder ? {holder} : {}),
-    ...(row ? {escapeAdds: {escape: {effects: [row]}, free: {effects: [structuredClone(row)]}}} : {})};
+    ...(row ? {escapeAdds: {escape: {effects: [row]}, free: {effects: [structuredClone(row)]}}} : {}),
+    ...(destroys ? {escapeItem: "destroy"} : {})};
 }
 
 /**
@@ -9378,6 +9403,141 @@ function usesPool({document, scales}) {
   const start = startingRoll(document);
   if ( pool && start ) pool.rule.data.current = start.expression;
   return pool;
+}
+
+/**
+ * Wave E C9 (item-lifecycle reads): the item row destroying the Item its use belongs to (action-definitions.md "Item
+ * rows"). `owningItem` walks from the Action, or the Trigger's owner, up to its gear (a wand, a helm, Iron Bands); a
+ * weapon-staff has no gear, so `withPool` takes its sibling Actions sharing its pool too (its own pool's documents only,
+ * as the converter writes this row only on an item's own end; gear's Actions go with it anyway).
+ */
+const destroysOwn = () => ({id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source", withPool: true});
+
+/** Whether a word its text says is destroyed ("The staff is destroyed", "the item is destroyed") is the item itself. */
+function namesItself(word, document) {
+  const said = String(word ?? "").toLowerCase();
+  return Boolean(said) && ((said === "item") || String(document.name ?? "").toLowerCase().split(/[^a-z]+/u).includes(said));
+}
+
+/** "If you expend the wand's last charge, roll 1d20. On a 1, <what happens>." */
+const LAST_CHARGE_ROLL = /\blast charge, roll (?:\[\[\/r )?1d20(?:\]\])?\. On a 1, ([^.]*)\./iu;
+/** "crumbles into powder and is destroyed when its last charge is expended" (a Scarab), "When you expend the last charge, the talisman ... is destroyed". */
+const LAST_CHARGE_GONE = /\bis destroyed when its last charge is expended\b|\bWhen you expend the last charge, [^.]*\bis destroyed\b/iu;
+/** "The ring becomes nonmagical when you use the last charge" (a Ring of Three Wishes). */
+const LAST_CHARGE_NONMAGICAL = /\bbecomes nonmagical when you use the last charge\b/iu;
+/** "roll 1d20. (On a 1, ....) On a 20, the staff regains 1d8 + 2 charges" (Staff of Power, Staff of the Magi). */
+const LAST_CHARGE_REGAINS = /\blast charge, roll [^.]*\.(?: On a 1, [^.]*\.)? On a 20, [^.]*\bregains\b/iu;
+
+/**
+ * What its last charge spent does, by its text: a d20 whose 1 destroys it ("is destroyed", "destroys", "disappears",
+ * "vanishes", "lost forever": ten wands, five staves, the Rod of Resurrection) is `"d20"`; destroyed with no roll (the
+ * Scarab, both Talismans) is `"always"`. Becoming nonmagical (Striking, Woodlands, Power, the Ring of Three Wishes) and a
+ * 20 regaining charges (Power, the Magi) are noted by hand. `{destroyed, notes}`.
+ */
+function lastChargeEnd(document) {
+  const text = plainText(document);
+  const rolled = LAST_CHARGE_ROLL.exec(text)?.[1] ?? null;
+  const destroyed = (rolled != null) ? (/\b(?:is destroyed|destroys|disappears|vanishes|lost forever)\b/iu.test(rolled) ? "d20" : null)
+    : (LAST_CHARGE_GONE.test(text) ? "always" : null);
+  const nonmagical = /\b(?:becomes (?:a )?nonmagical|loses (?:all other|its) properties)\b/iu.test(rolled ?? "") || LAST_CHARGE_NONMAGICAL.test(text);
+  return {destroyed, notes: [...(nonmagical ? ["last charge: becoming nonmagical is by hand"] : []),
+    ...(LAST_CHARGE_REGAINS.test(text) ? ["last charge: a 20 regaining charges is by hand"] : [])]};
+}
+
+/**
+ * Its pool emptied (`pool.changed` to 0, raised only on a change, so from at least 1) destroys the Item it belongs to:
+ * after a d20 showing 1 (`draw`, the destroy row kept on a 1 only) or at once.
+ */
+function lastChargeTrigger(document, poolId, destroyed) {
+  const id = `${poolId}-last-charge`;
+  const rolled = (destroyed === "d20") ? {configuration: [{id: "last-charge", type: "option", label: document.name, required: true,
+    options: [{id: "roll-1", label: "1", range: [1, 1]}, {id: "roll-2-20", label: "2-20", range: [2, 20]}],
+    effects: [{type: "keepEffect", effectIds: ["destroyed"], keep: {"roll-1": ["destroyed"], "roll-2-20": []}}]}],
+  draw: {choiceId: "last-charge", formula: "1d20"}} : {};
+  return {schemaVersion: 1, id, type: "Trigger", data: {kind: "automation", event: "pool.changed",
+    triggerPredicate: {all: [{equals: {path: "event.data.resourceId", value: poolId}}, {equals: {path: "event.data.to", value: 0}}]},
+    action: {schemaVersion: 1, id: `action:${id}`, label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      ...rolled, effects: [destroysOwn()]}}};
+}
+
+/**
+ * "Each use of the horn's magic has a 20 percent chance of causing the horn to explode. The explosion deals 10d6 Force
+ * damage to the user and destroys the horn." (a Horn of Blasting): `{chance, dice, damageType, folds}`, its folds the
+ * activities dnd5e splits it into (the damage dealing those dice, a 1d100 chance roll). Null without the wording, or when
+ * what explodes is not the item itself.
+ */
+const EXPLODES = /\b(\d+) percent chance of causing the (\w+) to explode\. The explosion deals (?:\[\[\/r )?(\d+)d(\d+)(?:\]\])? (\w+) damage to the user and destroys the (\w+)\b/iu;
+function explosionChance(document, activities) {
+  const said = EXPLODES.exec(plainText(document));
+  const [chance, count, faces, damageType] = said ? [Number(said[1]), Number(said[3]), Number(said[4]), said[5].toLowerCase()] : [];
+  if ( !said || !namesItself(said[2], document) || !namesItself(said[6], document) || !(chance > 0) || !(chance < 100)
+    || !DAMAGE_TYPES.includes(damageType) ) return null;
+  // dnd5e's chance roll is "1d100cs<21".
+  const folds = activities.filter(entry => ((entry.type === "utility") && /^1d100(?!\d)/u.test(entry.roll?.formula ?? ""))
+    || ((entry.type === "damage") && ((entry.damage?.parts ?? []).length === 1) && (number(entry.damage.parts[0].number) === count)
+      && (number(entry.damage.parts[0].denomination) === faces) && (entry.damage.parts[0].types ?? []).includes(damageType)));
+  return {chance, dice: {type: "dice", number: count, faces}, damageType, folds};
+}
+
+/**
+ * Each of its Actions completed rolls its chance (`action.completed` of that Action, so whether or not it caught anyone):
+ * a 1d100 at or under it deals the explosion's damage to its user and destroys the item (both kept by the draw).
+ */
+function explosionTrigger(item, {chance, dice, damageType}) {
+  const {definition} = item.system;
+  return {schemaVersion: 1, id: `${slugify(item.name)}-explodes`, type: "Trigger", data: {kind: "automation", event: "action.completed",
+    triggerPredicate: {equals: {path: "event.data.actionDefinitionId", value: definition.id}},
+    action: {schemaVersion: 1, id: `${definition.id}:explodes`, label: item.name, costs: {allOf: []}, range: {type: "self"},
+      targeting: {type: "self"}, damage: [{id: "explosion", expression: structuredClone(dice), damageType}], effects: [destroysOwn()],
+      configuration: [{id: "explodes", type: "option", label: item.name, required: true,
+        options: [{id: "explodes", label: `1-${chance}`, range: [1, chance]}, {id: "holds", label: `${chance + 1}-100`, range: [chance + 1, 100]}],
+        effects: [{type: "keepEffect", effectIds: ["explosion", "destroyed"], keep: {explodes: ["explosion", "destroyed"], holds: []}}]}],
+      draw: {choiceId: "explodes", formula: "1d100"}}}};
+}
+
+/**
+ * What ends an item, on the Items it became (wave E C9): its last charge (lastChargeEnd) as a Trigger beside each copy of
+ * its pool's GrantResource, which identical Triggers answer once (rule-elements.md "Identical Triggers count once"); its
+ * reaction's overfill ("explodes as if you activated its Retributive Strike") as a `pool.changed` Trigger on that
+ * reaction, `past` at least 1, running a copy of the named Action of the same item (its save, damage and destroy row) on
+ * each other creature in its Emanation (`around`); its explosion chance (explosionChance) on each of its Actions. What
+ * is not read is noted by hand.
+ * shortcut: an overfill with nobody within its Emanation runs nothing (the dispatcher skips an `around` Trigger reaching
+ * no one), so the staff is kept; upgrade when such a Trigger still runs its user's own item rows.
+ */
+function withItemEnds({document, items, pool, overfills, blast, allNotes}) {
+  const note = (item, text) => {
+    allNotes.push(text);
+    item?.flags?.wildpath?.conversion?.notes?.push(text);
+  };
+  const carriers = pool?.rule ? items.filter(item => (item.system?.ruleElements ?? [])
+    .some(rule => (rule?.type === "GrantResource") && (rule.data?.resourceId === pool.id))) : [];
+  if ( carriers.length ) {
+    const end = lastChargeEnd(document);
+    if ( end.destroyed ) for ( const item of carriers ) item.system.ruleElements.push(lastChargeTrigger(document, pool.id, end.destroyed));
+    for ( const text of end.notes ) note(carriers[0], text);
+  }
+  for ( const {item, name} of overfills ) {
+    const strike = items.find(other => (other.type === "action") && other.name.endsWith(`(${name})`));
+    const definition = strike?.system.definition;
+    if ( !pool?.rule || !(Number(definition?.area?.size?.value) > 0) || !definition.save ) {
+      note(item, "reaction: an explosion past its most charges is by hand");
+      continue;
+    }
+    item.system.ruleElements.push({schemaVersion: 1, id: `${pool.id}-overfill`, type: "Trigger", data: {kind: "automation",
+      event: "pool.changed", triggerPredicate: {all: [{equals: {path: "event.data.resourceId", value: pool.id}},
+        {atLeast: {path: "event.data.past", value: 1}}]},
+      around: {radius: Number(definition.area.size.value), affects: "others"},
+      action: {schemaVersion: 1, id: `${definition.id}:overfill`, label: strike.name, costs: {allOf: []},
+        ...(definition.tags ? {tags: structuredClone(definition.tags)} : {}), save: structuredClone(definition.save),
+        ...(definition.damage?.length ? {damage: structuredClone(definition.damage)} : {}),
+        ...(definition.effects?.length ? {effects: structuredClone(definition.effects)} : {})}}});
+    // The copy reaches others only: what the named Action does to its user by hand, its explosion does too.
+    if ( strike.flags?.wildpath?.conversion?.notes?.some(text => text.includes("to its user")) ) {
+      note(item, "reaction: what its explosion does to its user is by hand");
+    }
+  }
+  if ( blast ) for ( const item of items.filter(entry => entry.type === "action") ) item.system.ruleElements.push(explosionTrigger(item, blast));
 }
 
 /**
@@ -10320,6 +10480,34 @@ function concentrationEnds(document, activity, definition) {
   return breaks ? {concentration: true, ...(definition.save ? {on: "failure"} : {})} : null;
 }
 
+/** "must succeed on a Wisdom saving throw or drop whatever it is holding" (Fear). */
+const DROPS_HELD = /\bsaving throw or drop whatever it is holding\b/iu;
+
+/**
+ * "If a creature is holding or wearing the object and takes the damage from it, the creature must succeed on a
+ * Constitution saving throw or drop the object if it can. If it doesn't drop the object, it has Disadvantage on attack
+ * rolls and ability checks until the start of your next turn." (Heat Metal, its cast and its reheat): the damage, full
+ * whatever the save, and that save at its spell save DC; its user says whether the object is held or worn (`option`
+ * and `keepEffect`, held first): a held one's creature has the Disadvantage on a success, a worn one's (armor, which
+ * can't be dropped) on any outcome. `{save, effects, configuration}` for its definition; null without the wording.
+ * shortcut: dropping the held object on a failure is by hand (Q151 (b) default; noted), since "the object" is one the
+ * caster chose, not whatever its creature holds.
+ */
+const HEATED_OBJECT = /\bmust succeed on an? (\w+) saving throw or drop the object if it can\. If it doesn[’']t drop the object, it has Disadvantage on attack rolls and ability checks until the start of your next turn\b/iu;
+function heatedObject(definition, document, ownText, fixed, notes) {
+  const said = definition.save ? null : HEATED_OBJECT.exec(plainText(ownText));
+  const ability = ABILITY_NAMES[said?.[1].toLowerCase()];
+  if ( !ability || !definition.damage?.length ) return null;
+  const disadvantage = (id, saveOutcomePolicy) => ({id, type: "effect", name: document.name, ...(document.img ? {img: document.img} : {}),
+    duration: {value: 1, units: "rounds", expiry: "sourceTurnStart"}, ...(saveOutcomePolicy ? {saveOutcomePolicy} : {}),
+    ruleElements: [{schemaVersion: 1, id: "heated", type: "RollMode", data: {domains: ["attack", "check"], mode: "disadvantage"}}]});
+  notes.push("save: the held object dropped on a failure is by hand");
+  return {save: {ability, dc: fixed ? {value: fixed} : {valueExpression: structuredClone(SPELL_DC)}},
+    effects: [...(definition.effects ?? []), disadvantage("heated-held", "success"), disadvantage("heated-worn", null)],
+    configuration: [...(definition.configuration ?? []), effectChoice([{label: "Held", ids: ["heated-held"], preselected: true},
+      {label: "Worn", ids: ["heated-worn"]}], ["heated-held", "heated-worn"], "Heated object")]};
+}
+
 function convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC=null, creature=null, beasts=[],
   names={}}) {
   const definition = baseDefinition({document, activity, system, spell, notes, pool, names, scales});
@@ -10902,7 +11090,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
   }
   // A follow-up (Flame Blade's attack, Heat Metal's reheat) goes on with its spell's concentration; it sustains nothing.
   if ( concentration && !effects.length && (activity.consumption?.spellSlot !== false) ) notes.push("concentration: nothing it sustains was converted");
-  const converted = damage.length || healing.length || effects.length || definition.check || definition.metadata?.test;
+  // "must succeed on a Wisdom saving throw or drop whatever it is holding" (Fear): what each creature failing holds is
+  // dropped, unequipped and kept (an item row, Q151 (a) default). Not Command's "drops whatever it is holding", its status.
+  if ( definition.save && DROPS_HELD.test(plainText(ownText)) ) definition.effects = [...(definition.effects ?? []),
+    {id: "drops", type: "item", item: "held", outcome: "drop", saveOutcomePolicy: "failure"}];
+  const heated = (activity.type === "damage") ? heatedObject(definition, document, ownText, spellDC ?? creature?.spellDC, notes) : null;
+  if ( heated ) Object.assign(definition, heated);
+  const converted =damage.length || healing.length || effects.length || definition.check || definition.metadata?.test;
   // Its success's immunity is added last, beside whatever its failure gives (or the "rolled" note below).
   const immune = saveImmunity(document, definition, {spell, creature, notes});
   if ( immune ) definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, ...immune}];

@@ -71,6 +71,16 @@
           }
         }
       ],
+      "effects": [
+        {
+          "id": "destroyed",
+          "type": "item",
+          "item": "granting",
+          "outcome": "destroy",
+          "appliesTo": "source",
+          "withPool": true
+        }
+      ],
       "label": "Helm of Brilliance (Explosive Emanation)"
     },
     "ruleElements": [
@@ -105,7 +115,7 @@
       },
       "conversion": {
         "notes": [
-          "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell, and the helm destroyed after, are by hand"
+          "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand"
         ]
       },
       "price": 0,

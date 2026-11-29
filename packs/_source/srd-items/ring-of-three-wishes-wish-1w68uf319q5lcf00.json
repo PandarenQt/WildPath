@@ -91,7 +91,9 @@
         "castBy": "Ring of Three Wishes"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "last charge: becoming nonmagical is by hand"
+        ]
       },
       "price": 200000,
       "rarity": "legendary"

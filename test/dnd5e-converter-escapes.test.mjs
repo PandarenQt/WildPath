@@ -154,22 +154,32 @@ test("reads 7 and 8: Iron Bands' failed break locks its attempter out for a day,
   const result = bands(BANDS);
   const thrown = result.items.find(item => item.name === "Iron Bands (Throw Bands)");
   const {escapeAdds, ...hold} = thrown.system.definition.effects[0].metadata;
-  assert.deepEqual(hold, {escapeDC: 20, escapeSkills: ["athletics"], escapeByOthers: true});
+  // "On a successful check, the item is destroyed": the Item the hold came from goes once its creature escapes (wave E C9).
+  assert.deepEqual(hold, {escapeDC: 20, escapeSkills: ["athletics"], escapeByOthers: true, escapeItem: "destroy"});
   const lockout = {id: "lockout", type: "effect", name: "Iron Bands: Locked Out", appliesTo: "source", checkOutcomePolicy: "failure",
     duration: {value: 24, units: "hours"}, ruleElements: [{schemaVersion: 1, id: "lockout", type: "Forbid",
       data: {actions: {tagsAny: [`escape:${thrown.system.definition.id}`]}}}]};
   assert.deepEqual(escapeAdds, {escape: {effects: [lockout]}, free: {effects: [lockout]}});
-  assert.deepEqual(result.notes, ["escape: a success destroying the item is by hand"], "only its destruction by hand");
+  assert.deepEqual(result.notes, [], "its lockout and its destruction are both read");
   const release = result.items.find(item => item.name === "Iron Bands (Release)");
   assert.deepEqual([release.system.definition.costs, release.system.definition.ends], [{allOf: [{capability: "bonus-action", amount: 1}]},
     {statuses: ["restrained"], fromSource: true}]);
   // Only a creature the bands hold, at any distance: the throw's range is not the command's.
   assert.deepEqual([release.system.definition.targeting.sourceCondition, release.system.definition.range], ["restrained", undefined]);
   [thrown, release].forEach(valid);
-  // Without the lockout sentence the outcome note stays as it was, and nothing is added.
+  // Without the lockout sentence no lockout is added, and the destruction alone is still read.
   const plain = bands(BANDS.replace(/ On a failed check[^.]*\./u, ""));
-  assert.equal(plain.items.find(item => item.name === "Iron Bands (Throw Bands)").system.definition.effects[0].metadata.escapeAdds, undefined);
-  assert.deepEqual(plain.notes, ["escape: what its check does besides freeing it is by hand"]);
+  const plainHold = plain.items.find(item => item.name === "Iron Bands (Throw Bands)").system.definition.effects[0].metadata;
+  assert.deepEqual([plainHold.escapeAdds, plainHold.escapeItem, plain.notes], [undefined, "destroy", []]);
+  // A success destroying something other than the item itself (no word of its name) is no escapeItem, and stays noted.
+  const other = bands(BANDS.replace("the item is destroyed", "the rope is destroyed"));
+  assert.equal(other.items.find(item => item.name === "Iron Bands (Throw Bands)").system.definition.effects[0].metadata.escapeItem, undefined);
+  assert.deepEqual(other.notes, ["escape: what its check does besides freeing it is by hand"]);
+  // A lockout written in a form not read stays noted, its destruction still read.
+  const unread = bands(BANDS.replace("until 24 hours have elapsed", "until dawn"));
+  const unreadHold = unread.items.find(item => item.name === "Iron Bands (Throw Bands)").system.definition.effects[0].metadata;
+  assert.deepEqual([unreadHold.escapeAdds, unreadHold.escapeItem, unread.notes],
+    [undefined, "destroy", ["escape: what its check does besides freeing it is by hand"]]);
 });
 
 const ENGULF = "Failure: the target is engulfed. An engulfed target has the Restrained condition. An engulfed target can try to escape"
