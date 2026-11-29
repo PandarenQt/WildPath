@@ -74,6 +74,12 @@ itself is `dnd5e-to-wildpath.mjs`.
   Gray Bag of Tricks drew it and summoned a Dire Wolf beside its holder.
 - **Reading dnd5e's packs.** Copy them out of the dnd5e system folder, extract the copy with the Foundry CLI
   (`extractPack`), and point the script at the extracted folder. Opening a LevelDB pack writes to it.
+- **Zero-diff check.** `npm run check:srd -- <extracted-dir>` (`scripts/content/check-srd-zero-diff.mjs`) runs the
+  conversion into the checkout and fails, listing the files, when anything under `packs/_source`,
+  `docs/content/srd-conversion.md`, `docs/content/srd-conversion-notes.json` or system.json's
+  `flags.wildpath.contentStamp` differs from HEAD; line-ending-only differences are ignored. Run it on a clean tree
+  for a converter refactor or a read that must change no SRD document; the converted files are left in place, so a
+  failure is read with `git diff`.
 - **The mapping.**
   - Abilities map one to one: str, dex, con, int, wis, cha become might, agility, fortitude, intellect, wits,
     presence.
