@@ -1,0 +1,222 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {convertActor, convertItem, describe, multiattackExtras, multiattackPlans} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
+
+// Gap-analysis F2: reads the converter already had, each widened to wording it missed (an identifier spelt otherwise, a
+// regex too narrow, a 2014 shape). Synthetic documents in dnd5e's shape; all wording is our own.
+const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
+const LEGACY = {license: "", rules: "2014", book: ""};
+const activity = (type, data={}) => ({_id: `act${type}`.padEnd(16, "0").slice(0, 16), type, sort: 0, activation: {type: "action", override: false},
+  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
+const passive = (type, data={}) => activity(type, {activation: {type: "", condition: "", override: false}, ...data});
+const doc = (type, name, identifier, text, activities={}, system={}, effects=[]) => ({_id: `t${identifier.replace(/-/g, "")}`.padEnd(16, "0").slice(0, 16),
+  name, type, img: "icons/svg/item-bag.svg", effects, system: {source: SRD, identifier, description: {value: `<p>${text}</p>`}, properties: [],
+    activities, ...system}});
+const creature = (name, items, system={}) => convertActor({_id: `c${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16), name, type: "npc", items,
+  system: {source: SRD, details: {cr: 2}, abilities: {str: {value: 14}}, attributes: {hp: {max: 20}, movement: {walk: "30"},
+    ac: {calc: "natural", flat: 12}}, traits: {size: "med"}, ...system}});
+const actionsOf = result => (result.actor?.items ?? result.items).filter(item => item.type === "action");
+
+test("a 2014 light source's identifier and its unnamed utility light it", () => {
+  const lantern = identifier => convertItem(doc("consumable", "Lantern", identifier, "A lantern.", {a: activity("utility", {name: null})},
+    {source: LEGACY}), {licensed: () => true});
+  const light = identifier => {
+    const result = lantern(identifier);
+    const lit = actionsOf(result).flatMap(item => item.system.definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
+      .find(rule => rule.type === "GrantLight");
+    return lit ? [actionsOf(result).length, lit.data, result.notes] : null;
+  };
+  assertReads(light, {reads: [{text: "bullseye-lantern", expected: [1, {bright: 60, dim: 120, angle: 60}, []]},
+    {text: "hooded-lantern", expected: [1, {bright: 30, dim: 60}, []]}],
+  misses: [{text: "brass-lantern"}]});
+});
+
+test("a 2014 maneuver whose die is its class's superiority die stays by hand, not a free damage roll", () => {
+  // Review: aliasing "@scale.battle-master.die" made such a maneuver an unlimited Bonus Action dealing the die, its die unspent.
+  const rows = {3: {number: 4, faces: 8}};
+  const scales = {"battle-master.superiority": Object.defineProperty(rows, "key", {value: {type: "class-level", class: "fighter"}, enumerable: false})};
+  const maneuver = formula => actionsOf(convertItem(doc("feat", "Quick Throw", "quick-throw", "As a bonus action, you can expend one superiority die "
+    + "to throw a dagger.", {a: activity("damage", {activation: {type: "bonus", override: false}, consumption: {targets: [{type: "itemUses",
+    value: "1", target: ""}]}, damage: {parts: [{custom: {enabled: true, formula}, number: null, denomination: null, types: [], bonus: ""}]}})},
+  {source: LEGACY, uses: {max: "", recovery: []}}), {scales, licensed: () => true}))[0]?.system.definition.damage?.length ? "rolls" : null;
+  assertReads(maneuver, {reads: [{text: "@scale.battle-master.superiority.die", expected: "rolls"}],
+    misses: [{text: "@scale.battle-master.die"}]});
+});
+
+test("a 2014 Vampire Weaknesses trait is the vampire's weakness: sunlight's Disadvantage, its damage by hand", () => {
+  const trait = (name, text) => convertItem({...doc("feat", name, "", text), system: {source: LEGACY, description: {value: `<p>${text}</p>`},
+    activities: {}}}, {licensed: () => true});
+  const read = name => {
+    const result = trait(name, "It takes 20 radiant damage when it starts its turn in sunlight. While in sunlight, it has disadvantage on attack rolls and ability checks.");
+    const rule = result.items[0].system.ruleElements.find(entry => entry.id === "sunlight");
+    return rule ? [rule.data, result.notes] : null;
+  };
+  assertReads(read, {reads: [{text: "Vampire Weaknesses", expected: [{domains: ["attack", "check"], mode: "disadvantage"},
+    ["its damage where it stands (its text) is by hand"]]}],
+  misses: [{text: "Night Weaknesses"}]});
+  // No damage in its words, no note.
+  assert.deepEqual(trait("Vampire Weaknesses", "While in sunlight, it has disadvantage on attack rolls.").notes, []);
+});
+
+test("saves whose failure its conditions are all of, by identifier: the PHB and DMG spellings too", () => {
+  const save = identifier => convertItem(doc("consumable", "Sticky Goo", identifier, "A creature must succeed on a DC 13 Constitution "
+    + "saving throw or have the &amp;Reference[Poisoned] condition for 1 minute.", {a: activity("save", {save: {ability: ["con"],
+    dc: {formula: "13"}}, damage: {parts: []}, duration: {units: "minute", value: "1"}})})).notes
+    .some(note => note.startsWith("save: a failure gives")) ? null : "complete";
+  assertReads(save, {reads: [{text: "carrion-crawler-mucus", expected: "complete"}, {text: "earthquake", expected: "complete"},
+    {text: "sleet-storm", expected: "complete"}, {text: "beguiling-twist", expected: "complete"}],
+  misses: [{text: "sticky-goo"}]});
+});
+
+test("a Multiattack's demonstrative replacement, a use before its attacks or after them, and one attack with its named weapon", () => {
+  const names = ["Bite", "Claw", "Frost Gaze", "Root Grasp", "Rotting Fist", "Howl"];
+  assertReads(text => multiattackExtras(text, names).replace, {reads: [
+    {text: "The beast makes two Bite attacks. It can replace one of these attacks with a use of Howl.",
+      expected: {names: ["Howl"], amount: 1, of: null}},
+    {text: "The beast makes two Bite attacks. It can replace one attack with a use of Howl.", expected: {names: ["Howl"], amount: 1, of: null}}],
+  misses: [{text: "The beast makes two Bite attacks. It can roar instead of one of these attacks."}]});
+  assertReads(text => multiattackExtras(text, names).uses, {reads: [
+    {text: "The beast can use its Frost Gaze and makes two attacks, using Bite or Claw in any combination.",
+      expected: {names: ["Frost Gaze"], amount: 1}},
+    {text: "The beast makes two attacks, using Bite or Claw in any combination. It also uses Root Grasp.",
+      expected: {names: ["Root Grasp"], amount: 1}},
+    {text: "The beast can use its Frost Gaze and makes one attack with its rotting fist.", expected: {names: ["Frost Gaze"], amount: 1}}],
+  misses: [{text: "The beast makes two attacks, using Bite or Claw in any combination. It then roars."},
+    {text: "The beast makes two Bite attacks. A creature it bites also uses its Reaction."}]});
+  assert.equal(multiattackExtras("The beast can use its Frost Gaze and makes two attacks, using Bite or Claw in any combination.", names).unknown,
+    false);
+  assertReads(text => multiattackPlans(text, ["Rotting Fist", "Bite"]), {reads: [
+    {text: "The beast can use its Frost Gaze and makes one attack with its rotting fist.", expected: [[{names: ["Rotting Fist"], amount: 1}]]},
+    {text: "The beast makes one Bite attack.", expected: [[{names: ["Bite"], amount: 1}]]}],
+  misses: [{text: "The beast makes one attack with its tail."}]});
+  // Review: a sentence with more than its one weapon is not cut to its first (nor to the wrong one): by hand, as before.
+  assertReads(text => multiattackPlans(text, ["Bite", "Claws"]), {reads: [{text: "The beast makes two attacks with its claws.",
+    expected: [[{names: ["Claws"], amount: 2}]]}],
+  misses: [{text: "The beast makes one attack with its bite and one with its claws."},
+    {text: "The beast makes one attack with its bite, then one with its claws."},
+    {text: "The beast makes two attacks with its claws or one with its bite."}]});
+});
+
+test("an enricher's command in capitals is read as dnd5e reads it", () => {
+  const read = text => describe(doc("feat", "Charge", "charge", text), {creature: {name: "Beast", itemNames: {}}})
+    .replace(/<[^>]+>/g, "").trim() || null;
+  assertReads(read, {reads: [{text: "It makes one [[/Item Rend]] attack.", expected: "It makes one Rend attack."},
+    {text: "It makes one [[/item Rend]] attack.", expected: "It makes one Rend attack."}],
+  misses: [{text: "[[/Item .unknownItemId]]"}]});
+});
+
+test("a 2014 teleport carrying its equipment is a teleport of that distance", () => {
+  const read = text => actionsOf(convertItem(doc("feat", "Blink", "blink", text, {a: activity("utility", {range: {override: false}})})))[0]
+    ?.system.definition.teleport ?? null;
+  assertReads(read, {reads: [
+    {text: "The fiend magically teleports, along with any equipment it is wearing or carrying, up to 60 feet to an unoccupied space it can see.",
+      expected: {distance: 60}},
+    {text: "The fiend magically teleports up to 30 feet to an unoccupied space it can see.", expected: {distance: 30}}],
+  misses: [{text: "The fiend magically teleports, along with any creature it is grappling, up to 60 feet to an unoccupied space it can see."}]});
+});
+
+test("a stat block's spell copy restricted to itself is that 2024 spell on itself alone", () => {
+  const vanish = {_id: "phbsplVanish0000", name: "Vanish", type: "spell", img: "icons/svg/item-bag.svg", effects: [{_id: "effvanish0000000",
+    name: "Vanish", statuses: ["invisible"], changes: [], duration: {}, transfer: false}], system: {source: SRD, identifier: "vanish", level: 2,
+    description: {value: "<p>A creature you touch has the Invisible condition until the spell ends.</p><p><strong>Using a Higher-Level Spell "
+      + "Slot.</strong> You can target one additional creature for each spell slot level above 2.</p>"}, properties: ["vocal"],
+    duration: {value: "1", units: "hour"}, activities: {a: activity("utility", {range: {units: "touch", override: false},
+      target: {override: false, template: {}, affects: {type: "creature", count: "1"}}, effects: [{_id: "effvanish0000000"}]})}}};
+  const copy = name => ({_id: "copyvanish000000", name, type: "spell", effects: [], system: {source: LEGACY, level: 2,
+    description: {value: "<p>A creature you touch becomes invisible.</p>"}, preparation: {mode: "innate"}, uses: {}}});
+  const read = name => {
+    const item = creature("Fiend", [copy(name)], {}).actor.items.find(entry => entry.name === name);
+    return (item?.system.definition.targeting?.type === "self") ? [item.system.definition.range, item.flags.wildpath.conversion.notes] : null;
+  };
+  const spells = {phbsplVanish0000: vanish};
+  const withSpells = name => {
+    const result = convertActor({_id: "cFiend0000000000", name: "Fiend", type: "npc", items: [copy(name)], system: {source: SRD, details: {cr: 2},
+      abilities: {}, attributes: {hp: {max: 20}, movement: {walk: "30"}, ac: {calc: "natural", flat: 12}}, traits: {size: "med"}}}, {spells});
+    const item = result.actor.items.find(entry => entry.name === name);
+    return (item?.system.definition.targeting?.type === "self") ? [item.system.definition.range, item.flags.wildpath.conversion.notes] : null;
+  };
+  assert.equal(read("Vanish (Self Only)"), null, "no 2024 spell to read it as: the copy as it was");
+  assertReads(withSpells, {reads: [{text: "Vanish (Self Only)", expected: [{type: "self"}, []]}], misses: [{text: "Vanish"}]});
+});
+
+test("a check written inline and long frees what holds its creature", () => {
+  const stuck = text => {
+    const shield = doc("feat", "Gluey Shield", "gluey-shield", `<em>Failure:</em> The weapon sticks to the shield, and the target has the `
+      + `&amp;Reference[Grappled apply=false] condition while it is stuck (escape DC 11). ${text}`, {
+      s: activity("save", {_id: "actsave000000000", activation: {type: "reaction", override: false, condition: ""}, save: {ability: ["str"],
+        dc: {formula: "11"}}, damage: {parts: []}, effects: [{_id: "effgrabbed000000"}]}),
+      c: passive("check", {_id: "actfree000000000", name: "Free Weapon Check", check: {associated: ["ath"], ability: "", dc: {formula: "11"}}})},
+    {}, [{_id: "effgrabbed000000", name: "Stuck", statuses: ["grappled"], changes: [], duration: {}, transfer: false}]);
+    const result = creature("Gluer", [shield]);
+    return result.notes.some(note => note.includes("Free Weapon Check")) ? null
+      : result.actor.items.find(item => item.system.definition?.save)?.system.definition.effects[0].metadata.escapeSkills ?? null;
+  };
+  assertReads(stuck, {reads: [{text: "The target can take an action to make a [[/check ath dc=11 format=long]], freeing the weapon on a success.",
+    expected: ["athletics"]}, {text: "The target can take an action to make a DC 11 Strength (Athletics) check, freeing the weapon.",
+    expected: ["athletics"]}],
+  misses: [{text: "The weapon can be pried loose with a tool."},
+    // Review: one of two skills is either, not the first alone.
+    {text: "The target can take an action to make a [[/check ath dc=11]] or [[/check acr dc=11]], freeing the weapon on a success."}]});
+});
+
+test("a 2014 aura on each creature of a kind it names (non-undead) leaves that kind out, and a keyed reference is read", () => {
+  const visage = text => ({_id: "legacyVisage0000", name: "Ghastly Face", type: "feat", effects: [], system: {source: LEGACY,
+    description: {value: `<p>${text}</p>`}, actionType: "save", activation: {type: "action", cost: 1}, range: {value: 60, units: "ft"},
+    target: {value: null, type: "", units: ""}, save: {ability: "wis", dc: 13, scaling: "flat"}, damage: {parts: []}, uses: {},
+    duration: {value: null, units: ""}}});
+  const read = text => {
+    const definition = convertItem(visage(text), {licensed: () => true, book: "A 2014 book"}).items[0].system.definition;
+    return definition.area ? [definition.area.size.value, definition.targeting.eligible ?? null,
+      (definition.effects ?? []).map(effect => effect.conditionId ?? null)] : null;
+  };
+  const notUndead = {not: {any: [{equals: {path: "actor.system.details.type", value: "undead"}},
+    {equals: {path: "actor.system.details.subtype", value: "undead"}}]}};
+  assertReads(read, {reads: [
+    {text: "Each non-undead creature within 60 ft. of the ghost that can see it must succeed on a DC 13 Wisdom saving throw or be "
+      + "&amp;Reference[condition=frightened]{frightened} for 1 minute.", expected: [60, {all: [{equals: {path: "seesSource", value: true}}, notUndead]},
+      ["frightened"]]},
+    {text: "Each non-undead creature within 60 ft. of the ghost must succeed on a DC 13 Wisdom saving throw or be "
+      + "&amp;Reference[frightened] for 1 minute.", expected: [60, notUndead, ["frightened"]]}],
+  misses: [{text: "Each non-hostile creature within 60 ft. of the ghost must succeed on a DC 13 Wisdom saving throw or be "
+    + "&amp;Reference[frightened] for 1 minute."}, {text: "Each non-undead creature within 60 ft. of the ghost that is flying must succeed on a DC 13 Wisdom saving throw or be "
+    + "&amp;Reference[frightened] for 1 minute."}]});
+});
+
+test("an item property named like a common trait is that trait, read from its own paragraph", () => {
+  const relic = (name, text) => convertItem(doc("equipment", "Old Relic", "old-relic", text, {a: passive("heal", {name,
+    range: {units: "self", override: false}, target: {override: false, template: {}, affects: {type: "self"}},
+    healing: {number: 1, denomination: 10, types: ["healing"], bonus: ""}})}, {type: {value: "wondrous"}}));
+  const read = text => {
+    const result = relic("Regeneration", text);
+    const rule = result.items.flatMap(item => item.system.ruleElements ?? []).find(entry => entry.id === "regeneration");
+    return rule ? [rule.data.event, rule.data.predicate ?? null, result.notes] : null;
+  };
+  assertReads(read, {reads: [{text: "<strong>Warding.</strong> You resist poison.</p><p><strong>Regeneration.</strong> If you start your "
+    + "turn with at least 1 Hit Point, you regain 1d10 Hit Points.", expected: ["turn.started", {not: {equals: {path: "actor.system.resources.health.value",
+      value: 0}}}, []]}],
+  // No paragraph of its own: as before, passive and noted.
+  misses: [{text: "You regain some Hit Points now and then."}]});
+  assert.ok(relic("Regeneration", "You regain some Hit Points now and then.").notes.some(note => note.startsWith("\"Regeneration\" is passive")));
+  // Review: its other passive property keeps its note.
+  const both = convertItem(doc("equipment", "Old Relic", "old-relic", "<strong>Regeneration.</strong> If you start your turn with at least 1 Hit "
+    + "Point, you regain 1d10 Hit Points.</p><p><strong>Cold Grip.</strong> A creature you touch takes 1d6 Cold damage.", {
+    a: passive("heal", {name: "Regeneration", healing: {number: 1, denomination: 10, types: ["healing"], bonus: ""}}),
+    b: passive("damage", {_id: "actgrip000000000", name: "Cold Grip", damage: {parts: [{number: 1, denomination: 6, types: ["cold"], bonus: ""}]}})},
+  {type: {value: "wondrous"}}));
+  assert.ok(both.items.flatMap(item => item.system.ruleElements ?? []).some(entry => entry.id === "regeneration"));
+  assert.deepEqual(both.notes.filter(note => note.includes("is passive")), ["\"Cold Grip\" is passive or triggered: not automated"]);
+});
+
+test("a passive hit rider whose only words are its activation's condition: a named form's attack", () => {
+  const feature = condition => convertItem({_id: "testMoonForm0001", name: "Moon Form", type: "feat", effects: [], system: {source: SRD,
+    description: {value: "<p>The moon's power fills you.</p>"}, activities: {a: passive("damage", {_id: "actmoon000000000", name: "",
+      activation: {type: "", condition, override: false}, range: {units: "self", override: false},
+      damage: {parts: [{number: 2, denomination: 10, types: ["radiant"], bonus: ""}]}})}}});
+  const read = condition => {
+    const trigger = actionsOf(feature(condition))[0]?.system.ruleElements.find(rule => rule.type === "Trigger")?.data;
+    return trigger ? [trigger.event, trigger.whileStatus ?? null, trigger.once ?? null] : null;
+  };
+  assertReads(read, {reads: [{text: "Once per turn when you hit a target with a Wild Shape form's attack", expected: ["attack.hit", "wild-shape", "turn"]}],
+    misses: [{text: "Once per turn when you hit a target with a Spirit Bolt"}]});
+});

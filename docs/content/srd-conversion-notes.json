@@ -300,7 +300,6 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Earthquake [phbsplEarthquake]": [
-    "save: a failure gives prone (its text); the rest is by hand",
     "collapse: what else its sentence says is by hand"
   ],
   "Efreeti Bottle [dmgEfreetiBottle]": [
@@ -467,8 +466,7 @@
     "activation: 10 minute is not an action-economy cost"
   ],
   "Hammer of Thunderbolts [dmgHammerOfThund]": [
-    "enchant: \"Giant's Bane: Paired Attunement Bonuses\" (an add-on its text conditions) is by hand",
-    "hit rider: only an item with the identifier belt-of-giant-strength or gauntlets-of-ogre-power counts as its pair; another is by hand"
+    "enchant: \"Giant's Bane: Paired Attunement Bonuses\" (an add-on its text conditions) is by hand"
   ],
   "Hat of Many Spells [dmgHatOfManySpel]": [
     "\"Unknown Spell Check\" is passive or triggered: not automated"
@@ -914,9 +912,6 @@
   "Simulacrum [phbsplSimulacrum]": [
     "activation: 12 hour is not an action-economy cost",
     "Simulacrum: its repair as its caster takes a Long Rest (100 GP of components per Hit Point restored, its rules turned off meanwhile) is by hand"
-  ],
-  "Sleet Storm [phbsplSleetStorm]": [
-    "save: a failure gives prone (its text); the rest is by hand"
   ],
   "Solar [mmSolar000000000]": [
     "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"

@@ -474,8 +474,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Dwarven Toughness | origins24 | Dwarven Toughness (feature) | — |
 | Eagle | actors24 | Eagle (2 items) | — |
 | Earth Elemental | actors24 | Earth Elemental (6 items) | — |
-| Earth Ring of Elemental Command | equipment24 | Earth Ring of Elemental Command (gear), Earth Ring of Elemental Command (Elemental Compulsion) (automated), Earth Ring of Elemental Command: Earthquake (automated), Earth Ring of Elemental Command: Stone Shape (manual), Earth Ring of Elemental Command: Stoneskin (automated), Earth Ring of Elemental Command: Wall of Stone (automated), Earth Ring of Elemental Command: Wall of Stone (Long Panels) (automated) | save: a failure gives prone (its text); the rest is by hand; collapse: what else its sentence says is by hand; not automated (utility, narrative): using it spends its cost; its description says the rest; area: what else its description says is by hand |
-| Earthquake | spells24 | Earthquake (Cast) (automated) | save: a failure gives prone (its text); the rest is by hand; collapse: what else its sentence says is by hand |
+| Earth Ring of Elemental Command | equipment24 | Earth Ring of Elemental Command (gear), Earth Ring of Elemental Command (Elemental Compulsion) (automated), Earth Ring of Elemental Command: Earthquake (automated), Earth Ring of Elemental Command: Stone Shape (manual), Earth Ring of Elemental Command: Stoneskin (automated), Earth Ring of Elemental Command: Wall of Stone (automated), Earth Ring of Elemental Command: Wall of Stone (Long Panels) (automated) | collapse: what else its sentence says is by hand; not automated (utility, narrative): using it spends its cost; its description says the rest; area: what else its description says is by hand |
+| Earthquake | spells24 | Earthquake (Cast) (automated) | collapse: what else its sentence says is by hand |
 | Ebony Fly | equipment24 | Ebony Fly (gear), Ebony Fly (automated) | — |
 | Efficient Quiver | equipment24 | Efficient Quiver (gear) | — |
 | Efreeti | actors24 | Efreeti (17 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: "Gaseous Form" change img (override) not converted; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest |
@@ -751,7 +751,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Halfling Nimbleness | origins24 | Halfling Nimbleness (feature) | — |
 | Hallow | spells24 | Hallow (automated) | area: what else its description says is by hand; activation: 24 hour is not an action-economy cost |
 | Hallucinatory Terrain | spells24 | Hallucinatory Terrain (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 10 minute is not an action-economy cost |
-| Hammer of Thunderbolts | equipment24 | Hammer of Thunderbolts (Hammer of Thunderbolts) (automated), Hammer of Thunderbolts (Hurl Hammer) (automated), Hammer of Thunderbolts (Giants' Bane (On Crit)) (automated) | enchant: "Giant's Bane: Paired Attunement Bonuses" (an add-on its text conditions) is by hand; hit rider: only an item with the identifier belt-of-giant-strength or gauntlets-of-ogre-power counts as its pair; another is by hand |
+| Hammer of Thunderbolts | equipment24 | Hammer of Thunderbolts (Hammer of Thunderbolts) (automated), Hammer of Thunderbolts (Hurl Hammer) (automated), Hammer of Thunderbolts (Giants' Bane (On Crit)) (automated) | enchant: "Giant's Bane: Paired Attunement Bonuses" (an add-on its text conditions) is by hand |
 | Hand Crossbow | equipment24 | Hand Crossbow (automated) | — |
 | Handaxe | equipment24 | Handaxe (automated), Handaxe (Thrown) (automated) | — |
 | Handy Haversack | equipment24 | Handy Haversack (gear) | — |
@@ -1380,7 +1380,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Skillful | origins24 | Skillful (feature) | — |
 | Skull | equipment24 | Skull (automated) | — |
 | Sleep | spells24 | Sleep (automated) | — |
-| Sleet Storm | spells24 | Sleet Storm (automated) | save: a failure gives prone (its text); the rest is by hand |
+| Sleet Storm | spells24 | Sleet Storm (automated) | — |
 | Sling | equipment24 | Sling (automated) | — |
 | Slippers of Spider Climbing | equipment24 | Slippers of Spider Climbing (gear) | — |
 | Slippery Mind | classes24 | Slippery Mind (feature) | — |

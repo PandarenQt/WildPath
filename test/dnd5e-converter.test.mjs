@@ -3629,7 +3629,8 @@ test("a 2014 save's failure in its own words: against a DC, of its source, until
   assert.deepEqual(choice.effects, [{type: "keepEffect", effectIds: ["effect-1", "effect-2"],
     keep: {"effect-option-1": ["effect-1"], "effect-option-2": ["effect-2"]}}]);
   assert.equal(validateActionDefinition(twist.system.definition).ok, true);
-  assert.deepEqual(notesOf(twist), ["save: a failure gives charmed, frightened (its text); the rest is by hand"]);
+  // Every word of its failure is read (FAILURE_TEXT_COMPLETE, gap F2).
+  assert.deepEqual(notesOf(twist), []);
   // "is" alone is no condition's verb ("is cursed", "is restrained" in a plain sentence).
   for ( const said of ["cursed", "restrained"] ) {
     assert.equal(convert("Hex Word", `On a failed save, the target is ${said}.`).system.definition.effects, undefined, said);
@@ -4112,9 +4113,10 @@ test("a 2014 spell a document casts or carries is the converted 2024 spell of it
   assert.equal(innate.system.definition.costs.allOf.some(cost => cost.capability === "hold-monster"), true, "one of its uses");
   assert.deepEqual(innate.system.ruleElements[0].data.maximum, {type: "constant", value: 3});
 
-  // A restricted copy names no 2024 spell and stays as it was.
+  // A copy restricted to its caster is that spell on itself alone (gap F2): its restriction kept as its targeting.
   const [self] = fiend([copy({preparation: {mode: "innate"}}, "Hold Monster (Self Only)")]).actor.items;
-  assert.deepEqual([self.name, self.system.definition.effects], ["Hold Monster (Self Only)", undefined]);
+  assert.deepEqual([self.name, self.system.definition.range, self.system.definition.targeting],
+    ["Hold Monster (Self Only)", {type: "self"}, {type: "self"}]);
 });
 
 test("a paladin's auras are auras: Protection to saves, Courage and Devotion to conditions, for allies in range", () => {

@@ -124,6 +124,7 @@
           },
           "whileFeature": [
             "belt-of-giant-strength",
+            "hil-belt-of-giant-strength",
             "gauntlets-of-ogre-power"
           ],
           "action": {
@@ -178,8 +179,7 @@
       },
       "conversion": {
         "notes": [
-          "enchant: \"Giant's Bane: Paired Attunement Bonuses\" (an add-on its text conditions) is by hand",
-          "hit rider: only an item with the identifier belt-of-giant-strength or gauntlets-of-ogre-power counts as its pair; another is by hand"
+          "enchant: \"Giant's Bane: Paired Attunement Bonuses\" (an add-on its text conditions) is by hand"
         ]
       },
       "price": 200000,

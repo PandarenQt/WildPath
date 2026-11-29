@@ -165,8 +165,8 @@ test("W5: a 20's slaying save rides its carrier inline from the save it names, w
   const other = convertItem(template("Nine Lives Stealer", text, {others: {s: save(13, "con", {name: "Life Stealing"})}}));
   assert.deepEqual(actions(other).flatMap(triggers), []);
 
-  // Giants' Bane: its 1000 damage dropped for Dead, a Giant only, while either paired item is worn attuned; the paired
-  // identifiers noted.
+  // Giants' Bane: its 1000 damage dropped for Dead, a Giant only, while either paired item is worn attuned; the SRD Hill
+  // belt's other spelling counts too, so nothing of the pair is by hand.
   const hammer = convertItem(template("Hammer of Thunderbolts", "<strong>Giant's Bane.</strong> While you are attuned to the weapon and wearing "
     + "either a Belt of Giant Strength or Gauntlets of Ogre Power to which you are also attuned, you gain the following benefits: "
     + "<strong>Giants' Bane.</strong> When you roll a 20 on the d20 for an attack roll made with this weapon against a Giant, the creature must "
@@ -176,12 +176,11 @@ test("W5: a 20's slaying save rides its carrier inline from the save it names, w
   assert.deepEqual([triggers(bane), bane.system.definition.costs.allOf], [[], [{capability: "action", amount: 1}]], "as it was");
   const [giants] = triggers(enchantOf(hammer));
   assert.deepEqual([giants.data.action.damage, giants.data.action.costs], [undefined, {allOf: []}]);
-  assert.deepEqual(giants.data.whileFeature, ["belt-of-giant-strength", "gauntlets-of-ogre-power"]);
+  assert.deepEqual(giants.data.whileFeature, ["belt-of-giant-strength", "hil-belt-of-giant-strength", "gauntlets-of-ogre-power"]);
   assert.deepEqual(giants.data.triggerPredicate, {all: [{atLeast: {path: "event.data.attackResults.0.roll.die", value: 20}},
     {equals: {path: "targetType", value: "giant"}}]});
   valid(giants.data.action);
-  assert.ok(hammer.notes.includes("hit rider: only an item with the identifier belt-of-giant-strength or gauntlets-of-ogre-power counts as its pair; "
-    + "another is by hand"));
+  assert.ok(!hammer.notes.some(note => note.startsWith("hit rider: only an item")), "no pair note");
 
   // A weapon of its own (no template): its attacks carry `hit:<item>`, and its first attack the rider on that tag.
   const maul = convertItem(weapon("Test Maul", "When you roll a 20 on the d20 for an attack roll made with this weapon against a Giant, the "

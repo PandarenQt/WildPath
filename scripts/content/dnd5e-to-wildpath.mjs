@@ -117,6 +117,11 @@ const NARRATIVE_SAVES = new Set(["scrying", "detect-thoughts", "seeming", "light
  * (destroying it frees its creature) are by hand, so its note stays until objects are modelled.
  */
 const FAILURE_TEXT_COMPLETE = new Set(["crawler-mucus", "ring-of-x-ray-vision", "grasping-hand",
+  // Prone and broken Concentration (`ends.concentration`); Earthquake's fissures and structures are its own Actions, its
+  // collapse noted on its own; Sleet Storm's Difficult Terrain and heavy obscurement are its lasting area's.
+  "earthquake", "sleet-storm",
+  // Charmed or Frightened at its user's choice (an effect choice), for 1 minute, repeating the save.
+  "beguiling-twist",
   // Its Difficult Terrain and its repeat on entering or ending a turn there are its lasting area's (lastingArea).
   "grease",
   // 2014 "Each creature within 30 feet of it ... or be frightened of the spirit for 1 minute" (a Shadow Spirit's): its
@@ -162,7 +167,14 @@ function aroundEligible(qualifiers) {
   if ( read.includes(undefined) ) return undefined;
   return read.length ? ((read.length === 1) ? read[0] : {all: read}) : null;
 }
-const LEGACY_AROUND = /\bEach creature within (\d+) (?:feet|ft\.) of (?:it|the \w+)((?:,? (?:and )?that [^,.]*?)*) must\b/iu;
+// "Each non-undead creature within 60 ft. of the banshee that can see it must" (a 2014 Banshee): its kind first (`kind`).
+const LEGACY_AROUND = /\bEach (?<kind>non-[\w-]+ )?creature within (\d+) (?:feet|ft\.) of (?:it|the \w+)((?:,? (?:and )?that [^,.]*?)*) must\b/iu;
+/** LEGACY_AROUND's creatures (aroundEligible), a "non-undead" one's type left out too; undefined for a kind not a type ("non-hostile"). */
+const legacyAroundEligible = around => {
+  const kind = around?.groups?.kind ? creatureTypeOf(around.groups.kind.slice(4)) : null;
+  if ( around?.groups?.kind && !kind ) return undefined;
+  return aroundEligible(`${around?.[3] ?? ""}${kind ? ` that isn't a ${kind}` : ""}`);
+};
 
 /** The sizes of creatures, smallest first. */
 const CREATURE_SIZES = ["tiny", "small", "medium", "large", "huge", "gargantuan"];
@@ -1066,7 +1078,8 @@ function slainRider(document, activity, activities, definition) {
   const {damage: _damage, requires: _requires, ...kept} = structuredClone(definition);
   return {schemaVersion: 1, id: "hit-rider-slain", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
     match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: [slainTag(document, activities)]}, policy: "always",
-    triggerPredicate: (parts.length > 1) ? {all: parts} : parts[0], ...(paired ? {whileFeature: paired.slice(1).map(slugify)} : {}),
+    triggerPredicate: (parts.length > 1) ? {all: parts} : parts[0], ...(paired ? {whileFeature: paired.slice(1).map(slugify)
+      .flatMap(key => [key, ...spellingsOf(key)])} : {}),
     action: {...kept, id: `${definition.id}:slain`, costs: {allOf: (kept.costs?.allOf ?? []).filter(cost => cost.capability !== "action")},
       range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
       effects: [{id: "effect-1", type: "condition", conditionId: "dead", saveOutcomePolicy: "failure"}]}}};
@@ -1704,7 +1717,8 @@ const HIT_WITH = String.raw`with (?<with>an Unarmed Strike|a weapon or an Unarme
  * - "when you deal <Sneak Attack> damage with your <Psychic Blades>" or "when you use your <Item> to deal <Name> damage":
  *   that extra damage's hits (`extra:<rule>`) with that Item (`event.data.action.identifier`);
  * - "a target you hit with a <Wild Shape> form's attack": any hit while that feature's form lasts (`whileStatus`, the
- *   status its transform gives: wildShapeDefinition);
+ *   status its transform gives: wildShapeDefinition); its activation's condition saying it when it has no paragraph of
+ *   its own;
  * - an item's "On a hit, ... you can expend" its charges: its own attacks' hits (`hit:<item>`).
  */
 const CAPITALIZED = String.raw`[A-Z][\w']*(?: [A-Z][\w']*)*`;
@@ -1712,7 +1726,9 @@ const WIDER_HIT = [
   new RegExp(String.raw`\b(?:when|after) (?:you|it|the [^.,]{1,40}?) (?:attack (?:a creature|a target) and hit it |attack and hit |hits? )`
     + String.raw`(?:(?:a creature|a target|an enemy|one or more creatures|a creature or an object) )?(?:within (?<within>\d+) feet of you )?${HIT_WITH}`, "iu"),
   new RegExp(String.raw`\bthe first creature (?:you|it) hits? ${HIT_WITH}`, "iu"),
-  new RegExp(String.raw`\b(?:a target|a creature) (?:you|it) hits? with an? (?<form>${CAPITALIZED}) form['’]s attack\b`, "u")
+  // "when you hit a target with a <Wild Shape> form's attack" too (an activation's condition: Lunar Form's).
+  new RegExp(String.raw`\b(?:(?:a target|a creature) (?:you|it) hits?|[Ww]hen (?:you|it) hits? (?:a target|a creature)) with an? `
+    + String.raw`(?<form>${CAPITALIZED}) form['’]s attack\b`, "u")
 ];
 const DEALS_WITH = [new RegExp(String.raw`\b[Ww]hen you deal (?<name>${CAPITALIZED}) damage with your (?<item>${CAPITALIZED})`, "u"),
   new RegExp(String.raw`\b[Ww]hen you use your (?<item>${CAPITALIZED}) to deal (?<name>${CAPITALIZED}) damage`, "u")];
@@ -1772,7 +1788,8 @@ function hitOffer(document, activity, activities=[]) {
   const text = `${condition} ${own}`;
   const hit = /\bwhen (?:you|it|the [^.,]{1,40}?) hits? (?:a creature|a target|an enemy|one or more creatures|a creature or an object)? ?with (an attack roll|a weapon|a melee weapon|a melee attack|an attack)/iu
     .exec(text);
-  const wider = hit ? null : widerHit(document, activity, activities, own);
+  // Its condition alone only for a named form's attack (Lunar Form's): another condition's hit may be another feature's.
+  const wider = hit ? null : widerHit(document, activity, activities, own || (WIDER_HIT[2].test(condition) ? condition : ""));
   if ( !hit && !wider ) return null;
   const once = wider?.once || /\bonce (?:per turn|on each of (?:your|its) turns)\b/iu.test(text);
   // "On each of your turns": only on its creature's own turn, never on an Opportunity Attack's hit on another's turn.
@@ -2943,10 +2960,10 @@ export function upgradeLegacy(document) {
   // it and that isn't a demon must") leaves the others out (aroundEligible, Q74); one whose qualifier isn't read stays one
   // chosen target.
   const around = LEGACY_AROUND.exec(plainText(document));
-  const emanates = around && (aroundEligible(around[2]) !== undefined) && ["", "creature"].includes(system.target?.type ?? "") && !system.target?.value
-    && (system.range?.units === "ft") && (Number(system.range?.value) === Number(around[1]));
+  const emanates = around && (legacyAroundEligible(around) !== undefined) && ["", "creature"].includes(system.target?.type ?? "") && !system.target?.value
+    && (system.range?.units === "ft") && (Number(system.range?.value) === Number(around[2]));
   if ( emanates ) s.range = {value: null, units: "self"};
-  const target = emanates ? {type: "radius", value: around[1], units: "ft"} : (system.target ?? {});
+  const target = emanates ? {type: "radius", value: around[2], units: "ft"} : (system.target ?? {});
   s.target = TEMPLATE_TYPES.has(target.type) ? {template: {type: target.type, size: String(target.value ?? ""), width: target.width, units: target.units},
     affects: {type: "creature"}} : {template: {}, affects: {type: target.type ?? "", count: target.value ? String(target.value) : ""}};
   if ( system.recharge?.value ) s.uses = {max: "1", recovery: [{period: "recharge", formula: String(system.recharge.value)}]};
@@ -3043,7 +3060,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   for ( const entry of gainedRoll?.folds ?? [] ) folded.add(entry);
   // Its hit offers' own move of their user (selfMoveOffer), added once beside the first.
   let selfMoved = false;
-  const trait = traitOf(document, {activities, system, spell, level, scales, pool, saveDC, creature});
+  // The whole document a trait (ownTrait), or gear with properties that are traits (propertyTraits): only the first
+  // leaves its other passive activities unnoted.
+  const ownTrait = traitOf(document, {activities, system, spell, level, scales, pool, saveDC, creature});
+  const trait = ownTrait ?? propertyTraits(document, {activities, system, spell, level, scales, pool, saveDC, creature});
   // A Metamagic option (Quickened Spell: "quickened"), which its sorcerer's spells offer (metamagic.mjs).
   const metamagic = (system.type?.subtype === "metamagic") ? identifierOf(document).replace(/-spell$/, "") : null;
   if ( trait ) allNotes.push(...trait.notes);
@@ -3253,7 +3273,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         : `"${label}": what it does besides the others' save (to its user, to the item) is by hand`);
     }
     // A light source's Light (a Candle's, which dnd5e leaves without an activation) is lit with a Bonus Action (below).
-    const lights = (activity.name === "Light") && Boolean(LIGHT_SOURCES[identifierOf(document)]);
+    const lights = lightActivity(activity) && Boolean(LIGHT_SOURCES[knownIdentifier(document)]);
     // A creature made over days (a Manual of Golems' golem: "special", its time the table's) is still summoned when it is
     // done, spending the item's one use (madeOnce: "the book is consumed"). shortcut: its holder picks any of its golems,
     // not the one the GM chose.
@@ -3366,7 +3386,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // own Action (Action Surge: FEATURE_ACTIONS) is not passive.
       const escape = (activity.type === "check") && /escape/i.test(activity.name ?? "");
       // A free cast's own use (Dragon Companion's Expend Use) is its free cast.
-      if ( !trait && !marked && !metamagic && !escape && !OFFERED_BY_ENGINE.has(identifierOf(document)) && !FEATURE_ACTIONS[identifierOf(document)]
+      if ( !ownTrait && !marked && !metamagic && !escape && !OFFERED_BY_ENGINE.has(identifierOf(document)) && !FEATURE_ACTIONS[identifierOf(document)]
         && !FREE_CASTS[identifierOf(document)] && !restatesItself(document, activity) && !restatedStatuses(document, activity, creature) ) {
         // A trait whose text names no game rule (an option's heading, a 2014 trait's flavor) is its own description. So is
         // a check that only tells an illusion or a disguise for what it is (revealsOnly).
@@ -3460,7 +3480,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // A 2014 "Each creature within 10 feet of it that can hear it and that isn't a demon must" (upgradeLegacy's emanation):
     // those its qualifiers leave out are not in it (Q74).
     const qualified = ((definition?.targeting?.type === "area") && (definition.area?.shape === "emanation") && (system.actionType !== undefined))
-      ? aroundEligible(LEGACY_AROUND.exec(plainText(document))?.[2]) : null;
+      ? legacyAroundEligible(LEGACY_AROUND.exec(plainText(document))) : null;
     if ( qualified ) definition = {...definition, targeting: {...definition.targeting, eligible: structuredClone(qualified)}};
     // A summon whose text has a save its success makes others immune to (the Goat of Terror's riders): neither is converted.
     if ( definition && (activity.type === "summon") && succeeding(lookupsRead(plainText(document))).some(sentence => IMMUNE_FOR.test(sentence)) ) {
@@ -3497,7 +3517,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = stored;
       notes.push(...storedNotes, STORED_SPELL_NOTE);
     }
-    const light = (activity.name === "Light") ? LIGHT_SOURCES[identifierOf(document)] : null;
+    const light = lightActivity(activity) ? LIGHT_SOURCES[knownIdentifier(document)] : null;
     if ( light ) {
       definition ??= manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales});
       definition = lightDefinition({...definition, ...(["", "none", "special"].includes(activation)
@@ -4219,12 +4239,6 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const triggeredSaves = new Set(definitions.flatMap(definition => definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
     .filter(rule => rule.type === "Trigger").map(rule => rule.data?.action?.save?.ability).filter(Boolean));
   carrierItem?.system.ruleElements.push(...slainRiders);
-  // Its paired items count by identifier only, so one whose identifier is spelt otherwise (the SRD Hill belt's) is the GM's.
-  for ( const paired of slainRiders.map(rule => rule.data.whileFeature).filter(Boolean) ) {
-    const note = `hit rider: only an item with the identifier ${paired.join(" or ")} counts as its pair; another is by hand`;
-    carrierItem.flags.wildpath.conversion.notes.push(note);
-    allNotes.push(note);
-  }
   // So is a passive save its carrier's text rider asks (textRiderSave: Mace of Disruption's destroying).
   for ( const entry of activities.filter(entry => !pick(entry, system, "activation").type) ) {
     const saves = [].concat(entry.save?.ability ?? []).map(ability => ABILITY_MAP[ability]);
@@ -4393,8 +4407,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // An Item with Actions carries its automatic triggers on its first (Tireless' Short Rest trigger).
   if ( initiativeRules.length && items.length && (items[0].type !== "feature") ) items[0].system.ruleElements.push(...initiativeRules);
   // A light source dnd5e gives no Light activity (a Torch): lighting it, a Bonus Action with a Tinderbox.
-  const unlit = LIGHT_SOURCES[identifierOf(document)];
-  if ( unlit && !activities.some(activity => activity.name === "Light") ) {
+  const unlit = LIGHT_SOURCES[knownIdentifier(document)];
+  if ( unlit && !activities.some(lightActivity) ) {
     const id = stableId(`${document._id}:light`);
     items.push({_id: id, _key: `!items!${id}`, name: `${document.name} (Light)`, type: "action", img,
       system: {active: true, description, definition: lightDefinition({schemaVersion: 1, id: `action:srd-${slugify(document.name)}-light`,
@@ -4753,6 +4767,9 @@ const LIGHT_SOURCES = Object.freeze({
   torch: {bright: 20, dim: 40, hours: 1}, candle: {bright: 5, dim: 10, hours: 1}, lamp: {bright: 15, dim: 45, hours: 6},
   "lantern-hooded": {bright: 30, dim: 60, hours: 6}, "lantern-bullseye": {bright: 60, dim: 120, angle: 60, hours: 6}
 });
+
+/** A light source's lighting activity: its "Light", or (2014 data) its one unnamed utility. */
+const lightActivity = activity => (activity.name === "Light") || ((activity.type === "utility") && !activity.name);
 
 /** Lighting a light source (LIGHT_SOURCES): its user sheds its light for its hours. */
 function lightDefinition(definition, light, document, img) {
@@ -5980,6 +5997,8 @@ const TRAITS = Object.freeze({
   "sunlight-hypersensitivity": (document, options) => sunlightTrait(document, options),
   // A 2024 Vampire's: "takes 20 Radiant damage if it starts its turn in sunlight"; its Running Water damage stays a note.
   "vampire-weakness": (document, options) => sunlightTrait(document, options),
+  // The 2014 stat blocks' plural name (a Vampire Spawn's).
+  "vampire-weaknesses": (document, options) => sunlightTrait(document, options),
   // A 2024 stat block's own Sunlight trait: its damage if it starts its turn in sunlight, and Disadvantage there.
   sunlight: (document, options) => sunlightTrait(document, options),
   // "Doesn't provoke an Opportunity Attack when it flies out of an enemy's reach."
@@ -7133,7 +7152,10 @@ function siblingAreaMove({document, activity, activities, system, items}) {
 }
 
 /** A feature's description as plain text, one space between words. */
-const plainText = document => String(document.system?.description?.value ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+// A reference written with its key ("&Reference[condition=frightened]{frightened}": a 2014 Banshee's) is read as the
+// usual "&Reference[frightened]".
+const plainText = document => String(document.system?.description?.value ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
+  .replace(/(&(?:amp;)?Reference\[)\w+=/gu, "$1");
 
 /**
  * Effects that only remind the table of what a creature can sense, say or seem (Detect Magic, Zone of Truth's "Cannot
@@ -7190,6 +7212,7 @@ const NARRATIVE_USES = new Set(["tinderbox", "prestidigitation", "mending", "ill
   "immovable-rod", "instant-summons", "dust-of-dryness", "detect-thoughts", "helm-of-telepathy", "medallion-of-thoughts",
   "mind-reading-crystal-ball-of", "gaze-of-two-minds", "whispers-of-the-grave", "word-of-recall", "awaken", "divine-intervention",
   "gift-of-the-protectors", "true-resurrection", "apparatus-of-the-crab", "apparatus-of-kwalish", "swan-boat-quaals-feather-token",
+  "daerns-instant-fortress",
   // Breaking an object (objects have no Hit Points here); a demiplane off the Scene; an alarm; the nearest foe's direction.
   "ring-of-the-ram", "rod-of-security", "shriek", "wand-of-enemy-detection"]);
 
@@ -7680,7 +7703,9 @@ function sunlightTrait(document, {activities, ...options}) {
   const others = damages.filter(entry => entry !== activity).map(entry => [entry, environmentTurnTrigger({document, activity: entry, ...options})]);
   rules.push(...others.map(([, rule]) => rule).filter(Boolean));
   return {rules, consumes: [...(burn?.damage?.length ? [activity] : []), ...others.filter(([, rule]) => rule).map(([entry]) => entry)],
-    notes: others.filter(([, rule]) => !rule).map(([entry]) => `"${entry.name || entry.type}" is passive or triggered: not automated`)};
+    notes: [...others.filter(([, rule]) => !rule).map(([entry]) => `"${entry.name || entry.type}" is passive or triggered: not automated`),
+      // A 2014 stat block's weaknesses written only in its text (a Vampire Spawn's, no damage activity): their damage is by hand.
+      ...((!damages.length && /\bdamage\b/iu.test(text)) ? ["its damage where it stands (its text) is by hand"] : [])]};
 }
 
 /** The place a stat block's words name, as the environment tag the GM gives a Region or Scene (foundry-v14-environment.mts). */
@@ -7844,6 +7869,15 @@ const REMOVALS = Object.freeze({
 
 /** A dnd5e document's identifier, else its name as a slug. */
 const identifierOf = document => document?.system?.identifier || slugify(String(document?.name ?? ""));
+/**
+ * Identifiers a book's data spells otherwise (key) than the converter's identifier tables (value): the PHB's lanterns, the
+ * DMG's crawler mucus, the SRD Hill belt's misspelling. Read by knownIdentifier for a table lookup, and by spellingsOf for
+ * a text naming the item (a pair whileFeature counts at play, by the identifier as written).
+ */
+const IDENTIFIER_ALIASES = Object.freeze({"hooded-lantern": "lantern-hooded", "bullseye-lantern": "lantern-bullseye",
+  "carrion-crawler-mucus": "crawler-mucus", "hil-belt-of-giant-strength": "belt-of-giant-strength"});
+const knownIdentifier = document => IDENTIFIER_ALIASES[identifierOf(document)] ?? identifierOf(document);
+const spellingsOf = identifier => Object.keys(IDENTIFIER_ALIASES).filter(other => IDENTIFIER_ALIASES[other] === identifier);
 
 /** The 2024 damage types, as a text names them. */
 const DAMAGE_TYPES = Object.freeze(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
@@ -7853,6 +7887,22 @@ const DAMAGE_TYPES = Object.freeze(["acid", "bludgeoning", "cold", "fire", "forc
 function traitOf(document, options) {
   const key = document.system?.identifier || slugify(String(document.name ?? "").replace(/\s*\(.*\)\s*$/, ""));
   return Object.hasOwn(TRAITS, key) ? TRAITS[key](document, options) : null;
+}
+
+/**
+ * An item's property that is a common trait: a passive activity named like one, whose own paragraph says it
+ * ("Regeneration. If you start your turn with at least 1 Hit Point, you regain 1d10 Hit Points": the Eye and Hand of
+ * Vecna), read as that trait from that paragraph alone. Their rules together; null for none. Only gear: a feature's or
+ * spell's paragraph is a benefit its Action gives for a while, not always.
+ */
+function propertyTraits(document, {activities, ...options}) {
+  if ( !GEAR_TYPES.has(document.type) ) return null;
+  const read = activities.filter(activity => !activity.activation?.type && activity.name && Object.hasOwn(TRAITS, slugify(activity.name)))
+    .map(activity => [activity, activityParagraph(document, activity)]).filter(([, paragraph]) => paragraph)
+    .map(([activity, paragraph]) => TRAITS[slugify(activity.name)]({...document, system: {...document.system,
+      description: {value: paragraph}}}, {...options, activities: [activity]})).filter(Boolean);
+  return read.length ? {rules: read.flatMap(entry => entry.rules ?? []), consumes: read.flatMap(entry => entry.consumes ?? []),
+    notes: read.flatMap(entry => entry.notes ?? [])} : null;
 }
 
 /**
@@ -7926,12 +7976,17 @@ function spell2024Named(spells, name) {
 /**
  * A 2014 stat block's copy of a spell (no activities) as the 2024 spell of its name, cast as the copy is: its name, its
  * preparation (so a slot, or none at will or innate) and its uses a day, which each slot-spending activity spends.
- * The copy itself when there is no such 2024 spell; a restricted copy ("Invisibility (Self Only)") names none, so it
- * stays as it was rather than lose its restriction.
+ * The copy itself when there is no such 2024 spell. A copy restricted to its caster ("Invisibility (Self Only)") is that
+ * spell on itself alone: each activity's range and target its own self, so no other creature is touched.
  */
+const SELF_ONLY = /\s*\(Self Only\)$/iu;
 function modernSpellCopy(copy, spells) {
-  const spell = ((copy.type === "spell") && !copy.system?.activities) ? spell2024Named(spells, copy.name) : null;
-  if ( !spell ) return copy;
+  const selfOnly = SELF_ONLY.test(copy.name ?? "");
+  const found = ((copy.type === "spell") && !copy.system?.activities) ? spell2024Named(spells, copy.name.replace(SELF_ONLY, "")) : null;
+  if ( !found ) return copy;
+  const spell = selfOnly ? {...found, system: {...found.system, activities: Object.fromEntries(Object.entries(found.system.activities ?? {})
+    .map(([id, activity]) => [id, {...activity, range: {units: "self", override: true}, target: {...activity.target, override: true,
+      affects: {type: "self"}}}]))}} : found;
   const uses = upgradeLegacy(copy).system?.uses ?? {};
   // A later turn's use (laterTurnUse) spends none of them either; indexed as convertItem indexes them.
   const sorted = Object.values(spell.system.activities ?? {}).filter(activity => activity?.type).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
@@ -9545,9 +9600,11 @@ function skillChecks(document, skill) {
  * "can take an action to make a [DC N] Strength (Athletics) check [against your spell save DC]", with the roll written
  * out or inline ([[/check ability=str skill=ath dc=@attributes.spell.dc]], [[/skill ath 10]]): how a held creature
  * frees itself (2024 Web, Entangle, Iron Bands, a Net). "An engulfed target can try to escape by taking an action to make"
- * (a Gelatinous Cube's Engulf) too.
+ * (a Gelatinous Cube's Engulf) too. An inline roll written long says "check" itself ("make a [[/check ath dc=15
+ * format=long]], freeing the weapon on a success": a 2025 Kuo-toa's Sticky Shield), its skill first ("/check ath"); not
+ * one of two ("a [[/check ath]] or [[/check acr]]": either skill, escapeTryOf's).
  */
-const ESCAPE_CHECK = /\b(?:(?:can|must) take|can try to escape by taking) an action to make an? (?:DC (\d+) )?(?:\w+ \(([\w ]+)\)|\[\[\/(check|skill) ([^\]]+)\]\]) check\b( against (?:your|its) spell save DC)?/iu;
+const ESCAPE_CHECK = /\b(?:(?:can|must) take|can try to escape by taking) an action to make an? (?:DC (\d+) )?(?:\w+ \(([\w ]+)\) check\b|\[\[\/(check|skill) ([^\]]+)\]\](?: check\b|(?! or\b)))( against (?:your|its) spell save DC)?/iu;
 
 /**
  * Read 1 (wave E C7), on its described text (its numbers filled in): "The target or a creature within 5 feet of it can
@@ -9586,7 +9643,7 @@ function escapeCheckOf(document, {creature=null}={}) {
   const check = ESCAPE_CHECK.exec(text);
   if ( !check ) return escapeTryOf(document, creature);
   const inline = check[4] ?? "";
-  const rolled = (check[3]?.toLowerCase() === "skill") ? inline.split(" ") : [];
+  const rolled = ((check[3]?.toLowerCase() === "skill") || /^\w+(?:\s|$)/u.test(inline)) ? inline.split(" ") : [];
   const name = DND_SKILLS[/\bskill=(\w+)/u.exec(inline)?.[1] ?? rolled[0]] ?? check[2];
   const rest = text.slice(check.index + check[0].length);
   const sentence = `${text.slice(text.lastIndexOf(".", check.index) + 1, check.index)} ${rest.split(".")[0]}`;
@@ -9933,8 +9990,9 @@ function utilityTeleport(document, activity, system) {
   const text = plainText(document);
   // "you magically teleport up to 30 feet" (Cloud's Jaunt); "teleports itself or a willing demon within 10 feet of itself
   // up to 60 feet" (a Balor); "teleports, along with its rider, to an unoccupied space ... up to 60 feet away" (a Fey
-  // Steed: its rider goes too, teleportDefinition's `withTargets`). shortcut: a Balor's demon is not taken along.
-  const teleports = /\bteleports?(?:, along with (?:its|their) riders?,)? (?:\[\[lookup @target[^\]]*\]\] of itself |itself(?: or [^.]*?)? |to [^.]{0,60}?)?up to (?:\[\[lookup @range\.value[^\]]*\]\]|(\d+))/iu
+  // Steed: its rider goes too, teleportDefinition's `withTargets`). shortcut: a Balor's demon is not taken along. "along with
+  // any equipment it is wearing or carrying" (2014) is every teleport's: its token goes as it is.
+  const teleports = /\bteleports?(?:, along with (?:its|their) riders?,|, along with any equipment (?:it is|they are) wearing or carrying,)? (?:\[\[lookup @target[^\]]*\]\] of itself |itself(?: or [^.]*?)? |to [^.]{0,60}?)?up to (?:\[\[lookup @range\.value[^\]]*\]\]|(\d+))/iu
     .exec(text);
   // "teleports to an unoccupied space within 5 feet of a second tree that is within 60 feet of the previous tree" (a
   // Dryad's Tree Stride): as far as both (65 feet). shortcut: that a tree is there is not checked.
@@ -11386,7 +11444,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
     count: total}, override: true}} : melee;
   const {perLevel=0, areaPerLevel=0, areaScaling=null, ...targets} = targetingOf({activity: aimed, system, notes, level, scales});
   Object.assign(definition, targets);
-  if ( spell && level && !perLevel && MORE_PER_SLOT.test(plainText(document)) ) {
+  // Not on a copy restricted to its caster ("Invisibility (Self Only)", modernSpellCopy): it has no more targets.
+  if ( spell && level && !perLevel && !SELF_ONLY.test(document.name ?? "") && MORE_PER_SLOT.test(plainText(document)) ) {
     notes.push("upcast: the more targets its text gives for each slot level above its own are by hand");
   }
   if ( repeats && (definition.targeting?.type === "multiple") ) definition.targeting.repeatable = true;
@@ -11938,7 +11997,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     }
     else if ( effects.length ) {
       definition.effects = effects;
-      if ( !conditions.length || !FAILURE_TEXT_COMPLETE.has(identifierOf(document)) ) notes.push(conditions.length
+      if ( !conditions.length || !FAILURE_TEXT_COMPLETE.has(knownIdentifier(document)) ) notes.push(conditions.length
         ? `save: a failure gives ${conditions.join(", ")} (its text); the rest is by hand`
         : (narrativeSave(document, activity) ? "save: a failure marks its creature (narrative)"
           : "save: a failure marks its creature only; what it does is by hand"));
@@ -12527,7 +12586,7 @@ const COUNT = "(one|two|three|four|five|six|seven|eight|\\d+)";
 /**
  * Which attacks a Multiattack makes, one plan per alternative, each a list of groups `{names, amount}`:
  * - "one Bite attack and two Claw attacks", or "three attacks: one with its bite and two with its claws":
- *   `[[{names: ["Bite"], amount: 1}, {names: ["Claw"], amount: 2}]]`;
+ *   `[[{names: ["Bite"], amount: 1}, {names: ["Claw"], amount: 2}]]`; "one attack with its rotting fist" too;
  * - "two attacks, using Scimitar or Shortbow in any combination": `[[{names: ["Scimitar", "Shortbow"], amount: 2}]]`;
  * - "two Greatclub attacks, or it makes two Javelin attacks": one plan each.
  * Null when a part names no attack of `attackNames`, or its parts do not add up to its count.
@@ -12554,12 +12613,15 @@ export function multiattackPlans(description, attackNames=[]) {
     const total = colon >= 0 ? (COUNTS[(new RegExp(`\\b${COUNT}\\s+attacks\\b`, "i").exec(text.slice(0, colon))?.[1] ?? "").toLowerCase()] ?? null) : null;
     const parts = colon >= 0
       ? [...text.slice(colon + 1).matchAll(new RegExp(`\\b${COUNT}\\s+(?:with\\s+(?:its|their|his|her)\\s+)?([^,.;]+?)(?=\\s+and\\b|,|\\.|;|$)`, "gi"))]
-      : [...text.matchAll(new RegExp(`\\b${COUNT}\\s+((?:[^.,;]*?\\s)??)attacks?\\b`, "gi"))];
+      : [...text.matchAll(new RegExp(`\\b${COUNT}\\s+((?:[^.,;]*?\\s)??)attacks?\\b`
+        // Its weapon alone to the sentence's end: "one attack with its bite and one with its claws" (or "claws or one with
+        // its bite", ", then one") has more than this plan can count, so it stays by hand.
+        + `(?:\\s+with\\s+(?:its|their|his|her)\\s+((?:(?!\\b(?:and|or|then)\\b)[^,.;])+?)(?=\\s*(?:[.;]|$)))?`, "gi"))];
     const groups = [...shared];
     // An alternative that makes no attacks ("uses Fling, Lightning Strike, or Swallow") is not a plan of its own.
     if ( !parts.length && plans.length ) continue;
-    for ( const [, count, words] of parts ) {
-      const name = find(words);
+    for ( const [, count, words, withWords] of parts ) {
+      const name = find(words || withWords || "");
       if ( !name ) return null;
       const amount = COUNTS[count.toLowerCase()] ?? Number(count);
       const group = groups.find(entry => entry.names[0] === name);
@@ -12584,7 +12646,8 @@ const HALF_CONTROLLER_PROFICIENCY = Object.freeze({type: "divide", numerator: {t
 
 /**
  * What a Multiattack lets its creature do besides, or instead of, its attacks, as the Actions its text names:
- * - `uses`: "makes two Tentacle attacks and uses Constrict" (or "either A or B"): one use, shared by those Actions;
+ * - `uses`: "makes two Tentacle attacks and uses Constrict" (or "either A or B"), "can use its Chilling Gaze and makes
+ *   two attacks", or a sentence after them ("It also uses Life-Draining Root."): one use, shared by those Actions;
  * - `replace`: "it can replace one attack with a use of (A) Sleep Breath or (B) Spellcasting to cast Scorching Ray"
  *   (`of` names the attack only it replaces: "replace the Claw attack with..."). "Spellcasting to cast X" is X;
  *   "Spellcasting" alone is any spell it casts (`SPELLS`).
@@ -12608,13 +12671,17 @@ export function multiattackExtras(description, actionNames=[]) {
     return found.every(Boolean) ? found.flat() : null;
   };
   // "...and uses Constrict", "and can use Entangling Rope", "uses Reel, and makes two Bite attacks", "uses Antennae twice".
-  // A Multiattack making no attacks: its first sentence that uses one ("uses Eye Rays three times").
+  // A Multiattack making no attacks: its first sentence that uses one ("uses Eye Rays three times"). Its use ends before
+  // the attacks it makes ("can use its Chilling Gaze and makes two attacks"); "It also uses" may follow them.
   const sentences = text.split(/(?<=\.)\s*/);
-  const uses = /\b(?:and\s+)?(?:can\s+use|uses)\s+(?:either\s+)?(.+?)\s*(?:,\s*and\b|\.|$)/i
-    .exec(sentences.find(sentence => /\bmakes\b/i.test(sentence)) ?? sentences.find(sentence => /\buses\b/i.test(sentence)) ?? "");
+  const makes = sentences.find(sentence => /\bmakes\b/i.test(sentence));
+  const usesIn = sentence => /\b(?:and\s+)?(?:can\s+use|uses)\s+(?:either\s+)?(.+?)\s*(?:,\s*and\b|\s+and\s+makes\b|\.|$)/i.exec(sentence ?? "");
+  const uses = usesIn(makes ?? sentences.find(sentence => /\buses\b/i.test(sentence)))
+    ?? (makes ? usesIn(sentences.find(sentence => /^It also uses\b/i.test(sentence))) : null);
   const times = uses ? new RegExp(`\\b(?:(twice)|${COUNT} times)\\b`, "i").exec(uses[1]) : null;
   const amount = times ? (times[1] ? 2 : (COUNTS[times[2].toLowerCase()] ?? Number(times[2]))) : 1;
-  const replace = /\breplace\s+(one|two|any|the\s+(.+?))\s+attacks?\s+with\s+(.+?)\s*\.(?:\s|$)/i.exec(text);
+  // "one of these attacks" is "one attack".
+  const replace = /\breplace\s+(one|two|any|the\s+(.+?))(?:\s+of\s+(?:these|those|its|the))?\s+attacks?\s+with\s+(.+?)\s*\.(?:\s|$)/i.exec(text);
   const usesNames = uses ? namesOf(uses[1]) : null;
   const replaceNames = replace ? namesOf(replace[3]) : null;
   const of = replace?.[2] ? actionNames.find(entry => nameWord(entry).test(replace[2])) ?? null : null;
@@ -13401,7 +13468,8 @@ export function describe(document, {names={}, creature=null}={}) {
     const args = rest.filter(arg => !arg.includes("="));
     const flags = new Set(args);
     const activity = activityFor(params.activity);
-    switch ( command ) {
+    // dnd5e reads an enricher's command in any case ("[[/Item Rend]]": an MM Gnoll Warrior's Rampage).
+    switch ( command.toLowerCase() ) {
       case "lookup": {
         const path = args[0];
         if ( path === "@name" ) return creature ? caseAs(creature.name, flags) : (label ?? document.name);

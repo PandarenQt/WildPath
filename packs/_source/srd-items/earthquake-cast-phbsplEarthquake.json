@@ -507,7 +507,6 @@
       },
       "conversion": {
         "notes": [
-          "save: a failure gives prone (its text); the rest is by hand",
           "collapse: what else its sentence says is by hand"
         ]
       }
