@@ -1696,6 +1696,12 @@ function validateTargeting(definition, errors) {
   if ( (targeting.maxSize != null) && !CREATURE_SIZE_ORDER.includes(targeting.maxSize) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targeting.maxSize", `Unknown creature size: ${targeting.maxSize}`));
   }
+  // Only an Action with several targets has targets after its first to measure from it.
+  if ( (targeting.within != null) && ((targeting.within?.anchor !== "first-target") || !(Number(targeting.within.feet) > 0)
+    || (targeting.type !== ACTION_TARGETING_TYPES.MULTIPLE)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targeting.within",
+      "targeting.within is {anchor: \"first-target\", feet}, a positive number, on an Action with several targets."));
+  }
   validateValueExpressionShape(targeting.count, "targeting.count", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.minSelections, "targeting.refinementPolicy.minSelections", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.maxSelections, "targeting.refinementPolicy.maxSelections", errors);
@@ -2733,6 +2739,9 @@ function normalizeTargetingDefinition(targeting) {
     // Its count may go to one creature more than once, each a separate hit ("direct them to hit one creature or several"),
     // with its own attack roll when it has an attack ("Make a separate attack roll for each beam").
     ...(targeting.repeatable === true ? {repeatable: true} : {}),
+    // Its targets after the first are measured from that first target, not from its user ({anchor: "first-target", feet}:
+    // Chain Lightning's bolts "within 30 feet of the first target"; the range stage, targeting.md "Anchors").
+    ...(targeting.within != null ? {within: clonePlain(targeting.within)} : {}),
     metadata: clonePlain(targeting.metadata ?? {}) ?? {}
   };
 }

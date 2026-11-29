@@ -1241,6 +1241,10 @@ function triggerRuleElement(ruleElement) {
     && (typeof data.replaceCost.from === "string") && (typeof data.replaceCost.to === "string")) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's replaceCost needs the capability it pays from and to.");
   }
+  // An Emanation centred on its event's first target (Ice Knife's shard), or on its own creature (`self`, the default).
+  if ( (data.around?.anchor != null) && (!["self", "trigger-target"].includes(data.around.anchor) || !(Number(data.around.radius) > 0)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's around.anchor is \"self\" or \"trigger-target\", with a radius.");
+  }
   return success({
     triggers: [createTriggerDefinition({
       id: data.triggerId ?? data.id ?? ruleElement.id,

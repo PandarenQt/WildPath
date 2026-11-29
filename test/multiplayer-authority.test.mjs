@@ -312,7 +312,7 @@ test("player action intent routes to active GM authority, remote attack roll, si
 test("a player's crafted intent reaches the authority without the authority's own run options", async () => {
   // runAuthorityAction's options: safe only while they stay off ACTION_INTENT_KEYS.
   const authorityOnly = {item: {uuid: "Actor.gm.Item.wand"}, ownUse: true, sourceEvent: {type: "turn.started"},
-    initiatorUserId: "player-b", playerOf: "player-b", noCover: true, holdsActor: true, parentArea: {regionId: "web"}};
+    initiatorUserId: "player-b", playerOf: "player-b", noCover: true, holdsActor: true, parentArea: {regionId: "web"}, coverFrom: "token-b"};
   const seen = [];
   const {transports} = setupClients({gmResolver: ({intent}) => {
     seen.push(intent);

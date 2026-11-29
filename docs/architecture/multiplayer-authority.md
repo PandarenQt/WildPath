@@ -266,7 +266,8 @@ such key a client puts in an intent.
 
 ```js
 runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source,
-  target | targets, configuration?, sourceEvent?, initiatorUserId?, holdsActor?, noCover?, parentArea?, item?, ownUse?})
+  target | targets, configuration?, sourceEvent?, initiatorUserId?, holdsActor?, noCover?, parentArea?, item?, ownUse?,
+  coverFrom?})
 ```
 
 - `sourceEvent`: the event it answers (a pick of its target, `chosenTarget`; a cost or restore worked out from it).
@@ -275,6 +276,10 @@ runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, defi
   events it raises itself (a turn, an initiative, another creature's aura).
 - `noCover` (Q37) and `parentArea` (areas.md): see there. A GM decision card's entry runs with `noCover` too, its
   creatures being the GM's choice (action-definitions.md `gmPrompt`).
+- `coverFrom` (2026-11-29, gap-analysis framework 5): a Token id on its creature's scene that its cover is judged from
+  instead of its creature (`actionCover`'s `coverSource`: walls and creatures between, from that Token's corners; none for
+  that Token itself; its creature may then be left out behind Total Cover too). The dispatcher passes it for a Trigger's
+  anchored burst (`around.anchor`, targeting.md "Anchors").
 - Every creature given left out (gone, behind Total Cover, on another plane, Unaffected): the authority refuses the
   Action (`{ok: false, noTargets: true}`, `WILDPATH.NOTICE.AuthorityNoTargets`) and `runAuthorityAction` returns null
   with a GM notice, rather than starting a required single or multiple targeting with no target, which would wait for
@@ -297,7 +302,8 @@ runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, defi
   (targeting.md); its `minSelections` (the count when it has none) is capped at that count, or at the number given for a
   count worked out (`{type: "min"}`), as refinement itself never caps it. A count worked out (a table by level) stays
   written and is worked out as for a click. Without a policy the count is not a limit: every creature given is a target,
-  as before. A policy whose minimum keeps every creature given (one creature alone, three under a six-creature pick)
+  as before; the count drops by each one the authority leaves out (behind Total Cover, on another plane: 2026-11-29),
+  so the others are still reached, where an exact count of every creature given had failed the whole Action. A policy whose minimum keeps every creature given (one creature alone, three under a six-creature pick)
   leaves no choice and is dropped, so nobody is asked; one with `minSelections: 0` is not `required`, so sparing every
   creature completes the Action on no one.
 - `limits: true` (`useActions`: a used Action) keeps its targeting's own limits (`maxSizeAboveSource`, `maxSize`,

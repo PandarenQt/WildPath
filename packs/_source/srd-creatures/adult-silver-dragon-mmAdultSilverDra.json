@@ -779,7 +779,130 @@
           },
           "label": "Ice Knife"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "burst-shard-explosion",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "action.completed",
+              "match": {
+                "tagsAll": [
+                  "spell:ice-knife"
+                ]
+              },
+              "around": {
+                "radius": 5,
+                "anchor": "trigger-target"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-ice-knife-shard-explosion",
+                "label": "Ice Knife: Shard Explosion",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "component:none"
+                ],
+                "configuration": [
+                  {
+                    "id": "cast-level",
+                    "type": "option",
+                    "label": "WILDPATH.PROMPT.CastLevel",
+                    "required": true,
+                    "fromCast": true,
+                    "options": [
+                      {
+                        "id": "level-1",
+                        "label": "1",
+                        "value": 1
+                      },
+                      {
+                        "id": "level-2",
+                        "label": "2",
+                        "value": 2
+                      },
+                      {
+                        "id": "level-3",
+                        "label": "3",
+                        "value": 3
+                      },
+                      {
+                        "id": "level-4",
+                        "label": "4",
+                        "value": 4
+                      },
+                      {
+                        "id": "level-5",
+                        "label": "5",
+                        "value": 5
+                      },
+                      {
+                        "id": "level-6",
+                        "label": "6",
+                        "value": 6
+                      },
+                      {
+                        "id": "level-7",
+                        "label": "7",
+                        "value": 7
+                      },
+                      {
+                        "id": "level-8",
+                        "label": "8",
+                        "value": 8
+                      },
+                      {
+                        "id": "level-9",
+                        "label": "9",
+                        "value": 9
+                      }
+                    ],
+                    "effects": [
+                      {
+                        "type": "scaleDamage",
+                        "levelChoiceId": "cast-level",
+                        "baseLevel": 1,
+                        "componentIds": [
+                          "damage-1"
+                        ],
+                        "dice": {
+                          "number": 1,
+                          "faces": 6
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "value": 19
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 6
+                    },
+                    "damageType": "cold",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "none",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -796,9 +919,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "\"Shard Explosion\" is passive or triggered: not automated"
-            ]
+            "notes": []
           }
         }
       }
@@ -2081,7 +2202,6 @@
       "conversion": {
         "notes": [
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
-          "Spellcasting: \"Shard Explosion\" is passive or triggered: not automated",
           "Spellcasting: effect: \"Cannot Lie\" marks its creature (narrative)"
         ]
       }

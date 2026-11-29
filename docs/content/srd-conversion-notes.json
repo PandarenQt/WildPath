@@ -492,9 +492,6 @@
   "Hydra [mmHydra000000000]": [
     "Multiattack: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Ice Knife [phbsplIceKnife00]": [
-    "\"Shard Explosion\" is passive or triggered: not automated"
-  ],
   "Identify [phbsplIdentify00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 1 minute is not an action-economy cost"
@@ -827,7 +824,7 @@
     "effect: \"X-Ray Vision\" marks its creature (narrative)"
   ],
   "Robe of Eyes [dmgRobeOfEyes000]": [
-    "\"Daylight Save\" is passive or triggered: not automated"
+    "trigger: a Daylight its wearer casts within 5 feet of it is by hand"
   ],
   "Robe of Stars [dmgRobeOfStars00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

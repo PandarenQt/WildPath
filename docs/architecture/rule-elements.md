@@ -734,6 +734,10 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   (`targetChoice: {from: "around"}`, the Faithful Hound's bite); on any other event (`creature.died`'s Death Burst,
   `time.elapsed`) it is an instant area, with cover from its creature. `swallowed` and `condition` keep cover too, and a
   creature's own Total Cover status keeps it out either way.
+- `around.anchor: "trigger-target"` (2026-11-29, gap-analysis framework 5) centres its Emanation on its event's first
+  target instead, that creature in it too, cover judged from there (Ice Knife's Shard Explosion on `action.completed`:
+  targeting.md "Anchors"). `self` is the default, written or not; validation refuses any other anchor and one
+  without a `radius`.
 - The converter's readings (2026-11-07) also take the books' curly apostrophe ("the spirit’s turns"), a size given as
   "each creature ... within 5 feet of the spirit" (not "one enemy within 5 feet of it"), "When a creature starts its
   turn within 10 feet of the spirit, the spirit can target it" (`on: "others"`, its enemies), "drops to 0 Hit Points"

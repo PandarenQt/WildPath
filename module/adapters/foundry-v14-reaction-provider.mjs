@@ -112,7 +112,8 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                 triggers[index] = { ...trigger, predicate: trigger.predicate ? { all: [trigger.predicate, gate] } : gate };
             });
         // Each reactor's relation to the event's source (`toSource`), and to the first creature it damages or targets
-        // (`toTarget`, that creature itself as `self`: Interception, Cloud Rune); and that creature's effects by name
+        // (`toTarget`, that creature itself as `self`: Interception, Cloud Rune), and to the area its Action placed (`toArea`:
+        // relationsToArea); and that creature's effects by name
         // (`targetEffects.<slug>`: Protective Bond's other bonded creature) and creature type (`targetType`: a Smite's
         // Undead or Fiend), and the source's (`sourceType`); and the statuses it has from each reactor
         // (`targetFrom.{self}.<status>`: Superior Hunter's Prey's own Hunter's Mark), worked out only when a predicate reads them.
@@ -144,6 +145,7 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                         Object.defineProperty(reachBarred, key, { enumerable: true, get: () => (memo ??= reachBarredFor(scene, token, definition, event)) });
                     }
                     return { toSource: relationsToSource(scene, event, { turns }), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true, turns }),
+                        toArea: relationsToArea(scene, event),
                         targetFrom, redirectable, reachBarred,
                         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
                             .map(effect => [slug(effect.name), true])),
@@ -488,6 +490,37 @@ export function relationsToSource(scene, event, { includeSource = false, turns =
                 const sees = tokenSees(scene, token, source, { distance });
                 // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
                 memo = { hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor, { distance }) };
+                return memo;
+            } });
+    }
+    return relations;
+}
+/**
+ * Each Token's distance in feet to where `event`'s Action placed its area (`toArea.<id>.distance`, wave E B14: a Robe of
+ * Eyes' "a Daylight spell cast within 5 feet of the robe"): from its space to the field holding the area's origin, its
+ * first point (a radial area's centre), the nearest of the fields meeting there when that point is a grid corner. Worked
+ * out when a predicate reads it; nothing for an Action with no area, so a predicate reading it fails.
+ */
+export function relationsToArea(scene, event) {
+    const origin = event?.data?.areaPoints?.[0];
+    const relations = {};
+    if (!origin)
+        return relations;
+    const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
+    const fields = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => grid.pointToField({ x: origin.x + dx, y: origin.y + dy }))
+        .filter(result => result.ok).map(result => ({ topology: result.topology, fields: [result.field] }));
+    const fieldDistance = Number(scene.grid?.distance) || 5;
+    for (const token of scene.tokens ?? []) {
+        if (!token.actor)
+            continue;
+        let memo = null;
+        Object.defineProperty(relations, token.id, { enumerable: true, get() {
+                if (memo)
+                    return memo;
+                const own = grid.tokenToFootprint(token);
+                const apart = own.ok ? fields.map(to => footprintDistance(own.footprint, to))
+                    .filter(Number.isFinite) : [];
+                memo = { distance: apart.length ? Math.min(...apart) * fieldDistance : null };
                 return memo;
             } });
     }

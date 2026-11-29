@@ -37,9 +37,10 @@ interface Logger {warn(...args: unknown[]): void}
  * whose own turn starts or ends there; or (`swallowed`) on each creature it has swallowed; or (`on: "swallowed"`, with
  * `threshold`) its regurgitating save after a swallowed creature's turn that cost it that many Hit Points; or (`condition`,
  * `from`) on each creature holding a condition from it (`from: "it"`: one it grapples), each it holds that condition from
- * (`"them"`: one grappling it), or both (`"either"`). `notSummoner` spares the creature that summoned it (`tokensAround`). */
+ * (`"them"`: one grappling it), or both (`"either"`). `notSummoner` spares the creature that summoned it (`tokensAround`).
+ * `anchor: "trigger-target"` centres its Emanation on its event's first target instead, that creature in it too. */
 interface Around {radius?: number; affects?: string; on?: string; notSummoner?: boolean; swallowed?: boolean; threshold?: number;
-  condition?: string; from?: string}
+  condition?: string; from?: string; anchor?: string}
 interface Placed {id: string; parent?: {id: string; tokens?: Iterable<Placed>} | null; actor?: (AutomationActor & {statuses?: Iterable<string>}) | null}
 
 /**
@@ -158,17 +159,19 @@ export function playerOf(game: {users?: {values?(): Iterable<{id: string; active
  * Runs an Action the authority starts itself (a lasting area's effect, an automatic trigger) with one creature as
  * its only target, and waits for it to finish. Saves route to that creature's controller, as for any Action.
  * Returns the final state, or null when the Action could not start.
- * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`) are the authority's own callers' only: the
+ * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`) are the authority's own callers' only: the
  * transport never carries them from a client (multiplayer-authority.md "Authority-only run options").
  */
 export async function runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, definition, label,
   actorRef, source, target=null, targets=null, configuration=null, sourceEvent=null, initiatorUserId=null, noCover=false,
-  holdsActor=false, item=null, ownUse=false, limits=false, parentArea=null, logger=globalThis.console}: {
+  holdsActor=false, item=null, ownUse=false, limits=false, parentArea=null, coverFrom=null, logger=globalThis.console}: {
   coordinator: Coordinator; resolveAction: ResolveAction; senderUserId: string; resolutionId: string;
   definition: Data; label: string; actorRef: string; source: Data; target?: Data | null; targets?: Data[] | null;
   configuration?: Data | null; sourceEvent?: Data | null; initiatorUserId?: string | null; logger?: Logger;
   /** A lasting area's or aura's own trigger (Q37), or a GM card's entry on creatures the GM chose: no cover against it. */
   noCover?: boolean;
+  /** The Token on its creature's scene its cover is judged from instead of its creature's (an anchored burst's centre). */
+  coverFrom?: string | null;
   /** The lasting area whose trigger runs it (`{sceneId, regionId}`): what its `push.out`, `fall` and `opens` read. */
   parentArea?: {sceneId: string; regionId: string} | null;
   /** Part of its creature's own Action (a drawn ray): that creature's next Action waits for it (Q27). */
@@ -221,7 +224,7 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
   // and the transport would strip it. `item` is where its item rows find their `granting` Item (applyItemOutcomes).
   const intended = await resolveAction({intent: {actorRef, source, targetRefs, ...(configuration ? {configuration} : {})},
     senderUserId, action, ...(noCover ? {noCover} : {}), ...(parentArea ? {parentArea} : {}), ...(ownUse ? {ownUse} : {}),
-    ...(item ? {item} : {})});
+    ...(item ? {item} : {}), ...(coverFrom ? {coverFrom} : {})});
   if ( !intended.ok ) {
     // Every creature it was given was left out (behind Total Cover, gone): its GM is told, as nothing else shows it.
     if ( intended.noTargets ) gmNotice("WILDPATH.NOTICE.AuthorityNoTargets", {name: String(definition.label ?? label)}, undefined, {logger});
@@ -375,6 +378,16 @@ const releaseChoice = (label: string, name: string, level: number | null) => ({i
   {id: "decline", label: "WILDPATH.STORED.NotNow", value: "decline"}], effects: [{type: "decline"}]});
 
 /** A creature's Tokens on a scene as an authority Action's targets. */
+/**
+ * The Token an anchor word names (docs/architecture/targeting.md "Anchors"): its own creature's for `self`, the event's
+ * first target's for `trigger-target`; null when that one is gone from the scene, or for a word it does not know.
+ */
+function anchorToken<T extends Placed>(anchor: string, token: T | null, sceneTokens: T[], eventTarget: string): T | null {
+  if ( anchor === "self" ) return token;
+  if ( anchor === "trigger-target" ) return sceneTokens.find(other => other.id === eventTarget) ?? null;
+  return null;
+}
+
 const placedTargets = (list: Placed[], sceneId?: string) => list.map(other => ({actorRef: other.actor?.uuid ?? null, tokenId: other.id, sceneId}));
 
 /**
@@ -544,14 +557,22 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const sceneTokens = [...((token as Placed | null)?.parent?.tokens ?? [])] as Array<Placed & {hidden?: boolean}>;
       const pickable = (other: Placed & {hidden?: boolean}) => (other.hidden !== true) && !deadCreature(other.actor);
       const eventTarget = String((targets[0] as {tokenId?: string} | undefined)?.tokenId ?? "");
+      // Its Emanation's centre (`around.anchor`, docs/architecture/targeting.md "Anchors"): its own creature, or the
+      // event's first target ("trigger-target": Ice Knife's shard bursting on the creature it was flung at, hit or miss),
+      // that creature then in it too. One whose anchor is gone from the scene runs nothing.
+      const anchoring = (around?.anchor ?? "self") !== "self";
+      const anchored = anchoring ? anchorToken(String(around?.anchor), token as Placed & {hidden?: boolean} | null, sceneTokens, eventTarget) : null;
+      if ( anchoring && !anchored ) continue;
       // Everyone in the Emanation (or swallowed, or held by a condition) at once: one Action, one damage roll (2024).
       // Never a dead creature, an object now (a creature that died swallowed).
       const acted = around ? placed((around.swallowed ? swallowedBy(actor, token as Placed | null)
         : around.condition ? heldBy(actor, token as Placed | null, around)
-          : tokensAround(token as never, around as never) as Placed[])
+          : anchored ? [anchored, ...tokensAround(anchored as never, around as never) as Placed[]]
+            : tokensAround(token as never, around as never) as Placed[])
         .filter(other => actsOn(definition, token as Placed | null)(other) && (!picksAround || pickable(other))))
         : choosing ? [...(choice?.includeSelf ? [self] : []), ...placed(creaturesInRange(token as Placed | null, definition))]
-          : (choice?.from === "trigger-target") ? placed(sceneTokens.filter(other => (other.id === eventTarget) && other.actor))
+          : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]
+            .filter((other): other is Placed => Boolean(other?.actor)))
             : [self];
       if ( !acted.length ) continue;
       let runs = 1;
@@ -572,6 +593,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
           source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {}, targets: acted as Data[],
           // One creature it picks (the Faithful Hound's bite) is a targeted attack, not an aura's save: it keeps cover.
           sourceEvent: event, initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor,
+          // An anchored burst's cover is judged from its centre, not from the creature whose Trigger it is.
+          ...(anchored ? {coverFrom: anchored.id} : {}),
           ...((optional && (policy === "always")) ? {configuration: {choices: {use: "use"}}} : {})});
         if ( state ) states.push(state);
       }

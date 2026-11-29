@@ -483,6 +483,14 @@ A required `count` means exactly that many targets, unless `targeting.refinement
 otherwise. dnd5e's "up to three creatures" (Bless) converts as `{type: "multiple", count: 3, refinementPolicy:
 {minSelections: 1}}`: one target is enough, three at most.
 
+## Targets measured from the first (2026-11-29)
+
+`targeting.within: {anchor: "first-target", feet}` on an Action with several targets (`targeting.type: "multiple"`)
+measures its targets after the first from that first target, not from its user: one target is in the Action's range and
+every other within `feet` of it (Chain Lightning's bolts "within 30 feet of the first target"). The range stage takes as
+first any target that makes this so. Each target's cover is the least from its user or another target, and at least one
+target must be out of Total Cover from its user. See targeting.md "Anchors" for the anchor words and their limits.
+
 ## Repeatable targets (2026-11-07)
 
 `targeting.repeatable: true` makes its `count` that many separate hits its user shares among its targets, one creature

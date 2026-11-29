@@ -1268,7 +1268,8 @@ function createRangeStage() {
       }
 
       const checks = [];
-      const failures = [];
+      let failures = [];
+      const footprints = new Map();
       for ( const targetContext of targetContexts.filter(context => context.selected !== false && !context.excluded) ) {
         const targetFootprint = targetFootprintForContext(input, targetContext);
         if ( !targetFootprint ) {
@@ -1294,7 +1295,12 @@ function createRangeStage() {
           range
         };
         checks.push(check);
+        footprints.set(check, targetFootprint);
         if ( !check.ok ) failures.push(check);
+      }
+      const within = (state.configuration?.effectiveDefinition ?? state.actionDefinition)?.targeting?.within;
+      if ( within && (checks.length > 1) && !failures.some(failure => failure.code === ACTION_PIPELINE_CODES.RANGE_UNAVAILABLE) ) {
+        failures = anchoredRangeFailures({checks, footprints, feet: Number(within.feet), gridDistance});
       }
 
       if ( failures.length ) {
@@ -4382,6 +4388,28 @@ function gridDistanceFromInput(input) {
     ?? null;
 }
 
+/**
+ * `targeting.within: {anchor: "first-target", feet}` (Chain Lightning): one target, its first, is in the Action's range,
+ * and every other is within `feet` of it, whatever its distance from the user. The first is any target that makes this so
+ * (the order Foundry keeps targets in is its user's clicks, which need not be the bolt's order), its range check its own,
+ * the others' checks marked as measured from it. None: the range checks' own failures, else the first target farther
+ * than `feet` from the first one. Mutates the others' checks; returns the failures.
+ */
+function anchoredRangeFailures({checks, footprints, feet, gridDistance}) {
+  const apart = (a, b) => footprintDistance(footprints.get(a), footprints.get(b)) * gridDistance;
+  const first = checks.find(check => check.ok && checks.every(other => (other === check) || (apart(check, other) <= feet)));
+  if ( !first ) {
+    const sourceFailures = checks.filter(check => !check.ok);
+    if ( sourceFailures.length ) return sourceFailures;
+    const far = checks.find(check => apart(checks[0], check) > feet);
+    return [{...far, ok: false, code: ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE, distance: apart(checks[0], far), band: null,
+      anchor: "first-target"}];
+  }
+  for ( const check of checks ) if ( check !== first ) Object.assign(check, {ok: true, code: ACTION_PIPELINE_CODES.OK,
+    band: "anchor", anchor: "first-target", distance: apart(first, check)});
+  return [];
+}
+
 function rangeBandForDistance(range, distance) {
   const type = range?.type ?? "special";
   if ( type === "self" ) {
@@ -4762,6 +4790,8 @@ function actionDeclaredReactionEvent(state) {
       // create an area of effect"; three darts at one creature are one).
       castLevel: castLevelOf(state),
       area: state.actionDefinition?.targeting?.type === "area",
+      // Where it is placed (the authority's canvas points, its first the origin), which a reactor's `toArea` measures to.
+      ...(normalizeArray(input.context?.areaPoints).length ? {areaPoints: clonePlain(input.context.areaPoints)} : {}),
       targetCount: eachCreatureOnce(normalizeArray(input.targets ?? state.targets)).length,
       timing: REACTION_WINDOW_TIMINGS.AFTER_ACTION_DECLARED
     }

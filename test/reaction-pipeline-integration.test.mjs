@@ -1271,6 +1271,26 @@ test("an Ioun Stone of Absorption cancels a spell of its level or lower as it is
     "a second creature targeted");
 });
 
+test("action.declared carries its area's placement (areaPoints), which a reaction's predicate reads, and nothing without one", async () => {
+  const offered = areaPoints => {
+    const fixture = attackFixture();
+    const watcher = actorDocument("watcher", {system: actorSystem({reaction: 1, hp: 20})});
+    const look = {schemaVersion: 1, id: "action:test-look", label: "Look", costs: reactionCost(), range: {type: "self"}, targeting: {type: "self"}};
+    const trigger = createReactionTrigger({id: "trigger:test-look", event: AUTOMATION_EVENT_TYPES.ACTION_DECLARED,
+      match: {phase: AUTOMATION_EVENT_PHASES.INTERRUPT}, predicate: {equals: {path: "event.data.areaPoints.0.x", value: 125}},
+      actorId: watcher.id, actionId: look.id, actionRef: look.id, action: look, chooser: {kind: "specific", userId: "player-b"}});
+    const services = {targetActors: {...fixture.targetActors, ...targetActorsFor(watcher)}, reactions: {triggers: [trigger],
+      resourcesByActor: {[watcher.id]: reactionResourcesFor(watcher)}, controllerUserIdsByActor: {[watcher.id]: ["player-b"]},
+      actorDocumentsByActor: {[watcher.id]: watcher}, actorSystemsByActor: {[watcher.id]: watcher.system}}};
+    const spell = declaredDamageDefinition();
+    const waiting = planStagedActionResolution({id: `resolution:area-points-${Boolean(areaPoints)}`, actor: fixture.attacker,
+      action: actionItem(spell), source: {actorId: fixture.attacker.id, actorRef: fixture.attacker.uuid}, targets: [fixture.target],
+      ...(areaPoints ? {context: {areaPoints}} : {}), durability: true, targetActors: services.targetActors, services}).state;
+    return waiting.currentStageId === ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ACTION_DECLARED;
+  };
+  assert.deepEqual([offered([{x: 125, y: 25}]), offered(null)], [true, false]);
+});
+
 test("a rider's added roll mode (Warding Flare's Disadvantage) is one more source: it cancels an Advantage, and only at its creature's rays", async () => {
   const flared = async attack => {
     const fixture = attackFixture();

@@ -444,6 +444,42 @@ test("ranged strike validates normal, long, and out-of-range bands before damage
   assert.equal(out.code, ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE);
 });
 
+test("targeting.within measures the targets after the first from that first target (Chain Lightning), not from its user", () => {
+  // Its range 30 ft; the others within 10 ft of the first. Fields are 5 ft; its user stands at (0,0).
+  const chain = {schemaVersion: 1, id: "action:test-chain", label: "Test Chain", costs: actionCost(),
+    range: {type: "ranged", normal: {value: 30, unit: "ft"}},
+    targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}, within: {anchor: "first-target", feet: 10}},
+    save: {ability: "agility", dc: 13},
+    damage: [{id: "bolt", expression: {type: "constant", value: 5}, damageType: "lightning", provenance: "spell-base"}]};
+  const plan = (offsets, definition=chain) => {
+    const grid = new FakeSquareGrid();
+    const scene = fakeScene(grid, {id: "chain"});
+    const tokens = offsets.map((offset, index) => fakeToken({id: `t${index}`, actorId: `actor-t${index}`, scene, grid, offset,
+      size: CREATURE_SIZES.MEDIUM}));
+    const source = fakeToken({id: "source", actorId: "actor-source", scene, grid, offset: {i: 0, j: 0}, size: CREATURE_SIZES.MEDIUM});
+    scene.tokens = [source, ...tokens];
+    const adapter = createFoundryV14TacticalGridAdapter({scene});
+    const footprints = tokens.map(token => withTargetDefense(adapter.tokenToTargetFootprint(token, {disposition: "enemy"}).tokenFootprint));
+    return planStagedActionResolution({id: `resolution:chain-${offsets.map(offset => offset.i).join("-")}`, actorSystem: actorSystem(),
+      action: actionItem(definition), source: {actorId: "actor-source", tokenId: "source"},
+      targeting: {required: true, candidates: footprints},
+      context: spatialContext(adapter, adapter.tokenToFootprint(source).footprint, footprints)});
+  };
+  const bands = planned => planned.state.results.rangeResolution.checks.map(check => [check.target.tokenId ?? check.target.id, check.band]);
+  // The first at 30 ft, the next two 35 and 40 ft from its user, but 5 and 10 ft from the first.
+  const leaping = plan([{i: 6, j: 0}, {i: 7, j: 0}, {i: 8, j: 0}]);
+  assert.equal(leaping.ok, true, leaping.reason);
+  assert.deepEqual(bands(leaping).map(([, band]) => band), ["normal", "anchor", "anchor"]);
+  // Picked in another order: the first is whichever one in range the others lie near.
+  assert.equal(plan([{i: 8, j: 0}, {i: 6, j: 0}, {i: 7, j: 0}]).ok, true, "the order clicked does not matter");
+  const tooFar = plan([{i: 6, j: 0}, {i: 9, j: 0}]);
+  assert.deepEqual([tooFar.ok, tooFar.code], [false, ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE], "15 ft from the first");
+  const firstOutOfRange = plan([{i: 7, j: 0}, {i: 8, j: 0}]);
+  assert.deepEqual([firstOutOfRange.ok, firstOutOfRange.code], [false, ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE], "none in range");
+  const {within: _within, ...targeting} = chain.targeting;
+  assert.equal(plan([{i: 6, j: 0}, {i: 7, j: 0}], {...chain, targeting}).ok, false, "without it, each is measured from its user");
+});
+
 test("a ranged strike whose user has no footprint fails with RANGE_UNAVAILABLE as its reason, for refusalMessage to put in words", () => {
   const fixture = squareAttackFixture({targetOffset: {i: 6, j: 0}});
   const planned = planStagedActionResolution({

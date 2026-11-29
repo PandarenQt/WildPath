@@ -407,6 +407,18 @@ test("each reactor's relation to an event's source: hostile, how far, and whethe
   assert.equal(typeof services.reactions?.context, "function", "each event's predicates see them (toSource)");
 });
 
+test("each reactor's distance to where an event's Action placed its area (toArea, wave E B14)", async () => {
+  const {relationsToArea} = await import("../module/adapters/foundry-v14-reaction-provider.mjs");
+  const at = (id, x) => ({...token(id, 1), x, y: 0, width: 1, height: 1, elevation: 0});
+  const scene = {grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [at("robed", 0), at("far", 500)]};
+  for ( const entry of scene.tokens ) entry.parent = scene;
+  // A radial area's origin on the grid corner at the robed creature's right edge: its own space touches it.
+  const placed = points => relationsToArea(scene, {data: {areaPoints: points}});
+  assert.deepEqual([placed([{x: 100, y: 0}]).robed.distance, placed([{x: 100, y: 0}]).far.distance], [0, 20]);
+  assert.equal(placed([{x: 250, y: 50}]).robed.distance, 10, "a point in a field two squares off");
+  assert.deepEqual([relationsToArea(scene, {data: {}}), relationsToArea(scene, undefined)], [{}, {}], "no area: nothing to read");
+});
+
 test("Grappler's Punch and Grab: its own Unarmed Strike's hit offers the common Grapple, free, once a turn", () => {
   const grappler = {id: "grappler", name: "Grappler", type: "feature", system: {active: true, ruleElements: [{schemaVersion: 1, id: "punch-and-grab",
     type: "Trigger", data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["unarmed"]},

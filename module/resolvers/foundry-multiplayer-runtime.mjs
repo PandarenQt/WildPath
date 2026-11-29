@@ -55,9 +55,11 @@ const ineligible = (definition, token, sourceToken) => ineligibleTarget(definiti
  * `noCover`: a lasting area's or aura's own trigger (Q37), or a GM card's entry on creatures the GM chose, which no wall
  * or creature covers against; only a creature's own Total Cover (a swallowed creature's) still keeps it out (Q103
  * default). `item`: the Action's Item, whose own `cover.ignored` Modifiers count for it alone (Sacred Flame's save).
+ * `coverSource`: the Token its walls and creatures between are judged from instead (an anchored burst's centre, the
+ * dispatcher's `coverFrom`), which has none against itself.
  */
-export function actionCover({definition, sourceToken, targetToken, points=[], noCover=false, item=null}) {
-  if ( !sourceToken || !targetToken || (targetToken.id === sourceToken.id) ) return "none";
+export function actionCover({definition, sourceToken, targetToken, points=[], noCover=false, item=null, coverSource=null}) {
+  if ( !sourceToken || !targetToken || (targetToken.id === (coverSource ?? sourceToken).id) ) return "none";
   // Its own cover condition (a swallowed creature's Total Cover: heldCover), else none; the walls' if better.
   const held = heldCover(targetToken, sourceToken);
   if ( noCover ) return (held === "total") ? "total" : "none";
@@ -65,7 +67,7 @@ export function actionCover({definition, sourceToken, targetToken, points=[], no
   let cover = held;
   if ( collides && (held !== "total") ) {
     const origin = ((definition?.targeting?.type === "area") && (definition.area?.shape === "radial") && points[0]) ? points[0] : null;
-    const walls = coverBetween({source: origin ? null : sourceToken, origin, target: targetToken, collides});
+    const walls = coverBetween({source: origin ? null : (coverSource ?? sourceToken), origin, target: targetToken, collides});
     cover = COVER_ORDER.indexOf(walls) >= COVER_ORDER.indexOf(held) ? walls : held;
   }
   // Cover its attacker's rules ignore (`cover.ignored` Modifiers, by the Action's tags, and the Action Item's own): 1 Half
@@ -899,7 +901,7 @@ function checkRollModes(sources) {
 }
 
 export async function foundryActionIntentToStagedOptions({intent={}, senderUserId=null, game=globalThis.game, persistencePort=null,
-  action: authorityAction=null, noCover=false, parentArea=null, ownUse=false, item=null}={}) {
+  action: authorityAction=null, noCover=false, parentArea=null, ownUse=false, item=null, coverFrom=null}={}) {
   // Only what the transport lets through, whoever calls (an internal Action, a test): a field it drops can't be relied on.
   intent = sanitizeActionIntentPayload({intent});
   const actorRef = intent.actorRef ?? intent.actorUuid ?? intent.source?.actorRef ?? intent.source?.uuid ?? null;
@@ -944,7 +946,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const definitionResult = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
   const definition = definitionResult.ok ? definitionResult.definition : null;
   // A follow-up of a spell already cast is at the level it was cast at, from its caster's record (never the sender's).
-  const fromCast = castLevelChoices(definition, action, actor);
+  // A Trigger's own Action (Ice Knife's burst) is no spell's, so the spell it follows is its Trigger's Item's.
+  const fromCast = castLevelChoices(definition, action, actor, item);
   if ( fromCast ) intent = {...intent, configuration: {...(intent.configuration ?? {}),
     choices: {...(intent.configuration?.choices ?? {}), ...fromCast}}};
   // An Action the authority runs (a lasting area it already cast, a Trigger) skips its user's checks; one its creature uses
@@ -1081,6 +1084,15 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Free reaches its own prisoner, never another's): neither its plane nor the walls around where it was caught keep it out.
   const held = definition?.targeting?.sourceCondition;
   const heldThere = target => Boolean(WILDPATH.CONDITIONS[held]?.plane) && Boolean(conditionsFrom(target, actor, game)[held]);
+  // An anchored burst's centre (the dispatcher's `coverFrom`, its own callers' only), which its cover is judged from.
+  const coverSource = (authorityAction && coverFrom) ? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.id === coverFrom) ?? null : null;
+  // Targets measured from the first (`targeting.within`: Chain Lightning's bolts leaping on from it): each is judged from
+  // its user or from another target, whichever covers it least; at least one must be in its user's sight.
+  // shortcut: the first is not known before the range stage, so a target's cover is the least from any of the others;
+  // upgrade when the range stage's first target is chosen before cover.
+  const leapsFrom = (!authorityAction && definition?.targeting?.within)
+    ? [...(sourceToken?.parent?.tokens ?? [])].filter(token => declaredTargets.some(ref => ref?.tokenId === token.id)) : [];
+  let seenByUser = !leapsFrom.length;
   for ( const ref of declaredTargets ) {
     const targetRef = targetActorRefFromIntent(ref);
     const targetActor = await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"});
@@ -1097,12 +1109,16 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     };
     // Its cover against this Action (walls and creatures between): +2 or +5 to its AC and Dexterity saves.
     const holds = (targetActor !== actor) && heldThere(targetActor);
-    const cover = definition ? actionCover({definition, sourceToken, targetToken: targetTokenFor(targetActor, hint, game),
+    const coverOf = from => (definition ? actionCover({definition, sourceToken, targetToken: targetTokenFor(targetActor, hint, game),
       points: ref.areaPoints ?? intent.area?.points ?? [], noCover: Boolean(authorityAction && noCover) || landingIds.has(hint.tokenId) || holds
-        || Boolean(ref.reflected), item: action}) : "none";
+        || Boolean(ref.reflected), item: action, coverSource: from}) : "none");
+    const fromUser = coverOf(coverSource);
+    if ( fromUser !== "total" ) seenByUser = true;
+    const cover = leapsFrom.filter(token => token.id !== targetTokenFor(targetActor, hint, game)?.id).map(coverOf)
+      .reduce((least, next) => ((COVER_ORDER.indexOf(next) < COVER_ORDER.indexOf(least)) ? next : least), fromUser);
     // An automatic Action on several creatures (a death burst; an aura or lasting area only by its own Total Cover, a
     // swallowed creature's) leaves out one behind Total Cover or on another plane, rather than failing for all of them.
-    if ( authorityAction && (targetActor !== actor) && ((cover === "total") || ((planeOf(targetActor) !== planeOf(actor)) && !holds)) ) continue;
+    if ( authorityAction && ((targetActor !== actor) || coverSource) && ((cover === "total") || ((planeOf(targetActor) !== planeOf(actor)) && !holds)) ) continue;
     // A creature its rules leave untouched by this Action (`Unaffected`; its own Actions on itself excepted): an area, or
     // an Action the authority runs (a lasting area's, an aura's), leaves it out; one aimed at it still targets it, so the
     // Action is spent on it for nothing (the pipeline leaves it out of what the Action does). So is one a lasting area's bars
@@ -1236,7 +1252,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // so its targeting's limits skip them.
   const chosenEntries = targetEntries.filter(entry => !entry.unchosen);
   // 2024 Total Cover: a creature behind it can't be targeted directly (an area's is left out of the area).
-  if ( (definition?.targeting?.type !== "area") && targetEntries.some(entry => entry.cover === "total") ) return refused("WILDPATH.COVER.TotalRefused");
+  if ( !seenByUser || ((definition?.targeting?.type !== "area") && targetEntries.some(entry => entry.cover === "total")) ) return refused("WILDPATH.COVER.TotalRefused");
   // A weapon that fires ammunition its character has none of (2024).
   if ( !unchecked && lacksAmmunition(actor, definition) ) return refused("WILDPATH.REFUSAL.NoAmmunition");
   // Two creatures on different planes (one Ethereal) can't target each other (an area leaves out those on another plane:
@@ -1409,13 +1425,19 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     if ( targetActors[key] && (targetActors[key] !== document) ) delete targetActors[key];
     else targetActors[key] = document;
   }
+  // An automatic Action's count is of the creatures it was given (runAuthorityAction); one left out above (behind Total
+  // Cover, on another plane) leaves that count with it, so the others are still reached rather than none.
+  const counted = authorityAction?.system?.definition?.targeting;
+  const given = (authorityAction && (counted?.count === declaredTargets.length) && !counted.refinementPolicy
+    && (targetEntries.length < declaredTargets.length)) ? {...authorityAction, system: {...authorityAction.system,
+      definition: {...authorityAction.system.definition, targeting: {...counted, count: targetEntries.length}}}} : action;
 
   return {
     ok: true,
     options: {
       actor,
       actorSystem,
-      action,
+      action: given,
       source,
       targets,
       targetActors,
@@ -1431,6 +1453,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(coverByTarget.length ? {cover: coverByTarget} : {}),
         ...(unaffected.length ? {unaffected} : {}),
         ...(reflected.length ? {reflected} : {}),
+        // Its area's placement (sanitized and range-checked), which action.declared reports (`toArea`, wave E B14).
+        ...(((definition?.targeting?.type === "area") && normalizeArray(intent.area?.points).length)
+          ? {areaPoints: clonePlainData(intent.area.points, "area.points")} : {}),
         ...(typeof intent.messageMode === "string" ? {messageMode: intent.messageMode} : {}),
         // Its Hit Die outcomes, for the healing it pays with Hit Point Dice (Potion of Vitality, Periapt of Wound Closure).
         ...hitDieContext(actor?.hitDieOutcomes?.())
@@ -2068,12 +2093,13 @@ export async function recordCastLevel({options, state}={}) {
 
 /**
  * A follow-up's `fromCast` choices (Flame Blade's attack, Move Mark): the level its spell was last cast at by this
- * creature, else the lowest it offers (its spell's own level). Null when it has none.
+ * creature, else the lowest it offers (its spell's own level). Null when it has none. `item`: the Item an Action the
+ * authority runs is for (a Trigger's), whose spell it is when the Action names none of its own.
  */
-export function castLevelChoices(definition, action, actor) {
+export function castLevelChoices(definition, action, actor, item=null) {
   const choices = (definition?.configuration ?? []).filter(choice => choice?.fromCast);
   if ( !choices.length ) return null;
-  const recorded = Number(actor?.flags?.wildpath?.castLevels?.[spellKey(action)]);
+  const recorded = Number(actor?.flags?.wildpath?.castLevels?.[spellKey(action) ?? spellKey(item)]);
   return Object.fromEntries(choices.map(choice => {
     const levels = (choice.options ?? []).map(option => Number(option.value)).filter(Number.isFinite);
     return [choice.id, levels.includes(recorded) ? recorded : Math.min(...levels)];

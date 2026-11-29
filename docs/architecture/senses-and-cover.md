@@ -177,6 +177,12 @@ How each degree is applied:
   creature's own Total Cover status (a swallowed creature's `coverTotal`) still keeps it out (Q103 default). A death
   burst (`creature.died`), the swallowed and the held keep cover from their creature, as instant areas do (Q103 default),
   and so does a turn trigger that picks one creature around it (`targetChoice: {from: "around"}`, the Faithful Hound's bite).
+- **An anchored burst (2026-11-29):** a Trigger's Emanation centred on its event's first target (`around.anchor`, Ice
+  Knife's shard) judges cover from that creature's corners (`runAuthorityAction`'s `coverFrom`, `actionCover`'s
+  `coverSource`), its caster's too; that creature has none against itself (targeting.md "Anchors").
+- **Targets measured from the first (2026-11-29):** a `targeting.within` Action's target (Chain Lightning's leaping
+  bolts) takes the least cover from its user or from any other target, and is refused only when every target has Total
+  Cover from its user (targeting.md "Anchors").
 - **Card:** a target's cover is shown on the card ("Half cover") only where it changed a roll: an attack against it, or
   its Agility save (2026-11-16; before, a Wisdom save or damage alone showed it too). The runtime records it in the
   resolution's `context.cover` only then.

@@ -2629,6 +2629,15 @@ const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b
 /** "a 40-foot-tall, 20-foot-radius Cylinder" (Sleet Storm), "a 20-foot-radius, 40-foot-high Cylinder" (Ice Storm). */
 const CYLINDER_HEIGHT = /\b(\d+)-foot-(?:tall|high)\b[^.]{0,40}?\bCylinder\b/iu;
 
+/**
+ * "each of which must be within 30 feet of the first target" (Chain Lightning): its other targets measured from its first
+ * (`targeting.within`). Null for any other distance ("within 30 feet of you", "of the target").
+ */
+export function firstTargetWithin(text) {
+  const feet = Number(/\bwithin (\d+) feet of the first target\b/iu.exec(text)?.[1]);
+  return (feet > 0) ? {anchor: "first-target", feet} : null;
+}
+
 /** Targeting and area; an unsupported shape leaves the targets to the user and is noted. */
 function targetingOf({activity, system, notes, level=0, scales={}}) {
   const target = pick(activity, system, "target");
@@ -2729,8 +2738,10 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
   // One growing with its character's level (Eldritch Blast's beams): a table by level, as a cantrip's dice are.
   const byLevel = (count && (typeof count === "object") && /@details\.level\b/u.test(String(affects.count))) ? levelTable(count) : null;
   if ( count && (typeof count === "object") ) return {targeting: {type: "multiple", required: true, count: byLevel ?? count, ...UP_TO}};
+  // Its targets after the first near that first one ("each of which must be within 30 feet of the first target").
+  const within = (count > 1) ? firstTargetWithin(plainText({system})) : null;
   if ( (count > 1) || perLevel ) return {targeting: {type: (count > 1) ? "multiple" : "single", required: true, count: Math.max(count, 1),
-    ...((count > 1) ? UP_TO : {})}, perLevel};
+    ...((count > 1) ? UP_TO : {}), ...(within ? {within} : {})}, perLevel};
   return {targeting: {type: "single", required: true, count: 1}};
 }
 
@@ -3413,6 +3424,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         beasts});
       if ( afterCast ) {
         initiativeRules.push(afterCast);
+        allNotes.push(...notes);
+        continue;
+      }
+      // A burst around its own attack's target, hit or miss (Ice Knife's shard): automatic once that attack completes.
+      const burst = targetBurstTrigger({document, activity, activities, system, spell, level, scales, notes, pool, names, saveDC, spellDC,
+        creature, beasts});
+      if ( burst ) {
+        initiativeRules.push(burst);
         allNotes.push(...notes);
         continue;
       }
@@ -5768,16 +5787,24 @@ const TRAITS = Object.freeze({
     {not: FIEND_OR_UNDEAD}),
   // 2024 Robe of Eyes: "A Light spell cast on the robe ... gives you the Blinded condition for 1 minute. At the end of each
   // of your turns, you make a Constitution saving throw (DC 11 for Light ...), ending the condition on yourself on a
-  // success": Light cast on its wearer (free, always). shortcut: it blinds as Light is declared, even if Light is
-  // countered. Daylight "cast within 5 feet of the robe" (DC 15) is by hand until a cast area's distance reaches a Trigger.
+  // success": Light cast on its wearer (free, always), and Daylight "cast within 5 feet of the robe" (DC 15): its area's
+  // origin within 5 feet of its wearer (`toArea`, wave E B14). shortcut: it blinds as the spell is declared, even if it is
+  // countered; a Daylight cast on an object is measured from where its area was placed; its wearer's own Daylight is not
+  // answered (a creature reacts to its own Action only through `{self}` bindings).
   "robe-of-eyes": (document, {activities}) => {
     const light = activities.find(entry => entry.name === "Light Save");
-    return light ? {rules: [{schemaVersion: 1, id: "robe-of-eyes-light", type: "Trigger", data: {kind: "reaction", event: "action.declared",
-      match: {phase: "interrupt", targetTokenId: "{self}", tagsAll: ["spell:light"]}, policy: "always",
-      action: {schemaVersion: 1, id: "action:srd-robe-of-eyes-light", label: document.name, costs: {allOf: []}, range: {type: "self"},
+    const daylight = activities.find(entry => entry.name === "Daylight Save");
+    const blinds = (spell, dc, extra) => ({schemaVersion: 1, id: `robe-of-eyes-${spell}`, type: "Trigger", data: {kind: "reaction",
+      event: "action.declared", match: {phase: "interrupt", ...extra.match, tagsAll: [`spell:${spell}`]}, ...extra.predicate, policy: "always",
+      action: {schemaVersion: 1, id: `action:srd-robe-of-eyes-${spell}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
         targeting: {type: "self"}, effects: [{id: "effect-1", type: "condition", conditionId: "blinded", duration: {value: 1, units: "minutes"},
-          metadata: {repeatSave: {timing: "turnEnd", ability: "fortitude", dc: 11}}}]}}}], consumes: [light],
-    notes: activities.filter(entry => entry !== light).map(entry => `"${entry.name || entry.type}" is passive or triggered: not automated`)} : null;
+          metadata: {repeatSave: {timing: "turnEnd", ability: "fortitude", dc}}}]}}});
+    const consumed = [light, daylight].filter(Boolean);
+    return light ? {rules: [blinds("light", 11, {match: {targetTokenId: "{self}"}}),
+      ...(daylight ? [blinds("daylight", 15, {predicate: {triggerPredicate: {atMost: {path: "toArea.{self}.distance", value: 5}}}})] : [])],
+    consumes: consumed,
+    notes: [...activities.filter(entry => !consumed.includes(entry)).map(entry => `"${entry.name || entry.type}" is passive or triggered: not automated`),
+      ...(daylight ? ["trigger: a Daylight its wearer casts within 5 feet of it is by hand"] : [])]} : null;
   },
   // Human Resourceful: a point of Heroic Inspiration on each Long Rest, kept in the character's pool of 4 (BG3, G8).
   "resourceful": () => ({rules: [{schemaVersion: 1, id: "resourceful", type: "GrantResource",
@@ -8517,7 +8544,13 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   if ( effectOf && others.length ) notes.push(`cast: only ${action.name} is offered; ${others.map(item => item.name).join(", ")} ${(others.length > 1) ? "are" : "is"} by hand`);
   if ( unpaid.length ) notes.push(`cast: ${unpaid.map(item => item.name).join(", ")}, with no cost of its own, ${(unpaid.length > 1) ? "are" : "is"} by hand`);
   const source = {...action.flags.wildpath.source, castBy: document.name};
-  const triggers = spellAction => (spellAction.system.ruleElements ?? []).filter(rule => rule.type === "Trigger");
+  // A Trigger's own Action at the level it is cast at (an Ancient Silver Dragon's level 2 Ice Knife bursting for 3d6): its
+  // `fromCast` choices offer only that level (castLevelChoices takes the lowest offered).
+  const castAt = Math.max(castLevel || 0, Number(spellDocument.system?.level) || 0);
+  const atCast = rule => ((above && rule.data?.action?.configuration) ? {...rule, data: {...rule.data, action: {...rule.data.action,
+    configuration: rule.data.action.configuration.map(choice => (choice.fromCast
+      ? {...choice, options: (choice.options ?? []).filter(option => option.value === castAt)} : choice))}}} : rule);
+  const triggers = spellAction => (spellAction.system.ruleElements ?? []).filter(rule => rule.type === "Trigger").map(atCast);
   return [{_id: id, _key: `!items!${id}`, name, type: "action",
     img: kept(spellDocument.img, options.images ?? ["icons/"]) ?? action.img,
     system: {active: true, description: action.system.description, definition, ruleElements: [itemPool?.rule, pool?.rule, ...spellPools,
@@ -11335,6 +11368,50 @@ function castTrigger({document, activity, system, spell, level, scales, notes, p
     action: {...definition, label: document.name, targeting: {type: "single", required: true, count: 1},
       targetChoice: {from: "creatures", range: Number(reach[2]), ...(reach[1] ? {includeSelf: true} : {})},
       configuration: [...(definition.configuration ?? []), useChoice(document.name)]}}};
+}
+
+/**
+ * "The target and each creature within 5 feet of it" (Ice Knife's shard), "each creature within 10 feet of the target":
+ * the feet of an Emanation centred on its Action's target, which bursts hit or miss. Null for one around anything else
+ * ("of you", "of it" alone), and for one only a hit sets off ("On a hit", "if the attack hits") unless it says "hit or miss":
+ * its Trigger runs on the attack's completion, whatever its outcome.
+ */
+export function aroundTargetFeet(text) {
+  if ( /\b(?:on a hit|if (?:the|that|its) attack hits)\b/iu.test(text) && !/\bhit or miss\b/iu.test(text) ) return null;
+  const match = /\b(?:the target and each creature within (\d+) feet of it|each creature within (\d+) feet of (?:the|that) target)\b/iu.exec(text);
+  return match ? Number(match[1] ?? match[2]) : null;
+}
+
+/**
+ * A passive save or damage activity bursting around the target of its document's own attack once that attack's Action
+ * completes, hit or miss (Ice Knife's Shard Explosion): an automatic `action.completed` Trigger on the attack's own Action
+ * (its spell's tag, else its definition id), acting on an Emanation of `aroundTargetFeet` centred on that target
+ * (`around.anchor: "trigger-target"`), cover judged from there. Its spell's damage per slot level is a `fromCast` choice
+ * (castSpell narrows it to a stat block's cast level). It is part of that cast, not a casting of its own: never offered to
+ * a counter (`component:none`). Null for any other activity.
+ */
+function targetBurstTrigger({document, activity, activities, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
+  beasts}) {
+  const attack = activities.find(entry => (entry !== activity) && (entry.type === "attack"));
+  const feet = ["save", "damage"].includes(activity?.type) && attack ? aroundTargetFeet(plainText(document)) : null;
+  if ( !feet ) return null;
+  const its = [];
+  const definition = convertActivity({document, activity, system, spell, level, scales, notes: its, pool, saveDC, spellDC, creature, beasts,
+    names});
+  if ( !definition || !(definition.damage?.length || definition.effects?.length) ) return null;
+  notes.push(...its.filter(note => !note.startsWith("area") && !note.startsWith("activation:")));
+  // Its dice per level above (a follow-up's `cast-level` choice, castLevelConfiguration: the level its Item's spell was
+  // last cast at, castLevelChoices); never a slot spent again.
+  const leveled = (definition.configuration ?? []).filter(choice => choice.fromCast);
+  return {schemaVersion: 1, id: `burst-${slugify(activity.name || document.name)}`, type: "Trigger", data: {kind: "automation",
+    event: "action.completed", match: {tagsAll: [spell ? `spell:${identifierOf(document)}` : `id:${definitionIdOf(document, attack)}`]},
+    around: {radius: feet, anchor: "trigger-target"},
+    action: {schemaVersion: 1, id: definition.id, label: `${document.name}: ${activity.name || document.name}`, costs: {allOf: []},
+      tags: [...(definition.tags ?? []).filter(tag => !tag.startsWith("component:")), ...(spell ? ["component:none"] : [])],
+      ...(leveled.length ? {configuration: leveled} : {}),
+      ...(definition.save ? {save: definition.save} : {}),
+      ...(definition.damage?.length ? {damage: definition.damage} : {}),
+      ...(definition.effects?.length ? {effects: definition.effects} : {})}}};
 }
 
 /** "If you reduce the damage to 0" (2024 Deflect Attacks), "if that damage is reduced to 0" (a Stone Giant's Deflect Missile). */

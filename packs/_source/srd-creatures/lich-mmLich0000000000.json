@@ -1532,6 +1532,10 @@
             "count": 4,
             "refinementPolicy": {
               "minSelections": 1
+            },
+            "within": {
+              "anchor": "first-target",
+              "feet": 30
             }
           },
           "save": {

@@ -2260,6 +2260,7 @@ test("a Cube (2024) is a block of fields: centered where it is cast, or against 
     senderUserId: "player-a", game: fixture.game});
   const planned = planStagedActionResolution(resolved.options);
   assert.equal(planned.state.status, "ready-to-commit", JSON.stringify(planned.state.errors ?? planned.state.trace?.at(-1)));
+  assert.deepEqual(planned.state.input.context.areaPoints, [{x: 175, y: 25}], "its placement, which action.declared reports (toArea)");
   const {game, intent} = areaFixture(t, {shape: "cube", size: 10, range: 5});
   const far = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 275, y: 25}]}}, senderUserId: "player-a", game});
   assert.deepEqual([far.ok, far.reason], [false, "That point is out of range."]);
@@ -5442,6 +5443,27 @@ test("an aura on a turn gives no cover (Q37); a death burst keeps cover from its
   walls = false;
   await automation.dispatch("creature.died", {actor: sourceActor, token: sourceToken});
   assert.equal(targetActor.system.resources.health.value, 18, "without the wall it burns");
+});
+
+test("a Trigger's around.anchor centres its burst on its event's first target, that creature in it, cover judged from there", async t => {
+  // The caster at (0,0), the target at (1,0), the bystander at (5,0): Ice Knife's shard bursting where it was flung.
+  const {scene, sourceActor, sourceToken, targetActor, targetToken, far, farToken, automation} = lastingAreaFixture(t);
+  sourceActor.system.resources.health = structuredClone(targetActor.system.resources.health);
+  const health = () => [sourceActor, targetActor, far].map(actor => actor.system.resources.health.value);
+  const [caster, target, bystander] = health();
+  sourceActor.items = [triggerFeature("shard", {event: "action.completed", around: {radius: 5, anchor: "trigger-target"}})];
+  let key = 0;
+  const completed = async tokenId => (await automation.dispatch("action.completed", {actor: sourceActor, token: sourceToken,
+    targets: [{tokenId}], key: `ice-knife-${++key}`})).flatMap(state => state.targets.map(entry => entry.tokenId)).sort();
+  assert.deepEqual(await completed(farToken.id), [farToken.id], "on the bystander alone, 20 feet from anyone");
+  assert.deepEqual(health(), [caster, target, bystander - 4]);
+  assert.deepEqual(await completed(targetToken.id), [sourceToken.id, targetToken.id], "on the target and its caster beside it");
+  assert.deepEqual(health(), [caster - 4, target - 4, bystander - 4]);
+  assert.deepEqual(await completed("gone-token"), [], "no anchor on the scene: nothing");
+  // Behind walls everywhere: the target is its centre, so no wall stands between it and the burst; its caster is behind one.
+  walled(t, scene);
+  assert.deepEqual(await completed(targetToken.id), [targetToken.id], "cover from the burst's centre, not from its caster");
+  assert.deepEqual(health(), [caster - 4, target - 8, bystander - 4]);
 });
 
 test("an aura's trigger leaves out a creature its Action's targeting.eligible doesn't admit (\"that can hear it\"), its own and another's", async t => {
@@ -10338,4 +10360,36 @@ test("a lasting area's count and moveArea.each are validated; a trigger may use 
   const mover = each => ({schemaVersion: 1, id: "action:m", label: "M", costs: {allOf: []}, targeting: {type: "none"},
     moveArea: {of: "action:a", distance: 30, each}});
   assert.deepEqual([paths(mover(true)), paths(mover(undefined)), paths(mover("yes"))], [[], [], ["moveArea"]]);
+});
+
+test("an automatic Action on several creatures, one left out behind Total Cover, still reaches the others", async t => {
+  const {sourceActor, sourceToken, targetActor, far, automation} = lastingAreaFixture(t);
+  targetActor.statuses = new Set(["coverTotal"]);
+  sourceActor.items = [triggerFeature("burst", {event: "creature.died", around: {radius: 25, affects: "others"}})];
+  const before = far.system.resources.health.value;
+  await automation.dispatch("creature.died", {actor: sourceActor, token: sourceToken});
+  assert.equal(far.system.resources.health.value, before - 4, "its count follows the creature left out, not every one given");
+});
+
+test("targeting.within: a target a bolt leaps to is judged for cover from the other targets too, not only its user (Chain Lightning)", async t => {
+  const chain = {...fortitudeBlast("agility"), id: "action:runtime-chain", range: {type: "ranged", normal: {value: 30, unit: "ft"}},
+    targeting: {type: "multiple", required: true, count: 2, within: {anchor: "first-target", feet: 30}}};
+  const {scene, game, intent, sourceToken} = syntheticRuntimeFixture(t, chain);
+  const far = withFoundryActorSystem(fakeActor("far-model", {system: targetActorSystem(30, 30)}));
+  const farToken = fakeTokenDocument({id: "far-token", actor: far, scene, offset: {i: 5, j: 0}});
+  Object.assign(far, {uuid: `${farToken.uuid}.Actor.far-model`, isToken: true, token: farToken, tokens: [farToken]});
+  scene.tokens.push(farToken);
+  const resolveFirst = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => (ref === far.uuid ? far : resolveFirst(ref));
+  const both = {...intent, targetRefs: [...intent.targetRefs, {actorRef: far.uuid, tokenId: farToken.id, sceneId: scene.id}]};
+  const resolve = () => foundryActionIntentToStagedOptions({intent: both, senderUserId: "player-a", game});
+  // A wall between its user (column 0) and the far creature (column 5) alone, not between the two targets.
+  walled(t, scene, (a, b) => (Math.min(a.x, b.x) < 50) && (Math.max(a.x, b.x) > 250));
+  assert.equal(actionCover({definition: chain, sourceToken, targetToken: farToken}), "total", "from its user: Total Cover");
+  const leaping = await resolve();
+  assert.equal(leaping.ok, true, leaping.reason);
+  assert.deepEqual((leaping.options.context.cover ?? []).map(entry => entry.degree), [], "none from the first target");
+  // Walls between its user and every target: no first target to leap from.
+  walled(t, scene, (a, b) => Math.min(a.x, b.x) < 50);
+  assert.equal((await resolve()).ok, false, "refused: Total Cover from its user for each");
 });

@@ -181,10 +181,14 @@ test("a talisman burns its holder at the end of its turn by creature type; a Rob
   const robe = convertItem(doc("equipment", "Robe of Eyes", "robe-of-eyes", {type: {value: "wondrous"}, activities: {
     a: passive("save", {name: "Light Save", save: {ability: "con", dc: {formula: "11"}}}),
     b: passive("save", {_id: "actdaylight", name: "Daylight Save", save: {ability: "con", dc: {formula: "15"}}})}}));
-  const [light] = robe.items[0].system.ruleElements;
+  const [light, daylight] = robe.items[0].system.ruleElements;
   assert.deepEqual([light.data.kind, light.data.policy, light.data.match.tagsAll], ["reaction", "always", ["spell:light"]]);
   assert.deepEqual(light.data.action.effects[0].metadata.repeatSave, {timing: "turnEnd", ability: "fortitude", dc: 11});
-  assert.deepEqual(robe.notes, ["\"Daylight Save\" is passive or triggered: not automated"], "Daylight's 5 feet stays by hand");
+  // Daylight's area placed within 5 feet of its wearer (toArea, wave E B14), whoever it targets.
+  assert.deepEqual([daylight.data.match, daylight.data.triggerPredicate, daylight.data.action.effects[0].metadata.repeatSave.dc],
+    [{phase: "interrupt", tagsAll: ["spell:daylight"]}, {atMost: {path: "toArea.{self}.distance", value: 5}}, 15]);
+  assert.deepEqual(robe.notes, ["trigger: a Daylight its wearer casts within 5 feet of it is by hand"],
+    "Daylight's 5 feet is automated, but for its wearer's own cast");
 });
 
 test("a swallower's damage at the start of each of its turns, which dnd5e leaves without an activation, is its condition's", () => {

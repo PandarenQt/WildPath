@@ -938,6 +938,10 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
 - `sees`: it perceives the source (Blinded, Invisible, light: `attackSight`) and no wall gives the source Total Cover
   from it.
 
+`toArea.<tokenId>.distance` (2026-11-29, wave E B14, `relationsToArea`) is the feet from each Token's space to the
+origin of the area the event's Action placed (`action.declared`'s `event.data.areaPoints`, from the runtime's
+`context.areaPoints`): a Robe of Eyes' "Daylight spell cast within 5 feet of the robe" (targeting.md "Anchors").
+
 Each value is worked out only when a predicate reads it. An event without a source Token on the Scene has none, so
 "a creature you can see" fails. The reaction services supply them as a function of the event (`reactions.context`),
 which the pipeline resolves for each event, nested reactions included.

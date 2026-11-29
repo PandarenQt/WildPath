@@ -127,10 +127,10 @@ export function playerOf(game, actor) {
  * Runs an Action the authority starts itself (a lasting area's effect, an automatic trigger) with one creature as
  * its only target, and waits for it to finish. Saves route to that creature's controller, as for any Action.
  * Returns the final state, or null when the Action could not start.
- * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`) are the authority's own callers' only: the
+ * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`) are the authority's own callers' only: the
  * transport never carries them from a client (multiplayer-authority.md "Authority-only run options").
  */
-export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, logger = globalThis.console }) {
+export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, logger = globalThis.console }) {
     // Several creatures at once (an aura's): one Action, one damage roll for all of them (2024). Or the creatures its
     // controller picks one of (`targetChoice`), each prepared as a target so the one picked rolls its own save.
     const targetRefs = targets?.length ? targets : [target];
@@ -168,7 +168,7 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     // and the transport would strip it. `item` is where its item rows find their `granting` Item (applyItemOutcomes).
     const intended = await resolveAction({ intent: { actorRef, source, targetRefs, ...(configuration ? { configuration } : {}) },
         senderUserId, action, ...(noCover ? { noCover } : {}), ...(parentArea ? { parentArea } : {}), ...(ownUse ? { ownUse } : {}),
-        ...(item ? { item } : {}) });
+        ...(item ? { item } : {}), ...(coverFrom ? { coverFrom } : {}) });
     if (!intended.ok) {
         // Every creature it was given was left out (behind Total Cover, gone): its GM is told, as nothing else shows it.
         if (intended.noTargets)
@@ -311,6 +311,17 @@ const releaseChoice = (label, name, level) => ({ id: "release", type: "option", 
     defaultValue: "use", options: [{ id: "use", value: "use", ...storedReleaseLabel(name, level) },
         { id: "decline", label: "WILDPATH.STORED.NotNow", value: "decline" }], effects: [{ type: "decline" }] });
 /** A creature's Tokens on a scene as an authority Action's targets. */
+/**
+ * The Token an anchor word names (docs/architecture/targeting.md "Anchors"): its own creature's for `self`, the event's
+ * first target's for `trigger-target`; null when that one is gone from the scene, or for a word it does not know.
+ */
+function anchorToken(anchor, token, sceneTokens, eventTarget) {
+    if (anchor === "self")
+        return token;
+    if (anchor === "trigger-target")
+        return sceneTokens.find(other => other.id === eventTarget) ?? null;
+    return null;
+}
 const placedTargets = (list, sceneId) => list.map(other => ({ actorRef: other.actor?.uuid ?? null, tokenId: other.id, sceneId }));
 /**
  * What an effect's Trigger sees of the creature that gave the effect (effectGiverActor), or null for an Item's or an effect
@@ -470,14 +481,23 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const sceneTokens = [...(token?.parent?.tokens ?? [])];
             const pickable = (other) => (other.hidden !== true) && !deadCreature(other.actor);
             const eventTarget = String(targets[0]?.tokenId ?? "");
+            // Its Emanation's centre (`around.anchor`, docs/architecture/targeting.md "Anchors"): its own creature, or the
+            // event's first target ("trigger-target": Ice Knife's shard bursting on the creature it was flung at, hit or miss),
+            // that creature then in it too. One whose anchor is gone from the scene runs nothing.
+            const anchoring = (around?.anchor ?? "self") !== "self";
+            const anchored = anchoring ? anchorToken(String(around?.anchor), token, sceneTokens, eventTarget) : null;
+            if (anchoring && !anchored)
+                continue;
             // Everyone in the Emanation (or swallowed, or held by a condition) at once: one Action, one damage roll (2024).
             // Never a dead creature, an object now (a creature that died swallowed).
             const acted = around ? placed((around.swallowed ? swallowedBy(actor, token)
                 : around.condition ? heldBy(actor, token, around)
-                    : tokensAround(token, around))
+                    : anchored ? [anchored, ...tokensAround(anchored, around)]
+                        : tokensAround(token, around))
                 .filter(other => actsOn(definition, token)(other) && (!picksAround || pickable(other))))
                 : choosing ? [...(choice?.includeSelf ? [self] : []), ...placed(creaturesInRange(token, definition))]
-                    : (choice?.from === "trigger-target") ? placed(sceneTokens.filter(other => (other.id === eventTarget) && other.actor))
+                    : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]
+                        .filter((other) => Boolean(other?.actor)))
                         : [self];
             if (!acted.length)
                 continue;
@@ -501,6 +521,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                     source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}, targets: acted,
                     // One creature it picks (the Faithful Hound's bite) is a targeted attack, not an aura's save: it keeps cover.
                     sourceEvent: event, initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor,
+                    // An anchored burst's cover is judged from its centre, not from the creature whose Trigger it is.
+                    ...(anchored ? { coverFrom: anchored.id } : {}),
                     ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });
                 if (state)
                     states.push(state);

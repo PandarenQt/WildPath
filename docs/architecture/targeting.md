@@ -270,3 +270,57 @@ Refinement must not mutate the `GridFootprint`; preview and resolution footprint
 not calculate area geometry. Static bursts, lines, cones, emanations, and source-border placement
 belong to the tactical grid/area layer; this bridge only asks which token footprints intersect the
 field set that layer produced.
+
+## Anchors (2026-11-29, gap-analysis framework 5, first slice)
+
+Some rules measure from somewhere other than the acting creature: an explosion on the creature a shard was flung at,
+bolts leaping on from the first target, a reaction to a spell placed near its creature. An **anchor** names that place
+with one word, the same words a reaction's `targetChoice.from` already uses for creatures (reactions.md), and each part
+that measures from a creature reads it. Every part keeps measuring from its own creature when it has none, so nothing
+already written changes.
+
+| Anchor | What it is | Read by |
+|---|---|---|
+| `self` (default) | the acting creature | every part, as before (a Trigger's `around.anchor` takes it written too) |
+| `trigger-target` | the first creature the Trigger's event names (an `action.completed` Action's first target, hit or miss) | a Trigger's `around.anchor` |
+| `first-target` | one of the Action's own targets, in its range, that every other target lies near | `targeting.within` |
+
+- **`around.anchor: "trigger-target"`** on an automatic Trigger (rule-elements.md): its Emanation of `around.radius` is
+  centred on its event's first target instead of its own creature, and that creature is in it too (Ice Knife: "the
+  target and each creature within 5 feet of it", whoever cast it, its caster as well when it stands within 5 feet). One
+  whose target is gone from the scene runs nothing. Its cover is judged from that centre (`runAuthorityAction`'s
+  `coverFrom`, multiplayer-authority.md), so a wall between the caster and a creature beside the target is no cover,
+  one between that creature and the target is, and the centre has none against itself. Validation: `self` or
+  `trigger-target`, with a positive `radius`. The dispatcher's `anchorToken` turns an anchor word into its Token, and
+  `targetChoice.from: "trigger-target"` reads it there too. `affects: "enemies"` would read the centre's enemies; nothing writes it with an anchor.
+- **`targeting.within: {anchor: "first-target", feet}`** on an Action with several targets (action-definitions.md):
+  one target, its first, is in the Action's range and every other is within `feet` of it, however far from the user
+  (Chain Lightning's three bolts "within 30 feet of the first target"). The range stage takes as first any target that
+  makes this so, since the order Foundry keeps targets in is its user's clicks, not the bolts'; the others' range checks
+  are marked `band: "anchor"` with their distance from it. None: the range checks' own failures, else
+  `TARGET_OUT_OF_RANGE` for the first target farther than `feet` from the first one. Its cover: each target's is the least
+  from its user or from another target (a bolt leaping round a corner from the first), and the Action is refused only
+  when every target has Total Cover from its user. Validation: `first-target`, a positive `feet`,
+  `targeting.type: "multiple"`.
+- **`toArea.<token id>.distance`** in a reaction's predicate context (wave E B14, reactions.md): the feet from each
+  Token's space to the field holding the origin of the area the event's Action placed (`event.data.areaPoints` on
+  `action.declared`, its first point; the nearest field meeting there when it is a grid corner). Absent for an Action
+  with no area. A Robe of Eyes' Daylight "cast within 5 feet of the robe" is `{atMost: {path: "toArea.{self}.distance",
+  value: 5}}`.
+
+Converter reads: `aroundTargetFeet` ("the target and each creature within N feet of it", "each creature within N feet
+of the target") turns a passive save or damage activity of a document that also has an attack into the anchored
+`action.completed` Trigger, matched by its spell's tag (else its attack's definition id), its dice per level above a
+`fromCast` `cast-level` choice: the level its Trigger's Item's spell was last cast at (castLevelChoices reads the
+caster's `castLevels` record under that Item's spell, since the Action the authority builds names none), which a stat
+block's cast narrows to its own level (an Ancient Silver Dragon's level 2 Ice Knife: 3d6); tagged `component:none`, as it
+is part of a cast, not one of its own to counter. A burst only a hit sets off ("On a hit", "if the attack hits", without
+"hit or miss") is not read, as its Trigger would burst on a miss too. `firstTargetWithin`
+("within N feet of the first target") gives a multiple-target Action `targeting.within`.
+
+Limits (first slice): a `targeting.within` target's cover is the least from any other target, not from the first alone
+(the first is chosen only at the range stage); the other anchors the gap analysis names (a trigger's source, the damaged
+set, a summon, a teleport's departure point, a random creature) and the consumers still measuring from their own
+creature (`targetChoice`, `uses.target: "pick"`, area origins, `teleport`) are not built; granted movement
+(framework 2) will read the anchor words for teleport landings. A Robe of Eyes does not answer its own wearer's Daylight
+(noted on the document).

@@ -493,6 +493,12 @@ test("a shared-healing Trigger shares from its summoner only: another source fai
   assert.deepEqual([trigger("ally").ok, trigger("ally").code], [false, RULE_ELEMENT_CODES.INVALID]);
 });
 
+test("a Trigger's around.anchor is self (the default, written or not) or trigger-target, and needs a radius", () => {
+  const trigger = around => evaluateRuleElement({schemaVersion: 1, id: "shard", type: "Trigger", data: {event: "action.completed", around}});
+  assert.deepEqual([{radius: 5, anchor: "trigger-target"}, {radius: 5}, {radius: 5, anchor: "self"}, {radius: 5, anchor: "first-target"},
+    {anchor: "trigger-target"}].map(around => trigger(around).ok), [true, true, true, false, false]);
+});
+
 test("critical ranges widen and stack: Improved and Superior Critical are 18-20, and a set threshold is widened from", async () => {
   const {rollOutcomesFromRuleElements, validateRuleElementDefinition} = await import("../module/helpers/rule-elements.mjs");
   const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
