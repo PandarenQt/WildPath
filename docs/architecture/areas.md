@@ -316,11 +316,16 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     creatures, each landing where the other stood (`along` the other, so an area attached to it is skipped: it moves too).
     It refuses before anything is spent, an Action the authority runs included (unlike `bars.attacks`). A creature a
     teleport brings along (`teleport.withTargets`) takes the free space beside the landing nearest it that no bar keeps
-    it from (`along` the teleporter), staying put when none is. A reaction rider's swap or teleport (`rider.swap`,
-    `rider.teleportNextTo`) is not judged.
+    it from (`along` the teleporter), staying put when none is. When the swap or teleport is made (the teleport
+    adapter's `afterResolution`), a reaction rider's is judged too: a swap (`rider.swap`), and an Action's swap again
+    so a ward placed since the authority's check still counts, moves neither creature when `swapBarred` finds either
+    landing across a bar (each `along` the other); a creature teleporting beside the one it protects
+    (`rider.teleportNextTo`: Protective Bond) takes the nearest free space beside it no bar keeps it from (an area it
+    carries goes with it), staying put when none is. A form trading places with its creature (`swapTokens` without
+    `teleport`) is not a teleport and is never barred.
 
-  `spaceBeside` itself never calls it, so a creature stepping out of a new wall (`stepOut`), reappearing from Banishment or
-  moved by Protective Bond is never barred. Uses: Antilife Shell's "passing through" against a Shove (`moves:
+  `spaceBeside` itself never calls it, so a creature stepping out of a new wall (`stepOut`) or reappearing from
+  Banishment is never barred. Uses: Antilife Shell's "passing through" against a Shove (`moves:
   ["voluntary", "forced"]`, `way: "both"`), Forbiddance's "can't teleport into" (`moves: ["teleport"]`), a homebrew
   dimensional lock (an emanation with `moves: ["teleport"], way: "both"`).
 
@@ -1290,9 +1295,9 @@ each Token's own x/y, not snapped through the grid again (on a hex grid a hex's 
   reactor's Token to its partner's, so two redirects in one Action both swap. Validation refuses a swap without one
   target and a rider's swap without a redirect.
 - **Refused** (`swapLandings`, Q113 (a) default) when a landing is off the Scene, would overlap a third creature, or the
-  two would overlap each other (creatures of different sizes): an Action with `swap` is refused by the authority
-  before anything is spent (`WILDPATH.TELEPORT.*`); a reaction's swap (or an Action's whose spaces filled meanwhile)
-  moves neither.
+  two would overlap each other (creatures of different sizes), or either would land across a teleport bar
+  (`swapBarred`, above): an Action with `swap` is refused by the authority before anything is spent
+  (`WILDPATH.TELEPORT.*`); a reaction's swap (or an Action's whose spaces filled or were warded meanwhile) moves neither.
 - **Written as data** for Bait and Switch: `swap: true`, `targeting: {type: "single", count: 1, notHostile: true,
   eligible: {missingCondition: "incapacitated"}}`, a 5-foot range and a `movement` cost of 5.
 - **Converted:** a chosen redirect whose text says "swap places" gets `rider.swap` (the Goblin Boss, both books). No

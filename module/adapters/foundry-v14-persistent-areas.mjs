@@ -349,7 +349,7 @@ export function areaBarPolicy(token, { elevation } = {}) {
 /**
  * The first lasting area whose `bars` keep `token` from a `kind` of move ("forced": a push's step or a throw's landing;
  * "teleport") from where it stands (or `from`, a top left) to `position` (a top left, at its `elevation`, else the Token's),
- * as its label and the way it would cross; null when none. Only the moves WildPath judges as an Action's own call it
+ * as its label and the way it would cross; null when none. Only the moves WildPath judges as an Action's or a rider's own call it
  * (forcedStepBlocker, pushLanding, a teleport's or swap's landing), never spaceBeside, so a creature stepping out of a new
  * wall or reappearing from Banishment is not barred. An area attached to one of the `along` Tokens (a carrier the creature
  * moves with) is skipped: its edge moves with them, so the creature never crosses it.

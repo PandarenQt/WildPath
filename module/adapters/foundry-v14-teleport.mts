@@ -125,13 +125,22 @@ export function swapLandings(a: TeleportToken | null | undefined, b: TeleportTok
 }
 
 /**
+ * Whether either creature of a swap (`landings`: swapLandings') would land across a lasting area's teleport bar
+ * (Forbiddance), each judged along the other: an area attached to the partner moves with it.
+ */
+export function swapBarred(a: TeleportToken, b: TeleportToken, landings: {a: Point; b: Point}) {
+  return !!(areaBarsLanding(a as never, landings.a, "teleport", {along: [b]})
+    || areaBarsLanding(b as never, landings.b, "teleport", {along: [a]}));
+}
+
+/**
  * Two Tokens swap places, each as a Blink (no movement spent, no Opportunity Attack); nothing moves when it is refused.
  * One blinkAll moves both, so Region and movement hooks see both already landed: no moment where they share a space,
- * no area entered twice.
+ * no area entered twice. `teleport`: a swap that is a teleport (not a form trading places) is refused across a teleport bar too.
  */
-export async function swapTokens(a: TeleportToken | null | undefined, b: TeleportToken | null | undefined) {
+export async function swapTokens(a: TeleportToken | null | undefined, b: TeleportToken | null | undefined, {teleport=false} = {}) {
   const landings = swapLandings(a, b);
-  if ( !landings.ok ) return false;
+  if ( !landings.ok || (teleport && swapBarred(a!, b!, landings)) ) return false;
   await blinkAll(a!.parent!, [{token: a!, point: landings.a}, {token: b!, point: landings.b}]);
   return true;
 }
@@ -145,7 +154,7 @@ type TargetRef = {tokenId?: string | null} | null | undefined;
  * free space beside the landing nearest it. Two creatures swap places after the Action resolves (Q113 default): a
  * reaction's creature and its partner (`state.input.riderSwap`, partner by reactor Token: Redirect Attack), or an Action's
  * creature and its one target it affected (`swap`: Bait and Switch; a failed check, a miss or a made save keeps them
- * put, as `pushedTargets` judges a push); a swap refused by swapLandings moves neither.
+ * put, as `pushedTargets` judges a push); a swap refused by swapLandings or across a teleport bar (swapBarred) moves neither.
  * shortcut: a target with no free space beside the landing (none outside a teleport bar) stays where it is (Dimension Door's 'teleportation fails, 4d6
  * Force' is the separate manual damage item); upgrade by refusing the cast up front.
  */
@@ -165,18 +174,21 @@ export function createFoundryTeleports({game}: {game: {user?: {id?: string}; use
       const scene = sceneOf(beside.tokenId);
       const mover = scene?.tokens.get?.(beside.tokenId);
       const protectedToken = scene?.tokens.get?.(beside.nextTo);
-      const point = (mover && protectedToken) ? spaceBeside(mover, protectedToken) : null;
+      // Never a space across a lasting area's teleport bar; an area the mover carries goes with it (barsHold skips its anchor).
+      const point = (mover && protectedToken)
+        ? spaceBeside(mover, protectedToken, position => !areaBarsLanding(mover as never, position, "teleport")) : null;
       if ( mover && point ) await blink(mover, point);
     }
     for ( const [tokenId, partner] of Object.entries(state?.input?.riderSwap ?? {}) ) {
       const scene = sceneOf(tokenId);
-      await swapTokens(scene?.tokens.get?.(tokenId), scene?.tokens.get?.(partner));
+      await swapTokens(scene?.tokens.get?.(tokenId), scene?.tokens.get?.(partner), {teleport: true});
     }
     const definition = state?.actionDefinition;
     if ( definition?.swap && (state?.results?.checkResolution?.success !== false) ) {
       const scene = sceneOf(state?.source?.tokenId);
       const partner = (pushedTargets(state as Record<string, unknown>, definition) as TargetRef[])[0]?.tokenId;
-      await swapTokens(scene?.tokens.get?.(String(state?.source?.tokenId)), scene?.tokens.get?.(String(partner ?? "")));
+      // Judged again at commit: a ward placed since the authority's check still refuses it.
+      await swapTokens(scene?.tokens.get?.(String(state?.source?.tokenId)), scene?.tokens.get?.(String(partner ?? "")), {teleport: true});
     }
     const teleport = options?.teleport;
     if ( !teleport ) return null;

@@ -26,7 +26,7 @@ import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-se
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,createFoundryPersistentAreas, ownArea, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, requiresContext} from "../helpers/combat.mjs";
-import {createFoundryTeleports, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
+import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, helpedByAlly} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
@@ -1258,10 +1258,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   if ( swapping && !swapping.ok ) return refused(`WILDPATH.TELEPORT.${swapping.code}`);
   // A swap is a teleport for both creatures: refused when either would land across a teleport bar. Both move at once,
   // so an area attached to the other moves with it and is skipped (`along`).
-  if ( swapping?.ok && (areaBarsLanding(sourceToken, swapping.a, "teleport", {along: [swapPartner]})
-    || areaBarsLanding(swapPartner, swapping.b, "teleport", {along: [sourceToken]})) ) {
-    return refused("WILDPATH.TELEPORT.Barred");
-  }
+  if ( swapping?.ok && swapBarred(sourceToken, swapPartner, swapping) ) return refused("WILDPATH.TELEPORT.Barred");
   const attackRollModeSourceList = definition?.attack ? foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken}) : null;
   const attackRollMode = attackRollModeSourceList ? combineRollModes(attackRollModeSourceList) : null;
   // Each target's own sources, for an Action whose hits each roll their own attack (Scorching Ray's rays), marking those an

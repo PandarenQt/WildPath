@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {blinkAll, createFoundryTeleports, swapLandings, teleportDestination} from "../module/adapters/foundry-v14-teleport.mjs";
+import {blinkAll, createFoundryTeleports, swapLandings, swapTokens, teleportDestination} from "../module/adapters/foundry-v14-teleport.mjs";
 import {sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authority.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -198,6 +198,57 @@ test("swaps after an Action, on the active GM: a rider's riderSwap (Redirect Att
   const [ogre, goblinToo, wolf] = await run({input: {riderSwap: {ogre: "goblin"}}}, "gm",
     [["ogre", 500, 500, 2], ["goblin", 700, 500], ["wolf", 800, 600]]);
   assert.deepEqual([ogre.updates, goblinToo.updates, wolf.updates], [[], [], []]);
+});
+
+/** A lasting ward over `fields` (this grid's {x: row, y: column}) barring teleports in (Forbiddance), on a square-grid test Scene. */
+function warded(where, fields, area={}) {
+  where.grid.isSquare = true;
+  where.regions = [{id: "ward", flags: {wildpath: {area: {schemaVersion: 1, label: "Ward", topology: "square", fields,
+    shape: "radial", size: 5, attached: false, band: {bottom: null, top: null}, sourceTokenId: null, sourceActorRef: null,
+    persistence: {oncePerTurn: true, concentration: false, duration: null, triggers: [], bars: {moves: ["teleport"], way: "in"}}, ...area}}}}];
+  return where;
+}
+
+test("a rider's swap and an Action's swap at commit never land across a teleport bar, unless the partner carries it", async () => {
+  const run = async (state, fields, area) => {
+    const where = warded(scene([["goblin", 500, 500], ["ally", 600, 500]]), fields, area);
+    await createFoundryTeleports({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [where]}}).afterResolution({state});
+    return where.tokens.map(token => token.x);
+  };
+  const rider = {input: {riderSwap: {goblin: "ally"}}};
+  assert.deepEqual(await run(rider, [{x: 5, y: 6}]), [500, 600], "the goblin's landing is warded: neither moves");
+  assert.deepEqual(await run(rider, [{x: 5, y: 5}]), [500, 600], "the ally's landing is warded");
+  assert.deepEqual(await run(rider, [{x: 9, y: 9}]), [600, 500], "a ward elsewhere");
+  assert.deepEqual(await run(rider, [{x: 5, y: 6}], {attached: true, sourceTokenId: "ally"}), [600, 500],
+    "a ward attached to the partner moves with it");
+  // Bait and Switch: the authority judged it before the Action ran; a ward placed since still refuses it.
+  const action = {actionDefinition: {swap: true}, source: {tokenId: "goblin"}, targets: [{tokenId: "ally"}]};
+  assert.deepEqual(await run(action, [{x: 5, y: 6}]), [500, 600]);
+  assert.deepEqual(await run(action, [{x: 9, y: 9}]), [600, 500]);
+  // A form trading places with its creature (swapTokens without `teleport`) is not a teleport, so no bar keeps it.
+  const form = warded(scene([["goblin", 500, 500], ["ally", 600, 500]]), [{x: 5, y: 6}]);
+  assert.equal(await swapTokens(form.tokens[0], form.tokens[1]), true);
+});
+
+test("a rider's teleport beside its creature (Protective Bond) never lands across a teleport bar", async () => {
+  const run = async (fields, area) => {
+    const where = warded(scene([["guardian", 500, 1000], ["ward", 1000, 1000]]), fields, area);
+    await createFoundryTeleports({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [where]}})
+      .afterResolution({state: {input: {riderTeleport: {tokenId: "guardian", nextTo: "ward"}}}});
+    return where.tokens[0];
+  };
+  const open = await run([{x: 19, y: 19}]);
+  const nearest = [open.x, open.y];
+  // The ward over that nearest space (fields are {x: row, y: column}).
+  const field = [{x: open.y / 100, y: open.x / 100}];
+  const barred = await run(field);
+  assert.equal(barred.updates.length, 1, "it still goes");
+  assert.notDeepEqual([barred.x, barred.y], nearest);
+  assert.ok((Math.abs(barred.x - 1000) <= 100) && (Math.abs(barred.y - 1000) <= 100), "beside the creature it protects");
+  const carried = await run(field, {attached: true, sourceTokenId: "guardian"});
+  assert.deepEqual([carried.x, carried.y], nearest, "a ward it carries goes with it");
+  const ring = await run([[9, 9], [10, 9], [11, 9], [9, 10], [11, 10], [9, 11], [10, 11], [11, 11]].map(([x, y]) => ({x, y})));
+  assert.deepEqual([ring.x, ring.y, ring.updates.length], [500, 1000, 0], "every space beside it warded: it stays put");
 });
 
 test("a swap trades places with one target; a rider's swap goes with a redirect", () => {
