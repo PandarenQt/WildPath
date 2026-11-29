@@ -285,7 +285,8 @@
                       "draconic",
                       "sorcerer",
                       "wizard"
-                    ]
+                    ],
+                    "castLevel": "{{spell-slot}}"
                   },
                   "label": "Dragon's Breath (Exhale)"
                 }

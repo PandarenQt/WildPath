@@ -905,7 +905,8 @@ export function actionTags(definition) {
 
 /**
  * What a Forbid, an Unaffected or a lasting area's bars test an Action by: its `tags` (actionTags) and `castLevel`, the
- * level a spell is cast at (`castLevel` given: its slot's), else its own level (0 for a cantrip), null for an Action that
+ * level a spell is cast at (`castLevel` given: its slot's; else `metadata.castLevel`, the slot its granting cast bound into
+ * a granted Action: Dragon's Breath's exhale), else its own level (0 for a cantrip), null for an Action that
  * is no spell. So `{atMost: {path: "castLevel", value: 6}}` holds for a spell of level 6 or lower (a Rakshasa's).
  * @param {object|null} definition
  * @param {number|null} [castLevel]
@@ -913,7 +914,8 @@ export function actionTags(definition) {
 export function actionFacts(definition, castLevel=null) {
   const spell = Boolean(definition?.tags?.includes("spell"));
   return {tags: actionTags(definition),
-    castLevel: spell ? (finiteNumber(castLevel) ?? finiteNumber(definition.metadata?.spellLevel)) : null};
+    castLevel: spell ? (finiteNumber(castLevel) ?? finiteNumber(definition.metadata?.castLevel)
+      ?? finiteNumber(definition.metadata?.spellLevel)) : null};
 }
 
 /**

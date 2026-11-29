@@ -10004,7 +10004,9 @@ function grantedFollowUp({followUp, activity, cast, document, text, system, leve
   const definition = {...rest, ...(configuration.length ? {configuration} : {}),
     tags: [...new Set((own.tags ?? []).filter(tag => !tag.startsWith("component:")).map(tag => (typeTags.has(tag) ? `damage:{{${typed.id}}}` : tag)))],
     ...(own.save ? {save: {...own.save, dc: own.save.dc?.valueExpression ? {...own.save.dc, fromSource: true} : own.save.dc}} : {}),
-    ...(damage.length ? {damage} : {})};
+    ...(damage.length ? {damage} : {}),
+    // The cast's slot level, bound as the effect lands: what an Unaffected or an area's bars test it by (actionFacts).
+    ...(castLevel ? {metadata: {...own.metadata, castLevel: SLOT_TOKEN}} : {})};
   const {concentration, ...casting} = cast.system.definition;
   const duration = concentration?.duration ?? lastingDuration(system.duration);
   const entry = {name: followUp.name, type: "action", img: followUp.img,

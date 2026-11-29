@@ -5,6 +5,7 @@ import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {effectGrantedItems} from "../module/helpers/effect-sources.mjs";
+import {actionFacts} from "../module/helpers/rule-elements.mjs";
 
 // Wave E C12 (effect-grants-action, the converter): an Action a spell's effect gives its holder, read from its wording.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
@@ -76,6 +77,8 @@ test("Dragon's Breath: its exhale is an Action its effect gives the willing crea
   assert.deepEqual(granted.damage[0].expression.key, {type: "constant", value: 4});
   assert.equal(granted.damage[0].damageType, "fire");
   assert.ok(granted.tags.includes("damage:fire"));
+  assert.equal(exhale.metadata.castLevel, "{{spell-slot}}");
+  assert.equal(actionFacts(granted).castLevel, 4, "judged at its cast's slot (a Globe's bar), not the spell's own 2nd level");
 });
 
 test("a follow-up is left its own document without the wording, at range, or when it is the effect's way out", () => {

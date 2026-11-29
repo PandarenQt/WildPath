@@ -8446,6 +8446,8 @@ test("the coordinator hands a completed reaction's creature and its reactor's us
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
   const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
   assert.match(child, /reportReactionCast\(\{resolutionId, state, actor, initiatorUserId\}/u);
+  // A reaction's own item rows (Reflexive Antennae's wear) are applied there: a parent never reads its child's itemOutcomes.
+  assert.match(child, /applyItemOutcomes\(\{options: \{actor\}, state, initiatorUserId\}/u);
 });
 
 /** A Faithful Hound-shaped Trigger: as its creature's turn starts, a save by one creature around it its controller picks. */

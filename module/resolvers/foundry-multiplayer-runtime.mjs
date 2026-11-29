@@ -201,6 +201,8 @@ export function registerFoundryV14MultiplayerResolution({
       await pushes.afterResolution({state});
       // The Exhaustion 6 it gave dies as it completes, not when its parent does: a parent it stops never completes.
       await dying.settleDeaths([]);
+      // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
+      await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game});
       // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
       // goes on meanwhile.
       raiseActionPoolChanges({resolutionId, state}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})

@@ -268,6 +268,9 @@ test("actionFacts: a spell's cast level (its slot's, else its own) beside its ta
   assert.deepEqual(actionFacts(fireball), {tags: actionTags(fireball), castLevel: 3}, "its own level");
   assert.equal(actionFacts(fireball, 7).castLevel, 7, "the level it is cast at");
   assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 0}}).castLevel, 0, "a cantrip's 0");
+  assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 2, castLevel: 6}}).castLevel, 6, "a granted Action's bound slot");
+  assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 2, castLevel: "{{spell-slot}}"}}).castLevel, 2, "unbound: its own");
+  assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 2, castLevel: 6}}, 7).castLevel, 7, "the level it is cast at first");
   assert.equal(actionFacts({tags: ["magical"], metadata: {spellLevel: 3}}, 3).castLevel, null, "none for an Action that is no spell");
   // A creature untouched by spells of level 6 or lower (a Rakshasa's Limited Magic Immunity).
   const immune = creature({items: [{id: "f", type: "feature", name: "Limited Magic Immunity", system: {active: true, ruleElements: [
