@@ -13,6 +13,7 @@ import {
 import {evaluatePredicate} from "./predicates.mjs";
 import {actionTags} from "./rule-elements.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
+import {masteryRider} from "./weapon-mastery.mjs";
 
 export const ACTION_CHOICE_TYPES = Object.freeze({
   SELECT_ONE: "select-one",
@@ -985,6 +986,21 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
       return {ok: true, trace: [appliedTrace(selection, "add-effects", {count: normalizeArray(effect.effects).length})], errors: []};
     case "add-to-effect":
       return applyAddToEffectEffect({definition, effect, selection});
+    case "weapon-mastery": {
+      // Another mastery property for this attack: the rider of the mastery it had comes off, the chosen one's goes on
+      // (helpers/weapon-mastery.mts), and `attack.mastery` names it for its follow-ups (Topple, Graze).
+      const by = definition.attack?.masteryBy ?? null;
+      const own = masteryRider(definition.attack?.mastery, by);
+      const chosen = masteryRider(effect.mastery, by);
+      const dropped = new Set(normalizeArray(own.effects).map(entry => entry.id));
+      definition.attack = {...(definition.attack ?? {}), mastery: effect.mastery};
+      definition.effects = [...normalizeArray(definition.effects).filter(entry => !dropped.has(entry?.id)),
+        ...normalizeArray(chosen.effects)];
+      // shortcut: an Action's own push equal to the Push mastery's is taken for the mastery's; upgrade when one is written.
+      if ( own.push && (JSON.stringify(definition.push) === JSON.stringify(own.push)) ) delete definition.push;
+      if ( chosen.push && !definition.push ) definition.push = chosen.push;
+      return {ok: true, trace: [appliedTrace(selection, "weapon-mastery", {mastery: effect.mastery})], errors: []};
+    }
     case "set-range":
       definition.range = clonePlain(effect.range);
       return {ok: true, trace: [appliedTrace(selection, "set-range", {range: effect.range})], errors: []};

@@ -1506,7 +1506,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sword of Sharpness | equipment24 | Sword of Sharpness (automated) | Sword of Sharpness: maximum weapon dice against an object are by hand |
 | Sword of Wounding | equipment24 | Sword of Wounding (Sword of Wounding) (automated), Sword of Wounding (Sword of Wounding Save) (automated) | — |
 | Symbol | spells24 | Symbol (Inscribe Glyph) (automated) | area: what else its description says is by hand; activation: 1 minute is not an action-economy cost |
-| Tactical Master | classes24 | Tactical Master (feature) | effect: "Tactial Master" change system.traits.weaponProf.mastery.bonus (add) not converted |
+| Tactical Master | classes24 | Tactical Master (feature) | — |
 | Tactical Mind | classes24 | Tactical Mind (feature) | — |
 | Tactical Shift | classes24 | Tactical Shift (feature) | — |
 | Talisman of Pure Good | equipment24 | Talisman of Pure Good (gear), Talisman of Pure Good (Pure Rebuke) (automated) | — |

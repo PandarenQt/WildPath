@@ -383,7 +383,8 @@ pool spent "up to the level of the slot you expend".
     brought. Other plausible uses: a feature cheapening one
     kind of Action (its potions, its ranged spells), or adding a rider to every Action of a tag. The predicate also reads
     (wave D A10) `spellLevel` (its slot choice's lowest level, else `metadata.spellLevel`, else 0) and `targeting` (its
-    `targeting` as written, a bare type string read as `{type}`), as a `spells` choice's `actions` does (below).
+    `targeting` as written, a bare type string read as `{type}`), as a `spells` choice's `actions` does (below), and
+    (2026-11-29) `mastery`, the weapon mastery its creature uses with the attack (`attack.mastery`, else null).
   - (2026-11-21) The converter's `CHOICES_FOR` row may name `keepsActions: [<activity name>...]`: the feature's
     activities kept as its own Actions, each carrying the choice; its other activities are the choice's (Rage of the
     Wilds keeps Eagle).
@@ -419,6 +420,12 @@ pool spent "up to the level of the slot you expend".
 - **`{type: "set-check", check}` (2026-11-21)** sets the Action's check to the one its choice decides: Escape and Free
   holding it by a Grappled and a Restrained set the chosen hold's skill, DC and `escapes`, beside `keep-effect` keeping
   its removal row. Any Action whose check depends on a choice can use it.
+- **`{type: "weapon-mastery", mastery}` (2026-11-29)** uses another mastery property for the attack: the rider of the
+  mastery `attack.mastery` named (its effects, and its push unless the Action's own) leaves, `mastery`'s rider joins
+  (`masteryRider`, helpers/weapon-mastery.mts; a Vex is `attack.masteryBy`'s), and `attack.mastery` names it, so a
+  Topple or Graze still follows. Any choice may carry it: Tactical Master's `choiceFor` over the `mastery` fact
+  (classes-and-spellcasting.md, Weapon Mastery). shortcut: an Action's own push equal to the Push mastery's is taken
+  for the mastery's.
 - **`{type: "decline", value?}` (2026-11-21)**: with its choice's `value` (by default `"decline"`) selected, the Action
   does nothing and costs nothing ("you can": a use choice's "Not now"). Once every choice has applied, its definition is
   cut down to the keys it keeps (`DECLINED_KEEPS`: `schemaVersion`, `id`, `slug`, `label`, `category`, `tags`, `source`,

@@ -566,14 +566,15 @@ function withContributedChoices(raw, item) {
  * What a predicate over an Action reads (`choiceFor.actions`, a `spells` choice's `actions`): its tags (`actionTags`:
  * `magical`, `cost:action`, `attack:weapon`...), the type of the Item that brought it (`grantedBy.type`: `gear` for a magic
  * item's, `flags.wildpath.grantedBy`), its spell level (`spellLevel`: its slot choice's lowest, else its
- * `metadata.spellLevel`, else 0) and its `targeting` (`targeting.type`, `targeting.notSelf`).
+ * `metadata.spellLevel`, else 0), its `targeting` (`targeting.type`, `targeting.notSelf`) and the weapon mastery its creature
+ * uses with it (`mastery`, helpers/weapon-mastery.mts; null without one).
  */
 function actionFacts(raw, item) {
   const grantedBy = item?.flags?.wildpath?.grantedBy;
   const granter = grantedBy ? [...(item?.actor?.items ?? [])].find(entry => entry?.id === grantedBy) : null;
   const targeting = (typeof raw?.targeting === "string") ? {type: raw.targeting} : (raw?.targeting ?? null);
   return {tags: actionTags(raw), grantedBy: {type: granter?.type ?? null},
-    spellLevel: spellBaseLevel(raw) ?? (Number(raw?.metadata?.spellLevel) || 0), targeting};
+    spellLevel: spellBaseLevel(raw) ?? (Number(raw?.metadata?.spellLevel) || 0), targeting, mastery: raw?.attack?.mastery ?? null};
 }
 
 /**

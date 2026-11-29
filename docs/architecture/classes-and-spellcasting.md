@@ -120,6 +120,14 @@ its mastery (`helpers/weapon-mastery.mts`), applied automatically:
 - **Graze:** a missed creature takes damage equal to the attack's ability modifier, of the weapon's type, as its
   own Action.
 - **Cleave and Nick** are extra attacks: the player makes them.
+- **Another mastery for one attack (2026-11-29, gap-analysis mastery-sub).** The `{type: "weapon-mastery", mastery}`
+  configuration effect (action-configuration.md) swaps the attack's mastery rider for another's and sets
+  `attack.mastery`, so a Topple or Graze chosen still follows the attack. 2024 Tactical Master is a `choiceFor` whose
+  `actions` predicate requires the `mastery` fact (`{not: {equals: {path: "mastery", value: null}}}`: an attack whose
+  mastery its creature uses), a required `select-one` of the weapon's own (the default) or Push, Sap or Slow, read by
+  the converter from "replace that property with the ... property" (`masterySwapsOf`, `masteryChoiceFor`). A mastery
+  used in addition to the weapon's own (Battering Roots) is not built: `attack.mastery` names one mastery, so two
+  follow-ups would need it to name several; its dnd5e bonus-mastery note stays.
 - The attack's chat card now comes before its follow-ups' cards (a Topple, a Graze, a fall, a death save).
 
 Live (two browsers): the QA Fighter (Might 16, level 6) Sapped the Bandit Captain with a Longsword, and the

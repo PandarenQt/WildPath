@@ -4337,6 +4337,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // Some data names the scale without `.value` (the 2024 PHB's Primal Order: Magician).
       allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.scale\.[\w-]+\.cantrips-known(?:\.value)? /.test(note)));
     }
+    // A mastery used instead of the weapon's own is a choice on its creature's attacks, not dnd5e's bonus masteries.
+    const masterySwaps = masterySwapsOf(plainText(document));
+    if ( masterySwaps ) allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.traits\.weaponProf\.mastery\.bonus/.test(note)));
     items.push({_id: document._id, _key: `!items!${document._id}`, name: document.name, type: "feature", img,
       // Portent's and Infuse Item's dnd5e use counts are no pool: its dice are (portentDice), and its limit is the
       // enchantments' (itemEnchantDefinition).
@@ -4354,7 +4357,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.rules ?? [])].filter(Boolean),
         ...(FEAT_ADVANCEMENT[identifierOf(document)] ? {advancement: structuredClone(FEAT_ADVANCEMENT[identifierOf(document)].advancement)} : {})},
       flags: {wildpath: {source, conversion: {notes: [...new Set(allNotes)]}, ...(metamagic ? {metamagic} : {}),
-        ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {}),
+        ...(masterySwaps ? {choiceFor: masteryChoiceFor(document, masterySwaps)} : {}), ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {}),
         ...(trainingKeys(document).length ? {training: trainingKeys(document)} : {}),
         ...(IGNORES_RESISTANCE[identifierOf(document)] ? {ignoresResistance: [...IGNORES_RESISTANCE[identifierOf(document)]]} : {}),
         ...((identifierOf(document) === "savage-attacker") ? {damageTwice: true} : {}),
@@ -6495,6 +6498,29 @@ export function spellWardOf(text, slotted=false) {
   const below = slotted && (Number(SPELL_WARD_UPCAST.exec(text)?.[1]) === (level + 1));
   return {unaffected: {all: [{tagsAny: ["spell"]}, below ? {not: {atLeast: {path: "castLevel", value: SLOT_TOKEN}}}
     : {atMost: {path: "castLevel", value: level}}]}, moves: [], way: "in"};
+}
+
+/**
+ * "you can replace that property with the Push, Sap, or Slow property for that attack" (Tactical Master): the masteries a
+ * weapon attack may use instead of its own (masteryChoiceFor), or null. A mastery used "in addition to" the weapon's own
+ * (Battering Roots) is not a swap.
+ */
+const MASTERY_NAME = "(?:Cleave|Graze|Nick|Push|Sap|Slow|Topple|Vex)";
+const MASTERY_SWAP = new RegExp(`\\breplace (?:that|its|the weapon['’]s) (?:mastery )?property with the (${MASTERY_NAME}(?:,? (?:or )?${MASTERY_NAME})*) property\\b`, "iu");
+export function masterySwapsOf(text) {
+  const swap = MASTERY_SWAP.exec(text);
+  return swap ? swap[1].match(new RegExp(MASTERY_NAME, "giu")).map(name => name.toLowerCase()) : null;
+}
+
+/**
+ * The choice a feature adds to each attack whose weapon mastery its creature uses (choiceFor `actions`: a `mastery`): keep
+ * the weapon's own, or one of `masteries` for that attack (the `weapon-mastery` configuration effect).
+ */
+function masteryChoiceFor(document, masteries) {
+  return {actions: {not: {equals: {path: "mastery", value: null}}}, choice: {id: identifierOf(document), type: "select-one",
+    label: document.name, required: true, defaultValue: "own", options: [{id: "own", label: "WILDPATH.MASTERY.Own", value: "own"},
+      ...masteries.map(mastery => ({id: mastery, label: `WILDPATH.MASTERY.${mastery}`, value: mastery,
+        effects: [{type: "weapon-mastery", mastery}]}))]}};
 }
 
 /**

@@ -694,6 +694,7 @@
       "OneTarget": "Choose one target: a creature or an area."
     },
     "MASTERY": {
+      "Own": "The weapon's own",
       "cleave": "Cleave",
       "graze": "Graze",
       "nick": "Nick",
