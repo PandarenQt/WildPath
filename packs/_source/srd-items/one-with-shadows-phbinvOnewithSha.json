@@ -37,6 +37,20 @@
             "value": 3600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "attacks",
+              "damages",
+              {
+                "when": "acts",
+                "actions": {
+                  "tagsAny": [
+                    "cast"
+                  ]
+                }
+              }
+            ]
           }
         }
       ],

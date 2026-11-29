@@ -747,7 +747,18 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "endsWhen": "attacks"
+              "endsWhen": [
+                "attacks",
+                "damages",
+                {
+                  "when": "acts",
+                  "actions": {
+                    "tagsAny": [
+                      "cast"
+                    ]
+                  }
+                }
+              ]
             }
           ],
           "metadata": {

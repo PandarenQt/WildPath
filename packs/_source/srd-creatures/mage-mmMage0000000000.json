@@ -807,7 +807,21 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  "attacks",
+                  "damages",
+                  {
+                    "when": "acts",
+                    "actions": {
+                      "tagsAny": [
+                        "cast"
+                      ]
+                    }
+                  }
+                ]
+              }
             }
           ],
           "metadata": {

@@ -671,6 +671,34 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Limits: a spell healing the wounds stays by hand (C8); the Gelatinous Cube escapee's landing space and the puller's
     reach from the cube's edge (Free measures from the held creature); the Darkmantle's own Speed 0 row stays on it when
     its target escapes; Iron Bands' contracting and destruction; the premium books are not reconverted.
+- **Effect endings, read from wording (2026-11-28, wave E C8, effect-end-conditions phase 5).** Each read appends to an
+  effect row's `metadata.endsWhen` list (`withEndings`; action-definitions.md "Endings"), after any ending it already
+  has; no engine code names a feature.
+  - `ENDS_ON_ACTING`: "makes an attack roll, deals damage, or casts a spell" (a Potion's "make ... deal ... cast"), in
+    its document's text or its dnd5e effect's own words (One with Shadows), gives every row that effect became
+    `["attacks", "damages", {when: "acts", actions: {tagsAny: ["cast"]}}]`. Sanctuary's other order ("casts a spell, or
+    deals damage") is its Warded effect's own data (`EFFECTS_BY_NAME`), the same list; its shortcut comment narrows to
+    choosing a new target.
+  - `ENDS_WITH_SOURCE_AWAY`: "until the <creature> dies or is on a different plane" gives a failed save's conditions
+    `["sourceDies", "sourceAway"]`.
+  - `ENDS_ON_SPELL_HEALING`: "after a spell restores Hit Points to the target" gives a lasting wound `{when: "healed",
+    actions: {tagsAny: ["spell"]}}`; with its stanch read as its escape (C7's read 1), its "what ends its wound early"
+    note goes.
+  - Other plausible uses, as wording only: a homebrew Shroud spell "ends early if the target makes an attack roll, deals
+    damage, or casts a spell"; a homebrew binding "until the warlock dies or is on a different plane"; a curse "until a
+    spell restores Hit Points to the target".
+  - SRD documents (25): Invisibility, Potion of Invisibility, Dust of Disappearance, Hat of Many Spells: Invisibility,
+    Staff of the Magi: Invisibility, One with Shadows, Sanctuary (Cast); the Invisibility copies on the Adult and Ancient
+    Blue Dragon (two copies), Archmage, Djinni, Efreeti, Green Hag, Imp, Lich, Mage, Oni, Planetar, Quasit, Rakshasa and
+    Sprite; the Priest Acolyte's Sanctuary, the Aboleth's Dominate Mind, the Bearded Devil's Infernal Glaive and the
+    Horned Devil's Infernal Tail (plan conflict 6). Unchanged: Greater Invisibility, Mislead (it converts no effect),
+    the Ring and Cloak of Invisibility.
+  - Census: SRD real gaps 152 to 150 (the two devils' wound notes), informational 313 unchanged.
+  - Not read here (no SRD wording, the books stay frozen): the 2014 "attacks or casts a spell", Armor of Agathys' "ends
+    early if you have no Temporary Hit Points" (`temporaryHealthGone`, its note stays), Vitality of the Tree's "when
+    your Rage ends, they vanish" (`statusEnds` with `of: "source"`, its note stays), Booming Blade's "willingly moves 5
+    feet or more" and Evasive Footwork's "until you stop moving" (`moves`). Limits: the Aboleth's control and telepathy
+    stay by hand; nothing checked in live Foundry.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

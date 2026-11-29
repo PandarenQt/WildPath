@@ -523,6 +523,16 @@
               },
               "saveOutcomePolicy": "failure",
               "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "healed",
+                    "actions": {
+                      "tagsAny": [
+                        "spell"
+                      ]
+                    }
+                  }
+                ],
                 "escapeDC": 17,
                 "escapeSkills": [
                   "medicine"
@@ -549,9 +559,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "save: what ends its wound early (its text) is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -662,9 +670,7 @@
         "challenge": 11
       },
       "conversion": {
-        "notes": [
-          "Infernal Tail: save: what ends its wound early (its text) is by hand"
-        ]
+        "notes": []
       }
     }
   }

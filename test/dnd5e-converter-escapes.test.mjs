@@ -95,14 +95,16 @@ test("reads 1, 2 and 4: a wound marker is a hold stanched with Medicine by its c
   const devil = creature("Bearded Devil", [glaive(WOUND, "stanch")]);
   const wound = devil.actor.items.find(item => item.system.definition?.save).system.definition.effects[0];
   assert.equal(wound.type, "effect");
-  assert.deepEqual(wound.metadata, {escapeDC: 12, escapeSkills: ["medicine"], escapeByOthers: true});
+  // Its "after a spell restores Hit Points" is its ending (wave E C8).
+  assert.deepEqual(wound.metadata, {escapeDC: 12, escapeSkills: ["medicine"], escapeByOthers: true,
+    endsWhen: [{when: "healed", actions: {tagsAny: ["spell"]}}]});
   assert.ok(!devil.actor.items.some(item => item.system.definition?.check), "its Stanch Wound is the wound's escape");
   // A check whose DC is no plain number (a Horned Devil's "8 + @mod + @prof") is the escape too; one of another DC is not.
   assert.ok(!creature("Horned Devil", [glaive(WOUND, "stanch", "8 + @mod + @prof")]).actor.items.some(item => item.system.definition?.check));
   assert.ok(creature("Bearded Devil", [glaive(WOUND, "stanch", "15")]).actor.items.some(item => item.system.definition?.check));
   // A verb that frees nothing (Poisoned Needle's "disarm"): no hold, and the check stays.
   const trap = creature("Bearded Devil", [glaive(WOUND, "disarm")]);
-  assert.equal(trap.actor.items.find(item => item.system.definition?.save).system.definition.effects[0].metadata, undefined);
+  assert.equal(trap.actor.items.find(item => item.system.definition?.save).system.definition.effects[0].metadata.escapeDC, undefined);
   assert.ok(trap.actor.items.some(item => item.system.definition?.check));
 });
 

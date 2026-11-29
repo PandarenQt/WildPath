@@ -120,9 +120,6 @@
   "Bead of Nourishment [dmgBeadOfNourish]": [
     "\"Consume\" is passive or triggered (narrative): not automated"
   ],
-  "Bearded Devil [mmBeardedDevil00]": [
-    "Infernal Glaive: save: what ends its wound early (its text) is by hand"
-  ],
   "Black Pudding [mmBlackPudding00]": [
     "Split: summon: what it gains with the spell's level (hp) is not added"
   ],
@@ -519,9 +516,6 @@
   "Horn of Blasting [dmgHornOfBlastin]": [
     "\"Object Damage\" is passive or triggered: not automated",
     "\"Roll for Explosion Chance\" is passive or triggered: not automated"
-  ],
-  "Horned Devil [mmHornedDevil000]": [
-    "Infernal Tail: save: what ends its wound early (its text) is by hand"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
     "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"

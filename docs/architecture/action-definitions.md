@@ -838,11 +838,11 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     `countered`), so a countered Verbal cast ends Hide's Invisible; it dealt nothing, so `damages` and `forcesSave`
     are not read.
   - **Uses.** 2024 Invisibility: `["attacks", "damages", {when: "acts", actions: {tagsAny: ["cast"]}}]` (the
-    converter writes it in lane A's C8). The common Hide's Invisible: `["attacks", {when: "acts", actions: {tagsAll:
-    ["cast", "component:verbal"]}}]` (common-actions.mts; its converted copies, Cunning Action's Hide, get it on the
+    converter writes it since wave E C8, on its SRD copies, the Potion, the Dust, One with Shadows and Sanctuary's
+    Warded). The common Hide's Invisible: `["attacks", {when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}}]` (common-actions.mts; its converted copies, Cunning Action's Hide, get it on the
     next SRD reconvert). Eldritch Strike's mark spent only by a spell: `{when: "savedBySource", actions: {tagsAny:
     ["spell"]}}` (the converter writes it, so a Topple's save leaves the mark). A wound "until a spell restores Hit Points to it": `{when: "healed", actions: {tagsAny:
-    ["spell"]}}`. Other uses: a homebrew ward that ends once its creature makes a foe save (`forcesSave`), a blessing
+    ["spell"]}}` (the Bearded and Horned Devils', converted since wave E C8). Other uses: a homebrew ward that ends once its creature makes a foe save (`forcesSave`), a blessing
     lost on a ranged attack only (`{when: "attacks", actions: {tagsAny: ["attack:ranged"]}}`).
   - Each is spared by the Action that applied it (`metadata.resolutionIds`, stamped on every effect with an ending),
     so casting Invisibility or Hiding does not end what it just gave.
@@ -886,7 +886,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   transformation's: a smaller pool gained since from elsewhere is cleared too. Armor of Agathys is `{endsWhen:
   "temporaryHealthGone", amount: {temporaryHealth: true}, temporaryHealthVanishes: true}` beside its healing; Vitality
   of the Tree's ally's pool adds the `statusEnds` above. Another use: a homebrew ward whose rules read its pool as
-  `{type: "context", path: "amount"}` (a +1 AC per 5 given). The converter writes these in lane A's C8.
+  `{type: "context", path: "amount"}` (a +1 AC per 5 given). Not converted yet: no SRD document says it (content-packs.md, wave E C8).
 - **Ending on a move, and an ending's cause (2026-11-28, wave E B20).**
   - **`{when: "moves", feet?, willing?}`**: its creature finished a move (`movement.completed`, or
     `movement.interrupted` for what it walked), on the active GM (the runtime's `endEffectsWhenMoved`, on the
@@ -909,7 +909,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     way. An expiry, a concentration ending or a hand deletion has no `endedBy`.
   - shortcut: each move is measured alone, so short drags never add up to `feet`; a move without tactical anchors
     (gridless) ends nothing; a GM changing mid-move counts only the steps the new GM saw. The areas adapter's
-    `leavesArea` (lane A) passes none yet. The converter writes these in lane A's C8.
+    `leavesArea` (lane A) passes none yet. Not converted yet: no SRD document says it (content-packs.md, wave E C8).
 - Live (two browsers, 14.369):
   - QA Caster's Grapple: the Bandit Captain saved with Agility (+7), not Might.
   - A Huge Hill Giant could not be grappled.

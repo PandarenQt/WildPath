@@ -266,6 +266,29 @@ function marginEffects(effects, margined) {
   return settled;
 }
 
+// "The spell ends early immediately after the target makes an attack roll, deals damage, or casts a spell" (2024
+// Invisibility and the items and stat blocks that cast it, a Potion of Invisibility's "make ... deal ... cast"):
+// its creature's attack roll, its damage to another creature, or a spell it casts (a follow-up, moving Moonbeam, is no
+// cast). Sanctuary's "casts a spell, or deals damage" is Warded's own (EFFECTS_BY_NAME).
+const ENDS_ON_ACTING = /\bmakes? an attack roll, deals? damage, or casts? a spell\b/iu;
+const ACTING_ENDINGS = Object.freeze(["attacks", "damages", {when: "acts", actions: {tagsAny: ["cast"]}}]);
+// "until the aboleth dies or is on a different plane of existence from the target" (Dominate Mind): its giver's death or
+// another plane than its creature's ends it.
+const ENDS_WITH_SOURCE_AWAY = /\buntil (?:the|its) [^.,]{1,40}? dies or is on a different plane\b/iu;
+// "The wound closes ... after a spell restores Hit Points to the target" (a Bearded Devil's Infernal Glaive): a spell's
+// healing ends it, not a potion's.
+const ENDS_ON_SPELL_HEALING = /\bafter a spell restores Hit Points to (?:the target|it)\b/iu;
+
+/**
+ * `entry` (any effect row) also ending as `endings` say (EFFECT_ENDS_WHEN entries), after any ending it already has, in
+ * its `metadata.endsWhen` (effectEndings reads it beside a custom effect's own `endsWhen`).
+ */
+function withEndings(entry, endings) {
+  const held = entry.metadata?.endsWhen;
+  entry.metadata = {...(entry.metadata ?? {}), endsWhen: [...[held ?? []].flat(), ...structuredClone(endings)]};
+  return entry;
+}
+
 /**
  * Its user's choice of one group of effects (`{label, ids}`) as it is used; the others of `effectIds` are dropped. A group
  * marked `preselected` is the choice's default.
@@ -9103,11 +9126,11 @@ const EFFECTS_BY_NAME = Object.freeze({
   // Sap (weapon mastery), Pesky Swarm: "Disadvantage on its next attack roll".
   "Target: Disadvantage": NEXT_ATTACK_DISADVANTAGE,
   // Sanctuary (2024): "any creature who targets the warded creature with an attack roll or a damaging spell must succeed
-  // on a Wisdom saving throw or either choose a new target or lose the attack or spell"; it ends when the warded creature
-  // attacks. The save is at its caster's spell save DC (`fromSource`), and a failure loses the attack (`counters`).
-  // shortcut: choosing a new target is losing it, and casting a spell or dealing damage do not end it; upgrade when an
-  // Action can be redirected.
-  "Warded": {endsWhen: "attacks", ruleElements: [{schemaVersion: 1, id: "sanctuary", type: "Trigger", data: {kind: "reaction",
+  // on a Wisdom saving throw or either choose a new target or lose the attack or spell"; it ends "if the warded creature
+  // makes an attack roll, casts a spell, or deals damage" (ACTING_ENDINGS). The save is at its caster's spell save DC
+  // (`fromSource`), and a failure loses the attack (`counters`).
+  // shortcut: choosing a new target is losing it; upgrade when an Action can be redirected.
+  "Warded": {endsWhen: ACTING_ENDINGS, ruleElements: [{schemaVersion: 1, id: "sanctuary", type: "Trigger", data: {kind: "reaction",
     event: "action.declared", match: {phase: "interrupt", targetTokenId: "{self}", notSourceTokenId: "{self}"},
     triggerPredicate: {equals: {path: "event.data.harmsTarget", value: true}}, policy: "always",
     action: {schemaVersion: 1, id: "action:sanctuary-ward", label: "Sanctuary", costs: {allOf: []}, range: {type: "special"},
@@ -10641,6 +10664,11 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( statuses.includes("cursed") || (identifierOf(document) === "hex") ) for ( const entry of effects.slice(first) ) {
       entry.metadata = {...(entry.metadata ?? {}), tags: [...new Set([...(entry.metadata?.tags ?? []), "curse"])]};
     }
+    // Ending once its creature attacks, deals damage or casts a spell, in its text or its effect's own words (One with
+    // Shadows' Invisible says it there alone).
+    if ( ENDS_ON_ACTING.test(`${plainText(ownText)} ${plainText({system: {description: {value: effect?.description ?? ""}}})}`) ) {
+      for ( const entry of effects.slice(first) ) withEndings(entry, ACTING_ENDINGS);
+    }
     if ( effects.length > first ) groups.push({label: effect?.name ?? `Effect ${groups.length + 1}`, ids: effects.slice(first).map(entry => entry.id),
       opening: String(effect?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 30)});
   }
@@ -10839,6 +10867,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
       saveOutcomePolicy: "failure", ...(levels?.[conditionId] ? {levels: levels[conditionId]} : {}), ...(lasts ? {duration: lasts} : {}),
       ...(maxSize ? {maxSize} : {}), ...((conditionId !== "exhaustion") ? repeat : {}),
       ...(sustains(outcome, conditionId) ? {concentration: true} : {}), ...(holding(conditionId) ? {metadata: holding(conditionId)} : {})});
+    if ( conditions.length && ENDS_WITH_SOURCE_AWAY.test(plainText(ownText)) ) {
+      for ( const entry of effects ) withEndings(entry, ["sourceDies", "sourceAway"]);
+    }
     // "is Charmed or Frightened (your choice)": its user picks one as it is used (Command's precedent).
     if ( choose && conditions.length ) definition.configuration = [...(definition.configuration ?? []), effectChoice(effects.map(effect => ({
       label: effect.conditionId.charAt(0).toUpperCase() + effect.conditionId.slice(1), ids: [effect.id]})), effects.map(entry => entry.id), "Effect")];
@@ -10846,15 +10877,20 @@ function convertActivity({document, activity, system, spell, level, scales, note
     marginEffects(effects, margined);
     const lasting = conditions.length ? null : lastingDuration(pick(activity, system, "duration"));
     // Its damage at the start of each of its creature's turns while it lasts (a Bearded Devil's infernal wound): the
-    // marker's own. A spell restoring its Hit Points, or a creature's Stanch Wound check, ends it by hand (noted); upgrade
-    // with an `endsWhen` for healing.
+    // marker's own. A spell restoring its Hit Points ends it (ENDS_ON_SPELL_HEALING), a creature's Stanch Wound check is
+    // its escape (holdMetadata, below); what else its text ends it with is by hand (noted).
     const wound = (lasting && (activity.type === "save")) ? turnStartDamageRules(document, {spell, scales, notes, slotted}) : [];
     if ( lasting || (!conditions.length && concentration) ) effects.push({id: "effect-1", type: "effect", name: document.name,
       ...(document.img ? {img: document.img} : {}), ruleElements: wound, ...(lasting ? {duration: lasting} : {}), saveOutcomePolicy: "failure",
       ...(concentration ? {concentration: true} : {})});
     if ( effects.length && wound.length ) {
       definition.effects = effects;
-      notes.push("save: what ends its wound early (its text) is by hand");
+      const healed = ENDS_ON_SPELL_HEALING.test(plainText(ownText));
+      if ( healed ) withEndings(effects.at(-1), [{when: "healed", actions: {tagsAny: ["spell"]}}]);
+      // Its stanch is its escape (escapeCheckOf, read below): with the spell's healing read, nothing of its early end is by hand.
+      if ( !healed || (/\btakes? an action to\b/iu.test(plainText(ownText)) && !escapeCheckOf(document, {creature})?.anyRow) ) {
+        notes.push("save: what ends its wound early (its text) is by hand");
+      }
     }
     else if ( effects.length ) {
       definition.effects = effects;

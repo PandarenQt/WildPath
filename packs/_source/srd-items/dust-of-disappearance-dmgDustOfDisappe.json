@@ -42,7 +42,21 @@
         {
           "id": "effect-1",
           "type": "condition",
-          "conditionId": "invisible"
+          "conditionId": "invisible",
+          "metadata": {
+            "endsWhen": [
+              "attacks",
+              "damages",
+              {
+                "when": "acts",
+                "actions": {
+                  "tagsAny": [
+                    "cast"
+                  ]
+                }
+              }
+            ]
+          }
         }
       ],
       "label": "Dust of Disappearance"
