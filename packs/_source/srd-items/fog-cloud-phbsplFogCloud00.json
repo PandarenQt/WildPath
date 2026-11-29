@@ -132,7 +132,16 @@
             "value": 600
           },
           "concentration": true,
-          "obscures": "heavily"
+          "obscures": "heavily",
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "wind"
+                ]
+              }
+            }
+          ]
         }
       },
       "metadata": {

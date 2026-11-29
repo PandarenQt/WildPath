@@ -663,6 +663,10 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
       (Prismatic Wall). Its 20-ft blinding zone (`margin`, not built) stays a passive note.
     - *Rings and globes* (`targetingOf`): a dnd5e `ring` template is radial with its width (else 5 ft), a `sphere` with a
       width below its size hollow with at least 5 ft (Blade Barrier's Blade Ring; Prismatic Wall's globe).
+    - *Ended by* (`areaEndings`, 2026-11-29): "until a strong wind ... disperses it" is `endsWhenReached` a `wind` Action, and
+      "exposed to <type> burns away in N round(s), dealing XdY <Type> damage to any creature that starts its turn in the
+      <type>" is that damage type taking the fields reached, leaving them burning (below, "Ended by what reaches it");
+      a spell whose text "disperses gas" is tagged `wind`.
     - *A repeat's typo*: "ends it turn there" reads as "ends its turn" (`LASTING_WORDING`, `BOUNDARIES`), so Blade
       Barrier's and Black Tentacles' saves repeat on entering or ending a turn there.
 
@@ -971,6 +975,34 @@ went with it, and the Dagger was back to 75%.
   the area from Dispel Magic: aimed at the summoned Token, Dispel Magic still dismisses it, and its area with it.
   A summon's own `summon.dispellable: false` (companions.md) sets it on the area it carries too (`carry`).
   Uses: Antimagic Field, Earthquake's fissures, Wall of Force once lasting, a homebrew ward.
+- **Ended by what reaches it (2026-11-29, gap-analysis framework 7, first slice).** `persistence.endsWhenReached: [{actions,
+  fields?, leaves?}]` (copied into the flag) names the Actions whose area ends it. `actions` is a Predicate judged on the
+  reaching Action's facts (`actionFacts` at its cast level: its tags, plus `damage:<type>` for each damage part it deals,
+  tagged so or not, a chosen type as chosen, and a drawn part only when a creature drew it: Prismatic Spray's Red burns
+  Web only when it was drawn). An Action reaches it when one of its placements' fields (the authority's
+  `areaFootprints` option: `{sceneId, footprints}`, every area Action's, instant or lasting, each of several) overlaps
+  the area's fields. The areas adapter's `reach`, on the active GM, runs once the Action completes and before its own
+  lasting area is made, so an area never ends itself; each area takes its first matching entry.
+  - Without `fields`, the whole area ends through `end` (a carried summon's cast dismissed, concentration ending with
+    its marker): Fog Cloud, Stinking Cloud, Cloudkill and Incendiary Cloud, "until a strong wind ... disperses it",
+    are `{actions: {tagsAny: ["wind"]}}`, and an Action that "disperses gas" (Gust of Wind) is tagged `wind`.
+  - `fields: "reached"` takes only the fields reached; the rest stays (`relocate`, which releases whoever is no longer
+    in it, so a webbed creature in a burnt cube is free), and an area losing every field ends. Validation allows it
+    only on a placed area without walls: not an emanation, one cast on an object or a wall that blocks (its walls stand
+    on its whole outline); an attached area that has it anyway ends whole.
+  - `leaves`, a lasting area's persistence (validated as one; no concentration, elevation, endsWhen, dispellable,
+    budget, blocks, walls, sections, onObject or endsWhenReached of its own), then stands over the fields lost (every field when it ended whole), alone, as its
+    caster's (`deriveArea`, as a spent budget's), its rounds counted in its caster's combat; with its caster's Token gone
+    nothing is left and the GM is told. Web: "Any 5-foot Cube of webs exposed to fire burns away in 1 round, dealing
+    2d4 Fire damage to any creature that starts its turn in the fire" is `{actions: {tagsAny: ["damage:fire"]}, fields:
+    "reached", leaves: {duration: {unit: "round", value: 1}, triggers: [{on: ["turn.started"], action: <2d4 Fire>}]}}`.
+  - Homebrew: a bramble wall cut away by slashing, an ice floor melted by fire leaving water, a mist cleared by thunder.
+  - shortcut: only an Action's area reaches; a single target standing in the area (a Fire Bolt at a webbed creature), a
+    lasting area's own later triggers and its moves do not, and its band of height is not compared. Not yet built (gap
+    framework 7's rest): an area chosen as a single target (Disintegrate ending Wall of Force; the Dispel Magic path
+    with an `endsWhenReached` match), a layer of an area ended in order (Prismatic Wall's, with damage thresholds), the margin
+    zone (`margin`, A18: Prismatic Wall's blinding zone, Wall of Fire's burning side), closing an emanation in place
+    (`moveArea.detach`, A19: Eversmoking Bottle), and hazards that grow or are doused (Brown Mold, Inferno, Webs).
 - **Ending with its caster (2026-11-21, wave D S2).** `persistence.endsWhen: "sourceDies"` (or `"sourceIncapacitated"`, below; absent, the
   area outlives its caster, as before) is copied into `flags.wildpath.area.persistence.endsWhen`. The areas adapter's
   `endWithSource(actor)` ends, through `end`, every Region on every Scene whose flag has that key and whose

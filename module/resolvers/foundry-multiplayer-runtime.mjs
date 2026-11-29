@@ -216,6 +216,8 @@ export function registerFoundryV14MultiplayerResolution({
       // First, so the area or summon this Action leaves is not among what it ends.
       await endEarlierConcentration(event);
       await endReplacedEffects(event, {game});
+      // What its area reaches that a lasting area is ended by (fire burning Web), before its own area is made.
+      await areas.reach(event);
       await areas.create(event);
       await areas.afterResolution(event);
       const killed = await dying.afterResolution(event);
@@ -1468,6 +1470,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...(slotRecallFor(actor) ? {slotRecall: slotRecallFor(actor)} : {}),
       ...(concentration ? {concentration: concentration.input} : {}),
       ...(area.persistentArea ? {persistentArea: area.persistentArea} : {}),
+      // Where its area lay, each placement's fields: what a lasting area there is ended by (areas.reach).
+      ...(area.footprints ? {areaFootprints: {sceneId: sourceToken.parent.id, footprints: area.footprints}} : {}),
       // The lasting area whose trigger runs it, as it stands now (an authority Action's only): its push out, fall and opens.
       ...((authorityAction && parentArea) ? {parentArea: parentAreaOf(game?.scenes?.get?.(parentArea.sceneId), parentArea.regionId)} : {}),
       // The Item it runs for (an authority Action's only: a Trigger's owner, a used Action Item): where its item rows'
@@ -3621,7 +3625,8 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
   const persistentArea = definition.area?.persistence ? {footprint: clonePlainData(placed.footprint, "area.footprint"),
     ...(placements.length > 1 ? {more: placements.slice(1).map(entry => clonePlainData(entry.placed.footprint, "area.footprint"))} : {}),
     definition: clonePlainData(definition, "area.definition"), sourceTokenId: sourceToken.id, sceneId: sourceToken.parent.id} : null;
-  return {ok: true, footprint: placed.footprint, targetRefs, persistentArea};
+  return {ok: true, footprint: placed.footprint, footprints: placements.map(entry => clonePlainData(entry.placed.footprint, "area.footprint")),
+    targetRefs, persistentArea};
 }
 
 /**

@@ -786,6 +786,54 @@
                     ]
                   }
                 }
+              ],
+              "endsWhenReached": [
+                {
+                  "actions": {
+                    "tagsAny": [
+                      "damage:fire"
+                    ]
+                  },
+                  "fields": "reached",
+                  "leaves": {
+                    "duration": {
+                      "unit": "round",
+                      "value": 1
+                    },
+                    "triggers": [
+                      {
+                        "on": [
+                          "turn.started"
+                        ],
+                        "action": {
+                          "schemaVersion": 1,
+                          "id": "action:srd-web:fire",
+                          "label": "Web",
+                          "costs": {
+                            "allOf": []
+                          },
+                          "tags": [
+                            "spell",
+                            "school:conjuration",
+                            "spell:web"
+                          ],
+                          "damage": [
+                            {
+                              "id": "damage-1",
+                              "expression": {
+                                "type": "dice",
+                                "number": 2,
+                                "faces": 4
+                              },
+                              "damageType": "fire",
+                              "provenance": "spell-base"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
               ]
             }
           },
@@ -828,7 +876,6 @@
           },
           "conversion": {
             "notes": [
-              "damage: what its text deals apart from the save is by hand",
               "save: a failure gives restrained (its text); the rest is by hand"
             ]
           }
@@ -888,7 +935,6 @@
       },
       "conversion": {
         "notes": [
-          "Magic of the Spider Queen: damage: what its text deals apart from the save is by hand",
           "Magic of the Spider Queen: save: a failure gives restrained (its text); the rest is by hand"
         ]
       }

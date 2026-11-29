@@ -110,6 +110,15 @@
                 ]
               }
             }
+          ],
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "wind"
+                ]
+              }
+            }
           ]
         }
       },

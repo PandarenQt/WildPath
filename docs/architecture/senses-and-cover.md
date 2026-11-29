@@ -87,7 +87,7 @@ and `coverFromFoes` (`placeContext`, action-definitions.md): Nature's Mantle and
 
 shortcut: what is behind fog (both creatures outside it, the fog between) stays seen, as with magical Darkness; Foundry's
 own vision is not blocked by the area, and Lightly Obscured changes no sight, since sight-based Perception checks aren't
-automated. A strong wind dispersing it is by hand.
+automated. A strong wind disperses it when its area reaches the fog (`persistence.endsWhenReached`, areas.md)
 
 Every creature has two unseen rules (`UNSEEN`, `documents/actor.mjs`): Disadvantage attacking a target that only light
 hides (`attack.targetHidden`), Advantage attacking one that only light keeps from seeing it (`attack.attackerHidden`).

@@ -129,7 +129,9 @@ export interface AreaFlag {
     /** It ticks once every `every` (a round by default) of its caster's turns, at `at` (turn.started by default; tickClock). */
     clock?: AreaClock | null;
     /** The rules its caster has while it lasts, on its marker (markSource): Conjure Minor Elementals' extra damage. */
-    sourceRules?: Data[] | null};
+    sourceRules?: Data[] | null;
+    /** The Actions whose area ends it, or the fields they reach (reach): fire burning Web, a strong wind dispersing Fog Cloud. */
+    endsWhenReached?: AreaEnding[] | null};
   /** Its clock so far: the seconds counted (6 a caster turn) and the turn key it last ticked on (tickClock). */
   clock?: {seconds: number; last: string | null} | null;
   /** With `bars`: the tags an `Unaffected` rule tests its Action by (actionTags), so one leaving a creature untouched lets it by. */
@@ -182,6 +184,12 @@ interface AreaBars {who?: unknown; moves?: string[] | null; way?: "in" | "out" |
   unaffected?: unknown}
 /** `leaves`: a lasting area's persistence each opened section leaves in its space (Wall of Ice's Frigid Air; leaveBehind). */
 interface Sections {size: number; ac: number; hp: number; ruleElements?: Data[]; leaves?: Data | null; img?: string}
+/**
+ * What ends a lasting area when an Action's area reaches it (`persistence.endsWhenReached`, reach): an Action its `actions`
+ * predicate matches (by its tags and the damage types it deals), ending the whole area or with `fields: "reached"` only
+ * the fields it reached, which then hold what it `leaves` (Web's burning cubes).
+ */
+interface AreaEnding {actions: Data; fields?: "reached"; leaves?: Data}
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
 export const OBJECT_IMG = "icons/svg/obelisk.svg";
 /**
@@ -369,7 +377,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     light?: AreaLight; affects?: string; difficultTerrain?: {types?: string[]}; obscures?: string;
     budget?: {damage?: number; springs?: number; leaves?: NonNullable<AreaFlag["persistence"]["budget"]>["leaves"]};
     endsWhen?: string; blocks?: string[]; sections?: Sections; walls?: string; includesAnchor?: boolean; includesSpace?: boolean; depth?: number;
-    bars?: AreaBars; clock?: AreaClock; sourceRules?: Data[]};
+    bars?: AreaBars; clock?: AreaClock; sourceRules?: Data[]; endsWhenReached?: AreaEnding[]};
   const scene = sourceToken.parent;
   // Bands are authored relative to the floor of the caster's Level; a missing bound is open.
   const floor = Number(scene.levels?.get(String(sourceToken.level))?.elevation?.bottom) || 0;
@@ -405,7 +413,8 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
       ...(persistence.includesSpace === true ? {includesSpace: true} : {}),
       ...(persistence.bars ? {bars: structuredClone(persistence.bars)} : {}),
       ...(persistence.clock ? {clock: structuredClone(persistence.clock)} : {}),
-      ...(persistence.sourceRules?.length ? {sourceRules: structuredClone(persistence.sourceRules)} : {})},
+      ...(persistence.sourceRules?.length ? {sourceRules: structuredClone(persistence.sourceRules)} : {}),
+      ...(persistence.endsWhenReached?.length ? {endsWhenReached: structuredClone(persistence.endsWhenReached)} : {})},
     ...(persistence.bars ? {tags: actionTags(definition)} : {}),
     createdAt: combatStart(combat),
     applied: {},
@@ -1267,6 +1276,54 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   }
 
   /**
+   * An Action whose area (`options.areaFootprints`: each placement's fields, instant or lasting) reaches a lasting area
+   * that names it in `persistence.endsWhenReached` (`actions`, judged on its actionFacts at its cast level, its damage types as
+   * `damage:<type>` tags whether or not it is tagged so) ends that area, or with `fields: "reached"` takes only the fields
+   * it reached, the rest staying (relocate releases whoever is no longer in it); `leaves` then stands alone over those
+   * fields as its caster's, as a spent budget's does (Web's burning cubes). Run before the Action's own area is made, so
+   * an area never ends itself. Each area takes its first matching ending.
+   * shortcut: only an Action's area reaches; a single target in the area (a Fire Bolt at a webbed creature) and a lasting
+   * area's own later triggers do not, nor is its band of height compared; upgrade with the area-as-target slice.
+   */
+  async function reach({options, state}: {options?: {areaFootprints?: {sceneId: string; footprints: Array<{fields: Field[]}>}} | null;
+    state?: {actionDefinition?: Data | null; configuration?: {castingLevel?: number | null; effectiveDefinition?: Data | null} | null;
+      results?: {drawResolution?: {parts?: Record<string, unknown>} | null} | null} | null}) {
+    const reached = options?.areaFootprints;
+    const scene = reached ? game.scenes?.get(reached.sceneId) : null;
+    const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition;
+    if ( !scene || !definition || !isActiveGM() ) return;
+    const own = actionFacts(definition, state?.configuration?.castingLevel ?? null) as {tags: string[]};
+    // A drawn part nobody drew (Prismatic Spray's Red when every creature drew Blue) was never dealt (the draw stage's parts).
+    const drawn = state?.results?.drawResolution?.parts ?? {};
+    const types = ((definition.damage ?? []) as Array<{id?: string; damageType?: string}>)
+      .filter(part => !(Array.isArray(drawn[part.id ?? ""]) && !(drawn[part.id ?? ""] as unknown[]).length))
+      .map(part => part.damageType).filter(Boolean);
+    const facts = {...own, tags: [...new Set([...own.tags, ...types.map(type => `damage:${type}`)])]};
+    for ( const {region, flag} of sceneAreas(scene) ) {
+      if ( !flag.persistence.endsWhenReached?.length || ![...(scene.regions ?? [])].includes(region) ) continue;
+      const ending = flag.persistence.endsWhenReached.find(entry => evaluatePredicate(entry.actions, facts).ok);
+      if ( !ending ) continue;
+      const keys = new Set(reached!.footprints.flatMap(footprint => footprint.fields.map(field => keyOf(field, flag.topology))));
+      const fields = areaFields(flag, scene);
+      const lost = fields.filter(field => keys.has(keyOf(field, flag.topology)));
+      if ( !lost.length ) continue;
+      // An attached area's fields go where its Token goes, so it ends whole.
+      const kept = ((ending.fields === "reached") && !flag.attached) ? fields.filter(field => !keys.has(keyOf(field, flag.topology))) : [];
+      if ( kept.length ) await relocate(region, kept);
+      else await end(region);
+      if ( !ending.leaves ) continue;
+      const caster = scene.tokens.get(flag.sourceTokenId ?? "");
+      if ( !caster ) {
+        gmNotice("WILDPATH.NOTICE.AreaLeavesNoCaster", {name: flag.label}, undefined, {game, logger});
+        continue;
+      }
+      // Ended whole, it lost every field, not only those reached.
+      await deriveArea(region, flag, caster, kept.length ? lost : fields, {shape: flag.attached ? AREA_SHAPES.RADIAL : flag.shape, persistence: ending.leaves},
+        {combat: combatOf(caster, game) ?? game.combat ?? null});
+    }
+  }
+
+  /**
    * An area's spell ends (dispelled, or its budget spent): a summon carrying it is dismissed with its cast, its Region going
    * with its Token (Flaming Sphere, Guardian of Faith, the 2024 pack); any other area's Region is deleted, one only cast on
    * a summon (Darkness on a Spiritual Weapon) too: carried means summoned by this area's own Action.
@@ -2088,7 +2145,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     return fields.length ? relocate(region, fields, {drawn: true}) : [];
   }
 
-  return {create, carry, end, endWithSource, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
+  return {create, carry, end, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
     hasCrossingAreas, afterResolution, onEffectDeleted,
     onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas};
 }

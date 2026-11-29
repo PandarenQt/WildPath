@@ -191,6 +191,15 @@
                 ]
               }
             }
+          ],
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "wind"
+                ]
+              }
+            }
           ]
         }
       },

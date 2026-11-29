@@ -2601,7 +2601,9 @@ function lastingAreaFixture(t, {shape="radial", range=60, rounds=10, concentrati
   const prompts = userId => (refine ? {promptPorts: [createTestPromptAdapter({id: `${userId}-prompt`,
     queue: Array.from({length: 8}, () => request => refine(userId, request))})]} : {});
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "gm-a"}), afterCompleted: event => areas.create(event), rollProviders, rollContext,
+    // As the runtime: what its area reaches first (endsWhenReached), then the area it leaves.
+    transport: hub.createEndpoint({userId: "gm-a"}), afterCompleted: async event => (await areas.reach(event), areas.create(event)),
+    rollProviders, rollContext,
     ...prompts("gm-a"),
     actionIntentResolver: ({intent: sent, envelope}) => foundryActionIntentToStagedOptions({intent: sent,
       senderUserId: envelope.senderUserId, game, persistencePort})});
@@ -2807,6 +2809,23 @@ test("a caster-turn trigger whose ends.concentration reaches its caster ends the
   const reasons = ends => validateActionDefinition({...BURNING, ends}).errors.map(error => error.path);
   assert.deepEqual(reasons({concentration: true, on: "failure"}), []);
   assert.deepEqual(reasons({concentration: "yes", on: "failed"}), ["ends.on", "ends.concentration"]);
+});
+
+test("an area Action ends a lasting area its area reaches that names it in endsWhenReached, never the area it leaves itself", async t => {
+  // The burst deals fire (untagged); its lasting area is ended by fire, as webs are.
+  const {scene, sourceActor, player, intent, game} = lastingAreaFixture(t, {persistence: {endsWhenReached: [{actions: {tagsAny: ["damage:fire"]}}]}});
+  const staged = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 125, y: 25}]}}, senderUserId: "player-a", game});
+  assert.deepEqual([staged.options.areaFootprints.sceneId, staged.options.areaFootprints.footprints.map(footprint => footprint.fields)],
+    [scene.id, [staged.options.persistentArea.footprint.fields]], "the options carry where its area lay");
+  const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  const [first] = scene.regions;
+  assert.deepEqual(first.flags.wildpath.area.persistence.endsWhenReached, [{actions: {tagsAny: ["damage:fire"]}}], "kept on its flag");
+  sourceActor.system.resources.action.value = 1;
+  const again = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.equal(scene.regions.length, 1, "the second burst's fire ended the first area");
+  assert.notEqual(scene.regions[0], first, "and left its own");
 });
 
 test("a caster-turn trigger that ends another area of its caster's leaves that area untouched", async t => {

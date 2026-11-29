@@ -3961,6 +3961,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     else if ( spell && !level && (index > 0) ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
     if ( activity.laterTurn ) definition = {...definition, requires: {all: [...(definition.requires ? [definition.requires] : []),
       ...laterTurnRequires(identifierOf(document))]}};
+    // What its text says ends its lasting area when another Action's area reaches it (areaEndings: a strong wind dispersing
+    // Fog Cloud, fire burning Web's cubes); Web's burning damage is then no longer by hand.
+    const endsWhenReached = definition.area?.persistence ? areaEndings(rolledText(document), definition, {spell: Boolean(spell), label: definition.label ?? document.name}) : null;
+    if ( endsWhenReached ) {
+      definition = {...definition, area: {...definition.area, persistence: {...definition.area.persistence, endsWhenReached}}};
+      if ( endsWhenReached.some(entry => entry.leaves) ) notes.splice(0, notes.length, ...notes.filter(note => note !== "damage: what its text deals apart from the save is by hand"));
+    }
     // A spell's level, for what ends spells by level (Dispel Magic); a slot cast at a higher one says so when used. And
     // the class spell lists it is on (`spellLists`: who may read its Spell Scroll).
     if ( spell && Number.isFinite(Number(level)) ) definition = {...definition, metadata: {...(definition.metadata ?? {}), spellLevel: Number(level),
@@ -3981,12 +3988,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const budget = definition.area?.persistence?.budget;
     if ( spell && budget?.leaves?.persistence?.triggers?.length ) definition = {...definition, area: {...definition.area,
       persistence: {...definition.area.persistence, budget: {...budget, leaves: {...budget.leaves, persistence: taggedTriggers(budget.leaves.persistence)}}}}};
+    if ( spell && definition.area?.persistence?.endsWhenReached?.some(entry => entry.leaves?.triggers?.length) ) definition = {...definition,
+      area: {...definition.area, persistence: {...definition.area.persistence, endsWhenReached: definition.area.persistence.endsWhenReached
+        .map(entry => (entry.leaves?.triggers?.length ? {...entry, leaves: taggedTriggers(entry.leaves)} : entry))}}};
     if ( spell && definition.summon?.area?.persistence?.triggers?.length ) definition = {...definition,
       summon: {...definition.summon, area: tagged(definition.summon.area)}};
     if ( spell ) definition = {...definition, tags: [...new Set([...(definition.tags ?? []), ...(Number(level) === 0 ? ["cantrip"] : []),
       ...identity, ...componentTags(system),
       // Sleep magic, which a creature that doesn't sleep shrugs off (2024 Sleep: "Creatures that don't sleep ...").
       ...(/\bdon['’]t sleep\b/iu.test(plainText(document)) ? ["sleep"] : []),
+      // A strong wind, which disperses a cloud that names it (areaEndings): "The gust disperses gas or vapor" (Gust of Wind).
+      ...(WIND_SOURCE.test(plainText(document)) ? ["wind"] : []),
       ...(definition.damage ?? []).map(component => component.damageType).filter(Boolean).map(type => `damage:${type}`)])]};
     // A feature that casts a spell with a slot is that spell's cast (Boon of Spell Recall's d4, Counterspell): its spell's
     // tags. Its use paid otherwise (Wild Companion's Wild Shape) has no slot level, so it would sit among cantrips; it stays a feature's.
@@ -7290,6 +7302,34 @@ export function lastingArea({document, system, definition, activity=null, repeat
   ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : [])];
   return bindSlot({...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}),
     area: {...definition.area, ...(thick ? {width: {value: thick, unit: "ft"}} : {}), persistence}});
+}
+
+/** "The gust disperses gas or vapor": an Action that is a strong wind, tagged `wind`. */
+const WIND_SOURCE = /\bdisperses gas\b/iu;
+/** "until a strong wind (such as one created by Gust of Wind) disperses it": a lasting area a `wind` Action's area ends. */
+const WIND_DISPERSES = /\buntil (?:a )?strong wind\b[^.]*?\bdisperses (?:it|the \w+)\b/iu;
+/**
+ * "Any 5-foot Cube of webs exposed to fire burns away in 1 round, dealing 2d4 Fire damage to any creature that starts its
+ * turn in the fire": the damage type that burns it, for how many rounds, and the dice and type the burning deals.
+ */
+const BURNS_AWAY = /\bexposed to (\w+) burns away in (\d+) rounds?, dealing (\d+)d(\d+) (\w+) damage to any creature that starts its turn in the \1\b/iu;
+
+/**
+ * What its text says ends a lasting area when another Action's area reaches it (`persistence.endsWhenReached`, areas.md): a
+ * strong wind dispersing it (WIND_DISPERSES: the whole area, by an Action tagged `wind`), or a damage type burning the
+ * fields it reaches (BURNS_AWAY: Web's fire), which then burn for that many rounds, dealing their dice to a creature
+ * starting its turn there (a spell's as its own damage). Null when its text says neither. Links are read by their labels.
+ */
+export function areaEndings(raw, definition, {spell=true, label=definition.label}={}) {
+  const text = String(raw ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1");
+  const burns = BURNS_AWAY.exec(text);
+  const [exposed, dealt] = burns ? [burns[1].toLowerCase(), burns[5].toLowerCase()] : [];
+  const endsWhenReached = [...(WIND_DISPERSES.test(text) ? [{actions: {tagsAny: ["wind"]}}] : []),
+    ...((burns && DAMAGE_TYPES.includes(exposed) && DAMAGE_TYPES.includes(dealt)) ? [{actions: {tagsAny: [`damage:${exposed}`]}, fields: "reached",
+      leaves: {duration: {unit: "round", value: Number(burns[2])}, triggers: [{on: ["turn.started"], action: {schemaVersion: 1,
+        id: `${definition.id}:${exposed}`, label, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
+        damage: [{id: "damage-1", expression: dice(Number(burns[3]), Number(burns[4])), damageType: dealt, provenance: spell ? "spell-base" : "additional"}]}}]}}] : [])];
+  return endsWhenReached.length ? endsWhenReached : null;
 }
 
 /**

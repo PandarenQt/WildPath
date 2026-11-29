@@ -16,7 +16,8 @@
         "spell:gust-of-wind",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "wind"
       ],
       "costs": {
         "allOf": [

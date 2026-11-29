@@ -210,7 +210,8 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
             ...(persistence.includesSpace === true ? { includesSpace: true } : {}),
             ...(persistence.bars ? { bars: structuredClone(persistence.bars) } : {}),
             ...(persistence.clock ? { clock: structuredClone(persistence.clock) } : {}),
-            ...(persistence.sourceRules?.length ? { sourceRules: structuredClone(persistence.sourceRules) } : {}) },
+            ...(persistence.sourceRules?.length ? { sourceRules: structuredClone(persistence.sourceRules) } : {}),
+            ...(persistence.endsWhenReached?.length ? { endsWhenReached: structuredClone(persistence.endsWhenReached) } : {}) },
         ...(persistence.bars ? { tags: actionTags(definition) } : {}),
         createdAt: combatStart(combat),
         applied: {},
@@ -1071,6 +1072,57 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         }
     }
     /**
+     * An Action whose area (`options.areaFootprints`: each placement's fields, instant or lasting) reaches a lasting area
+     * that names it in `persistence.endsWhenReached` (`actions`, judged on its actionFacts at its cast level, its damage types as
+     * `damage:<type>` tags whether or not it is tagged so) ends that area, or with `fields: "reached"` takes only the fields
+     * it reached, the rest staying (relocate releases whoever is no longer in it); `leaves` then stands alone over those
+     * fields as its caster's, as a spent budget's does (Web's burning cubes). Run before the Action's own area is made, so
+     * an area never ends itself. Each area takes its first matching ending.
+     * shortcut: only an Action's area reaches; a single target in the area (a Fire Bolt at a webbed creature) and a lasting
+     * area's own later triggers do not, nor is its band of height compared; upgrade with the area-as-target slice.
+     */
+    async function reach({ options, state }) {
+        const reached = options?.areaFootprints;
+        const scene = reached ? game.scenes?.get(reached.sceneId) : null;
+        const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition;
+        if (!scene || !definition || !isActiveGM())
+            return;
+        const own = actionFacts(definition, state?.configuration?.castingLevel ?? null);
+        // A drawn part nobody drew (Prismatic Spray's Red when every creature drew Blue) was never dealt (the draw stage's parts).
+        const drawn = state?.results?.drawResolution?.parts ?? {};
+        const types = (definition.damage ?? [])
+            .filter(part => !(Array.isArray(drawn[part.id ?? ""]) && !drawn[part.id ?? ""].length))
+            .map(part => part.damageType).filter(Boolean);
+        const facts = { ...own, tags: [...new Set([...own.tags, ...types.map(type => `damage:${type}`)])] };
+        for (const { region, flag } of sceneAreas(scene)) {
+            if (!flag.persistence.endsWhenReached?.length || ![...(scene.regions ?? [])].includes(region))
+                continue;
+            const ending = flag.persistence.endsWhenReached.find(entry => evaluatePredicate(entry.actions, facts).ok);
+            if (!ending)
+                continue;
+            const keys = new Set(reached.footprints.flatMap(footprint => footprint.fields.map(field => keyOf(field, flag.topology))));
+            const fields = areaFields(flag, scene);
+            const lost = fields.filter(field => keys.has(keyOf(field, flag.topology)));
+            if (!lost.length)
+                continue;
+            // An attached area's fields go where its Token goes, so it ends whole.
+            const kept = ((ending.fields === "reached") && !flag.attached) ? fields.filter(field => !keys.has(keyOf(field, flag.topology))) : [];
+            if (kept.length)
+                await relocate(region, kept);
+            else
+                await end(region);
+            if (!ending.leaves)
+                continue;
+            const caster = scene.tokens.get(flag.sourceTokenId ?? "");
+            if (!caster) {
+                gmNotice("WILDPATH.NOTICE.AreaLeavesNoCaster", { name: flag.label }, undefined, { game, logger });
+                continue;
+            }
+            // Ended whole, it lost every field, not only those reached.
+            await deriveArea(region, flag, caster, kept.length ? lost : fields, { shape: flag.attached ? AREA_SHAPES.RADIAL : flag.shape, persistence: ending.leaves }, { combat: combatOf(caster, game) ?? game.combat ?? null });
+        }
+    }
+    /**
      * An area's spell ends (dispelled, or its budget spent): a summon carrying it is dismissed with its cast, its Region going
      * with its Token (Flaming Sphere, Guardian of Faith, the 2024 pack); any other area's Region is deleted, one only cast on
      * a summon (Darkness on a Spiritual Weapon) too: carried means summoned by this area's own Action.
@@ -1925,7 +1977,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const fields = offsets.map(offset => foundryOffsetToGridField(offset, { scene: region.parent }).field).filter((field) => !!field);
         return fields.length ? relocate(region, fields, { drawn: true }) : [];
     }
-    return { create, carry, end, endWithSource, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
+    return { create, carry, end, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
         hasCrossingAreas, afterResolution, onEffectDeleted,
         onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas };
 }

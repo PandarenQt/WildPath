@@ -1398,12 +1398,13 @@ export const isKeepEffect = effect => ["keepEffect", "keep-effect"].includes(eff
 
 /**
  * The lasting areas an Action's configuration reaches (a slot's dice, a kept trigger): its own area, what an opened
- * section leaves (`sections.leaves`), what its spent budget leaves (`budget.leaves.persistence`) and a summon's carried
- * area. Each has `triggers`.
+ * section leaves (`sections.leaves`), what its spent budget leaves (`budget.leaves.persistence`), what an Action ending
+ * it leaves (`endsWhenReached[].leaves`) and a summon's carried area. Each has `triggers`.
  */
 export const configuredAreaPersistences = definition => {
   const own = definition?.area?.persistence;
-  return [own, own?.sections?.leaves, own?.budget?.leaves?.persistence, definition?.summon?.area?.persistence]
+  return [own, own?.sections?.leaves, own?.budget?.leaves?.persistence, ...(Array.isArray(own?.endsWhenReached) ? own.endsWhenReached : []).map(entry => entry?.leaves),
+    definition?.summon?.area?.persistence]
     .filter(persistence => Array.isArray(persistence?.triggers));
 };
 
@@ -1774,6 +1775,14 @@ export const AREA_WALL_SENSES =Object.freeze(["move", "sight", "light", "sound"]
  * The moves a lasting area's `bars` judge: a creature's own (voluntary), a push's, pull's, throw's or carry's (forced), and
  * a teleport Action's landing (teleport).
  */
+/**
+ * The keys a lasting area another leaves (a spent budget's, an ended area's) may not have: it stands alone as its caster's
+ * (the areas adapter's deriveArea), with no concentration, height, ending or walls of its own, and nothing that ends it in
+ * turn when reached, which would chain within the one reach that made it.
+ */
+const standaloneKeys = persistence => ["concentration", "elevation", "endsWhen", "dispellable", "budget", "blocks", "walls",
+  "sections", "onObject", "endsWhenReached"].filter(key => persistence[key] != null);
+
 const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
 
 /**
@@ -1786,7 +1795,8 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
  * blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
- * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement]}`.
+ * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
+ * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
  * `sections` makes a wall whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
  * persistence (no duration, concentration, elevation, endsWhen, dispellable, budget, blocks, walls, sections or onObject of its own),
  * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
@@ -1804,7 +1814,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * creatures it covered then (Delayed Blast Fireball's explosion), after everything it held has gone. `budget.springs`
  * ends it once its triggers have sprung that often (a trigger with no `action` only springs it: a glyph stepped on),
  * leaving `budget.leaves` around its center (Symbol's sphere: no concentration, elevation, endsWhen, dispellable, budget,
- * blocks, walls, sections or onObject of its own; a duration of its own is allowed).
+ * blocks, walls, sections, onObject or endsWhenReached of its own; a duration of its own is allowed).
  */
 function validateAreaPersistence(persistence, errors, path="area.persistence", shape=null, bound=null) {
   const fail = (at, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}${at}`, reason));
@@ -1855,6 +1865,23 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   if ( (persistence.sourceRules != null) && !Array.isArray(persistence.sourceRules) ) {
     fail(".sourceRules", "A lasting area's sourceRules are a list of RuleElements.");
   } else if ( persistence.sourceRules ) validateRuleElementList(persistence.sourceRules, `${path}.sourceRules`, errors);
+  // What ends it when an Action's area reaches it (the areas adapter's reach): `actions` a Predicate on that Action's facts;
+  // `fields: "reached"` only the fields reached (not a wall's, whose walls stand on its outline, nor an attached area's,
+  // which go with its Token); `leaves` a lasting area standing alone over them as its caster's (as a spent budget's).
+  if ( (persistence.endsWhenReached != null) && !(Array.isArray(persistence.endsWhenReached) && persistence.endsWhenReached.every(entry => isPlainObject(entry)
+    && Object.keys(entry).every(key => ["actions", "fields", "leaves"].includes(key)) && isPlainObject(entry.actions)
+    && ((entry.fields == null) || (entry.fields === "reached")) && ((entry.leaves == null) || isPlainObject(entry.leaves)))) ) {
+    fail(".endsWhenReached", "A lasting area's endsWhenReached is a list of {actions: Predicate, fields?: \"reached\", leaves?: <lasting area>}.");
+  } else for ( const [index, entry] of (persistence.endsWhenReached ?? []).entries() ) {
+    validatePredicate(entry.actions, `${path}.endsWhenReached.${index}.actions`, errors, bound);
+    if ( (entry.fields === "reached") && (surrounds || (persistence.blocks != null)) ) {
+      fail(`.endsWhenReached.${index}.fields`, "Only a placed area without walls loses the fields reached: not an emanation, one cast on an object, nor a wall that blocks.");
+    }
+    if ( entry.leaves == null ) continue;
+    validateAreaPersistence(entry.leaves, errors, `${path}.endsWhenReached.${index}.leaves`, shape, bound);
+    const own = standaloneKeys(entry.leaves);
+    if ( own.length ) fail(`.endsWhenReached.${index}.leaves`, `What an ended area leaves stands alone as its caster's, so it has no ${own.join(", ")}.`);
+  }
   // How deep it is in feet (a pit's floor): a `fall` with no feet that its trigger runs drops that far.
   if ( (persistence.depth != null) && !(Number.isFinite(persistence.depth) && (persistence.depth > 0)) ) {
     fail(".depth", "A lasting area's depth is a positive number of feet.");
@@ -1949,8 +1976,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
       fail(".budget.leaves", "What a spent area leaves is {shape: \"radial\", size: {value: feet}, persistence}.");
     } else {
       validateAreaPersistence(leaves.persistence, errors, `${path}.budget.leaves.persistence`, "radial", bound);
-      const own = ["concentration", "elevation", "endsWhen", "dispellable", "budget", "blocks", "walls", "sections", "onObject"]
-        .filter(key => leaves.persistence[key] != null);
+      const own = standaloneKeys(leaves.persistence);
       if ( own.length ) fail(".budget.leaves.persistence", `What a spent area leaves stands alone as its caster's, so it has no ${own.join(", ")}.`);
     }
   }
