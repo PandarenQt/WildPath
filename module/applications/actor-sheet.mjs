@@ -33,11 +33,11 @@ function languageKey(entry) {
   return LANGUAGE_KEYS.find(key => (key === entry.toLowerCase()) || (languageLabel(key).toLowerCase() === entry.toLowerCase())) ?? entry;
 }
 
-/** A language a rule gives, in words: "Telepathy 120 ft.", "Any language (spoken)", "Elvish (Telepathic Bond)". */
+/** A language a rule gives, in words: "Telepathy 120 ft.", "Any language (spoken)", "Any language (written)", "Elvish (Telepathic Bond)". */
 function grantedLanguageLabel(grant) {
   const name = languageLabel(grant.language);
   const ranged = Number(grant.range) > 0 ? game.i18n.format("WILDPATH.LANGUAGES.Ranged", {language: name, range: grant.range}) : name;
-  const notes = [grant.spokenOnly ? "WILDPATH.LANGUAGES.Spoken" : null, grant.bond ? "WILDPATH.LANGUAGES.Bond" : null].filter(Boolean)
+  const notes = [grant.spokenOnly ? "WILDPATH.LANGUAGES.Spoken" : null, grant.writtenOnly ? "WILDPATH.LANGUAGES.Written" : null, grant.bond ? "WILDPATH.LANGUAGES.Bond" : null].filter(Boolean)
     .map(note => game.i18n.localize(note));
   return notes.length ? `${ranged} (${notes.join(", ")})` : ranged;
 }

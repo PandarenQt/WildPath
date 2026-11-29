@@ -21,7 +21,8 @@ Foundry calls when the passage enters the page):
 - **Anyone else** reads it as their character and the creatures whose Tokens they control
   (`helpers/languages.mts` `understands`):
   - **Written text** (a journal): a creature knows the language (`training.languages`, its rules' `GrantLanguage`;
-    `standard` and `rare` stand for all of them), or reads every language (`GrantLanguage any`: Comprehend Languages).
+    `standard` and `rare` stand for all of them), or reads every language (`GrantLanguage any`: Comprehend Languages; with `writtenOnly`, written text only:
+    The Third Eye's Greater Comprehension).
   - **Spoken text** (chat, a bubble) is also understood:
     - by a reader who understands every spoken language (`any`, `spokenOnly`: Tongues, Comprehend Languages);
     - from a speaker whose Tongues makes it understood by any creature with a language (`understood`);

@@ -241,6 +241,6 @@ test("a language row (GrantLanguage): its language and Telepathy's range, edited
   const {grantedLanguagesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   assert.deepEqual(grantedLanguagesFromRuleElements([{ruleElements: [...edited, {schemaVersion: 1, id: "tongues", type: "GrantLanguage",
     data: {language: "any", spokenOnly: true, understood: true}}]}]).map(({source: _source, ...grant}) => grant),
-  [{language: "telepathy", range: 120, spokenOnly: false, understood: false, bond: false},
-    {language: "any", range: null, spokenOnly: true, understood: true, bond: false}]);
+  [{language: "telepathy", range: 120, spokenOnly: false, writtenOnly: false, understood: false, bond: false},
+    {language: "any", range: null, spokenOnly: true, writtenOnly: false, understood: true, bond: false}]);
 });

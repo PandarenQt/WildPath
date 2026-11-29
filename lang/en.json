@@ -190,6 +190,7 @@
       "beasts": "Beasts",
       "Ranged": "{language} {range} ft.",
       "Spoken": "spoken",
+      "Written": "written",
       "Bond": "bonded",
       "Tag": "Language",
       "Fonts": "Fonts for languages",

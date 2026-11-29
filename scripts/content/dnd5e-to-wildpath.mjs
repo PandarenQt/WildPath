@@ -282,6 +282,8 @@ function marginEffects(effects, margined) {
 // cast). Sanctuary's "casts a spell, or deals damage" is Warded's own (EFFECTS_BY_NAME).
 const ENDS_ON_ACTING = /\bmakes? an attack roll, deals? damage, or casts? a spell\b/iu;
 const ACTING_ENDINGS = Object.freeze(["attacks", "damages", {when: "acts", actions: {tagsAny: ["cast"]}}]);
+// "The condition ends early immediately after it deals damage" (a Nycaloth's Shadowy Teleport): its damage alone.
+const ENDS_ON_DAMAGING = /\bends early immediately after (?:it|the [^.,]{1,40}?) deals damage\b/iu;
 // "until the aboleth dies or is on a different plane of existence from the target" (Dominate Mind): its giver's death or
 // another plane than its creature's ends it.
 const ENDS_WITH_SOURCE_AWAY = /\buntil (?:the|its) [^.,]{1,40}? dies or is on a different plane\b/iu;
@@ -3401,6 +3403,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
                 ? (template ?? itemEnchantDefinition({document, activity, activities, system, spell, level, pool, usesOf, scales, notes}))
                 : null))))))
       ?? moveUse({document, activity, system, spell, level, pool}) ?? commonAgainDefinition({document, activity, system, spell, level, pool, img});
+    // An own teleport's dnd5e effects land on its user as it arrives (Moonlight Step's Advantage on its next attack roll).
+    if ( ownTeleport && definition?.teleport && activity.effects?.length ) {
+      const effectNotes = [];
+      const {effects} = convertActivity({document, activity, system, spell, level, scales, notes: effectNotes, pool, saveDC, spellDC, creature,
+        beasts, names});
+      if ( effects?.length ) definition = {...definition, effects};
+      notes.push(...effectNotes.filter(note => note.startsWith("effect:")));
+    }
     if ( definition && trapTier ) definition = trapDefinition(definition, itemName, hazard?.at);
     // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
     // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
@@ -3621,6 +3631,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         lasted ||= Boolean(lasts);
         return {...effect, slug: marked.slug, ...(marked.only ? {replacesEarlier: true} : {}), ...(lasts ? {duration: markLasts} : {})};
       })};
+      // A marker whose own words are its follow-up's (Witch Bolt's Sustained Lightning) is that follow-up's mark, not rules
+      // by hand: where its target must be is the follow-up's note.
+      const own = (document.effects ?? []).find(effect => effect.name === marked.name)?.description;
+      if ( (marked === followUp) && TURN_FOLLOW_UP.test(plainText({system: {description: {value: own ?? ""}}})) ) {
+        notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${marked.name}" marks its creature only; its rules are by hand`));
+      }
     }
     if ( mark && (activity === mark.activity) ) notes.push(lasted ? "mark: other ways its text ends it are by hand"
       : "mark: how long it lasts and other ways its text ends it are by hand");
@@ -3630,8 +3646,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     if ( activity === followUp?.activity ) {
       definition = turnFollowUpDefinition(definition, followUp);
+      // "even if the first attack missed" (Witch Bolt): a missed attack marks no one, so that use is by hand.
+      const missed = /\beven if [^.]*\bmissed\b/iu.exec(plainText(document))?.[0];
       notes.splice(0, notes.length, ...notes.filter(note => !/^(?:not automated|activation:|range:)/u.test(note)),
-        `follow-up: where its target must be ("${/\bif it is [^.]*/iu.exec(plainText(document))?.[0] ?? "its text"}") is by hand`);
+        `follow-up: where its target must be ("${/\b(?:if it is|The spell ends if) [^.]*/iu.exec(plainText(document)
+          .replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{([^}]*)\})?/gu, (_, key, label) => label ?? key))?.[0]
+          ?? "its text"}") is by hand`, ...(missed ? [`follow-up: its use after a miss ("${missed}") is by hand`] : []));
     }
     // What a summoned creature does at its summoner's cost (dnd5e's "Bonus Action used by summoner"; "As a Bonus Action,
     // you can move the sphere up to 30 feet"): its summoner pays (`controllerCosts`), and moving it is that many feet of
@@ -5092,10 +5112,16 @@ export function healingBlockedWhile(text) {
  * shortcut: two copies from different sources share the slug, so attacking either source lifts both: a custom effect
  * stays one effect (Q93 (d)), where a condition is one instance per source (Q19).
  */
-function effectTextRules(document, effect, given=[], failure=null) {
+function effectTextRules(document, effect, given=[], failure=null, onUser=false, restChosen=false) {
   const own = String(effect?.description ?? "").replace(/<[^>]+>/gu, " ");
+  const failed = (failure || own.trim()) ? "" : (/\b(?:Failure:|On a failed save\b)(.*?)(?:\bSuccess:|$)/su.exec(plainText(document))?.[1] ?? "");
+  // An effect with no words on its own user (`onUser`: no save) takes its item's sentence giving that user its next attack
+  // roll's mode (Moonlight Step's "you have Advantage on the next attack roll you make before the end of this turn"). Only
+  // that one: an item's other sentences may be another option's (Alter Self's Swim Speed is Aquatic Adaptation's).
+  const itemWords = !failure && !own.trim() && !failed && onUser;
   // The 2024 books link their rules ("can't take &Reference[Reaction]{Reactions}"). `failure`: the words its caller read.
-  const words = ((failure || own.trim()) ? (failure || own) : (/\b(?:Failure:|On a failed save\b)(.*?)(?:\bSuccess:|$)/su.exec(plainText(document))?.[1] ?? ""))
+  const words = ((failure || own.trim()) ? (failure || own)
+    : (itemWords ? plainText(document).split(/(?<=\.)\s+/u).filter(part => rollsOf(part)?.next).join(" ") : failed))
     .replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
   const sentences = words.split(/(?<=\.)\s+/u);
   // "While Poisoned, the creature ... can't take Reactions" (a Dretch's Fetid Cloud): only while it has that condition,
@@ -5105,26 +5131,45 @@ function effectTextRules(document, effect, given=[], failure=null) {
     const conditionId = sentence ? CONDITION_MAP[/^\s*While (\w+),/u.exec(sentence)?.[1]?.toLowerCase()] : null;
     return sentence ? [{schemaVersion: 1, ...made, ...(conditionId ? {predicate: {hasCondition: conditionId}} : {})}] : [];
   };
-  const kinds = entry => (entry.data?.domains ?? entry.data?.resources ?? []).map(key => `${entry.type}:${String(key).split(".")[0]}`);
+  // A grant's kind is its mode or language (Alter Self's swim Speed, from its changes, is not given again by its words).
+  const kinds = entry => (entry.data?.domains ?? entry.data?.resources ?? [entry.data?.mode ?? entry.data?.language].filter(Boolean))
+    .map(key => `${entry.type}:${String(key).split(".")[0]}`);
   const held = new Set(given.flatMap(kinds));
   // What each sentence says of its creature's own d20 rolls (rollsOf), by sentence. In a failed save's words "you" is the
   // Action's user, not the creature the effect lands on.
-  const readings = sentences.map(part => rollsOf(part)).map(reading => (reading && (own.trim() || !reading.you)) ? reading : null);
+  const readings = sentences.map(part => rollsOf(part)).map(reading => (reading && (own.trim() || itemWords || !reading.you)) ? reading : null);
   const lists = readings.filter(reading => reading && !reading.next);
   const next = readings.find(reading => reading?.next);
   const others = sentences.find(part => OTHERS_THAN_SOURCE.test(part));
+  const against = AGAINST_SOURCE.exec(words)?.[1]?.toLowerCase();
   const slug = /\bcan(?:not|[’']t) make Opportunity ?Attacks\b/iu.test(words) ? "no-opportunity-attacks"
-    : (others ? (slugify(effect?.name) || null) : null);
+    : ((others || against) ? (slugify(effect?.name) || null) : null);
+  // shortcut: a benefit chosen as a rest ends (`restChosen`: Bestial Soul's "until you finish your next short or long
+  // rest") keeps its lasting grants (light, a Speed, reading) by hand, as its Action has no cost and nothing would end
+  // them; upgrade when a rest-chosen benefit and a Short Rest ending are parts.
+  const light = restChosen ? null : EFFECT_LIGHT.exec(words);
+  const bright = (light?.[1].toLowerCase() === "bright") ? Number(light[2]) : 0;
   const base = [...rule(/\bSpeed is halved\b/iu, {id: "speed-halved", type: "Modifier", data: {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5}}),
     // Every Speed 0, as its changes give it (effectRules): movement capped at 0, which caps the other Speeds too.
     ...rule(SPEED_ZERO, {id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}),
     ...rule(/\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu, {id: "no-reaction", type: "ResourceCap",
       data: {resources: ["reaction"], maximum: 0}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
-      predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : [])];
+      predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : []),
+    // "it has disadvantage on attack rolls against you" (Glimmering): only on the creature that gave it (the slug's source).
+    ...((against && slug) ? [rollModeRule(`source-${against}`, ["attack"], against, {equals: {path: `attack.fromTarget.${slug}`, value: true}})] : []),
+    // "The glimmering creature sheds dim light in a 5-foot radius": the light its creature sheds.
+    ...(light ? [{schemaVersion: 1, id: "sheds-light", type: "GrantLight",
+      data: {bright, dim: bright ? bright + (Number(light[3]) || 0) : Number(light[2])}}] : []),
+    // "You gain a swimming speed equal to your walking speed" (Bestial Soul): that movement mode, as fast as its Speed.
+    ...[...new Set((restChosen ? [] : sentences).map(part => SPEED_EQUAL.exec(part)?.[1]?.toLowerCase()).filter(Boolean))]
+      .map(mode => movementEqualToSpeed(`${MOVEMENT_WORDS[mode] ?? mode}-speed`, MOVEMENT_WORDS[mode] ?? mode)),
+    // "You can read any language" (The Third Eye): written text in every language, not speech (`writtenOnly`).
+    ...rule(restChosen ? /(?!)/u : READS_ANY, {id: "read-any-language", type: "GrantLanguage", data: {language: "any", writtenOnly: true}})];
   // One effect has one duration: the others' sentence's "until", the effect's own beside another rule read, else the first
   // list's. A list timed otherwise is left unread (by hand), never cut or stretched to it.
-  const until = others ? /\buntil the (start|end) of your next turn\b/iu.exec(others)?.[1]?.toLowerCase() : null;
+  // One hindering attacks on its source alone is timed by any of its sentences ("glimmers ... until the start of your next turn").
+  const until = (others || against) ? /\buntil the (start|end) of your next turn\b/iu.exec(others ?? words)?.[1]?.toLowerCase() : null;
   const time = until ? {value: 1, units: "rounds", expiry: (until === "end") ? "sourceTurnEnd" : "sourceTurnStart"}
     : ((base.length || others) ? null : (lists[0]?.duration ?? null));
   const timed = lists.filter(reading => JSON.stringify(reading.duration ?? null) === JSON.stringify(time));
@@ -5147,19 +5192,56 @@ function effectTextRules(document, effect, given=[], failure=null) {
   // saying only this and the Long Rest is read whole.
   const again = /\buntil\b[^.]* or (?:they|you) use this feature again\b/iu.test(words);
   const restOrAgain = /^\s*This \w+ lasts until (?:you|the caster|they) finish(?:es)? a Long Rest or (?:they|you) use this feature again\.?\s*$/iu;
+  // "the next attack roll against it has advantage, and if that attack hits, the target takes an extra 1d6 lightning
+  // damage" (Glimmering): rules on its creature for that one attack (`attackedNext`), which textEffect gives an effect of
+  // their own ending on it (`endsWhen: "attacked"`), so the rest of the effect lasts.
+  const nextAgainst = itemWords ? null : sentences.map(part => NEXT_AGAINST.exec(part)).find(Boolean);
+  const [, againstMode, enrichedNumber, enrichedFaces, enrichedType, number, faces, type] = nextAgainst ?? [];
+  const extraType = (enrichedType ?? type)?.toLowerCase();
+  const attackedNext = nextAgainst ? [rollModeRule("next-attacked", ["attacked"], againstMode.toLowerCase()),
+    ...((enrichedFaces ?? faces) ? [{schemaVersion: 1, id: "next-attacked-damage", type: "ExtraDamage", data: {domains: ["attacked"],
+      expression: {type: "dice", number: Number(enrichedNumber ?? number), faces: Number(enrichedFaces ?? faces)},
+      ...(DAMAGE_TYPES.includes(extraType) ? {damageType: extraType} : {})}}] : [])] : null;
   // `repeats`: some of what it says is already given. `unread`: its sentences but one that only gives a roll mode taken.
   const taken = new Set([...timed, ...((nextKept || nextHeld) ? [next] : [])]);
-  const unread = sentences.filter((part, index) => part.trim() && !(taken.has(readings[index]) && readings[index].plain)
-    && !restOrAgain.test(part) && !SPEED_ZERO_ONLY.test(part));
+  // Words taken from its item leave none of the effect's own unread: the item's other sentences are its other rules.
+  // A sentence saying only what was read is read whole.
+  const whole = [restOrAgain, SPEED_ZERO_ONLY, NEXT_AGAINST, ...(slug ? [AGAINST_ONLY] : []),
+    ...(restChosen ? [] : [READS_ANY_ONLY, SPEED_EQUAL_ONLY, LIGHT_ONLY])];
+  const unread = itemWords ? [] : sentences.filter((part, index) => part.trim() && !(taken.has(readings[index]) && readings[index].plain)
+    && !whole.some(pattern => pattern.test(part)));
   // Every roll mode read is its user's as well ("you and the chosen creatures"), and nothing else is.
   const alsoUser = Boolean(timed.length) && timed.every(reading => reading.alsoUser) && !base.length && !nextKept;
   return {slug, ruleElements, unread, repeats: (ruleElements.length < read.length) || nextHeld, ...(alsoUser ? {alsoUser} : {}),
-    ...(nextKept ? {nextAttack: nextKept} : {}), ...(rests ? {restsLeft: 1} : {}), ...(again ? {replacesEarlier: true} : {}),
-    ...(duration ? {duration} : {})};
+    ...(nextKept ? {nextAttack: nextKept} : {}), ...(attackedNext ? {attackedNext} : {}), ...(rests ? {restsLeft: 1} : {}),
+    ...(again ? {replacesEarlier: true} : {}), ...(duration ? {duration} : {})};
 }
 // "have its Speed reduced to 0" (a Hunting Trap's failure, effectTextRules); and a sentence saying only that, read whole.
 const SPEED_ZERO = /\bSpeed (?:is )?reduced to 0\b/iu;
 const SPEED_ZERO_ONLY = /^\s*(?:and )?(?:have|has) its Speed reduced to 0(?: until the (?:start|end) of its next turn)?\.?\s*$/iu;
+// "gain a swimming speed equal to your walking speed", "a Climb Speed equal to your Speed" (effectTextRules); its mode word.
+const SPEED_EQUAL = /\bgain an? (swimming|climbing|flying|burrowing|swim|climb|fly|burrow) speed equal to your (?:walking )?speed\b/iu;
+const MOVEMENT_WORDS = Object.freeze({swimming: "swim", climbing: "climb", flying: "fly", burrowing: "burrow"});
+// A sentence saying only what `pattern` reads after its subject ("The creature sheds ...", "You gain ..."), then `tail`:
+// read whole, so it leaves no by-hand note (effectTextRules).
+const sayingOnly = (pattern, tail="") => new RegExp(String.raw`^\s*[^.,;]*` + pattern.source + tail + String.raw`\.?\s*$`, "iu");
+const SPEED_EQUAL_ONLY = sayingOnly(SPEED_EQUAL);
+// "You can read any language" (effectTextRules), not "can't".
+const READS_ANY = /(?<!\bcan(?:not|[’']t) )\bread any (?:written )?language\b/iu;
+const READS_ANY_ONLY = sayingOnly(READS_ANY);
+// "sheds dim light in a 5-foot radius", "sheds bright light in a 10-foot radius and dim light for an additional 10 feet"
+// (effectTextRules): the light its creature sheds.
+const EFFECT_LIGHT = /\bsheds (bright|dim) light in an? (\d+)-foot radius(?: and dim light for an additional (\d+) feet)?/iu;
+const LIGHT_ONLY = sayingOnly(EFFECT_LIGHT);
+// "it has disadvantage on attack rolls against you" (effectTextRules): its creature's attacks on the effect's source. Not
+// other creatures' ("Fiends have Disadvantage on attack rolls against you": a ward on its source).
+const AGAINST_SOURCE = /\b(?:it|the target|the creature) has (advantage|disadvantage) on attack rolls against you\b(?! or\b)/iu;
+const AGAINST_ONLY = sayingOnly(AGAINST_SOURCE, String.raw`(?: until the (?:start|end) of your next turn)?`);
+// "the next attack roll against it has advantage, and if that attack hits, the target takes an extra 1d6 lightning damage"
+// (effectTextRules), a sentence saying only that: its die (an enricher's or plain) and type.
+const NEXT_AGAINST = new RegExp(String.raw`^\s*(?:In addition, )?the next attack roll (?:made )?against (?:it|the target|this creature) has `
+  + String.raw`(advantage|disadvantage)(?:, and if that attack hits, (?:the target|it) takes an extra `
+  + String.raw`(?:\[\[\/damage (\d+)d(\d+)(?: type=(\w+))?\]\]|(\d+)d(\d+) (\w+)) damage)?\.?\s*$`, "iu");
 // The sentence of an effect that hinders its creature's attacks on anyone but its source (effectTextRules). Not one that
 // spares others too ("other than you or another Barbarian": Power of the Wilds' Lion), which one slug cannot say.
 const OTHERS_THAN_SOURCE = /\bdisadvantage on attack rolls against (?:targets|creatures) other than you\b(?! or\b)/iu;
@@ -5230,15 +5312,18 @@ function rollsOf(sentence) {
 
 /**
  * The rules an effect with none of its own takes from its item's text (Antitoxin's Advantage on saves against Poisoned)
- * and from its own words (`told`: effectTextRules).
+ * and from its own words (`told`: effectTextRules). The rules for the next attack against its creature (`attackedNext`)
+ * are its own when it has no others, ending on that attack; beside others they are `nextAttacked`, an effect of their own.
  */
 function textEffect(document, told) {
   const rules = [...savesAgainstRules(plainText(document), identifierOf(document)), ...hitDieOutcomeRules(plainText(document), identifierOf(document)),
     ...told.ruleElements,
     ...(told.nextAttack ? [told.nextAttack] : [])];
-  return (rules.length || told.slug) ? {...(told.slug ? {slug: told.slug} : {}), ruleElements: rules,
-    ...(told.nextAttack ? {endsWhen: "attacks"} : {}), ...(told.restsLeft ? {restsLeft: told.restsLeft} : {}),
-    ...(told.replacesEarlier ? {replacesEarlier: true} : {}), ...(told.duration ? {duration: told.duration} : {})} : null;
+  const alone = !rules.length && !told.slug && told.attackedNext;
+  return (rules.length || told.slug || alone) ? {...(told.slug ? {slug: told.slug} : {}), ruleElements: alone || rules,
+    ...(told.nextAttack ? {endsWhen: "attacks"} : (alone ? {endsWhen: "attacked"} : {})), ...(told.restsLeft ? {restsLeft: told.restsLeft} : {}),
+    ...(told.replacesEarlier ? {replacesEarlier: true} : {}), ...(told.duration ? {duration: told.duration} : {}),
+    ...((told.attackedNext && !alone) ? {nextAttacked: told.attackedNext} : {})} : null;
 }
 
 /**
@@ -7046,8 +7131,9 @@ const plainText = document => String(document.system?.description?.value ?? "").
 const NARRATIVE_MARKERS = new Set(["Detect Magic", "Detect Evil and Good", "Detect Poison and Disease", "Disguised", "Cannot Lie",
   "Water Breathing", "Water Walking", "Speaking with Plants", "Speaking with Animals", "Carrying Message", "Altered Appearance",
   "Hidden from Divination", "Comprehending Languages", "Tongues", "Telepathic Bond", "Scrying",
-  // Mind Spike: "you always know the target's location"; Calm Emotions' indifference; Jump's 30-foot jumps.
-  "Spiked", "Indifference", "Jump",
+  // Mind Spike: "you always know the target's location"; Calm Emotions' indifference; Jump's 30-foot jumps;
+  // Bestial Soul's longer jumps (jumps are not tracked).
+  "Spiked", "Indifference", "Jump", "Saltatorial Soul",
   // Arcanist's Magic Aura's "Masked"; telepathy and speech only.
   "Masked", "Psychic Whispers", "Telepathically Linked", "Universal Speech",
   // Levitate's hovering (heights are not tracked), Divine Sense, a cloak's water breathing, a changed look, a ring's sight.
@@ -7665,6 +7751,12 @@ const EFFECTS_BY_HAND = Object.freeze({
   // spell damage reads `attacked`-style rules.
   "bestow-curse/Curse Resilience": {slug: "cursed-resilience", ruleElements: [markDamage("cursed-resilience", "necrotic", 8)]}
 });
+
+/**
+ * Slips in dnd5e's data, `<identifier>/<activity>` to the effect it means: the PHB's Curse Actions links Curse Attacks'
+ * effect, which would give its target Disadvantage on attacks against its caster.
+ */
+const EFFECT_ERRATA = Object.freeze({"bestow-curse/Curse Actions": "Cursed Actions"});
 
 /** What an activity's own row in EFFECTS_BY_HAND is (Bestow Curse's Curse Attacks), else its document's. */
 const effectsByHand = (document, activity) => EFFECTS_BY_HAND[`${identifierOf(document)}/${activity?.name}`]
@@ -8941,22 +9033,30 @@ function turnSaveRepeat({document, activities, system, spell, level, scales, sav
 
 /**
  * "On each of your turns, such a phantasm can deal 2d8 Psychic damage to the target" (Phantasmal Force): a passive damage
- * activity its user deals on its own turns to the creature its other activity marked. `{activity, name, slug, resourceId}`:
+ * activity its user deals on its own turns to the creature its other activity marked; "On each of your subsequent turns,
+ * you can take a Bonus Action to deal 1d12 Lightning damage to the target" (Witch Bolt): one with its own action cost,
+ * which it keeps (turnFollowUpDefinition). Its damage activity is one marking no one. `{activity, name, slug, resourceId}`:
  * that activity, the marker's name and slug (its dnd5e effect with no status) and its once-a-turn pool's id, else null. Its Action
  * (turnFollowUpDefinition) reaches only a creature with that marker from its user (`targeting.sourceCondition`), on its
  * user's turn (`requires` ownTurn), once a turn (a GrantResource refilled each turn, Blink Steps' shape).
  */
 function turnFollowUp(document, activities) {
-  if ( !/\bOn each of your turns, [^.]*?\bcan deal [^.]*?\bdamage to the target\b/iu.test(plainText(document)) ) return null;
-  const activity = activities.find(entry => (entry.type === "damage") && !entry.activation?.type && (entry.damage?.parts ?? []).length);
+  if ( !TURN_FOLLOW_UP.test(plainText(document)) ) return null;
+  const activity = activities.find(entry => (entry.type === "damage") && !(entry.effects ?? []).length && (entry.damage?.parts ?? []).length);
   const marked = activities.flatMap(entry => (entry.effects ?? []).map(ref => (document.effects ?? []).find(effect => effect._id === ref._id)))
     .find(effect => effect && !effectStatuses(effect).length);
   // Its pool is its document's, not its activity's name (often "Damage" or ""); the Hat's copy of the spell shares it.
   return (activity && marked) ? {activity, name: marked.name, slug: slugify(marked.name), resourceId: `${identifierOf(document)}-follow-up`} : null;
 }
 
-/** Its follow-up's Action (turnFollowUp): at the marked creature, on its user's turn, once a turn; a later use of its spell. */
-const turnFollowUpDefinition = (definition, followUp) => ({...definition, costs: {allOf: [{capability: followUp.resourceId, amount: 1}]},
+const TURN_FOLLOW_UP = /\bOn each of your (?:subsequent )?turns, [^.]*?\bcan (?:take an? (?:Bonus Action|action|Magic action) to )?deal [^.]*?\bdamage to the target\b/iu;
+
+/**
+ * Its follow-up's Action (turnFollowUp): at the marked creature, on its user's turn, once a turn, at its activity's own
+ * action cost (Witch Bolt's Bonus Action; none for a passive one); a later use of its spell.
+ */
+const turnFollowUpDefinition = (definition, followUp) => ({...definition, costs: {allOf: [
+  ...(definition.costs?.allOf ?? []).filter(cost => Object.values(ACTIVATION_COST).includes(cost.capability)), {capability: followUp.resourceId, amount: 1}]},
   range: {type: "special"}, targeting: {type: "single", required: true, count: 1, sourceCondition: followUp.slug},
   requires: {equals: {path: "ownTurn", value: true}}, metadata: {...(definition.metadata ?? {}), followUp: true}});
 
@@ -9805,8 +9905,9 @@ function utilityTeleport(document, activity, system) {
   const beside = teleports ? null : /\bteleports? to an unoccupied space within (?:\[\[lookup @range\.value[^\]]*\]\]|(\d+)) feet of an? (?:[^.]|\.(?=\w))*?\bwithin (\d+) feet of\b/iu
     .exec(text);
   const found = teleports ?? beside;
-  // Not one that attacks too (a Sphinx's Arcane Prowl: "and it makes one Claw attack").
-  if ( !found || /\battack\b/iu.test(text.slice(found.index).split(/(?<=[.!?])\s/u)[0]) ) return null;
+  // Not one that attacks too (a Sphinx's Arcane Prowl: "and it makes one Claw attack"); Advantage on its next attack roll
+  // (Moonlight Step) is its effect's, not an attack.
+  if ( !found || /\battack\b/iu.test(text.slice(found.index).split(/(?<=[.!?])\s/u)[0].replace(/\bnext attack roll\b/giu, "")) ) return null;
   const near = number(pick(activity, system, "range").value) ?? number(found[1]);
   const value = beside ? (near ?? 0) + Number(beside[2]) : near;
   return (value > 0) ? {...activity, teleport: {value, units: "ft"}} : null;
@@ -11410,7 +11511,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // item's switched-off effect is its enchantment or its passive (Dwarven Plate, an Arrow-Catching Shield).
   const toggled = ((activity.type === "utility") && (document.type === "feat") && (pick(activity, system, "target").affects?.type === "self")
     && ((document.effects ?? []).length === 1) && document.effects[0].transfer && document.effects[0].disabled) ? [{_id: document.effects[0]._id}] : [];
-  const references = activity.effects?.length ? activity.effects : (effectsByHand(document, activity)
+  const meant = (document.effects ?? []).filter(effect => effect.name === EFFECT_ERRATA[`${identifierOf(document)}/${activity.name}`]);
+  const references = meant.length ? meant.map(effect => ({_id: effect._id})) : activity.effects?.length ? activity.effects : (effectsByHand(document, activity)
     ? (document.effects ?? []).filter(effect => !effect.transfer).map(effect => ({_id: effect._id})) : toggled);
   const byHand = effectsByHand(document, activity);
   // A grapple's or restraint's escape (holdMetadata): its DC, from its Escape Check activity, "(escape DC 13)" or the check
@@ -11472,7 +11574,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // A set trap's effect reads what its failure says ("take 1d4 Piercing damage and have its Speed reduced to 0"), which
     // dnd5e leaves out of the effect's own empty words (gearTrap).
     const told = effectTextRules(document, effect, [...converted, ...effects.flatMap(entry => entry.ruleElements ?? [])],
-      ((activity.type === "save") && !activity.activation?.type) ? gearTrap(document)?.words : null);
+      ((activity.type === "save") && !activity.activation?.type) ? gearTrap(document)?.words : null,
+      !definition.save && ["self", "space"].includes(pick(activity, system, "target").affects?.type),
+      ["shortRest", "longRest"].includes(pick(activity, system, "activation").type));
     const named = (!hand && !converted.length && effect) ? ((effect.name === "Lingering Acid") ? lingeringAcid(document)
       : (EFFECTS_BY_NAME[effect.name] ?? textEffect(document, told))) : null;
     // One whose words only repeat what this Action's earlier effects give (the Beholder's Slowing Ray's copy) adds nothing.
@@ -11481,7 +11585,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // A marker with no condition of its own read from its words alone (Mind Whip's no Reaction) keeps its by-hand note
     // for what else they say ("it must choose whether it gets a move, an action, or a bonus action"), unless all else is
     // the repeated save its Action reads (repeatSaveFields: Phantasmal Killer's Fears Manifested).
-    const read = [...told.ruleElements.map(rule => rule.id), ...(told.nextAttack ? [told.nextAttack.id] : []), ...(told.slug ? [told.slug] : [])];
+    const read = [...told.ruleElements.map(rule => rule.id), ...(told.nextAttack ? [told.nextAttack.id] : []),
+      ...(told.attackedNext ?? []).map(rule => rule.id), ...(told.slug ? [told.slug] : [])];
     const repeated = (definition.save && (onFailure.saveOutcomePolicy === "failure") && repeatSaveFields(ownText, damage).repeatSave)
       ? repeatSaveFields({system: {description: {value: effect?.description ?? ""}}}, damage).wording?.split(/(?<=\.)\s+/u) : null;
     const unread = told.unread.map(repeatText).filter(sentence => !repeated?.some(part => sentence.includes(part) || part.includes(sentence.trim())));
@@ -11530,10 +11635,17 @@ function convertActivity({document, activity, system, spell, level, scales, note
         // One its text gives on a successful save only (Irresistible Dance's Short Dance), where dnd5e applies it on either.
         ...(onUser ? {appliesTo: "source"} : ((definition.save && named?.saveOutcomePolicy) ? {saveOutcomePolicy: named.saveOutcomePolicy} : onFailure)),
         ...(concentration ? {concentration: true} : {})});
+      const landed = effects.at(-1);
       // Its words' "you and the chosen creatures" (Watcher's Will): the same on its user, who spends no target on itself (Q66).
       if ( !onUser && !hand && !converted.length && !EFFECTS_BY_NAME[effect?.name] && told.alsoUser ) {
         const {saveOutcomePolicy: _outcome, ...own} = structuredClone(effects.at(-1));
         effects.push({...own, id: `effect-${effects.length + 1}`, appliesTo: "source"});
+      }
+      // The next attack against its creature (Glimmering's Advantage and extra damage), beside its other rules: an effect
+      // of its own for as long, ending on that attack, so the rest lasts.
+      if ( named?.nextAttacked ) {
+        const {slug: _slug, replacesEarlier: _replaces, ...rest} = landed;
+        effects.push({...rest, id: `effect-${effects.length + 1}`, ruleElements: structuredClone(named.nextAttacked), endsWhen: "attacked"});
       }
     } else if ( textual?.conditions.length && !textual.choose && (textLasts !== false) ) {
       // One with no status whose text names the conditions it gives (a Poisoned Needle's "has the Poisoned condition for
@@ -11557,9 +11669,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
     }
     // Ending once its creature attacks, deals damage or casts a spell, in its text or its effect's own words (One with
     // Shadows' Invisible says it there alone).
-    if ( ENDS_ON_ACTING.test(`${plainText(ownText)} ${plainText({system: {description: {value: effect?.description ?? ""}}})}`) ) {
-      for ( const entry of effects.slice(first) ) withEndings(entry, ACTING_ENDINGS);
-    }
+    const ownWords = `${plainText(ownText)} ${plainText({system: {description: {value: effect?.description ?? ""}}})}`;
+    if ( ENDS_ON_ACTING.test(ownWords) ) for ( const entry of effects.slice(first) ) withEndings(entry, ACTING_ENDINGS);
+    else if ( ENDS_ON_DAMAGING.test(ownWords) ) for ( const entry of effects.slice(first) ) withEndings(entry, ["damages"]);
     if ( effects.length > first ) groups.push({label: effect?.name ?? `Effect ${groups.length + 1}`, ids: effects.slice(first).map(entry => entry.id),
       opening: String(effect?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 30)});
   }

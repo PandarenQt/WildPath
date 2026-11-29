@@ -124,7 +124,8 @@ above:
   and the document's "End <...>" Action has `sourceCondition` of that slug and `ends: {statuses: [slug], fromSource:
   true}`. A follow-up at the marked creature: a later Action of the spell (`metadata.followUp`) with `sourceCondition`
   of the cast's marker, `requires: {equals: {path: "ownTurn", value: true}}` and a cost from its own GrantResource
-  `{maximum: 1, recovery: "turn"}`, its pool named after its document (`<identifier>-follow-up`) (Phantasmal Force's Phantasm Damage, once on each of its caster's turns). A homebrew
+  `{maximum: 1, recovery: "turn"}`, its pool named after its document (`<identifier>-follow-up`) (Phantasmal Force's Phantasm Damage, once on each of its caster's turns),
+  beside its own action cost when it has one (Witch Bolt's Bonus Action "on each of your subsequent turns", 2026-11-29; a missed attack marks no one, so its "even if the first attack missed" is noted by hand). A homebrew
   Hunter's Death Mark writes the same: a hit offer marks the creature, and a Bonus Action "Collect" reaches only it,
   deals 3d10 and ends the mark.
   An automatic Action carries no `sourceCondition` (`runAuthorityAction` sets its own targeting), so a lasting area's

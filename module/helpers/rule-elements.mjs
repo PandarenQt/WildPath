@@ -717,7 +717,7 @@ export function grantedLightsFromRuleElements(owners=[], context={}) {
     collectRuleElementContributions({ruleElements, context, source}).contributions.lights);
 }
 
-/** The languages a creature's grants give (`GrantLanguage`): `{language, range, spokenOnly, understood, bond}`, one each. */
+/** The languages a creature's grants give (`GrantLanguage`): `{language, range, spokenOnly, writtenOnly, understood, bond}`, one each. */
 export function grantedLanguagesFromRuleElements(owners=[], context={}) {
   return owners.flatMap(({ruleElements=[], source=null}) =>
     collectRuleElementContributions({ruleElements, context, source}).contributions.languages);
@@ -726,8 +726,9 @@ export function grantedLanguagesFromRuleElements(owners=[], context={}) {
 /**
  * A language it knows or understands (2024): `language` is a language's key, `any` (every language: Comprehend
  * Languages, Tongues), `beasts` (Speak with Animals) or `telepathy`. `range` in feet (Telepathy's); `spokenOnly`: only
- * what is spoken (Tongues, Speak with Animals), not written; `understood`: what it says is understood by any creature
- * that knows a language (Tongues); `bond`: only among creatures sharing the bond (Telepathic Bond).
+ * what is spoken (Tongues, Speak with Animals), not written; `writtenOnly`: only what is written (The Third Eye's "read
+ * any language"), not spoken; `understood`: what it says is understood by any creature that knows a language (Tongues);
+ * `bond`: only among creatures sharing the bond (Telepathic Bond).
  */
 function grantLanguageRuleElement(ruleElement, context) {
   const data = ruleElement.data;
@@ -735,8 +736,8 @@ function grantLanguageRuleElement(ruleElement, context) {
   if ( !language ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantLanguage RuleElement requires a language.");
   const range = (data.range == null) ? {ok: true, value: null} : evaluateNumeric(data.range, context);
   if ( !range.ok ) return range;
-  return success({languages: [{language, range: range.value, spokenOnly: data.spokenOnly === true, understood: data.understood === true,
-    bond: data.bond === true, source: ruleElementSource(ruleElement)}]});
+  return success({languages: [{language, range: range.value, spokenOnly: data.spokenOnly === true, writtenOnly: data.writtenOnly === true,
+    understood: data.understood === true, bond: data.bond === true, source: ruleElementSource(ruleElement)}]});
 }
 
 function revealRuleElement(ruleElement) {

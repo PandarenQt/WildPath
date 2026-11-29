@@ -3103,8 +3103,10 @@ test("a repeated save whose failure deals damage (repeatDamage), and Disadvantag
     activities: {a: saveActivity([], {effects: [{_id: "testMarker000001", onSave: false}]})},
     effects: [{_id: "testMarker000001", name: "Test Mark", changes: [], duration: {seconds: 60}}]});
   const against = marked("has Disadvantage on attack rolls against you for the duration");
-  assert.deepEqual(against.items[0].system.definition.effects[0].ruleElements, []);
-  assert.ok(against.notes.includes('effect: "Test Mark" marks its creature only; its rules are by hand'));
+  // "against you": only its attacks on the Action's user, the effect's source (effectTextRules), not all its attacks.
+  assert.deepEqual(against.items[0].system.definition.effects[0].ruleElements.map(rule => [rule.data, rule.predicate]),
+    [[{domains: ["attack"], mode: "disadvantage"}, {equals: {path: "attack.fromTarget.test-mark", value: true}}]]);
+  assert.ok(against.notes.includes('effect: "Test Mark" takes source-disadvantage, test-mark from its words; anything else they say is by hand'));
   assert.deepEqual(marked("has Disadvantage on attack rolls that rely on sight").items[0].system.definition.effects[0].ruleElements, []);
   assert.deepEqual(marked("has Disadvantage on attack rolls if it can see you").items[0].system.definition.effects[0].ruleElements, []);
   assert.deepEqual(marked("has Disadvantage on attack rolls and saving throws for the duration").items[0].system.definition.effects[0]

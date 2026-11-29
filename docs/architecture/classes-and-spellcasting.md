@@ -750,11 +750,12 @@ rare languages (dnd5e's "exotic" is WildPath's "rare"; Primordial's four dialect
   gives its own (above). A creature's stat block languages are its own.
 - **Sheet.** A "Languages" training list, by their names (2026-10-20): a typed name is stored as its key ("Elvish" →
   `elvish`), free text as typed. What its rules give shows beside it ("Telepathy 30 ft.").
-- **`GrantLanguage` (2026-10-20).** A RuleElement `{language, range?, spokenOnly?, understood?, bond?}`:
+- **`GrantLanguage` (2026-10-20).** A RuleElement `{language, range?, spokenOnly?, writtenOnly?, understood?, bond?}`:
   - `language`: a language's key, `any` (Comprehend Languages, Tongues), `beasts` (Speak with Animals) or
     `telepathy`.
   - `range`: Telepathy's, in feet.
-  - `spokenOnly`: only what is spoken. `understood`: what it says is understood by anyone with a language (Tongues).
+  - `spokenOnly`: only what is spoken. `writtenOnly` (2026-11-29, additive): only what is written (The Third Eye's
+    Greater Comprehension, "read any language", which the converter reads from an effect's words). `understood`: what it says is understood by anyone with a language (Tongues).
     `bond`: only among creatures sharing the bond (Telepathic Bond).
   - It is read by `getGrantedLanguages`, and the rule builder has "A language".
   - Live: QA Caster with Elvish and Dwarvish, and a feature with Telepathy 30, showed "Elvish, Dwarvish" and "Telepathy

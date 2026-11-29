@@ -31,6 +31,11 @@ test("who understands a passage: its language, any language, Tongues, Telepathy 
   assert.equal(understands({reader: creature(["common"], [{language: "any"}]), language: "infernal"}), true);
   assert.equal(understands({reader: creature(["common"], [{language: "any", spokenOnly: true}]), language: "infernal"}), false, "written");
   assert.equal(understands({reader: creature(["common"], [{language: "any", spokenOnly: true}]), language: "infernal", spoken: true}), true);
+  // The Third Eye's Greater Comprehension (written only) reads any language and hears none it does not know.
+  const reader = creature(["common"], [{language: "any", writtenOnly: true}]);
+  assert.equal(understands({reader, language: "infernal"}), true, "written");
+  assert.equal(understands({reader, language: "infernal", spoken: true}), false, "spoken");
+  assert.equal(understands({reader, language: "common", spoken: true}), true, "its own language still heard");
   // Its speaker's Tongues: understood by any creature with a language.
   const tongues = creature(["abyssal"], [{language: "any", spokenOnly: true, understood: true}]);
   assert.equal(understands({reader: dwarf, language: "abyssal", spoken: true, speaker: tongues}), true);

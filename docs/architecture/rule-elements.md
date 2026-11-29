@@ -754,6 +754,20 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   the caster finishes a Long Rest" beside a rule read is `restsLeft: 1` (its bearer's rests; Blessing of the Trickster).
   "... or they use this feature again" after an "until" adds `replacesEarlier: true` (a new use ends its giver's earlier
   copy, Q64). A sentence saying only the Long Rest and that is read whole, so it leaves no by-hand note.
+  Since 2026-11-29 (gap-analysis read-marker) the same reader also takes: "gain a swimming (climbing, flying, burrowing)
+  speed equal to your (walking) Speed" as that `GrantMovement` at its Speed (Bestial Soul); "read any language" as
+  `GrantLanguage {language: "any", writtenOnly: true}` (The Third Eye); "sheds
+  dim (bright) light in an N-foot radius (and dim light for an additional M feet)" as `GrantLight`; "it has Disadvantage
+  on attack rolls against you" as a RollMode on `attack` with `attack.fromTarget.<its slug>` (its effect's name, as
+  "other than you" takes), timed by its words' "until the start/end of your next turn" (Glimmering); and a sentence
+  saying only "the next attack roll against it has Advantage (, and if that attack hits, the target takes an extra 1d6
+  Lightning damage)" as a RollMode and an `ExtraDamage` on `attacked`, which end on that attack: the effect's own rules
+  with `endsWhen: "attacked"` when it has no others, else a second effect of the same name and time carrying only them,
+  so its light and other rules last. A grant its changes (or an earlier effect of its Action) already give is not given
+  again (a grant's kind is its mode or language). An effect with no words of its own, on its own user and no save,
+  takes its item's sentence giving that user's next attack roll a mode (Moonlight Step), and only that sentence. A sentence
+  saying only one of these (after its subject) is read whole. An activity chosen as a rest ends (dnd5e's `shortRest` or
+  `longRest` activation: Bestial Soul) takes none of the light, Speed or reading grants, which nothing would end (by hand).
   Every sentence but one that says only a roll mode taken ("The target has Disadvantage on attack rolls and ability
   checks until the end of its next turn.") counts toward the by-hand note. An effect whose own words sit under its
   item's "Failure or Success:" lands on either outcome (no `saveOutcomePolicy`), though dnd5e leaves its `onSave` false
@@ -953,8 +967,9 @@ domain `check.unproficient` (`resolveActorCheckStatistic`, every check). 2024 Ja
 "advantage"}`. Live (GM browser): QA Caster's Acrobatics (unproficient, Proficiency Bonus 3) went from +0 to +1, and its
 Initiative and Athletics got Advantage.
 
-**Languages (2026-10-20).** `GrantLanguage {language, range?, spokenOnly?, understood?, bond?}` gives a language,
-Telepathy with its range, or an understanding of every language (`any`); classes-and-spellcasting.md.
+**Languages (2026-10-20).** `GrantLanguage {language, range?, spokenOnly?, writtenOnly?, understood?, bond?}` gives a
+language, Telepathy with its range, or an understanding of every language (`any`; written text only with `writtenOnly`,
+2026-11-29); classes-and-spellcasting.md.
 
 **Senses (2026-10-20).** `GrantSense {sense, range}` gives a sense (`darkvision`, `blindsight`, `tremorsense`,
 `truesight`, `devilsSight`, `seeInvisibility`) out to `range` feet; a creature keeps the best range of each
