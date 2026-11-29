@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, lockedCondition, scaleTables, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, scaleTables, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -362,6 +362,25 @@ test("a creature: proficient saves, its stat block's text with its numbers, and 
   assert.deepEqual(rules.filter(rule => ["GrantVulnerability", "ConditionImmunity"].includes(rule.type)).map(rule => rule.data),
     [{damageTypes: ["thunder"]}, {conditions: ["charmed", "petrified"]}]);
   assert.ok(golem.notes.includes("condition immunities (diseased) not converted"));
+});
+
+test("a condition immunity reads Surprised, Bleeding and transformed, beside the conditions (gap cond-map)", () => {
+  assertReads(immuneConditions, {none: [], reads: [
+    {name: "a constructed servant's", text: ["surprised"], expected: ["surprised"]},
+    {name: "a vehicle's", text: ["bleeding", "diseased", "surprised", "transformed"], expected: ["bleeding", "surprised", "transformed"]},
+    {name: "Nature's Ward's poison", text: ["poison", "charmed"], expected: ["poisoned", "charmed"]}
+  ], misses: [
+    {name: "diseased alone", text: ["diseased"]},
+    {name: "an unknown id", text: ["befuddled"]}
+  ]});
+  // A vehicle-like stat block: the three reach its ConditionImmunity; diseased alone keeps its note.
+  const mortar = convertActor({_id: "mortar0000000001", name: "Flying Bowl", type: "npc", items: [], system: {source: SRD,
+    details: {cr: 1}, abilities: {}, attributes: {hp: {max: 20}, movement: {fly: "60"}, ac: {calc: "flat", flat: 15}},
+    traits: {size: "sm", ci: {value: ["bleeding", "diseased", "surprised", "transformed"]}}}});
+  const rules = mortar.actor.items.find(item => item.name === "Traits").system.ruleElements;
+  assert.deepEqual(rules.find(rule => rule.type === "ConditionImmunity").data, {conditions: ["bleeding", "surprised", "transformed"]});
+  assert.ok(mortar.notes.includes("condition immunities (diseased) not converted"));
+  assert.ok(!mortar.notes.some(note => /surprised|bleeding|transformed/u.test(note)));
 });
 
 test("a stat block's save adds its @mod as dnd5e resolves it (live 9, 1e); a thrown melee weapon's text gives its reach and range", () => {

@@ -2313,6 +2313,13 @@ const CONDITION_MAP = Object.freeze(Object.fromEntries(["prone", "blinded", "res
   "burning", "cursed", "ethereal", "coverHalf", "coverThreeQuarters", "coverTotal"]
   // Nature's Ward names the Poisoned condition "poison".
   .map(id => [id, id]).concat([["poison", "poisoned"]])));
+/**
+ * dnd5e condition immunities (`ci`) as the ConditionImmunity ids WildPath reads: its conditions, plus Surprised and
+ * Bleeding (WildPath conditions read here only as immunities, as a dnd5e effect's bleeding status is not WildPath's
+ * turn damage) and transformed (can't shape-shift: Polymorph reads it). Anything else ("diseased") is left out.
+ */
+const IMMUNITY_MAP = Object.freeze({...CONDITION_MAP, surprised: "surprised", bleeding: "bleeding", transformed: "transformed"});
+export const immuneConditions = ids => ids.map(id => IMMUNITY_MAP[id]).filter(Boolean);
 const ACTIVATION_COST = Object.freeze({action: "action", bonus: "bonus-action", reaction: "reaction", legendary: "legendary-action",
   lair: "lair-action"});
 const RECOVERY = Object.freeze({lr: "longRest", sr: "shortRest", day: "longRest", dawn: "longRest", dusk: "longRest", turn: "turn", turnStart: "turn",
@@ -12637,11 +12644,10 @@ function traitRules(system, notes) {
   if ( types("dr").length ) rules.push({schemaVersion: 1, id: "resistances", type: "GrantResistance", data: {damageTypes: types("dr")}});
   if ( types("di").length ) rules.push({schemaVersion: 1, id: "immunities", type: "GrantImmunity", data: {damageTypes: types("di")}});
   if ( types("dv").length ) rules.push({schemaVersion: 1, id: "vulnerabilities", type: "GrantVulnerability", data: {damageTypes: types("dv")}});
-  const conditions = types("ci").filter(id => CONDITION_MAP[id]);
-  if ( conditions.length ) rules.push({schemaVersion: 1, id: "condition-immunities", type: "ConditionImmunity",
-    data: {conditions: conditions.map(id => CONDITION_MAP[id])}});
+  const conditions = immuneConditions(types("ci"));
+  if ( conditions.length ) rules.push({schemaVersion: 1, id: "condition-immunities", type: "ConditionImmunity", data: {conditions}});
   if ( conditions.length < types("ci").length ) {
-    notes.push(`condition immunities (${types("ci").filter(id => !CONDITION_MAP[id]).join(", ")}) not converted`);
+    notes.push(`condition immunities (${types("ci").filter(id => !IMMUNITY_MAP[id]).join(", ")}) not converted`);
   }
   if ( ["dr", "di"].some(trait => traits[trait]?.bypasses?.length) ) notes.push("resistances that magic or silvered weapons bypass are kept whole");
   for ( const mode of SPEEDS ) {
@@ -12965,9 +12971,9 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
   if ( adjustments.dr.length ) rule("GrantResistance", {damageTypes: adjustments.dr});
   if ( adjustments.di.length ) rule("GrantImmunity", {damageTypes: adjustments.di});
   if ( adjustments.dv.length ) rule("GrantVulnerability", {damageTypes: adjustments.dv});
-  const conditions = adjustments.ci.filter(id => CONDITION_MAP[id]).map(id => CONDITION_MAP[id]);
+  const conditions = immuneConditions(adjustments.ci);
   if ( conditions.length ) rule("ConditionImmunity", {conditions});
-  for ( const id of adjustments.ci.filter(id => !CONDITION_MAP[id]) ) notes.push(`effect: "${effect.name}" condition immunity ${id} not converted`);
+  for ( const id of adjustments.ci.filter(id => !IMMUNITY_MAP[id]) ) notes.push(`effect: "${effect.name}" condition immunity ${id} not converted`);
   return rules;
 }
 
