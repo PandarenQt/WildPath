@@ -214,6 +214,13 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // Items its creature has while it lasts (a rest's choice: Circle of the Land Spells): the option its `choiceId` choice
     // picked, `options.<value>` rows keyed by `class` level, each row's Item uuids from that level (runtime grantChosenItems).
     ...(raw.grantItems ? {grantItems: normalizePlainComponent(raw.grantItems)} : {}),
+    // Spells held by gear (action-definitions.md "Spells gear holds"): `storeSpell: {choiceId, capacity}` puts the spell its
+    // `choiceId` choice picked, at its casting level, into the gear that brought this Action, while its held levels fit
+    // `capacity`; `held: {level}` marks a spell so held, which leaves its gear once cast (runtime storeHeldSpell, releaseHeldSpell).
+    ...(raw.storeSpell ? {storeSpell: normalizePlainComponent(raw.storeSpell)} : {}),
+    ...(raw.held ? {held: normalizePlainComponent(raw.held)} : {}),
+    // Its bonus to its spell save DCs, fixed in place of its creature's `dc.spell` (a spell cast with its storer's numbers).
+    ...(raw.spellDcBonus != null ? {spellDcBonus: raw.spellDcBonus} : {}),
     ...(raw.stabilize === true ? {stabilize: true} : {}),
     // Its creature and its one target swap places once it resolves (Bait and Switch; adapters/foundry-v14-teleport).
     ...(raw.swap === true ? {swap: true} : {}),
@@ -293,6 +300,16 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateEnchant(definition.enchant, errors);
   if ( definition.grantItems && ((typeof definition.grantItems.choiceId !== "string") || !isPlainObject(definition.grantItems.options)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "grantItems", "A grant names its choice and the Items of each option."));
+  }
+  if ( definition.storeSpell && !((typeof definition.storeSpell.choiceId === "string") && definition.storeSpell.choiceId
+    && Number.isInteger(definition.storeSpell.capacity) && (definition.storeSpell.capacity >= 1)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "storeSpell", "storeSpell is {choiceId, capacity: a whole number of 1 or more}."));
+  }
+  if ( definition.held && !(Number.isInteger(definition.held.level) && (definition.held.level >= 0) && (definition.held.level <= 9)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "held.level", "A held spell's level is a whole number from 0 to 9."));
+  }
+  if ( (definition.spellDcBonus != null) && !Number.isInteger(definition.spellDcBonus) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "spellDcBonus", "A fixed spell save DC bonus is a whole number."));
   }
   validatePush(definition.push, errors, definition.targeting, definition.targetChoice);
   // No `feet`: as deep as the opening whose area ran it (its `depth`).

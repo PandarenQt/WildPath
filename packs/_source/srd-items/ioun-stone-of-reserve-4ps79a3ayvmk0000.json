@@ -31,8 +31,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "consumption: itemUses -1 not converted"
+          "held spells: storing one spends an Action whatever its casting time and is not a cast (Counterspell, its components and \"when you cast\" effects are by hand); a creature other than its bearer casting a spell into it, and the spells it holds when found, are by hand"
         ]
       },
       "grants": [

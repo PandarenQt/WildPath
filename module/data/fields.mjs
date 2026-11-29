@@ -198,6 +198,12 @@ export function actionDefinitionField() {
     draw: new ObjectField({nullable: true, initial: null}),
     // Enchants one of its creature's Items (an infusion; inventory.md): {choiceId, key, limit?, effects}.
     enchant: new ObjectField({nullable: true, initial: null}),
+    // A spell cast into the gear that brought it, held there (Ring of Spell Storing): {choiceId, capacity}; and a spell so
+    // held, which leaves its gear once cast: {level} (action-definitions.md "Spells gear holds").
+    storeSpell: new ObjectField({nullable: true, initial: null}),
+    held: new ObjectField({nullable: true, initial: null}),
+    // Its bonus to its spell save DCs, fixed in place of its creature's `dc.spell` (a held spell: its storer's).
+    spellDcBonus: new NumberField({nullable: true, integer: true, initial: null}),
     // Makes each dying target stable when the Action completes (dying-and-death.md); a check gates it like an effect.
     stabilize: new BooleanField({required: true, initial: false}),
     // Its creature and its one target swap places once it completes (Bait and Switch; adapters/foundry-v14-teleport).

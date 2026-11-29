@@ -288,6 +288,8 @@ test("an artificer's summon: its bonuses from its summoner, its attacks its summ
     getStatistic: (domains, {item}) => ({totalModifier: item.bonus})};
   assert.deepEqual(matchedAttacks(caster, spirit).map(update => [update._id, update["system.ruleElements"][0].data.value]),
     [["bite", 2], ["claw", 4]]);
+  assert.deepEqual(matchedAttacks(caster, spirit, {fixed: 9}).map(update => update["system.ruleElements"][0].data.value), [5, 7],
+    "a fixed bonus (a held spell's storer's) in place of its caster's");
   const definition = {schemaVersion: 1, id: "action:steel", label: "Steel Defender", costs: {allOf: []}, targeting: {type: "self"},
     summon: {choiceId: "summon-creature", count: 1},
     configuration: [{id: "summon-creature", type: "select-one", label: "Creature", required: true, options: [
@@ -378,6 +380,7 @@ test("match.saves: a summon's save and escape DCs, its Actions' and its Triggers
   const spell = {flags: {wildpath: {grantedBy: "feat"}}, actor: {system: robed.system,
     items: [{id: "feat", flags: {wildpath: {castingAbilities: ["spirit"]}}}]}};
   assert.equal(dcOf({item: spell, tags: ["spell"]}), 14, "8 + 3 + 1 + 2");
+  assert.equal(dcOf({tags: ["spell"], fixed: 13}), 13, "a fixed DC (a held spell's storer's) in place of its caster's");
 });
 
 test("match.saves alone is applied as the summon appears (Guardian of Faith has no bonuses)", async () => {
@@ -399,6 +402,10 @@ test("match.saves alone is applied as the summon appears (Guardian of Faith has 
   await summons.afterResolution({options: {actor: caster}, state: {source: {tokenRef: "Scene.s.Token.caster"},
     actionDefinition: {summon: {actorRef: "Actor.guardian", count: 1, match: {saves: true}}}}});
   assert.deepEqual(updated.map(update => [update._id, update["system.definition"].save.dc]), [["roll", {value: 14}]], "8 + 3 + 3");
+  updated.length = 0;
+  await summons.afterResolution({options: {actor: caster}, state: {source: {tokenRef: "Scene.s.Token.caster"},
+    actionDefinition: {summon: {actorRef: "Actor.guardian", count: 1, match: {saves: 16}}}}});
+  assert.deepEqual(updated.map(update => update["system.definition"].save.dc), [{value: 16}], "a fixed DC (a held spell's storer's)");
 });
 
 test("a lasting spell's summon keeps its cast level; its cast leaves together, and its caster's concentration with its last creature (Q31, Q99 (f))", async () => {

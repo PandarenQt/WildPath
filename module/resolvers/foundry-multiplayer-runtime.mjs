@@ -79,7 +79,7 @@ export function actionCover({definition, sourceToken, targetToken, points=[], no
 }
 import {createFoundryWeaponMastery} from "../adapters/foundry-v14-weapon-mastery.mjs";
 import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
-import {consumeScrollOf} from "../helpers/spell-scrolls.mjs";
+import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
 import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {placeReactionAim} from "../applications/area-placement.mjs";
@@ -212,6 +212,8 @@ export function registerFoundryV14MultiplayerResolution({
       // A spell cast as a reaction (Shield) is a cast: its "when you cast" Triggers, not awaited either.
       reportReactionCast({resolutionId, state, actor, initiatorUserId}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
         .catch(error => logger.warn("Wild Path | A cast trigger failed", error));
+      // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
+      await releaseHeldSpell({options: {actor}, state});
     },
     afterCompleted: async completed => {
       const event = {...completed, options: configuredOptions(completed)};
@@ -234,6 +236,9 @@ export function registerFoundryV14MultiplayerResolution({
       if ( event.state?.actionDefinition?.scroll ) {
         if ( event.options?.action ) await consumeScrollOf(event.options.action);
       }
+      // A spell cast into gear is held there; one cast from it leaves it.
+      await storeHeldSpell(event);
+      await releaseHeldSpell(event);
       await pushes.afterResolution(event);
       // Its `fall`: the creatures it acts on drop into the opening below them.
       await falling.afterResolution(event);
@@ -2205,6 +2210,44 @@ export async function grantChosenItems({options, state}={}, deps={}) {
 }
 
 /**
+ * A spell cast into gear (`storeSpell`: Ring of Spell Storing): the spell its `choiceId` choice picked, at the level its
+ * slot paid, joins the gear that brought this Action (its `grantedBy`) as a held spell (heldSpellEntry), in the gear's
+ * `grantedActions` and as an Action Item of its creature, while the gear's held levels with it fit `capacity`; otherwise
+ * "the spell is expended without effect" (the GM is told). Returns the created Items, or null.
+ */
+export async function storeHeldSpell({options, state}={}, {randomID=globalThis.foundry?.utils?.randomID}={}) {
+  const spec = state?.actionDefinition?.storeSpell;
+  const actor = options?.actor ?? null;
+  if ( !spec || configurationDeclined(state.configuration) || (typeof actor?.createEmbeddedDocuments !== "function") ) return null;
+  const gear = actor.items?.get?.(options.action?.flags?.wildpath?.grantedBy ?? "") ?? null;
+  const spell = actor.items?.get?.(chosenFormRef({choiceId: spec.choiceId}, state.configuration?.choices) ?? "") ?? null;
+  const level = Number(state.configuration?.castingLevel);
+  if ( !gear || !spell?.system?.definition || !Number.isInteger(level) ) return null;
+  if ( (heldLevels(gear) + level) > spec.capacity ) {
+    gmNotice("WILDPATH.NOTICE.HeldSpellFull", {gear: gear.name, name: spell.name, level});
+    return null;
+  }
+  const entry = heldSpellEntry(spell, actor, level, {gear, randomID});
+  await gear.update({"flags.wildpath.grantedActions": [...(gear.flags?.wildpath?.grantedActions ?? []), entry]});
+  return actor.createEmbeddedDocuments("Item", [{...entry, flags: {wildpath: {grantedBy: gear.id}}}]);
+}
+
+/**
+ * A held spell cast (`held`) leaves its gear: its entry in the gear's `grantedActions` and its Action Item. A reaction's
+ * (no `options.action`) is found on its creature by its definition id, unique to each held copy.
+ */
+export async function releaseHeldSpell({options, state}={}) {
+  const id = state?.actionDefinition?.id;
+  const action = options?.action ?? [...(options?.actor?.items ?? [])].find(item => id && (item.system?.definition?.id === id)) ?? null;
+  if ( !state?.actionDefinition?.held || configurationDeclined(state.configuration) || !action?.actor ) return;
+  const gear = action.actor.items?.get?.(action.flags?.wildpath?.grantedBy ?? "") ?? null;
+  const carried = gear?.flags?.wildpath?.grantedActions ?? [];
+  const kept = carried.filter(entry => entry?.system?.definition?.id !== action.system?.definition?.id);
+  if ( kept.length !== carried.length ) await gear.update({"flags.wildpath.grantedActions": kept});
+  await action.delete?.();
+}
+
+/**
  * The Items `granter`'s `grantItems` option `value` gives its creature: its rows up to the `class` level (every row
  * without one), granted by `granter`, so they go with it and a spell among them is always prepared. What the other options
  * gave before goes; what both give stays. Its Items' own Actions come with them (WildPathItem#addGrantedActions).
@@ -3047,9 +3090,11 @@ const ownRepeatSaveDC = definition => normalizeArray(definition?.effects).some(e
  * `actor`'s bonus to the save DC of its spell `definition` (`dc.spell`: Innate Sorcery's +1, a Robe of the Archmagi's +2):
  * its own save's, or an effect row's own repeated save's (repeatSaveMetadata).
  */
-function spellSaveDcBonus(actor, definition, item) {
-  return ((definition?.save || ownRepeatSaveDC(definition)) && definition.tags?.includes("spell"))
-    ? (Number(actor?.getStatistic?.("dc.spell", {item, tags: definition.tags ?? []})?.totalModifier) || 0) : 0;
+export function spellSaveDcBonus(actor, definition, item) {
+  if ( !((definition?.save || ownRepeatSaveDC(definition)) && definition.tags?.includes("spell")) ) return 0;
+  // A spell cast with another's numbers (a spell gear holds) keeps its storer's bonus, fixed: `spellDcBonus`.
+  if ( Number.isFinite(definition.spellDcBonus) ) return definition.spellDcBonus;
+  return Number(actor?.getStatistic?.("dc.spell", {item, tags: definition.tags ?? []})?.totalModifier) || 0;
 }
 
 /**

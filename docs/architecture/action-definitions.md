@@ -85,7 +85,8 @@ ActionDefinition
 |- duration?
 |- configuration[]
 |- transform? / summon? / push? / fall? / opens? / moveArea? / teleport? / swap / stabilize   (applied when the Action completes; push, fall, opens, moveArea, swap: areas.md;
-|                                       summon.match {attacks, saves} and summon.area: companions.md)
+|                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
+|- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
 |- ruleElements[]
 |- policies
 |- metadata
@@ -147,8 +148,8 @@ debuff with its own rules.
     Without `separate`, the commit resolver matches the earlier copy itself: another stored spell or level (a content
     key's other value) replaces it silently, deleted as not ended so its `effect.ended` Triggers never run, and the
     same spell at the same level refreshes it in place with the old clock. Other uses of the record by data alone: a
-    spell-holding ring or rod kept as an effect its giver puts on the wearer (Ring of Spell Storing, cast with the
-    giver's DC), a homebrew "held spell" boon given to an ally; the release below serves only those cast at their holder.
+    homebrew "held spell" boon given to an ally; the release below serves only those cast at their holder. Gear that
+    holds spells for its bearer to cast (Ring of Spell Storing) uses "Spells gear holds" below instead.
   - **Actions an effect gives (2026-11-28, wave E B34).** `grantedActions` is a content key: a list of Action Item
     data, the same entries a Spell Scroll carries in `flags.wildpath.grantedActions` (`{name, type?: "action", img?,
     system: {definition, ruleElements?, description?}}`). While the effect lasts on a creature, that creature (its
@@ -356,6 +357,49 @@ Live (two browsers, 14.369):
   on the cleric's next turn, including after a GM reload.
 - Player1's barbarian used Rage (a `self` custom effect with slug `raging`). Its feature's
   `{hasCondition: "raging"}` Modifier on `damage.melee` made the axe roll "1d12 + 2".
+
+## Spells gear holds (2026-11-29, gap framework 1, F5f first slice)
+
+Two Action keys let gear hold spells cast into it for whoever bears it to cast later, as an ordinary Action of its own,
+with its targets and choices picked then (2024 Ring of Spell Storing, Ioun Stone of Reserve). A held spell is Item data in
+the gear's own `flags.wildpath.grantedActions`, as a Spell Scroll's spell is, so it travels with the gear
+(`WildPathItem`'s `addGrantedActions` makes it on whoever receives the gear) and goes with it when the gear is deleted.
+
+- `storeSpell: {choiceId, capacity}` on an Action the gear brings (`grantedBy`): once it completes (runtime
+  `storeHeldSpell`, on the authority), the spell its `choiceId` choice picked (a `spells` choice, `optionsFrom`), at the
+  Action's casting level (its slot choice), joins the gear while the gear's held levels (`heldLevels`) with it are at most
+  `capacity`; otherwise "the spell is expended without effect" (its slot is spent; the GM is told,
+  `WILDPATH.NOTICE.HeldSpellFull`). It is appended to the gear's `grantedActions` and made as an Action Item of the
+  creature, `grantedBy` the gear.
+- The entry (`heldSpellEntry`, spell-scrolls.mjs) is the spell cast free at the stored level (`atCastLevel`) with its
+  storer's numbers (`withCasterNumbers`, worked out as it is stored: "the slot level, spell save DC, spell attack bonus,
+  and spellcasting ability of the original caster"): every spellcasting-modifier or proficiency-bonus term (Cure Wounds'
+  healing), its save DC (`save.dc: {value}`), its storer's `dc.spell` bonus (`spellDcBonus`, below), its spell attack
+  bonus with every modifier to it (`attack.fixedBonus`), and a summon's matched numbers (`summon.match.attacks` and
+  `.saves` as numbers, `summon.match.modifier`; companions.md). Its own casting time is still paid, and the spell's rules
+  come with it (a reaction spell's Trigger: Shield cast from the ring). It keeps the spell's `flags.wildpath.source`, so
+  its cast level is recorded for the spell's follow-ups (Heat Metal's Reheat). Its id is `<spell id>:held:<random>`, so
+  two copies of one spell are two entries, and it is named `<spell> (<gear>)`. `withCasterNumbers` is the reusable part:
+  any spell cast later with another creature's numbers (a glyph's) can use it.
+- `held: {level}` (0 to 9) marks it: its level counts against the capacity, and once it completes, not declined (runtime
+  `releaseHeldSpell`, after an Action and after a reaction's child alike), its entry (matched by definition id) leaves the
+  gear and its Action Item is deleted.
+- `spellDcBonus` (a whole number) is a spell's bonus to its save DCs fixed in place of its creature's `dc.spell` (the
+  runtime's `spellSaveDcBonus`), so a held spell's DC is its storer's with their Robe of the Archmagi, and its bearer's
+  own bonus is not added.
+- The converter reads "can store up to N levels (worth) of spells", "cast a spell of level 1 through M into" and "you
+  can cast any spell stored in" it (`heldSpellCapacity`) into a store Action costing an Action and a slot of 1 to M, with
+  `storeSpell: {choiceId: "held-spell", capacity: N}`; the Ioun Stone's own entry, listing every kind by rarity, is not
+  read.
+
+Limits: storing spends an Action whatever the spell's casting time, and is a slot spent rather than the spell cast (no
+Counterspell, components or "when you cast" Triggers; by hand); only the gear's bearer stores into it (another creature
+touching it as it casts is by hand), and the spells gear holds when found are the GM's to add by hand; a class-level term
+in a held spell, a summon's `bonuses` other than spellcasting-modifier and proficiency-bonus terms, and its `count` and
+`limit` are read on whoever casts it. Not built yet (gap framework 1's other parts): a spell bound when an Item is made
+(Enspelled Armor, Staff and Weapon), one chosen at use from a filter (Dark Shard Amulet), a blade's held spell
+(Moonblade), a spell stored in a glyph and released by its trigger (Glyph of Warding's spell glyph), and swapping a
+prepared spell for one an Item holds; Contingency keeps its `storedCast` and the GM's release.
 
 ## Requires (2026-10-20)
 

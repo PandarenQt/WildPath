@@ -252,6 +252,9 @@ by Player1.
   spell, as its own DC reads it) + its summoner's `dc.spell` statistic for the summoning Action (Innate Sorcery, a Robe
   of the Archmagi), so its creature's saves and its spell's own (its carried area's) use one DC. It is frozen then,
   like `match.attacks`.
+- **Fixed matched numbers (2026-11-29).** `match.attacks` and `match.saves` may be numbers, and `match.modifier` a
+  number: the attack bonus, save DC and spellcasting modifier (its damage's `summon.mod`) its creature gets, in place of
+  its caster's. A spell gear holds writes its storer's there (action-definitions.md "Spells gear holds").
 - **Converter.** A spell whose summon has one save (or damage) of the same activation beside it, and whose text says
   its creature does it "within N feet of the <it>" on a turn boundary or entering (Flaming Sphere, Guardian of Faith,
   Conjure Animals), converts that save into `summon.area` instead of a second cast (`carriedArea`): its reach, events

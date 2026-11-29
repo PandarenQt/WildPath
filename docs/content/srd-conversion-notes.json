@@ -524,8 +524,7 @@
     "activation: 1 hour is not an action-economy cost"
   ],
   "Ioun Stone of Reserve [dmgReserveIounSt]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "consumption: itemUses -1 not converted"
+    "held spells: storing one spends an Action whatever its casting time and is not a cast (Counterspell, its components and \"when you cast\" effects are by hand); a creature other than its bearer casting a spell into it, and the spells it holds when found, are by hand"
   ],
   "Iron Flask [dmgIronFlask0000]": [
     "rolled (save, narrative): who failed is all there is; its description says the rest",
@@ -810,6 +809,9 @@
   ],
   "Ring of Shooting Stars [dmgRingOfShootin]": [
     "area: what else its description says is by hand"
+  ],
+  "Ring of Spell Storing [dmgRingOfSpellSt]": [
+    "held spells: storing one spends an Action whatever its casting time and is not a cast (Counterspell, its components and \"when you cast\" effects are by hand); a creature other than its bearer casting a spell into it, and the spells it holds when found, are by hand"
   ],
   "Ring of Spell Turning [dmgRingOfSpellTu]": [
     "not automated (utility): using it spends its cost; its description says the rest"

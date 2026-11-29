@@ -4423,6 +4423,21 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // What ends it (its last charge, an overfill, an explosion), on its Items, before its gear takes its notes.
   withItemEnds({document, items, pool, overfills, blast, allNotes});
+  // Gear holding spells cast into it (heldSpellCapacity: Ring of Spell Storing, Ioun Stone of Reserve): its Action storing
+  // one, in place of the utility dnd5e gives it (whose item uses counted the levels held), else beside its other Actions.
+  const holds = GEAR_TYPES.has(document.type) ? heldSpellCapacity(plainText(document)) : null;
+  if ( holds ) {
+    const utility = items.filter(item => (item.type === "action") && (item.flags?.wildpath?.conversion?.notes ?? []).some(note => note.startsWith("not automated")));
+    const id = (utility.length === 1) ? utility[0]._id : stableId(`${document._id}:store`);
+    const name = (utility.length === 1) ? utility[0].name : `${document.name} (Store a Spell)`;
+    const definition = {...heldSpellStore(holds), id: utility[0]?.system.definition.id ?? `action:srd-${slugify(document.name)}-store-spell`, label: name};
+    const byHand = note => note.startsWith("not automated") || note.startsWith("consumption: itemUses");
+    allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !byHand(note)), HELD_SPELL_NOTE);
+    const store = {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description, definition, ruleElements: []},
+      flags: {wildpath: {source, conversion: {notes: [HELD_SPELL_NOTE]}}}};
+    if ( utility.length === 1 ) items.splice(items.indexOf(utility[0]), 1, store);
+    else items.push(store);
+  }
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
   if ( GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length) ) {
     const gearId = items.some(item => item._id === document._id) ? stableId(`${document._id}:gear`) : document._id;
@@ -9083,6 +9098,42 @@ function storedSpellDefinition(definition, document, system, img) {
     effects: [{id: identifierOf(document), type: "effect", name: document.name, img, slug: identifierOf(document), ruleElements: [],
       ...(duration ? {duration} : {}), ...(replaces ? {stack: "separate", replacesEarlier: true} : {}),
       storedCast: {action: "{{stored-spell}}", level: "{{stored-slot}}"}}]};
+}
+
+/**
+ * Gear holding spells cast into it for its bearer to cast (2024 Ring of Spell Storing, Ioun Stone of Reserve): "can store
+ * up to N levels (worth) of spells", "cast a spell of level 1 through M into" it and "you can cast any spell stored in"
+ * it, as `{capacity: N, maxLevel: M}`; null without all three, or in a text describing several kinds by rarity (the
+ * Ioun Stone's own entry, "Reserve (Rare). ..." among its other stones).
+ */
+export function heldSpellCapacity(text) {
+  if ( (text.match(/\((?:Common|Uncommon|Rare|Very Rare|Legendary)\)\./gu) ?? []).length > 1 ) return null;
+  const capacity = /\bcan store up to (\d+) levels?[’']? (?:worth )?of spells\b/iu.exec(text)?.[1];
+  const most = /\bcast a spell of level 1 through (\d) into\b/iu.exec(text)?.[1];
+  return (capacity && most && /\byou can cast any spell stored in\b/iu.test(text)) ? {capacity: Number(capacity), maxLevel: Number(most)} : null;
+}
+
+// shortcut: storing is a slot spent, not the spell cast (no Counterspell, components or "when you cast" Triggers); upgrade
+// when a storing Action can carry its chosen spell's cast tags.
+const HELD_SPELL_NOTE = "held spells: storing one spends an Action whatever its casting time and is not a cast (Counterspell, its "
+  + "components and \"when you cast\" effects are by hand); a creature other than its bearer casting a spell into it, and the "
+  + "spells it holds when found, are by hand";
+
+/**
+ * The Action storing a spell in gear (heldSpellCapacity): one of its user's own spells of level 1 to `maxLevel` and a slot
+ * of that level or higher, which the runtime's storeHeldSpell puts into the gear (`storeSpell`) while it fits `capacity`.
+ */
+function heldSpellStore({capacity, maxLevel}) {
+  const levels = Array.from({length: maxLevel}, (_, index) => index + 1);
+  return {schemaVersion: 1, tags: ["magical"], costs: {allOf: [{capability: "action", amount: 1}]}, range: {type: "self"}, targeting: {type: "self"},
+    configuration: [
+      {id: "held-spell", type: "select-one", label: "Spell to store", required: true, options: [],
+        optionsFrom: {type: "spells", slotChoice: "held-slot", actions: {all: [{atLeast: {path: "spellLevel", value: 1}},
+          {atMost: {path: "spellLevel", value: maxLevel}}]}}},
+      {id: "held-slot", type: "resource", label: "Spell slot", required: true,
+        cost: {anyOf: levels.map(level => [{capability: `spell-slot.${level}`, amount: 1}])},
+        levelByResourceId: Object.fromEntries(levels.map(level => [`spell-slot.${level}`, level])), effects: []}],
+    storeSpell: {choiceId: "held-spell", capacity}};
 }
 
 /** "enters ... for the first time on a turn": what befalls a creature in a hazard (2024 DMG Brown Mold, Webs). */

@@ -59,13 +59,13 @@ export function summonBonusesAt(bonuses, level, context = {}) {
  * A summon whose attack bonus equals its caster's spell attack modifier (dnd5e `match.attacks`: a Steel Defender's Rend,
  * a 2024 summoning spell's spirit): each of its attacks gains a Modifier, on that Action only (an Action's own rules
  * apply to it alone), making up the difference between its bonus and its caster's (spellcasting modifier +
- * Proficiency Bonus). Returns Item updates. shortcut: its damage's Proficiency Bonus stays its own.
+ * Proficiency Bonus), or `fixed` when given (`match.attacks` as a number: a spell gear holds, its storer's bonus).
+ * Returns Item updates. shortcut: its damage's Proficiency Bonus stays its own.
  */
-export function matchedAttacks(caster, summoned) {
+export function matchedAttacks(caster, summoned, { fixed } = {}) {
     if (!caster || !summoned)
         return [];
-    const proficiency = (actor) => Number(evaluate({ type: "proficiency-bonus" }, { actor, actorSystem: actor.system }).value) || 0;
-    const target = proficiency(caster) + (Number(evaluate({ type: "spellcasting-modifier" }, { actor: caster, actorSystem: caster.system }).value) || 0);
+    const target = Number.isFinite(fixed) ? fixed : summonerAttackBonus(caster);
     const statistic = resolveActorAttackStatistic;
     return [...(summoned.items ?? [])].filter(item => item.system?.definition?.attack).flatMap(item => {
         const definition = item.system.definition;
@@ -73,6 +73,12 @@ export function matchedAttacks(caster, summoned) {
         return value ? [{ _id: item.id, "system.ruleElements": [...(item.system.ruleElements ?? []),
                     { schemaVersion: 1, id: "summon-match-attack", type: "Modifier", data: { domains: ["attack"], modifierType: "untyped", value } }] }] : [];
     });
+}
+/** Its summoner's spell attack modifier as `match.attacks` reads it: Proficiency Bonus + spellcasting modifier. */
+export function summonerAttackBonus(caster) {
+    const context = { actor: caster, actorSystem: caster.system };
+    return (Number(evaluate({ type: "proficiency-bonus" }, context).value) || 0)
+        + (Number(evaluate({ type: "spellcasting-modifier" }, context).value) || 0);
 }
 /** A copy of a definition with every save's DC (`save.dc`) and grapple escape DC (`escapeDC`) in it set to `dc`. */
 function withSaveDC(node, dc) {
@@ -92,16 +98,13 @@ const SPELL_SAVE_DC = { type: "add", terms: [{ type: "constant", value: 8 }, { t
  * Sphere's Roll, a Draconic Spirit's Breath Weapon): every save DC and escape DC of its Actions and of its features'
  * Trigger Actions becomes that DC as it appears. It is read as the summoning Action (`item`, `tags`) reads its own: the
  * casting ability a granting feature gives it (withGrantedCastingAbility) and its caster's `dc.spell` statistic
- * (Innate Sorcery, a Robe of the Archmagi), so the creature's saves and its spell's own never differ. Returns Item updates.
+ * (Innate Sorcery, a Robe of the Archmagi), so the creature's saves and its spell's own never differ; or `fixed` when
+ * given (`match.saves` as a number: a spell gear holds, its storer's DC). Returns Item updates.
  */
-export function matchedSaves(caster, summoned, { item = null, tags = [] } = {}) {
+export function matchedSaves(caster, summoned, { item = null, tags = [], fixed } = {}) {
     if (!caster || !summoned)
         return [];
-    const context = { actor: caster, actorSystem: caster.system };
-    const expression = withGrantedCastingAbility({ tags, dc: SPELL_SAVE_DC }, item).dc;
-    const statistic = caster.getStatistic;
-    const dc = (Number(evaluate(expression, context).value) || 0)
-        + (Number(statistic?.call(caster, "dc.spell", { item, tags })?.totalModifier) || 0);
+    const dc = Number.isFinite(fixed) ? fixed : summonerSaveDC(caster, { item, tags });
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     return [...(summoned.items ?? [])].flatMap(item => {
         const definition = item.system?.definition;
@@ -112,6 +115,14 @@ export function matchedSaves(caster, summoned, { item = null, tags = [] } = {}) 
             ...(same(triggers, rules) ? {} : { "system.ruleElements": triggers }) };
         return (Object.keys(update).length > 1) ? [update] : [];
     });
+}
+/** Its summoner's spell save DC for the summoning Action (`item`, `tags`), as `match.saves` reads it. */
+export function summonerSaveDC(caster, { item = null, tags = [] } = {}) {
+    const context = { actor: caster, actorSystem: caster.system };
+    const expression = withGrantedCastingAbility({ tags, dc: SPELL_SAVE_DC }, item).dc;
+    const statistic = caster.getStatistic;
+    return (Number(evaluate(expression, context).value) || 0)
+        + (Number(statistic?.call(caster, "dc.spell", { item, tags })?.totalModifier) || 0);
 }
 /**
  * The `count` nearest places around `start` where a summon fits, nearest first (a breadth-first search over the
@@ -560,8 +571,9 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                 if (spec.bonuses)
                     await applySummonBonuses(token, summonBonusesAt(spec.bonuses, level, { actor: caster, actorSystem: caster.system }), level);
                 // One after the other: an attack with a save is updated by both, the second reading the first's result.
-                for (const match of [spec.match?.attacks && matchedAttacks, spec.match?.saves && matchedSaves]) {
-                    const matched = match ? match(caster, token.actor, { item: options?.action ?? null, tags: definition?.tags ?? [] }) : [];
+                // A number is its caster's own, fixed when the spell was stored (a spell gear holds: its storer's).
+                for (const [match, own] of [[spec.match?.attacks && matchedAttacks, spec.match?.attacks], [spec.match?.saves && matchedSaves, spec.match?.saves]]) {
+                    const matched = match ? match(caster, token.actor, { item: options?.action ?? null, tags: definition?.tags ?? [], ...((typeof own === "number") ? { fixed: own } : {}) }) : [];
                     if (matched.length)
                         await token.actor
                             .updateEmbeddedDocuments("Item", matched);
@@ -569,7 +581,9 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             }
         // The level it was summoned at, which a spirit's own rules read (its Multiattack: half this spell's level), and its
         // Actions' damage with that level and its summoner's spellcasting modifier written in (withSummonNumbers).
-        const mod = Number(evaluate({ type: "spellcasting-modifier" }, { actor: caster, actorSystem: caster.system }).value) || 0;
+        // `match.modifier`: the modifier fixed when the spell was stored (a spell gear holds: its storer's).
+        const mod = Number.isFinite(spec.match?.modifier) ? spec.match.modifier
+            : Number(evaluate({ type: "spellcasting-modifier" }, { actor: caster, actorSystem: caster.system }).value) || 0;
         if (level && !copied)
             for (const token of tokens) {
                 await token.actor?.setFlag?.("wildpath", "summonLevel", level);

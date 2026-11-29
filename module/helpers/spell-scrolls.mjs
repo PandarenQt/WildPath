@@ -10,7 +10,11 @@
  */
 import {destroyOne} from "../adapters/foundry-v14-item-outcomes.mjs";
 
-import {spellBaseLevel} from "./spellcasting.mjs";
+import {withGrantedCastingAbility} from "./action-definitions.mjs";
+import {atCastLevel, spellBaseLevel} from "./spellcasting.mjs";
+import {evaluateValueExpression} from "./value-expressions.mjs";
+import {resolveActorAttackStatistic} from "./combat-statistics.mjs";
+import {summonerAttackBonus, summonerSaveDC} from "../adapters/foundry-v14-summons.mjs";
 
 /** Whether `actor` has the spell on one of its classes' lists: its class Items' identifiers against the spell's lists. */
 export function onSpellList(actor, definition) {
@@ -59,6 +63,62 @@ export function highestSpellLevel(actor) {
 export async function consumeScrollOf(action) {
   const scroll = action?.actor?.items?.get?.(action.flags?.wildpath?.grantedBy);
   if ( scroll ) await destroyOne(scroll);
+}
+
+/** The levels of spells gear holds (its `grantedActions` entries marked `held`: Ring of Spell Storing's), for its capacity. */
+export function heldLevels(gear) {
+  return (gear?.flags?.wildpath?.grantedActions ?? [])
+    .reduce((sum, entry) => sum + (Number(entry?.system?.definition?.held?.level) || 0), 0);
+}
+
+// The value terms that are a caster's own, worked out on the creature that stored the spell.
+const CASTER_TERMS = new Set(["spellcasting-modifier", "spellcastingModifier", "proficiency-bonus", "proficiencyBonus"]);
+
+/**
+ * A spell Action Item's definition cast with `caster`'s numbers, worked out now, whoever casts it later ("the spell save
+ * DC, spell attack bonus, and spellcasting ability of the original caster"): every spellcasting modifier or proficiency
+ * bonus term in it; its save DC (`save.dc: {value}`) and its bonus to it (`spellDcBonus`, its `dc.spell`: a Robe of the
+ * Archmagi), in place of its later caster's; its spell attack bonus with every modifier to it (`attack.fixedBonus`); and
+ * a summon's matched numbers (`summon.match`: attack bonus, save DC and spellcasting modifier).
+ * shortcut: other caster terms (a class level) are read on whoever casts it; upgrade when a storable spell reads one.
+ */
+export function withCasterNumbers(spell, caster) {
+  const raw = withGrantedCastingAbility(spell.system.definition, spell);
+  const context = {actor: caster, actorSystem: caster.system};
+  const tags = raw.tags ?? [];
+  const pin = value => {
+    if ( Array.isArray(value) ) return value.map(pin);
+    if ( !value || (typeof value !== "object") ) return value;
+    if ( CASTER_TERMS.has(value.type) ) return {type: "constant", value: Number(evaluateValueExpression(value, context).value) || 0};
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, pin(entry)]));
+  };
+  const dc = raw.save?.dc?.valueExpression ? evaluateValueExpression(raw.save.dc.valueExpression, context) : null;
+  const dcBonus = Number(caster.getStatistic?.("dc.spell", {item: spell, tags})?.totalModifier) || 0;
+  const attack = raw.attack ? Number(resolveActorAttackStatistic(caster, raw.attack, {item: spell, tags})?.totalModifier) || 0 : null;
+  const summon = (raw.summon && (raw.summon.copyTarget == null)) ? {...raw.summon, match: {...(raw.summon.match ?? {}),
+    ...(raw.summon.match?.attacks ? {attacks: summonerAttackBonus(caster)} : {}),
+    ...(raw.summon.match?.saves ? {saves: summonerSaveDC(caster, {item: spell, tags})} : {}),
+    modifier: Number(evaluateValueExpression({type: "spellcasting-modifier"}, context).value) || 0}} : null;
+  return {...pin(raw), spellDcBonus: dcBonus, ...(summon ? {summon: pin(summon)} : {}),
+    ...(dc?.ok ? {save: {...raw.save, dc: {value: dc.value}}} : {}),
+    ...(raw.attack ? {attack: {...raw.attack, fixedBonus: attack}} : {})};
+}
+
+/**
+ * A spell held by gear (`storeSpell`: Ring of Spell Storing, Ioun Stone of Reserve), as the Action Item data its gear
+ * carries in `flags.wildpath.grantedActions`, so it travels with the gear (WildPathItem#addGrantedActions): `spell` (an
+ * Action Item of `caster`, who stored it) cast free at `level` (atCastLevel) with its storer's numbers (withCasterNumbers).
+ * Its own casting time is still paid by whoever casts it, and its rules come with it (a reaction spell's Trigger, Shield's).
+ * Its source stays the spell's, so its cast level is recorded for its follow-ups. `held: {level}` counts it against its
+ * gear's capacity and makes it leave once cast.
+ */
+export function heldSpellEntry(spell, caster, level, {gear, randomID=globalThis.foundry?.utils?.randomID}={}) {
+  const numbered = withCasterNumbers(spell, caster);
+  const name = `${spell.name} (${gear?.name ?? ""})`;
+  const definition = {...atCastLevel(numbered, level), id: `${numbered.id}:held:${randomID()}`, label: name, held: {level}};
+  const source = spell.flags?.wildpath?.source;
+  return {name, type: "action", img: spell.img, system: {active: true, description: spell.system.description ?? "", definition,
+    ruleElements: structuredClone(spell.system.ruleElements ?? [])}, ...(source ? {flags: {wildpath: {source}}} : {})};
 }
 
 /** A spell Action Item's scroll: gear named for it, carrying the Action that casts it from the scroll. */

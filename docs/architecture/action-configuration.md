@@ -505,7 +505,8 @@ pool spent "up to the level of the slot you expend".
   beside `{"id": "stored-slot", "type": "resource", "cost": {"anyOf": [[], [spell-slot.1], ... [spell-slot.9]]},
   "levelByResourceId": {...}, "metadata": {"freeCastLevel": 0}, "effects": [{"type": "bindChoice"}]}`, both bound into its
   self effect's `storedCast` (action-definitions.md). Other plausible uses: Glyph of Warding's spell glyph
-  (`atMost` on `spellLevel`), Ring of Spell Storing's casting into the ring, a homebrew item that empowers one of its
+  (`atMost` on `spellLevel`), Ring of Spell Storing's casting into the ring (built: its `held-spell` choice beside
+  `storeSpell`, action-definitions.md "Spells gear holds"), a homebrew item that empowers one of its
   wielder's spells of 3rd level or lower. Shortcut: the converter marks a follow-up only where dnd5e's activity spends no slot
   or the spell's text names the activity in a sentence giving it "on your next turn" or "on your later turns" (Detect
   Thoughts' Probe Deeper, `laterTurnUse`, which requires the cast's marker on its caster), so a cantrip's later activity that costs an Action (Produce Flame's Hurl Fire)
