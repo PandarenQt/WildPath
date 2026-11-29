@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1129 automated, 182 manual, 228 features. Creatures: 383.
+Items: 1128 automated, 181 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -1305,7 +1305,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Rowboat | actors24 | Rowboat (0 items) | — |
 | Ruin | equipment24 | Ruin (gear) | "Card Effect" is passive or triggered (narrative): not automated |
 | Rust Bag of Tricks | equipment24 | Rust Bag of Tricks (gear), Rust Bag of Tricks (automated) | — |
-| Rust Monster | actors24 | Rust Monster (7 items) | Iron Scent: "Expend Use" is passive or triggered (narrative): not automated; Antennae: rolled (save); what it does is by hand; Destroy Metal: not automated (utility, narrative): using it spends its cost; its description says the rest; Reflexive Antennae: not automated (utility): using it spends its cost; its description says the rest |
+| Rust Monster | actors24 | Rust Monster (7 items) | Iron Scent: "Expend Use" is passive or triggered (narrative): not automated; Antennae: rolled (save); what it does is by hand; Destroy Metal: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Saber-Toothed Tiger | actors24 | Saber-Toothed Tiger (6 items) | — |
 | Sack | equipment24 | Sack (gear) | — |
 | Sacred Flame | spells24 | Sacred Flame (automated) | — |
@@ -1571,7 +1571,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | True Polymorph | spells24 | True Polymorph (automated) | save: a failure marks its creature only; what it does is by hand |
 | True Resurrection | spells24 | True Resurrection (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 hour is not an action-economy cost |
 | True Seeing | spells24 | True Seeing (automated) | — |
-| True Strike | spells24 | True Strike (Enchant Weapon) (manual), True Strike (Spellcasting Attack) (automated), True Strike (Spellcasting Attack) (automated) | not automated (enchant): using it spends its cost; its description says the rest; rolled (attack); what it does is by hand |
+| True Strike | spells24 | True Strike (automated) | — |
 | Truth Serum | equipment24 | Truth Serum (automated) | — |
 | Tsunami | spells24 | Tsunami (Create Tsunami) (automated) | activation: 1 minute is not an action-economy cost; area: what else its description says is by hand |
 | Twinned Spell | classes24 | Twinned Spell (feature) | — |

@@ -745,6 +745,25 @@ equipped. Equipping it (`system.active`) turns its rules on.
     Trigger avoids; what Retributive Strike does to its user, becoming nonmagical, a 20 regaining charges, the Horn's
     glass objects and Heat Metal's drop stay by hand; the premium books are not reconverted; nothing checked in live
     Foundry.
+- **An Action using another (2026-11-29, wave E C10, use-action-within).** Two wording reads onto the existing `uses`
+  and `reaction.actionId` parts (action-definitions.md "An Action that uses another", reactions.md); no engine code and
+  no persisted key is new, and nothing names a feature.
+  - `weaponUse`: a spell's enchantment whose text says "make one attack with the weapon used in the spell's casting" is
+    one attack with a weapon its user picks as it is cast (`each: "attack"`, `target: "pick"`), `proficient` when its
+    material or text says "a weapon with which you have proficiency"; its `with` is what dnd5e's enchantment changes on
+    the weapon (its attack ability, its added damage as a table by level that adds nothing below its first row, and an
+    added damage type as a choice of the weapon's type or that one). The rider attacks its enchantments carry fold in.
+    A sentence past what `with` reads (Booming Blade's later-move thunder) keeps the note "uses: the rest of its text is
+    by hand". Other uses: a 2024 Booming Blade or Green-Flame Blade worded the same way would take the shape on a reconvert.
+  - `reactionUses`: a stat block reaction whose whole text is "Trigger: An attack roll hits the <creature>. Response: The
+    <creature> uses <Action>." gets a reaction Trigger naming that Action of its creature (`reaction.actionId`) on the
+    attack hitting it, within that Action's reach or range of the attacker. A Response doing more, another trigger, or a
+    name no other Action of the creature has keeps its note. Other uses: any stat block reaction worded that way.
+  - SRD reconverted: True Strike (renamed from "True Strike (Enchant Weapon)", its document id and definition id kept)
+    and the Rust Monster's Reflexive Antennae; both True Strike (Spellcasting Attack) documents are removed (nothing
+    referenced their ids). Census: SRD real gaps 154 to 151, informational 313.
+  - Limits: a used Action's own `uses` do not nest (a True Strike a Contingency releases does nothing past its casting);
+    the premium books are not reconverted; nothing checked in live Foundry.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

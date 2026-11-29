@@ -1217,6 +1217,70 @@ function enchantDefinition({document, activity, system, spell, level, pool, ench
 }
 
 /**
+ * A spell's enchantment that is one attack with the weapon used in its casting (2024 True Strike: "you make one attack with
+ * the weapon used in the spell's casting"), not a lasting change to the weapon: its creature makes that attack once it is
+ * cast (weaponUseDefinition). The rider attacks its enchantments carry (dnd5e's melee and ranged "Spellcasting Attack")
+ * are that attack, so they fold into it. Null for any other text.
+ */
+const WEAPON_USE = /\bmake one attack with the weapon used in the spell['’]s casting\b/iu;
+function weaponUse(document, activities) {
+  const enchant = activities.find(entry => entry.type === "enchant");
+  if ( !enchant || !WEAPON_USE.test(plainText(document)) ) return null;
+  const riders = new Set((enchant.effects ?? []).flatMap(ref => ref.riders?.activity ?? []));
+  return {activity: enchant, folds: activities.filter(entry => riders.has(entry._id))};
+}
+
+/**
+ * weaponUse's Action: a choice of each attack of its creature's weapons (`each: "attack"`) bound into `uses`, which runs that
+ * attack at a creature it picks in that attack's reach or range (`target: "pick"`), changed as its enchantment changes the
+ * weapon (its first one; the others are the same change for another kind of weapon):
+ * - its attack's ability (`activities[attack].attack.ability`, else a rider attack's own: "spellcasting");
+ * - the damage it adds (`system.damage.parts`, `system.damage.base.bonus`), dice growing with its creature's level read as
+ *   a table by level that adds nothing below its first row ("(floor((@details.level + 1) / 6))d6": 1d6 from level 5);
+ * - a damage type it adds to the weapon's own (`system.damage.base.types`): a choice of the weapon's type or that one,
+ *   answered as the attack runs;
+ * - "a weapon with which you have proficiency" (its material component or its text): only attacks it is proficient with.
+ */
+function weaponUseDefinition({document, activity, folds, system, spell, level, pool, notes}) {
+  const {range: _range, ...definition} = manualDefinition({document, activity, system, spell, level, notes: [], pool});
+  const effect = (document.effects ?? []).find(each => (activity.effects ?? []).some(ref => ref._id === each._id));
+  const changed = key => (effect ? effectChanges(effect) : []).find(change => change.key === key)?.value;
+  const ability = changed("activities[attack].attack.ability") ?? folds.find(entry => entry.attack?.ability)?.attack.ability;
+  const attackAbility = (ability === "spellcasting") ? ability : ABILITY_MAP[ability];
+  const bonus = /^(.+?)\[(\w+)\]$/u.exec(String(changed("system.damage.base.bonus") ?? "").trim());
+  const parts = [...(Array.isArray(changed("system.damage.parts")) ? changed("system.damage.parts") : []), ...(bonus ? [bonus.slice(1)] : [])];
+  const damage = parts.flatMap(([formula, type], index) => {
+    const expression = levelDice(formulaExpression(formula));
+    if ( !expression ) notes.push(`uses: its added damage ${formula} is by hand`);
+    return expression ? [{id: `${slugify(document.name)}-${index + 1}`, expression, ...(DAMAGE_TYPES.includes(type) ? {damageType: type} : {})}] : [];
+  });
+  const added = changed("system.damage.base.types");
+  const configuration = DAMAGE_TYPES.includes(added) ? [{id: "damage-type", type: "select-one", label: "Damage type", required: true, options: [
+    {id: "weapon", value: "weapon", label: "Weapon's type"},
+    {id: added, value: added, label: `WILDPATH.DAMAGE.${capitalize(added)}`, effects: [{type: "replace-damage-type", damageType: added}]}]}] : [];
+  const proficient = /\bweapon with which you have proficiency\b/iu.test(`${system.materials?.value ?? ""} ${plainText(document)}`);
+  // Any sentence past what `with` reads (a rider on a later move, a second creature hit) is by hand, never dropped silently.
+  const read = [WEAPON_USE, /^Cantrip Upgrade\.$/iu, ...(attackAbility ? [/\bability for the attack\b/iu] : []),
+    ...(configuration.length ? [/\bdamage type \(your choice\)/iu] : []), ...(damage.length ? [/\bextra \w+ damage when you reach level/iu] : [])];
+  if ( plainText(document).trim().split(/(?<=[.!?])\s+/u).some(sentence => !read.some(pattern => pattern.test(sentence))) ) {
+    notes.push("uses: the rest of its text is by hand");
+  }
+  return {...definition, targeting: {type: "none"}, configuration: [...(definition.configuration ?? []), {id: "weapon", type: "select-one",
+    label: "Weapon", required: true, options: [], optionsFrom: {type: "weapons", each: "attack", ...(proficient ? {proficient: true} : {}),
+      ...nonmagical(document)}, effects: [{type: "bindChoice"}]}],
+  uses: [{action: "{{weapon}}", target: "pick", with: {...(attackAbility ? {attack: {ability: attackAbility}} : {}),
+    ...(damage.length ? {damage} : {}), ...(configuration.length ? {configuration} : {})}}]};
+}
+
+/** Dice whose count grows with its creature's level as a table by level, nothing below its first die; any other as it is. */
+function levelDice(expression) {
+  const counts = ((expression?.type === "dice") && expression.number && (typeof expression.number === "object")) ? levelTable(expression.number) : null;
+  if ( !counts ) return expression;
+  return {...counts, default: {type: "constant", value: 0}, rows: Object.fromEntries(Object.entries(counts.rows).filter(([, count]) => count > 0)
+    .map(([from, count]) => [from, {type: "dice", number: count, faces: expression.faces}]))};
+}
+
+/**
  * Features a creature uses when it hits with a melee attack that is not a spell's, which dnd5e leaves passive: offered
  * on that hit, on the creature hit (as Divine Smite is). `once: "turn"`: at most once a turn. Stunning Strike (2024):
  * 1 Focus Point, a Constitution save; on a failure the target has the Stunned condition until the start of the monk's
@@ -2877,8 +2941,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // the spell's own Bonus Action use for it (Conjure Fey's Teleport and Attack) is its creature's Command, not a second cast
   // (Q99 (i) default).
   const commanded = activities.some(entry => entry.type === "summon") && LATER_BONUS.test(plainText(document));
+  // One attack with the weapon used in its casting (weaponUse: True Strike): its rider attacks are that attack.
+  const weaponUsed = weaponUse(document, activities);
   const usable = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
-    .filter(entry => (entry !== summonArea?.activity) && !(commanded && (entry.type === "utility")
+    .filter(entry => (entry !== summonArea?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
       && (pick(entry, system, "activation").type === "bonus"))), activities);
   // The tag a stat block attack's own save answers (attackRider), or an item's own "On a hit" rider (hitOffer: a Staff of
   // Withering's charge), on that attack's Action.
@@ -3182,7 +3248,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       }
     }
     const ownTeleport = utilityTeleport(document, activity, system);
-    let definition = selfTransformDefinition({document, activity, system, spell, level, notes, pool, forms})
+    let definition = ((activity === weaponUsed?.activity)
+      ? weaponUseDefinition({document, activity, folds: weaponUsed.folds, system, spell, level, pool, notes}) : null)
+      ?? selfTransformDefinition({document, activity, system, spell, level, notes, pool, forms})
       ?? ((trades && (activity.type === "utility")) ? {...manualDefinition({document, activity, system, spell, level, notes,
       pool, names, scales}), range: {type: "self"}, targeting: {type: "self"}} : null)
       ?? (ownTeleport ? teleportDefinition({document, activity: ownTeleport, system, spell, level, notes, pool}) : null)
@@ -11322,6 +11390,7 @@ export function convertActor(document, options={}) {
 
   multiattack(items, notes);
   moveThenAttack(items, notes);
+  reactionUses(items, notes);
   pullers(items);
 
   const traits = traitRules(system, notes);
@@ -11913,6 +11982,32 @@ function moveThenAttack(items, notes) {
     }
     action.flags.wildpath.conversion.notes = (action.flags.wildpath.conversion.notes ?? []).filter(note => !note.startsWith("not automated"));
     notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith(`${action.name}: not automated`)));
+  }
+}
+
+/**
+ * A stat block's reaction whose whole text is "Trigger: An attack roll hits the <creature>. Response: The <creature> uses
+ * <Action>." (2024 Rust Monster's Reflexive Antennae, using its Antennae): a reaction Trigger naming that Action of its own
+ * (`reaction.actionId`), which the engine offers in its place at this reaction's costs, on the attacker, while the attacker is
+ * within that Action's reach or range. A Response doing more, another trigger, or a name no other Action of it has keeps
+ * its note.
+ */
+const RESPONSE_USES = /^\s*Trigger: An attack roll hits the (?<who>[\w' -]+?)\. Response: The \k<who> uses (?<used>[\w' -]+?)\.?\s*$/iu;
+function reactionUses(items, notes) {
+  for ( const reacting of items.filter(entry => entry.type === "action") ) {
+    const definition = reacting.system?.definition;
+    const used = RESPONSE_USES.exec(String(reacting.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "))?.groups?.used;
+    if ( !used || !(definition?.costs?.allOf ?? []).some(cost => cost.capability === "reaction")
+      || reacting.system.ruleElements?.some(rule => rule.type === "Trigger") ) continue;
+    const named = items.find(entry => (entry !== reacting) && (entry.type === "action") && (entry.name.toLowerCase() === used.toLowerCase()));
+    if ( !named?.system?.definition?.id ) continue;
+    const range = named.system.definition.range ?? {};
+    const feet = Number((range.type === "reach") ? (range.distance ?? range.normal)?.value : (range.long ?? range.normal ?? range.distance)?.value) || null;
+    reacting.system.ruleElements = [...(reacting.system.ruleElements ?? []), {schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction",
+      event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, reaction: {actionId: named.system.definition.id},
+      ...(feet ? {triggerPredicate: {atMost: {path: "toSource.{self}.distance", value: feet}}} : {})}}];
+    reacting.flags.wildpath.conversion.notes = (reacting.flags.wildpath.conversion.notes ?? []).filter(note => !note.startsWith("not automated"));
+    notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith(`${reacting.name}: not automated`)));
   }
 }
 

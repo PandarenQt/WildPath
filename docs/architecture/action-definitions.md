@@ -669,6 +669,13 @@ none, kept as written by the normalizer):
   Green-Flame Blade (`with.effects`, `with.damage`); a homebrew "teleport and strike" (`teleport` with
   `uses: [{action: "common:unarmed", target: "pick"}]`); a homebrew frost-edge cantrip (`target: "same"`, cold damage by
   level and a Speed penalty in `with`).
+- The converter writes it (wave E C10, `weaponUse`): a spell's enchantment whose text says "make one attack with the
+  weapon used in the spell's casting" becomes this shape (a `weapons` choice with `each: "attack"`, `proficient` when its
+  material or text says "a weapon with which you have proficiency", `target: "pick"`), its `with` read from what dnd5e's
+  enchantment changes on the weapon: `activities[attack].attack.ability` (else a rider attack's ability) as `attack`,
+  `system.damage.parts` / `system.damage.base.bonus` as `damage` (dice whose count grows with level as a table by level
+  whose `default` is 0), and `system.damage.base.types` as a choice of the weapon's type or that type. Its rider attacks
+  (dnd5e's "Spellcasting Attack" documents) fold into it, so only True Strike's own document remains.
 
 How it runs (wave E B27):
 - Once the Action completes, `usedDefinitionActions(state)` (runtime) reads its `uses` as configured (so `{{weapon}}` is

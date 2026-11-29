@@ -912,8 +912,7 @@
   "Rust Monster [mmRustMonster000]": [
     "Iron Scent: \"Expend Use\" is passive or triggered (narrative): not automated",
     "Antennae: rolled (save); what it does is by hand",
-    "Destroy Metal: not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "Reflexive Antennae: not automated (utility): using it spends its cost; its description says the rest"
+    "Destroy Metal: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Sage [dmgDmtSage000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
@@ -1094,10 +1093,6 @@
   "True Resurrection [phbsplTrueResurr]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 1 hour is not an action-economy cost"
-  ],
-  "True Strike [phbsplTrueStrike]": [
-    "not automated (enchant): using it spends its cost; its description says the rest",
-    "rolled (attack); what it does is by hand"
   ],
   "Tsunami [phbsplTsunami000]": [
     "activation: 1 minute is not an action-economy cost",

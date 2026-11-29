@@ -813,7 +813,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     reaction, and its child finds the named Action's Item by definition id, so that Item's modifiers count. A Trigger with
     `eachAction`, `commonAction` or an inline `action`, a feature's `reaction.actionId` and one naming its own Item are
     unchanged. Uses: the Rust Monster's Reflexive Antennae (its Antennae attack when hit within 5 ft, the Response
-    "uses Antennae"; converted later); a homebrew Retort (a reaction on `damage.applied` that bites back with the Bite).
+    "uses Antennae"; the converter's `reactionUses` writes it from a whole text "Trigger: An attack roll hits the
+    <creature>. Response: The <creature> uses <Action>.", within that Action's reach or range, wave E C10); a homebrew Retort (a reaction on `damage.applied` that bites back with the Bite).
   - **War Caster's reaction spell (2014 and 2024 feat, 2026-11-21).** When a creature provokes its Opportunity Attack by
     leaving its reach, it may cast a spell at that creature instead: casting time one action, targeting only that creature.
     Three additive keys on a reaction Trigger, each usable alone:
