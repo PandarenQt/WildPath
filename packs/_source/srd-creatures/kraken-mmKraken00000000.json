@@ -204,7 +204,7 @@
               "amount": 2
             },
             {
-              "resourceId": "multiattack-fling-or-lightning-strike-or-swallow-or-swallow",
+              "resourceId": "multiattack-fling-or-lightning-strike-or-swallow",
               "amount": 1
             }
           ]
@@ -225,11 +225,11 @@
           },
           {
             "schemaVersion": 1,
-            "id": "multiattack-fling-or-lightning-strike-or-swallow-or-swallow-uses",
+            "id": "multiattack-fling-or-lightning-strike-or-swallow-uses",
             "type": "GrantResource",
             "data": {
-              "resourceId": "multiattack-fling-or-lightning-strike-or-swallow-or-swallow",
-              "label": "Multiattack (Fling or Lightning Strike or Swallow or Swallow)",
+              "resourceId": "multiattack-fling-or-lightning-strike-or-swallow",
+              "label": "Multiattack (Fling or Lightning Strike or Swallow)",
               "maximum": 1,
               "current": 0,
               "recovery": "none",
@@ -372,7 +372,7 @@
             "anyOf": [
               [
                 {
-                  "capability": "multiattack-fling-or-lightning-strike-or-swallow-or-swallow",
+                  "capability": "multiattack-fling-or-lightning-strike-or-swallow",
                   "amount": 1
                 }
               ],
@@ -479,7 +479,7 @@
               ],
               [
                 {
-                  "capability": "multiattack-fling-or-lightning-strike-or-swallow-or-swallow",
+                  "capability": "multiattack-fling-or-lightning-strike-or-swallow",
                   "amount": 1
                 }
               ],
@@ -570,7 +570,7 @@
             "anyOf": [
               [
                 {
-                  "capability": "multiattack-fling-or-lightning-strike-or-swallow-or-swallow",
+                  "capability": "multiattack-fling-or-lightning-strike-or-swallow",
                   "amount": 1
                 },
                 {
@@ -630,13 +630,34 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "coverTotal",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "escapeMove": {
+                  "feet": 15,
+                  "sourceDead": true
+                },
+                "escapeEndsAll": true,
+                "escapeAdds": {
+                  "slip": {
+                    "effects": [
+                      {
+                        "id": "exit-prone",
+                        "type": "condition",
+                        "conditionId": "prone"
+                      }
+                    ]
+                  }
+                }
+              }
             },
             {
               "id": "effect-2",
               "type": "condition",
               "conditionId": "restrained",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "endsWhen": "sourceDies"
+              }
             },
             {
               "id": "effect-3",
@@ -712,70 +733,6 @@
             }
           }
         ]
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmSwallow0000000",
-            "type": "feat",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "swallow",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "spjr8ps63fan0000",
-      "_key": "!actors.items!mmKraken00000000.spjr8ps63fan0000",
-      "name": "Swallow (Escape from Corpse)",
-      "type": "action",
-      "img": "icons/creatures/abilities/mouth-teeth-rows-needles-purple.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\"><em>Dexterity Saving Throw:</em> DC 25,  Grappled by the kraken (it can have up to four creatures swallowed at a time).</p><p><em>Failure:</em> 23 (3d8 + 10) Piercing damage. If the target is Large or smaller, it is swallowed and no longer Grappled. A swallowed creature has the Restrained condition, has Total Cover against attacks and other effects outside the kraken, and takes 24 (7d6) Acid damage at the start of each of its turns.</p><p class=\"feature\">If the kraken takes 50 damage or more on a single turn from a creature inside it, the kraken must succeed on a DC 25 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, each of which falls in a space within 10 feet of the kraken with the Prone condition. If the kraken dies, any swallowed creature no longer has the Restrained condition and can escape from the corpse using 15 feet of movement, exiting Prone.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-swallow-escape-from-corpse",
-          "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-fling-or-lightning-strike-or-swallow-or-swallow",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "action",
-                  "amount": 1
-                }
-              ]
-            ]
-          },
-          "range": {
-            "type": "self"
-          },
-          "targeting": {
-            "type": "self"
-          },
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "prone"
-            }
-          ],
-          "label": "Swallow (Escape from Corpse)"
-        },
-        "ruleElements": []
       },
       "flags": {
         "wildpath": {

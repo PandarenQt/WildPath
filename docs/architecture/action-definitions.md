@@ -754,6 +754,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Utilize | The Action, spent on an object (a lever, a lock); the card says so (2026-10-19) |
 | Escape | Only while held: an enabled effect (a Grappled, a Restrained, any condition or a custom effect) with a numeric escape DC. The better of Athletics and Acrobatics (or of its `escapeSkills`) against it; a success ends that hold (a condition by its removal row, a custom effect by its id in `check.endsEffects`) (2026-10-19; any effect, ESC P1) |
 | Free | While its user targets a creature within 5 ft whose hold (as for Escape) has `escapeByOthers`: that hold's check (its skills, the helper's better one) against its escape DC; a success ends it, and with `escapeEndsAll` the rest of that Action's effects on the held creature (2026-11-07) |
+| Slip | Only while held by an effect with `metadata.escapeMove` (with `sourceDead`, once its giver is dead), or by a condition its own `metadata.slipHolds` names: its feet of movement, no check; it ends that hold and, with `escapeEndsAll`, its group, and applies its `escapeAdds.slip` (2026-11-29) |
 | Opportunity Attack | A reaction: the creature's first melee attack Action (else its Unarmed Strike), for its Reaction |
 
 - **Built by the authority.** An intent names one as `actionRef: "common:<id>"`. The authority builds the Action
@@ -1084,6 +1085,41 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
     has none, so nothing changes.
   - Other uses: a homebrew snare or bola that breaks once escaped, a summoned chain whose conjuring Item crumbles when
     its prisoner slips it.
+- **Leaving a hold by moving: `escapeMove` and Slip (2026-11-29, gap-analysis escape-move).** The optional hold `metadata`
+  key `escapeMove: {feet, sourceDead?}` lets its creature leave that effect by spending `feet` of movement instead of an
+  Action and a check ("If the toad dies, a swallowed creature ... can escape from the corpse using 5 feet of movement,
+  exiting with the Prone condition"). It needs no `escapeDC`; a hold may have both (Escape and Slip are then both offered).
+  ```json
+  "metadata": {"escapeMove": {"feet": 5, "sourceDead": true}, "escapeEndsAll": true,
+    "escapeAdds": {"slip": {"effects": [{"id": "exit-prone", "type": "condition", "conditionId": "prone"}]}}}
+  ```
+  - **The common Slip** (`common:slip`, "Slip Free") is offered only while its creature has such an enabled effect, and
+    with `sourceDead: true` only once that effect's giver (its `sourceRef`, sourceRefDocument) has an enabled `dead`
+    condition or is gone. Of several, the cheapest is slipped first. It costs `{capability: "movement", amount: feet}`,
+    targets itself and rolls nothing.
+  - **What it ends.** `definition.metadata.endsEffects` names the hold and, with `escapeEndsAll`, the rest of its group
+    (endsWithHold). Once the Action completes, `endEffectsWhenEscaped` deletes them, only for the authority-built Slip
+    (uuid `common:slip`), as it trusts only the built Escape with `escapeItem`.
+  - **What it adds.** `escapeAdds.slip` (`effects`, `sourceDamage`) as for Escape and Free: the corpse's Prone exit.
+  - **Validation.** `feet` is a positive number, `sourceDead` a boolean, nothing else, at `effects.<n>.metadata.escapeMove`;
+    `escapeAdds` accepts `slip` beside `escape` and `free`.
+  - **Converted.** `corpseEscape` reads a swallower's corpse sentence and puts the key on its swallow's Total Cover row (what
+    marks the swallowed), with `escapeEndsAll` and the Prone exit; dnd5e's exit activity (a utility giving only Prone) is
+    dropped, not made the swallower's Action or a passive note. The same sentence's "no longer has the Restrained" also
+    ends that Restrained with its giver (`endsWhen: "sourceDies"`). SRD: Behir, Giant Frog, Giant Toad, Kraken, Purple Worm,
+    Remorhaz, Tarrasque.
+  - Other uses: a homebrew tar pit left by spending 10 feet of movement (`{feet: 10}`), a sticky web whose strands part
+    once its spinner dies.
+  - shortcut: the creature's Token is not moved out of the corpse; its player moves it on. Upgrade when a hold names where
+    it leaves to.
+  - **The escaper's own power: `slipHolds`.** An effect row's `metadata.slipHolds: {feet, conditions}` on the creature
+    itself (Revelation in Flesh's Wormlike Movement and Slimy: "spend 5 feet of movement to escape from nonmagical
+    restraints or being Grappled", `{feet: 5, conditions: ["grappled", "restrained"]}`) makes each enabled hold of one of
+    those conditions slippable as above, for its `feet`, beside any `escapeMove` of the hold's own; the cheapest wins.
+    It ends and adds what the hold says (`escapeEndsAll`, `escapeAdds.slip`). Validated as a positive `feet` and a
+    non-empty list of condition ids.
+    shortcut: any such condition, magical or not ("nonmagical restraints"); upgrade when a hold records whether its
+    source was magical. The book reconvert still needs its read: the premium texts are not here to fixture.
 - **A hold's body: `holder` (2026-11-23, wave E B16; read since wave E A17).** The optional
   `metadata.holder: {name?, ac, hp, img?, ruleElements?}` is a body that holds its creature: a Net (AC 10, 5 HP,
   immune to bludgeoning, poison and psychic). It has a wall section's keys without `size`: `ac` and `hp` are positive

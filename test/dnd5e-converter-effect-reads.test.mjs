@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, corpseEscape} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 // Wave E C6a (srd-effect-reads R1-R4, R6-R9): what an effect does after it lands, read from wording.
@@ -166,6 +167,53 @@ test("R6: a swallow's Restrained ends with its swallower, and its damage each tu
     s: activity("actswallow000000", "save", {activation: {type: "action", override: false}, save: {ability: ["dex"], dc: {calculation: "", formula: "13"}},
       effects: [{_id: "effswallowed0000"}]})}, [effect("effswallowed0000", "Restrained", ["restrained"])]);
   assert.equal(lasting.items[0].system.definition.effects[0].metadata, undefined);
+});
+
+test("escape-move: a dead swallower's corpse is left by Slip (escapeMove), Prone on the way out; its exit activity is no Action", () => {
+  assertReads(corpseEscape, {reads: [
+    {name: "Giant Toad", text: "If it dies, a swallowed creature is no longer Restrained and can escape from the corpse using 5 feet of movement,"
+      + " exiting with the &amp;Reference[Prone apply=false] condition.", expected: {feet: 5, prone: true}},
+    {name: "Purple Worm", text: "If the purple worm dies, any swallowed creature no longer has the Restrained and can escape from the corpse by"
+      + " using 20 feet of movement, exiting Prone.", expected: {feet: 20, prone: true}},
+    {name: "no exit condition", text: "If it dies, a swallowed creature can escape from the corpse using 10 feet of movement.",
+      expected: {feet: 10, prone: false}}
+  ], misses: [
+    {name: "no movement named (R6's toad)", text: "If it dies, a swallowed creature is no longer Restrained and can escape from the corpse."},
+    {name: "an escape check", text: "If it dies, a swallowed creature can escape from the corpse with a DC 15 Strength (Athletics) check."},
+    {name: "not a death", text: "A swallowed creature can escape from the corpse using 5 feet of movement."}
+  ]});
+  const text = TOAD.replace("can escape from the corpse.", "can escape from the corpse using 5 feet of movement, exiting with the"
+    + " &amp;Reference[Prone apply=false] condition.");
+  const exit = type => activity("actexitcorpse000", "utility", {name: "Escape Corpse", activation: {type, override: false},
+    effects: [{_id: "effexitprone0000"}]});
+  const swallow = (activities, words=text) => feat("Swallow", words, {
+    s: activity("actswallow000000", "save", {activation: {type: "action", override: false}, save: {ability: ["dex"], dc: {calculation: "", formula: "13"}},
+      target: {override: false, template: {}, affects: {type: "creature", count: "1"}}, effects: [{_id: "effswallowed0000"}]}), ...activities},
+  [effect("effswallowed0000", "Blinded, Restrained, and Total Cover", ["coverTotal", "blinded", "restrained"]),
+    effect("effexitprone0000", "Prone", ["prone"])]);
+  for ( const type of ["special", "action"] ) {
+    const result = swallow({e: exit(type)});
+    const actions = result.items.filter(item => item.type === "action");
+    assert.deepEqual(actions.map(item => item.name), ["Swallow"], `${type}: the corpse's exit is not the swallower's Action`);
+    assert.deepEqual(result.notes, [], type);
+    const {definition} = actions[0].system;
+    valid(definition);
+    assert.deepEqual(definition.effects.map(entry => [entry.conditionId, entry.metadata ?? null]), [
+      ["coverTotal", {escapeMove: {feet: 5, sourceDead: true}, escapeEndsAll: true,
+        escapeAdds: {slip: {effects: [{id: "exit-prone", type: "condition", conditionId: "prone"}]}}}],
+      ["blinded", null], ["restrained", {endsWhen: "sourceDies"}]]);
+  }
+  // The Purple Worm's and Kraken's wording ("any swallowed creature no longer has the Restrained condition") ends its
+  // Restrained with its swallower too.
+  const worm = swallow({}, "<p>If the purple worm dies, any swallowed creature no longer has the Restrained condition and can"
+    + " escape from the corpse by using 20 feet of movement, exiting Prone.</p>");
+  assert.deepEqual(worm.items[0].system.definition.effects.map(entry => [entry.conditionId, entry.metadata?.endsWhen ?? null,
+    entry.metadata?.escapeMove ?? null]), [["coverTotal", null, {feet: 20, sourceDead: true}], ["blinded", null, null],
+    ["restrained", "sourceDies", null]]);
+  // Without the movement sentence: no Slip, and the exit stays the passive note it was.
+  const unread = swallow({e: exit("special")}, TOAD);
+  assert.equal(unread.items[0].system.definition.effects[0].metadata, undefined);
+  assert.ok(unread.notes.some(note => note.includes("\"Escape Corpse\" is passive or triggered")));
 });
 
 test("R7: a passive status another Item of its creature applies (Ooze Cube's Total Cover, Engulf's) is a restatement, not a gap", () => {

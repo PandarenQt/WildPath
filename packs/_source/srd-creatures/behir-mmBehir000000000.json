@@ -398,7 +398,25 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "coverTotal",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "escapeMove": {
+                  "feet": 15,
+                  "sourceDead": true
+                },
+                "escapeEndsAll": true,
+                "escapeAdds": {
+                  "slip": {
+                    "effects": [
+                      {
+                        "id": "exit-prone",
+                        "type": "condition",
+                        "conditionId": "prone"
+                      }
+                    ]
+                  }
+                }
+              }
             },
             {
               "id": "effect-2",

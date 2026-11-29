@@ -682,7 +682,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Giant Shark | actors24 | Giant Shark (4 items) | — |
 | Giant Slayer | equipment24 | Giant Slayer (Giant Slayer) (automated) | — |
 | Giant Spider | actors24 | Giant Spider (5 items) | — |
-| Giant Toad | actors24 | Giant Toad (5 items) | Swallow: "Escape Corpse" is passive or triggered: not automated |
+| Giant Toad | actors24 | Giant Toad (5 items) | — |
 | Giant Venomous Snake | actors24 | Giant Venomous Snake (2 items) | — |
 | Giant Vulture | actors24 | Giant Vulture (3 items) | — |
 | Giant Weasel | actors24 | Giant Weasel (2 items) | — |
@@ -894,7 +894,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Knight | actors24 | Knight (4 items) | — |
 | Knock | spells24 | Knock (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Kobold Warrior | actors24 | Kobold Warrior (4 items) | — |
-| Kraken | actors24 | Kraken (12 items) | — |
+| Kraken | actors24 | Kraken (11 items) | — |
 | Ladder | equipment24 | Ladder (gear) | — |
 | Lamia | actors24 | Lamia (18 items) | Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Lamp | equipment24 | Lamp (gear), Lamp (automated) | — |

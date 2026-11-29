@@ -3030,7 +3030,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const commanded = activities.some(entry => entry.type === "summon") && LATER_BONUS.test(plainText(document));
   // One attack with the weapon used in its casting (weaponUse: True Strike): its rider attacks are that attack.
   const weaponUsed = weaponUse(document, activities);
+  // A corpse's exit (a utility giving only Prone, beside corpseEscape's sentence) is its swallowed creature's Slip, not a use
+  // of the swallower's own.
+  const corpseExit = corpseEscape(lookupsRead(plainText(document))) ? activities.filter(entry => (entry.type === "utility")
+    && entry.effects?.length && entry.effects.every(ref => effectStatuses((document.effects ?? []).find(each => each._id === ref._id)).join() === "prone"))
+    : [];
   const merged = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
+    .filter(entry => !corpseExit.includes(entry))
     .filter(entry => (entry !== summonArea?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
       && (pick(entry, system, "activation").type === "bonus"))), activities);
   // A use rolling the table it embeds (tableDraw: a Wand of Wonder): that roll is an Action of its own, last, so no result
@@ -3475,6 +3481,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( definition?.effects?.length && SWALLOWER_DIES.test(lookupsRead(plainText(document))) ) definition = {...definition,
       effects: definition.effects.map(effect => ((effect.conditionId === "restrained")
         ? {...effect, metadata: {...(effect.metadata ?? {}), endsWhen: "sourceDies"}} : effect))};
+    // "... can escape from the corpse using 5 feet of movement, exiting Prone": its Total Cover (what marks the swallowed) is
+    // left by Slip once the swallower is dead, ending the whole swallow.
+    const corpse = definition?.effects?.length ? corpseEscape(lookupsRead(plainText(document))) : null;
+    if ( corpse ) definition = {...definition, effects: definition.effects.map(effect => ((effect.conditionId === "coverTotal")
+      ? {...effect, metadata: {...(effect.metadata ?? {}), escapeMove: {feet: corpse.feet, sourceDead: true}, escapeEndsAll: true,
+        ...(corpse.prone ? {escapeAdds: {...(effect.metadata?.escapeAdds ?? {}),
+          slip: {effects: [{id: "exit-prone", type: "condition", conditionId: "prone"}]}}} : {})}} : effect))};
     // What a text rule made it sustain (Flame Blade's light, Expeditious Retreat's marker) is what it concentrates on.
     if ( definition && sustainsConcentration(definition) ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
     if ( !definition ) {
@@ -8724,8 +8737,19 @@ function hitMark(document, activities) {
     only: /\bonly one creature under the effect of this (?:feature|spell) at a time\b/iu.test(plainText(document))} : null;
 }
 
-/** A swallower's death freeing what it swallowed from Restrained (a Giant Toad's, a Behir's, a Giant Frog's). */
-const SWALLOWER_DIES = /\bif (?:the|it) [^.,]{0,60}?\bdies, (?:a|the) swallowed (?:creature|target) is no longer Restrained\b/iu;
+/** A swallower's death freeing what it swallowed from Restrained (a Giant Toad's, a Behir's, a Giant Frog's, a Kraken's). */
+const SWALLOWER_DIES = /\bif (?:the|it) [^.,]{0,60}?\bdies, (?:a|any|the) swallowed (?:creature|target) (?:is no longer Restrained|no longer has the Restrained)\b/iu;
+const CORPSE_ESCAPE = /\bdies\b[^.]*?\bcan escape from the corpse (?:by )?using (\d+) feet of movement(, exiting (?:with the )?(?:&(?:amp;)?Reference\[)?Prone\b)?/iu;
+
+/**
+ * A dead swallower's corpse left by moving ("If the toad dies, a swallowed creature ... can escape from the corpse using 5
+ * feet of movement, exiting with the Prone condition"): `{feet, prone}`, or null. Its swallow's Total Cover becomes a hold
+ * left by Slip once its giver is dead (`escapeMove`), ending the rest of the swallow, Prone on the way out.
+ */
+export function corpseEscape(text) {
+  const match = CORPSE_ESCAPE.exec(text);
+  return match ? {feet: Number(match[1]), prone: Boolean(match[2])} : null;
+}
 
 /** The tags of each action a limited extra action may take (extraActionGrant): the Attack action's attack, Grapple or Shove. */
 const EXTRA_ACTION_TAGS = Object.freeze({Attack: ["attack", "id:common:grapple", "id:common:shove", "id:common:push"],

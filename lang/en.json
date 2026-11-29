@@ -472,6 +472,7 @@
       "Utilize": "Utilize",
       "Escape": "Escape",
       "Free": "Free a Creature",
+      "Slip": "Slip Free",
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
       "Assist": "Help (a check)",

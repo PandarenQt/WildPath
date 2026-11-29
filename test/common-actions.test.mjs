@@ -7,11 +7,11 @@ import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "help", "assist", "hide", "grapple", "shove", "push", "unarmed",
-    "search", "study", "influence", "escape", "free", "utilize", "opportunity"]);
+    "search", "study", "influence", "escape", "free", "slip", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "assist"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "assist"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);
@@ -544,4 +544,84 @@ test("an effect the attacker's reaction applied during an attack is not spent by
   assert.deepEqual(deleted, ["older", "parry"], "the monk's own new effect stays; the target's Parry against this attack ends");
   await endEffectsWhenAttacked({state: {...state, id: "resolution:next"}}, {fromUuid: async () => ({parent: scene, actor: monk})});
   assert.deepEqual(deleted, ["older", "parry", "stunned-success"], "the next attack spends it");
+});
+
+test("Slip: a hold with escapeMove is left by spending its feet of movement, no check, its group ended and its slip rows applied", async () => {
+  const prone = {id: "exit-prone", type: "condition", conditionId: "prone"};
+  const swallow = {actionDefinitionId: "action:swallow"};
+  const inside = conditionHold("inside", "coverTotal", {...swallow, escapeMove: {feet: 15, sourceDead: true}, escapeEndsAll: true,
+    escapeAdds: {slip: {effects: [prone]}}}, "uuid:Actor.worm");
+  const blind = conditionHold("blind", "blinded", swallow, "uuid:Actor.worm");
+  const acid = customHold("acid", "Acid", swallow, "uuid:Actor.worm");
+  const worm = {uuid: "Actor.worm", effects: []};
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = uuid => ((uuid === "Actor.worm") ? worm : null);
+  try {
+    assert.equal(commonAction(holder("Actor.hero", [inside, blind, acid]), "slip"), null, "its swallower alive: no Slip");
+    worm.effects = [{system: {type: "dead"}, disabled: true}];
+    assert.equal(commonAction(holder("Actor.hero", [inside, blind, acid]), "slip"), null, "a disabled dead status is not death");
+    worm.effects = [{system: {type: "dead"}}];
+    const slip = commonAction(holder("Actor.hero", [inside, blind, acid]), "slip", {localize: key => key.split(".").pop()});
+    const definition = slip.system.definition;
+    assert.equal(validateActionDefinition(definition).ok, true);
+    assert.deepEqual([slip.uuid, slip.name, definition.costs, definition.check, definition.metadata.endsEffects, definition.effects],
+      ["common:slip", "Slip", {allOf: [{capability: "movement", amount: 15}]}, undefined, ["inside", "blind", "acid"], [prone]],
+      "15 feet of movement, no check, the whole swallow ended, Prone on the way out");
+    globalThis.fromUuidSync = () => null;
+    assert.ok(commonAction(holder("Actor.hero", [inside]), "slip"), "a giver that is gone counts as dead");
+  } finally {
+    globalThis.fromUuidSync = previous;
+  }
+  // Without sourceDead it is always offered; the cheapest hold first; none, or a bad feet, no Slip.
+  const glue = customHold("glue", "Glue", {escapeMove: {feet: 10}});
+  const tar = customHold("tar", "Tar", {escapeMove: {feet: 5}});
+  const cheap = commonAction(holder("Actor.hero", [glue, tar]), "slip").system.definition;
+  assert.deepEqual([cheap.costs.allOf[0].amount, cheap.metadata.endsEffects, cheap.effects], [5, ["tar"], []]);
+  for ( const feet of [0, -5, "5", null] ) {
+    assert.equal(commonAction(holder("Actor.hero", [customHold("x", "X", {escapeMove: {feet}})]), "slip"), null, `feet ${JSON.stringify(feet)}`);
+  }
+  assert.equal(commonAction(holder("Actor.hero", [conditionHold("grip", "grappled", {escapeDC: 12})]), "slip"), null, "an Escape hold is no Slip");
+
+  // The runtime ends what the authority-built Slip names once it completes; anything else without a successful check ends nothing.
+  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const removed = [];
+  const actor = {effects: [glue, tar], deleteEmbeddedDocuments: async (type, ids) => removed.push(type, ...ids)};
+  const state = {actionDefinition: cheap, results: {}};
+  assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "Item.authored"}}, state}), [], "not the common Slip");
+  assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "common:slip"}}, state}), ["tar"]);
+  assert.deepEqual(removed, ["ActiveEffect", "tar"]);
+});
+
+test("escapeMove and escapeAdds.slip are validated on an effect row", () => {
+  const action = metadata => ({schemaVersion: 1, id: "action:swallow", label: "Swallow", costs: {allOf: []}, range: {type: "self"},
+    targeting: {type: "self"}, effects: [{id: "inside", type: "condition", conditionId: "coverTotal", metadata}]});
+  assert.equal(validateActionDefinition(action({escapeMove: {feet: 5, sourceDead: true},
+    escapeAdds: {slip: {effects: [{id: "p", type: "condition", conditionId: "prone"}]}}})).ok, true);
+  for ( const escapeMove of [5, {feet: 0}, {feet: "5"}, {feet: 5, sourceDead: "yes"}, {feet: 5, other: 1}] ) {
+    assert.equal(validateActionDefinition(action({escapeMove})).ok, false, JSON.stringify(escapeMove));
+  }
+  assert.equal(validateActionDefinition(action({escapeAdds: {slide: {}}})).ok, false, "only escape, free or slip");
+  assert.equal(validateActionDefinition(action({slipHolds: {feet: 5, conditions: ["grappled", "restrained"]}})).ok, true);
+  for ( const slipHolds of [{feet: 5}, {feet: 0, conditions: ["grappled"]}, {feet: 5, conditions: []}, {feet: 5, conditions: [1]},
+    {feet: 5, conditions: ["grappled"], other: 1}] ) {
+    assert.equal(validateActionDefinition(action({slipHolds})).ok, false, JSON.stringify(slipHolds));
+  }
+});
+
+test("Slip by the escaper's own power: slipHolds names the conditions it leaves for its feet of movement", () => {
+  const power = {id: "wormlike", name: "Wormlike Movement", flags: {wildpath: {conditionEffect: {sourceRef: "uuid:Actor.hero",
+    metadata: {slipHolds: {feet: 5, conditions: ["grappled", "restrained"]}}}}}};
+  const grip = conditionHold("grip", "grappled", {escapeDC: 14});
+  const web = customHold("web", "Web", {escapeDC: 12});
+  assert.equal(commonAction(holder("Actor.hero", [power]), "slip"), null, "held by nothing: no Slip");
+  assert.equal(commonAction(holder("Actor.hero", [power, web]), "slip"), null, "a hold of another kind is not slipped");
+  assert.equal(commonAction(holder("Actor.hero", [grip, web]), "slip"), null, "without the power an ordinary grapple is no Slip");
+  const slip = commonAction(holder("Actor.hero", [power, grip, web]), "slip").system.definition;
+  assert.deepEqual([slip.costs.allOf[0].amount, slip.metadata.endsEffects, slip.check], [5, ["grip"], undefined]);
+  assert.ok(commonAction(holder("Actor.hero", [power, grip]), "escape"), "Escape is still offered beside it");
+  assert.equal(commonAction(holder("Actor.hero", [{...power, disabled: true}, grip]), "slip"), null, "a disabled power gives none");
+  // The hold's own escapeMove and the power both apply; the cheaper is paid.
+  const tar = conditionHold("tar", "restrained", {escapeMove: {feet: 10}});
+  assert.equal(commonAction(holder("Actor.hero", [tar]), "slip").system.definition.costs.allOf[0].amount, 10);
+  assert.equal(commonAction(holder("Actor.hero", [power, tar]), "slip").system.definition.costs.allOf[0].amount, 5);
 });

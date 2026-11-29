@@ -6,6 +6,7 @@
  */
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "./action-definitions.mjs";
 import {actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic} from "./combat-statistics.mjs";
+import {sourceRefDocument} from "./effect-sources.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
@@ -15,7 +16,7 @@ interface CommonActor {uuid?: string; items?: Iterable<{type?: string; name?: st
 interface HeldEffect {id?: string; name?: string; disabled?: boolean; origin?: string | null; system?: {type?: string};
   flags?: {wildpath?: {conditionEffect?: {sourceRef?: string; originRef?: string | null;
   metadata?: {escapeDC?: unknown; escapeSkills?: unknown[]; escapeEndsAll?: boolean; escapeByOthers?: boolean; actionDefinitionId?: string;
-    escapeItem?: unknown;
+    escapeItem?: unknown; escapeMove?: {feet?: unknown; sourceDead?: boolean}; slipHolds?: {feet?: unknown; conditions?: unknown[]};
     escapeAdds?: Record<string, {effects?: unknown; sourceDamage?: unknown} | undefined>}}}}}
 const definitionOf = actionDefinitionFromAction as (item: unknown) => {ok: boolean; definition?: Data & {attack?: {type?: string}}};
 const costOf = actionDefinitionActivationCost as (definition: Data) => Data;
@@ -115,6 +116,8 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // A hold whose text lets another creature free its creature (`escapeByOthers`): the same check, by one within reach.
   // shortcut: 5 ft, not a longer reach; upgrade when range reads the creature's reach.
   free: {name: "WILDPATH.COMMON.Free", img: "icons/svg/net.svg", definition: {...ESCAPE, ...TOUCH}},
+  // A hold left by spending movement instead (`metadata.escapeMove`: a dead swallower's corpse); its cost is the hold's feet.
+  slip: {name: "WILDPATH.COMMON.Slip", img: "icons/svg/wingfoot.svg", definition: {costs: {allOf: []}, ...SELF}},
   // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
   utilize: {name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: {costs: ACTION, ...SELF}}
 };
@@ -190,6 +193,38 @@ function escapable(actor: CommonActor, {byOthers=false, attempter=actor, query={
     });
 }
 
+/**
+ * The hold the creature can leave by spending movement (`metadata.escapeMove: {feet, sourceDead?}`), the cheapest first, or
+ * null: an enabled effect whose `feet` is a positive number and, with `sourceDead`, whose giver (its `sourceRef`) is dead
+ * or gone ("If the toad dies, ... can escape from the corpse using 5 feet of movement"); or a condition its creature's own
+ * `metadata.slipHolds: {feet, conditions}` names (Wormlike Movement's Grappled and Restrained). The ids it ends: its own, then
+ * its `escapeEndsAll` group (endsWithHold).
+ */
+function slippable(actor: CommonActor) {
+  const effects = [...(actor.effects ?? [])].filter(effect => !effect.disabled);
+  const deadGiver = (effect: HeldEffect) => {
+    const ref = effect.flags?.wildpath?.conditionEffect?.sourceRef;
+    const giver = (ref ? sourceRefDocument(ref) : null) as {actor?: unknown; effects?: Iterable<HeldEffect>} | null;
+    const source = (giver?.actor ?? giver) as {effects?: Iterable<HeldEffect>} | null;
+    return !source || [...(source.effects ?? [])].some(each => !each.disabled && (each.system?.type === "dead"));
+  };
+  const feetOf = (move: {feet?: unknown} | undefined) => (((typeof move?.feet === "number") && (move.feet > 0)) ? move.feet : null);
+  // The creature's own power to slip a condition (`metadata.slipHolds: {feet, conditions}` on an effect it has: Revelation
+  // in Flesh's "spend 5 feet of movement to escape from nonmagical restraints or being Grappled").
+  // shortcut: any such condition, magical or not; upgrade when a hold records whether its source was magical.
+  const powers = effects.map(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.slipHolds)
+    .filter(power => feetOf(power) && Array.isArray(power!.conditions));
+  const held = effects.flatMap(effect => {
+    const move = effect.flags?.wildpath?.conditionEffect?.metadata?.escapeMove;
+    const own = (feetOf(move) && ((move!.sourceDead !== true) || deadGiver(effect))) ? [feetOf(move)!] : [];
+    const granted = powers.filter(power => effect.system?.type && power!.conditions!.includes(effect.system.type)).map(power => feetOf(power)!);
+    return effect.id ? [...own, ...granted].map(feet => ({effect, feet})) : [];
+  }).sort((a, b) => a.feet - b.feet)[0];
+  if ( !held ) return null;
+  return {feet: held.feet, endsEffects: [held.effect.id!, ...endsWithHold(effects, held.effect)],
+    adds: held.effect.flags?.wildpath?.conditionEffect?.metadata?.escapeAdds?.slip};
+}
+
 /** An Action ref naming a common action, `common:<id>`; its id, or null. */
 export function commonActionId(ref: unknown): string | null {
   const match = /^common:([a-z]+)$/.exec(String(ref ?? ""));
@@ -222,6 +257,8 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   const holds = (id === "escape") ? escapable(creature, {query})
     : ((id === "free") && other && (other.uuid !== creature.uuid)) ? escapable(other, {byOthers: true, attempter: creature, query}) : [];
   if ( ["escape", "free"].includes(id) && !holds.length ) return null;
+  const slipped = (id === "slip") ? slippable(creature) : null;
+  if ( (id === "slip") && !slipped ) return null;
   // Assist: one of its skill proficiencies, chosen when used; none, no Assist.
   const skills = (id === "assist") ? Object.entries((creature as {system?: {skills?: Record<string, {proficiency?: number}>}}).system?.skills ?? {})
     .filter(([, skill]) => (Number(skill?.proficiency) || 0) > 0).map(([key]) => key) : [];
@@ -284,6 +321,14 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
       definition.effects = [...removal(holds[0]!, "escaped"), ...rows];
       if ( damage.length ) definition.sourceDamage = damage;
     }
+  }
+  // Slip: the hold's feet of movement, no check; the runtime deletes what it ends (endEffectsWhenEscaped), and its
+  // `escapeAdds.slip` rows apply (a corpse's exit, Prone).
+  if ( slipped ) {
+    definition.costs = {allOf: [{capability: "movement", amount: slipped.feet}]};
+    definition.metadata = {endsEffects: slipped.endsEffects};
+    definition.effects = Array.isArray(slipped.adds?.effects) ? structuredClone(slipped.adds.effects as Data[]) : [];
+    if ( Array.isArray(slipped.adds?.sourceDamage) ) definition.sourceDamage = structuredClone(slipped.adds.sourceDamage as Data[]);
   }
   if ( skills.length ) definition.configuration = [{id: "skill", type: "select-one", label: "WILDPATH.COMMON.AssistSkill", required: true,
     options: skills.map(skill => ({id: skill, value: skill, label: localize((WILDPATH as {SKILLS?: Record<string, {label?: string}>}).SKILLS?.[skill]?.label

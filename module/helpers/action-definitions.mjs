@@ -2174,8 +2174,12 @@ function validateItemRow(effect, path, errors) {
 
 /**
  * A hold's own keys in an effect row's metadata (action-definitions.md "Escape"), each optional:
- * - `escapeAdds: {escape?, free?}`, what an attempt at it adds, each `{effects?: [effect rows], sourceDamage?: [damage]}`,
- *   validated as an Action's own rows and damage, as the built Escape or Free carries them;
+ * - `escapeAdds: {escape?, free?, slip?}`, what an attempt at it adds, each `{effects?: [effect rows], sourceDamage?: [damage]}`,
+ *   validated as an Action's own rows and damage, as the built Escape, Free or Slip carries them;
+ * - `escapeMove: {feet, sourceDead?}`, the hold left by spending that much movement (Slip), with `sourceDead: true` only
+ *   once its giver is dead (a swallower's corpse);
+ * - `slipHolds: {feet, conditions}`, the bearer's own power to leave a hold of those conditions by spending that much
+ *   movement (Slip; Wormlike Movement);
  * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
  * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
  *   keys without `size`.
@@ -2184,8 +2188,8 @@ function validateHoldMetadata(metadata, path, errors, options) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
   const adds = metadata?.escapeAdds;
   if ( adds != null ) {
-    if ( !isPlainObject(adds) || Object.keys(adds).some(key => !["escape", "free"].includes(key)) ) {
-      fail("escapeAdds", "What an escape adds is {escape?, free?}.");
+    if ( !isPlainObject(adds) || Object.keys(adds).some(key => !["escape", "free", "slip"].includes(key)) ) {
+      fail("escapeAdds", "What an escape adds is {escape?, free?, slip?}.");
     } else for ( const [key, add] of Object.entries(adds) ) {
       if ( !isPlainObject(add) || Object.keys(add).some(part => !["effects", "sourceDamage"].includes(part))
         || [add.effects, add.sourceDamage].some(list => (list != null) && !Array.isArray(list)) ) {
@@ -2198,6 +2202,17 @@ function validateHoldMetadata(metadata, path, errors, options) {
       rows.forEach((row, index) => validatePredicate(row.predicate, `${path}.escapeAdds.${key}.effects.${index}.predicate`, errors));
       validateDamage((add.sourceDamage ?? []).map(normalizeDamageDefinition), errors, `${path}.escapeAdds.${key}.sourceDamage`);
     }
+  }
+  const move = metadata?.escapeMove;
+  if ( (move != null) && (!isPlainObject(move) || !((typeof move.feet === "number") && (move.feet > 0) && Number.isFinite(move.feet))
+    || Object.keys(move).some(key => !["feet", "sourceDead"].includes(key)) || ((move.sourceDead != null) && (typeof move.sourceDead !== "boolean"))) ) {
+    fail("escapeMove", "A hold left by moving is {feet: a positive number, sourceDead?: true or false}.");
+  }
+  const slip = metadata?.slipHolds;
+  if ( (slip != null) && (!isPlainObject(slip) || !((typeof slip.feet === "number") && (slip.feet > 0) && Number.isFinite(slip.feet))
+    || !Array.isArray(slip.conditions) || !slip.conditions.length || slip.conditions.some(id => (typeof id !== "string") || !id)
+    || Object.keys(slip).some(key => !["feet", "conditions"].includes(key))) ) {
+    fail("slipHolds", "A power to slip a hold by moving is {feet: a positive number, conditions: [condition ids]}.");
   }
   if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
     fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");

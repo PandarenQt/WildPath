@@ -3207,13 +3207,15 @@ export async function endEffectsWhenChecked(actor, check) {
  * "On a success, the spell ends") ends the other effects that Action gave its creature too: the ids the common action
  * named (`check.endsEffects`, common-actions.mts) that the held creature still has (the Action's target: itself for
  * Escape, another for Free). A hold with `escapeItem` (`check.escapeItem`: Iron Bands) then destroys the Item it came from
- * (destroyOriginItem).
+ * (destroyOriginItem). The authority-built Slip (uuid `common:slip`) has no check: once completed, it ends the hold it
+ * paid movement for and its group (`metadata.endsEffects`).
  */
 export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
   const {options, state} = event;
   const check = state?.actionDefinition?.check;
-  if ( state?.results?.checkResolution?.success !== true ) return [];
-  const ids = new Set(check?.endsEffects ?? []);
+  const slipped = commonActionId(options?.action?.uuid) === "slip";
+  if ( !slipped && (state?.results?.checkResolution?.success !== true) ) return [];
+  const ids = new Set((slipped ? state?.actionDefinition?.metadata?.endsEffects : check?.endsEffects) ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;
   const ended = [...(actor?.effects ?? [])].filter(effect => ids.has(effect.id)).map(effect => effect.id);
   if ( ended.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ended);

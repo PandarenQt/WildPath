@@ -234,7 +234,25 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "coverTotal"
+              "conditionId": "coverTotal",
+              "metadata": {
+                "escapeMove": {
+                  "feet": 5,
+                  "sourceDead": true
+                },
+                "escapeEndsAll": true,
+                "escapeAdds": {
+                  "slip": {
+                    "effects": [
+                      {
+                        "id": "exit-prone",
+                        "type": "condition",
+                        "conditionId": "prone"
+                      }
+                    ]
+                  }
+                }
+              }
             },
             {
               "id": "effect-2",
