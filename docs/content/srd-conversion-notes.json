@@ -128,9 +128,6 @@
   "Bulette [mmBulette0000000]": [
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Burnt Othur Fumes [dmgBurntOthurFum]": [
-    "\"Successive Failed Save Damage\" is passive or triggered: not automated"
-  ],
   "Call Lightning [phbsplCallLightn]": [
     "concentration: its caster concentrates; what it sustains is by hand"
   ],
@@ -659,12 +656,8 @@
     "concentration: its caster concentrates; what it sustains is by hand",
     "\"Affect New Area\" is passive or triggered (narrative): not automated"
   ],
-  "Mummy [mmMummy000000000]": [
-    "Rotting Fist: drain: its Hit Point maximum drains stay until removed; keeping its creature's other drains through a Long Rest while it lasts, and restoring them after it ends, is by hand"
-  ],
   "Mummy Lord [mmMummyLord00000]": [
-    "Undead Restoration: \"Undead Restoration\" is passive or triggered (narrative): not automated",
-    "Rotting Fist: drain: its Hit Point maximum drains stay until removed; keeping its creature's other drains through a Long Rest while it lasts, and restoring them after it ends, is by hand"
+    "Undead Restoration: \"Undead Restoration\" is passive or triggered (narrative): not automated"
   ],
   "Mysterious Deck [dmgDeckOfManyThi]": [
     "\"Check Deck Size\" is passive or triggered (narrative): not automated",
@@ -771,7 +764,6 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Prismatic Spray [phbsplPrismaticS]": [
-    "rolled (save); what it does is by hand",
     "rolled (save, narrative): who failed is all there is; its description says the rest"
   ],
   "Prismatic Wall [phbsplPrismaticW]": [

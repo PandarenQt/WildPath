@@ -1556,3 +1556,26 @@ test("a save or attack that wears down its target's gear gets a wear item row, o
     activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "11"}}, damage: {parts: []}})}}));
   assert.equal(actions(plain)[0].system.definition.effects, undefined, "no wording, no row");
 });
+
+test("a poison's counted repeat (Burnt Othur Fumes): a marker its failure gives repeats the save, its passive damage folded in", () => {
+  const passive = {type: "", override: false, condition: ""};
+  const text = "<p>A creature subjected to Burnt Othur Fumes must succeed on a DC 13 Constitution saving throw or take 10 (3d6) Poison damage,"
+    + " and it must repeat the save at the start of each of its turns. On each successive failed save, the creature takes 3 (1d6) Poison"
+    + " damage. After three successful saves, the poison ends.</p>";
+  const fumes = (description, second={}) => convertItem(doc("consumable", "Burnt Othur Fumes", "burnt-othur-fumes", {description: {value: description},
+    activities: {a: activity("save", {name: "Use Poison", save: {ability: "con", dc: {formula: "13"}},
+      damage: {onSave: "none", parts: [{number: 3, denomination: 6, bonus: "", types: ["poison"]}]}}),
+    b: activity("damage", {_id: "actsuccessive", name: "Successive Failed Save Damage", activation: passive,
+      damage: {parts: [{number: 1, denomination: 6, bonus: "", types: ["poison"], ...second}]}})}}));
+  const converted = fumes(text);
+  const [used] = actions(converted);
+  assert.equal(validateActionDefinition(used.system.definition).ok, true);
+  assert.deepEqual(used.system.definition.effects, [{id: "effect-1", type: "effect", name: "Burnt Othur Fumes", ruleElements: [],
+    saveOutcomePolicy: "failure", repeatSave: "turnStart", repeatDamage: [{id: "repeat-damage-1", expression: {type: "dice", number: 1, faces: 6},
+      damageType: "poison"}], metadata: {repeatSave: {successes: 3}}}]);
+  assert.deepEqual(converted.notes.filter(note => note.includes("Successive")), [], "its passive damage is the repeat's");
+  // A passive damage of other dice is still its own, noted; text with no counted repeat gives no marker.
+  assert.equal(fumes(text, {denomination: 8}).notes.some(note => note.includes("Successive")), true);
+  const plain = fumes("<p>A creature subjected to it must succeed on a DC 13 Constitution saving throw or take 10 (3d6) Poison damage.</p>");
+  assert.equal(actions(plain)[0].system.definition.effects, undefined);
+});

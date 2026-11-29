@@ -222,6 +222,9 @@
               "metadata": {
                 "tags": [
                   "curse"
+                ],
+                "holdsRests": [
+                  "resources.health.max"
                 ]
               }
             },
@@ -313,7 +316,8 @@
                                 }
                               }
                             }
-                          ]
+                          ],
+                          "restsLeft": 1
                         }
                       ]
                     }
@@ -340,9 +344,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "drain: its Hit Point maximum drains stay until removed; keeping its creature's other drains through a Long Rest while it lasts, and restoring them after it ends, is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -544,9 +546,7 @@
         "challenge": 3
       },
       "conversion": {
-        "notes": [
-          "Rotting Fist: drain: its Hit Point maximum drains stay until removed; keeping its creature's other drains through a Long Rest while it lasts, and restoring them after it ends, is by hand"
-        ]
+        "notes": []
       }
     }
   }

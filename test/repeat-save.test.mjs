@@ -858,3 +858,86 @@ test("Boon of Combat Prowess (SRD): a missed attack, even a natural 1, hits inst
     assert.ok(state.mutationPlans.some(plan => (plan.type === "resourcePayment") && (plan.payerRef === "Actor.fighter")), "its use is spent");
   }
 });
+
+test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the effect, three of a kind ending it", async () => {
+  const {createFoundryAutomationDispatcher, tallyRepeatSave, repeatFailedDefinition} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  // The tally on its own: one success ends a plain repeat; counts need that many, not in a row; no failures never ends it.
+  assert.deepEqual(tallyRepeatSave({}, true), {tally: {successes: 1, failures: 0}, ends: true});
+  assert.deepEqual(tallyRepeatSave({}, false), {tally: {successes: 0, failures: 1}, ends: false});
+  assert.deepEqual(tallyRepeatSave({successes: 3, tally: {successes: 1, failures: 4}}, true), {tally: {successes: 2, failures: 4}, ends: false});
+  assert.deepEqual(tallyRepeatSave({successes: 3, failures: 3, tally: {successes: 2, failures: 2}}, false), {tally: {successes: 2, failures: 3}, ends: true});
+
+  const petrified = [{id: "failed-1", type: "condition", conditionId: "petrified"}];
+  const indigo = {timing: "turnEnd", ability: "fortitude", dc: 17, successes: 3, failures: 3, failed: petrified};
+  const restrained = {...effect("restrained", "action:prismatic-spray", "s", indigo), statuses: new Set(["restrained"]), disabled: false};
+  const [group] = repeatSaveGroups([restrained], "turn.ended");
+  assert.deepEqual([group.successes, group.failures, group.failed, group.tally], [3, 3, petrified, undefined]);
+  const failed = repeatFailedDefinition(group);
+  assert.equal(validateActionDefinition(failed).ok, true);
+  assert.deepEqual([failed.effects, failed.tags, repeatFailedDefinition({...group, failed: undefined})], [petrified, undefined, null]);
+
+  // The dispatcher: each save rolled as its own Action, its outcome counted on the effect, the third failure petrifying.
+  const outcomes = [false, true, false, false];
+  const ran = [];
+  const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
+    const id = resolved.action.system.definition.id;
+    ran.push(id.split(":")[1]);
+    const saved = id.startsWith("action:repeat-save") ? outcomes.shift() : null;
+    const state = {status: "completed", results: (saved == null) ? {} : {saveResolution: saved ? {successes: [{}], failures: []} : {successes: [], failures: [{}]}}};
+    onComplete({state});
+    return {ok: true, state};
+  }};
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
+    resolveAction: async ({action}) => ({ok: true, action})});
+  const effects = [restrained];
+  effects.get = id => effects.find(entry => entry.id === id);
+  const deleted = [];
+  const actor = {id: "a", uuid: "Actor.a", items: [], statuses: new Set(["restrained"]), effects,
+    async updateEmbeddedDocuments(type, updates) { for ( const {_id, ...flat} of updates ) effects.get(_id).flags.wildpath.repeatTally = flat["flags.wildpath.repeatTally"]; },
+    async deleteEmbeddedDocuments(type, ids) { deleted.push(...ids); effects.splice(0, effects.length, ...effects.filter(entry => !ids.includes(entry.id))); }};
+  for ( let turn = 0; turn < 3; turn++ ) await automation.dispatch("turn.ended", {actor});
+  assert.deepEqual([restrained.flags.wildpath.repeatTally, deleted], [{successes: 1, failures: 2}, []], "a failure, a success, a failure: still held");
+  await automation.dispatch("turn.ended", {actor});
+  assert.deepEqual(ran, ["repeat-save", "repeat-save", "repeat-save", "repeat-save", "repeat-failed"], "the third failure gives its Petrified");
+  assert.deepEqual(deleted, ["restrained"], "and ends the Restrained");
+
+  // Its Petrified failing to land keeps the Restrained and its tally, so the next failure tries again.
+  const held = {...effect("restrained", "action:prismatic-spray", "s", indigo), statuses: new Set(["restrained"]), disabled: false};
+  held.flags.wildpath.repeatTally = {successes: 0, failures: 2};
+  effects.push(held);
+  outcomes.push(false);
+  const refusing = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}},
+    coordinator: {resolveAuthorityAction: async args => (args.resolved.action.system.definition.id.startsWith("action:repeat-failed")
+      ? (args.onComplete({state: {status: "failed"}}), {ok: false, state: {status: "failed"}}) : coordinator.resolveAuthorityAction(args))},
+    resolveAction: async ({action}) => ({ok: true, action})});
+  deleted.length = 0;
+  await refusing.dispatch("turn.ended", {actor});
+  assert.deepEqual([deleted, held.flags.wildpath.repeatTally], [[], {successes: 0, failures: 2}], "the Restrained is kept");
+});
+
+test("a counted repeat's counts and its failed effects are validated, and kept on the effect as it lands", () => {
+  const fumes = {schemaVersion: 1, id: "action:fumes", label: "Burnt Othur Fumes", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 13}},
+    effects: [{id: "effect-1", type: "effect", name: "Burnt Othur Fumes", ruleElements: [], saveOutcomePolicy: "failure", repeatSave: "turnStart",
+      repeatDamage: [{id: "repeat-damage-1", expression: {type: "dice", number: 1, faces: 6}, damageType: "poison"}],
+      metadata: {repeatSave: {successes: 3}}}]};
+  assert.equal(validateActionDefinition(fumes).ok, true);
+  const counted = repeatSave => ({...fumes, effects: [{...fumes.effects[0], metadata: {repeatSave}}]});
+  for ( const [repeatSave, path] of [[{successes: 0}, "successes"], [{failures: 1.5}, "failures"], [{successes: "3"}, "successes"],
+    [{failed: [{id: "x", type: "condition", conditionId: "petrified"}]}, "failed"], [{failures: 3, failed: {}}, "failed"]] ) {
+    assert.deepEqual(validateActionDefinition(counted(repeatSave)).errors.map(entry => entry.path), [`effects.0.metadata.repeatSave.${path}`], path);
+  }
+  assert.deepEqual(validateActionDefinition(counted({failures: 3, failed: [{id: "x", type: "condition"}]})).errors.map(entry => entry.path),
+    ["effects.0.metadata.repeatSave.failed.0.conditionId"], "its failed rows are effect rows");
+  assert.deepEqual(validateActionDefinition({...fumes, effects: [{...fumes.effects[0], metadata: {holdsRests: []}}]}).errors.map(entry => entry.path),
+    ["effects.0.metadata.holdsRests"]);
+  const plan = planStagedActionResolution({id: "resolution:fumes", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    action: {id: fumes.id, type: "action", name: fumes.label, system: {definition: fumes}}, source: {actorId: "actor-source"},
+    targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}]});
+  const request = plan.state.pendingRequests[0];
+  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
+    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
+      type: request.payload.rollRequest.type, natural: 3, total: 3}}});
+  const repeat = done.state.mutationPlans.find(entry => entry.metadata?.repeatSave)?.metadata.repeatSave;
+  assert.deepEqual([repeat.timing, repeat.ability, repeat.dc, repeat.successes, repeat.damage.length], ["turnStart", "fortitude", 13, 3, 1]);
+});

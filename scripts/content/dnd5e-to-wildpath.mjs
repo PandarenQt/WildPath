@@ -669,6 +669,42 @@ function repeatSaveFields(document, damage=[]) {
     ...(onDamage ? {repeatOnDamage: true} : {}),
     ...(qualifier ? {qualifier: `${qualifier[1] ? "Disadvantage" : "Advantage"} if ${qualifier[2]}`} : {})};
 }
+/**
+ * A repeated save that counts its outcomes (the dispatcher's tallyRepeatSave), from its text: its turn boundary ("must
+ * repeat the save at the start of each of its turns", "makes a [[/save con]] saving throw at the end of each of its
+ * turns", that ability its own), the successes that end it ("After three successful saves, the poison ends", "If it
+ * successfully saves three times, the condition ends"), the failures that end it and the condition they give ("If it
+ * fails three times, it has the Petrified condition"), and the damage each failure deals ("On each successive failed
+ * save, the creature takes 3 (1d6) Poison damage"). `{repeatSave, ability?, successes?, failures?, failed?, damage?}`, or
+ * null without a turn boundary or a count or damage. "saves against this spell three times" (Flesh to Stone, whose
+ * Petrified lasts the spell's duration) is not read.
+ */
+export function countedRepeat(text) {
+  const read = repeatText(String(text ?? "").replace(/\[\[\/save (\w+)[^\]]*\]\]/gu, "$1")
+    .replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\]/gu, "$1"));
+  const count = word => COUNTS[word.toLowerCase()] ?? (Number(word) || null);
+  const timing = /\brepeats? the sav(?:e|ing throw) at the (start|end) of each of its turns\b/iu.exec(read)
+    ?? /\bmakes an? (\w+) saving throw at the (end|start) of each of its turns\b/iu.exec(read);
+  const successes = /\bAfter (\w+) successful saves, the \w+ ends\b/iu.exec(read)
+    ?? /\bIf it successfully saves (\w+) times, the \w+ ends\b/iu.exec(read);
+  const failures = /\bIf it fails (\w+) times, it has the (\w+) condition\b/iu.exec(read);
+  const hurt = /\bOn each (?:successive )?failed save, the \w+ takes \d+ \((\d+)d(\d+)\) (\w+) damage\b/iu.exec(read);
+  const ability = (timing?.length === 3) ? (ABILITY_MAP[timing[1].toLowerCase()] ?? ABILITY_NAMES[timing[1].toLowerCase()]) : null;
+  const type = hurt?.[3].toLowerCase();
+  const counted = {...(successes && count(successes[1]) ? {successes: count(successes[1])} : {}),
+    ...(failures && count(failures[1]) ? {failures: count(failures[1]),
+      failed: [{id: "failed-1", type: "condition", conditionId: failures[2].toLowerCase()}]} : {}),
+    ...(DAMAGE_TYPES.includes(type) ? {damage: [{id: "repeat-damage-1", expression: dice(Number(hurt[1]), Number(hurt[2])), damageType: type}]} : {})};
+  if ( !timing || !Object.keys(counted).length || ((timing.length === 3) && !ability) ) return null;
+  return {repeatSave: timing.at(-1).toLowerCase() === "end" ? "turnEnd" : "turnStart", ...(ability ? {ability} : {}), ...counted};
+}
+
+/** An effect row repeating its save as a counted repeat says (countedRepeat): its timing and damage, its counts its own. */
+function withCountedRepeat(effect, {repeatSave, damage, ...own}) {
+  return {...effect, repeatSave, ...(damage ? {repeatDamage: damage} : {}),
+    metadata: {...(effect.metadata ?? {}), repeatSave: {...(effect.metadata?.repeatSave ?? {}), ...own}}};
+}
+
 // An inline save ("another [[/save ability=wis dc=@attributes.spell.dc]] saving throw") is a word, its dots no sentence end;
 // an inline damage roll ("[[/damage 5d10 type=psychic]]") its dice and type.
 const repeatText = text => text.replace(/&amp;Reference\[(\w+)[^\]]*\]/g, "$1")
@@ -2743,7 +2779,7 @@ function drawnOptions(definition, document, rollTables, notes) {
   const table = rolled ? rollTables[TABLE_LINK.exec(String(document.system?.description?.value ?? ""))?.[1]] : null;
   if ( !table || !definition ) return definition;
   const configuration = definition.configuration ?? [];
-  const {component, parts, keep, unread, options} = tableOptions(table, definition);
+  const {component, parts, keep, unread, options, effects} = tableOptions(table, definition);
   const typeChoice = component ? configuration.find(choice => (choice.effects ?? [])
     .some(effect => (effect.type === "replaceDamageType") && (effect.componentIds ?? []).includes(component.id))) : null;
   // An activity with none of the parts its results name is not the one that rolls it (Prismatic Spray's Indigo follow-up save).
@@ -2760,16 +2796,32 @@ function drawnOptions(definition, document, rollTables, notes) {
   // The user's own pick of one of these effects (Indigo's or Violet's) is the draw's now.
   const pickedEffect = choice => (choice.type === "option") && (choice.effects ?? []).some(effect => (effect.type === "keepEffect")
     && (effect.effectIds ?? []).every(id => listed.includes(id)));
-  return {...definition, ...(parts.length ? {damage: parts} : {}),
+  return {...definition, ...(parts.length ? {damage: parts} : {}), ...(effects.length ? {effects} : {}),
     configuration: [...configuration.filter(choice => (choice !== typeChoice || !parts.length) && !pickedEffect(choice)), drawn], draw};
+}
+
+/**
+ * A save activity named for a row of the table its text rolls for each creature (ROLLED_FOR_EACH: "Indigo Save (Con)"),
+ * on the ability that row's counted repeat rolls (countedRepeat): the drawn effect repeats that save itself, so the
+ * activity is no Action of its own.
+ */
+function countedRowSave(document, activity, rollTables) {
+  // Only beside the activity whose drawn effects repeat it (the Cast's).
+  const drawn = Object.values(document.system?.activities ?? {}).some(entry => (entry !== activity) && (entry.effects ?? []).length);
+  const table = ((activity.type === "save") && drawn && ROLLED_FOR_EACH.test(plainText(document)))
+    ? rollTables[TABLE_LINK.exec(String(document.system?.description?.value ?? ""))?.[1]] : null;
+  const abilities = [].concat(activity.save?.ability ?? []).map(ability => ABILITY_MAP[ability]);
+  return Boolean(table?.results?.some(result => String(activity.name ?? "").startsWith(`${result.name} `)
+    && abilities.includes(countedRepeat(String(result.description ?? "").replaceAll("&amp;", "&"))?.ability)));
 }
 
 /**
  * The table-row reader for a roll table's results (drawnOptions' drawn rays, layeredArea's layers): each result an option
  * over its `range`, "[[/damage 12d6 fire]]" or "[[/damage 12d6]] acid damage" a copy of `definition`'s one damage
  * component in that type (`parts`), "&Reference[Restrained]" its effects giving that condition, "Roll twice, rerolling
- * any 8" that many more rolls (`again`). `keep` lists each option's part and effect ids; `unread` the results it could
- * not read.
+ * any 8" that many more rolls (`again`), a row's counted repeated save (countedRepeat) on the effects it names
+ * (`effects`: all of `definition`'s). `keep` lists each option's part and effect ids; `unread` the results it could not
+ * read.
  */
 function tableOptions(table, definition) {
   const damage = definition.damage ?? [];
@@ -2777,6 +2829,8 @@ function tableOptions(table, definition) {
   const parts = [];
   const keep = {};
   const unread = [];
+  // Its effects, each with its row's counted repeat on it (countedRepeat: Indigo's three of a kind).
+  const repeated = [...(definition.effects ?? [])];
   const options = (table.results ?? []).map(result => {
     const text = String(result.description ?? "").replaceAll("&amp;", "&");
     const option = {id: slugify(result.name), label: result.name, range: (result.range ?? []).map(Number)};
@@ -2784,7 +2838,10 @@ function tableOptions(table, definition) {
     const type = typed?.[3] ?? typed?.[4];
     const conditions = [...text.matchAll(/&Reference\[(\w+)/gu)].map(match => match[1].toLowerCase());
     const effects = (definition.effects ?? []).filter(effect => (effect.type === "condition") && conditions.includes(effect.conditionId));
-    const again = /\bRoll (twice|three times), rerolling any (\d+)\b/iu.exec(text);
+    const counted = effects.length ? countedRepeat(text) : null;
+    // By id: an earlier row naming the same effect has already replaced it with its copy.
+    if ( counted ) for ( const effect of effects ) repeated.splice(repeated.findIndex(entry => entry.id === effect.id), 1, withCountedRepeat(effect, counted));
+    const again =/\bRoll (twice|three times), rerolling any (\d+)\b/iu.exec(text);
     const typedOk = typed && component && DAMAGE_TYPES.includes(type);
     if ( typedOk && !parts.some(part => part.id === `${component.id}-${type}`) ) parts.push({...component, id: `${component.id}-${type}`, damageType: type, expression: dice(Number(typed[1]), Number(typed[2]))});
     keep[option.id] = [...(typedOk ? [`${component.id}-${type}`] : []), ...effects.map(effect => effect.id)];
@@ -2793,7 +2850,7 @@ function tableOptions(table, definition) {
     } else if ( (typed && !typedOk) || !keep[option.id].length ) unread.push(result.name);
     return option;
   });
-  return {component, parts, keep, unread, options};
+  return {component, parts, keep, unread, options, effects: repeated};
 }
 
 /** "take a Magic action to expend 1 charge ... determined by rolling on the" (2024 Wand of Wonder): a use rolling a table. */
@@ -3240,6 +3297,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( activity === turnSaveActivity ) continue;
     // And the save its condition's creature makes as it finishes a rest (restSaveEffects: an Otyugh's Bite).
     if ( restSave(document, activity) ) continue;
+    // And a follow-up save a drawn row's counted repeat rolls itself (Prismatic Spray's Indigo Save: countedRowSave).
+    if ( countedRowSave(document, activity, rollTables) ) continue;
     // dnd5e's passive helper rolling a feature's dice less those an option gave up ("(... - @scaling)d6": Cunning Sneak
     // Attack) is no Action: the option's own `rider.forgoDice` gives them up.
     if ( (activity.type === "damage") && ["", "none", "special"].includes(activation)
@@ -3834,6 +3893,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( lasting?.area.persistence.clock?.drift ) addAreaByHand(notes);
     // Or the repeated save of an effect it gives, whose failure deals damage (Weird's End of Turn Save: repeatDamage).
     if ( repeatActivity && !shedding && !lasting && definition.effects?.some(effect => effect.repeatDamage) ) folded.add(repeatActivity);
+    // Or a passive damage of a counted repeat's dice (Burnt Othur Fumes' Successive Failed Save Damage: countedRepeat).
+    const counted = (definition.effects ?? []).filter(effect => effect.metadata?.repeatSave?.successes || effect.metadata?.repeatSave?.failures)
+      .flatMap(effect => effect.repeatDamage ?? []);
+    for ( const entry of counted.length ? activities : [] ) {
+      const parts = entry.damage?.parts ?? [];
+      if ( (entry !== activity) && (entry.type === "damage") && !pick(entry, system, "activation").type && parts.length
+        && parts.every(part => counted.some(component => (component.expression?.number === Number(part.number))
+          && (component.expression?.faces === Number(part.denomination)) && (part.types ?? []).includes(component.damageType))) ) folded.add(entry);
+    }
     if ( lasting ) {
       // One that lasts "until you have the Incapacitated condition or die" (Nature's Sanctuary) ends then; a concentration
       // area already does. (lastingArea never writes an endsWhen of its own: a mirror's sourceDies comes on another path.)
@@ -6839,11 +6907,11 @@ function layeredArea({document, system, activity, definition, rollTables, conver
   for ( const entry of Object.values(system.activities ?? {}) ) {
     if ( (entry === activity) || (entry.type !== "save") || entry.activation?.type ) continue;
     const crossed = convert(entry);
-    const {options, parts, keep, unread} = tableOptions(table, crossed ?? {});
+    const {options, parts, keep, unread, effects} = tableOptions(table, crossed ?? {});
     if ( !crossed || unread.length || !options.length || options.some(option => !keep[option.id].length) ) continue;
     const kept = (list, option) => list.filter(part => keep[option.id].includes(part.id));
     const triggers = options.map(option => ({on: ["area.entered"], action: {...repeatAction(definition, document, {save: crossed.save,
-      damage: kept(parts, option), effects: kept(crossed.effects ?? [], option)}), id: `${definition.id}:${option.id}`, label: option.label}}));
+      damage: kept(parts, option), effects: kept(effects, option)}), id: `${definition.id}:${option.id}`, label: option.label}}));
     return {folded: [entry], definition: {...definition, targeting, range: definition.range ?? rangeOf({activity, system, document, attack: null}),
       area: {...area, persistence: {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
         concentration: (system.properties ?? []).includes("concentration"),
@@ -7755,23 +7823,26 @@ function intervalDrain(document) {
 
 /**
  * Its interval drain (intervalDrain) as an effect beside the condition its Action gives: an automatic `time.elapsed`
- * Trigger while its creature has that condition, whose Action drains its own maximum by the dice, rolled each time. Each
- * stays until removed, as "doesn't return to normal when finishing a Long Rest" says while the curse lasts (noted: that
- * wording keeping its creature's other drains through a Long Rest, and restoring them after the curse ends, is by hand). shortcut: any copy of that condition keeps it going, as
- * intervalDamageEffects's; upgrade with them.
+ * Trigger while its creature has that condition, whose Action drains its own maximum by the dice, rolled each time.
+ * "Its Hit Point maximum doesn't return to normal when finishing a Long Rest" (HELD_MAXIMUM) holds every drain of its
+ * creature's maximum through Long Rests while the condition lasts (`metadata.holdsRests` on it: Actor#rest), each drain,
+ * its own too, ending on the first Long Rest after (`restsLeft: 1`). Without that wording each stays until removed
+ * (noted). shortcut: any copy of that condition keeps it going, as intervalDamageEffects's; upgrade with them.
  */
+const HELD_MAXIMUM = /\bHit Point maximum doesn[’']t return to normal when finishing a Long Rest\b/iu;
 function intervalDrainEffects(document, effects, notes) {
   const carrier = effects.find(effect => effect.type === "condition");
   const drain = intervalDrain(document);
   if ( !carrier || !drain ) return [];
-  notes.push("drain: its Hit Point maximum drains stay until removed; keeping its creature's other drains through a Long Rest"
-    + " while it lasts, and restoring them after it ends, is by hand");
+  const held = HELD_MAXIMUM.test(plainText(document));
+  if ( held ) carrier.metadata = {...(carrier.metadata ?? {}), holdsRests: ["resources.health.max"]};
+  else notes.push("drain: its Hit Point maximum drains stay until removed");
   if ( /\bHit Point maximum (?:reaches|to) 0\b/iu.test(plainText(document)) ) notes.push("drain: what a Hit Point maximum of 0 does is by hand");
   const slug = `${slugify(document.name)}-interval-drain`;
   return conditionCompanions(effects, carrier, `${document.name} (every ${drain.every.value} ${drain.every.units})`, [{schemaVersion: 1,
     id: slug, type: "Trigger", data: {event: "time.elapsed", every: drain.every, predicate: {hasCondition: carrier.conditionId},
       action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
-        targeting: {type: "self"}, effects: [{id: "effect-1", ...drainEffect(document, {formula: drain.formula})}]}}}]);
+        targeting: {type: "self"}, effects: [{id: "effect-1", ...drainEffect(document, {formula: drain.formula}, held ? {restsLeft: 1} : {})}]}}}]);
 }
 
 /**
@@ -12012,6 +12083,16 @@ function convertActivity({document, activity, system, spell, level, scales, note
   for ( const effect of repeating ) Object.assign(effect, repeat);
   // A failure's damage once per repeat: on its first effect (repeatSaveGroups takes it from there).
   if ( repeatDamage && repeating.length ) repeating[0].repeatDamage = repeatDamage;
+  // Or one counting its outcomes (countedRepeat: 2024 Burnt Othur Fumes' three successes, damage on each failure): on the
+  // effects a failure gives (its damage on the first), or, with none, on a marker of its own named for it.
+  const counted = (definition.save && !repeat.repeatSave) ? countedRepeat(plainText(ownText)) : null;
+  if ( counted ) {
+    if ( !repeating.length ) effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: document.name, ruleElements: [],
+      saveOutcomePolicy: "failure"});
+    for ( const [index, effect] of (repeating.length ? repeating : [effects.at(-1)]).entries() ) {
+      effects.splice(effects.indexOf(effect), 1, withCountedRepeat(effect, index ? {...counted, damage: null} : counted));
+    }
+  }
   const repeated = effects.find(effect => effect.repeatOnDamage);
   const advantageIf = definition.save
     ? /\b(?:has Advantage on the sav(?:e|ing throw)|does so with Advantage) if ([^.]+)\./i.exec(plainText(document))?.[1] : null;

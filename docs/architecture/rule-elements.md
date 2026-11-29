@@ -480,6 +480,24 @@ the target must succeed on a <Ability> saving throw or take <dice> <type> damage
 ends", on the first effect a failure gives; dnd5e's passive save beside it (Weird's "End of Turn Save") is that repeat.
 Not yet checked in live Foundry.
 
+A repeat may count its outcomes (gap-analysis F5a, 2026-11-29): `metadata.repeatSave.successes` (default 1),
+`failures` and `failed` (action-definitions.md). The group's tally lives on each of its effects
+(`flags.wildpath.repeatTally: {successes, failures}`, written only for a counted repeat), `repeatSaveGroups` reading
+it and the counts from the first effect that has them. After each resolved repeat the dispatcher works out
+`tallyRepeatSave(group, saved)`: below its count it writes the new tally; at a count it ends the group's effects, a last
+failure first running `repeatFailedDefinition(group)` (an untagged cost-free Action on the creature itself applying
+`failed`). Each failure still deals `repeatDamage` first. One the dispatcher never resolved counts nothing. The
+converter's `countedRepeat` reads "repeat the save at the start of each of its turns" or "makes a <ability> saving
+throw at the end of each of its turns" (its ability the repeat's own), "After three successful saves, the <x> ends" or
+"If it successfully saves three times, the <x> ends", "If it fails three times, it has the <Condition> condition" and
+"On each successive failed save, the creature takes 3 (1d6) <Type> damage". On a save Action whose failure gives
+effects they carry it (the damage on the first); with none, a marker named for the document does (2024 Burnt Othur
+Fumes), and a passive damage activity of those dice is folded in. On a table row rolled for each creature (Prismatic
+Spray's rays, Prismatic Wall's layers) the effects the row names carry it, and a follow-up save named for that row on
+its ability ("Indigo Save (Con)") is no Action of its own. "saves against this spell three times ... Petrified condition
+for the duration" (Flesh to Stone) is not read: its Petrified would have to last the caster's concentration. Not yet
+checked in live Foundry.
+
 **Automatic triggers.** A `Trigger` of kind `automation` (the default) on a creature's active Item or
 enabled non-condition effect runs without asking anyone. The general automation dispatcher
 (`module/adapters/foundry-v14-automation-dispatcher.mts`, `game.wildpath.automation`) runs it when its event

@@ -391,7 +391,22 @@
                     "id": "effect-1",
                     "type": "condition",
                     "conditionId": "restrained",
-                    "saveOutcomePolicy": "failure"
+                    "saveOutcomePolicy": "failure",
+                    "repeatSave": "turnEnd",
+                    "metadata": {
+                      "repeatSave": {
+                        "ability": "fortitude",
+                        "successes": 3,
+                        "failures": 3,
+                        "failed": [
+                          {
+                            "id": "failed-1",
+                            "type": "condition",
+                            "conditionId": "petrified"
+                          }
+                        ]
+                      }
+                    }
                   }
                 ]
               }

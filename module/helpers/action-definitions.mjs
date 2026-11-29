@@ -2215,6 +2215,26 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
         "A repeated save's dc is a number or {valueExpression}."));
     }
     if ( isPlainObject(ownDC) ) validateValueExpressionShape(ownDC.valueExpression, `${path}.metadata.repeatSave.dc.valueExpression`, errors);
+    // Its repeated save's tally (the dispatcher's tallyRepeatSave): `successes` end it (1 when unsaid), `failures` end it
+    // too, giving `failed` (effect rows its creature gets: Prismatic Spray's Indigo Petrified).
+    const counted = effect.metadata?.repeatSave;
+    for ( const key of ["successes", "failures"] ) {
+      if ( (counted?.[key] != null) && !(Number.isInteger(counted[key]) && (counted[key] >= 1)) ) {
+        errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.${key}`,
+          "A repeated save's count is a whole number of at least 1."));
+      }
+    }
+    if ( counted?.failed != null ) {
+      if ( !Array.isArray(counted.failed) || !counted.failures ) {
+        errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.failed`,
+          "A repeated save's failed is a list of effects, beside its failures."));
+      } else validateEffects(counted.failed, errors, {conditionDefinitions, effectDefinitions, prefix: `${path}.metadata.repeatSave.failed`});
+    }
+    // The domains whose Long Rest countdowns (restsLeft) it holds while it lasts (a Mummy's curse: Actor#rest).
+    const holds = effect.metadata?.holdsRests;
+    if ( (holds != null) && !(Array.isArray(holds) && holds.length && holds.every(domain => typeof domain === "string" && domain)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.holdsRests`, "holdsRests is a list of domains."));
+    }
     validateEndsWhen(effect.metadata?.endsWhen, `${path}.metadata.endsWhen`, errors);
     // The damage a failed repeat of its save deals (Phantasmal Killer): only beside a save repeated at a turn boundary (one
     // its damage repeated would repeat on that damage again).

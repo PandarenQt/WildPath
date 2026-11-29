@@ -172,9 +172,26 @@ test("a curse's drain every 24 hours (a Mummy's Rotting Fist): a Trigger beside 
   assert.deepEqual([interval.data.event, interval.data.every, interval.data.predicate], ["time.elapsed", {value: 24, units: "hours"},
     {hasCondition: "cursed"}]);
   const [drain] = interval.data.action.effects;
-  assert.deepEqual([drain.amount, drain.restsLeft, drain.stack], [{formula: "3d6"}, undefined, "separate"], "kept through a Long Rest");
+  // "doesn't return to normal when finishing a Long Rest": the curse holds every drain of the maximum through Long Rests
+  // (holdsRests), its own included, each ending on the first Long Rest after it.
+  assert.deepEqual([drain.amount, drain.restsLeft, drain.stack], [{formula: "3d6"}, 1, "separate"]);
+  const curse = effects.find(effect => effect.conditionId === "cursed");
+  assert.deepEqual(curse.metadata.holdsRests, ["resources.health.max"]);
   assert.equal(validateActionDefinition(interval.data.action).ok, true);
+  assert.equal(validateActionDefinition(used[0].system.definition).ok, true);
   assert.deepEqual(drainsOf(fist), [], "no drain as it lands: the damage taken is not its wording");
-  assert.deepEqual(fist.notes, ["drain: its Hit Point maximum drains stay until removed; keeping its creature's other drains"
-    + " through a Long Rest while it lasts, and restoring them after it ends, is by hand"]);
+  assert.deepEqual(fist.notes, []);
+
+  // Without that wording each drain stays until removed, noted, and nothing is held.
+  const unheld = convertItem(doc("feat", "Rotting Fist", "rotting-fist", {description: {value: "<p>[[/attack extended]]. "
+    + "If the target is a creature, it is cursed. While cursed, its Hit Point maximum decreases by [[/r 3d6#HP Max Decrease]]{10 (3d6)} "
+    + "every 24 hours that elapse.</p>"},
+  activities: {a: attack([necrotic(3, 6)], {effects: [{_id: "cursedEffect0001"}]}),
+    b: activity("utility", {_id: "actroll", name: "HP Max Decrease", roll: {formula: "3d6", name: "HP Max Decr."}})}},
+  [{_id: "cursedEffect0001", name: "Cursed", statuses: ["cursed"], changes: [], duration: {}}]));
+  const unheldEffects = unheld.items.find(item => item.type === "action").system.definition.effects;
+  const unheldDrain = unheldEffects.flatMap(effect => effect.ruleElements ?? []).find(rule => rule.type === "Trigger").data.action.effects[0];
+  assert.deepEqual([unheldDrain.restsLeft, unheldEffects.find(effect => effect.conditionId === "cursed").metadata?.holdsRests],
+    [undefined, undefined]);
+  assert.deepEqual(unheld.notes, ["drain: its Hit Point maximum drains stay until removed"]);
 });

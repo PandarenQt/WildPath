@@ -246,7 +246,12 @@ debuff with its own rules.
   (Day N)" effects (−1 each to D20 Tests) N, so the −4 eases by 1 a rest. Live (14.369): two of them on QA Fighter read
   −2, then −1, then 0. (2026-11-13) The count now reaches an effect an Action applies: the custom effect's condition
   definition carries `restsLeft`, which it used to drop. A Long Rest ends such effects before it refills health, so a
-  maximum one lowered (a drain, below) is full again and health refills to it.
+  maximum one lowered (a drain, below) is full again and health refills to it. **Held (gap-analysis F5a, 2026-11-29).**
+  An effect row's `metadata.holdsRests: [<domain>, ...]` holds those domains' countdowns while it lasts (enabled): a
+  Long Rest leaves alone any `restsLeft` effect whose rules (its definition's `ruleElements`, `data.domains`) touch
+  one of them, and the first Long Rest after the holder ends counts them down again. A Mummy's curse holds
+  `resources.health.max` ("its Hit Point maximum doesn't return to normal when finishing a Long Rest"), so a Wraith's
+  drain on the same creature waits too. Validation wants a non-empty list of strings.
 - **More statuses (2026-11-21).** A custom effect's `statuses: [<status id>...]` (not built-in conditions) are on it
   beside its own status while it lasts, so a predicate's `hasCondition` sees them. Applied again with other statuses,
   as with other rules, it replaces the old copy. A choice adds them with `add-to-effect` (action-configuration.md):
@@ -292,7 +297,9 @@ debuff with its own rules.
   - The converter writes it from a document's text: "Hit Point maximum decreases by an amount equal to the [Type]
     damage taken" (Wraith, Specter, Wight, Vampire, Vampire Spawn, Succubus, Clay Golem, Harm), "decreases by 14
     (4d6)" on a save, and a curse's "decreases by 10 (3d6) every 24 hours" (Mummy, Mummy Lord: a `time.elapsed`
-    Trigger beside the curse whose self Action applies a rolled drain, with no `restsLeft`). Each drain applies on the
+    Trigger beside the curse whose self Action applies a rolled drain, `restsLeft: 1`, the curse holding
+    `resources.health.max` as its "doesn't return to normal when finishing a Long Rest" says; without that wording
+    a curse's drains have no `restsLeft`, noted). Each drain applies on the
     outcome its sentence follows. A drain whose outcome or ending sits elsewhere in its text stays by hand with a note
     (a 2014 "must succeed on ... or", "Subsequent Failures", "until removed by greater restoration"). So does the Death
     Dog's drain, which comes from a repeated save the engine can't run yet. The Otyugh's, a save at each Long Rest
@@ -333,6 +340,11 @@ debuff with its own rules.
   refuses another `dc`. A spell's expression DC gets its caster's `dc.spell` bonus (Innate Sorcery) as the spell's own
   save DC does, even with no save (the runtime's `effects.dcBonus`); a fixed own DC is not raised. Rows of one Action and
   source with different saves repeat as separate saves (`repeatSaveGroups` keys on the save too).
+  **Counted (gap-analysis F5a, 2026-11-29).** `metadata.repeatSave` may also carry `successes: N` (that many
+  successes end it; 1 when unsaid), `failures: N` (that many failures end it too) and `failed: [<effect row>, ...]`
+  (only beside `failures`: what its creature gets as the last failure ends it, Prismatic Spray's Indigo Petrified).
+  The successes and failures needn't be consecutive (rule-elements.md, Repeated saves). Validation wants whole numbers
+  of at least 1 and validates `failed` as effect rows.
 - **Validation.** A custom effect needs a name, rules the engine knows, a slug that isn't a built-in condition,
   and V14 duration units. **Effects by reference (`type: "ref"`) are refused**: they used to validate and then be
   dropped when the Action ran.

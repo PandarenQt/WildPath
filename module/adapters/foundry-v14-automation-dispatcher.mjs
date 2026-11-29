@@ -223,6 +223,15 @@ export function repeatSaveGroups(effects, eventType) {
         // save its damage brought: that damage would bring the save again, and again on each failure.
         if (!damaged && Array.isArray(repeat.damage) && repeat.damage.length)
             group.damage ??= repeat.damage;
+        // Its tally (tallyRepeatSave), from the first of its effects that says: the counts that end it, what its last failure
+        // gives, and the successes and failures so far.
+        if (Number.isInteger(repeat.successes))
+            group.successes ??= repeat.successes;
+        if (Number.isInteger(repeat.failures))
+            group.failures ??= repeat.failures;
+        if (Array.isArray(repeat.failed) && repeat.failed.length)
+            group.failed ??= repeat.failed;
+        group.tally ??= effect.flags?.wildpath?.repeatTally;
         // The conditions it ends, which the save is against (Antitoxin: Advantage on saves to end Poisoned).
         for (const status of effect.statuses ?? [])
             if (!group.against.includes(status))
@@ -246,6 +255,25 @@ export function repeatSaveDefinition(group) {
 export function repeatDamageDefinition(group) {
     return group.damage?.length ? { schemaVersion: 1, id: `action:repeat-damage:${group.key}`, label: group.name, costs: { allOf: [] },
         damage: group.damage.map(({ saveOutcomePolicy: _policy, ...component }) => component) } : null;
+}
+/**
+ * One more repeated save on a group's tally (2024 Burnt Othur Fumes: "After three successful saves, the poison ends";
+ * Prismatic Spray's Indigo: three successes end it, three failures petrify): its new tally and whether it ends now. With
+ * no counts it ends on its first success, as a plain repeated save does; `failures` unset never ends it on failures.
+ * The successes and failures needn't be consecutive.
+ */
+export function tallyRepeatSave(group, saved) {
+    const tally = { successes: (Number(group.tally?.successes) || 0) + (saved ? 1 : 0), failures: (Number(group.tally?.failures) || 0) + (saved ? 0 : 1) };
+    const ends = saved ? (tally.successes >= (group.successes ?? 1)) : ((group.failures != null) && (tally.failures >= group.failures));
+    return { tally, ends };
+}
+/**
+ * What its creature gets as its repeated save's last failure ends it (`failed`: Indigo's Petrified), as a cost-free
+ * Action on itself, untagged as repeatDamageDefinition's is; null for none.
+ */
+export function repeatFailedDefinition(group) {
+    return group.failed?.length ? { schemaVersion: 1, id: `action:repeat-failed:${group.key}`, label: group.name, costs: { allOf: [] },
+        effects: group.failed } : null;
 }
 /**
  * Its creature's Action Item whose definition has this id (a Trigger's `actionId`, an option's `useAction`), or which has
@@ -534,11 +562,33 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 if (dealt)
                     states.push(dealt);
             }
-            if (state?.results?.saveResolution?.successes?.length) {
-                const present = group.effectIds.filter(effectId => actor.effects?.get?.(effectId));
+            // Its tally: a success, or a failure that resolved, counts; at its count the group's effects end, its last failure
+            // first giving what it gives (`failed`).
+            const saved = Boolean(state?.results?.saveResolution?.successes?.length);
+            const lost = !saved && (state?.status === "completed") && Boolean(state.results?.saveResolution?.failures?.length);
+            if (!saved && !lost)
+                continue;
+            const { tally, ends } = tallyRepeatSave(group, saved);
+            const held = actor;
+            const present = group.effectIds.filter(effectId => held.effects?.get?.(effectId));
+            const failed = (ends && lost) ? repeatFailedDefinition(group) : null;
+            if (failed) {
+                const given = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
+                    resolutionId: `repeat-failed:${actor.id}:${sequence}:${group.key}`, definition: failed, label: group.name, actorRef: actor.uuid,
+                    source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}, target: self });
+                if (given)
+                    states.push(given);
+                // What its last failure gives did not land (refused, failed): the effects and their tally stay, so its next save
+                // tries again rather than the creature going free.
+                if (given?.status !== "completed")
+                    continue;
+            }
+            if (ends) {
                 if (present.length)
-                    await actor
-                        .deleteEmbeddedDocuments?.("ActiveEffect", present);
+                    await held.deleteEmbeddedDocuments?.("ActiveEffect", present);
+            }
+            else if (present.length && ((group.successes ?? 1) > 1 || (group.failures != null))) {
+                await held.updateEmbeddedDocuments?.("ActiveEffect", present.map(_id => ({ _id, "flags.wildpath.repeatTally": tally })));
             }
         }
         return states;

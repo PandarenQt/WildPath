@@ -1236,9 +1236,17 @@ export default class WildPathActor extends Actor {
     if ( !benefits ) return true;
     // An effect that lasts some Long Rests (Resurrection Sickness, a Hit Point drain): one fewer, and it ends at none.
     // First, so the health refilled below reaches the maximum such an effect no longer lowers.
+    // One whose rules change a domain another effect holds (`metadata.holdsRests`: a Mummy's curse keeping its creature's
+    // Hit Point maximum lowered) is not counted down while that effect lasts.
+    // shortcut: the hold covers every drain of that domain, whatever its source (a Wraith's too), a rules reading no owner
+    // answer settles; match the holder's own source here if the owner rules the hold is the curse's drains only.
+    const held = new Set(long ? [...this.effects].filter(effect => !effect.disabled)
+      .flatMap(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.holdsRests ?? []) : []);
     if ( long ) for ( const effect of [...this.effects] ) {
       const left = effect.flags?.wildpath?.restsLeft ?? effect.flags?.wildpath?.conditionEffect?.definition?.restsLeft;
       if ( !left ) continue;
+      if ( held.size && (effect.flags?.wildpath?.conditionEffect?.definition?.ruleElements ?? [])
+        .some(rule => (rule?.data?.domains ?? []).some(domain => held.has(domain))) ) continue;
       if ( left <= 1 ) await effect.delete();
       else await effect.setFlag("wildpath", "restsLeft", left - 1);
     }

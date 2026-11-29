@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -5208,7 +5208,7 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
     assert.ok(![globe, castPanels].some(item => item.flags.wildpath.conversion.notes.some(note => note.startsWith("cast: only"))), prefix);
   }
   // Nine Scrying casts on a Crystal Ball, at will as its first is; a creature's other cast spends its once a day (a Lich's
-  // Dimension Door (damage)); a Helm of Brilliance's spends the spell's gem, and its Prismatic Spray's later Indigo save, which
+  // Dimension Door (damage)); a Helm of Brilliance's spends the spell's gem, and its Prismatic Spray's later Violet save, which
   // spends no slot, none; a Druid's Moonbeam (Move) is its cast's later use, moving the area that cast leaves. A potion that
   // gives "the effect of" Detect Thoughts keeps Probe Deeper by hand.
   assert.equal(fs.readdirSync("packs/_source/srd-items").filter(file => /^crystal-ball-scrying-/.test(file)).length, 9);
@@ -5216,7 +5216,7 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const lich = creature("lich-mmLich0000000000");
   assert.deepEqual(lich.find(item => item.name === "Dimension Door (damage)").system.definition.costs,
     lich.find(item => item.name === "Dimension Door").system.definition.costs);
-  assert.deepEqual(["helm-of-brilliance-prismatic-spray-indigo-save-con-", "helm-of-brilliance-wall-of-fire-create-ring-"].map(prefix =>
+  assert.deepEqual(["helm-of-brilliance-prismatic-spray-violet-save-wis-", "helm-of-brilliance-wall-of-fire-create-ring-"].map(prefix =>
     read(prefix).system.definition.costs.allOf.at(-1).capability), ["action", "helm-of-brilliance-ruby"]);
   const druid = creature("druid-mmDruid000000000");
   const [moonbeam, move] = ["Moonbeam", "Moonbeam (Move)"].map(name => druid.find(item => item.name === name).system.definition);
@@ -6456,6 +6456,56 @@ test("a rolled table with a result it cannot read stays its user's choice, noted
     save: {ability: "con", dc: {calculation: "spellcasting", formula: ""}}, damage: {onSave: "half", parts: []}})}}};
   const follow = convertItem(followed, {rollTables: {testRays00000001: rays()}});
   assert.deepEqual([follow.items[0].system.definition.draw, follow.notes.some(note => note.startsWith("draw:"))], [undefined, false]);
+});
+
+test("a counted repeated save (countedRepeat): its timing, own ability, counts, failed condition and damage per failure", () => {
+  const petrified = [{id: "failed-1", type: "condition", conditionId: "petrified"}];
+  const d = (number, faces, damageType) => [{id: "repeat-damage-1", expression: {type: "dice", number, faces}, damageType}];
+  assertReads(countedRepeat, {reads: [
+    {name: "SRD Burnt Othur Fumes", text: "A creature subjected to Burnt Othur Fumes must succeed on a DC 13 Constitution saving throw or take"
+      + " 10 (3d6) Poison damage, and it must repeat the save at the start of each of its turns. On each successive failed save, the creature"
+      + " takes 3 (1d6) Poison damage. After three successful saves, the poison ends.",
+    expected: {repeatSave: "turnStart", successes: 3, damage: d(1, 6, "poison")}},
+    {name: "SRD Prismatic Indigo row", text: "<p><em>Failed Save:</em> The target has the &amp;Reference[Restrained] condition and makes a"
+      + " [[/save con]] saving throw at the end of each of its turns. If it successfully saves three times, the condition ends. If it fails"
+      + " three times, it has the &amp;Reference[Petrified] condition until it is freed by an effect like the <em>Greater Restoration</em> spell.</p>",
+    expected: {repeatSave: "turnEnd", ability: "fortitude", successes: 3, failures: 3, failed: petrified}},
+    // Synthetic, in a 2014 book's manner: the ability's full name, two successes, acid on each failure.
+    {name: "synthetic venom", text: "The victim makes a Constitution saving throw at the end of each of its turns. On each failed save, the"
+      + " victim takes 2 (1d4) acid damage. After two successful saves, the venom ends.",
+    expected: {repeatSave: "turnEnd", ability: "fortitude", successes: 2, damage: d(1, 4, "acid")}}],
+  misses: [
+    {name: "a plain repeat (Hold Person)", text: "At the end of each of its turns, the target repeats the save, ending the spell on itself on a success."},
+    {name: "Flesh to Stone's spell-long Petrified", text: "A Restrained target makes another Constitution saving throw at the end of each of its"
+      + " turns. If it successfully saves against this spell three times, the spell ends. If it fails its saves three times, it is turned to"
+      + " stone and has the Petrified condition for the duration."},
+    {name: "a count with no turn boundary", text: "After three successful saves, the poison ends."}]});
+});
+
+test("Prismatic Spray's Indigo repeats its Con save to three of a kind; its follow-up save is no Action of its own", () => {
+  const indigo = ["Indigo", "The target has the &amp;Reference[Restrained] condition and makes a [[/save con]] saving throw at the end of"
+    + " each of its turns. If it successfully saves three times, the condition ends. If it fails three times, it has the"
+    + " &amp;Reference[Petrified] condition."];
+  const table = rays(RAY_RESULTS.map(row => ((row[0] === "Indigo") ? indigo : row)));
+  const followed = {...spray, system: {...spray.system, activities: {...spray.system.activities, b: activity("save", {_id: "actIndigo",
+    name: "Indigo Save (Con)", save: {ability: "con", dc: {calculation: "spellcasting", formula: ""}}, damage: {onSave: "half", parts: []}})}}};
+  const converted = convertItem(followed, {rollTables: {testRays00000001: table}});
+  const actions = converted.items.filter(item => item.type === "action");
+  assert.deepEqual(actions.map(item => item.name), ["Test Spray (Cast)"], "the follow-up save is the effect's own repeat now");
+  const definition = actions[0].system.definition;
+  valid(actions[0]);
+  const restrained = definition.effects.find(effect => effect.conditionId === "restrained");
+  assert.deepEqual([restrained.repeatSave, restrained.metadata.repeatSave], ["turnEnd",
+    {ability: "fortitude", successes: 3, failures: 3, failed: [{id: "failed-1", type: "condition", conditionId: "petrified"}]}]);
+  assert.equal(definition.effects.find(effect => effect.conditionId === "blinded").repeatSave, undefined, "Violet's is not counted");
+  // A second row naming the Restrained with a count replaces that effect again, never Violet's Blinded after it.
+  const twice = convertItem(followed, {rollTables: {testRays00000001: rays(RAY_RESULTS.map(row => ((row[0] === "Indigo")
+    || (row[0] === "Red") ? [row[0], indigo[1]] : row)))}}).items.find(item => item.name === "Test Spray (Cast)").system.definition;
+  assert.deepEqual(twice.effects.map(effect => effect.conditionId).filter(Boolean), ["restrained", "blinded"]);
+  // A row reading no counted repeat leaves its follow-up save an Action, as before.
+  const kept = convertItem(followed, {rollTables: {testRays00000001: rays(RAY_RESULTS.map(row => ((row[0] === "Indigo")
+    ? ["Indigo", "The target has the &amp;Reference[Restrained] condition."] : row)))}});
+  assert.equal(kept.items.filter(item => item.type === "action").length, 2);
 });
 
 /**
