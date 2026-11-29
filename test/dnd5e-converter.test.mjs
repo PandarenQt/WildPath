@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, lockedCondition, scaleTables, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, lockedCondition, scaleTables, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -2834,6 +2834,29 @@ test("a summoned spirit's turn aura and death burst in the books' wording (Whisp
     save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}},
     damage: {onSave: "half", parts: [{number: 2, denomination: 10, types: ["fire"], bonus: ""}]}}));
   assert.deepEqual([throes.data.event, throes.data.around], ["creature.died", {radius: 10, affects: "others"}]);
+  // "or the spell ends": the same burst again as its twin on creature.dismissed, and no note left by hand.
+  const throesDocument = passive("testDeathThroes1", "Death Throes", "<p>When the spirit drops to 0 Hit Points or the spell ends, the "
+    + "spirit explodes.</p><p>Dexterity Saving Throw: DC equals your spell save DC, each creature in a 10-foot Emanation originating from "
+    + "the spirit. Failure: 2d10 Fire damage. Success: Half damage.</p>", {range: {units: "self", override: false},
+    target: {template: {type: "radius", size: "10"}, affects: {type: "creature"}, override: false},
+    damage: {onSave: "half", parts: [{number: 2, denomination: 10, types: ["fire"], bonus: ""}]}});
+  const [died, dismissed, ...rest] = convertItem(throesDocument).items[0].system.ruleElements;
+  assert.deepEqual([dismissed.id, dismissed.data.event, rest.length], [`${died.id}-dismissed`, "creature.dismissed", 0]);
+  assert.deepEqual({...dismissed.data, event: died.data.event}, died.data, "the same burst, only its event differs");
+  assert.deepEqual(convertItem(throesDocument).items[0].flags.wildpath.conversion.notes.filter(note => /spell ends/u.test(note)), []);
+  // A death burst alone (a mephit's) has no twin.
+  const burst = passive("testDeathBurst01", "Death Burst", "<p>The mephit explodes when it dies. Each creature within 5 feet of it must "
+    + "make a Dexterity saving throw, taking 2d6 fire damage on a failed save.</p>", {target: {template: {type: "radius", size: "5"},
+    affects: {type: "creature"}, override: false}, damage: {onSave: "half", parts: [{number: 2, denomination: 6, types: ["fire"], bonus: ""}]}});
+  assert.deepEqual(convertItem(burst).items[0].system.ruleElements.map(rule => rule.data.event), ["creature.died"]);
+  assertReads(spellEndsToo, {reads: [
+    {text: "When the spirit drops to 0 Hit Points or the spell ends, the spirit explodes.", expected: true},
+    {text: "When the guardian dies, or when the spell ends, it bursts into sparks.", expected: true}
+  ], misses: [
+    {name: "a death alone", text: "The mephit explodes when it dies."},
+    {name: "the spell ending alone", text: "When the spell ends, the bead explodes."},
+    {name: "another creature's death", text: "When a creature you can see drops to 0 Hit Points or the spell ends, you can move."}
+  ]});
 
   // What the Trigger does not check stays a note; "can target it" asks its controller (`use`). "(other than you)" is read.
   const notesOf = document => convertItem(document).items[0].flags.wildpath.conversion.notes;

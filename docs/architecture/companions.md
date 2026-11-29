@@ -144,6 +144,15 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   - With `rounds`, they leave at the start of the turn they arrived on, that many rounds later, as lasting
     areas do.
   - Summons leave the combat with their Tokens.
+  - As it leaves (2026-11-29): `dismiss` raises `creature.dismissed` on each living summon it removes, its Token still
+    on the Scene, before any of them goes, so its automatic Triggers on that event reach those around it (a spirit's
+    Death Throes, "drops to 0 Hit Points or the spell ends": the converter's twin of its `creature.died` Trigger,
+    `spellEndsToo`). A dead one is skipped whatever later removes it (its death's settle with `leavesAtDeath`, or a later
+    ending): it had `creature.died`, so a burst on both runs once. A copy pushed out by its limit leaves through a
+    standing Token's dismissal, so it raises the event too. A Token a trigger's own consequences dismiss again (its
+    burst breaking the caster's concentration) is left to the dismissal under way, so it raises once; Tokens are read
+    again after the triggers, so one removed meanwhile is not deleted twice. A Token deleted by hand raises nothing. A
+    failing trigger is logged and the summon still leaves.
   - A concentration summon's spell ends with its last creature (2026-11-21): `dismiss` deletes its caster's marker once
     none of the Tokens it names is on the Scene, whatever dismissed them (dispelled, a carried area's budget, rounds).
   - Dispel Magic (Q31, Q99 (f)): a lasting spell's summon (`rounds` or `concentration`, with `summon.spellLevel` or its

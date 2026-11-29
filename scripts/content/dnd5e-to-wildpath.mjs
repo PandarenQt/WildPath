@@ -3300,6 +3300,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         beasts});
       if ( turnArea ) {
         initiativeRules.push(turnArea);
+        // "When the spirit drops to 0 Hit Points or the spell ends" (Death Throes): the same burst as it is dismissed.
+        if ( (turnArea.data.event === "creature.died") && spellEndsToo(lookupsRead(plainText(document))) ) {
+          initiativeRules.push({...turnArea, id: `${turnArea.id}-dismissed`, data: {...turnArea.data, event: "creature.dismissed"}});
+        }
         // What it leaves by hand ("can see it", "or the spell ends").
         allNotes.push(...notes);
         // Its behaviour rows' dice (Gibbering's "Roll d8") are its draw's.
@@ -10322,7 +10326,8 @@ function turnAreaTrigger(options) {
   // "(other than you)" and 2014's ", other than you,": a summon's aura spares its summoner (`around.notSummoner`, Q76).
   const notSummoner = /\(other than you\)|, other than you,/iu.test(text);
   // What it says of whom or when that the Trigger does not check.
-  for ( const qualifier of [/\bcan see(?: it\b)?/iu, /\bor the spell ends\b/iu] ) {
+  // A burst as it dies "or the spell ends" is its caller's twin on `creature.dismissed` (spellEndsToo), so no note.
+  for ( const qualifier of [/\bcan see(?: it\b)?/iu, ...((dies && spellEndsToo(lookupsRead(plainText(document)))) ? [] : [/\bor the spell ends\b/iu])] ) {
     const said = qualifier.exec(text)?.[0];
     if ( said ) notes.push(`trigger: "${said}" is by hand`);
   }
@@ -10344,6 +10349,15 @@ function turnAreaTrigger(options) {
       ...(definition.save ? {save: definition.save} : {}), ...(definition.ends ? {ends: definition.ends} : {}),
       ...(definition.damage?.length ? {damage: definition.damage} : {}),
       ...(definition.effects?.length ? {effects: definition.effects} : {})}}};
+}
+
+/**
+ * Whether what a creature does as it dies it also does as its summoning ends ("When the spirit drops to 0 Hit Points or
+ * the spell ends": Death Throes): true, else null. Its twin Trigger runs on `creature.dismissed`, which the summons
+ * adapter raises as it dismisses a living summon.
+ */
+export function spellEndsToo(text) {
+  return /\bwhen (?:it|the [^.,]{1,60}?) (?:dies|drops to 0 hit points),? or (?:when )?the spell ends\b/iu.test(String(text ?? "")) || null;
 }
 
 /** "rolls [[/r 1d8]] to determine what it does" (Gibbering): the dice of the behaviour rows after it. */

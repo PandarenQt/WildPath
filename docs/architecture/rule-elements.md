@@ -689,6 +689,8 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   Emanation ... takes 5 (1d10) Fire damage").
 - On `creature.died` (the dying rules raise it as its creature dies, 2026-10-21), it reaches those around it as it dies
   (a mephit's or a Balor's Death Burst: "explodes when it dies"; the converter reads `activation.condition`).
+  On `creature.dismissed` (the summons adapter raises it as it dismisses a living summon, 2026-11-29) it does the same
+  as it leaves, an instant area with cover from its creature like a death burst.
 - With `on: "others"`, it runs when another creature's own turn starts or ends within `radius` feet, on that creature
   (a Pit Fiend's Fear Aura: "any enemy that starts its turn in the aura"; a Ghast's Stench). The converter reads a 2024
   stat block's lookups as words, and its distance from "within N feet" or the activity's range (2026-10-23: a Sea Hag's
@@ -709,7 +711,8 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   are `around.notSummoner: true` (Q76, 2026-11-20): `tokensAround` leaves out every Token whose Actor is the one its
   bearer's Token names as its summoner (`flags.wildpath.summon.casterUuid`), on its own turn (Whispering Aura) and on
   another's (Festering Aura), while the summoner's allies stay in; a summon placed by hand names nobody, so nobody is
-  spared. What the Trigger does not check ("can see it", Death Throes' "or the spell ends") is a conversion note; its "plus this spell's level" is the summon's
+  spared. What the Trigger does not check ("can see it") is a conversion note; Death Throes' "or the spell ends" is a twin
+  Trigger on `creature.dismissed` (2026-11-29, `spellEndsToo`), the same burst as its summon is dismissed alive; its "plus this spell's level" is the summon's
   `saveDamage` bonus (Summon Fiend's).
 - What a failed save's effect says beyond its dnd5e changes is read from its words (`effectTextRules`: the effect's
   description, else the item's "Failure:" or "On a failed save" text, its `&Reference[...]` links read as words): "can't

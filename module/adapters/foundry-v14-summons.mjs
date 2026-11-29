@@ -5,7 +5,7 @@ import { evaluateValueExpression, fillContextPaths } from "../helpers/value-expr
 import { resolveActorAttackStatistic } from "../helpers/combat-statistics.mjs";
 import { controllerPaid, withGrantedCastingAbility } from "../helpers/action-definitions.mjs";
 import { completedTargetRefs } from "../helpers/target-actor-refs.mjs";
-import { combatantOf, combatOf, combatStart, liesOnCreature, planeOf, roundsPassed } from "./foundry-v14-creature-tokens.mjs";
+import { combatantOf, combatOf, combatStart, deadCreature, liesOnCreature, planeOf, roundsPassed } from "./foundry-v14-creature-tokens.mjs";
 const key = (offset) => `${offset.i},${offset.j}`;
 const evaluate = evaluateValueExpression;
 /** An expression at the spell's cast level: its `castLevel` put in, and each dice count worked out to a number. */
@@ -241,6 +241,8 @@ export function filledCopyData(data, prepared, pools = {}) {
 }
 export function createFoundrySummons({ game, companions, fromUuid, logger = globalThis.console }) {
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
+    /** `<scene id>.<token id>` of the Tokens a `dismiss` is removing. */
+    const leaving = new Set();
     /**
      * Summons leave the Scene, and every combat with them. A concentration summon's spell ends with its last creature: its
      * caster's marker naming none still on the Scene goes (dispelled, out of budget or rounds), so concentration ends too.
@@ -270,13 +272,39 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
      * copy's other Tokens, which its first one's dismissal took).
      */
     async function dismiss(scene, tokenIds) {
-        const present = tokenIds.filter(id => scene.tokens.get(id));
-        const copies = new Set(present.map(id => scene.tokens.get(id)).filter(token => token?.flags?.wildpath?.summon?.of)
-            .map(token => String(token?.actorId ?? "")).filter(Boolean));
-        if (present.length)
-            await removeTokens(scene, present);
-        for (const actorId of copies)
-            await dismissCopy(actorId);
+        // A Token already leaving is the outer call's: a dismissal trigger can end its caster's concentration (or kill a
+        // sibling), which calls here again while the trigger still runs; it neither raises twice nor removes it early.
+        const mine = [...new Set(tokenIds)].filter(id => !leaving.has(`${scene.id}.${id}`));
+        for (const id of mine)
+            leaving.add(`${scene.id}.${id}`);
+        try {
+            // What each does as it leaves (a spirit's Death Throes "or the spell ends"): its automatic triggers on
+            // `creature.dismissed`, while its Token still stands. Not a dead one's: it already had `creature.died`, so a
+            // burst on both runs once. A failing trigger never stops the dismissal.
+            for (const id of mine) {
+                const token = scene.tokens.get(id);
+                if (!token?.actor || deadCreature(token.actor))
+                    continue;
+                try {
+                    await game.wildpath?.automation?.dispatch?.("creature.dismissed", { actor: token.actor, token });
+                }
+                catch (error) {
+                    logger.warn("Wild Path | A dismissal trigger failed", error);
+                }
+            }
+            // Read after the triggers, which may have removed a Token (a burst killing a sibling, a GM deleting one).
+            const present = mine.filter(id => scene.tokens.get(id));
+            const copies = new Set(present.map(id => scene.tokens.get(id)).filter(token => token?.flags?.wildpath?.summon?.of)
+                .map(token => String(token?.actorId ?? "")).filter(Boolean));
+            if (present.length)
+                await removeTokens(scene, present);
+            for (const actorId of copies)
+                await dismissCopy(actorId);
+        }
+        finally {
+            for (const id of mine)
+                leaving.delete(`${scene.id}.${id}`);
+        }
     }
     /**
      * A copy ends (a Simulacrum's world Actor): its Tokens on every Scene, then its Actor, so none is left standing for
@@ -615,7 +643,13 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // A copy counts once, by its Actor's prototype Token: with any number of Tokens, or none (one left on no Scene).
         const copies = [...(game.actors ?? [])].flatMap(actor => {
             const flag = actor.prototypeToken?.flags?.wildpath?.summon;
-            return (ours(flag) && flag.of && isCopy(actor)) ? [{ id: actor.id, at: Number(flag.at) || 0, end: () => dismissCopy(actor.id) }] : [];
+            // Through a standing Token's dismissal, if any, so it raises `creature.dismissed` as any other ending does.
+            const end = () => {
+                const scene = [...(game.scenes ?? [])].find(scene => [...scene.tokens].some(token => token.actorId === actor.id));
+                const token = scene && [...scene.tokens].find(token => token.actorId === actor.id);
+                return (scene && token) ? dismiss(scene, [token.id]) : dismissCopy(actor.id);
+            };
+            return (ours(flag) && flag.of && isCopy(actor)) ? [{ id: actor.id, at: Number(flag.at) || 0, end }] : [];
         });
         const copyIds = new Set(copies.map(copy => copy.id));
         // A Token of the GM's Duplicate of a copy counts as any summon's: it alone is dismissed.

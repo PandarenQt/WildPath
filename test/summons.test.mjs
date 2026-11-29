@@ -456,6 +456,63 @@ test("a lasting spell's summon keeps its cast level; its cast leaves together, a
   assert.deepEqual([second.concat(third).map(id => tokens.has(id)), markers()], [[false, false, true, true], [third]]);
 });
 
+test("a living summon dismissed raises creature.dismissed while its Token stands; a dead one's (it had creature.died) does not", async () => {
+  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
+  const tokens = new Map();
+  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+    deleteEmbeddedDocuments: async (type, ids) => { for ( const id of ids ) tokens.delete(id); }};
+  const spirit = (id, statuses=[]) => tokens.set(id, {id, parent: scene, actor: {uuid: `Scene.s.Token.${id}.Actor.x`, statuses},
+    flags: {wildpath: {summon: {casterUuid: "Actor.caster"}}}});
+  spirit("fiend");
+  spirit("fallen", ["dead"]);
+  const raised = [];
+  let fail = false;
+  const dispatch = async (type, {actor, token}) => {
+    raised.push([type, actor.uuid, tokens.has(token.id)]);
+    if ( fail ) throw new Error("trigger broke");
+  };
+  const warned = [];
+  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene],
+    wildpath: {automation: {dispatch}}}, companions: {setControllers: async () => {}}, fromUuid: () => null,
+  logger: {warn: (...args) => warned.push(args[0])}});
+  await summons.dismiss(scene, ["fiend", "fallen"]);
+  assert.deepEqual([raised, tokens.size], [[["creature.dismissed", "Scene.s.Token.fiend.Actor.x", true]], 0],
+    "once, for the living one, before its Token goes; both leave");
+  // A failing trigger is logged, and the summon still leaves.
+  spirit("again");
+  fail = true;
+  await summons.dismiss(scene, ["again"]);
+  assert.deepEqual([tokens.size, warned], [0, ["Wild Path | A dismissal trigger failed"]]);
+});
+
+test("a dismissal trigger that ends its caster's concentration or removes a sibling neither raises twice nor stops the dismissal", async () => {
+  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
+  const tokens = new Map();
+  // As Foundry does, a deletion naming a Token already gone fails.
+  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+    deleteEmbeddedDocuments: async (type, ids) => {
+      if ( ids.some(id => !tokens.has(id)) ) throw new Error("missing Token");
+      for ( const id of ids ) tokens.delete(id);
+    }};
+  const spirit = id => tokens.set(id, {id, parent: scene, actor: {uuid: id, statuses: []}, flags: {wildpath: {summon: {casterUuid: "Actor.caster"}}}});
+  spirit("a");
+  spirit("b");
+  const raised = [];
+  let summons;
+  const dispatch = async (type, {token}) => {
+    raised.push(token.id);
+    if ( token.id !== "a" ) return;
+    // A's burst breaks the caster's concentration (its marker's deletion dismisses both again), and the GM deletes B.
+    await summons.dismiss(scene, ["a", "b"]);
+    assert.ok(tokens.has("a"), "the re-entrant call leaves A to the dismissal under way");
+    tokens.delete("b");
+  };
+  summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene], wildpath: {automation: {dispatch}}},
+    companions: {setControllers: async () => {}}, fromUuid: () => null, logger: {warn: () => {}}});
+  await summons.dismiss(scene, ["a", "b"]);
+  assert.deepEqual([raised, tokens.size], [["a"], 0], "A's burst once; B, gone meanwhile, raises nothing and A still leaves");
+});
+
 test("a summon's carried area is an emanation lasting as its summon does; a budget is a positive whole number of damage", async () => {
   const {damageTaken} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const burn = {schemaVersion: 1, id: "action:burn", label: "Burn", costs: {allOf: []}};
@@ -785,7 +842,9 @@ test("a copy ends whole, its Tokens on every Scene and then its Actor: by its li
   globalThis.CONFIG = {Actor: {documentClass: ActorClass}};
   globalThis.foundry = {utils: {randomID: () => `copy${made++}`}};
   try {
-    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes, actors, combats: []};
+    const raised = [];
+    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes, actors, combats: [],
+      wildpath: {automation: {dispatch: async (type, {token}) => raised.push([type, token.id])}}};
     const summons = createFoundrySummons({game, companions: {setControllers: async () => {}},
       fromUuid: uuid => ((uuid === "Scene.s.Token.caster") ? caster : actors.find(actor => actor.uuid === uuid) ?? null)});
     const warnings = [];
@@ -807,6 +866,7 @@ test("a copy ends whole, its Tokens on every Scene and then its Actor: by its li
     events.length = 0;
     await cast(spec);
     assert.deepEqual(events, [`delete ${first.id}`, `delete ${far.id}`, `delete ${old.id}`], "its Tokens on every Scene, then its Actor");
+    assert.deepEqual(raised, [["creature.dismissed", first.id]], "pushed out by its limit, it leaves as any summon does, once");
     // A Token the GM deletes by hand leaves the copy; a recast still ends that copy, though no Token stands for it.
     const [second] = actors;
     await here.deleteEmbeddedDocuments("Token", [...here.tokens].filter(token => token.actorId === second.id).map(token => token.id));
