@@ -280,6 +280,7 @@
     "PROMPT": {
       "Confirm": "Confirm",
       "PassBack": "Pass back to {name}",
+      "PickFor": "For {name}",
       "Configure": {
         "Title": "Use {name}",
         "Spends": "Spends",

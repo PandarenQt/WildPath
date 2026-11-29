@@ -503,6 +503,19 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     {on: ["turn.started"], turnOf: "source", ticks: {from: 2, to: 2},
       action: {targeting: {type: "multiple", count: 6, refinementPolicy: {requiresSelection: true, minSelections: 6}} /* … */}}
     ```
+  - **What each creature gets, its caster's pick (2026-11-29, gap-analysis area-pick).** A trigger's Action with a
+    picked draw (`draw: {pick: true, choiceId, perTarget: true}`, action-definitions.md "Drawn choices") asks its caster's
+    player, for each creature it acts on, which of its options reaches it; the areas adapter needs nothing more, since
+    `runOne` (one creature entering or ending its turn) and `runGroup` (all of them, one Action) both run it as any
+    Action, and the draw stage asks once per creature after its targets are known. Its options' parts, the save among them
+    (`save.id`), reach only the creatures picked for them. Conjure Celestial: the cast and its Cylinder's
+    `{on: ["turn.ended", "area.entered"]}` trigger are the same Action, Healing Light or Searing Light per creature, once a
+    turn. The converter reads "For each creature [you can see] in the <area>, choose which of these <options> shines on it"
+    (`PICKS_EACH`, `pickedArea`) on a utility spell: each passive activity named in its text is an option (its parts take
+    the option's id, its cast-level dice the spell slot's), the sentence naming "one of the <options>" gives the trigger's
+    events (BOUNDARIES), and "you can see" a sight `eligible`. Moving the Cylinder with its caster and its Bright Light stay
+    by hand ("area:" note). shortcut: a pick is never declined ("you can bathe it"), as each option is one its caster may
+    want on any creature; upgrade with an option keeping nothing if content needs it.
   - **Kept by its `id` (wave E B2, A13).** A trigger may carry an `id` (a non-empty string, validated) that an option
     choice's `keepEffect` lists, so a cast keeps one of several triggers (Symbol's glyph effects, a homebrew rune whose
     caster picks fire or frost); an id-less trigger is never dropped. The configured definition is what the area is made

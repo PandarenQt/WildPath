@@ -193,10 +193,7 @@
     "activation: 1 minute is not an action-economy cost"
   ],
   "Conjure Celestial [phbsplConjureCel]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "concentration: its caster concentrates; what it sustains is by hand",
-    "\"Healing Light\" is passive or triggered: not automated",
-    "\"Searing Light\" is passive or triggered: not automated"
+    "area: what else its description says is by hand"
   ],
   "Conjured Air Elemental [phbsplConjuredEl]": [
     "Air Element: \"Initial Save\" is passive or triggered (narrative): not automated",

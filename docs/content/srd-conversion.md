@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1132 automated, 180 manual, 228 features. Creatures: 383.
+Items: 1133 automated, 179 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -319,7 +319,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Cone of Cold | spells24 | Cone of Cold (automated) | — |
 | Confusion | spells24 | Confusion (automated) | — |
 | Conjure Animals | spells24 | Conjure Animals (automated) | — |
-| Conjure Celestial | spells24 | Conjure Celestial (Conjure Pillar) (manual) | not automated (utility): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand; "Healing Light" is passive or triggered: not automated; "Searing Light" is passive or triggered: not automated |
+| Conjure Celestial | spells24 | Conjure Celestial (Conjure Pillar) (automated) | area: what else its description says is by hand |
 | Conjure Elemental | spells24 | Conjure Elemental (automated) | — |
 | Conjure Fey | spells24 | Conjure Fey (automated) | — |
 | Conjure Minor Elementals | spells24 | Conjure Minor Elementals (Cast) (automated) | — |

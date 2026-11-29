@@ -976,6 +976,9 @@ export function resolveActionHealing({healing, targetResolution, actionContext})
     ?? [];
   return resolveHealingTargets({
     components: healing.components ?? [],
+    // A component meant for some creatures only (`metadata.targetRefs`: the Healing Light each picked) heals only them.
+    componentsForTarget: (targetContext, components) => components.filter(component => !Array.isArray(component.metadata?.targetRefs)
+      || sameTargetRefs(component.metadata.targetRefs, targetLookupRefs(targetContext.target ?? targetContext))),
     targetContexts,
     targets: healing.targets ?? (targetContexts.length ? [] : actionContext.targets),
     context: {

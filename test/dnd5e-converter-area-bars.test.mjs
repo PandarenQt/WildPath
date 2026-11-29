@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding, spellWardOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {PICKS_EACH, convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding, spellWardOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
@@ -347,4 +347,74 @@ test("the SRD Globe binds its slot's level, and the Staff of Power's cast, with 
   const staff = read("staff-of-power-globe-of-invulnerability-12gzx471hhpyvx00");
   assert.equal(staff.configuration, undefined);
   assert.deepEqual(staff.area.persistence.bars.unaffected.all[1], {not: {atLeast: {path: "castLevel", value: 6}}});
+});
+
+// Gap-analysis area-pick: a lasting area whose caster picks each creature's outcome (Conjure Celestial's lights).
+const PILLAR = "<p>A pillar of light fills a 10-foot-radius, 40-foot-high Cylinder. For each creature you can see in the Cylinder, "
+  + "choose which of these lights shines on it:</p><p><strong>Healing Light. </strong>The target regains 4d12 Hit Points.</p>"
+  + "<p><strong>Searing Light. </strong>The target makes a Dexterity saving throw, taking 6d12 Radiant damage on a failed save or half "
+  + "as much on a successful one.</p><p>Whenever a creature you can see enters the Cylinder or ends its turn there, you can bathe it in "
+  + "one of the lights. A creature can be affected by this spell only once per turn.</p>";
+const pillar = text => spell("Pillar", text, {
+  a: activity("utility", {name: "Conjure Pillar"}),
+  b: activity("heal", {name: "Healing Light", activation: {type: "", override: true}, consumption: {targets: [], spellSlot: false},
+    healing: {number: 4, denomination: "12", types: ["healing"], scaling: {number: 1, mode: "whole"}, bonus: ""}}),
+  c: activity("save", {name: "Searing Light", activation: {type: "", override: true}, consumption: {targets: [], spellSlot: false},
+    save: {ability: ["dex"], dc: {calculation: "spellcasting"}},
+    damage: {parts: [{number: 6, denomination: "12", bonus: "", types: ["radiant"], scaling: {mode: "whole"}}], onSave: "half"}})},
+{template: {type: "cylinder", size: "10", height: "40", units: "ft"}, range: {units: "ft", value: "90"}, duration: {value: "10", units: "minute"},
+  properties: ["vocal", "somatic", "concentration"], level: 7});
+
+test("PICKS_EACH: a caster choosing for each creature in the area which of its options acts on it", () => {
+  assertReads(text => PICKS_EACH.exec(text)?.[2] ?? null, {
+    reads: [{name: "seen", text: "For each creature you can see in the Cylinder, choose which of these lights shines on it:", expected: "light"},
+      {name: "any creature", text: "For each creature in the Sphere, choose which of these blessings affects it.", expected: "blessing"}],
+    misses: [{name: "a choice made once", text: "Choose which of these lights shines in the Cylinder."},
+      {name: "a roll for each creature", text: "For each creature in the Cylinder, roll 1d8 to determine which light shines on it."}]});
+});
+
+test("a lasting area whose caster picks each creature's light is one picked Action for the cast and its trigger (Conjure Celestial)", () => {
+  const converted = pillar(PILLAR);
+  const {definition} = converted.items[0].system;
+  valid(definition);
+  const keep = {"healing-light": ["healing-light"], "searing-light": ["searing-light"]};
+  const choice = {id: "pick", type: "option", label: "Light", required: true,
+    options: [{id: "healing-light", label: "Healing Light"}, {id: "searing-light", label: "Searing Light"}],
+    effects: [{type: "keepEffect", effectIds: ["healing-light", "searing-light"], keep}]};
+  assert.deepEqual([definition.draw, definition.configuration.at(-1)], [{pick: true, choiceId: "pick", perTarget: true}, choice]);
+  assert.deepEqual([definition.save.id, definition.damage.map(part => part.id), definition.healing.map(part => part.id)],
+    ["searing-light", ["searing-light"], ["healing-light"]], "the save goes with Searing Light's damage");
+  assert.deepEqual(definition.targeting.eligible, {equals: {path: "seenBySource", value: true}}, "a creature its caster can see");
+  assert.deepEqual([definition.area.shape, definition.area.size.value, definition.area.height.value], ["radial", 10, 40]);
+  const {persistence} = definition.area;
+  assert.deepEqual([persistence.duration, persistence.concentration, persistence.oncePerTurn], [{unit: "round", value: 100}, true, undefined]);
+  assert.equal(persistence.triggers.length, 1, "entering and ending a turn share once a turn");
+  const [trigger] = persistence.triggers;
+  assert.deepEqual(trigger.on, ["turn.ended", "area.entered"]);
+  assert.deepEqual([trigger.action.draw, trigger.action.configuration, trigger.action.save.id, trigger.action.healing[0].id],
+    [definition.draw, [choice], "searing-light", "healing-light"]);
+  assert.deepEqual(converted.notes, ["area: what else its description says is by hand"], "its lights are no longer passive notes");
+  // An 8th-level slot adds a d12 to both lights, the area's too.
+  const actorSystem = {resources: {action: {value: 1, max: 1}}, pools: [{id: "spell-slot.8", value: 1, max: 1}]};
+  const option = discoverActionConfigurationChoices({definition, actorSystem}).requests.find(request => request.id === "spell-slot").options
+    .find(entry => entry.resources[0]?.resourceId === "spell-slot.8");
+  const resolved = resolveActionConfiguration({definition, actorSystem, choices: {"spell-slot": {paymentOptionId: option.paymentOptionId}}});
+  assert.equal(resolved.ok, true, JSON.stringify(resolved.errors));
+  const effective = resolved.configuration.effectiveDefinition;
+  const dice = expression => (expression.type === "dice") ? expression.number : expression.terms.find(term => term.type === "dice").number;
+  assert.deepEqual([effective.healing[0].expression, effective.damage[0].expression].map(dice), [5, 7]);
+  const later = effective.area.persistence.triggers[0].action;
+  assert.deepEqual([later.healing[0].expression, later.damage[0].expression].map(dice), [5, 7]);
+
+  const unread = pillar(PILLAR.replace("For each creature you can see in the Cylinder, choose which of these lights shines on it:", "Lights shine."));
+  assert.equal(unread.items[0].system.definition.draw, undefined);
+  assert.ok(unread.notes.some(note => note.startsWith("not automated (utility)")), "without the wording it stays by hand");
+});
+
+test("the SRD Conjure Celestial's cast and its Cylinder pick each creature's light", async () => {
+  const {readFileSync} = await import("node:fs");
+  const {definition} = JSON.parse(readFileSync("packs/_source/srd-items/conjure-celestial-conjure-pillar-phbsplConjureCel.json", "utf8")).system;
+  valid(definition);
+  assert.deepEqual([definition.draw.pick, definition.area.persistence.triggers[0].action.draw.pick, definition.costs.allOf[0].capability],
+    [true, true, "action"]);
 });

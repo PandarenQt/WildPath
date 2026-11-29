@@ -541,12 +541,22 @@ it is typed; the Action Builder cannot set `repeatable` and shows a table count 
   ray during this turn") a total landing on an option its creature drew with this Action earlier in the combat turn is
   rolled again, another RollRequest (`draw:<token>:<n>`), and the first total stands when every option was drawn
   already. Only the first option skips them, not an `again` option's extra rolls.
+- `{pick: true, choiceId, perTarget?}` (2026-11-29, gap-analysis area-pick): no dice; the Action's user picks the option
+  in the same `action.draw` stage, for each creature with `perTarget` (one pick for all without), once its targets are
+  known. Each pick is a `choice` request (`draw:<token>`, `draw:all` when shared) to its source's controller
+  (`source-controller`: the caster's player, else the GM), titled with the choice's label and naming its creature
+  (`WILDPATH.PROMPT.PickFor`; a creature with no public name, a GM-hidden Token, is picked for by the GM); the answer is the option's id, kept in `input.drawn` like a total, and one naming no option
+  fails the Action. Its options carry an `id` and no `range` or `again`; the rest is a rolled draw's: its keepEffect, its
+  `drawResolution`, its parts per creature. Uses: Conjure Celestial's Healing Light or Searing Light for each creature in
+  its Cylinder, as it is cast and in its lasting area's trigger; a homebrew blessing whose caster gives each ally Advantage
+  or a d4 heal; Twilight Sanctuary's Temporary Hit Points or an ended Charmed (its carried area, not converted yet).
 
 A rolled choice is an ordinary `option` choice whose options carry `range: [low, high]` (a RollTable result's shape).
 An option may carry `again: n`: n more rolls, any landing in its own range rolled again ("Roll twice, rerolling any 8").
 Options reached by those extra rolls never roll again themselves. What an option does is the choice's own `keepEffect`
 (`{effectIds, keep: {option: [ids]}}`), whose ids may name damage components as well as effects; each target keeps the
-parts its options keep. Validation (`path: "draw"`) refuses a draw with both or neither of table and formula, one naming
+parts its options keep. Validation (`path: "draw"`) refuses a draw without exactly one of table, formula and pick (a
+`pick` other than `true`, a picked option without an id or with a `range` or `again`), one naming
 no choice, a non-simple formula, an option without a whole range, an `again` below 1, an `again` option whose range
 covers every result its formula can give, a `noRepeat` other than `"turn"` or on a table draw, a `noRepeat` draw's option whose range its formula cannot reach
 (it would reroll forever once every other option was drawn), and a rolled choice (or option) with any effect but `keepEffect`, since a
@@ -558,7 +568,10 @@ keeps every listed part. The draw stage asks one RollRequest per roll (`draw:<to
 transient `input.drawn` so a resumed stage never rolls one again, and records `results.drawResolution`
 (`{byTarget: {token: [option ids]}, rolls, parts: {part id: [target refs] | true}, repeats: {part id: [[target refs] |
 true]}}`). Every later stage's input then carries each listed part only for the creatures that drew it (`metadata.targetRefs`, within any refs it already had, read
-by the damage resolver and the effect loop), and drops a part nobody drew, so its dice are never rolled. A part a shared
+by the damage resolver, the healing resolver and the effect loop), and drops a part nobody drew, so its dice are never
+rolled. The save is such a part when its definition has an `id` a keepEffect lists (`save.id`, additive): only the
+creatures that drew it roll it (`input.save.targetRefs`, read by `selectedSaveTargets`, and the save outcome stage skipping the rest), and none does when nobody drew it,
+so a creature picked for healing makes no save meant for the creature beside it. A part a shared
 roll kept (`true`) is everyone's, and an effect on the Action's own user (`appliesTo: "source"`) reaches it when any
 creature drew it. A creature none of
 whose damage parts are its own takes none (a skipped damage result).

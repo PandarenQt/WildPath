@@ -1300,6 +1300,7 @@ function createRangeStage() {
  * Each roll is a RollRequest its user's dice policy answers, kept in `input.drawn` so a resumed stage never rolls it again.
  * With `noRepeat: "turn"`, a total landing on an option its creature drew with this Action earlier in the combat turn
  * (`services.drawnThisTurn`, kept in `input.drawExcluded` so a resumed stage reads the same) is rolled again (Q25).
+ * With `pick` its user picks the option instead (pickForTargets), and its parts reach those creatures the same way.
  */
 function createDrawStage() {
   return createResolutionPipelineStage({
@@ -1307,7 +1308,7 @@ function createDrawStage() {
     run(state, services={}) {
       const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
       const draw = definition?.draw;
-      const choice = draw?.formula ? (definition.configuration ?? []).find(entry => entry?.id === draw.choiceId) : null;
+      const choice = (draw?.formula || draw?.pick) ? (definition.configuration ?? []).find(entry => entry?.id === draw.choiceId) : null;
       if ( !choice || state.results?.drawResolution ) return continueResolutionStage({state});
       const targets = normalizeArray(state.results?.targetResolution?.targetContexts)
         .filter(context => (context?.selected !== false) && !context?.excluded).map(context => context.target ?? context);
@@ -1318,6 +1319,14 @@ function createDrawStage() {
       const drawn = {...(input.drawn ?? {})};
       let current = state;
       for ( const [key, group] of groups ) {
+        // Picked by its user instead (`pick`: Conjure Celestial's light for each creature): one answer, kept as the option's id.
+        if ( draw.pick ) {
+          if ( drawn[key] ) continue;
+          const picked = pickForTargets(current, {choice, targets: group, key, input: {...input, drawn}});
+          if ( picked.stage ) return picked.stage;
+          drawn[key] = [picked.id];
+          continue;
+        }
         while ( !drawnOptions(choice, drawn[key] ?? [], excluded).done ) {
           const count = (drawn[key] ?? []).length;
           const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.DRAW, formula: draw.formula, targets: group,
@@ -1336,7 +1345,8 @@ function createDrawStage() {
       const repeats = {};
       const byTarget = {};
       for ( const [key, group] of groups ) {
-        const options = drawnOptions(choice, drawn[key] ?? [], excluded).options;
+        const options = draw.pick ? normalizeArray(choice.options).filter(option => option?.id === drawn[key]?.[0])
+          : drawnOptions(choice, drawn[key] ?? [], excluded).options;
         byTarget[key] = options.map(option => option.id);
         const refs = draw.perTarget ? group.flatMap(target => targetLookupRefs(target)) : true;
         const seen = new Set();
@@ -1376,6 +1386,34 @@ function rollForTargets(current, {stageId, requestId, formula, targets, label, i
   return {total: Number(normalized.result.total), state: updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, rollRequest),
     rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "draw-roll", semanticType: normalized.result.type,
       rollRequest, rollResult: normalized.result, roll: rollResultToResolverRoll(normalized.result), targetKey}]})};
+}
+
+/**
+ * The option its Action's user picks for `targets` (a picked draw: one creature's, or every creature's without
+ * `perTarget`), asked of its source's controller as a choice naming the creature. Until it is answered, `{stage}`: the
+ * stage waits, keeping `input`. Then `{id}`, the option picked; an answer naming no option fails the stage.
+ */
+function pickForTargets(current, {choice, targets, key, input}) {
+  const requestId = requestIdFor(current, `draw:${key}`);
+  const options = normalizeArray(choice.options).map(option => ({value: option?.id, label: option?.label ?? option?.id}));
+  const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+  if ( accepted ) {
+    const value = accepted.response?.value?.choices?.[choice.id] ?? accepted.response?.value;
+    if ( options.some(option => option.value === value) ) return {id: value};
+    return {stage: failResolutionStage({state: current, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+      reason: `${choice.label ?? "A pick"} names none of its options.`, errors: [{requestId, value: clonePlain(value ?? null)}]})};
+  }
+  const name = (targets.length === 1) ? (targets[0]?.name ?? targets[0]?.target?.name ?? null) : null;
+  // A creature with no public name (a GM-hidden Token) is picked for by the GM: the caster's player could not tell
+  // which creature the pick is for, and the prompt would give the hidden creature away.
+  const chooser = ((targets.length === 1) && !name) ? ROLL_AUTHORITY.GM : ROLL_AUTHORITY.SOURCE_CONTROLLER;
+  return {stage: waitResolutionStage({state: updateResolutionState(current, {input}), request: createResolutionRequest({id: requestId,
+    resolutionId: current.id, stageId: ACTION_PIPELINE_STAGE_IDS.DRAW, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice",
+    chooser, authority: {kind: chooser},
+    payload: {id: choice.id, type: "select-one", required: true, options, defaultValue: options[0]?.value ?? null,
+      ...(name ? {label: "WILDPATH.PROMPT.PickFor", labelData: {name}} : {label: choice.label ?? choice.id})},
+    metadata: {title: choice.label ?? "WILDPATH.PROMPT.Title.Default"}}),
+    reason: `${choice.label ?? "A pick"} is chosen before the Action resolves.`})};
 }
 
 /**
@@ -1455,7 +1493,15 @@ function withDrawnParts(input, drawResolution, choice) {
   const conditions = Array.isArray(input.effects?.conditions) ? drawnFor(input.effects.conditions) : null;
   const items = Array.isArray(input.effects?.items) ? drawnFor(input.effects.items) : null;
   const effects = (conditions || items) ? {...input.effects, ...(conditions ? {conditions} : {}), ...(items ? {items} : {})} : null;
+  // Healing and the save are kept per creature the same way (Conjure Celestial's Healing Light, or Searing Light's save):
+  // healing by its components' refs, the save (by its definition's `id`) rolled only by the creatures that drew it.
+  const healing = Array.isArray(input.healing?.components) ? drawnFor(input.healing.components) : null;
+  const saveRefs = parts[input.save?.context?.saveDefinition?.id];
+  const save = (!input.save || !saveRefs || (saveRefs === true)) ? undefined
+    : (saveRefs.length ? {...input.save, targetRefs: [...new Set(saveRefs)]} : null);
   return {...input,
+    ...(healing ? {healing: healing.length ? {...input.healing, components: healing} : null} : {}),
+    ...((save !== undefined) ? {save} : {}),
     ...(components ? {damage: components.length ? {...input.damage, components,
       ...(copies.length ? {extraComponents: [...normalizeArray(input.damage.extraComponents), ...copies]} : {})} : null} : {}),
     ...(effects ? {effects: (conditions?.length || items?.length) ? effects : null} : {})};
@@ -2092,9 +2138,11 @@ function requestPerTargetSaves(state, input, targets) {
 
 function selectedSaveTargets(state, input) {
   const contexts = state.results?.targetResolution?.targetContexts;
-  if ( contexts?.length ) return contexts.filter(context => (context.selected !== false) && !context.excluded)
-    .map(context => context.target ?? context);
-  return normalizeArray(input.targets);
+  const selected = contexts?.length ? contexts.filter(context => (context.selected !== false) && !context.excluded)
+    .map(context => context.target ?? context) : normalizeArray(input.targets);
+  // A save only some creatures drew (withDrawnParts: `save.targetRefs`) is rolled by those alone.
+  const refs = Array.isArray(input.save?.targetRefs) ? input.save.targetRefs : null;
+  return refs ? selected.filter(target => sameTargetRefs(targetLookupRefs(target), refs)) : selected;
 }
 
 /** The Token a target (a ref, a candidate, or a candidate's target) stands for: how the runtime keys per-target data. */
@@ -2586,15 +2634,19 @@ function createSaveOutcomeStage() {
       // creature's own offer turned into a success (`succeeded`, by target: Ring of Evasion), whatever is worked out again.
       const succeeded = {};
       const succeededPayments = [];
-      const contextsFor = rollsByTarget => withOutcomeOverrides(withOutcomeOverrides(withOutcomeOverrides(withTargetSaveRolls(input.save.targetContexts
-        ?? state.results?.targetResolution?.targetContexts ?? [], rollsByTarget), input.save.outcomesByTarget),
+      // A save only some creatures drew (`save.targetRefs`) skips the rest, as its roll stage does (selectedSaveTargets).
+      const refs = Array.isArray(input.save.targetRefs) ? input.save.targetRefs : null;
+      const drewSave = entry => !refs || sameTargetRefs(targetLookupRefs(entry?.target ?? entry), refs);
+      const contextsFor = rollsByTarget => withOutcomeOverrides(withOutcomeOverrides(withOutcomeOverrides(withTargetSaveRolls(
+        normalizeArray(input.save.targetContexts ?? state.results?.targetResolution?.targetContexts)
+          .map(entry => drewSave(entry) ? entry : {...entry, selected: false}), rollsByTarget), input.save.outcomesByTarget),
         input.save.evasionByTarget), succeeded);
       let targetContexts = contextsFor(input.save.rollsByTarget);
       const resolveSaves = contexts => resolveSaveTargets({
         roll: input.save.roll,
         targetContexts: contexts,
-        targets: withTargetSaveRolls(input.save.targets ?? (state.results?.targetResolution ? [] : actionContext.targets),
-          input.save.rollsByTarget),
+        targets: withTargetSaveRolls(normalizeArray(input.save.targets ?? (state.results?.targetResolution ? [] : actionContext.targets))
+          .filter(drewSave), input.save.rollsByTarget),
         dc: input.save.dc ?? null,
         dcKey: input.save.dcKey ?? "save",
         saveKey: input.save.saveKey ?? input.save.ability ?? null,

@@ -356,8 +356,9 @@ export function createResolvedActionPreview({
 /* -------------------------------------------- */
 
 function collectChoiceDefinitions(actionDefinition, configurationContributions) {
-  // A choice its dice fill (`draw.formula`: Prismatic Spray's ray) is rolled by the pipeline's draw stage, never asked.
-  const drawn = actionDefinition.draw?.formula ? actionDefinition.draw.choiceId : null;
+  // A choice its dice fill (`draw.formula`: Prismatic Spray's ray) is rolled by the pipeline's draw stage, never asked; one
+  // picked for each creature (`draw.pick`) is asked there too, once its creatures are known.
+  const drawn = (actionDefinition.draw?.formula || actionDefinition.draw?.pick) ? actionDefinition.draw.choiceId : null;
   return [
     ...(actionDefinition.configuration ?? []),
     ...normalizeArray(configurationContributions)

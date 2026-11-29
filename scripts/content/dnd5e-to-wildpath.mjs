@@ -3670,14 +3670,16 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const placed = ((repeats || placesUtility || wards || exploding) && (definition.targeting?.type !== "area"))
       ? targetingOf({activity: exploding?.activity ?? activity, system, notes: [], level, scales}) : null;
     // Or a utility spell's lasting area built whole: a glyph that springs once and leaves its Sphere (Symbol), a wall crossed
-    // in layers (Prismatic Wall). What else its text says is by hand.
+    // in layers (Prismatic Wall), a light its caster picks for each creature (Conjure Celestial). What else its text says is by hand.
     const built = (spell && (activity.type === "utility") && (definition.targeting?.type !== "area"))
       ? (springingArea({document, system, activity, definition, convert})
-        ?? layeredArea({document, system, activity, definition, rollTables, convert, level, scales})) : null;
+        ?? layeredArea({document, system, activity, definition, rollTables, convert, level, scales})
+        ?? pickedArea({document, system, activity, definition, convert, level, scales})) : null;
     if ( built ) {
       definition = built.definition;
       for ( const entry of built.folded ) folded.add(entry);
-      notes.splice(0, notes.length, ...notes.map(note => (note.startsWith("not automated (utility)")
+      // Its area holds its concentration (a concentration area's marker).
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")).map(note => (note.startsWith("not automated (utility)")
         ? AREA_BY_HAND : note)));
     }
     // Or the area only its text gives (Forbiddance's floor): used only when it lasts, and only when the document places none
@@ -6479,6 +6481,65 @@ function layeredArea({document, system, activity, definition, rollTables, conver
         ...(light ? {light: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}} : {}), oncePerTurn: false, triggers}}}};
   }
   return null;
+}
+
+/** "For each creature you can see in the Cylinder, choose which of these lights shines on it" (Conjure Celestial). */
+export const PICKS_EACH = /\bFor each creature (you can see )?in the \w+, choose which of these (\w+?)s? (?:shines on|affects|to give) it\b/iu;
+/**
+ * A lasting area whose caster picks, for each creature, which of its passive activities acts on it (PICKS_EACH: Conjure
+ * Celestial's Healing Light or Searing Light): at `activity`'s template, the cast and its trigger one Action whose options
+ * are those activities (each named in its text, its parts given the option's id, the save too, so only a creature picked
+ * for it saves), picked per creature as each resolves (`draw: {pick: true, perTarget: true}`). Its trigger answers the
+ * events of the sentence naming "one of the <options>" (BOUNDARIES), once a turn as its text says (repeatTriggers); "you
+ * can see" there or in PICKS_EACH leaves out a creature its caster does not see. Each option's slot scaling reaches its
+ * parts. `{definition, folded}` (its option activities), or null: no wording, fewer than two options, two saves, or no area.
+ * shortcut: its caster always picks one ("you can bathe it" is never declined); upgrade with an option keeping nothing.
+ */
+function pickedArea({document, system, activity, definition, convert, level, scales}) {
+  const text = plainText(document);
+  const picks = PICKS_EACH.exec(text);
+  if ( !picks ) return null;
+  const options = Object.values(system.activities ?? {}).filter(entry => (entry !== activity) && ["heal", "save", "damage"].includes(entry.type)
+    && !entry.activation?.type && entry.name && text.includes(`${entry.name}.`));
+  const {targeting, area} = targetingOf({activity, system, notes: [], level, scales});
+  const sentence = text.split(/(?<=\.)\s/u).find(entry => new RegExp(`\\bone of the ${picks[2]}s?\\b`, "iu").test(entry));
+  const on = BOUNDARIES.filter(([words]) => words.test(sentence ?? "")).map(([, event]) => event);
+  if ( (options.length < 2) || (targeting?.type !== "area") || !on.length ) return null;
+  const converted = options.map(entry => ({id: slugify(entry.name), entry, definition: convert(entry)}));
+  if ( converted.filter(option => option.definition?.save).length > 1 || converted.some(option => !option.definition) ) return null;
+  // Each option's parts take its id (a second of a kind numbered), so its keep names them all, its save with them.
+  const own = (option, list) => (list ?? []).map((part, index) => ({...part, id: index ? `${option.id}-${index + 1}` : option.id}));
+  const parts = converted.map(option => ({...option, damage: own(option, option.definition.damage), healing: own(option, option.definition.healing),
+    effects: own(option, option.definition.effects)}));
+  const saved = converted.find(option => option.definition.save);
+  const keep = Object.fromEntries(parts.map(option => [option.id, [...new Set([...option.damage, ...option.healing, ...option.effects]
+    .map(part => part.id).concat((saved?.id === option.id) ? [option.id] : []))]]));
+  const choice = {id: "pick", type: "option", label: capitalize(picks[2]), required: true,
+    options: converted.map(option => ({id: option.id, label: option.entry.name})),
+    effects: [{type: "keepEffect", effectIds: [...new Set(Object.values(keep).flat())], keep}]};
+  // Its slot's dice (each passive option's cast-level scaling, as ownedRepeat reads it) reach each option's parts by their
+  // new ids (the area's trigger shares them).
+  const scaling = converted.flatMap(option => (option.definition.configuration ?? []).filter(entry => ["spell-slot", "cast-level"].includes(entry.id))
+    .flatMap(entry => entry.effects ?? []).filter(effect => effect.componentIds?.length)
+    .map(effect => ({...effect, levelChoiceId: "spell-slot", componentIds: effect.componentIds.map(id => {
+      const list = ["scale-healing", "scaleHealing"].includes(effect.type) ? option.definition.healing : option.definition.damage;
+      const index = (list ?? []).findIndex(part => part.id === id);
+      return (index > 0) ? `${option.id}-${index + 1}` : option.id;
+    })})));
+  const acts = {...(saved ? {save: {...saved.definition.save, id: saved.id}} : {}), damage: parts.flatMap(option => option.damage),
+    healing: parts.flatMap(option => option.healing), effects: parts.flatMap(option => option.effects)};
+  for ( const key of ["damage", "healing", "effects"] ) if ( !acts[key].length ) delete acts[key];
+  const pick = {configuration: [choice], draw: {pick: true, choiceId: "pick", perTarget: true}};
+  const action = {...repeatAction(definition, document, acts), ...(acts.healing ? {healing: acts.healing} : {}), ...pick,
+    ...(/\byou can see\b/iu.test(sentence) ? {targeting: {type: "single", eligible: structuredClone(SEEN_BY_SOURCE)}} : {})};
+  const rounds = (Number(system.duration?.value) || 0) * (AREA_ROUNDS[system.duration?.units] ?? 0);
+  return {folded: options, definition: {...definition, ...acts, ...pick,
+    targeting: {...targeting, ...(picks[1] ? {eligible: structuredClone(SEEN_BY_SOURCE)} : {})},
+    range: definition.range ?? rangeOf({activity, system, document, attack: null}),
+    configuration: [...(definition.configuration ?? []).map(entry => ((entry.id === "spell-slot")
+      ? {...entry, effects: [...(entry.effects ?? []), ...scaling]} : entry)), choice],
+    area: {...area, persistence: {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
+      concentration: (system.properties ?? []).includes("concentration"), triggers: repeatTriggers(on, action, document, sentence)}}}};
 }
 
 const LASTING_WORDING = /[^.]*\b(?:enters?|moves? into)\b[^.]*?\b(starts|ends) (?:its?|their) turn\b/iu;
