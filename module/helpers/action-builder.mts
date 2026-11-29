@@ -180,7 +180,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     targetCountReadOnly: (targeting?.count != null) && (typeof targeting.count !== "number"),
     area: {
       shape: area?.shape ?? "",
-      size: area?.size?.value ?? null,
+      // A ValueExpression size (a table on a class level) has no number to show; it stays while no number replaces it.
+      size: (typeof area?.size?.value === "number") ? area.size.value : null,
       width: area?.width?.value ?? null,
       height: area?.height?.value ?? null,
       lasting: Boolean(persistence),
@@ -422,7 +423,9 @@ const WRITERS = {
     const {value} = fields(submitted, model);
     const area: Data = {...(next.area ?? {})};
     area.shape = String(value("shape") || "radial");
-    area.size = {...(area.size ?? {}), value: number(value("size")) ?? 10, unit: area.size?.unit ?? "ft"};
+    const sized = area.size?.value;
+    area.size = {...(area.size ?? {}), value: number(value("size")) ?? (((sized != null) && (typeof sized === "object")) ? sized : 10),
+      unit: area.size?.unit ?? "ft"};
     if ( area.shape === "line" ) area.width = {...(area.width ?? {}), value: number(value("width")) ?? 5, unit: area.width?.unit ?? "ft"};
     else delete area.width;
     // A cylinder's or a wall's height (negative: it reaches down).

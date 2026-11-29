@@ -27,7 +27,8 @@ export function summarizeActionDefinition(definition, localize = key => key) {
                     : amountText(d.targeting.count)})` : ""}` : null],
         ["WILDPATH.BUILDER.Section.range", d.range?.type ? `${d.range.type} ${d.range.distance?.value ?? d.range.normal?.value ?? ""}${d.range.long?.value ? `/${d.range.long.value}` : ""} ft` : null],
         ["WILDPATH.BUILDER.Section.area", d.area?.shape
-                ? `${d.area.shape} ${d.area.size?.value ?? "?"} ft${d.area.persistence ? ", lasting" : ""}` : null],
+                ? `${d.area.shape} ${((d.area.size?.value != null) && (typeof d.area.size.value === "object")) ? amountText(d.area.size.value)
+                    : (d.area.size?.value ?? "?")} ft${d.area.persistence ? ", lasting" : ""}` : null],
         ["WILDPATH.BUILDER.Summary.Attack", d.attack ? `${d.attack.type ?? "?"} vs ${d.attack.defenseKey ?? "ac"}${d.attack.properties?.length
                 ? ` (${d.attack.properties.join(", ")})` : ""}${d.attack.proficient ? ", proficient" : ""}` : null],
         ["WILDPATH.BUILDER.Summary.Save", d.save ? `${d.save.ability ?? "?"} DC ${d.save.dc?.value ?? "?"}` : null],

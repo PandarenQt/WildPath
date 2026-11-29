@@ -2537,6 +2537,7 @@ function rangeOf({activity, system, document, attack}) {
 }
 
 /** "Each creature of your choice in a 5-foot-radius Sphere" (Sleep, Land's Aid), "... within 30 feet of you" (Pipes of Haunting). */
+const ONE_IN_AREA = /\bchoose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)\b/iu;
 const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)/iu;
 /** "a 40-foot-tall, 20-foot-radius Cylinder" (Sleet Storm), "a 20-foot-radius, 40-foot-high Cylinder" (Ice Storm). */
 const CYLINDER_HEIGHT = /\b(\d+)-foot-(?:tall|high)\b[^.]{0,40}?\bCylinder\b/iu;
@@ -2563,7 +2564,13 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
     return value?.ok ? Number(value.value) : null;
   };
   const scaled = !leveled && (steps > 1) && /@scaling\b/.test(String(template.size ?? "")) && (scaledAt(1) > 0) && (scaledAt(2) != null);
-  const size = number(template.size) ?? (leveled ? sizeAt(level) : (scaled ? scaledAt(1) : null));
+  // One growing with its creature (Wrath of the Sea's Emanation, a scale on its druid level: 5 feet, then 10): the
+  // expression, worked out for its creature whenever the Action is read (withAreaSize). Not a wall, whose length is its
+  // panels times their size; never one with dice.
+  const grown = (number(template.size) == null) && !leveled && !scaled && (template.type !== "wall")
+    && !/@(?:item\.level|scaling)\b/.test(String(template.size ?? "")) ? formulaExpression(template.size, {scales}) : null;
+  const creatureSize = (grown && (typeof grown === "object") && !JSON.stringify(grown).includes('"dice"')) ? grown : null;
+  const size = number(template.size) ?? (leveled ? sizeAt(level) : (scaled ? scaledAt(1) : creatureSize));
   const areaPerLevel = leveled ? sizeAt(level + 1) - size : 0;
   const areaScaling = scaled ? {perStep: scaledAt(2) - size, steps} : null;
   const rangeUnits = pick(activity, system, "range").units ?? system.range?.units;
@@ -2597,8 +2604,18 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
         : (written ?? ((shape === "radial") ? number(CYLINDER_HEIGHT.exec(text)?.[1]) : null));
       // "Each creature of your choice in" it: its user leaves creatures it covers out of its targets (target refinement,
       // Q105 (b)), "up to six" at most that many; a plain "each creature" stays every creature (Q74).
-      const upTo = COUNTS[/\bup to (\w+) creatures of your choice in (?:a|an|the)\b/iu.exec(text)?.[1]?.toLowerCase()] ?? null;
+      // "You can choose another creature you can see in the Emanation" (Wrath of the Sea) is one of them.
+      const upTo = COUNTS[/\bup to (\w+) creatures of your choice in (?:a|an|the)\b/iu.exec(text)?.[1]?.toLowerCase()]
+        ?? (ONE_IN_AREA.test(text) ? 1 : null);
       const chosen = (upTo != null) || CHOSEN_IN_AREA.test(text);
+      // shortcut: a size growing with its creature is built only as its own Emanation its text has the user choose
+      // creatures in; a placed one (Oceanic Gift's, around a chosen ally) or one whose text names no choice (an activity
+      // only adding to another's) keeps the by-hand note rather than hitting every creature in it. Upgrade with an
+      // emanation around a chosen creature.
+      if ( (size === creatureSize) && ((shape !== "emanation") || (upTo == null)) ) {
+        notes.push(`area: ${template.size}-ft ${template.type} is not supported; the user picks the targets`);
+        return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
+      }
       return {targeting: {type: "area", ...(upTo ? {count: upTo} : {}), ...(chosen ? {refinementPolicy: {requiresSelection: true}} : {})},
         area: {shape, size: {value: length, unit: "ft"},
         ...(shape === "line" ? {width: {value: number(template.width) ?? 5, unit: "ft"}} : {}), ...(hollow ? {width: {value: hollow, unit: "ft"}} : {}),

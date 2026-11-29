@@ -384,7 +384,7 @@ export function actionDefinitionFromItem(item, options={}) {
   // Its range bonus before Metamagic, so Distant Spell doubles the longer range.
   const actor = item?.actor ?? null;
   const stored = system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null;
-  const ranged = withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor);
+  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
   const raw = withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withMetamagic(
     withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item);
   const migrated = !hasAuthoredDefinition(raw);
@@ -597,6 +597,20 @@ function choiceFits(choiceFor, raw, item) {
  * Options offered at its creature's level only (`option.level {min?, max?, class?}`: a Steel Defender from artificer
  * level 3, its improved form from 15), worked out whenever the Action is read. Without a creature, all of them.
  */
+/**
+ * An area whose size is a ValueExpression (`area.size.value`: an Emanation sized by a table on its creature's class
+ * level, 5 feet then 10) is that many feet for the Action's creature, worked out whenever the Action is read, so its
+ * placement, its preview and the authority's targets all see one number. Without a creature, or with a size its creature
+ * can't read (a class it lacks, and no `default`), it stays as written, and the area has no size.
+ */
+function withAreaSize(raw, actor) {
+  const written = raw?.area?.size?.value;
+  if ( !actor || !isPlainObject(written) ) return raw;
+  const size = evaluateValueExpression(written, {actor, actorSystem: actor.system});
+  if ( !size.ok || !Number.isFinite(Number(size.value)) ) return raw;
+  return {...raw, area: {...raw.area, size: {...raw.area.size, value: Math.max(0, Number(size.value))}}};
+}
+
 function withSummonLevels(raw, actor) {
   const choices = raw?.configuration;
   if ( !actor || !Array.isArray(choices) || !choices.some(choice => (choice?.options ?? []).some(option => option?.level)) ) return raw;
@@ -1685,7 +1699,9 @@ function validateArea(area, errors, bound=null) {
   if ( !area.shape ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.shape", "AreaDefinition requires a semantic shape."));
   }
-  if ( area.size ) validateDistanceDefinition(area.size, "area.size", errors);
+  // A size may be a ValueExpression, worked out for its creature as the Action is read (withAreaSize).
+  if ( isPlainObject(area.size?.value) ) validateValueExpressionShape(area.size.value, "area.size.value", errors);
+  else if ( area.size ) validateDistanceDefinition(area.size, "area.size", errors);
   // How high it reaches (a Cylinder's height, a wall's; a circle on the ground is 0; negative reaches down), areas.md.
   if ( area.height ) validateDistanceDefinition(area.height, "area.height", errors, {signed: true});
   validateAreaWidth(area, errors);

@@ -14,6 +14,19 @@ An `AreaDefinition` describes rule semantics:
 - duration/persistence
 - triggers, where applicable
 
+**A size that grows with its creature (2026-11-29, wave E A20).** `area.size.value` may be a ValueExpression instead of
+a number: an Emanation sized by a subclass scale on its class level is `{type: "table", key: {type: "class-level", class:
+"druid"}, rows: {3: 5, 6: 10}}`. `actionDefinitionFromItem` works it out for the Item's creature whenever the Action is
+read (`withAreaSize`), so the client's placement and preview and the authority's targets all see the same number of
+feet. Without a creature, or with a key its creature can't read and no `default`, it stays as written and the area has no
+size. Validation checks its shape as any ValueExpression's. The Builder shows no number for it and keeps it until a
+number replaces it. The converter writes one for a dnd5e template size that is a formula of its creature's numbers
+(`@scale...`, `@details.level`), never with dice and never for a wall, and only for its creature's own Emanation whose
+text has its user choose creatures in it; a placed one, or one whose text names no choice, keeps the by-hand note
+rather than hitting every creature in it. It reads "choose another creature (you can see)
+in the Emanation" as `targeting.count: 1` with a selection. shortcut: only the top-level `area` is read this way, not a
+summon's carried area or a lasting area's `sections.leaves`; upgrade when one needs it.
+
 A `GridFootprint` is the resolved set of tactical fields affected on a specific scene/grid.
 
 The footprint is authoritative for targeting.
