@@ -7,6 +7,7 @@ import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import * as valueExpressions from "../module/helpers/value-expressions.mjs";
 import {conditionImmunitiesFromRuleElements, rollModesFromRuleElements, unaffectingRule} from "../module/helpers/rule-elements.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Synthetic documents in dnd5e 6.x's shape (mechanics only), not copies of its compendium.
 const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
@@ -952,10 +953,11 @@ test("a creature its damage kills rises as its user's: the passive summon folds 
 
 test("the monster toolkit (G4): Multiattack's attacks, a Spellcasting's spells at their own uses, and Recharge", async () => {
   const {multiattackCount} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
-  assert.equal(multiattackCount("<p>The dragon makes three Rend attacks. It can replace one attack.</p>"), 3);
-  assert.equal(multiattackCount("makes one Claws attack and one Tail attack, or it makes two Hurl Flame attacks."), 2);
-  assert.equal(multiattackCount("makes a number of Reaping Scythe attacks equal to half"), null);
-  assert.equal(multiattackCount("The dracolich can use its Frightful Presence. It then makes three attacks: one with its bite and two with its claws."), 3);
+  assertReads(multiattackCount, {none: null, reads: [
+    {text: "<p>The dragon makes three Rend attacks. It can replace one attack.</p>", expected: 3},
+    {text: "makes one Claws attack and one Tail attack, or it makes two Hurl Flame attacks.", expected: 2},
+    {text: "The dracolich can use its Frightful Presence. It then makes three attacks: one with its bite and two with its claws.", expected: 3}
+  ], misses: [{name: "a count it cannot read", text: "makes a number of Reaping Scythe attacks equal to half"}]});
 
   const rend = {_id: "rend000000000001", name: "Rend", type: "weapon", system: {source: SRD, properties: [], range: {value: null, units: "ft", reach: 10},
     damage: {base: {number: 2, denomination: 8, types: ["slashing"]}},
@@ -5294,16 +5296,19 @@ test("a Failure by 5 or More section: the conditions only it names, how long, an
   const homunculus = "Failure: The target has the Poisoned condition until the end of the homunculus's next turn. Failure by 5 or More: "
     + "The target has the &amp;Reference[Poisoned apply=false] condition for 1 minute. While Poisoned, the target has the "
     + "&amp;Reference[Unconscious apply=false] condition, which ends early if the target takes any damage.";
-  assert.deepEqual(failureByMargin(homunculus), {by: 5, only: ["unconscious"], duration: {value: 1, units: "minutes"}, endsOnDamage: true});
   const pseudodragon = "Failure: 5 (2d4) Poison damage, and the target has the Poisoned condition for 1 hour. Failure by 5 or More: While "
     + "Poisoned, the target also has the Unconscious condition, which ends early if the target takes damage or a creature wakes it.";
-  assert.deepEqual(failureByMargin(pseudodragon), {by: 5, only: ["unconscious"], duration: {value: 1, units: "hours"}, endsOnDamage: true});
-  assert.equal(failureByMargin("Failure: The target has the Prone condition."), null);
-  // 2014: "If the target fails the saving throw by 5 or more, it is also paralyzed" (its own time, else the failure's).
-  assert.deepEqual(failureByMargin("If the target fails the saving throw by 5 or more, it is also &amp;Reference[paralyzed]{paralyzed} for "
-    + "the same duration."), {by: 5, only: ["paralyzed"], duration: null, endsOnDamage: false});
-  assert.equal(failureByMargin("If the target fails the saving throw by 5 or more, it is also confused."), null, "no condition");
-  assert.equal(failureByMargin("If the target fails the saving throw by 5 or more, the target also ages 1d4 years."), null);
+  assertReads(failureByMargin, {none: null, reads: [
+    {name: "homunculus", text: homunculus, expected: {by: 5, only: ["unconscious"], duration: {value: 1, units: "minutes"}, endsOnDamage: true}},
+    {name: "pseudodragon", text: pseudodragon, expected: {by: 5, only: ["unconscious"], duration: {value: 1, units: "hours"}, endsOnDamage: true}},
+    // 2014: "If the target fails the saving throw by 5 or more, it is also paralyzed" (its own time, else the failure's).
+    {name: "2014 wording", text: "If the target fails the saving throw by 5 or more, it is also &amp;Reference[paralyzed]{paralyzed} for "
+      + "the same duration.", expected: {by: 5, only: ["paralyzed"], duration: null, endsOnDamage: false}}
+  ], misses: [
+    {name: "no margin", text: "Failure: The target has the Prone condition."},
+    {name: "no condition", text: "If the target fails the saving throw by 5 or more, it is also confused."},
+    {name: "no condition, another rider", text: "If the target fails the saving throw by 5 or more, the target also ages 1d4 years."}
+  ]});
 });
 
 test("an activity reads its own paragraph: a staff's Magic action is not a hit offer because another property says \"when you hit\"", () => {
@@ -5445,11 +5450,14 @@ test("Fiendish Resilience: once per rest, an Action choosing a damage type other
 });
 
 test("can't regain Hit Points while Poisoned or cursed: a cap on healing, only while the creature has that condition", async () => {
-  assert.deepEqual(healingBlockedWhile("Failure: The target has the Poisoned condition. While Poisoned, the target can't regain Hit Points."),
-    ["poisoned"]);
-  assert.deepEqual(healingBlockedWhile("Until this poison ends, the target can’t regain Hit Points."), ["poisoned"]);
-  assert.deepEqual(healingBlockedWhile("While cursed, the target can't regain Hit Points, its Hit Point maximum doesn't return."), ["cursed"]);
-  assert.deepEqual(healingBlockedWhile("The troll can't regain Hit Points if it took acid damage."), [], "its own trait is not a target's");
+  assertReads(healingBlockedWhile, {none: [], reads: [
+    {text: "Failure: The target has the Poisoned condition. While Poisoned, the target can't regain Hit Points.", expected: ["poisoned"]},
+    {text: "Until this poison ends, the target can’t regain Hit Points.", expected: ["poisoned"]},
+    {text: "While cursed, the target can't regain Hit Points, its Hit Point maximum doesn't return.", expected: ["cursed"]}
+  ], misses: [
+    {name: "its own trait is not a target's", text: "The troll can't regain Hit Points if it took acid damage."},
+    {name: "no healing clause", text: "Failure: The target has the Poisoned condition for 1 minute."}
+  ]});
   const {resourceCapsFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const cap = [{ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", predicate: {hasCondition: "poisoned"},
     data: {resources: ["healing"], maximum: 0}}]}];

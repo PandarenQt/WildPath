@@ -80,6 +80,14 @@ itself is `dnd5e-to-wildpath.mjs`.
   `flags.wildpath.contentStamp` differs from HEAD; line-ending-only differences are ignored. Run it on a clean tree
   for a converter refactor or a read that must change no SRD document; the converted files are left in place, so a
   failure is read with `git diff`.
+- **Read fixtures.** Each new wording read in `scripts/content/dnd5e-to-wildpath.mjs` exports its reader (a function
+  from the text to what it reads) and ships positive and negative wording fixtures through `assertReads(read, {reads,
+  misses, none})` (`test/fixtures/converter-reads.mjs`): every `reads` case `{text, expected, name?}` must give its
+  `expected`, every `misses` case `{text, name?}` must give nothing (null or undefined, or `none` when the read's empty
+  answer is another value, such as `[]`), at least one of each is required, and a failure names its case. A negative
+  fixture is the near-miss wording the read must not take, so a regex grown too wide fails there. Older reads are
+  tested through `convertItem` and keep their tests; Multiattack's count, the Failure by 5 or More section and the
+  healing block use the helper.
 - **The mapping.**
   - Abilities map one to one: str, dex, con, int, wis, cha become might, agility, fortitude, intellect, wits,
     presence.
