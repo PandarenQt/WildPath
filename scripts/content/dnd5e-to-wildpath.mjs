@@ -12034,7 +12034,7 @@ export function convertActor(document, options={}) {
       // Its languages ("exotic" is WildPath's "rare"), what it says of them ("understands Common but can't speak"), and
       // its Telepathy with its range ("telepathy 120 ft.").
       ...(creatureLanguages(system.traits?.languages).length ? {training: {languages: creatureLanguages(system.traits?.languages)}} : {}),
-      defenses: {ac: {value: armorClass(document, modifier("dex"), notes)}},
+      defenses: {ac: {value: armorClass(document, modifier, notes)}},
       resources: {health: {base: health, value: health}, movement: {base: walk, value: walk}},
       // Its creature type; a custom one ("custom") is its own label ("object").
       details: {threat: challenge, type: slugify(String(((system.details?.type?.value === "custom") ? system.details.type.custom
@@ -12244,13 +12244,28 @@ function telepathyRule(languages) {
   return range ? [{schemaVersion: 1, id: "telepathy", type: "GrantLanguage", data: {language: "telepathy", range}}] : [];
 }
 
-/** The stat block's AC: its natural or flat AC, else worn armor (with its Agility cap) and a shield. */
-function armorClass(document, agility, notes) {
+/**
+ * The stat block's AC: its natural or flat AC (none typed when dnd5e gives no value: a DMG hazard names no AC, so it is
+ * left blank and the runtime's unarmored 10 + Agility stands, noted as not the source's), an unarmored calculation (Mage
+ * Armor's 13 + Agility) and a shield (a monk's only without one), else worn armor (with its Agility cap) and a shield.
+ */
+function armorClass(document, modifier, notes) {
   const ac = document.system?.attributes?.ac ?? {};
-  if ( ["flat", "natural"].includes(ac.calc) && (number(ac.flat) != null) ) return number(ac.flat);
+  if ( ["flat", "natural"].includes(ac.calc) ) {
+    if ( number(ac.flat) == null ) notes.push(`AC: "${ac.calc}" has no value, worked out as unarmored`);
+    return number(ac.flat);
+  }
+  const agility = modifier("dex");
   const equipped = (document.items ?? []).filter(item => (item.type === "equipment") && (item.system?.equipped !== false));
   const armor = equipped.find(item => ["light", "medium", "heavy"].includes(item.system?.type?.value));
   const shield = equipped.find(item => item.system?.type?.value === "shield");
+  const shieldBonus = shield ? (number(shield.system.armor?.value) ?? 2) : 0;
+  const unarmored = UNARMORED_AC[ac.calc];
+  // One a Shield ends (a monk's) is worked out from worn armor while a Shield is equipped, as the effect read's is.
+  if ( unarmored && !(shield && UNARMORED_NO_SHIELD.has(ac.calc)) ) {
+    const keys = Object.fromEntries(Object.entries(ABILITY_MAP).map(([key, ability]) => [ability, key]));
+    return unarmored.slice(1).reduce((total, ability) => total + modifier(keys[ability]), unarmored[0]) + shieldBonus;
+  }
   if ( ac.calc && (ac.calc !== "default") ) notes.push(`AC: "${ac.calc}" worked out as worn armor`);
   let value = 10 + agility;
   if ( armor ) {
@@ -12259,8 +12274,7 @@ function armorClass(document, agility, notes) {
     const cap = number(armor.system.armor?.dex) ?? (kind === "medium" ? 2 : null);
     value = kind === "heavy" ? base : base + (cap == null ? agility : Math.min(agility, cap));
   }
-  if ( shield ) value += number(shield.system.armor?.value) ?? 2;
-  return value;
+  return value + shieldBonus;
 }
 
 const COUNTS = Object.freeze({one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10});
@@ -12808,7 +12822,7 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       // A monk's or a dancing bard's without a Shield too; the others' beside one.
       rule("ArmorClass", {label: effect.name, value: {type: "add", terms: [{type: "constant", value: UNARMORED_AC[change.value][0]},
         ...UNARMORED_AC[change.value].slice(1).map(ability => ({type: "ability-modifier", ability}))]}},
-      {wearing: {armor: false, ...(["unarmoredMonk", "unarmoredBard"].includes(change.value) ? {shield: false} : {})}});
+      {wearing: {armor: false, ...(UNARMORED_NO_SHIELD.has(change.value) ? {shield: false} : {})}});
     } else if ( (key === "system.attributes.ac.calc") && (change.value === "custom")
       && formulaExpression(changes.find(entry => entry.key === "system.attributes.ac.formula")?.value) ) {
       // A formula of its own (Robe of the Archmagi: "15 + @abilities.dex.mod" if you aren't wearing armor).
@@ -12960,6 +12974,9 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
 /** dnd5e's unarmored AC calculations: base, then the abilities whose modifiers add. */
 const UNARMORED_AC = Object.freeze({mage: [13, "agility"], draconic: [13, "agility"], unarmoredMonk: [10, "agility", "wits"],
   unarmoredBarb: [10, "agility", "fortitude"], unarmoredBard: [10, "agility", "presence"]});
+
+/** The unarmored calculations a Shield also ends (a monk's, a dancing bard's). */
+const UNARMORED_NO_SHIELD = new Set(["unarmoredMonk", "unarmoredBard"]);
 
 const DND_ABILITY_NAMES = Object.freeze({str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom",
   cha: "Charisma"});

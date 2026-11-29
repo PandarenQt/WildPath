@@ -6931,3 +6931,41 @@ test("a spell holding another of its caster's spells is read from its wording: a
     [["contingency", {value: 10, units: "days"}, "separate", true]]);
   assert.equal(contingency.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")), false);
 });
+
+test("a stat block's AC: an unarmored calculation is its own formula, a flat AC with no value is none (gap read-flat-ac)", () => {
+  // A synthetic stat block: Dexterity 16 (+3), Wisdom 16 (+3), Constitution 12 (+1), no worn armor.
+  const shield = {_id: "shield0000000001", name: "Shield", type: "equipment", system: {source: SRD, equipped: true,
+    type: {value: "shield"}, armor: {value: 2}}};
+  const block = (ac, items=[]) => ({_id: "acblock000000001", name: "Warded Rogue", type: "npc", system: {source: SRD,
+    details: {cr: 1}, abilities: {dex: {value: 16}, con: {value: 12}, wis: {value: 16}}, attributes: {hp: {max: 20},
+      movement: {walk: "30"}, ac}, traits: {size: "med"}}, items});
+  // A flat or natural AC with no value types none (the runtime's unarmored AC stands) and says it is not the source's;
+  // every other read here has no AC note.
+  const read = ({ac, items}) => {
+    const converted = convertActor(block(ac, items));
+    const value = converted.actor.system.defenses.ac.value;
+    assert.deepEqual(converted.notes.filter(note => note.startsWith("AC:")),
+      value == null ? [`AC: "${ac.calc}" has no value, worked out as unarmored`] : []);
+    return value;
+  };
+  assertReads(read, {
+    reads: [
+      {name: "mage", text: {ac: {calc: "mage", flat: 16}}, expected: 16},
+      {name: "mage with a shield", text: {ac: {calc: "mage"}, items: [shield]}, expected: 18},
+      {name: "unarmored monk", text: {ac: {calc: "unarmoredMonk"}}, expected: 16},
+      {name: "unarmored barbarian", text: {ac: {calc: "unarmoredBarb"}}, expected: 14},
+      {name: "unarmored barbarian with a shield", text: {ac: {calc: "unarmoredBarb"}, items: [shield]}, expected: 16},
+      {name: "flat with a value", text: {ac: {calc: "flat", flat: 11}}, expected: 11}
+    ],
+    misses: [
+      {name: "a hazard's flat AC with no value", text: {ac: {calc: "flat"}}},
+      {name: "natural with a blank value", text: {ac: {calc: "natural", flat: ""}}}
+    ]
+  });
+  // A Shield ends a monk's Unarmored Defense (the effect read's wearing.shield: false): 10 + Agility + Shield, not 16 + 2.
+  assert.equal(convertActor(block({calc: "unarmoredMonk"}, [shield])).actor.system.defenses.ac.value, 15);
+  // An unknown calculation is still worked out from worn armor, and says so.
+  const custom = convertActor(block({calc: "custom", formula: "12"}));
+  assert.equal(custom.actor.system.defenses.ac.value, 13);
+  assert.ok(custom.notes.includes("AC: \"custom\" worked out as worn armor"));
+});
