@@ -19,7 +19,7 @@ import type {WallSense} from "./foundry-v14-walls.mjs";
 import {forcedDestination, forcedStepBlocker, lineFields, stepOut, type PushToken} from "./foundry-v14-forced-movement.mjs";
 import {areaSpares} from "./foundry-v14-hostility.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
-import {OBJECT_RULE, RULE_ELEMENT_TYPES, actionTags, normalizeRuleElementType} from "../helpers/rule-elements.mjs";
+import {OBJECT_RULE, RULE_ELEMENT_TYPES, actionFacts, actionTags, normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {endsOn, hostedRules, itemCounts} from "../helpers/effect-sources.mjs";
 import {withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
@@ -175,9 +175,11 @@ export interface ParentArea {sceneId: string; regionId: string; topology: string
  * `persistence.bars`: the creatures `who` holds for (every creature when absent), judged with the caster as source, may not
  * cross the area's edge by the `moves` listed (default voluntary) in the `way` barred: "in" (the default), "out" or "both".
  * `pressed: "ends"` (an attached area): it ends when its anchor's move carries its edge across such a creature (pressedAreas).
- * `attacks` (a predicate over actionTags): the Actions such a creature may not aim across the edge in that way (areaBarsReach).
+ * `attacks` (a predicate over actionFacts): the Actions such a creature may not aim across the edge in that way (areaBarsReach).
+ * `unaffected` (one too): the Actions such a creature may aim across it, but which leave the creature on the far side untouched.
  */
-interface AreaBars {who?: unknown; moves?: string[] | null; way?: "in" | "out" | "both" | null; pressed?: "ends" | null; attacks?: unknown}
+interface AreaBars {who?: unknown; moves?: string[] | null; way?: "in" | "out" | "both" | null; pressed?: "ends" | null; attacks?: unknown;
+  unaffected?: unknown}
 /** `leaves`: a lasting area's persistence each opened section leaves in its space (Wall of Ice's Frigid Air; leaveBehind). */
 interface Sections {size: number; ac: number; hp: number; ruleElements?: Data[]; leaves?: Data | null; img?: string}
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
@@ -567,15 +569,16 @@ export function areaBarsLanding(token: AreaToken, position: Landing, kind: strin
 }
 
 /**
- * The first lasting area whose `bars.attacks` keep `sourceToken` from aiming an Action (`definition`, matched by its
- * actionTags) at `targetToken` across its edge in a way its bars bar ("in": from outside at a creature inside; "out": the
+ * The first lasting area whose `bars.attacks` (or another of its bars' predicates: `bar`, Globe of Invulnerability's
+ * `unaffected`) keep `sourceToken` from aiming an Action (`definition`, matched by its actionFacts at `castLevel`) at
+ * `targetToken` across its edge in a way its bars bar ("in": from outside at a creature inside; "out": the
  * reverse; "both": either), as its label and that way; null when none. The attacker is judged as barredCrossing judges a
  * mover (who, affects, plane, Unaffected; an area's own anchor never). The creature an attached area surrounds counts as
  * inside it whatever its includesAnchor, as its edge lies around it: a goblin outside Antilife Shell cannot reach its caster.
  * `targetFields`: the fields the target stands on instead of its Token's (a mover's step start, for a reaction to the step).
  */
 export function areaBarsReach(sourceToken: AreaToken, targetToken: AreaToken, definition: Data,
-  {targetFields=null}: {targetFields?: Field[] | null} = {}) {
+  {targetFields=null, bar="attacks", castLevel=null}: {targetFields?: Field[] | null; bar?: "attacks" | "unaffected"; castLevel?: number | null} = {}) {
   const scene = sourceToken?.parent;
   if ( !scene || !targetToken || (targetToken === sourceToken) ) return null;
   // An area the moving target carries is judged around its step start too, not around its Token (still at its origin
@@ -585,12 +588,12 @@ export function areaBarsReach(sourceToken: AreaToken, targetToken: AreaToken, de
   const inside = (flag: AreaFlag, token: AreaToken) => (flag.attached && (token.id === anchorOf(flag)))
     || (((token === targetToken) && targetFields) ? footprintCovered(flag, covered(flag), targetFields, token,
       Number(token.elevation) || 0) : areaCovers(flag, token, {fields: covered(flag)}));
-  let tags: string[] | null = null;
+  let facts: Data | null = null;
   for ( const {flag} of sceneAreas(scene) ) {
-    const attacks = flag.persistence?.bars?.attacks;
-    if ( (attacks == null) || !barsHold(flag, sourceToken) ) continue;
-    tags ??= actionTags(definition) as string[];
-    if ( !evaluatePredicate(attacks, {tags}).ok ) continue;
+    const actions = flag.persistence?.bars?.[bar];
+    if ( (actions == null) || !barsHold(flag, sourceToken) ) continue;
+    facts ??= actionFacts(definition, castLevel) as Data;
+    if ( !evaluatePredicate(actions, facts).ok ) continue;
     const way = barredWay(flag.persistence.bars!, inside(flag, sourceToken), inside(flag, targetToken));
     if ( way ) return {label: flag.label, way};
   }

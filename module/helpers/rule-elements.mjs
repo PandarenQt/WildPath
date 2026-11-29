@@ -904,12 +904,25 @@ export function actionTags(definition) {
 }
 
 /**
- * The first of a creature's owners' rules in `key` whose actions match `definition`, named after its owner, but for one
- * whose id a matching rule in `liftedBy` of any of its owners lifts.
+ * What a Forbid, an Unaffected or a lasting area's bars test an Action by: its `tags` (actionTags) and `castLevel`, the
+ * level a spell is cast at (`castLevel` given: its slot's), else its own level (0 for a cantrip), null for an Action that
+ * is no spell. So `{atMost: {path: "castLevel", value: 6}}` holds for a spell of level 6 or lower (a Rakshasa's).
+ * @param {object|null} definition
+ * @param {number|null} [castLevel]
  */
-function actionsRule(key, owners, definition, context, liftedBy=null) {
-  const tags = actionTags(definition);
-  const matches = entry => evaluatePredicate(entry.actions, {tags}).ok;
+export function actionFacts(definition, castLevel=null) {
+  const spell = Boolean(definition?.tags?.includes("spell"));
+  return {tags: actionTags(definition),
+    castLevel: spell ? (finiteNumber(castLevel) ?? finiteNumber(definition.metadata?.spellLevel)) : null};
+}
+
+/**
+ * The first of a creature's owners' rules in `key` whose actions match `definition` (actionFacts, at `castLevel`), named
+ * after its owner, but for one whose id a matching rule in `liftedBy` of any of its owners lifts.
+ */
+function actionsRule(key, owners, definition, context, liftedBy=null, castLevel=null) {
+  const facts = actionFacts(definition, castLevel);
+  const matches = entry => evaluatePredicate(entry.actions, facts).ok;
   const collected = owners.map(({ruleElements=[], source=null}) =>
     ({source, contributions: collectRuleElementContributions({ruleElements, context, source}).contributions}));
   const lifted = new Set(liftedBy ? collected.flatMap(({contributions}) => contributions[liftedBy].filter(matches).map(entry => entry.lifts)) : []);
@@ -929,9 +942,12 @@ export function forbiddingRule(owners=[], definition=null, context={}) {
   return actionsRule("forbids", owners, definition, context, "allows");
 }
 
-/** The first rule (`Unaffected`) of a creature's owners that leaves it untouched by an Action with `definition`, or null. */
-export function unaffectingRule(owners=[], definition=null, context={}) {
-  return actionsRule("unaffected", owners, definition, context);
+/**
+ * The first rule (`Unaffected`) of a creature's owners that leaves it untouched by an Action with `definition`, or null;
+ * `castLevel`: the level that spell is cast at, where known (else its own).
+ */
+export function unaffectingRule(owners=[], definition=null, context={}, {castLevel=null}={}) {
+  return actionsRule("unaffected", owners, definition, context, null, castLevel);
 }
 
 /**

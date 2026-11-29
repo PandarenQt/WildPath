@@ -1710,6 +1710,14 @@ the authority's separate refusals:
   `attack` (`attack:ranged`: a Tarrasque's Reflective Carapace is Unaffected by spells with a ranged attack roll), its
   statistic `attack:weapon` or `attack:spell` (2026-11-21: Fast Hands leaves a magic weapon's attack out), `check` to an
   Action making an ability check (2026-11-21: Fast Hands leaves an escape check out), and `teleport` to an Action with a `teleport` (Dimensional Shackles' Forbid).
+- **Cast level (wave E, cast-tag).** A Forbid's or an Unaffected's `actions` predicate (and a lasting area's
+  `bars.attacks` and `bars.unaffected`, areas.md) is evaluated over `actionFacts(definition, castLevel)`: the `tags`
+  above plus `castLevel`, the level a spell is cast at (its slot's, which the runtime works out from the cast's choices),
+  else its own `metadata.spellLevel` (0 for a cantrip), and null for an Action that is no spell. So `{atMost: {path:
+  "castLevel", value: 6}}` holds for a spell of level 6 or lower: a Rakshasa's Limited Magic Immunity as an Unaffected, a
+  homebrew ward. A caller that knows no cast level gets the spell's own level: a Forbid (checked before the slot is
+  chosen), an area's trigger, a reaction window (shortcut: a Forbid on an upcast reads the spell's own level). `actor.unaffectingRule(definition, {castLevel})` and `areaBarsReach(..., {castLevel})`
+  take it; the authority passes it for each target (`foundryActionIntentToStagedOptions`).
 - **Reach (2026-11-22, wave E B3).** `actionTags` adds `range:reach` to an Action whose `range.type` is `reach` (attack
   or not: a Grapple, an Unarmed Strike, a melee weapon), and `range:reach-long` when its reach is over 5 ft (a Glaive's
   10), the reach read as the pipeline's range check reads it (`range.distance`, else `range.normal`, else 5). A

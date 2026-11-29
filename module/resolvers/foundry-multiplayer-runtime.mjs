@@ -1046,6 +1046,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Allies paying for a target's reroll (Countercharm), committed on like targets.
   const allyPayers = [];
   const spellDcBonus = spellSaveDcBonus(actor, definition, action);
+  // The level it is cast at (its slot's): an Unaffected rule or an area's bars test it (actionFacts, a spell's only), and
+  // healing bonuses read it (Disciple of Life: 2 + that level).
+  const castLevel = (definition && intent.configuration?.choices)
+    ? resolveActionConfiguration({definition, actorSystem, choices: intent.configuration.choices}).configuration?.castingLevel ?? null : null;
   const ambiguousKeys = new Set();
   // The authority, not the client's selection, decides who a "self" or "no target" Action targets.
   // `targeting.selfIfNone`: its user when the client chose no creature (a potion drunk unless given to another).
@@ -1090,8 +1094,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     if ( authorityAction && (targetActor !== actor) && ((cover === "total") || ((planeOf(targetActor) !== planeOf(actor)) && !holds)) ) continue;
     // A creature its rules leave untouched by this Action (`Unaffected`; its own Actions on itself excepted): an area, or
     // an Action the authority runs (a lasting area's, an aura's), leaves it out; one aimed at it still targets it, so the
-    // Action is spent on it for nothing (the pipeline leaves it out of what the Action does).
-    const unaffecting = (definition && (targetActor !== actor)) ? targetActor.unaffectingRule?.(definition) ?? null : null;
+    // Action is spent on it for nothing (the pipeline leaves it out of what the Action does). So is one a lasting area's bars
+    // shield from this Action aimed across its edge (`bars.unaffected`: Globe of Invulnerability, against a spell from outside).
+    const unaffecting = (definition && (targetActor !== actor)) ? (targetActor.unaffectingRule?.(definition, {castLevel})
+      ?? (sourceToken ? areaBarsReach(sourceToken, targetTokenFor(targetActor, hint, game), definition, {bar: "unaffected", castLevel}) : null)) : null;
     if ( unaffecting && (authorityAction || (targetingType === "area")) ) continue;
     const target = withActorDefense({
       id: targetActor.id ?? targetRef,
@@ -1214,7 +1220,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // A lasting area's bars (`bars.attacks`: Antilife Shell) keep its creature from aiming this Action across its edge; an
   // Action the authority runs is exempt, as for Forbid. shortcut: an area Action is not judged per creature it covers.
   const reachBar = (unchecked || !sourceToken || !definition || (targetingType === "area")) ? null
-    : chosenEntries.map(entry => areaBarsReach(sourceToken, tokenOf(entry), definition)).find(Boolean) ?? null;
+    : chosenEntries.map(entry => areaBarsReach(sourceToken, tokenOf(entry), definition, {castLevel})).find(Boolean) ?? null;
   if ( reachBar ) return refused("WILDPATH.REFUSAL.AreaBarredReach", {name: reachBar.label ?? ""});
   if ( targetEntries.some(({actor: target}) => charms(target)) ) return refused("WILDPATH.REFUSAL.Charmed");
   // Unlinked Tokens of one base Actor share its id (and `actor:<id>`); such a key would resolve every one of
@@ -1287,11 +1293,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
     : combatStatistics;
-  // Healing bonuses, which may read the level it is cast at (Disciple of Life: 2 + that level).
-  const healingCastLevel = (definition?.healing?.length && intent.configuration?.choices) ? (resolveActionConfiguration({definition,
-    actorSystem, choices: intent.configuration.choices}).configuration?.castingLevel ?? null) : null;
   const healingStatistic = definition?.healing?.length ? actionCombatStatistics(actor, definition, {item: action,
-    context: {castLevel: healingCastLevel}}).healing ?? null : null;
+    context: {castLevel}}).healing ?? null : null;
   // Damage it may deal its own creature (`sourceDamage`, or a choice adding it: Overchannel's backlash) is planned and
   // committed on it like a target's, and checks its Concentration.
   const ownEntry = (damagesSource(definition) && !targetEntries.some(entry => entry.actor === actor))
@@ -1345,7 +1348,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const onReduce = definition?.damage?.length ? reducedToZeroFor(actor, actorSystem) : null;
   if ( onReduce ) targetActors[actor.uuid] ??= actor;
   // And for healing another creature with a spell slot (Blessed Healer).
-  const onHeal = (definition?.healing?.length && definition.tags?.includes("spell")) ? healedOthersFor(actor, actorSystem, healingCastLevel)
+  const onHeal = (definition?.healing?.length && definition.tags?.includes("spell")) ? healedOthersFor(actor, actorSystem, castLevel)
     : null;
   if ( onHeal ) targetActors[actor.uuid] ??= actor;
   // Shared healing (Find Steed's Life Bond): a summoned creature near its summoner regains what the Action heals the
@@ -1354,7 +1357,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const bondedSteeds = (healed, token) => [...(token?.parent?.tokens ?? [])].filter(steed => {
     if ( !steed.actor || (steed.flags?.wildpath?.summon?.casterUuid !== healed.uuid) ) return false;
     const rule = sharedHealingRule(steed.actor);
-    return rule && rule.tagsAll.every(tag => tags.includes(tag)) && ((Number(healingCastLevel) || 0) >= rule.minimumCastLevel)
+    return rule && rule.tagsAll.every(tag => tags.includes(tag)) && ((Number(castLevel) || 0) >= rule.minimumCastLevel)
       && ((allyDistance(token, steed) ?? Infinity) <= rule.range);
   })
     .map(steed => {

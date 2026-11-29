@@ -333,7 +333,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   }
   validatePredicateCandidates(definition, errors);
   validateTargeting(definition, errors);
-  validateArea(definition.area, errors);
+  validateArea(definition.area, errors, boundTokens(definition));
   if ( !options.areaTrigger ) refuseAreaPathsOutsideTriggers(rawDefinition, errors);
   validateAttack(definition.attack, errors);
   validateSave(definition.save, errors);
@@ -1631,9 +1631,19 @@ function validatePredicateCandidates(definition, errors) {
   for ( const candidate of candidates ) validatePredicate(candidate.value, candidate.path, errors);
 }
 
-function validatePredicate(predicate, path, errors) {
+/** The `{{token}}`s its own choices bind (bindChoice: its token, else the choice's id). */
+function boundTokens(definition) {
+  return new Set((definition.configuration ?? []).flatMap(choice => normalizeArray(choice?.effects)
+    .filter(effect => ["bindChoice", "bind-choice"].includes(effect?.type)).map(effect => effect.token ?? choice.id)));
+}
+
+function validatePredicate(predicate, path, errors, bound=null) {
   if ( predicate == null ) return;
-  const result = evaluatePredicate(predicate, {});
+  // A cast-time token standing alone (`"{{spell-slot}}"`, the level a slot casts at) is a number once one of its Action's
+  // choices binds it (`bound`); an unbound one stays a word, refused where a number belongs.
+  const tokens = bound?.size ? JSON.parse(JSON.stringify(predicate).replace(/"\{\{([\w-]+)\}\}"/gu,
+    (whole, token) => (bound.has(token) ? "0" : whole))) : predicate;
+  const result = evaluatePredicate(tokens, {});
   if ( result.code === PREDICATE_CODES.INVALID ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_PREDICATE, path, result.reason));
   }
@@ -1658,7 +1668,7 @@ function validateTargeting(definition, errors) {
   validateValueExpressionShape(targeting.refinementPolicy?.maxChoices, "targeting.refinementPolicy.maxChoices", errors);
 }
 
-function validateArea(area, errors) {
+function validateArea(area, errors, bound=null) {
   if ( !area ) return;
   if ( !area.shape ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.shape", "AreaDefinition requires a semantic shape."));
@@ -1667,7 +1677,7 @@ function validateArea(area, errors) {
   // How high it reaches (a Cylinder's height, a wall's; a circle on the ground is 0; negative reaches down), areas.md.
   if ( area.height ) validateDistanceDefinition(area.height, "area.height", errors, {signed: true});
   validateAreaWidth(area, errors);
-  if ( area.persistence ) validateAreaPersistence(area.persistence, errors, "area.persistence", area.shape);
+  if ( area.persistence ) validateAreaPersistence(area.persistence, errors, "area.persistence", area.shape, bound);
 }
 
 /**
@@ -1760,7 +1770,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * leaving `budget.leaves` around its center (Symbol's sphere: no concentration, elevation, endsWhen, dispellable, budget,
  * blocks, walls, sections or onObject of its own; a duration of its own is allowed).
  */
-function validateAreaPersistence(persistence, errors, path="area.persistence", shape=null) {
+function validateAreaPersistence(persistence, errors, path="area.persistence", shape=null, bound=null) {
   const fail = (at, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}${at}`, reason));
   if ( !isPlainObject(persistence) ) return fail("", "A lasting area must be a structured object.");
   const duration = persistence.duration;
@@ -1816,15 +1826,18 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // Creatures kept from crossing its edge (Hallow's ward): those `who` holds for, by the `moves` listed, the `way` barred
   // (the areas adapter's barredCrossing). Unlike `blocks` it judges creatures, so an emanation may have it too.
   const bars = persistence.bars;
-  if ( (bars != null) && !isPlainObject(bars) ) fail(".bars", "A lasting area's bars are {who?, moves?, way?, pressed?, attacks?}.");
+  if ( (bars != null) && !isPlainObject(bars) ) fail(".bars", "A lasting area's bars are {who?, moves?, way?, pressed?, attacks?, unaffected?}.");
   else if ( bars != null ) {
-    validatePredicate(bars.who, `${path}.bars.who`, errors);
-    // The Actions (by their actionTags) a creature it bars may not aim across its edge in a barred way (areaBarsReach).
-    validatePredicate(bars.attacks, `${path}.bars.attacks`, errors);
-    // No moves at all only beside `attacks`: a hedge creatures walk through but no one reaches across.
-    const someMoves = bars.moves?.length || (bars.attacks != null);
+    validatePredicate(bars.who, `${path}.bars.who`, errors, bound);
+    // The Actions (by their actionFacts) a creature it bars may not aim across its edge in a barred way (areaBarsReach), and
+    // those that leave the creature across it untouched (`unaffected`: Globe of Invulnerability's spells from outside).
+    validatePredicate(bars.attacks, `${path}.bars.attacks`, errors, bound);
+    validatePredicate(bars.unaffected, `${path}.bars.unaffected`, errors, bound);
+    // No moves at all only beside `attacks` or `unaffected`: a hedge creatures walk through but no one reaches across.
+    const reaching = (bars.attacks != null) || (bars.unaffected != null);
+    const someMoves = bars.moves?.length || reaching;
     if ( (bars.moves != null) && !(Array.isArray(bars.moves) && someMoves && bars.moves.every(move => AREA_BAR_MOVES.includes(move))) ) {
-      fail(".bars.moves", `A lasting area bars some of ${AREA_BAR_MOVES.join(", ")} moves${(bars.attacks != null) ? ", or none" : ""}.`);
+      fail(".bars.moves", `A lasting area bars some of ${AREA_BAR_MOVES.join(", ")} moves${reaching ? ", or none" : ""}.`);
     }
     if ( (bars.way != null) && !["in", "out", "both"].includes(bars.way) ) fail(".bars.way", "A lasting area bars crossing \"in\", \"out\" or \"both\".");
     // "ends": it ends when its anchor's move carries its edge across a creature it bars (Antilife Shell); only an area
@@ -1851,7 +1864,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     }
     // What an opened section leaves in its space (Frigid Air): a lasting area of its own that lasts and stands as the wall.
     if ( isPlainObject(sections) && (sections.leaves != null) ) {
-      validateAreaPersistence(sections.leaves, errors, `${path}.sections.leaves`, "wall");
+      validateAreaPersistence(sections.leaves, errors, `${path}.sections.leaves`, "wall", bound);
       const own = ["duration", "concentration", "elevation", "endsWhen", "dispellable", "budget", "blocks", "walls", "sections", "onObject"]
         .filter(key => isPlainObject(sections.leaves) && (sections.leaves[key] != null));
       // Its clock may tick, but its end would end the wall (the areas adapter's end climbs to its parent), and it stands where
@@ -1885,7 +1898,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     if ( !isPlainObject(leaves) || (leaves.shape !== "radial") || !(Number(leaves.size?.value) > 0) || !isPlainObject(leaves.persistence) ) {
       fail(".budget.leaves", "What a spent area leaves is {shape: \"radial\", size: {value: feet}, persistence}.");
     } else {
-      validateAreaPersistence(leaves.persistence, errors, `${path}.budget.leaves.persistence`, "radial");
+      validateAreaPersistence(leaves.persistence, errors, `${path}.budget.leaves.persistence`, "radial", bound);
       const own = ["concentration", "elevation", "endsWhen", "dispellable", "budget", "blocks", "walls", "sections", "onObject"]
         .filter(key => leaves.persistence[key] != null);
       if ( own.length ) fail(".budget.leaves.persistence", `What a spent area leaves stands alone as its caster's, so it has no ${own.join(", ")}.`);

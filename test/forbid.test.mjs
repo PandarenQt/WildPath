@@ -9,7 +9,7 @@ globalThis.foundry = {
 };
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor, restTags} = await import("../module/documents/actor.mjs");
-const {evaluateRuleElement, actionTags} = await import("../module/helpers/rule-elements.mjs");
+const {evaluateRuleElement, actionFacts, actionTags} = await import("../module/helpers/rule-elements.mjs");
 const {WILDPATH} = await import("../module/config.mjs");
 
 const creature = ({effects=[], items=[], statuses=[], system={}, ...rest}={}) => {
@@ -261,6 +261,20 @@ test("Unaffected: a feature's rule leaves its creature untouched by the spells i
   assert.equal(creature({items: [school]}).unaffectingRule({id: "action:e", tags: ["spell", "school:evocation"]}), null);
   assert.equal(creature({items: [{...school, system: {...school.system, active: false}}]})
     .unaffectingRule({id: "action:d", tags: ["spell", "school:divination"]}), null, "suppressed: the feature toggled off");
+});
+
+test("actionFacts: a spell's cast level (its slot's, else its own) beside its tags, which an Unaffected may test", () => {
+  const fireball = {id: "action:fireball", tags: ["spell"], metadata: {spellLevel: 3}};
+  assert.deepEqual(actionFacts(fireball), {tags: actionTags(fireball), castLevel: 3}, "its own level");
+  assert.equal(actionFacts(fireball, 7).castLevel, 7, "the level it is cast at");
+  assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 0}}).castLevel, 0, "a cantrip's 0");
+  assert.equal(actionFacts({tags: ["magical"], metadata: {spellLevel: 3}}, 3).castLevel, null, "none for an Action that is no spell");
+  // A creature untouched by spells of level 6 or lower (a Rakshasa's Limited Magic Immunity).
+  const immune = creature({items: [{id: "f", type: "feature", name: "Limited Magic Immunity", system: {active: true, ruleElements: [
+    {schemaVersion: 1, id: "immune", type: "Unaffected", data: {actions: {atMost: {path: "castLevel", value: 6}}}}]}}]});
+  assert.equal(immune.unaffectingRule(fireball)?.name, "Limited Magic Immunity");
+  assert.equal(immune.unaffectingRule(fireball, {castLevel: 7}), null, "cast with a 7th-level slot, it lands");
+  assert.equal(immune.unaffectingRule({id: "action:claw", tags: [], attack: {type: "melee"}}), null, "nor an attack that is no spell");
 });
 
 test("Suppress: validated as Forbid is and collected as suppressions, read by nothing yet", async () => {

@@ -6247,9 +6247,10 @@ const SHORT_REACH = Object.freeze({all: [{tagsAny: ["range:reach"]}, {notTagsAny
  * types it names from walking, being pushed or reaching across (both ways for "through", in for "into"), and its anchor's
  * move that "forces an affected creature to pass through" ends it; "can't willingly enter the area" (Hallow, Magic
  * Circle's Cylinder) bars walking in, those of its chosen types (`chosen`) when it has them; "creatures can't teleport
- * into the area" (Forbiddance) bars teleporting in. Null for none.
+ * into the area" (Forbiddance) bars teleporting in; a ward against spells from outside leaves those in it untouched by them
+ * (spellWardOf, `slotted` passed on). Null for none.
  */
-function areaBarsOf(text, chosen) {
+function areaBarsOf(text, chosen, slotted=false) {
   const through = PASSING_THROUGH.exec(text);
   const spared = through && creatureTypesIn(through[1]);
   if ( spared ) return {who: {not: {oneOf: {path: "actor.system.details.type", values: spared}}}, moves: ["voluntary", "forced"],
@@ -6260,7 +6261,26 @@ function areaBarsOf(text, chosen) {
     return {...(chosen ? {who: structuredClone(CHOSEN_TYPES)} : {}), moves: ["voluntary"], way: "in"};
   }
   if ( /\bcreatures can['’]t teleport into the area\b/iu.test(text) ) return {moves: ["teleport"], way: "in"};
-  return null;
+  return spellWardOf(text, slotted);
+}
+
+/** "Any spell of level 5 or lower cast from outside the barrier can't affect anything within it" (Globe of Invulnerability). */
+const SPELL_WARD = /\bAny spell of level (\d) or lower cast from outside the \w+ can['’]t affect anything within it\b/iu;
+/** "The barrier blocks spells of 1 level higher for each spell slot level above 6." */
+const SPELL_WARD_UPCAST = /\bblocks spells of 1 level higher for each spell slot level above (\d)\b/iu;
+/**
+ * A ward against spells from outside (SPELL_WARD): such a spell aimed across its edge from outside leaves whoever is inside
+ * untouched (`bars.unaffected` over actionFacts' `castLevel`), its targeting and its areas included; no move is barred. With
+ * SPELL_WARD_UPCAST where its level is one below the slot's, and `slotted` (a spell-slot choice to bind SLOT_TOKEN), a
+ * spell below the level of its own slot (a 7th-level slot's stops a 6th-level spell); otherwise the level it names.
+ */
+export function spellWardOf(text, slotted=false) {
+  const ward = SPELL_WARD.exec(text);
+  if ( !ward ) return null;
+  const level = Number(ward[1]);
+  const below = slotted && (Number(SPELL_WARD_UPCAST.exec(text)?.[1]) === (level + 1));
+  return {unaffected: {all: [{tagsAny: ["spell"]}, below ? {not: {atLeast: {path: "castLevel", value: SLOT_TOKEN}}}
+    : {atMost: {path: "castLevel", value: level}}]}, moves: [], way: "in"};
 }
 
 /**
@@ -6605,7 +6625,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const text = plainText(document);
   // The creature types chosen as it is cast, and what crossing its edge it bars (Hallow, Antilife Shell, Forbiddance).
   const chosen = chosenTypesChoice(text);
-  const bars = areaBarsOf(text, Boolean(chosen));
+  const bars = areaBarsOf(text, Boolean(chosen), Boolean(definition.configuration?.some(choice => choice.id === "spell-slot")));
   // What it gives "you and your allies" while in it (Nature's Sanctuary's Half Cover, Rod of Alertness): its allies only.
   const allies = Boolean(definition.effects?.length) && text.split(/(?<=\.)\s/u).some(sentence => WHILE_IN.test(sentence)
     && /\byou and your allies\b/iu.test(sentence));
@@ -6750,8 +6770,8 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const configuration = [...own, ...(repeat?.configuration ?? []).filter(choice => (choice.type === "damage-type")
     && !own.some(entry => entry.id === choice.id)),
   ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : [])];
-  return {...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}),
-    area: {...definition.area, ...(thick ? {width: {value: thick, unit: "ft"}} : {}), persistence}};
+  return bindSlot({...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}),
+    area: {...definition.area, ...(thick ? {width: {value: thick, unit: "ft"}} : {}), persistence}});
 }
 
 /**
@@ -7805,6 +7825,11 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     if ( slot && (readsSlot || (slot.effects?.length && (castLevel > (Number(spellDocument.system?.level) || 0)))) ) choices.push({id: "spell-slot",
       type: "option", label: "WILDPATH.PROMPT.CastLevel", required: true, fromCast: true,
       options: [{id: `level-${at}`, label: String(at), value: at, metadata: {castingLevel: at}}], effects: slot.effects ?? []});
+    // A slot choice gone whose level its lasting area reads (a ward's `{{spell-slot}}`: spellWardOf): the level it is cast at.
+    if ( slot && !choices.some(choice => choice.id === "spell-slot") && definition.area?.persistence ) {
+      definition.area = {...definition.area, persistence: JSON.parse(JSON.stringify(definition.area.persistence)
+        .replaceAll(JSON.stringify(SLOT_TOKEN), String(at)))};
+    }
     if ( choices.length ) definition.configuration = choices;
     else delete definition.configuration;
     const unread = (limit && definition.transform) ? limitTransform(definition, limit, options.forms ?? []) : [limit];
@@ -11678,9 +11703,14 @@ function slotGrowth(expression, part, {spell, level}) {
     rows: Object.fromEntries(Array.from({length: 10 - level}, (_, offset) => [level + offset, grows(offset)]))}} : {byHand: true};
 }
 
-/** `definition` with its spell-slot choice filling the slot chosen into its effects (bindChoice) once one reads it (slotGrowth). */
+/**
+ * `definition` with its spell-slot choice filling the slot chosen into its effects and lasting area (bindChoice) once one
+ * reads it (slotGrowth, spellWardOf).
+ */
 function bindSlot(definition) {
-  if ( !definition.configuration || !JSON.stringify(definition.effects ?? []).includes(SLOT_TOKEN) ) return definition;
+  if ( !definition.configuration || !JSON.stringify([definition.effects ?? [], definition.area?.persistence ?? null]).includes(SLOT_TOKEN) ) {
+    return definition;
+  }
   return {...definition, configuration: definition.configuration.map(choice => (((choice.id === "spell-slot")
     && !(choice.effects ?? []).some(effect => effect.type === "bindChoice"))
     ? {...choice, effects: [...(choice.effects ?? []), {type: "bindChoice"}]} : choice))};

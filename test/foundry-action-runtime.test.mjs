@@ -2349,6 +2349,44 @@ test("Unaffected: a spell aimed at a creature immune to it is cast, its slot spe
   assert.equal(other.record.options.context.unaffected, undefined);
 });
 
+test("an area's bars.unaffected leave a creature inside untouched by a spell from outside below the ward's level, at its cast level (Globe of Invulnerability)", async t => {
+  const {discoverActionConfigurationChoices} = await import("../module/helpers/action-configuration.mjs");
+  const spell = {schemaVersion: 1, id: "action:spell-a", label: "Spell A", tags: ["spell"], metadata: {spellLevel: 1},
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 120, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "agility", dc: {value: 30}},
+    damage: [{id: "bolt", expression: {type: "constant", value: 6}, damageType: "force", provenance: "spell-base"}],
+    configuration: [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
+      cost: {anyOf: [[{capability: "spell-slot.1", amount: 1}], [{capability: "spell-slot.7", amount: 1}]]},
+      levelByResourceId: {"spell-slot.1": 1, "spell-slot.7": 7}, effects: []}]};
+  // A 7th-level Globe over the target's square, its caster the target: spells below level 7 from outside leave it untouched.
+  const globe = unaffected => [{id: "globe", flags: {wildpath: {area: {schemaVersion: 1, label: "Globe", topology: "square",
+    fields: [{x: 1, y: 0}], shape: "radial", size: 5, attached: false, band: {bottom: null, top: null}, tags: ["spell"],
+    sourceTokenId: "target-token", sourceActorRef: "Scene.scene-models.Token.target-token.Actor.target-model",
+    persistence: {oncePerTurn: true, concentration: false, duration: null, triggers: [], bars: {moves: [], way: "in", unaffected}}}}}}];
+  const BELOW_7 = {all: [{tagsAny: ["spell"]}, {not: {atLeast: {path: "castLevel", value: 7}}}]};
+  const cast = async (slot, unaffected=BELOW_7) => {
+    const fixture = syntheticRuntimeFixture(t, structuredClone(spell));
+    fixture.scene.tokens.get = id => fixture.scene.tokens.find(token => token.id === id);
+    fixture.scene.regions = globe(unaffected);
+    fixture.sourceActor.system.pools = [{id: "spell-slot.1", value: 1, max: 1}, {id: "spell-slot.7", value: 1, max: 1}];
+    const option = discoverActionConfigurationChoices({definition: spell, actorSystem: fixture.sourceActor.system}).requests[0].options
+      .find(entry => entry.resources[0]?.resourceId === slot);
+    const intent = {...fixture.intent, configuration: {choices: {"spell-slot": {paymentOptionId: option.paymentOptionId}}}};
+    return {...fixture, record: await declaredRecord(fixture.game, intent)};
+  };
+  const low = await cast("spell-slot.1");
+  assert.equal(low.targetActor.system.resources.health.value, 20, "no damage");
+  assert.equal(low.sourceActor.system.pools[0].value, 0, "its slot is spent");
+  assert.equal(low.record.state.results.saveResolution ?? null, null, "no save is asked of it");
+  assert.deepEqual(low.record.posts.map(post => post.result.outcomes.unaffected?.map(target => target.tokenId)), [["target-token"]],
+    "its card names it");
+  const high = await cast("spell-slot.7");
+  assert.equal(high.targetActor.system.resources.health.value, 14, "cast with a 7th-level slot, it lands");
+  const open = await cast("spell-slot.1", {tagsAny: ["school:abjuration"]});
+  assert.equal(open.targetActor.system.resources.health.value, 14, "a ward its predicate does not name");
+});
+
 test("an Action's healing paid with Hit Point Dice reads its creature's Hit Die outcomes (context.hitDie, set on the authority)", async t => {
   const heal = async outcomes => {
     const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:vigor", label: "Vigor",

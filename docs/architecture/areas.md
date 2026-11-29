@@ -279,7 +279,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   and its Difficult Terrain (movement-paths.md: a homebrew briar patch with `affects: "enemies"` slows only foes).
   A spared creature spends none of its once-per-turn use. It is copied to `flags.wildpath.area.persistence.affects`;
   an older Region without it acts on everyone, as before.
-- **Bars on its edge (2026-11-22, wave E A2).** `persistence.bars: {who?, moves?, way?, pressed?, attacks?}` keeps some creatures from
+- **Bars on its edge (2026-11-22, wave E A2).** `persistence.bars: {who?, moves?, way?, pressed?, attacks?, unaffected?}` keeps some creatures from
   crossing the area's edge, on any lasting area (an emanation too, unlike `blocks`, since it judges creatures rather
   than raising walls):
   - `who` (a predicate, targeting.md's facts): the creatures barred, judged with the caster as source as a trigger's
@@ -371,6 +371,20 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   `attacks`, and judges no move), a homebrew ward that keeps ranged attacks from leaving it (`attacks: {tagsAny:
   ["attack:ranged"]}`, `way: "out"`).
 
+  **Untouched across (wave E, cast-tag).** `bars.unaffected` (a predicate too, validated as one; empty `moves` are valid
+  beside it as beside `attacks`) names the Actions that a creature the bars hold may aim across the edge in a barred way,
+  but which leave the creature on the far side untouched, as its own `Unaffected` would: the authority checks it for each
+  target (`areaBarsReach(sourceToken, targetToken, definition, {bar: "unaffected", castLevel})` beside the target's
+  `unaffectingRule`), so an area Action leaves that creature out and a targeted one still targets it, spent on it for
+  nothing, its card naming it. Both bars' predicates see `actionFacts` (rule-elements.md): the tags and the level a spell
+  is cast at (`castLevel`). A cast-time token standing alone in such a predicate (`"{{spell-slot}}"`, bound by the
+  Action's spell-slot choice) is validated as a number only when one of the Action's choices binds it (`bindChoice`);
+  an unbound one is refused. Use: Globe of Invulnerability, `{moves: [], way: "in", unaffected:
+  {all: [{tagsAny: ["spell"]}, {not: {atLeast: {path: "castLevel", value: "{{spell-slot}}"}}}]}}`, a spell below its own
+  slot's level cast from outside (its caster counts as inside its emanation, as for `attacks`). Shortcuts: the emanation
+  follows its caster although the Globe is immobile (an emanation always does); a lasting area's own trigger (a Cloudkill
+  drifting in) carries no cast level or `spell` tag, so it is not judged; objects are not protected.
+
   **What the converter reads (wave E C2).** Wording, never names (`dnd5e-to-wildpath.mjs`, `lastingArea` and its
   helpers):
   - "Choose (one or more | any) of (these | the following)[ creature types | types of creatures]: <list>", every word of
@@ -384,7 +398,11 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     "ends"` for "If you move so that an affected creature is forced to pass through" (Antilife Shell); "can't willingly
     enter the area (Cylinder)" is `bars {moves: ["voluntary"], way: "in"}`, `who` the chosen types when there are any
     (a text naming "the chosen type(s)" whose list was not read bars nothing, by hand, rather than everyone);
-    "creatures can't teleport into the area" is `bars {moves: ["teleport"], way: "in"}` (Forbiddance). A utility spell
+    "creatures can't teleport into the area" is `bars {moves: ["teleport"], way: "in"}` (Forbiddance); "Any spell of
+    level N or lower cast from outside the <barrier> can't affect anything within it" is `bars {moves: [], way: "in",
+    unaffected}` (`spellWardOf`): with "blocks spells of 1 level higher for each spell slot level above N+1" and a
+    spell-slot choice, a spell below `{{spell-slot}}` (the choice gets `bindChoice`; an item's cast at a fixed level,
+    which drops the choice, writes that level in), else `castLevel` at most N (Globe of Invulnerability). A utility spell
     with bars is placed at dnd5e's template, else at "up to N square feet of floor space to a height of H feet" (a cube
     of side √N snapped to 5 ft, `elevation {bottom: 0, top: H}`; Q149 (c) default, the GM redraws it).
   - Sides: a `WHILE_IN` sentence naming "you and your allies" makes the area's effects held (`area.entered`, ending on

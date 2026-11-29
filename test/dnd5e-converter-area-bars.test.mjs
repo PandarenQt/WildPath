@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding, spellWardOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 
 // Wave E C2 (area-eligibility-bars): the chosen creature types, edge bars, sides, the widened lasting-area gate, an area
 // from text and moving it from a sibling. Synthetic documents in dnd5e 6.x's shape (mechanics only).
@@ -298,4 +298,53 @@ test("a held effect with no side read, and a sibling move with no lasting area, 
   const eye = feature("Eye", "<p>You create an Invisible eye. As a Bonus Action, you can move the eye up to 30 feet.</p>",
     {a: activity("utility", {name: "Make"}), b: activity("utility", {name: "Move", activation: {type: "bonus", override: false}})}, []);
   assert.equal(eye.items.find(item => item.name.includes("Move"))?.system.definition.moveArea, undefined);
+});
+
+const GLOBE = "<p>An immobile, shimmering barrier appears in a 10-foot Emanation around you and remains for the duration.</p><p>Any spell "
+  + "of level 5 or lower cast from outside the barrier can't affect anything within it. Such a spell can target creatures and objects within "
+  + "the barrier, but the spell has no effect on them.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The barrier blocks spells of "
+  + "1 level higher for each spell slot level above 6.</p>";
+const BELOW_SLOT = {all: [{tagsAny: ["spell"]}, {not: {atLeast: {path: "castLevel", value: "{{spell-slot}}"}}}]};
+
+test("spellWardOf: a ward against spells from outside, below its slot's level when its upcast says so (Globe of Invulnerability)", () => {
+  const plain = "Any spell of level 5 or lower cast from outside the barrier can't affect anything within it.";
+  const upcast = `${plain} The barrier blocks spells of 1 level higher for each spell slot level above 6.`;
+  assertReads(text => spellWardOf(text, true), {
+    reads: [{name: "slotted upcast", text: upcast, expected: {unaffected: BELOW_SLOT, moves: [], way: "in"}},
+      {name: "no upcast", text: plain, expected: {unaffected: {all: [{tagsAny: ["spell"]}, {atMost: {path: "castLevel", value: 5}}]},
+        moves: [], way: "in"}},
+      {name: "an upcast not one level up", text: plain.replace("level 5", "level 4") + upcast.slice(plain.length),
+        expected: {unaffected: {all: [{tagsAny: ["spell"]}, {atMost: {path: "castLevel", value: 4}}]}, moves: [], way: "in"}}],
+    misses: [{name: "a stored spell", text: "Choose a spell of level 5 or lower that you can cast."},
+      {name: "a dome no spell is cast through", text: "Spells of level 3 or lower can't be cast through the dome."}]});
+  assert.deepEqual(spellWardOf(upcast, false).unaffected.all[1], {atMost: {path: "castLevel", value: 5}}, "no slot choice: the level named");
+});
+
+test("a spell ward lasts as its emanation, its spell-slot choice binding the level it stops below (Globe of Invulnerability)", () => {
+  const converted = spell("Globe", GLOBE, {a: activity("utility")}, {template: {type: "radius", size: "10", units: "ft"}, range: {units: "self"},
+    duration: {value: "1", units: "minute"}, properties: ["vocal", "somatic", "concentration"], level: 6});
+  const {definition} = converted.items[0].system;
+  assert.deepEqual([definition.area.shape, definition.area.size.value], ["emanation", 10]);
+  assert.deepEqual(definition.area.persistence, {duration: {unit: "round", value: 10}, concentration: true,
+    bars: {unaffected: BELOW_SLOT, moves: [], way: "in"}, triggers: []});
+  valid(definition);
+  const slot = definition.configuration.find(entry => entry.id === "spell-slot");
+  assert.deepEqual(slot.effects, [{type: "bindChoice"}]);
+  const actorSystem = {resources: {action: {value: 1, max: 1}}, pools: [{id: "spell-slot.7", value: 1, max: 1}]};
+  const option = discoverActionConfigurationChoices({definition, actorSystem}).requests.find(request => request.id === "spell-slot").options
+    .find(entry => entry.resources[0]?.resourceId === "spell-slot.7");
+  const bound = resolveActionConfiguration({definition, actorSystem, choices: {"spell-slot": {paymentOptionId: option.paymentOptionId}}});
+  assert.equal(bound.ok, true, JSON.stringify(bound.errors));
+  assert.equal(bound.configuration.effectiveDefinition.area.persistence.bars.unaffected.all[1].not.atLeast.value, 7,
+    "a 7th-level Globe stops spells below 7th level");
+  assert.equal(converted.notes.some(note => note.startsWith("not automated")), false);
+});
+
+test("the SRD Globe binds its slot's level, and the Staff of Power's cast, with no slot choice, is at its own level 6", async () => {
+  const {readFileSync} = await import("node:fs");
+  const read = file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system.definition;
+  assert.deepEqual(read("globe-of-invulnerability-phbsplGlobeofInv").area.persistence.bars.unaffected, BELOW_SLOT);
+  const staff = read("staff-of-power-globe-of-invulnerability-12gzx471hhpyvx00");
+  assert.equal(staff.configuration, undefined);
+  assert.deepEqual(staff.area.persistence.bars.unaffected.all[1], {not: {atLeast: {path: "castLevel", value: 6}}});
 });

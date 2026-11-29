@@ -316,11 +316,13 @@ export default class WildPathActor extends Actor {
 
   /**
    * The rule (`Unaffected`) that leaves this creature untouched by an Action with `definition`, or null: its features',
-   * gear's and effects' (immunity to named spells, or to a school's). `except`: ids of its effects left out.
+   * gear's and effects' (immunity to named spells, or to a school's). `except`: ids of its effects left out; `castLevel`:
+   * the level the spell is cast at, where known (actionFacts).
    */
-  unaffectingRule(definition, {except=[]}={}) {
+  unaffectingRule(definition, {except=[], castLevel=null}={}) {
     const owners = grantOwners(this).filter(({source}) => !((source?.type === "effect") && except.includes(source.id)));
-    return unaffectingRule(owners, definition, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    return unaffectingRule(owners, definition, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]},
+      {castLevel});
   }
 
   /**

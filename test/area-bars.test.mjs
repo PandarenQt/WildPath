@@ -360,3 +360,43 @@ test("a reaction aimed across a reach bar is not offered: an Opportunity Attack 
   assert.deepEqual(ungated.reactions.triggers.find(trigger => trigger.owner.tokenId === "mover").predicate,
     {equals: {path: "event.data.relations.mover.leavesReach", value: true}}, "an area barring no reach adds no gate");
 });
+
+/** Globe of Invulnerability's ward: a spell below the level of its slot (bound into `{{spell-slot}}`). */
+const BELOW_SLOT = {all: [{tagsAny: ["spell"]}, {not: {atLeast: {path: "castLevel", value: "{{spell-slot}}"}}}]};
+const spellAt = (id, level) => reachAction(id, {tags: ["spell"], metadata: {spellLevel: level}, range: {type: "ranged", normal: {value: 120, unit: "ft"}}});
+
+test("a lasting area's bars.unaffected is a predicate, its slot token valid once bound, with no moves beside it", () => {
+  const slot = {id: "spell-slot", type: "choice", label: "Slot", options: [{id: "7", label: "7th"}], effects: [{type: "bindChoice"}]};
+  const reasons = (bars, configuration = [slot]) => (validateActionDefinition({schemaVersion: 1, id: "action:globe", label: "Globe",
+    costs: {allOf: []}, configuration, targeting: {type: "area"}, area: {shape: "emanation", size: {value: 10, unit: "ft"},
+      persistence: {bars}}}).errors ?? []).map(entry => entry.path);
+  assert.deepEqual(reasons({moves: [], way: "in", unaffected: BELOW_SLOT}), [], "the bound slot token stands for a number");
+  const belowToken = token => ({not: {atLeast: {path: "castLevel", value: `{{${token}}}`}}});
+  assert.deepEqual(reasons({moves: [], unaffected: belowToken("spell-slot")}), []);
+  assert.deepEqual(reasons({moves: [], unaffected: belowToken("spell-slot")}, []), ["area.persistence.bars.unaffected"],
+    "an unbound one would never be a number at runtime");
+  assert.deepEqual(reasons({moves: [], unaffected: belowToken("other")}), ["area.persistence.bars.unaffected"],
+    "nor a token no choice binds");
+  assert.deepEqual(reasons({moves: [], unaffected: {atMost: {path: "castLevel", value: 5}}}), []);
+  assert.deepEqual(reasons({unaffected: {tagsAny: "spell"}}), ["area.persistence.bars.unaffected"], "a malformed predicate");
+  assert.deepEqual(reasons({unaffected: {atMost: {path: "castLevel", value: "five"}}}), ["area.persistence.bars.unaffected"],
+    "a word that is no token is no number");
+  assert.deepEqual(reasons({moves: []}), ["area.persistence.bars.moves"], "no moves alone still bars nothing");
+});
+
+test("areaBarsReach with bar \"unaffected\": a spell from outside below the ward's level, by its cast level, at a creature inside", () => {
+  const {mover, ally} = reachWorld({bars: {moves: [], way: "in", unaffected: {all: [BELOW_SLOT.all[0], {not: {atLeast:
+    {path: "castLevel", value: 7}}}]}}});
+  const unaffected = (definition, options) => areaBarsReach(mover, ally, definition, {bar: "unaffected", ...options});
+  assert.deepEqual(unaffected(spellAt("fireball", 3)), {label: "Ward", way: "in"}, "a 3rd-level spell at a creature inside");
+  assert.ok(unaffected(spellAt("fire-bolt", 0)), "a cantrip too");
+  assert.equal(unaffected(spellAt("fireball", 3), {castLevel: 7}), null, "but not one cast with a 7th-level slot");
+  assert.ok(unaffected(spellAt("chain-lightning", 6), {castLevel: 6}), "a 6th-level one below a 7th-level ward");
+  assert.equal(unaffected(BOW), null, "nor an Action that is no spell");
+  assert.equal(areaBarsReach(mover, ally, spellAt("fireball", 3)), null, "the attacks bar reads only its own predicate");
+  mover.x = 400;
+  assert.equal(unaffected(spellAt("fireball", 3)), null, "nor one cast from inside");
+  mover.x = 0;
+  ally.x = 600;
+  assert.equal(unaffected(spellAt("fireball", 3)), null, "nor one at a creature outside");
+});

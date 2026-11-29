@@ -16,7 +16,7 @@ import { areaWallData, cellPolygons, outlineEdges, sectionWallData, segmentOutsi
 import { forcedDestination, forcedStepBlocker, lineFields, stepOut } from "./foundry-v14-forced-movement.mjs";
 import { areaSpares } from "./foundry-v14-hostility.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
-import { OBJECT_RULE, RULE_ELEMENT_TYPES, actionTags, normalizeRuleElementType } from "../helpers/rule-elements.mjs";
+import { OBJECT_RULE, RULE_ELEMENT_TYPES, actionFacts, actionTags, normalizeRuleElementType } from "../helpers/rule-elements.mjs";
 import { endsOn, hostedRules, itemCounts } from "../helpers/effect-sources.mjs";
 import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
@@ -376,14 +376,15 @@ export function areaBarsLanding(token, position, kind, { from, along = [] } = {}
     return null;
 }
 /**
- * The first lasting area whose `bars.attacks` keep `sourceToken` from aiming an Action (`definition`, matched by its
- * actionTags) at `targetToken` across its edge in a way its bars bar ("in": from outside at a creature inside; "out": the
+ * The first lasting area whose `bars.attacks` (or another of its bars' predicates: `bar`, Globe of Invulnerability's
+ * `unaffected`) keep `sourceToken` from aiming an Action (`definition`, matched by its actionFacts at `castLevel`) at
+ * `targetToken` across its edge in a way its bars bar ("in": from outside at a creature inside; "out": the
  * reverse; "both": either), as its label and that way; null when none. The attacker is judged as barredCrossing judges a
  * mover (who, affects, plane, Unaffected; an area's own anchor never). The creature an attached area surrounds counts as
  * inside it whatever its includesAnchor, as its edge lies around it: a goblin outside Antilife Shell cannot reach its caster.
  * `targetFields`: the fields the target stands on instead of its Token's (a mover's step start, for a reaction to the step).
  */
-export function areaBarsReach(sourceToken, targetToken, definition, { targetFields = null } = {}) {
+export function areaBarsReach(sourceToken, targetToken, definition, { targetFields = null, bar = "attacks", castLevel = null } = {}) {
     const scene = sourceToken?.parent;
     if (!scene || !targetToken || (targetToken === sourceToken))
         return null;
@@ -392,13 +393,13 @@ export function areaBarsReach(sourceToken, targetToken, definition, { targetFiel
     const covered = (flag) => areaFields(flag, scene, { anchorFields: (flag.attached && targetFields && (targetToken.id === anchorOf(flag))) ? targetFields : null });
     const inside = (flag, token) => (flag.attached && (token.id === anchorOf(flag)))
         || (((token === targetToken) && targetFields) ? footprintCovered(flag, covered(flag), targetFields, token, Number(token.elevation) || 0) : areaCovers(flag, token, { fields: covered(flag) }));
-    let tags = null;
+    let facts = null;
     for (const { flag } of sceneAreas(scene)) {
-        const attacks = flag.persistence?.bars?.attacks;
-        if ((attacks == null) || !barsHold(flag, sourceToken))
+        const actions = flag.persistence?.bars?.[bar];
+        if ((actions == null) || !barsHold(flag, sourceToken))
             continue;
-        tags ??= actionTags(definition);
-        if (!evaluatePredicate(attacks, { tags }).ok)
+        facts ??= actionFacts(definition, castLevel);
+        if (!evaluatePredicate(actions, facts).ok)
             continue;
         const way = barredWay(flag.persistence.bars, inside(flag, sourceToken), inside(flag, targetToken));
         if (way)
