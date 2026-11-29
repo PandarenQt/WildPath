@@ -57,3 +57,9 @@ test("conversion notes: the census counts a copy once and a stat block's feature
     ["Psionic Power [aaa]", "Psionic Power [bbb]", "Tinderbox [ccc]", "Aboleth [eee]", "Probing Telepathy [ggg]", "Move Earth [iii]", "Spider Climb"]);
   assert.equal(censusDocuments(documents).length, 9, "with no stat block holding any, each but the copy counts");
 });
+
+test("conversion notes: a grant no source document has is informational, one that did not convert a real gap", () => {
+  const notes = ["grant: phbmnkSelfrestor is not in the source (left out)", "grant: phbftrSecondWin was not converted"];
+  assert.equal(noteReason(notes[0]), "grant: not in the source data (left out)");
+  assert.deepEqual(realGapNotes(notes), [notes[1]]);
+});

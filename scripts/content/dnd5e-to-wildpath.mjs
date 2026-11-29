@@ -5501,7 +5501,12 @@ export function convertProgression(document, {uuidOf=() => [], licensed=isSrd202
     const found = uuidOf(entry.uuid);
     // The Barbarian's and Monk's Unarmed Strike grants are unlicensed; every creature has the common Unarmed Strike.
     const id = String(entry.uuid).split(".").pop();
-    if ( !found.length && !["phbUnarmedStrike", "phbmnkUnarmedStr"].includes(id) ) notes.push(`grant: ${id} was not converted`);
+    // An id no source document has (the SRD Champion's premium fighting styles, the Monk's Self-Restoration, which the
+    // dnd5e SRD source leaves out) is a limit of the source, not of the converter: an informational note. Only for a
+    // dnd5e system uuid: another book's document is outside `names` though it exists, so it stays a real gap.
+    const absent = String(entry.uuid).startsWith("Compendium.dnd5e.") && !names[id];
+    if ( !found.length && !["phbUnarmedStrike", "phbmnkUnarmedStr"].includes(id) ) notes.push(absent
+      ? `grant: ${id} is not in the source (left out)` : `grant: ${id} was not converted`);
     return found;
   });
   const advancement = Object.values(system.advancement ?? {}).flatMap(entry => {

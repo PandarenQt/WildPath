@@ -86,14 +86,15 @@ const RULES = [
   [/healing: temporary/, () => "temporary Hit Points"],
   // A feature that converted to nothing that acts while its text names a rule (convertItem's silent check).
   [/^silent: /, () => "silent: a rule in its text, nothing converted"],
-  [/^free cast: /, () => "free cast: an option of its cast (by hand)"]
+  [/^free cast: /, () => "free cast: an option of its cast (by hand)"],
+  [/^grant: .* is not in the source/, () => "grant: not in the source data (left out)"]
 ];
 /** Reasons that say how something is handled rather than what is missing: counted apart from the real gaps. */
 export const INFORMATIONAL = new Set(["narrative use (its cost is all there is)", "passive trait (its text is its rule)",
   "narrative marker (a reminder, nothing to automate)", "narrative save (it tells or hides; nothing to automate)", "effect image (how it looks)",
   "concentration sustained (its effect is noted apart)",
   "long activation (minutes, hours)", "resistance bypasses",
-  "summon: forms outside the SRD left out", "summon: Hit Dice by level (spent only on a rest)",
+  "summon: forms outside the SRD left out", "summon: Hit Dice by level (spent only on a rest)", "grant: not in the source data (left out)",
   "transform: what its form's anatomy allows (the GM's call)"]);
 
 export const noteReason = note => {

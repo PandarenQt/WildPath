@@ -1390,7 +1390,8 @@ test("classes, subclasses, species and backgrounds (G8): their fields and what e
       sub: {type: "Subclass", level: 3, configuration: {}},
       style: {type: "ItemChoice", title: "Fighting Style", configuration: {choices: {1: {count: 1}, 2: {count: null}},
         pool: [{uuid: "Compendium.dnd5e.classes24.Item.SecondWind"}]}}}}};
-  const {item, notes} = convertProgression(fighter, {uuidOf});
+  // Missing is a source document that did not convert (a real gap); without it in the names, it is an id no source document has (left out).
+  const {item, notes} = convertProgression(fighter, {uuidOf, names: {Missing: "Missing"}});
   assert.deepEqual([item.type, item.system.identifier, item.system.hitDie, item.system.levels], ["class", "fighter", 10, 1]);
   assert.deepEqual(item.system.advancement.map(entry => [entry.level, entry.type]), [[1, "grant"], [1, "trait"], [1, "trait"], [4, "improvement"],
     [3, "subclass"], [1, "choice"]]);
@@ -1400,6 +1401,11 @@ test("classes, subclasses, species and backgrounds (G8): their fields and what e
   assert.deepEqual(item.system.advancement[2].choices, [{count: 2, pool: ["skills:acrobatics", "skills:athletics"]}]);
   assert.equal(item.system.advancement[3].feat, true, "a class's ability increase may be a feat instead");
   assert.deepEqual(notes, ["grant: Missing was not converted"]);
+  assert.deepEqual(convertProgression(fighter, {uuidOf}).notes, ["grant: Missing is not in the source (left out)"]);
+  // Another book's document is outside the names though it exists: still a real gap.
+  const crossBook = structuredClone(fighter);
+  crossBook.system.advancement.grant.configuration.items[1].uuid = "Compendium.dnd-players-handbook.classes.Item.Missing";
+  assert.deepEqual(convertProgression(crossBook, {uuidOf}).notes, ["grant: Missing was not converted"]);
   const background = {_id: "testBackground00", name: "Test Acolyte", type: "background", system: {source: SRD, advancement: {
     asi: {type: "AbilityScoreImprovement", level: 0, configuration: {points: 3, cap: 2, locked: ["str", "dex", "con"], fixed: {}}}}}};
   assert.deepEqual(convertProgression(background, {uuidOf}).item.system.advancement[0], {level: 0, title: null, type: "improvement", points: 3,

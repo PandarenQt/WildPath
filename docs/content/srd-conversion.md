@@ -268,7 +268,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Chain Lightning | spells24 | Chain Lightning (automated) | — |
 | Chain Mail | equipment24 | Chain Mail (gear) | — |
 | Chain Shirt | equipment24 | Chain Shirt (gear) | — |
-| Champion | classes24 | Champion (subclass) | grant: phbfstBlindFight was not converted; grant: phbfstDueling000 was not converted; grant: phbfstIntercepti was not converted; grant: phbfstProtection was not converted; grant: phbfstThrownWeap was not converted; grant: phbfstUnarmedFig was not converted |
+| Champion | classes24 | Champion (subclass) | grant: phbfstBlindFight is not in the source (left out); grant: phbfstDueling000 is not in the source (left out); grant: phbfstIntercepti is not in the source (left out); grant: phbfstProtection is not in the source (left out); grant: phbfstThrownWeap is not in the source (left out); grant: phbfstUnarmedFig is not in the source (left out) |
 | Channel Divinity | classes24 | Channel Divinity (Divine Spark: Heal) (automated), Channel Divinity (Divine Spark: Save) (automated), Channel Divinity (Turn Undead) (automated) | — |
 | Channel Divinity | classes24 | Channel Divinity (automated) | effect: "Divine Sense" marks its creature (narrative) |
 | Charm Monster | spells24 | Charm Monster (automated) | — |
@@ -1015,7 +1015,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Misty Visions | classes24 | Misty Visions (automated) | — |
 | Mithral Armor | equipment24 | Mithral Armor (gear), Mithral Armor (manual) | not automated (enchant): using it spends its cost; its description says the rest |
 | Modify Memory | spells24 | Modify Memory (automated) | — |
-| Monk | classes24 | Monk (class) | grant: phbmnkSelfrestor was not converted |
+| Monk | classes24 | Monk (class) | grant: phbmnkSelfrestor is not in the source (left out) |
 | Monk's Focus | classes24 | Monk's Focus (Step of the Wind) (automated), Monk's Focus (Flurry of Blows) (automated), Monk's Focus (Patient Defense) (automated), Monk's Focus (Patient Defense (Focus Point)) (automated) | — |
 | Moon | equipment24 | Moon: Wish (automated) | — |
 | Moonbeam | spells24 | Moonbeam (automated), Moonbeam (Move) (automated) | — |

@@ -85,12 +85,12 @@
       },
       "conversion": {
         "notes": [
-          "grant: phbfstBlindFight was not converted",
-          "grant: phbfstDueling000 was not converted",
-          "grant: phbfstIntercepti was not converted",
-          "grant: phbfstProtection was not converted",
-          "grant: phbfstThrownWeap was not converted",
-          "grant: phbfstUnarmedFig was not converted"
+          "grant: phbfstBlindFight is not in the source (left out)",
+          "grant: phbfstDueling000 is not in the source (left out)",
+          "grant: phbfstIntercepti is not in the source (left out)",
+          "grant: phbfstProtection is not in the source (left out)",
+          "grant: phbfstThrownWeap is not in the source (left out)",
+          "grant: phbfstUnarmedFig is not in the source (left out)"
         ]
       }
     }
