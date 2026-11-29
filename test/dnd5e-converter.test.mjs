@@ -3492,8 +3492,12 @@ test("an empty effect known by its name gets its 2024 rules (Barkskin, a Morning
   assert.deepEqual([next.endsWhen, next.ruleElements[0].data], ["attacks", {domains: ["attack"], mode: "disadvantage"}]);
   assert.deepEqual(rulesOf("testSeeInvisib01", "see-invisibility", "See Invisibility").ruleElements[0].data,
     {sense: "seeInvisibility", range: 5280});
-  assert.deepEqual(rulesOf("testProtection01", "protection-from-evil-and-good", "Protected").ruleElements[0].predicate.oneOf.path,
-    "attack.attackerType");
+  const protectedRules = rulesOf("testProtection01", "protection-from-evil-and-good", "Protected").ruleElements;
+  assert.deepEqual(protectedRules[0].predicate.oneOf.path, "attack.attackerType");
+  // "can't ... gain the Charmed or Frightened conditions from them" (gap-analysis fw-area-wards): refused, not suppressOnly.
+  const charmWard = protectedRules.find(rule => rule.type === "ConditionImmunity");
+  assert.deepEqual([charmWard.data.conditions, charmWard.data.from.oneOf.values, charmWard.data.suppressOnly],
+    [["charmed", "frightened"], ["aberration", "celestial", "elemental", "fey", "fiend", "undead"], undefined]);
   assert.deepEqual(rulesOf("testChillTouch01", "chill-touch", "Blocked Healing").ruleElements[0].data, {resources: ["healing"], maximum: 0});
   const aim = rulesOf("testAimAdvantag1", "aim", "Aiming: Attack Advantage");
   assert.deepEqual([aim.endsWhen, aim.ruleElements[0].data.mode], ["attacks", "advantage"]);

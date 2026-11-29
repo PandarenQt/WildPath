@@ -6531,6 +6531,39 @@ export function spellWardOf(text, slotted=false) {
 }
 
 /**
+ * "... isn't possessed, Charmed, or Frightened by them while in the area" (Hallow), "Targets within the Cylinder can't be
+ * possessed by or gain the Charmed or Frightened condition from the creature" (Magic Circle): the conditions named.
+ */
+const WARD_CONDITIONS = /\b(?:isn['’]t possessed, |can['’]t be possessed by or gain the )(\w+(?:,? (?:or )?\w+)*?)(?: conditions?)? (by them while in the area|from the creature)\b/iu;
+/** "The creature has Disadvantage on attack rolls against targets within the Cylinder" (Magic Circle). */
+const WARD_DISADVANTAGE = /\bThe creature has Disadvantage on attack rolls against targets within the (?:Cylinder|area)\b/iu;
+/**
+ * What a ward against its chosen types holds on each creature inside it (areas.md, "What the converter reads"): a
+ * `leavesArea` effect, given on entering and as it appears, with a ConditionImmunity to the conditions WARD_CONDITIONS
+ * names `from` a giver of the chosen types, and Disadvantage on those types' attacks against it (WARD_DISADVANTAGE).
+ * Hallow's "while in the area" makes that immunity `suppressOnly` (such a charm is still given, held off while inside),
+ * and the ward's possession is the `unpossessed` Unaffected Protection from Evil and Good's has. Null without a
+ * chosen-types list or either sentence. shortcut: that Unaffected wards against any creature's possession, not only the
+ * chosen types', and refuses one rather than holding it off while inside (as Protection from Evil and Good's; upgrade
+ * when an Unaffected reads its Action's creature); Magic Circle's "can't gain" also suppresses a condition gained before
+ * its creature entered.
+ */
+export function areaWardTrigger(raw, chosen, definition, label=definition.label) {
+  if ( !chosen ) return null;
+  const text = raw.replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/giu, "$1");
+  const named = WARD_CONDITIONS.exec(text);
+  const conditions = (named?.[1].split(/,\s*(?:or\s+)?|\s+or\s+/u) ?? []).map(word => CONDITION_MAP[word.toLowerCase()]);
+  const rules = [...((conditions.length && conditions.every(Boolean)) ? [{schemaVersion: 1, id: "ward-conditions", type: "ConditionImmunity",
+    data: {conditions, from: structuredClone(CHOSEN_TYPES), ...(/^by them/iu.test(named[2]) ? {suppressOnly: true} : {})}},
+  {schemaVersion: 1, id: "unpossessed", type: "Unaffected", data: {actions: {tagsAny: ["possession"]}}}] : []),
+  ...(WARD_DISADVANTAGE.test(text) ? [{schemaVersion: 1, id: "ward-attacks", type: "RollMode", data: {domains: ["attacked"], mode: "disadvantage"},
+    predicate: {oneOf: {path: "attack.attackerType", values: ["{{creature-types}}"]}}}] : [])];
+  return rules.length ? {on: ["area.entered"], action: {schemaVersion: 1, id: `${definition.id}:ward`, label,
+    costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
+    effects: [{id: "ward", type: "effect", name: label, ruleElements: rules, metadata: {endsWhen: "leavesArea"}}]}} : null;
+}
+
+/**
  * "you can replace that property with the Push, Sap, or Slow property for that attack" (Tactical Master): the masteries a
  * weapon attack may use instead of its own (masteryChoiceFor), or null. A mastery used "in addition to" the weapon's own
  * (Battering Roots) is not a swap.
@@ -7121,6 +7154,9 @@ export function lastingArea({document, system, definition, activity=null, repeat
     moved: sentences[drift.index + 1] ?? "", text}) : null;
   triggers.push(...staged, ...(drifting ? [drifting] : []), ...(blast ? [{on: ["area.ended"],
     action: {...blast.action, id: `${definition.id}:ended`, label: ended.activity.name || blast.action.label}}] : []));
+  // What a ward against its chosen types holds on those inside (Hallow's, Magic Circle's charm protection).
+  const ward = bars ? areaWardTrigger(text, chosen, definition, definition.label ?? document.name) : null;
+  if ( ward ) triggers.push(ward);
   // A drifting wall's top sinks each tick ("height is reduced by 50 feet") from the band its height gives, "N feet thick" its width.
   const sinks = (drift && (Number(definition.area.height?.value) > 0)) ? (Number(HEIGHT_REDUCED.exec(text)?.[1]) || 0) : 0;
   const thick = (drift && (definition.area.shape === "wall")) ? (Number(/\b(\d+) feet thick\b/iu.exec(text)?.[1]) || 0) : 0;
@@ -9963,8 +9999,9 @@ const NEXT_ATTACK_DISADVANTAGE = {endsWhen: "attacks", ruleElements: [rollModeRu
  *   (a black dragon's Cloud of Insects); "a −2 penalty to AC" (a green dragon's Noxious Miasma).
  * - Barkskin: "an Armor Class of 17 if its AC is lower than that" (an ArmorClass floor).
  * - Protection from Evil and Good: Aberrations, Celestials, Elementals, Fey, Fiends and Undead have Disadvantage on
- *   attack rolls against it. shortcut: its Charmed and Frightened protection from them is by hand; upgrade when a
- *   ConditionImmunity reads its condition's source.
+ *   attack rolls against it, and it "can't ... gain the Charmed or Frightened conditions from them" (a ConditionImmunity
+ *   `from` those types). shortcut: Advantage on a new save against such a condition it already has is by hand; a
+ *   condition one of them gave before the cast is suppressed, not only refused.
  * - See Invisibility: it sees the Invisible as far as it sees (a mile).
  */
 const EFFECTS_BY_NAME = Object.freeze({
@@ -9977,7 +10014,9 @@ const EFFECTS_BY_NAME = Object.freeze({
     data: {domains: ["defense.ac"], modifierType: "untyped", value: -2}}]},
   "Bark-like Skin": {ruleElements: [{schemaVersion: 1, id: "barkskin", type: "ArmorClass", data: {value: 17, minimum: true}}]},
   "Protected": {ruleElements: [rollModeRule("protected", ["attacked"], "disadvantage", {oneOf: {path: "attack.attackerType",
-    values: ["aberration", "celestial", "elemental", "fey", "fiend", "undead"]}})]},
+    values: ["aberration", "celestial", "elemental", "fey", "fiend", "undead"]}}),
+  {schemaVersion: 1, id: "protected-conditions", type: "ConditionImmunity", data: {conditions: ["charmed", "frightened"],
+    from: {oneOf: {path: "actor.system.details.type", values: ["aberration", "celestial", "elemental", "fey", "fiend", "undead"]}}}}]},
   // Dispel Evil and Good: "Celestials, Elementals, Fey, Fiends, and Undead have Disadvantage on attack rolls against you".
   "Dispelling Evil and Good": {duration: {value: 10, units: "rounds"}, ruleElements: [rollModeRule("dispelling", ["attacked"], "disadvantage", {oneOf: {path: "attack.attackerType",
     values: ["celestial", "elemental", "fey", "fiend", "undead"]}})]},

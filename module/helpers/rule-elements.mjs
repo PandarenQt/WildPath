@@ -393,10 +393,14 @@ export function rollOutcomesFromRuleElements(owners=[], {domains=[], context={}}
   return contributionsInDomains(owners, "rollOutcomes", domains, context);
 }
 
-/** The conditions a creature's owners make it immune to (`ConditionImmunity`), as condition ids. */
-export function conditionImmunitiesFromRuleElements(owners=[], context={}) {
-  return [...new Set(owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.conditionImmunities))];
+/**
+ * The conditions a creature's owners make it immune to (`ConditionImmunity`), as condition ids; with `{byGiver: true}`
+ * `{conditions, giver}` instead, `giver` the `{conditions, from}` immunities that hold only against some givers.
+ */
+export function conditionImmunitiesFromRuleElements(owners=[], context={}, {byGiver=false}={}) {
+  const contributions = owners.map(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions);
+  const conditions = [...new Set(contributions.flatMap(entry => entry.conditionImmunities))];
+  return byGiver ? {conditions, giver: contributions.flatMap(entry => entry.giverConditionImmunities)} : conditions;
 }
 
 /**
@@ -663,11 +667,25 @@ function grantVulnerabilityRuleElement(ruleElement) {
   });
 }
 
-/** Immunity to conditions: applying one of `conditions` to the creature does nothing. */
+/**
+ * Immunity to conditions: applying one of `conditions` to the creature does nothing. With `from` (a predicate judged on
+ * the condition's giver as `actor`, as a targeting `eligible` judges a creature), only one given by such a creature:
+ * Magic Circle's "can't gain the Charmed or Frightened condition from the creature" for the chosen types. With
+ * `suppressOnly: true` too, such a condition is still given and only has no effect while this holds: Hallow's "isn't
+ * Charmed or Frightened by them while in the area".
+ */
 function conditionImmunityRuleElement(ruleElement) {
   const conditions = normalizeStrings(ruleElement.data.conditions ?? ruleElement.data.conditionIds);
   if ( !conditions.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement requires conditions.");
-  return success({conditionImmunities: conditions});
+  const {from, suppressOnly} = ruleElement.data;
+  if ( (suppressOnly !== undefined) && ((typeof suppressOnly !== "boolean") || (from === undefined)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement's suppressOnly must be a boolean beside from.");
+  }
+  if ( from === undefined ) return success({conditionImmunities: conditions});
+  if ( !from || (typeof from !== "object") || Array.isArray(from) || (evaluatePredicate(from, {}).code === PREDICATE_CODES.INVALID) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement's from must be a predicate.");
+  }
+  return success({giverConditionImmunities: [{conditions, from: clonePlain(from), ...(suppressOnly ? {suppressOnly} : {})}]});
 }
 
 /**
@@ -1281,6 +1299,7 @@ function emptyContributions() {
     suppressions: [],
     auras: [],
     conditionImmunities: [],
+    giverConditionImmunities: [],
     opportunityAttackAvoidance: [],
     extraAttacks: [],
     armorClasses: [],
@@ -1314,6 +1333,7 @@ function mergeContributions(target, source={}) {
   target.suppressions.push(...(source.suppressions ?? []));
   target.auras.push(...(source.auras ?? []));
   target.conditionImmunities.push(...(source.conditionImmunities ?? []));
+  target.giverConditionImmunities.push(...(source.giverConditionImmunities ?? []));
   target.opportunityAttackAvoidance.push(...(source.opportunityAttackAvoidance ?? []));
   target.extraAttacks.push(...(source.extraAttacks ?? []));
   target.armorClasses.push(...(source.armorClasses ?? []));

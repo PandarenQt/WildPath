@@ -511,7 +511,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
     permanence, Magic Circle's teleport save, Disadvantage, charm protection and reverse direction, Conjure Minor
     Elementals' extra 2d8, Nature's Sanctuary's ending on Incapacitated or death and where its Move may take the Cube
     ("within 120 feet of yourself"), the planted Rod (an emanation that goes with its user, its planter inside it) and
-    its sense of Invisible creatures; Magic Circle's longer duration at a higher slot ("upcast:").
+    its sense of Invisible creatures; Magic Circle's longer duration at a higher slot ("upcast:"). Since 2026-11-29
+    (gap-analysis fw-area-wards) Hallow's and Magic Circle's charm, fear and possession protection and Magic Circle's
+    Disadvantage are read (areas.md), as is Protection from Evil and Good's charm and fear protection; the rest of
+    Hallow and Magic Circle stays by hand.
   - Census: SRD real gaps 167 to 167 (informational 319 to 318): utility 26 to 22, passive 42 to 41, marker 6 to 5,
     rolled save 6 to 5, while "area:" went 2 to 8 and "upcast" 1 to 2; one concentration note gone.
 - **Hit riders (2026-11-28, wave E C4, hit-riders).** A magic weapon's wording becomes existing parts: ExtraDamage, and

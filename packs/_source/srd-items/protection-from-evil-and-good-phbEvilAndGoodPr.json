@@ -73,6 +73,30 @@
             },
             {
               "schemaVersion": 1,
+              "id": "protected-conditions",
+              "type": "ConditionImmunity",
+              "data": {
+                "conditions": [
+                  "charmed",
+                  "frightened"
+                ],
+                "from": {
+                  "oneOf": {
+                    "path": "actor.system.details.type",
+                    "values": [
+                      "aberration",
+                      "celestial",
+                      "elemental",
+                      "fey",
+                      "fiend",
+                      "undead"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "schemaVersion": 1,
               "id": "unpossessed",
               "type": "Unaffected",
               "data": {

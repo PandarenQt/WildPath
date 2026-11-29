@@ -77,11 +77,12 @@ export function createFoundryV14ChatCardAdapter({
     const conditions = (globalThis as {CONFIG?: {WILDPATH?: {CONDITIONS?: Record<string, {name?: string}>}}}).CONFIG?.WILDPATH?.CONDITIONS ?? {};
     const shown = createResolutionCardViewModel(result, {conditionNames: Object.fromEntries(Object.entries(conditions)
       .flatMap(([id, condition]) => (condition?.name ? [[id, condition.name]] : [])))});
-    // A condition its target is immune to was never given ("Immune" floats over it instead).
+    // A condition its target is immune to was never given ("Immune" floats over it instead); one immune only to some givers
+    // (ConditionImmunity's `from`) is judged on the acting creature, which gave it.
     const view = {...shown, targets: shown.targets.map(target => {
       if ( !target.uuid || !target.effects?.length ) return target;
       const document = (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(target.uuid) as {actor?: ImmuneActor} | null;
-      const immune = new Set(((document?.actor ?? document) as ImmuneActor | null)?.getConditionImmunities?.() ?? []);
+      const immune = new Set(((document?.actor ?? document) as ImmuneActor | null)?.getConditionImmunities?.(actor, {giving: true}) ?? []);
       return {...target, effects: target.effects.filter(effect => effect.removed || !effect.conditionId || !immune.has(effect.conditionId))};
     })};
     const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
@@ -110,7 +111,7 @@ export function createFoundryV14ChatCardAdapter({
         // A card names its targets by Token; the Token's Actor holds the immunities.
         const document = (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(uuid) as {actor?: ImmuneActor} | null;
         return (document?.actor ?? document) as ImmuneActor | null;
-      })]}}
+      }, actor)]}}
     });
     return {ok: true, posted: true, message};
   };
@@ -129,7 +130,7 @@ export function floatingOutcomes(view: ReturnType<typeof createResolutionCardVie
     .flatMap(outcome => (outcome && FLOATED.has(outcome.label) ? [{uuid: target.uuid!, label: outcome.label}] : [])));
 }
 
-interface ImmuneActor {getConditionImmunities?(): readonly string[]}
+interface ImmuneActor {getConditionImmunities?(giver?: unknown, options?: {giving?: boolean}): readonly string[]}
 interface ConditionEffect {type?: string; conditionId?: string; levels?: number; saveOutcomePolicy?: unknown;
   application?: {saveOutcomePolicy?: unknown}}
 
@@ -138,7 +139,7 @@ interface ConditionEffect {type?: string; conditionId?: string; levels?: number;
  * reaches it, so not after a miss, and a "only on a failed save" one not after a success.
  */
 export function immuneOutcomes(view: ReturnType<typeof createResolutionCardViewModel>, action: unknown,
-  resolve: (uuid: string) => ImmuneActor | null | undefined) {
+  resolve: (uuid: string) => ImmuneActor | null | undefined, giver: unknown = null) {
   const effects = (((action as {system?: {definition?: {effects?: ConditionEffect[]}}} | null)?.system?.definition?.effects) ?? [])
     .filter(effect => (effect.type === "condition") && effect.conditionId && ((effect.levels ?? 1) > 0));
   if ( !effects.length ) return [];
@@ -146,7 +147,7 @@ export function immuneOutcomes(view: ReturnType<typeof createResolutionCardViewM
     if ( !target.uuid || (target.attack?.label === CHAT_OUTCOME_KEYS.miss) ) return [];
     const saved = target.save?.label === CHAT_OUTCOME_KEYS.saveSuccess;
     const reaching = effects.filter(effect => !(saved && ((effect.saveOutcomePolicy ?? effect.application?.saveOutcomePolicy) === "failure")));
-    const immunities = resolve(target.uuid)?.getConditionImmunities?.() ?? [];
+    const immunities = resolve(target.uuid)?.getConditionImmunities?.(giver, {giving: true}) ?? [];
     return reaching.some(effect => immunities.includes(effect.conditionId!)) ? [{uuid: target.uuid, label: CHAT_OUTCOME_KEYS.immune}] : [];
   });
 }

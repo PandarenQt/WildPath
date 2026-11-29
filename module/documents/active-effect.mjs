@@ -1,6 +1,6 @@
 import {WILDPATH} from "../config.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
-import {effectGrantedItems, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {effectGiverActor, effectGrantedItems, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {refuseBrokenRules, refuseLockedEnding, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
 
 /**
@@ -43,7 +43,8 @@ export default class WildPathActiveEffect extends ActiveEffect {
     const actor = this.parent;
     // While its creature's immunities are worked out, that answers none (WildPathActor#getConditionImmunities).
     if ( (this.type !== "condition") || !this.system?.type || (typeof actor?.getConditionImmunities !== "function") ) return false;
-    return actor.getConditionImmunities().includes(this.system.type);
+    // One that holds only against some givers (ConditionImmunity's `from`) is judged on this condition's giver.
+    return actor.getConditionImmunities(() => effectGiverActor(this)).includes(this.system.type);
   }
 
   /**

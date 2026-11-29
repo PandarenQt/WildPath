@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {PICKS_EACH, convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding, spellWardOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {PICKS_EACH, areaWardTrigger, convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding, spellWardOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
@@ -417,4 +417,56 @@ test("the SRD Conjure Celestial's cast and its Cylinder pick each creature's lig
   valid(definition);
   assert.deepEqual([definition.draw.pick, definition.area.persistence.triggers[0].action.draw.pick, definition.costs.allOf[0].capability],
     [true, true, "action"]);
+});
+
+// Gap-analysis fw-area-wards: what a ward against its chosen types holds on those inside (areaWardTrigger).
+const WARD_TYPES = {oneOf: {path: TYPE, values: ["{{creature-types}}"]}};
+const wardRules = text => areaWardTrigger(text, true, {id: "action:ward", label: "Ward"})?.action.effects[0].ruleElements;
+
+test("a ward's charm and fear protection is a ConditionImmunity from its chosen types; its Disadvantage a RollMode against them", () => {
+  // "can't gain ... from the creature" refuses such a condition; "isn't ... by them while in the area" only holds it off (suppressOnly).
+  const immunity = (conditions, extra={}) => [{schemaVersion: 1, id: "ward-conditions", type: "ConditionImmunity", data: {conditions, from: WARD_TYPES, ...extra}},
+    {schemaVersion: 1, id: "unpossessed", type: "Unaffected", data: {actions: {tagsAny: ["possession"]}}}];
+  const disadvantage = {schemaVersion: 1, id: "ward-attacks", type: "RollMode", data: {domains: ["attacked"], mode: "disadvantage"},
+    predicate: {oneOf: {path: "attack.attackerType", values: ["{{creature-types}}"]}}};
+  assertReads(wardRules, {reads: [
+    {name: "Hallow", text: "Creatures of the chosen types can't willingly enter the area, and any creature that is possessed by or that has the "
+      + "&Reference[charmed] or &amp;Reference[frightened apply=false] condition from such creatures isn't possessed, Charmed, or Frightened by them "
+      + "while in the area.", expected: immunity(["charmed", "frightened"], {suppressOnly: true})},
+    {name: "Magic Circle", text: "The creature has Disadvantage on attack rolls against targets within the Cylinder. Targets within the Cylinder "
+      + "can't be possessed by or gain the &amp;Reference[charmed apply=false] or &amp;reference[frightened apply=false] condition from the creature.",
+    expected: [...immunity(["charmed", "frightened"]), disadvantage]},
+    {name: "curly apostrophe, one condition", text: "Targets within the Cylinder can’t be possessed by or gain the Frightened condition from the creature.",
+      expected: immunity(["frightened"])}
+  ], misses: [
+    {name: "no ward sentence", text: "Creatures of the chosen types can't willingly enter the area."},
+    {name: "a word that is no condition", text: "Targets within the Cylinder can't be possessed by or gain the Charmed or Sleepy condition from the creature."},
+    {name: "Disadvantage elsewhere", text: "The creature has Disadvantage on attack rolls against you."}
+  ]});
+  assert.equal(areaWardTrigger("The creature has Disadvantage on attack rolls against targets within the Cylinder.", null, {id: "a"}), null,
+    "without a chosen-types list its ward is by hand");
+});
+
+test("Hallow's and Magic Circle's wards hold on those inside, leaving with them, bound to the types chosen (SRD)", async () => {
+  const {readFileSync} = await import("node:fs");
+  const read = file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system.definition;
+  for ( const [file, types] of [["hallow-phbsplHallow0000", ["ConditionImmunity", "Unaffected"]],
+    ["magic-circle-phbsplMagicCircl", ["ConditionImmunity", "Unaffected", "RollMode"]]] ) {
+    const definition = read(file);
+    valid(definition);
+    const [ward] = definition.area.persistence.triggers;
+    assert.deepEqual(ward.on, ["area.entered"], file);
+    assert.deepEqual(ward.action.effects.map(effect => [effect.type, effect.metadata.endsWhen]), [["effect", "leavesArea"]]);
+    assert.deepEqual(ward.action.effects[0].ruleElements.map(rule => rule.type), types);
+    assert.equal(ward.action.effects[0].ruleElements[0].data.suppressOnly, file.startsWith("hallow") ? true : undefined,
+      "Hallow holds a chosen type's charm off while inside; Magic Circle refuses it");
+    const level = definition.metadata.spellLevel;
+    const configured = resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}},
+      pools: [{id: `spell-slot.${level}`, value: 1, max: 1}]}, choices: {"spell-slot": {resourceId: `spell-slot.${level}`}, "creature-types": ["fiend"]}});
+    assert.equal(configured.ok, true, JSON.stringify(configured.errors));
+    const rules = configured.configuration.effectiveDefinition.area.persistence.triggers[0].action.effects[0].ruleElements;
+    assert.deepEqual(rules[0].data.from.oneOf.values, ["fiend"], "the chosen type reaches the ward");
+    const attacks = rules.find(rule => rule.type === "RollMode");
+    if ( attacks ) assert.deepEqual(attacks.predicate.oneOf.values, ["fiend"]);
+  }
 });

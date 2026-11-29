@@ -4,6 +4,7 @@ import {
 } from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {CONDITION_EFFECT_ACTIONS, conditionEffectSourceKey, conditionSourceKey} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {effectGiverActor} from "../helpers/effect-sources.mjs";
 import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
 
 /**
@@ -41,8 +42,10 @@ export async function commitConditionEffectMutationPlan(actor, plan, {persistenc
     return commitFailure(CONDITION_EFFECT_COMMIT_CODES.INVALID_PLAN, "Condition effect commit requires an Actor and conditionEffect plan.", plan);
   }
 
-  // A creature immune to the condition (`ConditionImmunity`) is unaffected; removing one still works.
-  if ( (Number(plan.levels) > 0) && actor.getConditionImmunities?.().includes(plan.conditionId) ) {
+  // A creature immune to the condition (`ConditionImmunity`, one limited by `from` judged on the plan's giver) is
+  // unaffected; removing one still works. A `suppressOnly` one lets it be given, to be suppressed (isSuppressed).
+  const giver = () => effectGiverActor({flags: {wildpath: {conditionEffect: plan}}});
+  if ( (Number(plan.levels) > 0) && actor.getConditionImmunities?.(giver, {giving: true}).includes(plan.conditionId) ) {
     return {ok: true, code: CONDITION_EFFECT_COMMIT_CODES.OK, action: "immune", conditionId: plan.conditionId, immune: true,
       before: null, after: null, effectId: null};
   }

@@ -7,6 +7,7 @@ import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {requiresContext} from "../helpers/combat.mjs";
+import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {pruneActorPools} from "../helpers/migrations.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
@@ -356,8 +357,13 @@ export default class WildPathActor extends Actor {
     return READING_IMMUNITIES.has(this) ? compute() : cachedRules(this, "auraOwners", compute);
   }
 
-  /** The conditions this creature's features, gear and effects make it immune to (`ConditionImmunity`). */
-  getConditionImmunities() {
+  /**
+   * The conditions this creature's features, gear and effects make it immune to (`ConditionImmunity`). Those that hold
+   * only against some givers (`from`) count when `giver` (an Actor, or a function giving one when first needed) is one:
+   * a condition's giver, so Hallow's ward suppresses a Fiend's Charmed and not a bard's. `giving` asks as the condition
+   * is being given: a `suppressOnly` immunity then does not count, as it only holds off a condition already given.
+   */
+  getConditionImmunities(giver=null, {giving=false}={}) {
     if ( READING_IMMUNITIES.has(this) ) return [];
     const preparing = PREPARING.has(this);
     const compute = () => {
@@ -365,12 +371,17 @@ export default class WildPathActor extends Actor {
       try {
         // An aura around it counts too (Aura of Courage: no Frightened while in its paladin's aura), once it is prepared.
         return conditionImmunitiesFromRuleElements([...grantOwners(this), ...(preparing ? [] : this.auraOwners())],
-          {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+          {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]}, {byGiver: true});
       } finally {
         READING_IMMUNITIES.delete(this);
       }
     };
-    return preparing ? compute() : cachedRules(this, "immunities", compute);
+    const {conditions, giver: limited} = preparing ? compute() : cachedRules(this, "immunities", compute);
+    const counted = giving ? limited.filter(entry => !entry.suppressOnly) : limited;
+    const by = counted.length ? ((typeof giver === "function") ? giver() : giver) : null;
+    if ( !by ) return conditions;
+    return [...new Set([...conditions, ...counted.filter(entry => evaluatePredicate(entry.from, {actor: by, actorSystem: by.system}).ok)
+      .flatMap(entry => entry.conditions)])];
   }
 
   /** The pools this creature's further attacks of an Attack action are paid from (`ExtraAttack`). */

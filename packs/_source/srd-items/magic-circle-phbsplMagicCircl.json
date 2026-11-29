@@ -83,7 +83,88 @@
             ],
             "way": "in"
           },
-          "triggers": []
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-magic-circle:ward",
+                "label": "Magic Circle",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:magic-circle"
+                ],
+                "effects": [
+                  {
+                    "id": "ward",
+                    "type": "effect",
+                    "name": "Magic Circle",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "ward-conditions",
+                        "type": "ConditionImmunity",
+                        "data": {
+                          "conditions": [
+                            "charmed",
+                            "frightened"
+                          ],
+                          "from": {
+                            "oneOf": {
+                              "path": "actor.system.details.type",
+                              "values": [
+                                "{{creature-types}}"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "schemaVersion": 1,
+                        "id": "unpossessed",
+                        "type": "Unaffected",
+                        "data": {
+                          "actions": {
+                            "tagsAny": [
+                              "possession"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "schemaVersion": 1,
+                        "id": "ward-attacks",
+                        "type": "RollMode",
+                        "data": {
+                          "domains": [
+                            "attacked"
+                          ],
+                          "mode": "disadvantage"
+                        },
+                        "predicate": {
+                          "oneOf": {
+                            "path": "attack.attackerType",
+                            "values": [
+                              "{{creature-types}}"
+                            ]
+                          }
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
       "configuration": [

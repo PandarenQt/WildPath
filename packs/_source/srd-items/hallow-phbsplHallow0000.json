@@ -140,7 +140,70 @@
             ],
             "way": "in"
           },
-          "triggers": []
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-hallow:ward",
+                "label": "Hallow",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:hallow"
+                ],
+                "effects": [
+                  {
+                    "id": "ward",
+                    "type": "effect",
+                    "name": "Hallow",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "ward-conditions",
+                        "type": "ConditionImmunity",
+                        "data": {
+                          "conditions": [
+                            "charmed",
+                            "frightened"
+                          ],
+                          "from": {
+                            "oneOf": {
+                              "path": "actor.system.details.type",
+                              "values": [
+                                "{{creature-types}}"
+                              ]
+                            }
+                          },
+                          "suppressOnly": true
+                        }
+                      },
+                      {
+                        "schemaVersion": 1,
+                        "id": "unpossessed",
+                        "type": "Unaffected",
+                        "data": {
+                          "actions": {
+                            "tagsAny": [
+                              "possession"
+                            ]
+                          }
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
       "range": {

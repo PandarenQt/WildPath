@@ -1796,7 +1796,7 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
     const target = (entry.ok && (entry.success === false)) ? scene?.tokens?.get?.(String(entry.target?.tokenId ?? ""))?.actor : null;
     if ( !target?.transform ) continue;
     // Immutable Form (a golem): a creature that can't shape-shift keeps its shape.
-    if ( target.getConditionImmunities?.()?.includes?.("transformed") ) {
+    if ( target.getConditionImmunities?.(source?.actor ?? null, {giving: true})?.includes?.("transformed") ) {
       gmNotice("WILDPATH.NOTICE.CannotShapeShift", {name: target.name ?? ""});
       continue;
     }

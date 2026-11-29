@@ -66,6 +66,21 @@ test("Polymorph turns each creature that failed its save into the Beast chosen, 
   assert.deepEqual(mightier.calls, [], "a Bear (CR 1) is beyond a CR 0 creature");
 });
 
+test("Polymorph asks a creature's immunities about its caster, so one immune to 'transformed' only from some givers keeps its shape", async () => {
+  const definition = {...WILD_SHAPE, transform: {choiceId: "form", targets: true, keepItemTypes: [], temporaryHealth: "form"}};
+  const {configuration} = resolveActionConfiguration({actionDefinition: definition, responses: {form: "Actor.bear"}});
+  const wizard = {name: "Wizard"};
+  // A ConditionImmunity {conditions: ["transformed"], from: ...} matching only this caster, asked as it is given.
+  const warded = {...shifter(), system: {details: {level: 5}},
+    getConditionImmunities: (giver, {giving}={}) => ((giver === wizard) && giving ? ["transformed"] : [])};
+  const caster = {id: "caster", actor: wizard, parent: {tokens: new Map([["warded", {actor: warded}]])}};
+  await applyActionTransformation({options: {actor: shifter()}, state: {actionDefinition: definition, configuration,
+    source: {tokenRef: "Scene.s.Token.caster"}, results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "warded"}}]}}}},
+  {fromUuid: async uuid => (uuid === "Actor.bear" ? {name: "Bear", system: {details: {threat: 0}, resources: {health: {max: 34}}}}
+    : (uuid === "Scene.s.Token.caster" ? caster : null)), logger: {warn() {}}});
+  assert.deepEqual(warded.calls, [], "the caster's Polymorph does not take hold");
+});
+
 test("Shapechange: its user takes the form with Temporary Hit Points that don't end it, its spellcasting, its hour and its concentration", async () => {
   const definition = {...WILD_SHAPE, transform: {choiceId: "form", temporaryHealth: "form", untilTemporaryHealthLost: false, concentration: true,
     keepsSpellcasting: true, limits: {challenge: "self"}, duration: {value: 1, units: "hours"}}};

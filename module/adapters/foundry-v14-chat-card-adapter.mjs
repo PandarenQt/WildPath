@@ -32,12 +32,13 @@ export function createFoundryV14ChatCardAdapter({ ChatMessage = null, Roll = nul
         const conditions = globalThis.CONFIG?.WILDPATH?.CONDITIONS ?? {};
         const shown = createResolutionCardViewModel(result, { conditionNames: Object.fromEntries(Object.entries(conditions)
                 .flatMap(([id, condition]) => (condition?.name ? [[id, condition.name]] : []))) });
-        // A condition its target is immune to was never given ("Immune" floats over it instead).
+        // A condition its target is immune to was never given ("Immune" floats over it instead); one immune only to some givers
+        // (ConditionImmunity's `from`) is judged on the acting creature, which gave it.
         const view = { ...shown, targets: shown.targets.map(target => {
                 if (!target.uuid || !target.effects?.length)
                     return target;
                 const document = globalThis.fromUuidSync?.(target.uuid);
-                const immune = new Set((document?.actor ?? document)?.getConditionImmunities?.() ?? []);
+                const immune = new Set((document?.actor ?? document)?.getConditionImmunities?.(actor, { giving: true }) ?? []);
                 return { ...target, effects: target.effects.filter(effect => effect.removed || !effect.conditionId || !immune.has(effect.conditionId)) };
             }) };
         const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
@@ -66,7 +67,7 @@ export function createFoundryV14ChatCardAdapter({ ChatMessage = null, Roll = nul
                             // A card names its targets by Token; the Token's Actor holds the immunities.
                             const document = globalThis.fromUuidSync?.(uuid);
                             return (document?.actor ?? document);
-                        })] } }
+                        }, actor)] } }
         });
         return { ok: true, posted: true, message };
     };
@@ -86,7 +87,7 @@ export function floatingOutcomes(view) {
  * "Immune" over each named target the Action gives a condition it is immune to (`ConditionImmunity`): a condition that
  * reaches it, so not after a miss, and a "only on a failed save" one not after a success.
  */
-export function immuneOutcomes(view, action, resolve) {
+export function immuneOutcomes(view, action, resolve, giver = null) {
     const effects = ((action?.system?.definition?.effects) ?? [])
         .filter(effect => (effect.type === "condition") && effect.conditionId && ((effect.levels ?? 1) > 0));
     if (!effects.length)
@@ -96,7 +97,7 @@ export function immuneOutcomes(view, action, resolve) {
             return [];
         const saved = target.save?.label === CHAT_OUTCOME_KEYS.saveSuccess;
         const reaching = effects.filter(effect => !(saved && ((effect.saveOutcomePolicy ?? effect.application?.saveOutcomePolicy) === "failure")));
-        const immunities = resolve(target.uuid)?.getConditionImmunities?.() ?? [];
+        const immunities = resolve(target.uuid)?.getConditionImmunities?.(giver, { giving: true }) ?? [];
         return reaching.some(effect => immunities.includes(effect.conditionId)) ? [{ uuid: target.uuid, label: CHAT_OUTCOME_KEYS.immune }] : [];
     });
 }

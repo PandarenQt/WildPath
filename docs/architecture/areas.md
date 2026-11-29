@@ -429,6 +429,19 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     own), and "The damage increases by 1d8 for each spell slot level above 4" its dice count
     `N + 1 × (castLevel - 4)`. Its passive damage activity of those dice ("Bonus Attack Damage") is folded, and the side's
     "area:" note goes only when every sentence of its text is one it reads (`ownAreaHitAllRead`).
+  - A ward against its chosen types (2026-11-29, gap-analysis fw-area-wards, `areaWardTrigger`): beside its bars, "isn't
+    possessed, Charmed, or Frightened by them while in the area" (Hallow) and "Targets within the Cylinder can't be
+    possessed by or gain the Charmed or Frightened condition from the creature" (Magic Circle) are a held
+    `ConditionImmunity` to the conditions named `from` the chosen types (rule-elements.md, "Immune only to some givers";
+    Hallow's "while in the area" makes it `suppressOnly`, so such a charm is still given and held off while inside) with
+    the `unpossessed` Unaffected, and "The creature has Disadvantage on attack rolls against targets within the Cylinder" a held `RollMode` on
+    `attacked` whose predicate is `attack.attackerType` among the chosen types. Both ride one `area.entered` trigger's
+    custom effect (`ward`, `endsWhen: "leavesArea"`), so a creature has it while inside, as the area appears and on
+    entering, and loses it on leaving; the conditions are its creature's again once it leaves. Nothing is read without a
+    chosen-types list or with a word that is no condition. shortcut: the Unaffected wards against any creature's
+    possession (as Protection from Evil and Good's); Magic Circle's teleport save and reverse direction, and Hallow's
+    Extra Effect stay by hand ("area:" note); Magic Circle's "can't gain" also suppresses a condition gained before its
+    creature entered.
   - An area lasting for its bars alone drops what its cast only marked or gated (Antilife Shell's marker, Magic Circle's
     teleport save, which stays by hand). Such a ward or side may last "Until dispelled" (no duration: Hallow), a day
     (14400 rounds: Forbiddance), its activity's duration (a feature's minute) or a formula of its cast level (Magic
