@@ -220,7 +220,7 @@ const QUIVERING = "<p>When you hit a creature with an Unarmed Strike, you can ex
   + " can have only one creature under the effect of this feature at a time.</p>";
 
 test("R8b: a passive utility's mark on the creature hit (Quivering Palm), and its End Action only at that creature, ending it", () => {
-  const palm = text => convertItem({_id: id("Quivering Palm"), name: "Quivering Palm", type: "feat", img: "icons/svg/item-bag.svg",
+  const palm = (text, duration=null) => convertItem({_id: id("Quivering Palm"), name: "Quivering Palm", type: "feat", img: "icons/svg/item-bag.svg",
     effects: [effect("effvibrations000", "Lethal Vibrations")], system: {source: SRD, identifier: "quivering-palm", type: {value: "class"},
       description: {value: text}, activities: {
         e: activity("actend0000000000", "save", {name: "End Vibrations", activation: {type: "action", override: false}, save: {ability: ["con"],
@@ -228,7 +228,8 @@ test("R8b: a passive utility's mark on the creature hit (Quivering Palm), and it
           damage: {parts: [{number: 10, denomination: 12, bonus: "", types: ["force"]}], onSave: "half"}}),
         i: activity("actinstill000000", "utility", {name: "Instill Vibrations", activation: {type: "", override: false,
           condition: "When you hit a creature with an Unarmed Strike"}, target: {override: false, template: {}, affects: {type: "creature", count: "1"}},
-          effects: [{_id: "effvibrations000"}], consumption: {targets: [{type: "itemUses", value: "4", target: "Compendium.dnd5e.classes24.Item.phbmnkMonksFocus"}]}})}}},
+          effects: [{_id: "effvibrations000"}], consumption: {targets: [{type: "itemUses", value: "4", target: "Compendium.dnd5e.classes24.Item.phbmnkMonksFocus"}]},
+          ...(duration ? {duration} : {})})}}},
   {names: {phbmnkMonksFocus: "Monk's Focus"}});
   const result = palm(QUIVERING);
   const instill = result.items.find(item => item.name.includes("Instill"));
@@ -244,6 +245,13 @@ test("R8b: a passive utility's mark on the creature hit (Quivering Palm), and it
   // Without "only one creature ... at a time" a new mark does not replace the last.
   assert.equal(palm(QUIVERING.replace(/<p>You can have only one.*<\/p>/u, "")).items.find(item => item.name.includes("Instill"))
     .system.definition.effects[0].replacesEarlier, undefined);
+  // Without a duration its mark lasts until ended; with its activity's "@classes.monk.levels" days, that many as it lands.
+  assert.equal(instill.system.definition.effects[0].duration, undefined);
+  assert.deepEqual(instill.flags.wildpath.conversion.notes, ["mark: how long it lasts and other ways its text ends it are by hand"]);
+  const timed = palm(QUIVERING, {units: "day", value: "@classes.monk.levels"}).items.find(item => item.name.includes("Instill"));
+  assert.deepEqual(timed.system.definition.effects[0].duration, {value: {type: "class-level", class: "monk"}, units: "days"});
+  assert.deepEqual(timed.flags.wildpath.conversion.notes, ["mark: other ways its text ends it are by hand"]);
+  valid(timed.system.definition);
 });
 
 const BERSERK = "<p>Whenever the [[lookup @name lowercase]]{monster} starts its turn &amp;Reference[Bloodied], roll [[/r 1d6]]. On a 6, the"

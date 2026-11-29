@@ -45,7 +45,28 @@
         "persistence": {
           "duration": {
             "unit": "round",
-            "value": 600
+            "value": {
+              "type": "multiply",
+              "terms": [
+                {
+                  "type": "constant",
+                  "value": 600
+                },
+                {
+                  "type": "subtract",
+                  "terms": [
+                    {
+                      "type": "context",
+                      "path": "castLevel"
+                    },
+                    {
+                      "type": "constant",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
           },
           "concentration": false,
           "bars": {
@@ -196,8 +217,7 @@
       "conversion": {
         "notes": [
           "activation: 1 minute is not an action-economy cost",
-          "area: what else its description says is by hand",
-          "upcast: a higher slot's longer duration is by hand"
+          "area: what else its description says is by hand"
         ]
       }
     }

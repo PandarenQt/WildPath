@@ -131,8 +131,12 @@
             }
           ],
           "duration": {
-            "value": 60,
-            "units": "seconds",
+            "value": {
+              "type": "dice",
+              "number": 1,
+              "faces": 4
+            },
+            "units": "hours",
             "expiry": "turnStart"
           }
         }
@@ -174,9 +178,7 @@
         "castBy": "Potion of Diminution"
       },
       "conversion": {
-        "notes": [
-          "cast: its 1d4 hours (its text) is by hand; it lasts as the spell does"
-        ]
+        "notes": []
       },
       "price": 2000,
       "rarity": "rare"

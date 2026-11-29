@@ -106,6 +106,18 @@ debuff with its own rules.
  duration?: {value: 10, units: "rounds", expiry: "turnStart"}, saveOutcomePolicy?, concentration?}
 ```
 
+- **A duration by expression (2026-11-29).** A custom effect's or a condition entry's `duration.value` may be a
+  ValueExpression instead of a number: Quivering Palm's `{type: "class-level", class: "monk"}` days, a slot-scaled
+  `{type: "context", path: "castLevel"}`, a Potion of Diminution's `{type: "dice", number: 1, faces: 4}` hours. The
+  pipeline's effects stage works it out as the effect lands on a creature (effectDurations, resolveActionEffects'
+  `durationOf`, as an amount is; one landing on nobody, every target having saved or been missed, is never worked out
+  nor rolled), read with its user (`actorSystem`) and the level it was cast at (castLevelOf); a lone dice expression is
+  its user's RollRequest, rolled once for the effect (`request:<resolution>:duration:<effect id>`, kept in `input.drawn`
+  as an amount's dice so a resumed stage never rolls it again). The committed effect carries the number. One that can't
+  be read or is not above 0, a rolled total too, fails the Action (`EFFECT_DURATION_UNREADABLE`) instead of lasting
+  forever. shortcut: dice beside other terms are not read, and Extended
+  Spell's `scale-duration` leaves an expression duration as it is; upgrade when content needs either. A lasting area's
+  duration may be one too (areas.md).
 - **Committing it.** It goes through the same plan and commit as a condition, carrying its own definition. It
   becomes an ordinary effect (`type: "effect"`) with its rules and the status `slug`. Without a slug the status is
   `<definition id>:<effect id>`.

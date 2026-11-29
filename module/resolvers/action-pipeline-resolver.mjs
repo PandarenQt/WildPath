@@ -97,6 +97,7 @@ import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
+import {formatFormula} from "../helpers/formula.mjs";
 import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {effectEndings} from "../helpers/effect-sources.mjs";
@@ -3311,6 +3312,43 @@ function withResolutionIds(effects, state) {
     ? {...entry, metadata: {...(entry.metadata ?? {}), resolutionIds: ids}} : entry))};
 }
 
+/**
+ * An effect's duration whose `value` is a ValueExpression, worked out as it lands on a creature (resolveActionEffects'
+ * `durationOf`; one landing on nobody is never worked out nor rolled): Quivering Palm's days by Monk level, Magic Circle's
+ * hours by cast level, read with its user (`actorSystem`) and the level it was cast at (`{type: "context", path:
+ * "castLevel"}`). A lone dice expression (a Potion of Diminution's 1d4 hours) is rolled once for the effect by its user
+ * (`duration:<effect>` in `drawn`, as an amount's dice; one not rolled yet joins `missing` once). One that can't be read,
+ * or is not above 0 (a rolled total too), joins `unread`. A custom effect's duration is on its definition, a condition's
+ * on its entry. shortcut: dice beside other terms ("1d4 + level") can't be read; upgrade by rolling each dice term.
+ */
+function effectDurations(state, input, drawn, missing, unread) {
+  const work = (duration, request) => {
+    const value = duration?.value;
+    if ( !value || (typeof value !== "object") ) return duration;
+    const key = `duration:${request.id}`;
+    if ( value.type === "dice" ) {
+      if ( !(key in drawn) ) {
+        if ( !missing.some(entry => entry.key === key) ) missing.push({key, target: null, formula: formatFormula(value),
+          label: request.conditionDefinitions?.[request.conditionId]?.name ?? request.id});
+        return {...duration, value: 1};
+      }
+      const total = Number(drawn[key]) || 0;
+      if ( !(total > 0) ) unread.push(request.id);
+      return {...duration, value: total};
+    }
+    const worked = evaluateValueExpression(value, {actorSystem: input.actorSystem ?? null, castLevel: castLevelOf(state)});
+    if ( !(worked.ok && (worked.value > 0)) ) unread.push(request.id);
+    return {...duration, value: worked.ok ? worked.value : 0};
+  };
+  const expressed = duration => Boolean(duration?.value) && (typeof duration.value === "object");
+  return (request, conditionDefinitions) => {
+    const own = conditionDefinitions?.[request.conditionId];
+    return {duration: expressed(request.duration) ? work(request.duration, request) : request.duration,
+      conditionDefinitions: expressed(own?.duration)
+        ? {...conditionDefinitions, [request.conditionId]: {...own, duration: work(own.duration, request)}} : conditionDefinitions};
+  };
+}
+
 function createEffectStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.EFFECTS,
@@ -3332,6 +3370,8 @@ function createEffectStage() {
       const drawn = {...(state.input?.drawn ?? {})};
       const missing = [];
       const amountOf = effectAmounts(state, services, drawn, missing);
+      const unread = [];
+      const durationOf = effectDurations(state, input, drawn, missing, unread);
       const resolve = () => resolveActionEffects({
         effects: withResolutionIds(withSourceTags(withSpellLevel(withFoundDCs(withEscapeDCs(withRepeatSaves(effects, input.save,
           state.results?.saveResolution ?? null, state.actionDefinition?.tags), input.save, state.results?.saveResolution ?? null),
@@ -3342,20 +3382,27 @@ function createEffectStage() {
         actionContext,
         // Who its damage reached (an effect `whenDamaged` is only theirs).
         damagedTargets: damagedTargetsOf(state),
-        amountOf
+        amountOf,
+        durationOf
       });
       let effectResolution = resolve();
+      // A duration its creature or cast can't give (a Monk level on a creature with none), or a roll of 0 or less, fails
+      // rather than lasting forever.
+      const unreadable = () => failActionPlanningStage({state, input, actionResult, stage: ACTION_RESOLUTION_STAGES.EFFECTS,
+        code: ACTION_RESOLVER_CODES.EFFECTS_FAILED, reason: "EFFECT_DURATION_UNREADABLE", data: {effectIds: [...new Set(unread)]}});
+      if ( unread.length ) return unreadable();
       let current = state;
       while ( missing.length ) {
         const {key, target, formula, label} = missing[0];
         const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.EFFECTS, requestId: requestIdFor(current, key), formula,
-          targets: [target], label, input: {...(state.input ?? {}), drawn}, targetKey: key, reason: `${label} is rolled as it lands.`});
+          targets: target ? [target] : [], label, input: {...(state.input ?? {}), drawn}, targetKey: key, reason: `${label} is rolled as it lands.`});
         if ( rolled.stage ) return rolled.stage;
         drawn[key] = rolled.total;
         current = rolled.state;
         missing.length = 0;
         effectResolution = resolve();
       }
+      if ( unread.length ) return unreadable();
       if ( !effectResolution.ok ) {
         return failActionPlanningStage({
           state,

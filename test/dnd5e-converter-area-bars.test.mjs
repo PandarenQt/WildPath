@@ -115,7 +115,7 @@ test("a ward of floor space bars teleporting in and burns the chosen types enter
   assert.ok(persistenceOf(saved).triggers.every(trigger => trigger.action.save?.ability === "fortitude"));
 });
 
-test("a bar-only area drops a cast save gating nothing, its duration a formula at its own level (Magic Circle)", () => {
+test("a bar-only area drops a cast save gating nothing, its duration a formula of its cast level (Magic Circle)", () => {
   const converted = spell("Circle", "<p>You create a 10-foot-radius, 20-foot-tall Cylinder. Choose one or more of the following types of "
     + "creatures: Celestials, Elementals, Fey, Fiends, or Undead. The circle affects a creature of the chosen type in the following ways: The "
     + "creature can't willingly enter the Cylinder by nonmagical means. If the creature tries to use teleportation to do so, it must first "
@@ -125,9 +125,11 @@ test("a bar-only area drops a cast save gating nothing, its duration a formula a
   {range: {value: "10", units: "ft"}, duration: {value: "@item.level - 2", units: "hour"}, level: 3});
   const {definition} = converted.items[0].system;
   assert.equal(definition.save, undefined, "its teleport save is by hand");
-  assert.deepEqual(definition.area.persistence, {duration: {unit: "round", value: 600}, concentration: false,
+  // "The duration increases by 1 hour for each spell slot level above 3": 600 rounds times (the level cast at - 2).
+  assert.deepEqual(definition.area.persistence, {duration: {unit: "round", value: {type: "multiply", terms: [{type: "constant", value: 600},
+    {type: "subtract", terms: [{type: "context", path: "castLevel"}, {type: "constant", value: 2}]}]}}, concentration: false,
     bars: {who: {oneOf: {path: TYPE, values: ["{{creature-types}}"]}}, moves: ["voluntary"], way: "in"}, triggers: []});
-  assert.deepEqual(converted.notes, ["area: what else its description says is by hand", "upcast: a higher slot's longer duration is by hand"]);
+  assert.deepEqual(converted.notes, ["area: what else its description says is by hand"]);
   valid(definition);
 });
 

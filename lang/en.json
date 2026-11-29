@@ -1629,6 +1629,7 @@
       "AreaNoRoom": "WildPath: there is no free space beside the area for {name}, so it stays where it is.",
       "AreaFixed": "{name} walls off its space and can't be moved, so it was put back. End it and cast it again to place it elsewhere.",
       "AreaLeavesNoCaster": "A section of {name} opened, but its caster's Token isn't on the Scene, so nothing was left in its space.",
+      "AreaDurationUnread": "WildPath: how long {name} lasts couldn't be worked out, so it lasts until it is ended.",
       "AreaPressed": "{name} ended: a move carried its edge across a creature it keeps out or in.",
       "AreaSpentNoCaster": "{name} was set off, but its caster's Token isn't on the Scene, so the area it leaves wasn't made.",
       "OpensNoArea": "WildPath: {name} opens its openings across the area that runs it, and no area ran it, so nothing opened.",

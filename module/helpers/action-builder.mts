@@ -184,7 +184,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       width: area?.width?.value ?? null,
       height: area?.height?.value ?? null,
       lasting: Boolean(persistence),
-      rounds: persistence?.duration?.value ?? null,
+      // A ValueExpression (Magic Circle's, by cast level) has no number to show; it stays while no number replaces it.
+      rounds: (typeof persistence?.duration?.value === "number") ? persistence.duration.value : null,
       concentration: Boolean(persistence?.concentration)
     },
     areaTriggers: Array.isArray(persistence?.triggers) ? persistence.triggers.length : 0,
@@ -252,7 +253,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       onFailedSave: isFailureOnly(effect.saveOutcomePolicy),
       policyReadOnly: (effect.saveOutcomePolicy != null) && !isFailureOnly(effect.saveOutcomePolicy),
       name: effect.name ?? "",
-      durationValue: effect.duration?.value ?? null,
+      // A ValueExpression (Quivering Palm's days by Monk level, a rolled 1d4 hours) has no number to show; it stays (below).
+      durationValue: (typeof effect.duration?.value === "number") ? effect.duration.value : null,
       durationUnits: effect.duration?.units ?? "",
       expiry: effect.duration?.expiry ?? "",
       // A custom effect's own rules, as rule rows (rule-builder.mts).
@@ -428,8 +430,12 @@ const WRITERS = {
     if ( height === null ) delete area.height;
     else area.height = {...(area.height ?? {}), value: height, unit: area.height?.unit ?? "ft"};
     if ( value("lasting") ) {
+      const rounds = number(value("rounds"));
+      // A ValueExpression of rounds has no field: left empty, it stays.
+      const kept = area.persistence?.duration?.value;
+      const expressed = ((rounds === null) && kept && (typeof kept === "object")) ? kept : null;
       area.persistence = {oncePerTurn: true, triggers: [], ...(area.persistence ?? {}),
-        duration: {...(area.persistence?.duration ?? {}), unit: "round", value: Math.max(1, Math.trunc(number(value("rounds")) ?? 10))},
+        duration: {...(area.persistence?.duration ?? {}), unit: "round", value: expressed ?? Math.max(1, Math.trunc(rounds ?? 10))},
         concentration: Boolean(value("concentration"))};
     } else delete area.persistence;
     next.area = area;
@@ -646,8 +652,9 @@ const WRITERS = {
           const duration: Data = {...(effect.duration ?? {})};
           const assign = (key: string, field: string, read: (value: unknown) => unknown) => {
             const value = read(row[field] !== undefined ? row[field] : modelRow?.[field]);
-            if ( value === null || value === "" ) delete duration[key];
-            else duration[key] = value;
+            // A ValueExpression value has no field: left empty, it stays.
+            if ( (value !== null) && (value !== "") ) duration[key] = value;
+            else if ( !((key === "value") && (typeof duration.value === "object")) ) delete duration[key];
           };
           assign("value", "durationValue", number);
           assign("units", "durationUnits", value => String(value ?? ""));

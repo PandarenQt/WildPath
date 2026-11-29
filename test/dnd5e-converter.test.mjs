@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  creatureFormsOf, failureByMargin, healingBlockedWhile, scaleTables, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, scaleTables, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -6091,8 +6091,9 @@ test("a potion's gained effect is its drinker's: no save, only its quoted option
   assert.equal(reduced.system.definition.targeting.notHostile, true, "still given only to a willing creature");
   assert.deepEqual(reduced.flags.wildpath.conversion.notes, []);
   const enlarged = drink("enlarge", "1d4 hours");
-  assert.deepEqual(shape(enlarged), [undefined, undefined, [["Enlarged", 60, undefined]]], "a rolled length keeps the spell's");
-  assert.deepEqual(enlarged.flags.wildpath.conversion.notes, ["cast: its 1d4 hours (its text) is by hand; it lasts as the spell does"]);
+  assert.deepEqual(enlarged.system.definition.effects.map(entry => entry.duration), [{value: {type: "dice", number: 1, faces: 4},
+    units: "hours"}], "a rolled length is its dice, rolled as it lands (Potion of Diminution)");
+  assert.deepEqual(enlarged.flags.wildpath.conversion.notes, []);
   assert.equal(drink(null, null, `You can drink it to spread it, duplicating the effect of the ${link} spell there for 8 hours.`)
     .system.definition.save?.ability, "fortitude", "duplicating it in an area (an oil's Grease) is no creature gaining it: its save stays");
 });
@@ -6121,6 +6122,19 @@ test("an item's cast takes the spell's own casting time unless it overrides it, 
     "no target override: the spell's target");
   assert.deepEqual(ring({activation: {type: "action", override: true}}).costs.allOf.map(cost => cost.capability), ["action"],
     "an overridden activation is the item's");
+});
+
+test("durationExpression: a dnd5e duration only a ValueExpression gives, at the cast level read when cast; never a plain number", () => {
+  assertReads(durationExpression, {reads: [
+    {name: "Magic Circle's hour more a slot level", text: "@item.level - 2",
+      expected: {type: "subtract", terms: [{type: "context", path: "castLevel"}, {type: "constant", value: 2}]}},
+    {name: "Quivering Palm's days by Monk level", text: "@classes.monk.levels", expected: {type: "class-level", class: "monk"}},
+    {name: "a potion's rolled hours", text: "1d4", expected: {type: "dice", number: 1, faces: 4}}
+  ], misses: [
+    {name: "a plain number needs no expression", text: "10"},
+    {name: "empty", text: ""},
+    {name: "what WildPath can't read", text: "@flags.custom.length"}
+  ]});
 });
 
 test("a potion that harms its drinker may be given to any creature (Potion of Poison)", () => {

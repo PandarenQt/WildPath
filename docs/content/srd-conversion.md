@@ -947,7 +947,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Mage Armor | spells24 | Mage Armor (automated) | — |
 | Mage Hand | spells24 | Mage Hand (automated) | — |
 | Mage Hand | actors24 | Mage Hand (0 items) | — |
-| Magic Circle | spells24 | Magic Circle (automated) | activation: 1 minute is not an action-economy cost; area: what else its description says is by hand; upcast: a higher slot's longer duration is by hand |
+| Magic Circle | spells24 | Magic Circle (automated) | activation: 1 minute is not an action-economy cost; area: what else its description says is by hand |
 | Magic Initiate | feats24 | Magic Initiate (feature) | — |
 | Magic Jar | spells24 | Magic Jar (Cast and Transfer Soul) (automated), Magic Jar (Possess Humanoid) (automated), Magic Jar (Return from Host) (automated) | activation: 1 minute is not an action-economy cost; Magic Jar: your empty body (attacks on it, its death), your senses and Hit Point Dice in a host (yours are kept), a host's soul dying when the container is destroyed with its body dead or more than 100 feet away, Magic Circle's ward, returning from the container to your body (end its Magic Jar effect), and destroying the container when the spell ends are by hand |
 | Magic Missile | spells24 | Magic Missile (automated) | — |
@@ -1143,7 +1143,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Potion of Animal Friendship | equipment24 | Potion of Animal Friendship: Animal Friendship (automated) | — |
 | Potion of Clairvoyance | equipment24 | Potion of Clairvoyance: Clairvoyance (automated) | activation: 10 minute is not an action-economy cost |
 | Potion of Climbing | equipment24 | Potion of Climbing (automated) | — |
-| Potion of Diminution | equipment24 | Potion of Diminution: Enlarge/Reduce (automated) | cast: its 1d4 hours (its text) is by hand; it lasts as the spell does |
+| Potion of Diminution | equipment24 | Potion of Diminution: Enlarge/Reduce (automated) | — |
 | Potion of Flying | equipment24 | Potion of Flying (automated) | — |
 | Potion of Gaseous Form | equipment24 | Potion of Gaseous Form: Gaseous Form (automated) | effect: "Gaseous Form" change img (override) not converted |
 | Potion of Giant Strength | equipment24 | Potion of Giant Strength (gear) | — |
@@ -1207,7 +1207,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Quasit | actors24 | Quasit (6 items) | — |
 | Quickened Spell | classes24 | Quickened Spell (feature) | — |
 | Quiver | equipment24 | Quiver (gear) | — |
-| Quivering Palm | classes24 | Quivering Palm (Instill Vibrations) (automated), Quivering Palm (End Vibrations) (automated) | mark: how long it lasts and other ways its text ends it are by hand |
+| Quivering Palm | classes24 | Quivering Palm (Instill Vibrations) (automated), Quivering Palm (End Vibrations) (automated) | mark: other ways its text ends it are by hand |
 | Radiant Strikes | classes24 | Radiant Strikes (feature) | — |
 | Rage | classes24 | Rage (automated) | — |
 | Raise Dead | spells24 | Raise Dead (automated) | activation: 1 hour is not an action-economy cost |

@@ -34,7 +34,14 @@
           "img": "systems/dnd5e/icons/svg/items/feature.svg",
           "ruleElements": [],
           "slug": "lethal-vibrations",
-          "replacesEarlier": true
+          "replacesEarlier": true,
+          "duration": {
+            "value": {
+              "type": "class-level",
+              "class": "monk"
+            },
+            "units": "days"
+          }
         }
       ],
       "label": "Quivering Palm (Instill Vibrations)"
@@ -76,7 +83,7 @@
       },
       "conversion": {
         "notes": [
-          "mark: how long it lasts and other ways its text ends it are by hand"
+          "mark: other ways its text ends it are by hand"
         ]
       }
     }

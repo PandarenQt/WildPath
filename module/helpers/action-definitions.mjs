@@ -1745,8 +1745,10 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   const fail = (at, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}${at}`, reason));
   if ( !isPlainObject(persistence) ) return fail("", "A lasting area must be a structured object.");
   const duration = persistence.duration;
-  if ( duration != null && !((duration.unit === "round") && Number.isInteger(Number(duration.value)) && (Number(duration.value) > 0)) ) {
-    fail(".duration", "A lasting area's duration is a positive whole number of rounds.");
+  // Or a ValueExpression of rounds worked out as it is placed (Magic Circle's hour more for each slot level above 3).
+  const expressed = isPlainObject(duration?.value) && (typeof duration.value.type === "string");
+  if ( duration != null && !((duration.unit === "round") && (expressed || (Number.isInteger(Number(duration.value)) && (Number(duration.value) > 0)))) ) {
+    fail(".duration", "A lasting area's duration is a positive whole number of rounds, or a ValueExpression of them.");
   }
   // Whom its triggers and Difficult Terrain affect: everyone in it (the default), only its caster's enemies (Spirit
   // Guardians), or only its caster and its allies ("you and your allies"); areaSpares in the hostility adapter.

@@ -240,6 +240,13 @@ function lastingDuration(duration) {
   return (units && (value > 0)) ? {value, units} : null;
 }
 
+/** lastingDuration, or one whose value is a ValueExpression only its use gives (durationExpression: "@classes.monk.levels" days). */
+function expressedDuration(duration) {
+  const units = LASTING_UNITS[duration?.units];
+  const value = units ? durationExpression(duration?.value) : null;
+  return lastingDuration(duration) ?? (value ? {value, units} : null);
+}
+
 /**
  * The conditions a save's margin section only names (failureByMargin) on `effects`: each one its data leaves out (a
  * Pseudodragon's Unconscious) added beside the plain failure's condition, with that one's duration, size limit and
@@ -2379,9 +2386,22 @@ const add = terms => (terms.length === 1 ? terms[0] : {type: "add", terms});
  * - Ability modifiers, the proficiency bonus, class and character levels and `max`/`min`/`floor`/`ceil` translate.
  * - A class scale value becomes a table on its class level: numbers, or dice (Sneak Attack, Martial Arts).
  * - `@mod` is the spellcasting modifier for a spell and the ability modifier otherwise.
- * - `@item.level` is `castLevel` when given (a spell's level, to work out what a higher slot changes).
+ * - `@item.level` is `castLevel` when given (a spell's level, to work out what a higher slot changes), or the expression
+ *   standing for it (CASTING_LEVEL: the level it is cast at, read when it is).
  * - `@attributes.spell.dc` is `spellDC` when given (a creature's), else the caster's own spell save DC.
  */
+/** The level a spell is cast at, as a ValueExpression reads it where it is worked out (a summon's, a duration's). */
+const CASTING_LEVEL = Object.freeze({type: "context", path: "castLevel"});
+
+/**
+ * A dnd5e duration's value that only a ValueExpression gives, worked out as its effect lands or its area is placed: Magic Circle's "@item.level - 2" hours,
+ * Quivering Palm's "@classes.monk.levels" days, a potion's "1d4" hours; null for a plain number or what it can't read.
+ */
+export function durationExpression(value) {
+  if ( (value == null) || (String(value).trim() === "") || Number.isFinite(Number(value)) ) return null;
+  return formulaExpression(value, {castLevel: CASTING_LEVEL});
+}
+
 /** Scale values dnd5e's own formulas name differently from the class's table (Persistent Rage's "@scale.barbarian.rage"). */
 const SCALE_ALIASES = Object.freeze({"barbarian.rage": "barbarian.rages"});
 
@@ -2436,7 +2456,7 @@ export function formulaExpression(formula, {spell=false, ability=null, scales={}
     .replace(/@(?:attributes\.)?prof\b/g, "prof")
     .replace(/@classes\.([a-z0-9-]+)\.levels/gi, (_, id) => `level(${id.toLowerCase()})`)
     .replace(/@details\.level/g, "level")
-    .replace(/@item\.level/g, castLevel == null ? "@item.level" : String(castLevel))
+    .replace(/@item\.level/g, castLevel == null ? "@item.level" : ((typeof castLevel === "object") ? variable(castLevel) : String(castLevel)))
     .replace(/@details\.cr/g, challenge == null ? "@details.cr" : String(challenge))
     // Its item's pool (`pool`): its charges left (a Staff of Power's "16 * @item.uses.value"), its maximum, and what is spent
     // (an Ivory Goat's "-@item.uses.spent": all of it given back).
@@ -3544,11 +3564,20 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // Its marker has the status its follow-up (turnFollowUp) or its End Action (hitMark) reaches; one its text keeps on one
     // creature at a time replaces the last.
+    // A hit mark whose effect gives no time lasts as its activity does (Quivering Palm's "a number of days equal to your
+    // Monk level": a ValueExpression worked out as it lands).
+    const markLasts = (mark && (activity === mark.activity)) ? expressedDuration(activity.duration) : null;
+    let lasted = false;
     for ( const marked of [followUp, mark].filter(Boolean) ) if ( definition.effects?.some(effect => (effect.type === "effect") && (effect.name === marked.name)) ) {
-      definition = {...definition, effects: definition.effects.map(effect => ((effect.name === marked.name)
-        ? {...effect, slug: marked.slug, ...(marked.only ? {replacesEarlier: true} : {})} : effect))};
+      definition = {...definition, effects: definition.effects.map(effect => {
+        if ( effect.name !== marked.name ) return effect;
+        const lasts = (marked === mark) && markLasts && !effect.duration;
+        lasted ||= Boolean(lasts);
+        return {...effect, slug: marked.slug, ...(marked.only ? {replacesEarlier: true} : {}), ...(lasts ? {duration: markLasts} : {})};
+      })};
     }
-    if ( mark && (activity === mark.activity) ) notes.push("mark: how long it lasts and other ways its text ends it are by hand");
+    if ( mark && (activity === mark.activity) ) notes.push(lasted ? "mark: other ways its text ends it are by hand"
+      : "mark: how long it lasts and other ways its text ends it are by hand");
     if ( mark && /^End\b/u.test(activity.name ?? "") && ["single", "multiple"].includes(definition.targeting?.type) ) {
       definition = {...definition, targeting: {...definition.targeting, sourceCondition: mark.slug},
         ends: {...(definition.ends ?? {}), statuses: [mark.slug], fromSource: true}};
@@ -3700,8 +3729,6 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         return (/^effect: "[^"]*" marks its creature only/u.test(note) && !lasting.effects?.length) ? [] : [note];
       })));
       if ( sided ) addAreaByHand(notes);
-      // "The duration increases by 1 hour for each spell slot level above 3" (Magic Circle): its own level's.
-      if ( String(system.duration?.value ?? "").includes("@item.level") ) notes.push("upcast: a higher slot's longer duration is by hand");
       for ( const entry of activities ) if ( readSave(lasting, entry, system) ) folded.add(entry);
       // What the collapse's sentence says past its damage and condition (Earthquake's buried in the rubble) is the GM's.
       if ( collapseOf(lasting) && COLLAPSE_WORDING.exec(rolledText(document))?.[5].trim() ) {
@@ -6564,13 +6591,16 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const wording = LASTING_WORDING.exec(text);
   const distance = DISTANCE_WORDING.exec(text);
   const casterTurn = CASTER_TURN_WORDING.exec(text);
-  // A ward's or side's duration may be its activity's (a feature's "for 1 minute"), a formula at its own level (Magic
-  // Circle's "@item.level - 2" hours) or "Until dispelled" (Hallow: no duration).
+  // A ward's or side's duration may be its activity's (a feature's "for 1 minute"), a formula (Magic Circle's
+  // "@item.level - 2" hours: a ValueExpression of rounds worked out as it is placed, at its cast level) or "Until
+  // dispelled" (Hallow: no duration). One its own level gives no time is none.
   const sided = Boolean(bars || allies);
   const roundsOf = duration => {
-    const value = formulaExpression(duration?.value, {castLevel: Number(system.level) || 0});
-    const result = value ? evaluateValueExpression(value) : null;
-    return ((result?.ok && (result.value > 0)) ? result.value : 0) * (AREA_ROUNDS[duration?.units] ?? 0);
+    const per = AREA_ROUNDS[duration?.units] ?? 0;
+    const value = per ? formulaExpression(duration?.value, {castLevel: CASTING_LEVEL}) : null;
+    const own = value ? evaluateValueExpression(value, {castLevel: Number(system.level) || 0}) : null;
+    if ( !(own?.ok && (own.value > 0)) ) return 0;
+    return evaluateValueExpression(value).ok ? own.value * per : {type: "multiply", terms: [{type: "constant", value: per}, value]};
   };
   const rounds = ((Number(system.duration?.value) || 0) * (AREA_ROUNDS[system.duration?.units] ?? 0))
     || (sided ? (roundsOf(system.duration) || roundsOf(pick(activity ?? {}, system, "duration"))) : 0);
@@ -7600,8 +7630,9 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const spellName = spellDocument.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const lasts = new RegExp(`\\b${spellName}\\}? spell\\b[^.]*?\\bfor (\\d+(?:d\\d+)?) (minute|hour)s?\\b`, "i").exec(plainText(document));
   const spellRounds = (Number(spellDocument.system?.duration?.value) || 0) * (ROUNDS[spellDocument.system?.duration?.units] ?? 0);
-  // A rolled length ("for 1d4 hours") is no number: by hand.
   const textRounds = lasts ? Number(lasts[1]) * ROUNDS[lasts[2].toLowerCase()] : null;
+  // A rolled length ("for 1d4 hours", Potion of Diminution) is its dice, rolled as its effect lands.
+  const rolledLength = lasts ? durationExpression(lasts[1]) : null;
   // "When you drink this potion, you gain the effect of the Haste spell": its drinker's, not one its drinker casts at
   // others ("you can cast the Animal Friendship spell"), so it is drunk or given as any potion (administered).
   const effectOf = !options.creature
@@ -7612,7 +7643,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     // oil's Grease): what it gains asks it no save and lasts as long as its text says ("for 10 minutes", Potion of Growth).
     const gains = gained && new RegExp(`\\bgains? the (?:${QUOTED.source} )?effect of the (?:@UUID\\[[^\\]]*\\]\\{)?${spellName}\\}? spell\\b`, "i")
       .test(plainText(document));
-    const timed = gains && Number.isFinite(textRounds) && (spellAction.system.definition.effects ?? []).some(effect => effect.duration);
+    const timed = gains && (Number.isFinite(textRounds) || Boolean(rolledLength))
+      && (spellAction.system.definition.effects ?? []).some(effect => effect.duration);
     return {gained, gains, timed};
   };
   const {timed} = gainOf(action);
@@ -7676,7 +7708,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
       if ( definition.effects ) definition.effects = definition.effects.map(({saveOutcomePolicy: _policy, ...effect}) => effect);
     }
     if ( timed ) definition.effects = definition.effects.map(effect => (effect.duration
-      ? {...effect, duration: {...effect.duration, value: textRounds * 6, units: "seconds"}} : effect));
+      ? {...effect, duration: {...effect.duration, ...(rolledLength ? {value: rolledLength, units: `${lasts[2].toLowerCase()}s`}
+        : {value: textRounds * 6, units: "seconds"})}} : effect));
     // "the "reduce" effect of the Enlarge/Reduce spell" (Potion of Diminution): only that option's effects, nothing asked.
     const quoted = gains && new RegExp(`${QUOTED.source} effect of the (?:@UUID\\[[^\\]]*\\]\\{)?${spellName}\\b`, "i")
       .exec(plainText(document))?.[1]?.toLowerCase();

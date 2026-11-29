@@ -3002,6 +3002,19 @@ test("a glyph springs once on an action-less trigger, ends, and leaves a radial 
   assert.deepEqual([scene.regions.length, health(far)], [1, 20], "and leaves nothing again");
 });
 
+test("what a glyph leaves works out a duration that is a ValueExpression as it appears, so it still expires", async t => {
+  // Its fixture casts at no level, so a plain product stands in for a cast-level or class-level expression.
+  const leaves = {...EMBERS, persistence: {...EMBERS.persistence, duration: {unit: "round", value: {type: "multiply", terms: [2, 3]}}}};
+  const {scene, farToken, player, areas, intent} = lastingAreaFixture(t, glyph({leaves}));
+  await player.declareActionIntent({...intent, area: {points: [{x: 225, y: 25}]}});
+  const [region] = scene.regions;
+  const flag = region.flags.wildpath.area;
+  await areas.apply(region, flag, farToken, "area.entered");
+  assert.notEqual(scene.regions[0], region);
+  assert.deepEqual(scene.regions[0].flags.wildpath.area.persistence.duration, {unit: "round", value: 6},
+    "a number areaExpired reads");
+});
+
 test("a glyph whose last spring also deals the last of its damage budget still leaves its area", async t => {
   const {scene, targetActor, far, farToken, player, areas, intent} = lastingAreaFixture(t, {triggers: [{on: ["area.entered"], action: BURNING}],
     persistence: {budget: {damage: 4, springs: 1, leaves: EMBERS}}});
@@ -4086,6 +4099,23 @@ test("a lasting area with dispellable: false keeps no cast level: Dispel Magic n
   await cast("Daylight", {light: {bright: 60, dim: 120, sunlight: true, dispels: 9, spellLevel: 3}}, 3);
   assert.deepEqual([ward, shadow, plain].map(region => scene.regions.includes(region)), [true, false, false],
     "a light dispelling darkness of any level ends the others, not it");
+});
+
+test("a lasting area's duration that is a ValueExpression is worked out as it is placed: Magic Circle's hour more a slot level", async t => {
+  const {scene, sourceToken, areas} = lastingAreaFixture(t);
+  const warn = t.mock.method(console, "warn", () => {});
+  const cast = (value, castingLevel) => areas.create({options: {persistentArea: {footprint: {topology: "square",
+    fields: [{x: 1, y: 0}]}, definition: {id: "action:circle", label: "Circle", tags: ["spell"], metadata: {spellLevel: 3},
+      area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "round", value}}}}, sourceTokenId: sourceToken.id,
+    sceneId: scene.id}}, state: {configuration: {castingLevel}}});
+  const hours = {type: "multiply", terms: [600, {type: "subtract", terms: [{type: "context", path: "castLevel"}, 2]}]};
+  const circles = [await cast(hours, 5), await cast(hours, null), await cast(10, 5)];
+  assert.deepEqual(circles.map(region => region.flags.wildpath.area.persistence.duration), [{unit: "round", value: 1800},
+    {unit: "round", value: 600}, {unit: "round", value: 10}], "a 5th-level slot: 3 hours; with no slot, its own level 3; a number unchanged");
+  assert.equal(warn.mock.callCount(), 0);
+  const lost = await cast({type: "class-level", class: "monk"}, 5);
+  assert.equal(lost.flags.wildpath.area.persistence.duration, null, "one its caster can't give lasts until ended");
+  assert.equal(warn.mock.callCount(), 1, "and the GM is told");
 });
 
 test("endWithSource ends only its creature's lasting areas with endsWhen: \"sourceDies\" (S2)", async t => {

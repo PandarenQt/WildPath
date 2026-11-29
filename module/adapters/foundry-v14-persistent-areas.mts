@@ -24,7 +24,7 @@ import {endsOn, hostedRules, itemCounts} from "../helpers/effect-sources.mjs";
 import {withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {durationSeconds} from "../helpers/metamagic.mjs";
-import {fillContextPaths} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, fillContextPaths} from "../helpers/value-expressions.mjs";
 
 type Data = Record<string, unknown>;
 interface Field {[key: string]: unknown}
@@ -759,6 +759,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const spellLevel = Number((placement.definition.metadata as {spellLevel?: unknown} | undefined)?.spellLevel);
     flag.castLevel = (persistence.dispellable === false) ? null : state?.configuration?.castingLevel ?? flag.persistence.light?.spellLevel
       ?? (Number.isFinite(spellLevel) ? spellLevel : null);
+    workDuration(flag, token, state?.configuration?.castingLevel ?? (Number.isFinite(spellLevel) ? spellLevel : null));
     // Cast on an object (Daylight, Darkness): the area surrounds the Token at its center and goes where it goes.
     const chosen = persistence.onObject && (state?.configuration?.choices ?? []).some(choice => (choice.id === persistence.onObject)
       && (choice.value === true));
@@ -774,6 +775,20 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       data.visibility = (globalThis as {CONST?: {REGION_VISIBILITY?: {GAMEMASTER?: number}}}).CONST?.REGION_VISIBILITY?.GAMEMASTER ?? 1;
     }
     return createRegion(token, data, placement.definition);
+  }
+
+  /**
+   * A duration that is a ValueExpression of rounds (Magic Circle's hour more for each slot level above 3), worked out once
+   * as the area is placed (create, deriveArea) with its caster and the level it was cast at; one that can't be read is told
+   * to the GM and lasts until ended.
+   */
+  function workDuration(flag: AreaFlag, caster: AreaToken, castLevel: number | null) {
+    const lasting = flag.persistence.duration?.value as unknown;
+    if ( !lasting || (typeof lasting !== "object") ) return;
+    const worked = evaluateValueExpression(lasting, {actorSystem: (caster.actor as {system?: unknown} | null)?.system ?? null,
+      castLevel}) as {ok: boolean; value: number};
+    flag.persistence.duration = (worked.ok && (worked.value > 0)) ? {...flag.persistence.duration!, value: Math.trunc(worked.value)} : null;
+    if ( !flag.persistence.duration ) gmNotice("WILDPATH.NOTICE.AreaDurationUnread", {name: flag.label}, lasting, {game, logger});
   }
 
   /**
@@ -1416,6 +1431,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const data = persistentAreaRegionData({placement: {footprint: {topology: flag.topology, fields}, sceneId: caster.parent.id,
       sourceTokenId: caster.id, definition}, sourceToken: caster, combat, color: DERIVED_AREA_COLORS.derived});
     Object.assign(data.flags.wildpath.area, {band: flag.band, castLevel: flag.castLevel ?? null, ...(parentRegionId ? {parentRegionId} : {})});
+    workDuration(data.flags.wildpath.area, caster, flag.castLevel ?? null);
     Object.assign(data, {elevation: {...flag.band}, ...(other.levels ? {levels: [...other.levels]} : {})});
     return createRegion(caster, data, definition, created);
   }

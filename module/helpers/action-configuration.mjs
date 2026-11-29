@@ -1297,6 +1297,7 @@ function applyScaleDurationEffect({definition, effect, selection}) {
   const cap = finiteNumber(effect.maxSeconds);
   const seconds = {seconds: 1, second: 1, rounds: 6, round: 6, turns: 6, minutes: 60, minute: 60, hours: 3600, hour: 3600, days: 86400, day: 86400};
   const scaled = duration => {
+    // shortcut: a ValueExpression duration (worked out as it lands) is left as it is; upgrade by multiplying the expression.
     if ( !(finiteNumber(duration?.value) > 0) ) return duration;
     const longer = {...duration, value: duration.value * factor};
     const unit = seconds[String(longer.units ?? "")];

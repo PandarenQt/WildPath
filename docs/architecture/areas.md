@@ -209,6 +209,13 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     triggers: [{on: ["area.entered", "turn.started"], action: { /* an ordinary ActionDefinition */ }}]}}
 ```
 
+- **A duration by expression (2026-11-29).** `duration.value` may be a ValueExpression of rounds instead of a number
+  (Magic Circle's hour more for each slot level above 3). The areas adapter works it out once as the area is placed
+  (workDuration: `create`, and `deriveArea` for what an opened section or a spent budget leaves), with its caster (`actorSystem`) and the level it was cast at (`{type: "context", path: "castLevel"}`: its
+  slot's, else the spell's own), and writes the number into the Region's flag, so `areaExpired` and everything after it
+  read a number. One that can't be read or is not above 0 is told to the GM (`AreaDurationUnread`) and the area lasts
+  until ended. Dice are not rolled here (an effect's are). The Homebrew Builder shows no number for it and keeps it
+  while its rounds field is left empty.
 - **Storage.** A lasting area is a Foundry Region, V14's successor to templates. The rules live in
   `flags.wildpath.area` (schema 1): the covered fields, the caster, the vertical band, the triggers and
   the per-turn record. Foundry draws exactly those fields as a `grid` shape, visible to everyone.
@@ -386,8 +393,9 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     "area:" note. Difficult Terrain "for your enemies" is `affects: "enemies"` (Conjure Minor Elementals).
   - An area lasting for its bars alone drops what its cast only marked or gated (Antilife Shell's marker, Magic Circle's
     teleport save, which stays by hand). Such a ward or side may last "Until dispelled" (no duration: Hallow), a day
-    (14400 rounds: Forbiddance), its activity's duration (a feature's minute) or a formula at its own level (Magic
-    Circle's "@item.level - 2" hours; a higher slot's longer duration is by hand). A passive damage activity whose
+    (14400 rounds: Forbiddance), its activity's duration (a feature's minute) or a formula of its cast level (Magic
+    Circle's "@item.level - 2" hours: `{type: "multiply", terms: [600, <castLevel - 2>]}` rounds, a duration by
+    expression, below; at its own level the formula must give some time). A passive damage activity whose
     condition names entering or a turn boundary is the area's repeat (Forbiddance's), its damage-type choice joining the
     cast's configuration.
   - A utility activity named Move whose text says "you can move the <Shape> up to N feet", beside the activity placing

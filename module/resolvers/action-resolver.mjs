@@ -1033,7 +1033,7 @@ export function effectEntrySkip(request, entry, damagedTargets=null) {
 }
 
 export function resolveActionEffects({effects, targetResolution, attackResolution, saveResolution, actionContext, damagedTargets=null,
-  amountOf=null}) {
+  amountOf=null, durationOf=null}) {
   const requests = normalizeActionConditionEffectRequests({effects, actionContext});
   const conditionPlans = [];
   const mutationPlans = [];
@@ -1099,6 +1099,9 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
         }
         conditionDefinitions = {...conditionDefinitions, [request.conditionId]: stampEffectAmount(custom, amount)};
       }
+      // A duration worked out only for an effect that lands (`durationOf`: one that is a ValueExpression, or a roll).
+      let duration = request.duration;
+      if ( durationOf ) ({duration, conditionDefinitions} = durationOf(request, conditionDefinitions));
       const metadata = {
         ...(request.metadata ?? {}),
         target: entry.target,
@@ -1114,7 +1117,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
         target: entry.target,
         existingConditions: existingConditionsForEffectTarget(request, entry),
         conditionDefinitions,
-        duration: request.duration,
+        duration,
         concentration: request.concentration,
         source: request.source,
         origin: request.origin,
