@@ -1,8 +1,8 @@
 import {buildFoundryActionUseIntent} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
 import {placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
-import {areaClickCount} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaOfFlag, ownArea, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaClickCount, areaPlacementCount} from "../adapters/foundry-v14-area-placement.mjs";
+import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
 import {searchHidden} from "../adapters/foundry-v14-search.mjs";
 import {promptActionConfiguration} from "../adapters/foundry-v14-prompt-adapter.mjs";
@@ -254,14 +254,20 @@ export default class WildPathItem extends Item {
     const moving = definition.ok ? definition.definition?.moveArea : null;
     if ( moving ) {
       const sourceToken = this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
-      const found = sourceToken?.parent ? ownArea(sourceToken.parent, {of: moving.of, actorRef: this.actor.uuid}) : null;
-      if ( !found || !globalThis.canvas?.ready ) {
+      const own = sourceToken?.parent ? areasLeftBy(sourceToken.parent, {of: moving.of, actorRef: this.actor.uuid}) : [];
+      if ( !own.length || !globalThis.canvas?.ready ) {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.AREA.NothingToMove"));
         return false;
       }
-      const area = await placeFoundryArea({sourceToken, definition: {targeting: {type: "area"}, area: areaOfFlag(found.flag)}});
-      if ( !area ) return false;
-      built.intent.area = area;
+      // `each`: every one it left, in turn, the one moving shown where it is (a Ring of Shooting Stars' spheres).
+      const moves = [];
+      for ( const found of moving.each ? own : own.slice(0, 1) ) {
+        const area = await placeFoundryArea({sourceToken, definition: {targeting: {type: "area"}, area: areaOfFlag(found.flag)},
+          marked: moving.each ? found.flag.fields : []});
+        if ( !area ) return false;
+        moves.push({regionId: found.region.id, points: area.points});
+      }
+      built.intent.area = {points: moves[0].points, ...(moving.each ? {moves} : {})};
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
     }
     // An area is placed on the canvas first; the authority derives its fields and targets from these clicks.
@@ -277,6 +283,12 @@ export default class WildPathItem extends Item {
       const placing = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? definition.definition) : definition.definition;
       const area = areaClickCount(placing) ? await placeFoundryArea({definition: placing, sourceToken}) : {points: []};
       if ( !area ) return false;
+      // Several lasting areas from one use (`persistence.count`): each other one placed in turn.
+      for ( let more = areaPlacementCount(placing) - 1; more > 0; more-- ) {
+        const next = await placeFoundryArea({definition: placing, sourceToken});
+        if ( !next ) return false;
+        (area.more ??= []).push(next.points);
+      }
       built.intent.area = area;
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
     }

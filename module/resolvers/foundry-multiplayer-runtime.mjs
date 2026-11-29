@@ -23,8 +23,8 @@ import {createFoundryV14ChatCardAdapter} from "../adapters/foundry-v14-chat-card
 import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "../adapters/foundry-v14-reaction-provider.mjs";
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
-import {foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,createFoundryPersistentAreas, ownArea, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
+import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, requiresContext} from "../helpers/combat.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, helpedByAlly} from "../adapters/foundry-v14-auras.mjs";
@@ -1096,7 +1096,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     // Its cover against this Action (walls and creatures between): +2 or +5 to its AC and Dexterity saves.
     const holds = (targetActor !== actor) && heldThere(targetActor);
     const cover = definition ? actionCover({definition, sourceToken, targetToken: targetTokenFor(targetActor, hint, game),
-      points: intent.area?.points ?? [], noCover: Boolean(authorityAction && noCover) || landingIds.has(hint.tokenId) || holds
+      points: ref.areaPoints ?? intent.area?.points ?? [], noCover: Boolean(authorityAction && noCover) || landingIds.has(hint.tokenId) || holds
         || Boolean(ref.reflected), item: action}) : "none";
     // An automatic Action on several creatures (a death burst; an aura or lasting area only by its own Total Cover, a
     // swallowed creature's) leaves out one behind Total Cover or on another plane, rather than failing for all of them.
@@ -3536,17 +3536,36 @@ export async function endEffectsWhenAttacked({state}, {fromUuid}) {
 /**
  * Where an Action that moves its creature's lasting area (`moveArea`, Moonbeam's Magic action) takes it: the area that
  * creature left with the Action `of`, laid out at the clicked point with its own shape and size, no farther than
- * `distance` feet from where it is, as hollow or thick as it was made (its `width`). `{ok, move: {sceneId, regionId, fields}}`.
+ * `distance` feet from where it is, as hollow or thick as it was made (its `width`). `{ok, move: {sceneId, regionId, fields}}`,
+ * a list of them with `each`.
  */
 function foundryAreaMove({definition, actor, intent, sourceToken}) {
   const scene = sourceToken?.parent ?? null;
-  const found = scene ? ownArea(scene, {of: definition.moveArea.of, actorRef: actor.uuid}) : null;
-  if ( !found ) return {ok: false, key: "WILDPATH.REFUSAL.NoArea", reason: "There is no area of yours to move."};
+  const own = scene ? areasLeftBy(scene, {of: definition.moveArea.of, actorRef: actor.uuid}) : [];
+  const none = {ok: false, key: "WILDPATH.REFUSAL.NoArea", reason: "There is no area of yours to move."};
+  if ( !definition.moveArea.each ) return own[0] ? areaMoveTo({definition, found: own[0], points: intent.area?.points ?? [], sourceToken}) : none;
+  // `each`: every one it left, in turn (a Ring of Shooting Stars' spheres), each named by its Region and placed by its own
+  // clicks (`intent.area.moves`); one not sent stays where it is.
+  const sent = normalizeArray(intent.area?.moves);
+  const ids = sent.map(entry => String(entry?.regionId ?? ""));
+  if ( !sent.length || (new Set(ids).size !== ids.length) ) return none;
+  const moves = [];
+  for ( const [index, entry] of sent.entries() ) {
+    const found = own.find(({region}) => region.id === ids[index]);
+    const moved = found ? areaMoveTo({definition, found, points: entry?.points ?? [], sourceToken}) : none;
+    if ( !moved.ok ) return moved;
+    moves.push(moved.move);
+  }
+  return {ok: true, move: moves};
+}
+
+/** One lasting area moved to its clicked place (foundryAreaMove), or why not. */
+function areaMoveTo({definition, found, points, sourceToken}) {
+  const scene = sourceToken.parent;
   if ( found.flag.attached ) return {ok: false, key: "WILDPATH.REFUSAL.AreaAttached", reason: "That area moves with its creature."};
   // Its walls, and the creatures it pushed out, stay true to where it was made.
   if ( found.flag.persistence?.blocks ) return {ok: false, key: "WILDPATH.REFUSAL.AreaFixed", reason: "That area can't be moved."};
-  const placed = foundryAreaFootprint({definition: {area: areaOfFlag(found.flag), targeting: {type: "area"}}, sourceToken,
-    points: intent.area?.points ?? []});
+  const placed = foundryAreaFootprint({definition: {area: areaOfFlag(found.flag), targeting: {type: "area"}}, sourceToken, points});
   if ( !placed.ok ) return {ok: false, reason: placed.reason};
   const from = areaFieldsCenter(found.flag.fields, scene);
   const to = areaFieldsCenter(placed.footprint.fields, scene);
@@ -3572,18 +3591,32 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
   const chosen = intent.configuration?.choices ? resolveActionConfiguration({definition: own, actorSystem: foundryActorSystemSnapshot(actor),
     choices: intent.configuration.choices}) : null;
   const definition = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? own) : own;
-  const placed = foundryAreaFootprint({definition, sourceToken, points: intent.area?.points ?? []});
-  if ( !placed.ok ) return placed;
+  // A use placing several lasting areas (`persistence.count`: a Ring of Shooting Stars' spheres) sends each other one's
+  // clicks (`intent.area.more`), as many as it places, each placed as the first.
+  const others = normalizeArray(intent.area?.more);
+  if ( others.length !== (areaPlacementCount(definition) - 1) ) {
+    return {ok: false, reason: `This Action places ${areaPlacementCount(definition)} areas; ${others.length + 1} were placed.`};
+  }
+  const placements = [{points: intent.area?.points ?? [], placed: foundryAreaFootprint({definition, sourceToken, points: intent.area?.points ?? []})},
+    ...others.map(points => ({points: normalizeArray(points), placed: foundryAreaFootprint({definition, sourceToken, points: normalizeArray(points)})}))];
+  const unplaced = placements.find(entry => !entry.placed.ok);
+  if ( unplaced ) return unplaced.placed;
+  const [{placed}] = placements;
   // A creature behind Total Cover from its point of origin is not in it, nor one on another plane (the Ethereal), nor
-  // one its `targeting.eligible` leaves out (the Vrock's screech: one that can't hear it, a demon).
-  const targetRefs = foundryAreaTargetTokens({sourceToken, footprint: placed.footprint, definition})
-    .filter(token => actionCover({definition, sourceToken, targetToken: token, points: intent.area?.points ?? []}) !== "total")
-    .filter(token => (token.id === sourceToken.id) || (planeOf(token.actor) === planeOf(sourceToken.actor)))
-    .filter(token => !ineligible(definition, token, sourceToken))
-    .map(token => ({actorRef: token.actor?.uuid ?? null, tokenId: token.id, sceneId: token.parent?.id ?? null}))
+  // one its `targeting.eligible` leaves out (the Vrock's screech: one that can't hear it, a demon). In several, once.
+  const seen = new Set();
+  // Each of several keeps the placement it is in (`areaPoints`), whose origin its cover is then judged from.
+  const targetRefs = placements.flatMap(({points, placed: {footprint}}) => foundryAreaTargetTokens({sourceToken, footprint, definition})
+    .filter(token => actionCover({definition, sourceToken, targetToken: token, points}) !== "total").map(token => ({token, points})))
+    .filter(({token}) => !seen.has(token.id) && seen.add(token.id))
+    .filter(({token}) => (token.id === sourceToken.id) || (planeOf(token.actor) === planeOf(sourceToken.actor)))
+    .filter(({token}) => !ineligible(definition, token, sourceToken))
+    .map(({token, points}) => ({actorRef: token.actor?.uuid ?? null, tokenId: token.id, sceneId: token.parent?.id ?? null,
+      ...(placements.length > 1 ? {areaPoints: points} : {})}))
     .filter(ref => ref.actorRef);
-  // A lasting area becomes a Region once the Action completes (see createFoundryPersistentAreas).
+  // A lasting area becomes a Region once the Action completes (see createFoundryPersistentAreas), each of several its own.
   const persistentArea = definition.area?.persistence ? {footprint: clonePlainData(placed.footprint, "area.footprint"),
+    ...(placements.length > 1 ? {more: placements.slice(1).map(entry => clonePlainData(entry.placed.footprint, "area.footprint"))} : {}),
     definition: clonePlainData(definition, "area.definition"), sourceTokenId: sourceToken.id, sceneId: sourceToken.parent.id} : null;
   return {ok: true, footprint: placed.footprint, targetRefs, persistentArea};
 }

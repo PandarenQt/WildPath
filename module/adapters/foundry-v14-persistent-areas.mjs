@@ -133,6 +133,8 @@ function reaches(flag, trigger, token, except = []) {
     // area trigger never carries one to the authority (runAuthorityAction sets its own targeting); add both when one must.
     return (planeOf(token.actor) === planeOf(caster?.actor))
         && !((token.actor?.uuid !== flag.sourceActorRef) && token.actor?.unaffectingRule?.(trigger.action ?? {}, { except }))
+        // Another creature only (`targeting.notSelf`: "a creature other than you", a Ring of Shooting Stars' sphere).
+        && !(trigger.action?.targeting?.notSelf && (token.id === flag.sourceTokenId))
         && !ineligibleTarget(trigger.action?.targeting?.eligible, token, caster);
 }
 const releases = (flag) => flag.persistence.triggers.some(trigger => (trigger.action?.effects ?? []).some(leavesArea));
@@ -456,9 +458,12 @@ function attachedVisibility(token) {
 export function sceneAreas(scene) {
     return [...(scene.regions ?? [])].flatMap(region => region.flags?.wildpath?.area ? [{ region, flag: region.flags.wildpath.area }] : []);
 }
-/** The lasting area a creature (`actorRef`) left with the Action `of` (its definition id), on `scene`; null when none. */
-export function ownArea(scene, { of, actorRef }) {
-    return sceneAreas(scene).find(({ flag }) => (flag.actionDefinitionId === of) && (flag.sourceActorRef === actorRef)) ?? null;
+/**
+ * Every lasting area a creature (`actorRef`) left with the Action `of` (its definition id), on `scene`: one, or each of a
+ * use placing several (`persistence.count`).
+ */
+export function areasLeftBy(scene, { of, actorRef }) {
+    return sceneAreas(scene).filter(({ flag }) => (flag.actionDefinitionId === of) && (flag.sourceActorRef === actorRef));
 }
 /**
  * The area a lasting area was made with (its shape, size and width), to lay it out again where it moves (`moveArea`): the
@@ -526,7 +531,16 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     const owning = new Map();
     // The invalid CarriedArea rules (owner uuid|rule id) the GM has been told of once (ownAreas).
     const refused = new Set();
-    async function create({ options, state }, { anchor = null, pending = null, carriedBy = null } = {}) {
+    /** The lasting area an Action leaves (the first one's Region), and each other one of a use placing several (`more`). */
+    async function create(event, extra = {}) {
+        const region = await createOne(event, extra);
+        const placement = event.options.persistentArea;
+        for (const footprint of placement?.more ?? []) {
+            await createOne({ ...event, options: { ...event.options, persistentArea: { ...placement, footprint, more: [] } } }, extra);
+        }
+        return region;
+    }
+    async function createOne({ options, state }, { anchor = null, pending = null, carriedBy = null } = {}) {
         // The area as cast: its configured definition, so an upcast's dice stay in its triggers for its whole life.
         const placement = options.persistentArea && state?.configuration?.effectiveDefinition
             ? { ...options.persistentArea, definition: state.configuration.effectiveDefinition } : options.persistentArea;
@@ -1877,13 +1891,21 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         }
         return applied;
     }
-    /** After an Action that moves its caster's lasting area (`options.areaMove`: its Region and new fields). */
+    /**
+     * After an Action that moves its caster's lasting area (`options.areaMove`: its Region and new fields), or each of several
+     * in turn (a list, `moveArea.each`); one an earlier move sprang out is gone and passed by.
+     */
     async function move({ options }) {
-        const moving = options?.areaMove;
-        if (!moving || !isActiveGM())
+        const moves = [options?.areaMove ?? []].flat();
+        if (!moves.length || !isActiveGM())
             return [];
-        const region = [...(game.scenes?.get(moving.sceneId)?.regions ?? [])].find(entry => entry.id === moving.regionId);
-        return region ? relocate(region, moving.fields) : [];
+        const states = [];
+        for (const moving of moves) {
+            const region = [...(game.scenes?.get(moving.sceneId)?.regions ?? [])].find(entry => entry.id === moving.regionId);
+            if (region)
+                states.push(...await relocate(region, moving.fields));
+        }
+        return states;
     }
     /**
      * The GM dragged a lasting area's Region: its fields follow the cells now drawn. A blocking area (`persistence.blocks`)

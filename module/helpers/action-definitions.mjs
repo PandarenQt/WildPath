@@ -44,7 +44,9 @@ export const ACTION_ENDINGS = Object.freeze(["attacked", "attackedBySource", "at
  * When a creature an effect reached repeats the save that let it in (2024: "At the end of each of its turns, the target
  * repeats the save, ending the spell on itself on a success"): `turnEnd` or `turnStart` of its own turns.
  */
-export const REPEAT_SAVE_TIMINGS = Object.freeze(["turnEnd", "turnStart"]);
+/** The most lasting areas one use places (`area.persistence.count`), and the most the authority's sanitizer passes on. */
+export const MAX_AREA_PLACEMENTS = 21;
+export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
 
 /**
  * An item row (`type: "item"`): which Item it acts on, `granting` (the Item this use belongs to, its user's own) or `held`
@@ -328,9 +330,11 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
   }
-  if ( definition.moveArea && (!definition.moveArea.of || !(Number(definition.moveArea.distance) > 0)) ) {
+  // `each: true` moves every area its creature left with `of` in turn (a use placing several: persistence.count).
+  if ( definition.moveArea && (!definition.moveArea.of || !(Number(definition.moveArea.distance) > 0)
+    || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "moveArea",
-      "Moving an area names the Action that left it (of) and a positive number of feet."));
+      "Moving an area names the Action that left it (of), a positive number of feet and, to move each it left, each: true."));
   }
   validatePredicateCandidates(definition, errors);
   validateTargeting(definition, errors);
@@ -1661,10 +1665,10 @@ function validatePredicateCandidates(definition, errors) {
   for ( const candidate of candidates ) validatePredicate(candidate.value, candidate.path, errors);
 }
 
-/** The `{{token}}`s its own choices bind (bindChoice: its token, else the choice's id). */
+/** The `{{token}}`s its own choices bind (bindChoice: its token, else the choice's id), each to its choice. */
 function boundTokens(definition) {
-  return new Set((definition.configuration ?? []).flatMap(choice => normalizeArray(choice?.effects)
-    .filter(effect => ["bindChoice", "bind-choice"].includes(effect?.type)).map(effect => effect.token ?? choice.id)));
+  return new Map((definition.configuration ?? []).flatMap(choice => normalizeArray(choice?.effects)
+    .filter(effect => ["bindChoice", "bind-choice"].includes(effect?.type)).map(effect => [effect.token ?? choice.id, choice])));
 }
 
 function validatePredicate(predicate, path, errors, bound=null) {
@@ -1832,6 +1836,20 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     fail(".includesSpace", "A lasting area's includesSpace is true or false.");
   } else if ( (persistence.includesSpace === true) && !surrounds ) {
     fail(".includesSpace", "Only an area that surrounds a creature or object covers its space: an emanation, or one cast on an object.");
+  }
+  // How many of it one use places, each by its own clicks (a Ring of Shooting Stars' spheres): a whole number above 0, or
+  // a `{{choice}}` its Action binds (the number chosen). Only an Action's own placed area: not an emanation, one cast on
+  // an object, nor what an area leaves. At most MAX_AREA_PLACEMENTS (a bound choice's own max too), as many as the
+  // authority's sanitizer passes on, so a use is never refused after every click.
+  const count = persistence.count;
+  const countChoice = bound?.get?.(/^\{\{([\w-]+)\}\}$/u.exec(String(count))?.[1]);
+  const countMax = countChoice ? Number(countChoice.max) : count;
+  if ( (count != null) && !((Number.isInteger(count) && (count > 0)) || countChoice) ) {
+    fail(".count", "A lasting area's count is a whole number above 0, or a {{choice}} its Action binds.");
+  } else if ( (count != null) && !(countMax <= MAX_AREA_PLACEMENTS) ) {
+    fail(".count", `A lasting area's count (or its choice's max) is at most ${MAX_AREA_PLACEMENTS}.`);
+  } else if ( (count != null) && (surrounds || (path !== "area.persistence")) ) {
+    fail(".count", "Only an Action's own placed area comes several at once: not an emanation, one cast on an object, nor one an area leaves.");
   }
   // The rules its caster has while it lasts (the areas adapter's markSource): Conjure Minor Elementals' extra damage.
   if ( (persistence.sourceRules != null) && !Array.isArray(persistence.sourceRules) ) {
@@ -2049,8 +2067,11 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
       }
       return;
     }
-    // Its Action may read its area's age (`area.ticks`), which the areas adapter writes in as it runs.
-    const action = validateActionDefinition(trigger?.action ?? null, {areaTrigger: true});
+    // Its Action may read its area's age (`area.ticks`), which the areas adapter writes in as it runs. A token standing
+    // alone that its Action's choice binds (`"{{pieces}}"`: a count chosen) is a number once bound, as for a predicate.
+    const tokens = bound?.size ? JSON.parse(JSON.stringify(trigger.action).replace(/"\{\{([\w-]+)\}\}"/gu,
+      (whole, token) => (bound.has(token) ? "1" : whole))) : trigger.action;
+    const action = validateActionDefinition(tokens, {areaTrigger: true});
     if ( !action.ok ) fail(`.triggers.${index}.action`, action.errors?.[0]?.reason ?? action.reason ?? "Invalid ActionDefinition.");
   });
 }

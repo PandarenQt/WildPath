@@ -397,6 +397,12 @@ test("push.out steps each creature its push gates out of the Action's own area t
   const parent = await createFoundryForcedMovement({game, fromUuid: () => again.tokens.get("caster")})
     .afterResolution({state, options: {parentArea: {regionId: "fissure", fields: fissure}}});
   assert.deepEqual([parent.map(token => token.id), again.tokens.get("saved").updates[0].data], [["saved", "caster"], {x: 1200, y: 800}]);
+  // Several areas one use placed (persistence.count): out of each, the one its creature stands in being any of them.
+  const split = scene([["caster", 1000, 1000], ["saved", 1100, 900], ["failed", 1100, 1100], ["outside", 1500, 1000]]);
+  const several = await createFoundryForcedMovement({game, fromUuid: () => split.tokens.get("caster")}).afterResolution({state,
+    options: {persistentArea: {footprint: {fields: fissure.filter(field => field.y === 10)}, more: [{fields: fissure.filter(field => field.y === 11)}]}}});
+  assert.deepEqual([several.map(token => token.id), split.tokens.get("saved").updates[0].data], [["saved", "caster"], {x: 1200, y: 800}],
+    "the saved creature in the second area steps out too");
 });
 
 test("a push stops at the edge of an area whose bars judge forced moves, as at a wall; one barring only voluntary moves lets it in", async () => {

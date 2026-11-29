@@ -10202,3 +10202,103 @@ test("a potion is drunk by a user with no Token the authority sees: its range ne
   assert.deepEqual(planned.state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target.target.actorId),
     ["source-model"], "Hasted on its drinker");
 });
+
+// Gap-analysis multi-area: one use placing several lasting areas (`persistence.count`), each moved in turn (`moveArea.each`).
+const SPHERE = {...BURNING, id: "action:sphere-discharge", targeting: {type: "single", notSelf: true}};
+
+test("a use placing several lasting areas makes each a Region of its own from its own clicks, its creatures hit once", async t => {
+  const {scene, game, intent, targetActor, far, player} = lastingAreaFixture(t, {on: ["area.entered"], action: SPHERE,
+    persistence: {count: 2, budget: {springs: 1}}});
+  const refused = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 125, y: 25}]}}, senderUserId: "player-a", game});
+  assert.equal(refused.ok, false, "two areas need two placements");
+  const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}], more: [[{x: 275, y: 25}]]}});
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  assert.deepEqual(scene.regions.map(region => region.flags.wildpath.area.fields.length), [9, 9], "two Regions, one at each click");
+  assert.notDeepEqual(scene.regions[0].flags.wildpath.area.fields, scene.regions[1].flags.wildpath.area.fields);
+  assert.deepEqual([targetActor.system.resources.health.value, far.system.resources.health.value], [24, 24], "each burst hits its own creature");
+  // Both on one spot: a creature in both is still one target.
+  const twice = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 125, y: 25}], more: [[{x: 125, y: 25}]]}},
+    senderUserId: "player-a", game});
+  assert.deepEqual([twice.ok, twice.options.targets.map(target => target.tokenId), twice.options.persistentArea.more.length],
+    [true, ["target-token"], 1]);
+});
+
+test("a creature in a later area of a use placing several is judged for cover from that area's own origin", async t => {
+  const blast = {...fortitudeBlast("agility"), range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {count: 2, duration: {unit: "round", value: 10}}}};
+  const {scene, game, intent} = syntheticRuntimeFixture(t, blast);
+  scene.tokens.get = id => scene.tokens.find(token => token.id === id);
+  // A low wall only between the first area's origin (field 5,3, empty) and the target's top corners (Half Cover), the
+  // target at (1,0) standing in the second area (2,0).
+  walled(t, scene, (a, b) => (a.x === 275) && (a.y === 175) && (b.y < 10));
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game,
+    intent: {...intent, area: {points: [{x: 275, y: 175}], more: [[{x: 125, y: 25}]]}}});
+  assert.equal(resolved.ok, true, resolved.reason);
+  assert.deepEqual([resolved.options.targets.map(target => target.tokenId), resolved.options.context.cover ?? [],
+    resolved.options.save?.modifiersByTarget?.["target-token"] ?? 0], [["target-token"], [], 0], "no cover from its own sphere");
+});
+
+test("a creature's several areas move each in turn (moveArea.each), named by Region; a moved piece springs on a creature, not on its caster", async t => {
+  const {scene, sourceToken, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"],
+    action: SPHERE, persistence: {count: 2, budget: {springs: 1}}});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}], more: [[{x: 275, y: 25}]]}});
+  const [first, second] = scene.regions;
+  const fieldsOf = token => createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(token).footprint.fields;
+  const health = targetActor.system.resources.health.value;
+  // The first onto its caster (spared: not sprung), the second onto the target (sprung and gone).
+  await areas.move({options: {areaMove: [{sceneId: scene.id, regionId: first.id, fields: fieldsOf(sourceToken)},
+    {sceneId: scene.id, regionId: second.id, fields: fieldsOf(targetToken)}]}});
+  assert.equal(targetActor.system.resources.health.value, health - 4, "the creature it reached takes its discharge");
+  assert.deepEqual(scene.regions.map(region => region.id), [first.id], "the second sprang once and ended; the first still stands");
+  assert.deepEqual(first.flags.wildpath.area.fields, fieldsOf(sourceToken));
+
+  // Its Action: each sent Region placed by its own clicks, within its distance.
+  const mover = {schemaVersion: 1, id: "action:move-spheres", label: "Move Spheres", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION,
+    amount: 1}]}, targeting: {type: "none"}, moveArea: {of: "action:sphere", distance: 30, each: true}};
+  const moving = syntheticRuntimeFixture(t, mover);
+  moving.scene.grid.measurePath = ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 50 * 5});
+  const sphere = (id, fields) => ({id, flags: {wildpath: {area: {actionDefinitionId: "action:sphere", sourceActorRef: moving.sourceActor.uuid,
+    topology: "square", fields, shape: "radial", size: 5, persistence: {}}}}});
+  moving.scene.regions = [sphere("a", [{x: 3, y: 3}]), sphere("b", [{x: 6, y: 6}])];
+  const use = moves => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: moving.game,
+    intent: {...moving.intent, area: {points: moves[0]?.points ?? [], moves}}});
+  const moved = await use([{regionId: "a", points: [{x: 225, y: 225}]}, {regionId: "b", points: [{x: 375, y: 375}]}]);
+  assert.equal(moved.ok, true, moved.reason);
+  assert.deepEqual(moved.options.areaMove.map(entry => [entry.regionId, entry.fields.length]), [["a", 9], ["b", 9]]);
+  assert.equal((await use([{regionId: "b", points: [{x: 375, y: 375}]}])).options.areaMove.length, 1, "one left where it is");
+  for ( const [moves, why] of [[[{regionId: "a", points: [{x: 225, y: 225}]}, {regionId: "a", points: [{x: 225, y: 225}]}], "one twice"],
+    [[{regionId: "z", points: [{x: 225, y: 225}]}], "not its own"], [[], "none"],
+    [[{regionId: "a", points: [{x: 225, y: 225}]}, {regionId: "b", points: [{x: 675, y: 675}]}], "one too far"]] ) {
+    assert.equal((await use(moves)).ok, false, why);
+  }
+  // Without each, its first area moves by the plain clicks, as before.
+  delete mover.moveArea.each;
+  const plain = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: moving.game,
+    intent: {...moving.intent, area: {points: [{x: 225, y: 225}]}}});
+  assert.deepEqual([plain.ok, plain.options?.areaMove?.regionId], [true, "a"], plain.reason);
+});
+
+test("a lasting area's count and moveArea.each are validated; a trigger may use a token its Action's choice binds", () => {
+  const area = (persistence, extra={}) => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {triggers: [{on: ["area.entered"], action: BURNING}], ...persistence}}, ...extra});
+  const paths = definition => validateActionDefinition(definition).errors.map(error => error.path);
+  const chosen = {configuration: [{id: "pieces", type: "number", min: 1, max: 4, effects: [{type: "bindChoice"}]}]};
+  assert.deepEqual([paths(area({count: 3})), paths(area({count: "{{pieces}}"}, chosen))], [[], []]);
+  for ( const count of [0, 1.5, "{{pieces}}", "three"] ) assert.deepEqual(paths(area({count})), ["area.persistence.count"], `count ${count}`);
+  // No more than the sanitizer passes on (MAX_AREA_PLACEMENTS), so a use is never refused after every click.
+  const most = max => ({configuration: [{...chosen.configuration[0], max}]});
+  assert.deepEqual([paths(area({count: 21})), paths(area({count: 22})), paths(area({count: "{{pieces}}"}, most(22))),
+    paths(area({count: "{{pieces}}"}, most(undefined)))], [[], ["area.persistence.count"], ["area.persistence.count"], ["area.persistence.count"]]);
+  assert.equal(sanitizeActionIntentPayload({area: {points: [{x: 0, y: 0}], more: Array.from({length: 25}, () => [{x: 0, y: 0}])}})
+    .area.more.length, 20, "the sanitizer passes on the 20 others a count of 21 sends");
+  assert.deepEqual(paths({...area({count: 2}), area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {count: 2}}}),
+    ["area.persistence.count"], "an emanation surrounds one creature");
+  const table = {...BURNING, damage: [{...BURNING.damage[0], expression: {type: "table", key: {type: "constant", value: "{{pieces}}"},
+    rows: {1: {type: "dice", number: 4, faces: 12}}}}]};
+  const keyed = {triggers: [{on: ["area.entered"], action: table}]};
+  assert.deepEqual([paths(area(keyed, chosen)), paths(area(keyed))], [[], ["area.persistence.triggers.0.action"]],
+    "bound by its choice, else no number");
+  const mover = each => ({schemaVersion: 1, id: "action:m", label: "M", costs: {allOf: []}, targeting: {type: "none"},
+    moveArea: {of: "action:a", distance: 30, each}});
+  assert.deepEqual([paths(mover(true)), paths(mover(undefined)), paths(mover("yes"))], [[], [], ["moveArea"]]);
+});

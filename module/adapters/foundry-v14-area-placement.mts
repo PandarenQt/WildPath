@@ -13,7 +13,7 @@ interface Footprint {topology: string; fields: Field[]; boundaryVertices?: Array
 interface Token {id: string; parent: unknown; actor?: {statuses?: Iterable<string>} | null; elevation?: number; depth?: number; x?: number; y?: number; width?: number; height?: number}
 interface AreaDefinition {
   area?: {shape?: string | null; size?: {value?: number} | null; width?: {value?: number} | null; height?: {value?: number} | null;
-    persistence?: {includesSpace?: boolean} | null} | null;
+    persistence?: {includesSpace?: boolean; count?: unknown} | null} | null;
   range?: {type?: string; normal?: {value?: number}; distance?: {value?: number}} | null;
 }
 /** Why a placement is not (yet) valid; the placement UI shows `WILDPATH.AREA.<code>`. */
@@ -33,6 +33,15 @@ const cornersAgainst = cubeCornersAgainst as unknown as (fields: Array<{x: numbe
 export function areaClickCount(definition: AreaDefinition): number {
   const shape = definition.area?.shape;
   return shape === AREA_SHAPES.EMANATION ? 0 : (((shape === AREA_SHAPES.RADIAL) || (shape === AREA_SHAPES.CUBE)) ? 1 : 2);
+}
+
+/**
+ * How many lasting areas one use places (`persistence.count`, bound by its choice by now: a Ring of Shooting Stars'
+ * spheres), each by its own clicks; 1 without one.
+ */
+export function areaPlacementCount(definition: AreaDefinition): number {
+  const count = Math.trunc(Number(definition.area?.persistence?.count));
+  return (count > 1) ? count : 1;
 }
 
 /** The lang key telling the player how to place this area: a wall starts on any field in range, a cone or line on the caster's edge. */

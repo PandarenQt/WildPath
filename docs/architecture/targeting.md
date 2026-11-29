@@ -108,7 +108,9 @@ above:
   `WILDPATH.COMMON.NotWilling`. The converter writes it on a buff whose text says "willing creature" (Haste, Fly, Water
   Breathing; not one that may take "an unwilling creature", nor one with an attack, save or damage), on drunk potions,
   Heightened Focus and Dimension Door. Its owner is not asked.
-- `notSelf: true`: another creature only (Help); the source itself is refused with `WILDPATH.COMMON.NotSelf`.
+- `notSelf: true`: another creature only (Help); the source itself is refused with `WILDPATH.COMMON.NotSelf`. A lasting
+  area's trigger with it never acts on its caster (areas.md: "a creature other than you", a Ring of Shooting Stars'
+  sphere neither discharges at nor is spent on its own user).
 - `selfIfNone: true`: with no creature chosen the source is the target, as `type: "self"` (a potion drunk unless
   given to another creature).
 - `sourceCondition: "<condition id>"` (2026-11-14): each target must have that condition from the source

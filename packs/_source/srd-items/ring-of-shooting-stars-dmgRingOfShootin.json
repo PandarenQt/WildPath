@@ -31,13 +31,13 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "\"Lightning Sphere Save\" is passive or triggered: not automated"
+          "area: what else its description says is by hand"
         ]
       },
       "grants": [
         "160hfrl1xh9b6900",
         "3ekh4lbxpk1d0000",
+        "1mj6rr71fksji100",
         "2ul9qncjx4xn0000"
       ]
     }

@@ -15,6 +15,14 @@ export function areaClickCount(definition) {
     const shape = definition.area?.shape;
     return shape === AREA_SHAPES.EMANATION ? 0 : (((shape === AREA_SHAPES.RADIAL) || (shape === AREA_SHAPES.CUBE)) ? 1 : 2);
 }
+/**
+ * How many lasting areas one use places (`persistence.count`, bound by its choice by now: a Ring of Shooting Stars'
+ * spheres), each by its own clicks; 1 without one.
+ */
+export function areaPlacementCount(definition) {
+    const count = Math.trunc(Number(definition.area?.persistence?.count));
+    return (count > 1) ? count : 1;
+}
 /** The lang key telling the player how to place this area: a wall starts on any field in range, a cone or line on the caster's edge. */
 export function areaPlacementHint(definition) {
     if (areaClickCount(definition) === 1)

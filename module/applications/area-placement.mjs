@@ -25,21 +25,23 @@ const CODE_KEYS = {
  * placement only, never to Foundry's Token selection. Escape or right-click cancels.
  * @returns the placement points, or null when cancelled.
  */
-export function placeFoundryArea({ definition, sourceToken }) {
+export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
     const { canvas, game } = globalThis;
     const adapter = createFoundryV14TacticalGridAdapter({ scene: sourceToken.parent });
     const needed = areaClickCount(definition);
+    const topLeft = (field) => {
+        const center = adapter.fieldToCenterPoint(field);
+        return center.ok && center.point ? [{ x: center.point.x - (canvas.grid.sizeX / 2), y: center.point.y - (canvas.grid.sizeY / 2) }] : [];
+    };
+    const moving = marked.flatMap(topLeft).map(point => ({ ...point, color: ALLY }));
     return pickPoints({
         needed,
         hint: areaPlacementHint(definition),
         highlight: (points, cursor) => {
             const result = foundryAreaFootprint({ definition, sourceToken, points: [...points, cursor] });
             if (!result.ok)
-                return [];
-            const fields = result.footprint.fields.flatMap(field => {
-                const center = adapter.fieldToCenterPoint(field);
-                return center.ok && center.point ? [{ x: center.point.x - (canvas.grid.sizeX / 2), y: center.point.y - (canvas.grid.sizeY / 2) }] : [];
-            });
+                return moving;
+            const fields = [...moving, ...result.footprint.fields.flatMap(topLeft)];
             // Every creature the area would hit, as the authority will find them, allies included (Baldur's Gate 3).
             const source = sourceToken.disposition ?? 0;
             const creatures = foundryAreaTargetTokens({ sourceToken, footprint: result.footprint, definition })

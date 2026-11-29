@@ -3771,15 +3771,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? targetingOf({activity: exploding?.activity ?? activity, system, notes: [], level, scales}) : null;
     // Or a utility spell's lasting area built whole: a glyph that springs once and leaves its Sphere (Symbol), a wall crossed
     // in layers (Prismatic Wall), a light its caster picks for each creature (Conjure Celestial). What else its text says is by hand.
-    const built = (spell && (activity.type === "utility") && (definition.targeting?.type !== "area"))
-      ? (springingArea({document, system, activity, definition, convert})
+    // Or several pieces its user places at once, each springing once (a Ring of Shooting Stars' spheres), a spell's or an item's.
+    const built = ((activity.type === "utility") && (definition.targeting?.type !== "area"))
+      ? ((spell ? (springingArea({document, system, activity, definition, convert})
         ?? layeredArea({document, system, activity, definition, rollTables, convert, level, scales})
-        ?? pickedArea({document, system, activity, definition, convert, level, scales})) : null;
+        ?? pickedArea({document, system, activity, definition, convert, level, scales})) : null)
+        ?? piecesArea({document, system, activity, definition, convert})) : null;
     if ( built ) {
       definition = built.definition;
       for ( const entry of built.folded ) folded.add(entry);
       // Its area holds its concentration (a concentration area's marker).
-      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")).map(note => (note.startsWith("not automated (utility)")
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")).map(note => (/^not automated \(utility[,)]/u.test(note)
         ? AREA_BY_HAND : note)));
     }
     // Or the area only its text gives (Forbiddance's floor): used only when it lasts, and only when the document places none
@@ -6713,6 +6715,75 @@ function springingArea({document, system, activity, definition, convert}) {
       effects: [{type: "keepEffect", effectIds: options.map(entry => slugify(entry.name))}]}]}};
 }
 
+/**
+ * "The first time the sphere comes within 5 feet of a creature other than you that isn't behind Total Cover, the sphere
+ * discharges lightning at that creature and disappears" (Ring of Shooting Stars): a piece springing once on a creature
+ * nearing it; [1] the piece, [2] how near, [3] "other than you".
+ */
+const PIECE_SPRINGS = /\bThe first time the (\w+) comes within (\d+) feet of a creature( other than you)?\b[^.]*?\bdisappears\b/iu;
+/** "takes Lightning damage based on the number of spheres you created, as shown in the following table": [1] its type, [2] the pieces. */
+const PIECES_DAMAGE = /\btakes (\w+) damage based on the number of (\w+) you created\b/iu;
+/** "Each sphere sheds Dim Light in a 30-foot radius": [1] the piece, [2] its radius. */
+const PIECE_LIGHT = /\bEach (\w+) sheds Dim Light in an? (\d+)-foot radius\b/iu;
+/**
+ * A row of the table its damage is read from: "<td>1</td><td>4d12 Lightning</td>", dnd5e's "[[/damage 4d12 lightning]]"
+ * or a cell's paragraph too; [1] the count, [2] and [3] its dice, [4] its type.
+ */
+const PIECES_ROW = /<tr>\s*<td>(?:<p>)?(\d+)(?:<\/p>)?<\/td>\s*<td>(?:<p>)?(?:\[\[\/damage )?(\d+)d(\d+) (\w+)(?:\]\])?(?:<\/p>)?<\/td>\s*<\/tr>/gu;
+/**
+ * What a document's text says of pieces it places several at once, each springing once on the first creature it comes near
+ * (PIECE_SPRINGS): `{reach, notSource, pieces}` (how near, "other than you", the pieces' plural), with `damageType` when its
+ * damage is "based on the number of <pieces> you created" (PIECES_DAMAGE) and `light` (a Dim radius, PIECE_LIGHT, of the
+ * same piece). Null without PIECE_SPRINGS.
+ */
+export function piecesOf(text) {
+  const sprung = PIECE_SPRINGS.exec(String(text ?? ""));
+  if ( !sprung ) return null;
+  const byCount = PIECES_DAMAGE.exec(text);
+  const light = PIECE_LIGHT.exec(text);
+  const lit = light && (light[1].toLowerCase() === sprung[1].toLowerCase());
+  return {reach: Number(sprung[2]), notSource: Boolean(sprung[3]), pieces: (byCount?.[2] ?? `${sprung[1]}s`).toLowerCase(),
+    ...(byCount ? {damageType: byCount[1].toLowerCase()} : {}), ...(lit ? {light: Number(light[2])} : {})};
+}
+
+/**
+ * A use placing several lasting pieces, as many as its user chooses (dnd5e: a utility whose template count is its scaling,
+ * `@scaling` up to its `max`; Ring of Shooting Stars' Lightning Spheres), each springing once on the first creature it comes
+ * near (piecesOf): each piece a radial area of that reach (`persistence.count` bound to a `number` choice, `pieces`),
+ * springing once (`budget.springs: 1`) on a creature entering it (one it is moved onto too), its Action the one passive save
+ * beside it, sparing its user where its text says "other than you" (`targeting.notSelf`), lasting as its activity does, with its
+ * light. Damage "based on the number of <pieces> you created" is the dice of the table its description holds (PIECES_ROW),
+ * keyed on the count chosen. `{definition, folded}`, or null without the wording, that one save, or (when its damage is by
+ * the number) that table, every row of its type.
+ */
+function piecesArea({document, system, activity, definition, convert}) {
+  const read = piecesOf(plainText(document));
+  const most = activity.consumption?.scaling?.allowed ? number(activity.consumption.scaling.max) : null;
+  if ( !read || !(most > 1) || (String(pick(activity, system, "target").template?.count ?? "").trim() !== "@scaling") ) return null;
+  const saves = Object.values(system.activities ?? {}).filter(entry => (entry !== activity) && (entry.type === "save")
+    && !pick(entry, system, "activation").type);
+  const saved = (saves.length === 1) ? convert(saves[0]) : null;
+  if ( !saved?.save ) return null;
+  const type = read.damageType;
+  const rows = type ? [...String(document.system?.description?.value ?? "").matchAll(PIECES_ROW)] : [];
+  if ( type && (!DAMAGE_TYPES.includes(type) || !rows.length || rows.some(row => row[4].toLowerCase() !== type)) ) return null;
+  const damage = type ? [{id: "damage-1", damageType: type, expression: {type: "table", key: {type: "constant", value: "{{pieces}}"},
+    rows: Object.fromEntries(rows.map(row => [row[1], {type: "dice", number: Number(row[2]), faces: Number(row[3])}]))},
+  saveOutcomePolicy: {success: (saves[0].damage?.onSave === "half") ? "half" : "none", failure: "full"}}] : saved.damage ?? [];
+  const action = {...repeatAction(definition, document, {...saved, damage}),
+    ...(read.notSource ? {targeting: {type: "single", notSelf: true}} : {})};
+  const duration = pick(activity, system, "duration") ?? {};
+  const rounds = (number(duration.value) || 0) * (AREA_ROUNDS[duration.units] ?? 0);
+  return {folded: saves, definition: {...definition, targeting: {type: "area"},
+    range: definition.range ?? rangeOf({activity, system, document, attack: null}),
+    area: {shape: "radial", size: {value: read.reach, unit: "ft"}, persistence: {count: "{{pieces}}",
+      concentration: (duration.concentration === true) || (system.properties ?? []).includes("concentration"),
+      ...(rounds ? {duration: {unit: "round", value: rounds}} : {}), ...(read.light ? {light: {dim: read.light}} : {}),
+      budget: {springs: 1}, triggers: [{on: ["area.entered"], action}]}},
+    configuration: [...(definition.configuration ?? []), {id: "pieces", type: "number",
+      label: `${read.pieces[0].toUpperCase()}${read.pieces.slice(1)}`, required: true, min: 1, max: most, effects: [{type: "bindChoice"}]}]}};
+}
+
 /** "it does so one layer at a time through all the layers" (Prismatic Wall). */
 const LAYERED = /\bone layer at a time through all the layers\b/iu;
 /** "sheds Bright Light within 100 feet and Dim Light for an additional 100 feet": an area's light, from its center. */
@@ -7187,11 +7258,15 @@ function difficultTerrainOf(document, activity) {
  */
 export function moveAreaDefinition(document, definition) {
   if ( !definition?.area?.persistence ) return null;
-  const wording = /\byou can take an? (Magic|Bonus) action\b[^.]*?\bto move the \w+(?: \w+)? up to (\d+) feet/iu.exec(plainText(document));
+  // Or each of the several one use places ("As a Bonus Action, you can move each sphere up to 30 feet": Ring of Shooting
+  // Stars), in turn (`each`).
+  const each = (definition.area.persistence.count != null) ? /\bAs an? (Magic|Bonus) Action, you can move each \w+ up to (\d+) feet\b/iu
+    .exec(plainText(document)) : null;
+  const wording = each ?? /\byou can take an? (Magic|Bonus) action\b[^.]*?\bto move the \w+(?: \w+)? up to (\d+) feet/iu.exec(plainText(document));
   if ( !wording ) return null;
   const capability = wording[1].toLowerCase() === "bonus" ? "bonus-action" : "action";
   return {schemaVersion: 1, id: `${definition.id}:move`, costs: {allOf: [{capability, amount: 1}]}, targeting: {type: "none"},
-    moveArea: {of: definition.id, distance: Number(wording[2])}};
+    moveArea: {of: definition.id, distance: Number(wording[2]), ...(each ? {each: true} : {})}};
 }
 
 /**

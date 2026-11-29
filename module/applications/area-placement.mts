@@ -53,20 +53,24 @@ const CODE_KEYS: Record<AreaCode, string> = {
  * placement only, never to Foundry's Token selection. Escape or right-click cancels.
  * @returns the placement points, or null when cancelled.
  */
-export function placeFoundryArea({definition, sourceToken}: {definition: Definition; sourceToken: SourceToken}) {
+export function placeFoundryArea({definition, sourceToken, marked=[]}: {definition: Definition; sourceToken: SourceToken;
+  /** The fields of the area being moved, shown in amber, when its creature moves several in turn (`moveArea.each`). */
+  marked?: readonly unknown[]}) {
   const {canvas, game} = globalThis as unknown as Globals;
   const adapter = createFoundryV14TacticalGridAdapter({scene: sourceToken.parent});
   const needed = areaClickCount(definition);
+  const topLeft = (field: unknown): Highlight[] => {
+    const center = adapter.fieldToCenterPoint(field as never) as {ok: boolean; point?: Point};
+    return center.ok && center.point ? [{x: center.point.x - (canvas.grid.sizeX / 2), y: center.point.y - (canvas.grid.sizeY / 2)}] : [];
+  };
+  const moving = marked.flatMap(topLeft).map(point => ({...point, color: ALLY}));
   return pickPoints({
     needed,
     hint: areaPlacementHint(definition),
     highlight: (points, cursor) => {
       const result = foundryAreaFootprint({definition, sourceToken, points: [...points, cursor]});
-      if ( !result.ok ) return [];
-      const fields: Highlight[] = result.footprint.fields.flatMap(field => {
-        const center = adapter.fieldToCenterPoint(field) as {ok: boolean; point?: Point};
-        return center.ok && center.point ? [{x: center.point.x - (canvas.grid.sizeX / 2), y: center.point.y - (canvas.grid.sizeY / 2)}] : [];
-      });
+      if ( !result.ok ) return moving;
+      const fields: Highlight[] = [...moving, ...result.footprint.fields.flatMap(topLeft)];
       // Every creature the area would hit, as the authority will find them, allies included (Baldur's Gate 3).
       const source = (sourceToken as unknown as {disposition?: number}).disposition ?? 0;
       const creatures = (foundryAreaTargetTokens({sourceToken, footprint: result.footprint, definition}) as unknown as CoveredToken[])

@@ -256,7 +256,11 @@ const aged = (action: Data, flag: AreaFlag) => fillContextPaths(action, {"area.t
 
 /** The Token an attached area surrounds and follows: the object it was cast on, else its caster. */
 const anchorOf = (flag: AreaFlag) => flag.anchorTokenId ?? flag.sourceTokenId;
-interface Placement {footprint: {topology: string; fields: Field[]}; definition: Data; sourceTokenId: string; sceneId: string}
+/** `more`: the other areas of a use placing several (`persistence.count`), each its own Region as the first. */
+interface Placement {footprint: {topology: string; fields: Field[]}; definition: Data; sourceTokenId: string; sceneId: string;
+  more?: Array<{topology: string; fields: Field[]}>}
+/** A lasting area an Action moves (`moveArea`): its Region and its new fields. */
+interface AreaMove {sceneId: string; regionId: string; fields: Field[]}
 
 export const AREA_EVENTS = Object.freeze({CREATED: "area.created", ENTERED: "area.entered", EXITED: "area.exited", MOVED: "area.moved",
   RAMMED: "area.rammed", ENDED: "area.ended", TURN_STARTED: "turn.started", TURN_ENDED: "turn.ended"});
@@ -313,6 +317,8 @@ function reaches(flag: AreaFlag, trigger: Trigger, token: AreaToken, except: str
   // area trigger never carries one to the authority (runAuthorityAction sets its own targeting); add both when one must.
   return (planeOf(token.actor) === planeOf(caster?.actor))
     && !((token.actor?.uuid !== flag.sourceActorRef) && token.actor?.unaffectingRule?.(trigger.action ?? {}, {except}))
+    // Another creature only (`targeting.notSelf`: "a creature other than you", a Ring of Shooting Stars' sphere).
+    && !((trigger.action?.targeting as Data | undefined)?.notSelf && (token.id === flag.sourceTokenId))
     && !ineligibleTarget((trigger.action?.targeting as Data | undefined)?.eligible, token as never, caster as never);
 }
 const releases = (flag: AreaFlag) => flag.persistence.triggers.some(trigger => ((trigger.action?.effects ?? []) as Data[]).some(leavesArea));
@@ -656,9 +662,12 @@ export function sceneAreas(scene: AreaScene) {
   return [...(scene.regions ?? [])].flatMap(region => region.flags?.wildpath?.area ? [{region, flag: region.flags.wildpath.area}] : []);
 }
 
-/** The lasting area a creature (`actorRef`) left with the Action `of` (its definition id), on `scene`; null when none. */
-export function ownArea(scene: AreaScene, {of, actorRef}: {of: string; actorRef: string}) {
-  return sceneAreas(scene).find(({flag}) => (flag.actionDefinitionId === of) && (flag.sourceActorRef === actorRef)) ?? null;
+/**
+ * Every lasting area a creature (`actorRef`) left with the Action `of` (its definition id), on `scene`: one, or each of a
+ * use placing several (`persistence.count`).
+ */
+export function areasLeftBy(scene: AreaScene, {of, actorRef}: {of: string; actorRef: string}) {
+  return sceneAreas(scene).filter(({flag}) => (flag.actionDefinitionId === of) && (flag.sourceActorRef === actorRef));
 }
 
 /**
@@ -746,10 +755,22 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   // The invalid CarriedArea rules (owner uuid|rule id) the GM has been told of once (ownAreas).
   const refused = new Set<string>();
 
-  async function create({options, state}: {options: {persistentArea?: Placement; source?: {tokenId?: string | null}; actor?: unknown};
+  type CreateEvent = {options: {persistentArea?: Placement; source?: {tokenId?: string | null}; actor?: unknown};
     state?: {configuration?: {castingLevel?: number | null; choices?: Array<{id?: string; value?: unknown}>;
-      effectiveDefinition?: Placement["definition"] | null} | null}}, {anchor=null, pending=null, carriedBy=null}: {anchor?: AreaToken | null;
-      pending?: {depth: number} | null; carriedBy?: AreaFlag["carriedBy"]}={}) {
+      effectiveDefinition?: Placement["definition"] | null} | null}};
+  type CreateExtra = {anchor?: AreaToken | null; pending?: {depth: number} | null; carriedBy?: AreaFlag["carriedBy"]};
+
+  /** The lasting area an Action leaves (the first one's Region), and each other one of a use placing several (`more`). */
+  async function create(event: CreateEvent, extra: CreateExtra={}) {
+    const region = await createOne(event, extra);
+    const placement = event.options.persistentArea;
+    for ( const footprint of placement?.more ?? [] ) {
+      await createOne({...event, options: {...event.options, persistentArea: {...placement!, footprint, more: []}}}, extra);
+    }
+    return region;
+  }
+
+  async function createOne({options, state}: CreateEvent, {anchor=null, pending=null, carriedBy=null}: CreateExtra={}) {
     // The area as cast: its configured definition, so an upcast's dice stay in its triggers for its whole life.
     const placement = options.persistentArea && state?.configuration?.effectiveDefinition
       ? {...options.persistentArea, definition: state.configuration.effectiveDefinition} : options.persistentArea;
@@ -2033,12 +2054,19 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     return applied;
   }
 
-  /** After an Action that moves its caster's lasting area (`options.areaMove`: its Region and new fields). */
-  async function move({options}: {options?: {areaMove?: {sceneId: string; regionId: string; fields: Field[]}}}) {
-    const moving = options?.areaMove;
-    if ( !moving || !isActiveGM() ) return [];
-    const region = [...(game.scenes?.get(moving.sceneId)?.regions ?? [])].find(entry => entry.id === moving.regionId);
-    return region ? relocate(region, moving.fields) : [];
+  /**
+   * After an Action that moves its caster's lasting area (`options.areaMove`: its Region and new fields), or each of several
+   * in turn (a list, `moveArea.each`); one an earlier move sprang out is gone and passed by.
+   */
+  async function move({options}: {options?: {areaMove?: AreaMove | AreaMove[]}}) {
+    const moves = [options?.areaMove ?? []].flat();
+    if ( !moves.length || !isActiveGM() ) return [];
+    const states: unknown[] = [];
+    for ( const moving of moves ) {
+      const region = [...(game.scenes?.get(moving.sceneId)?.regions ?? [])].find(entry => entry.id === moving.regionId);
+      if ( region ) states.push(...await relocate(region, moving.fields));
+    }
+    return states;
   }
 
   /**

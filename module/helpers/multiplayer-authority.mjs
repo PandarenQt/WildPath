@@ -7,6 +7,7 @@ import {
   normalizeDisclosure
 } from "./multiplayer-disclosure.mjs";
 import {collectionContents} from "./collections.mjs";
+import {MAX_AREA_PLACEMENTS} from "./action-definitions.mjs";
 import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
@@ -207,10 +208,14 @@ export function sanitizeActionIntentPayload(payload={}) {
   if ( intent.configuration && typeof intent.configuration === "object" ) {
     projected.configuration = pick(intent.configuration, INTENT_CONFIGURATION_KEYS);
   }
-  // An area's placement is at most two canvas points; the authority derives its fields and targets from them.
-  if ( Array.isArray(intent.area?.points) ) projected.area = {points: intent.area.points.slice(0, 2)
-    .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
-    .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))};
+  // An area's placement is at most two canvas points; the authority derives its fields and targets from them. So is each
+  // other one of a use placing several (`more`), and each area a `moveArea.each` moves (`moves`, by its Region id).
+  const placement = points => normalizeArray(points).slice(0, 2).map(point => ({x: Number(point?.x), y: Number(point?.y)}))
+    .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+  if ( Array.isArray(intent.area?.points) ) projected.area = {points: placement(intent.area.points),
+    ...(Array.isArray(intent.area.more) ? {more: intent.area.more.slice(0, MAX_AREA_PLACEMENTS - 1).map(placement)} : {}),
+    ...(Array.isArray(intent.area.moves) ? {moves: intent.area.moves.slice(0, 20).map(move => ({
+      regionId: String(move?.regionId ?? "").slice(0, 64), points: placement(move?.points)}))} : {})};
   // Where a teleport lands: one canvas point, which the authority checks again.
   if ( Number.isFinite(Number(intent.teleport?.point?.x)) && Number.isFinite(Number(intent.teleport?.point?.y)) ) {
     projected.teleport = {point: {x: Number(intent.teleport.point.x), y: Number(intent.teleport.point.y)}};

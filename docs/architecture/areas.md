@@ -906,9 +906,41 @@ went with it, and the Dagger was back to 75%.
   ```
   Uses: Symbol's glyph and its 60-ft sphere (read by the converter since wave E C3, "An area's clock" above), a 2024 trap that springs only once
   (`springs: 1`, not yet written by the converter), a homebrew rune trap that bursts three times and leaves burning
-  ground, Cordon of Arrows' pieces and the Ring of Shooting Stars' spheres (by hand until converted).
+  ground, Cordon of Arrows' pieces (by hand until converted) and each of the Ring of Shooting Stars' spheres (converted:
+  "Several from one use" below).
   shortcut: `springs` is a whole number, not the design's ValueExpression of the cast level (Cordon of Arrows' extra
   pieces per slot); upgrade when that read is built.
+- **Several from one use (`count`, 2026-11-29, gap-analysis multi-area).** `persistence.count` (a whole number above 0,
+  or a `{{choice}}` token its Action binds: the number its user chose) makes one use leave that many of its lasting area,
+  each placed by its own clicks and each a Region of its own with the same persistence (its own springs, budget,
+  concentration marker and light), as if cast once each. Only an Action's own placed area takes it (validation refuses it
+  on an emanation, one cast on an object, and what an area leaves or opens), and at most `MAX_AREA_PLACEMENTS` (21; a
+  bound choice's own `max` too), as many as the sanitizer passes on.
+  - The client (`Item#use`) places the first as any area, then each other in turn (`areaPlacementCount`), and sends
+    their clicks as `intent.area.more` (a list of placements, at most 20 of two points each; `sanitizeActionIntentPayload`).
+    The authority (`foundryActionArea`) refuses a use whose placements are not exactly `count`, works out each footprint
+    as the first's (range, shape), and gives the Action every creature any of them covers, once, each judged for cover
+    from the origin of the area it is in (its target ref's `areaPoints`); `persistentArea.more` carries the other
+    footprints, the areas adapter's `create` makes a Region of each after the first, and a `push.out` steps a creature
+    out of whichever of them it stands in.
+  - A count chosen as it is used is a `number` choice with `bindChoice` (`{id: "pieces", type: "number", min: 1, max: 4,
+    effects: [{type: "bindChoice"}]}`): `"{{pieces}}"` becomes the number in `count` and wherever else the persistence
+    names it, so a trigger's damage keyed on it is `{type: "table", key: {type: "constant", value: "{{pieces}}"}, rows}`
+    (validation reads such a bound token standing alone as a number in a trigger's Action, as in a predicate).
+  - Moved each in turn by one Action: `moveArea.each` ("Moving a lasting area" below).
+  - Converted: the converter's `piecesArea` reads a utility whose dnd5e template count is its scaling (`@scaling` up to
+    its `max`) beside "The first time the <piece> comes within <n> feet of a creature [other than you] ..., the <piece>
+    ... disappears" (`piecesOf`): a radial area of that reach with `count: "{{pieces}}"`, `budget.springs: 1`, one
+    `area.entered` trigger running the one passive save beside it (sparing its user, `targeting.notSelf`, where "other than you"),
+    its activity's duration and concentration, "Each <piece> sheds Dim Light in a <n>-foot radius" as its light, and
+    damage "based on the number of <pieces> you created" as the table its description holds, keyed on the count; and
+    "As a Bonus Action, you can move each <piece> up to <n> feet" as a Move Action with `moveArea.each`
+    (`moveAreaDefinition`). The SRD Ring of Shooting Stars' Lightning Spheres carry it.
+  - shortcut: a piece placed beside a creature does not discharge until it or the creature moves (entering is a change),
+    one moved past a creature springs only where it stops, "isn't behind Total Cover" is not judged (Q37: a lasting
+    area's trigger gives no cover), "in an unoccupied space" is not checked, and the Move's "no farther than 120 feet away
+    from yourself" is not; each is by hand (the Action's `area` note). Upgrade with a path-swept move or a leash range when
+    one is wanted.
 - **Ending its spell (`end`, Q31, 2026-11-21).** The areas adapter's `end(region)` is how an area's spell ends, used by a
   spent budget, Dispel Magic choosing the area (`endEffectsOnTargets`' `endArea`) and an opposite `dispels` light: a summon
   carrying it is dismissed with its whole cast (`dismissSummon`, the summons adapter's `dismissCast`; its Region goes with
@@ -1066,7 +1098,7 @@ went with it, and the Dagger was back to 75%.
     content-packs.md "Spellcasting"); its Globe, a radial area, has no sections (Q143's default). shortcut: every such
     wall blocks sight (an object); a transparent one is edited by hand.
   - A cast's Action that moves the area one of the cast's Actions leaves (a Druid's Moonbeam (Move): `moveArea`) is
-    that cast's later use: its `moveArea.of` names that Action's cast definition id, so `ownArea` finds the area that
+    that cast's later use: its `moveArea.of` names that Action's cast definition id, so `areasLeftBy` finds the area that
     cast placed, and it costs only its Action (no area, nothing to move).
   - Not verified in live
     Foundry: walls created on a Scene the canvas does not show, whether a GM can drag a Token through them, and a 2x1
@@ -1220,6 +1252,11 @@ nothing while the area is empty and a set for each creature it runs on alone.
     feet from the old center, an attached area (it moves with its creature), a blocking area (`persistence.blocks`), or
     no area at all.
   - After the Action, the Region's grid cells and `flags.wildpath.area.fields` become the new footprint.
+  - `each: true` (2026-11-29, a use placing several: `persistence.count`) moves every area its creature left with `of`
+    (`areasLeftBy`), each up to `distance`: the player places each in turn, the one moving shown in amber where it is,
+    and the client sends `intent.area.moves: [{regionId, points}]`. The authority refuses a Region sent twice, one not
+    its creature's, none at all, or any one refused as above, so nothing moves unless all may; one not sent stays where
+    it is. `options.areaMove` is then a list, moved one after another, so a piece an earlier move sprang out is passed by.
 - **By the GM.** Dragging or redrawing a lasting area's Region (its grid shape changes) rebuilds its fields from the
   new cells, on the active GM's client; a blocking area's is drawn back instead (Walls from an area, above).
 - **Either way:** each creature newly inside is entered ("when the Cylinder moves into its space"), once per turn.

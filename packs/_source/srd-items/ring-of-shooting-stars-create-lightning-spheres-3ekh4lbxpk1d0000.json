@@ -25,6 +25,119 @@
           }
         ]
       },
+      "targeting": {
+        "type": "area"
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 120,
+          "unit": "ft"
+        }
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
+          "value": 5,
+          "unit": "ft"
+        },
+        "persistence": {
+          "count": "{{pieces}}",
+          "concentration": true,
+          "duration": {
+            "unit": "round",
+            "value": 10
+          },
+          "light": {
+            "dim": 30
+          },
+          "budget": {
+            "springs": 1
+          },
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-ring-of-shooting-stars-create-lightning-spheres:lasting",
+                "label": "Ring of Shooting Stars",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "magical"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "value": 15
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "damageType": "lightning",
+                    "expression": {
+                      "type": "table",
+                      "key": {
+                        "type": "constant",
+                        "value": "{{pieces}}"
+                      },
+                      "rows": {
+                        "1": {
+                          "type": "dice",
+                          "number": 4,
+                          "faces": 12
+                        },
+                        "2": {
+                          "type": "dice",
+                          "number": 5,
+                          "faces": 4
+                        },
+                        "3": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 6
+                        },
+                        "4": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 4
+                        }
+                      }
+                    },
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ],
+                "targeting": {
+                  "type": "single",
+                  "notSelf": true
+                }
+              }
+            }
+          ]
+        }
+      },
+      "configuration": [
+        {
+          "id": "pieces",
+          "type": "number",
+          "label": "Spheres",
+          "required": true,
+          "min": 1,
+          "max": 4,
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
+        }
+      ],
       "label": "Ring of Shooting Stars (Create Lightning Spheres)"
     },
     "ruleElements": [
@@ -66,7 +179,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "area: what else its description says is by hand"
         ]
       },
       "price": 40000,
