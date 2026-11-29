@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {censusNotes, convertActor, convertItem, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {censusNotes, convertActor, convertItem, foldAppliedEnchantments, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements} from "../module/helpers/rule-elements.mjs";
@@ -1077,6 +1077,47 @@ test("a magic item made from a base item is its enchantment's template, with wha
   assert.deepEqual(enchantOf(enhance).configuration[0].optionsFrom, {type: "gear", kinds: ["weapon"], magical: false});
   assert.ok(!enhance.notes.some(note => /nonmagical/u.test(note)), "no longer by hand");
   valid(actions(enhance).find(item => item.system.definition.enchant));
+});
+
+test("an enchantment already applied to a stat block's weapon is the weapon's own +N and magic (gap read-restated)", () => {
+  const applied = (name, changes, extra={}) => ({_id: `${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16), name, type: "enchantment",
+    transfer: true, system: {changes: changes.map(([key, value, type="add"]) => ({key, value, type}))}, ...extra});
+  const plus = bonus => applied(`Weapon +${bonus}`, [["name", `{} +${bonus}`, "override"], ["system.magicalBonus", bonus],
+    ["system.rarity", "rare", "override"], ["system.description.value", "<p>More words.</p>"], ["system.properties", "mgc"]]);
+  const horn = (effects, system={}) => doc("weapon", "Test Horn", "test-horn", {properties: ["ver"],
+    damage: {base: {number: 1, denomination: 8, types: ["piercing"], custom: {enabled: false}}}, ...system,
+    activities: {a: activity("attack", {attack: {type: {value: "melee", classification: "weapon"}}, damage: {includeBase: true, parts: []}})}},
+    effects);
+  const read = document => {
+    const folded = foldAppliedEnchantments(document);
+    return folded === document ? null : {magicalBonus: folded.system.magicalBonus, armor: folded.system.armor?.magicalBonus,
+      properties: folded.system.properties, effects: folded.effects.length};
+  };
+  assertReads(read, {reads: [
+    {name: "a +2 added", text: horn([plus(2)]), expected: {magicalBonus: 2, armor: undefined, properties: ["ver", "mgc"], effects: 0}},
+    {name: "an upgrade keeps the higher", text: horn([applied("Up", [["system.magicalBonus", 1, "upgrade"]])], {magicalBonus: 2}),
+      expected: {magicalBonus: 2, armor: undefined, properties: ["ver"], effects: 0}},
+    {name: "armor", text: doc("equipment", "Test Plate", "test-plate", {armor: {value: 18}}, [applied("Armor +1",
+      [["system.armor.magicalBonus", 1, "upgrade"], ["system.price.value", 100]])]),
+    expected: {magicalBonus: undefined, armor: 1, properties: [], effects: 0}}],
+  misses: [
+    {name: "a change it can't fold (a Damaged -1)", text: horn([applied("Damaged", [["activities[attack].attack.bonus", -1]])])},
+    {name: "one its own activity applies (a template)", text: doc("weapon", "Test Template", "test-template",
+      {activities: {e: passive("enchant", {effects: [{_id: "Weapon10000000000"}]})}}, [{...plus(1), _id: "Weapon10000000000"}])},
+    {name: "a property removal (a stat block spell's Spell Changes)", text: doc("spell", "Test Spell", "test-spell",
+      {properties: ["vocal", "somatic", "material"]}, [applied("Spell Changes", [["system.properties", "-material"]])])},
+    {name: "a +N with a property removal", text: horn([applied("Mixed", [["system.magicalBonus", 1], ["system.properties", "-ver"]])])},
+    {name: "a disabled one", text: horn([{...plus(1), disabled: true}])},
+    {name: "a base effect", text: horn([{...plus(1), type: "base"}])}]});
+
+  const converted = convertItem(horn([plus(2)]), {creature: {name: "Goat", itemNames: {}, modifier: () => 3, proficiency: 3, challenge: 5,
+    passive: () => 10}});
+  assert.deepEqual(converted.notes, [], "nothing by hand: no name, rarity, text, bonus or properties change noted");
+  const [first] = actions(converted);
+  assert.ok(first.system.definition.tags.includes("magical"));
+  // Each attack's own +2 alone (its Versatile two-handed copy too): no enchantment rule for whoever holds it.
+  assert.deepEqual(converted.items.map(item => (item.system.ruleElements ?? []).map(rule => [rule.id, rule.data.value])),
+    [[["magic-attack", 2], ["magic-damage", 2]], [["magic-attack", 2], ["magic-damage", 2]]]);
 });
 
 test("a template's later enchantment that only adds to its name is an add-on by hand, not a choice (Hammer of Thunderbolts)", () => {

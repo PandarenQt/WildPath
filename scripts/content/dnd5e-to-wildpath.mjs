@@ -2981,7 +2981,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const upgraded = upgradeLegacy(document);
   // Older (2014) text writes its rule words in lower case ("has advantage"), so the silent check below reads any case.
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
-  document = upgraded;
+  document = foldAppliedEnchantments(upgraded);
   // A magic weapon dnd5e leaves without damage of its own (an Energy Bow): its base weapon's, as dnd5e fills it when used.
   const baseWeapon = ((document.type === "weapon") && !number(document.system?.damage?.base?.denomination))
     ? weapons[document.system?.type?.baseItem] : null;
@@ -4972,6 +4972,36 @@ function restatedStatuses(document, activity, creature) {
 const RESTATED_KEYS = /^(?:name|img|system\.(?:description\.value|unidentified\.\w+|rarity|price\.\w+|attunement))$/u;
 /** What a document's converted gear reads of its own values: armor's magic bonus (armorRules), its properties. */
 const RESTATED_OWN = /^system\.(?:armor\.magicalBonus|properties)$/u;
+
+/**
+ * An enchantment dnd5e has already applied to the Item it sits on (a stat block's weapon made +1 or +2: an `enchantment`
+ * effect none of the Item's own activities applies) changes that Item, not its holder: its magic bonus and properties
+ * become the Item's own values (read as any magic weapon's or armor's: attackModifiers, armorRules, the `magical` tag),
+ * and its name, look, text, rarity and price are restated (RESTATED_KEYS). An applied enchantment with any other change
+ * (a stat block spell's Spell Changes, a Damaged weapon's -1) is left as it was.
+ */
+export function foldAppliedEnchantments(document) {
+  const applies = new Set(Object.values(document.system?.activities ?? {}).flatMap(activity => (activity?.effects ?? []).map(ref => ref._id)));
+  const applied = (document.effects ?? []).filter(effect => (effect.type === "enchantment") && !effect.disabled && !applies.has(effect._id)
+    && effectChanges(effect).every(change => RESTATED_KEYS.test(change.key)
+      || (OWN_FOLDS[change.key]?.includes(change.type ?? CHANGE_MODES[change.mode]) && !String(change.value).startsWith("-"))));
+  if ( !applied.length ) return document;
+  const system = structuredClone(document.system ?? {});
+  for ( const change of applied.flatMap(effectChanges).filter(change => OWN_FOLDS[change.key]) ) {
+    if ( change.key === "system.properties" ) {
+      system.properties = [...new Set([...(system.properties ?? []), change.value])];
+      continue;
+    }
+    const holder = change.key === "system.armor.magicalBonus" ? (system.armor ??= {}) : system;
+    const current = number(holder.magicalBonus) ?? 0;
+    const value = number(change.value) ?? 0;
+    holder.magicalBonus = (change.type ?? CHANGE_MODES[change.mode]) === "upgrade" ? Math.max(current, value) : current + value;
+  }
+  return {...document, system, effects: document.effects.filter(effect => !applied.includes(effect))};
+}
+/** The changes of an applied enchantment that are its Item's own values, by the modes that fold. */
+const OWN_FOLDS = Object.freeze({"system.magicalBonus": ["add", "upgrade"], "system.armor.magicalBonus": ["add", "upgrade"],
+  "system.properties": ["add"]});
 
 /**
  * A check that only tells an illusion or a disguise for what it is (2024 Silent Image's Study: "can determine that it is
