@@ -417,7 +417,30 @@
           },
           "label": "Reflexive Antennae"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "reaction",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "targetTokenId": "{self}"
+              },
+              "reaction": {
+                "actionId": "action:srd-antennae"
+              },
+              "triggerPredicate": {
+                "atMost": {
+                  "path": "toSource.{self}.distance",
+                  "value": 5
+                }
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -433,9 +456,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "not automated (utility): using it spends its cost; its description says the rest"
-            ]
+            "notes": []
           }
         }
       }
@@ -486,8 +507,7 @@
         "notes": [
           "Iron Scent: \"Expend Use\" is passive or triggered (narrative): not automated",
           "Antennae: wear: its object being metal, and which object it picks (worn armor is taken first, then a held weapon; one only carried is not) are by hand",
-          "Destroy Metal: not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "Reflexive Antennae: not automated (utility): using it spends its cost; its description says the rest"
+          "Destroy Metal: not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }
     }
