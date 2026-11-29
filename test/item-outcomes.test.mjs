@@ -4,7 +4,7 @@ import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpe
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {resolveActionEffects, shouldResolveEffects} from "../module/resolvers/action-resolver.mjs";
-import {applyItemOutcomes, destroyOne, owningItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
+import {applyItemOutcomes, armorBaseAC, destroyOne, owningItem, wearDown, wornDownItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {runAuthorityAction} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 
 const destroyRow = {id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"};
@@ -263,4 +263,145 @@ test("a successful escape from an escapeItem hold destroys its giver's gear (own
   }
   assert.deepEqual(log, [], "no Item to act on");
   assert.equal(warnings.filter(text => String(text).includes("ItemOutcomeFailed")).length, 2, "the GM is told");
+});
+
+const wearRow = {id: "worn", type: "item", item: "held", outcome: "wear", wear: {armor: 10, weapon: 5}, saveOutcomePolicy: "failure"};
+
+test("a wear row: held only, with {armor?, weapon?} whole limits, and wear only on it; carried to the outcome record", () => {
+  const saved = extra => base({targeting: {type: "single"}, save: {ability: "agility", dc: {value: 13}}, ...extra});
+  assert.deepEqual(errorsOf(saved({effects: [wearRow]})), []);
+  assert.deepEqual(errorsOf(saved({effects: [{...wearRow, wear: {armor: 10}}]})), []);
+  for ( const wear of [undefined, {}, {armor: 0}, {weapon: 2.5}, {shield: 1}, {armor: "10"}, 5] ) {
+    assert.deepEqual(errorsOf(saved({effects: [{...wearRow, wear}]})), ["effects.0.wear"], JSON.stringify(wear));
+  }
+  assert.deepEqual(errorsOf(base({effects: [{...destroyRow, outcome: "wear", wear: {armor: 10}}]})), ["effects.0.wear"], "never the granting Item");
+  assert.deepEqual(errorsOf(saved({effects: [{...dropRow, wear: {armor: 10}}]})), ["effects.0.wear"], "wear only where it wears");
+  assert.deepEqual(normalizeActionDefinition(saved({effects: [wearRow]})).effects[0].wear, {armor: 10, weapon: 5});
+  const outcomes = resolveActionEffects({effects: items(wearRow), targetResolution: {targetContexts: contexts}, saveResolution,
+    actionContext: {source: {actorId: "me"}}}).itemOutcomes;
+  assert.deepEqual(outcomes.map(entry => [entry.target.id, entry.outcome, entry.wear]), [["a", "wear", {armor: 10, weapon: 5}]]);
+  // On an attack, only a creature it hit.
+  const hit = resolveActionEffects({effects: items({...wearRow, saveOutcomePolicy: null}), targetResolution: {targetContexts: contexts},
+    attackResolution: {hits: [{target: contexts[1].target, targetContext: contexts[1]}], misses: [{target: contexts[0].target}]},
+    actionContext: {source: {actorId: "me"}}}).itemOutcomes;
+  assert.deepEqual(hit.map(entry => entry.target.id), ["b"]);
+});
+
+/** A creature with Items carrying effects (created, updated and deleted into `log`). */
+function wearer(entries, log) {
+  const actor = {uuid: "Actor.knight", name: "Knight", isOwner: true};
+  const list = entries.map(entry => {
+    const item = {type: "gear", system: {}, ...entry, actor,
+      update: async data => log.push(["update", entry.id, data]), delete: async () => log.push(["delete", entry.id])};
+    item.effects = (entry.effects ?? []).map(effect => ({...effect, update: async data => log.push(["effect.update", entry.id, data]),
+      delete: async () => log.push(["effect.delete", entry.id])}));
+    item.createEmbeddedDocuments = async (type, data) => log.push(["effect.create", entry.id, data]);
+    return item;
+  });
+  actor.items = Object.assign(list, {get: id => list.find(item => item.id === id)});
+  actor.deleteEmbeddedDocuments = async (type, ids) => log.push(["deleteEmbedded", ids]);
+  return actor;
+}
+const armorRule = value => ({type: "ArmorClass", data: {armor: true, value}});
+const chain = {id: "chain", name: "Chain Mail", system: {active: true, armor: "heavy", ruleElements: [armorRule(16)]}};
+const sword = {id: "sword", name: "Longsword", system: {active: true}};
+const swing = {id: "swing", type: "action", flags: {wildpath: {grantedBy: "sword"}},
+  system: {definition: {attack: {weapon: {category: "martial"}}}}};
+const worn = penalty => [{flags: {wildpath: {wear: {penalty}}}}];
+const format = (key, data) => `${key} ${JSON.stringify(data)}`;
+
+test("armorBaseAC: the constants of its armor's ArmorClass value; none without one", () => {
+  assert.equal(armorBaseAC(chain), 16);
+  assert.equal(armorBaseAC({system: {ruleElements: [armorRule({type: "add", terms: [{type: "constant", value: 11},
+    {type: "ability-modifier", ability: "agility"}]})]}}), 11);
+  assert.equal(armorBaseAC({system: {ruleElements: [{type: "Modifier", data: {domains: ["defense.ac"], value: 2}}]}}), null);
+});
+
+test("wornDownItem: worn nonmagical body armor first, else a held nonmagical weapon; not a Shield, a magic or unequipped one", () => {
+  const pick = (entries, wear={armor: 10, weapon: 5}) => wornDownItem(wearer(entries, []), wear)?.item.id ?? null;
+  assert.equal(pick([sword, swing, chain]), "chain");
+  assert.equal(pick([sword, swing, chain], {weapon: 5}), "sword", "a row that wears weapons only");
+  assert.equal(pick([sword, swing, {...chain, system: {...chain.system, active: false}}]), "sword", "armor it is not wearing");
+  assert.equal(pick([sword, swing, {...chain, system: {...chain.system, rarity: "rare"}}]), "sword", "magic armor");
+  assert.equal(pick([sword, swing, {...chain, effects: [{flags: {wildpath: {enchantment: {key: "armor-1"}}}}]}]), "sword", "an enchanted one");
+  assert.equal(pick([sword, swing, {id: "shield", system: {active: true, armor: "shield", ruleElements: []}}]), "sword", "a Shield");
+  assert.equal(pick([{...sword, system: {active: false}}, swing]), null, "a weapon it does not hold");
+  assert.equal(pick([sword, {...swing, system: {definition: {attack: {weapon: {category: "martial"}}, tags: ["magical"]}}}]), null,
+    "a magic weapon");
+  assert.equal(pick([{id: "bite", type: "action", system: {definition: {attack: {}}}}]), null, "a natural weapon is no object");
+  assert.equal(pick([{id: "spear", type: "action", system: {definition: {attack: {weapon: {category: "simple"}}}}}]), "spear",
+    "a stat block's weapon Action");
+  assert.equal(pick([sword, swing], {armor: 10}), null, "nothing a row that wears armor alone can reach");
+});
+
+test("wearDown: one more -1 as a transferred effect on its Item, the armor gone at AC 10 and the weapon at -5", async () => {
+  const log = [];
+  assert.match(await wearDown(wearer([chain], log), {armor: 10}, format), /WornDown.*Chain Mail.*"penalty":1/u);
+  assert.deepEqual(log, [["effect.create", "chain", [{name: "WILDPATH.ITEM.WornEffect {\"penalty\":1}", type: "effect", transfer: true,
+    system: {ruleElements: [{schemaVersion: 1, id: "wear", type: "Modifier", data: {domains: ["defense.ac"], modifierType: "untyped",
+      value: -1}}]}, flags: {wildpath: {wear: {penalty: 1}}}}]]]);
+  log.length = 0;
+  await wearDown(wearer([{...chain, effects: worn(4)}], log), {armor: 10}, format);
+  assert.deepEqual(log.map(entry => [entry[0], entry[2]["flags.wildpath.wear.penalty"], entry[2]["system.ruleElements"]?.[0].data.value]),
+    [["effect.update", 5, -5]], "cumulative");
+  log.length = 0;
+  assert.match(await wearDown(wearer([{...chain, effects: worn(5)}], log), {armor: 10}, format), /Destroyed.*Chain Mail/u);
+  assert.deepEqual(log, [["delete", "chain"]], "16 - 6 is 10: gone");
+  log.length = 0;
+  await wearDown(wearer([sword, swing], log), {weapon: 5}, format);
+  assert.deepEqual(log[0][2][0].system.ruleElements[0], {schemaVersion: 1, id: "wear", type: "Modifier", data: {domains: ["attack"],
+    modifierType: "untyped", value: -1}, predicate: {tagsAny: ["weapon:{{host}}"]}}, "only that weapon's attacks");
+  log.length = 0;
+  await wearDown(wearer([{...sword, effects: worn(3)}, swing], log), {weapon: 5}, format);
+  assert.deepEqual(log.map(entry => entry[0]), ["effect.update"], "-4 holds");
+  log.length = 0;
+  await wearDown(wearer([{...sword, effects: worn(4)}, swing], log), {weapon: 5}, format);
+  assert.deepEqual(log, [["delete", "sword"]], "-5 destroys");
+  log.length = 0;
+  await wearDown(wearer([{...sword, system: {active: true, quantity: 3}, effects: worn(4)}, swing], log), {weapon: 5}, format);
+  assert.deepEqual(log, [["effect.delete", "sword"], ["update", "sword", {"system.quantity": 2}]], "one of a stack goes, the rest unworn");
+  log.length = 0;
+  assert.equal(await wearDown(wearer([], log), {armor: 10, weapon: 5}, format), null, "nothing to wear down");
+  assert.deepEqual(log, []);
+});
+
+test("wearDown: a stat block weapon's other modes (one converted source) share its penalty and go with it", async () => {
+  const mode = (id, source, extra={}) => ({id, type: "action", flags: {wildpath: {source: {id: source}}}, ...extra,
+    system: {active: true, definition: {attack: {weapon: {category: "simple"}}}}});
+  const spear = mode("spear", "src-spear");
+  const entries = [spear, mode("spear2", "src-spear"), mode("javelin", "src-javelin"),
+    {id: "bite", type: "action", flags: {wildpath: {source: {id: "src-spear"}}}, system: {definition: {attack: {}}}}];
+  const log = [];
+  await wearDown(wearer(entries, log), {weapon: 5}, format);
+  assert.deepEqual(log[0][2][0].system.ruleElements[0].predicate, {tagsAny: ["weapon:{{host}}", "weapon:spear2"]},
+    "its Two-Handed mode, not another weapon nor a natural attack");
+  log.length = 0;
+  assert.match(await wearDown(wearer([{...spear, effects: worn(4)}, ...entries.slice(1)], log), {weapon: 5}, format), /Destroyed/u);
+  assert.deepEqual(log, [["deleteEmbedded", ["spear", "spear2"]]], "both modes go");
+});
+
+test("applyItemOutcomes wears down a held row's creature through its target, and tells the GM when it can't", async () => {
+  const log = [];
+  const knight = wearer([chain], log);
+  const messages = [];
+  globalThis.ChatMessage = {create: async data => messages.push(data)};
+  const warnings = [];
+  const warn = globalThis.console.warn;
+  globalThis.console.warn = text => warnings.push(text);
+  const game = {users: [{id: "gm", isGM: true}], i18n: {format}};
+  const outcome = {rowId: "worn", item: "held", outcome: "wear", wear: {armor: 10}, target: {uuid: "Scene.s.Token.k"}};
+  try {
+    const lines = await applyItemOutcomes({options: {actor: {name: "Rust Monster"}}, state: {results: {itemOutcomes: [outcome]}}},
+      {fromUuid: async uuid => ((uuid === "Scene.s.Token.k") ? {actor: knight} : null), game});
+    assert.equal(lines.length, 1);
+    assert.deepEqual(log.map(entry => entry[0]), ["effect.create"]);
+    await applyItemOutcomes({options: {actor: {name: "Rust Monster"}}, state: {results: {itemOutcomes: [outcome]}}},
+      {fromUuid: async () => ({actor: {...knight, isOwner: false}}), game});
+  } finally {
+    globalThis.console.warn = warn;
+    delete globalThis.ChatMessage;
+  }
+  assert.equal(messages.length, 1);
+  assert.equal(log.length, 1, "nothing worn without the right");
+  assert.equal(warnings.filter(text => String(text).includes("ItemOutcomeFailed")).length, 1);
 });

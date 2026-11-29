@@ -314,6 +314,15 @@
                   }
                 }
               ]
+            },
+            {
+              "id": "effect-2",
+              "type": "item",
+              "item": "held",
+              "outcome": "wear",
+              "wear": {
+                "armor": 10
+              }
             }
           ],
           "label": "Dissolving Pseudopod"

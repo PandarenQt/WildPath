@@ -1177,8 +1177,8 @@ An effect row may act on an Item instead of a creature:
   the row reaches holds (`WildPathActor#dropHeld`'s set: equipped Shields, gear whose Actions attack, a stat block's
   manufactured weapons).
 - `outcome`: `"destroy"`, one fewer and deleted at none (its granted Actions go with it), or `"drop"`, unequipped
-  (`system.active: false`) and kept in the inventory (Q151 (a) default). Only `granting` is destroyed, so no Action
-  deletes a target's equipment. Validation refuses an unknown `item` or `outcome`, `granting` without `appliesTo:
+  (`system.active: false`) and kept in the inventory (Q151 (a) default), or `"wear"` (below). Only `granting` is
+  destroyed, so no Action deletes a target's equipment outright (wear only at its stated limit). Validation refuses an unknown `item` or `outcome`, `granting` without `appliesTo:
   "source"`, `held` with `destroy`, and a `duration` or `concentration`.
 - **Gates.** The row reaches creatures as a condition row does (`conditionEffectTargetsForRequest`) and passes the same
   per-creature checks (`effectEntrySkip`: `maxSize`, `whenDamaged`, a draw's `metadata.targetRefs`), so
@@ -1201,6 +1201,24 @@ An effect row may act on an Item instead of a creature:
   spells and Retributive Strike. It is stated, never inferred, as a stat block's "1/day each" spells share a pool and
   are separate abilities. shortcut: two identical staves on one creature share that key, so destroying one deletes both
   families.
+- **Wear** (2026-11-29, gap-analysis wear): `outcome: "wear"` on a `held` row, with `wear: {armor?, weapon?}` (at least
+  one, each a whole number of 1 or more; validation refuses `wear` anywhere else), wears down one object of each creature
+  it reaches: the nonmagical body armor it wears (`armor`: equipped gear of kind light, medium or heavy with an
+  `ArmorClass` rule), else the nonmagical manufactured weapon it holds (`weapon`: equipped gear whose Actions attack with a
+  weapon category, or a stat block's weapon Action). Magical is what a nonmagical weapon choice refuses (`magicalItem`) or
+  a magic item's rarity; a Shield is never worn. Each use is one more -1 in one transferred effect on that Item
+  (`flags.wildpath.wear.penalty`, named "Worn down (-N)"), a `Modifier` of `-N` on `defense.ac` (armor) or on `attack`
+  with `weapon:{{host}}` (that weapon's attacks), counting only while the Item is equipped. A stat block's or converted
+  weapon's other modes (`weaponKin`: top-level weapon Actions with its `flags.wildpath.source.id`, Spear and Spear
+  (Two-Handed)) are one object: the predicate names each of them, and they are deleted with it. The Item is destroyed
+  (`destroyOne`; one of a stack, the rest unworn) once its armor's listed AC (`armorBaseAC`: the constants of its
+  `ArmorClass` value, Leather's 11 of 11 + Agility) minus the penalty is `armor` or less, or the penalty reaches
+  `weapon`. Deleting the effect ends the penalty (Mending, by hand). Uses: a Rust Monster's Antennae
+  (`{armor: 10, weapon: 5}`, on a failed save), a Gray Ooze's or Black Pudding's Pseudopod (`{armor: 10}`, on a hit),
+  read from their text by the converter's `wearOf`. shortcut: its user does not choose between armor and weapon (armor
+  first) and gear has no material, so "metal" is not checked; upgrade with a choice prompt and a material field. The
+  converter notes both as by hand where the text says "metal" or names both kinds. A row cannot yet aim at a given
+  weapon (the one that hit, Corrosive Form): a triggered Action does not carry its trigger's weapon.
 - **The Action sheet** shows an item row as "Edit this on the Advanced tab." and keeps it exactly as written.
 - `destroyOne` is shared: a read Spell Scroll crumbles through it (`consumeScrollOf`), its `scroll: true` branch kept,
   and an escaped hold's Item through `destroyOriginItem` (`escapeItem`, "Escape" above).

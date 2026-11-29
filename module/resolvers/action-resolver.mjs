@@ -1066,7 +1066,8 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
       const skip = effectEntrySkip(request, entry, damagedTargets);
       if ( skip ) skipped.push(skip);
       else itemOutcomes.push({rowId: request.id, item: request.item, outcome: request.outcome, target: entry.target,
-        ...((request.appliesTo === "source") ? {source: true} : {}), ...(request.withPool ? {withPool: true} : {})});
+        ...((request.appliesTo === "source") ? {source: true} : {}), ...(request.withPool ? {withPool: true} : {}),
+        ...(request.wear ? {wear: request.wear} : {})});
     }
   }
 

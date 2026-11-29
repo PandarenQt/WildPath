@@ -11509,7 +11509,17 @@ function convertActivity({document, activity, system, spell, level, scales, note
     {id: "drops", type: "item", item: "held", outcome: "drop", saveOutcomePolicy: "failure"}];
   const heated = (activity.type === "damage") ? heatedObject(definition, document, ownText, spellDC ?? creature?.spellDC, notes) : null;
   if ( heated ) Object.assign(definition, heated);
-  const converted =damage.length || healing.length || effects.length || definition.check || definition.metadata?.test;
+  // A -1 that wears down its target's armor or weapon until it is gone (a Rust Monster's Antennae, an ooze's Pseudopod):
+  // an item row (wearOf), on a failed save or a hit.
+  const wear = (definition.save || definition.attack) ? wearOf(plainText(document)) : null;
+  if ( wear ) definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, type: "item",
+    item: "held", outcome: "wear", wear, ...(definition.save ? {saveOutcomePolicy: "failure"} : {})}];
+  // What wornDownItem cannot tell: the object's material (in its text or its target lookup, "metal"), and its user's pick
+  // between armor and a weapon.
+  const wearByHand = wear ? [...(/\bmetal\b/i.test(`${plainText(document)} ${activity.target?.affects?.special ?? ""}`) ? ["its object being metal"] : []),
+    ...((wear.armor && wear.weapon) ? ["which object it picks (worn armor is taken first, then a held weapon; one only carried is not)"] : [])] : [];
+  if ( wearByHand.length ) notes.push(`wear: ${wearByHand.join(", and ")} ${(wearByHand.length > 1) ? "are" : "is"} by hand`);
+  const converted = damage.length || healing.length || effects.length || wear || definition.check || definition.metadata?.test;
   // Its success's immunity is added last, beside whatever its failure gives (or the "rolled" note below).
   const immune = saveImmunity(document, definition, {spell, creature, notes});
   if ( immune ) definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, ...immune}];
@@ -12449,6 +12459,19 @@ export function extraDamageOf(value, {subtract=false}={}) {
  */
 export function lockedCondition(text) {
   return /\bcan[’']t end the (\w+) condition on itself\b/i.exec(text ?? "")?.[1]?.toLowerCase() ?? null;
+}
+
+/**
+ * The wear a text puts on its target's gear, as an item row's `wear` ({armor?, weapon?}), or null: "Armor is destroyed if
+ * the penalty reduces its AC to 10" (armor: 10), "a weapon is destroyed if its penalty reaches -5" (weapon: 5). Only its
+ * target's object: an ooze's Corrosive Form ("The weapon is destroyed if the penalty reaches −5") wears the weapon that
+ * hit it, which is no Action's target.
+ */
+export function wearOf(text) {
+  const armor = Number(/\barmor is destroyed if the penalty reduces its AC to (\d+)/i.exec(text ?? "")?.[1]);
+  const weapon = Number(/\ba weapon is destroyed if its penalty reaches [-−–](\d+)/i.exec(text ?? "")?.[1]);
+  if ( !armor && !weapon ) return null;
+  return {...(armor ? {armor} : {}), ...(weapon ? {weapon} : {})};
 }
 
 /**

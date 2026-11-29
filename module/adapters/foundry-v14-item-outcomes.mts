@@ -5,30 +5,40 @@
  * - `item: "granting"`: the Item the use belongs to (owningItem), its user's own; `"held"`: what each creature the row
  *   reached holds (WildPathActor#dropHeld's set).
  * - `outcome: "destroy"`: one fewer, deleted at none (destroyOne, which a read Spell Scroll uses too); `"drop"`:
- *   unequipped and kept in the inventory (Q151 (a) default: not placed on the ground).
- * Each Item destroyed or dropped is one line in chat, seen as the Action's card is.
+ *   unequipped and kept in the inventory (Q151 (a) default: not placed on the ground); `"wear"` (a held row's
+ *   `wear: {armor?, weapon?}`): one more -1 on the nonmagical armor it wears or weapon it holds, gone at its limit (wearDown).
+ * Each Item destroyed, dropped or worn down is one line in chat, seen as the Action's card is.
  */
 import {chatVisibilityForMode} from "../helpers/chat-card-view-model.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
+import {magicalItem} from "../helpers/action-definitions.mjs";
 
 type Data = Record<string, unknown>;
-interface OutcomeRule {type?: string; id?: string | null; data?: {resourceId?: unknown; resource?: unknown; id?: unknown} | null}
+interface OutcomeRule {type?: string; id?: string | null; data?: {resourceId?: unknown; resource?: unknown; id?: unknown; armor?: unknown;
+  value?: unknown} | null}
+interface OutcomeEffect {id?: string; flags?: {wildpath?: {wear?: {penalty?: unknown}}}; update(data: Data): Promise<unknown>; delete(): Promise<unknown>}
 export interface OutcomeItem {
   id: string; name?: string; type?: string; isOwner?: boolean;
-  system?: {quantity?: unknown; ruleElements?: OutcomeRule[] | null};
-  flags?: {wildpath?: {grantedBy?: string | null}};
+  system?: {quantity?: unknown; ruleElements?: OutcomeRule[] | null; active?: unknown; armor?: unknown; rarity?: unknown;
+    definition?: {attack?: {weapon?: {category?: unknown} | null} | null} | null};
+  flags?: {wildpath?: {grantedBy?: string | null; source?: {id?: string | null} | null}};
   actor?: OutcomeActor | null;
+  effects?: Iterable<OutcomeEffect>;
+  createEmbeddedDocuments?(type: "ActiveEffect", data: Data[]): Promise<unknown>;
   update(data: Data): Promise<unknown>;
   delete(): Promise<unknown>;
 }
+/** A wear row's limits: the AC its armor is gone at, the penalty its weapon is gone at. */
+interface Wear {armor?: number; weapon?: number}
 export interface OutcomeActor {
   uuid?: string; name?: string; isOwner?: boolean;
   items?: Iterable<OutcomeItem> & {get?(id: string): OutcomeItem | undefined};
   deleteEmbeddedDocuments?(type: "Item", ids: string[]): Promise<unknown>;
   dropHeld?(): Promise<OutcomeItem[]>;
 }
-interface ItemOutcome {rowId?: string; item: string; outcome: string; target?: {uuid?: string; actorRef?: string} | string | null; source?: boolean; withPool?: boolean}
+interface ItemOutcome {rowId?: string; item: string; outcome: string; target?: {uuid?: string; actorRef?: string} | string | null; source?: boolean;
+  withPool?: boolean; wear?: Wear}
 interface OutcomeEvent {
   options?: {actor?: OutcomeActor | null; action?: {id?: string; name?: string} | null; item?: {id?: string} | null;
     context?: {messageMode?: string | null}} | null;
@@ -60,11 +70,22 @@ function kinOf(item: OutcomeItem) {
     && !other.flags?.wildpath?.grantedBy && grantKeys(other).some(key => keys.has(key)));
 }
 
-/** One fewer of `item`, and gone (with the Actions it brought, and its kin when `withPool`) at none. */
-export async function destroyOne(item: OutcomeItem, {withPool=false}: {withPool?: boolean} = {}) {
+/**
+ * A stat block's or converted weapon's other modes: the top-level weapon Actions converted from the same source
+ * (`flags.wildpath.source.id`: Spear and Spear (Two-Handed)), which are one object as gear's granted Actions are.
+ */
+export function weaponKin(item: OutcomeItem) {
+  const source = item.flags?.wildpath?.source?.id;
+  if ( !source || (item.type !== "action") || item.flags?.wildpath?.grantedBy ) return [];
+  return [...(item.actor?.items ?? [])].filter(other => (other.id !== item.id) && (other.type === "action")
+    && !other.flags?.wildpath?.grantedBy && (other.flags?.wildpath?.source?.id === source) && other.system?.definition?.attack?.weapon?.category);
+}
+
+/** One fewer of `item`, and gone (with the Actions it brought, its kin when `withPool`, and `kin`) at none. */
+export async function destroyOne(item: OutcomeItem, {withPool=false, kin: also=[]}: {withPool?: boolean; kin?: OutcomeItem[]} = {}) {
   const left = (Number(item.system?.quantity) || 1) - 1;
   if ( left > 0 ) return item.update({"system.quantity": left});
-  const kin = withPool ? kinOf(item) : [];
+  const kin = [...(withPool ? kinOf(item) : []), ...also];
   if ( kin.length && item.actor?.deleteEmbeddedDocuments ) return item.actor.deleteEmbeddedDocuments("Item", [item.id, ...kin.map(other => other.id)]);
   return item.delete();
 }
@@ -85,6 +106,79 @@ export function owningItem(actor: OutcomeActor | null | undefined, start: {id?: 
     item = actor?.items?.get?.(parent) ?? null;
   }
   return null;
+}
+
+/** The AC an armor's table lists: the constants of its ArmorClass value (Leather's 11 of 11 + Agility); null when none. */
+export function armorBaseAC(item: OutcomeItem): number | null {
+  const rule = (item.system?.ruleElements ?? []).find(entry => (normalizeRuleElementType(entry?.type) === "ArmorClass") && entry.data?.armor);
+  const base = (value: unknown): number => {
+    if ( typeof value === "number" ) return value;
+    const expression = value as {type?: string; value?: unknown; terms?: unknown[]} | null;
+    if ( expression?.type === "constant" ) return Number(expression.value) || 0;
+    return (expression?.type === "add") ? (expression.terms ?? []).reduce((sum: number, term) => sum + base(term), 0) : 0;
+  };
+  return rule ? base(rule.data?.value) : null;
+}
+
+/**
+ * What a wear row wears down on a creature: the nonmagical body armor it wears (`wear.armor`), else the nonmagical
+ * manufactured weapon it holds (`wear.weapon`: equipped gear whose Actions attack, or a stat block's weapon Action).
+ * Magical as a "nonmagical" choice judges it (magicalItem), or a magic item's rarity. A Shield is not worn down: its +2
+ * has no AC to fall to.
+ * shortcut: its user does not choose between armor and weapon (armor first), and whether it is metal is not known (gear
+ * has no material), so the Rust Monster corrodes leather too; upgrade with a choice prompt and a material field. A row
+ * cannot name the weapon itself (the one that hit, for Corrosive Form) until a triggered Action carries its trigger's
+ * weapon; this is where that pick would be read.
+ */
+export function wornDownItem(holder: OutcomeActor, wear: Wear): {item: OutcomeItem; kind: "armor" | "weapon"} | null {
+  const items = [...(holder.items ?? [])];
+  const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon);
+  const magical = (item: OutcomeItem) => Boolean(item.system?.rarity)
+    || magicalItem(item.id, {items, attacks, actor: holder, key: null});
+  const armor = wear.armor ? items.find(item => (item.type === "gear") && (item.system?.active === true)
+    && ["light", "medium", "heavy"].includes(String(item.system?.armor)) && (armorBaseAC(item) !== null) && !magical(item)) : null;
+  if ( armor ) return {item: armor, kind: "armor"};
+  const weapons = attacks.filter(action => action.system?.definition?.attack?.weapon?.category)
+    .map(action => items.find(item => item.id === (action.flags?.wildpath?.grantedBy ?? action.id)));
+  const weapon = wear.weapon ? weapons.find(item => item && ((item.type === "gear") ? (item.system?.active === true)
+    : (item.system?.active !== false)) && !magical(item)) : null;
+  return weapon ? {item: weapon, kind: "weapon"} : null;
+}
+
+/**
+ * A wear effect's rules: `penalty` off the AC its armor offers, or off its weapon's attack rolls (`weapon:{{host}}`, and
+ * each of its other modes, `kin`).
+ */
+export function wearRules(kind: "armor" | "weapon", penalty: number, kin: OutcomeItem[] = []) {
+  return [{schemaVersion: 1, id: "wear", type: "Modifier", data: {domains: [(kind === "armor") ? "defense.ac" : "attack"],
+    modifierType: "untyped", value: -penalty}, ...((kind === "weapon")
+    ? {predicate: {tagsAny: ["weapon:{{host}}", ...kin.map(other => `weapon:${other.id}`)]}} : {})}];
+}
+
+/**
+ * One more -1 on what a wear row wears down on `holder` (wornDownItem): a transferred effect on that Item
+ * (`flags.wildpath.wear.penalty`), counting while it is equipped, or the Item destroyed once its armor's AC falls to
+ * `wear.armor` or its weapon's penalty reaches `wear.weapon`. Deleting the effect removes the penalty (Mending). The chat
+ * line, or null when it holds nothing to wear down.
+ */
+export async function wearDown(holder: OutcomeActor, wear: Wear, format: (key: string, data: Data) => string) {
+  const found = wornDownItem(holder, wear);
+  if ( !found ) return null;
+  const {item, kind} = found;
+  const kin = (kind === "weapon") ? weaponKin(item) : [];
+  const effect = [...(item.effects ?? [])].find(entry => entry.flags?.wildpath?.wear);
+  const penalty = (Number(effect?.flags?.wildpath?.wear?.penalty) || 0) + 1;
+  if ( (kind === "armor") ? ((armorBaseAC(item) ?? 0) - penalty <= Number(wear.armor)) : (penalty >= Number(wear.weapon)) ) {
+    // One of a stack goes; the rest are not worn.
+    if ( effect && ((Number(item.system?.quantity) || 1) > 1) ) await effect.delete();
+    await destroyOne(item, {kin});
+    return format("WILDPATH.ITEM.Destroyed", {item: item.name ?? ""});
+  }
+  const name = format("WILDPATH.ITEM.WornEffect", {penalty});
+  if ( effect ) await effect.update({name, "system.ruleElements": wearRules(kind, penalty, kin), "flags.wildpath.wear.penalty": penalty});
+  else await item.createEmbeddedDocuments?.("ActiveEffect", [{name, type: "effect", transfer: true,
+    system: {ruleElements: wearRules(kind, penalty, kin)}, flags: {wildpath: {wear: {penalty}}}}]);
+  return format("WILDPATH.ITEM.WornDown", {name: holder.name ?? "", item: item.name ?? "", penalty});
 }
 
 /**
@@ -120,11 +214,16 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
     const target = (typeof entry.target === "object") ? entry.target : null;
     const document = entry.source ? actor : await fromUuid(String(target?.uuid ?? target?.actorRef ?? "")) as {actor?: OutcomeActor} | null;
     const holder = ((document as {actor?: OutcomeActor} | null)?.actor ?? document) as OutcomeActor | null;
-    if ( !holder?.dropHeld || (holder.isOwner === false) ) {
+    if ( !holder || !(entry.wear ? holder.items : holder.dropHeld) || (holder.isOwner === false) ) {
       gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", {action, item: action});
       continue;
     }
-    if ( done.has(`drop:${holder.uuid}`) ) continue;
+    if ( entry.wear ) {
+      const line = await wearDown(holder, entry.wear, format);
+      if ( line ) lines.push(line);
+      continue;
+    }
+    if ( !holder.dropHeld || done.has(`drop:${holder.uuid}`) ) continue;
     done.add(`drop:${holder.uuid}`);
     const dropped = await holder.dropHeld();
     if ( dropped.length ) lines.push(format("WILDPATH.ITEM.Dropped", {name: holder.name ?? "", item: dropped.map(item => item.name).join(", ")}));

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {censusNotes, convertActor, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {censusNotes, convertActor, convertItem, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
@@ -1440,4 +1441,44 @@ test("match.saves: a class feature's summon matches its summoner's save DC too (
     uuid: "Compendium.dnd5e.actors24.Actor.orb"}], match: {attacks: true, saves: true}})}}),
   {creatures: {orb: "Compendium.wildpath.srd-creatures.Actor.orb"}});
   assert.deepEqual(actions(feat)[0].system.definition.summon.match, {attacks: true, saves: true});
+});
+const RUST = "The object takes a -1 penalty to the AC it offers (armor) or to its attack rolls (weapon). Armor is destroyed if the "
+  + "penalty reduces its AC to 10, and a weapon is destroyed if its penalty reaches -5.";
+const OOZE = "Nonmagical armor worn by the target takes a −1 penalty to the AC it offers. The armor is destroyed if the penalty "
+  + "reduces its AC to 10.";
+
+test("wearOf: what a text wears down on its target, and the limit each is gone at", () => {
+  assertReads(wearOf, {reads: [
+    {name: "Rust Monster's Antennae", text: RUST, expected: {armor: 10, weapon: 5}},
+    {name: "Gray Ooze's Pseudopod", text: OOZE, expected: {armor: 10}},
+    {name: "a weapon alone, an en dash", text: "A weapon is destroyed if its penalty reaches –3.", expected: {weapon: 3}}
+  ], misses: [
+    {name: "Corrosive Form: the weapon that hit it", text: "Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately "
+      + "after dealing damage to the gray ooze. The weapon is destroyed if the penalty reaches −5."},
+    {name: "a penalty with no limit", text: "The armor takes a -1 penalty to the AC it offers."},
+    {name: "empty", text: ""}
+  ]});
+});
+
+test("a save or attack that wears down its target's gear gets a wear item row, on a failed save or a hit, and no note", () => {
+  const antennae = convertItem(doc("feat", "Antennae", "antennae", {description: {value: `<p>${RUST}</p>`},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "11"}}, damage: {parts: []}})}}));
+  valid(actions(antennae)[0]);
+  assert.deepEqual(actions(antennae)[0].system.definition.effects, [{id: "effect-1", type: "item", item: "held", outcome: "wear",
+    wear: {armor: 10, weapon: 5}, saveOutcomePolicy: "failure"}]);
+  assert.deepEqual(antennae.notes, ["wear: which object it picks (worn armor is taken first, then a held weapon; one only carried is not) is by hand"],
+    "no longer rolled with the rest by hand; only the pick it does not make");
+  const metal = convertItem(doc("feat", "Antennae", "antennae", {description: {value: `<p>It targets one nonmagical metal object.</p><p>${RUST}</p>`},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "11"}}, damage: {parts: []}})}}));
+  assert.deepEqual(metal.notes, ["wear: its object being metal, and which object it picks (worn armor is taken first, then a held weapon; "
+    + "one only carried is not) are by hand"]);
+  const pseudopod = convertItem(doc("feat", "Pseudopod", "pseudopod", {description: {value: `<p>${OOZE}</p>`},
+    activities: {a: activity("attack", {attack: {type: {value: "melee", classification: "natural"}},
+      damage: {parts: [{number: 2, denomination: 8, types: ["acid"]}]}})}}));
+  valid(actions(pseudopod)[0]);
+  assert.deepEqual(actions(pseudopod)[0].system.definition.effects, [{id: "effect-1", type: "item", item: "held", outcome: "wear",
+    wear: {armor: 10}}], "an attack's rows land on a hit");
+  const plain = convertItem(doc("feat", "Antennae", "antennae", {description: {value: "<p>The object is touched.</p>"},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "11"}}, damage: {parts: []}})}}));
+  assert.equal(actions(plain)[0].system.definition.effects, undefined, "no wording, no row");
 });

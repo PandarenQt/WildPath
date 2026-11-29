@@ -71,6 +71,13 @@
   "Arcane Lock [phbsplArcaneLock]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
+  "Arcane Vigor [phbsplArcaneVigo]": [
+    "not automated (utility): using it spends its cost; its description says the rest",
+    "\"Expend d6 Hit Dice\" is passive or triggered: not automated",
+    "\"Expend d8 Hit Dice\" is passive or triggered: not automated",
+    "\"Expend d10 Hit Dice\" is passive or triggered: not automated",
+    "\"Expend d12 Hit Dice\" is passive or triggered: not automated"
+  ],
   "Arcanist's Magic Aura [phbsplNystulsMag]": [
     "effect: \"Masked\" marks its creature (narrative)"
   ],
@@ -112,6 +119,9 @@
   ],
   "Bead of Nourishment [dmgBeadOfNourish]": [
     "\"Consume\" is passive or triggered (narrative): not automated"
+  ],
+  "Bearded Devil [mmBeardedDevil00]": [
+    "Infernal Glaive: save: what ends its wound early (its text) is by hand"
   ],
   "Black Pudding [mmBlackPudding00]": [
     "Split: summon: what it gains with the spell's level (hp) is not added"
@@ -297,6 +307,10 @@
   "Dragon Orb [dmgOrbOfDragonki]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
+  "Dragon's Breath [phbsplDragonsBre]": [
+    "not automated (utility): using it spends its cost; its description says the rest",
+    "concentration: its caster concentrates; what it sustains is by hand"
+  ],
   "Dream [phbsplDream00000]": [
     "activation: 1 minute is not an action-economy cost"
   ],
@@ -450,8 +464,7 @@
     "activation: 1 hour is not an action-economy cost"
   ],
   "Goodberry [phbsplGoodberry0]": [
-    "\"Goodberry (Eat)\": its holder uses one on itself or a creature within 5 feet, paying the cost; another creature using one itself is by hand",
-    "\"Goodberry (Eat)\": what else its text says using one does is by hand"
+    "not automated (utility): using it spends its cost; its description says the rest"
   ],
   "Greater Divine Intervention [phbclcGreaterDiv]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -482,11 +495,11 @@
     "\"Unknown Spell Check\" is passive or triggered: not automated"
   ],
   "Heat Metal [phbsplHeatMetal0]": [
-    "save: the held object dropped on a failure is by hand",
-    "concentration: its caster concentrates; what it sustains is by hand"
+    "concentration: its caster concentrates; what it sustains is by hand",
+    "\"On Damage Save\" is passive or triggered: not automated"
   ],
   "Helm of Brilliance [dmgHelmOfBrillia]": [
-    "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand",
+    "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell, and the helm destroyed after, are by hand",
     "armor: of any kind; give it its armor's AC by hand"
   ],
   "Heroes' Feast [phbsplHeroesFeas]": [
@@ -498,7 +511,11 @@
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Horn of Blasting [dmgHornOfBlastin]": [
-    "\"Object Damage\" is passive or triggered: not automated"
+    "\"Object Damage\" is passive or triggered: not automated",
+    "\"Roll for Explosion Chance\" is passive or triggered: not automated"
+  ],
+  "Horned Devil [mmHornedDevil000]": [
+    "Infernal Tail: save: what ends its wound early (its text) is by hand"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
     "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
@@ -544,6 +561,9 @@
     "not automated (utility): using it spends its cost; its description says the rest",
     "consumption: itemUses -1 not converted"
   ],
+  "Iron Bands [dmgIronBandsOfBi]": [
+    "escape: a success destroying the item is by hand"
+  ],
   "Iron Flask [dmgIronFlask0000]": [
     "rolled (save, narrative): who failed is all there is; its description says the rest",
     "not automated (summon, narrative): using it spends its cost; its description says the rest",
@@ -579,6 +599,10 @@
   ],
   "Lich [mmLich0000000000]": [
     "Spirit Jar: \"Days to Reform\" is passive or triggered (narrative): not automated"
+  ],
+  "Lifedrinker [phbinvLifedrinke]": [
+    "\"Heal (Largest Hit Die)\" is passive or triggered: not automated",
+    "\"Heal (Smallest Hit Die)\" is passive or triggered: not automated"
   ],
   "Locate Animals or Plants [phbsplLocateAnim]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -731,9 +755,6 @@
   "Passwall [phbsplPasswall00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Periapt of Wound Closure [dmgPeriaptOfWoun]": [
-    "death save: changing its roll is by hand"
-  ],
   "Phantasmal Force [phbPhantasmalFor]": [
     "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
     "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand"
@@ -771,6 +792,9 @@
   ],
   "Potion of Mind Reading [dmgPotionOfMindR]": [
     "cast: its 10 minutes (its text) is by hand; it lasts as the spell does"
+  ],
+  "Potion of Vitality [dmgPotionOfVital]": [
+    "effect: \"Full of Vitality\" marks its creature only; its rules are by hand"
   ],
   "Potion of Water Breathing [dmgPotionOfWater]": [
     "effect: \"Water Breather\" marks its creature (narrative)"
@@ -840,9 +864,6 @@
   "Ring of the Ram [dmgRingOfTheRam0]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Ring of Three Wishes [dmgRingOfThreeWi]": [
-    "last charge: becoming nonmagical is by hand"
-  ],
   "Ring of X-ray Vision [dmgRingOfXrayVis]": [
     "effect: \"X-Ray Vision\" marks its creature (narrative)"
   ],
@@ -884,14 +905,18 @@
   ],
   "Rust Monster [mmRustMonster000]": [
     "Iron Scent: \"Expend Use\" is passive or triggered (narrative): not automated",
-    "Antennae: rolled (save); what it does is by hand",
-    "Destroy Metal: not automated (utility, narrative): using it spends its cost; its description says the rest"
+    "Antennae: wear: its object being metal, and which object it picks (worn armor is taken first, then a held weapon; one only carried is not) are by hand",
+    "Destroy Metal: not automated (utility, narrative): using it spends its cost; its description says the rest",
+    "Reflexive Antennae: not automated (utility): using it spends its cost; its description says the rest"
   ],
   "Sage [dmgDmtSage000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
   "Salamander [mmSalamander0000]": [
     "Fire Aura: activation: turnEnd is not an action-economy cost"
+  ],
+  "Scarab of Protection [dmgScarabOfProte]": [
+    "Preservation: the scarab crumbling to powder when its last charge is spent is by hand"
   ],
   "Scrying [phbsplScrying000]": [
     "activation: 10 minute is not an action-economy cost",
@@ -961,23 +986,14 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Staff of Power [dmgStaffOfPower0]": [
-    "\"Retributive Strike\": what it does to its user is by hand",
-    "last charge: becoming nonmagical is by hand",
-    "last charge: a 20 regaining charges is by hand"
-  ],
-  "Staff of Striking [dmgStaffOfStriki]": [
-    "last charge: becoming nonmagical is by hand"
+    "\"Retributive Strike\": what it does besides the others' save (to its user, to the item) is by hand"
   ],
   "Staff of Swarming Insects [dmgStaffOfSwarmi]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Staff of the Magi [dmgStaffOfTheMag]": [
-    "\"Retributive Strike\": what it does to its user is by hand",
-    "last charge: a 20 regaining charges is by hand",
-    "reaction: what its explosion does to its user is by hand"
-  ],
-  "Staff of the Woodlands [dmgStaffOfTheWoo]": [
-    "last charge: becoming nonmagical is by hand"
+    "reaction: an explosion past its most charges is by hand",
+    "\"Retributive Strike\": what it does besides the others' save (to its user, to the item) is by hand"
   ],
   "Star [dmgDmtStar000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
@@ -1067,6 +1083,10 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 1 hour is not an action-economy cost"
   ],
+  "True Strike [phbsplTrueStrike]": [
+    "not automated (enchant): using it spends its cost; its description says the rest",
+    "rolled (attack); what it does is by hand"
+  ],
   "Tsunami [phbsplTsunami000]": [
     "activation: 1 minute is not an action-economy cost",
     "area: what else its description says is by hand"
@@ -1112,8 +1132,11 @@
   ],
   "Wand of Wonder [dmgWandOfWonder0]": [
     "\"cast\" is passive or triggered: not automated",
-    "draw: results 1–20, 21–25, Gust of Wind, 31–35, Heavy Rain, Cloud of Oversized Butterflies, Lightning Bolt, 51–55, 56–60, Grass Cover, 65–68, 69–72, 73–77, Stream of Gems, 93–97, 98–100 are named only; the GM applies them (the table's text)",
-    "draw: what else its result's text says is by hand"
+    "\"Heavy Rain (36-40)\" is passive or triggered: not automated",
+    "\"Cloud of Oversized Butterflies (41-45)\" is passive or triggered: not automated",
+    "\"Grass Cover (61-64)\" is passive or triggered: not automated",
+    "\"Burst of Colorful Light (78-82)\" is passive or triggered: not automated",
+    "\"Stream of Gems (88-92)\" is passive or triggered: not automated"
   ],
   "Water (Pint) [2nlARB78sJo8Z2W6]": [
     "\"Consume\" is passive or triggered (narrative): not automated"

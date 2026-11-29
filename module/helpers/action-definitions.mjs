@@ -48,10 +48,11 @@ export const REPEAT_SAVE_TIMINGS = Object.freeze(["turnEnd", "turnStart"]);
 
 /**
  * An item row (`type: "item"`): which Item it acts on, `granting` (the Item this use belongs to, its user's own) or `held`
- * (what each creature it reaches holds), and what happens to it, `destroy` (one fewer, gone at none) or `drop` (unequipped).
+ * (what each creature it reaches holds), and what happens to it, `destroy` (one fewer, gone at none), `drop` (unequipped)
+ * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit).
  */
 export const ITEM_ROW_ITEMS = Object.freeze(["granting", "held"]);
-export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop"]);
+export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear"]);
 
 /** V14's ActiveEffect duration units and expiry events (CONST), for a custom effect's native duration. */
 export const CUSTOM_EFFECT_DURATION_UNITS = Object.freeze(["years", "months", "days", "hours", "minutes", "seconds", "rounds", "turns"]);
@@ -470,7 +471,7 @@ function withOwnWeapons(raw, actor) {
  * creature makes it a magic weapon (its effect's `magicWeapon`: Magic Weapon). An effect that only names the weapon in
  * its rules (2024 Shillelagh, Sacred Weapon, Pact of the Blade) does not.
  */
-function magicalItem(id, {items, attacks, actor, key}) {
+export function magicalItem(id, {items, attacks, actor, key}) {
   return attacks.some(action => ((action.flags?.wildpath?.grantedBy ?? action.id) === id) && (action.system.definition.tags ?? []).includes("magical"))
     || [...(items.find(item => item.id === id)?.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment
       && (String(effect.flags.wildpath.enchantment.key) !== key))
@@ -1084,6 +1085,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
     outcome: effect.outcome, saveOutcomePolicy: effect.application?.saveOutcomePolicy ?? effect.saveOutcomePolicy ?? null,
     ...(effect.maxSize ? {maxSize: effect.maxSize} : {}), ...(effect.whenDamaged ? {whenDamaged: true} : {}),
     ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}), ...(effect.withPool === true ? {withPool: true} : {}),
+    ...(effect.wear ? {wear: effect.wear} : {}),
     metadata: {...(effect.metadata ?? {}), actionDefinitionId: definition.id, effectDefinitionId: effect.id}}));
   return mergeResolverRequest({
     conditions,
@@ -2158,7 +2160,9 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
 
 /**
  * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`), and only `granting` is
- * destroyed, so no Action deletes another creature's equipment. Nothing lasts, so no duration or concentration.
+ * destroyed, so no Action deletes another creature's equipment outright (wear ends it only at its stated limit). Nothing
+ * lasts, so no duration or concentration. `wear` is on a held row that wears, and names at least one kind, each limit a
+ * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at.
  */
 function validateItemRow(effect, path, errors) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
@@ -2169,6 +2173,13 @@ function validateItemRow(effect, path, errors) {
   if ( effect.duration || effect.concentration ) fail("duration", "An item row has no duration or concentration.");
   if ( (effect.withPool !== undefined) && ((effect.withPool !== true) || (effect.item !== "granting") || (effect.outcome !== "destroy")) ) {
     fail("withPool", "withPool is true, on a granting item row that destroys.");
+  }
+  const {wear} = effect;
+  const limits = isPlainObject(wear) ? Object.entries(wear) : [];
+  if ( (effect.outcome === "wear") !== (wear !== undefined) ) fail("wear", "wear is on an item row whose outcome is wear, and only there.");
+  else if ( (wear !== undefined) && ((effect.item !== "held") || !limits.length
+    || limits.some(([kind, limit]) => !["armor", "weapon"].includes(kind) || !Number.isInteger(limit) || (limit < 1))) ) {
+    fail("wear", "wear is on a held row: {armor?, weapon?}, at least one, each a whole number of 1 or more.");
   }
 }
 
@@ -2716,7 +2727,7 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
       // The Actions its creature may use while it lasts (Dragon's Breath's Exhale): effectGrantedItems.
       ...(effect.grantedActions ? {grantedActions: clonePlain(effect.grantedActions)} : {})} : {}),
     ...(type === "item" ? {item: stringOrNull(effect.item), outcome: stringOrNull(effect.outcome),
-      ...(effect.withPool !== undefined ? {withPool: effect.withPool} : {})} : {}),
+      ...(effect.withPool !== undefined ? {withPool: effect.withPool} : {}), ...(effect.wear !== undefined ? {wear: clonePlain(effect.wear)} : {})} : {}),
     ...(effect.repeatSave ? {repeatSave: String(effect.repeatSave)} : {}),
     ...(effect.repeatOnDamage === true ? {repeatOnDamage: true} : {}),
     ...(normalizeArray(effect.repeatDamage).length ? {repeatDamage: normalizeArray(effect.repeatDamage).map(normalizeDamageDefinition)} : {}),
