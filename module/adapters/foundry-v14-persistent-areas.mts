@@ -418,15 +418,16 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
 
 /**
  * The fields an area covers: an emanation is recomputed around its caster's footprint, now or at `position`
- * (where a step takes it).
+ * (where a step takes it) or around `anchorFields` (the fields its caster stands on at a step start).
  */
-export function areaFields(flag: AreaFlag, scene: AreaScene, {position=null}: {position?: Data | null}={}): Field[] {
+export function areaFields(flag: AreaFlag, scene: AreaScene, {position=null, anchorFields=null}:
+  {position?: Data | null; anchorFields?: Field[] | null}={}): Field[] {
   if ( !flag.attached ) return flag.fields;
   const anchor = anchorOf(flag);
   const caster = anchor ? scene.tokens.get(anchor) : null;
   if ( !caster ) return [];
-  const footprint = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(caster, position ? {position} : {}) as {
-    ok: boolean; footprint?: Data};
+  const footprint = anchorFields ? {ok: true, footprint: {topology: flag.topology, fields: anchorFields}}
+    : createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(caster, position ? {position} : {}) as {ok: boolean; footprint?: Data};
   if ( !footprint.ok || !footprint.footprint ) return [];
   return reachFootprint({source: footprint.footprint, reachDistance: flag.size, gridDistance: scene.grid.distance,
     includeOccupied: flag.persistence?.includesSpace === true}).fields;
@@ -567,11 +568,19 @@ export function areaBarsLanding(token: AreaToken, position: Landing, kind: strin
  * reverse; "both": either), as its label and that way; null when none. The attacker is judged as barredCrossing judges a
  * mover (who, affects, plane, Unaffected; an area's own anchor never). The creature an attached area surrounds counts as
  * inside it whatever its includesAnchor, as its edge lies around it: a goblin outside Antilife Shell cannot reach its caster.
+ * `targetFields`: the fields the target stands on instead of its Token's (a mover's step start, for a reaction to the step).
  */
-export function areaBarsReach(sourceToken: AreaToken, targetToken: AreaToken, definition: Data) {
+export function areaBarsReach(sourceToken: AreaToken, targetToken: AreaToken, definition: Data,
+  {targetFields=null}: {targetFields?: Field[] | null} = {}) {
   const scene = sourceToken?.parent;
   if ( !scene || !targetToken || (targetToken === sourceToken) ) return null;
-  const inside = (flag: AreaFlag, token: AreaToken) => (flag.attached && (token.id === anchorOf(flag))) || areaCovers(flag, token);
+  // An area the moving target carries is judged around its step start too, not around its Token (still at its origin
+  // while a staged move runs).
+  const covered = (flag: AreaFlag) => areaFields(flag, scene,
+    {anchorFields: (flag.attached && targetFields && (targetToken.id === anchorOf(flag))) ? targetFields : null});
+  const inside = (flag: AreaFlag, token: AreaToken) => (flag.attached && (token.id === anchorOf(flag)))
+    || (((token === targetToken) && targetFields) ? footprintCovered(flag, covered(flag), targetFields, token,
+      Number(token.elevation) || 0) : areaCovers(flag, token, {fields: covered(flag)}));
   let tags: string[] | null = null;
   for ( const {flag} of sceneAreas(scene) ) {
     const attacks = flag.persistence?.bars?.attacks;

@@ -15,7 +15,9 @@ export function createTriggeredEventHost({ event, services = {} }) {
                 const resolve = (value) => typeof value === "function" ? value({ state, event, services: current }) : value;
                 return { ...options, triggers: resolve(options?.triggers) ?? [],
                     resourcesByActor: resolve(options?.resourcesByActor) ?? {},
-                    controllerUserIdsByActor: resolve(options?.controllerUserIdsByActor) ?? {} };
+                    controllerUserIdsByActor: resolve(options?.controllerUserIdsByActor) ?? {},
+                    // Its predicates' facts for this event (`reachBarred`, `toSource`: the provider's context), as an Action's are.
+                    context: resolve(options?.context) ?? {} };
             },
             createChildState: createActionReactionChildState
         })];

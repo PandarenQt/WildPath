@@ -704,3 +704,29 @@ test("reaction-choice prompts and answers travel only on the targeted transport;
   assert.equal(f.reactorClient.getResult(f.intent.resolutionId)?.outcomes.movement.completedTransitionCount, 3);
   assert.equal(f.reactorClient.getResult(f.intent.resolutionId)?.committedMutations, undefined);
 });
+
+test("a movement window's triggers read the provider's context for the step, staged and native (a reach bar's reachBarred gate)", async () => {
+  const gated = (f, barred) => {
+    const base = f.game.wildpath.reactionServices;
+    f.game.wildpath.reactionServices = context => {const services = base(context); const [trigger] = services.reactions.triggers;
+      return {...services, reactions: {...services.reactions, triggers: [{...trigger,
+        predicate: {all: [trigger.predicate, {not: {equals: {path: "reachBarred.leave0", value: true}}}]}}],
+      context: ({event}) => ({reachBarred: {leave0: barred && (event.type === "movement.transition-proposed")}})}};};
+  };
+  const offers = f => f.hub.messages.filter(m => m.messageType === MESSAGE.PENDING_REQUEST).length;
+  for (const barred of [true, false]) {
+    const f = fixture(); gated(f, barred); await f.start();
+    assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
+    assert.equal(offers(f), barred ? 0 : 1, `the staged host ${barred ? "withholds" : "offers"} the reaction`);
+    // A native drag's before-step window (the triggered-event host).
+    const native = fixture(); gated(native, barred);
+    const scene = native.movingToken.parent, adapter = createFoundryV14TacticalGridAdapter({scene});
+    const at = x => adapter.tokenToFootprint(native.movingToken, {position: {...native.movingToken.toObject(true), x}}).footprint;
+    const {event, services} = foundryBeforeStepReaction({game: native.game, scene, token: native.movingToken,
+      supplied: native.game.wildpath.reactionServices(), eventId: "event:step",
+      movement: {movementId: "drag", movementKind: "voluntary", movementMode: "walk"},
+      step: {transitionIndex: 1, previous: at(50), proposed: at(100), transition: {}, cumulativeCost: 5}});
+    await native.gm.resolveTriggeredEvent({event, services, options: {persistencePort: native.persistence}});
+    assert.equal(offers(native), barred ? 0 : 1, `the native host ${barred ? "withholds" : "offers"} the reaction`);
+  }
+});

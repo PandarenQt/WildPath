@@ -6,6 +6,8 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {evaluateMovementPath} from "../module/helpers/movement-paths.mjs";
 import {movementMessage} from "../module/helpers/refusal-messages.mjs";
+import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
 const UNDEAD = {oneOf: {path: "actor.system.details.type", values: ["undead"]}};
 
@@ -289,6 +291,12 @@ test("areaBarsReach: an emanation's own creature counts as inside it, and is nev
   assert.equal(areaBarsReach(made.caster, made.mover, SWORD), null, "nor is the caster kept from reaching out");
   made.mover.x = 100;
   assert.equal(areaBarsReach(made.mover, made.caster, SWORD), null, "a goblin already inside reaches it");
+  // A staged move keeps the caster's Token at its origin (square 2): its ward is judged around its step start (square 5).
+  made.mover.x = 400;
+  assert.equal(areaBarsReach(made.mover, made.caster, SWORD, {targetFields: [{x: 5, y: 0}]}), null,
+    "the goblin beside the step start is inside the ward its target carries there");
+  assert.deepEqual(areaBarsReach(made.mover, made.caster, SWORD, {targetFields: [{x: 7, y: 0}]}), {label: "Ward", way: "in"},
+    "and outside it once the step starts farther on");
 });
 
 test("a cast-time choice bound into bars reaches the Region and bars only the chosen types (S2 into A2 and A14)", () => {
@@ -318,4 +326,37 @@ test("a cast-time choice bound into bars reaches the Region and bars only the ch
     return areaBarsReach(made.mover, made.ally, SWORD) !== null;
   };
   assert.deepEqual(["fiend", "celestial"].map(reaching), [true, false], "and keeps only those from reaching in");
+});
+
+test("a reaction aimed across a reach bar is not offered: an Opportunity Attack at a creature stepping out of a ward (Antilife Shell)", () => {
+  const opportunity = (id, definition, event="movement.transition-proposed") => ({id, type: "action", system: {active: true, definition: {...definition,
+    label: id, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}, costs: {allOf: [{capability: "reaction", amount: 1}]},
+    targeting: {type: "single", required: true, count: 1}},
+  ruleElements: [{id: "oa", type: "Trigger", data: {kind: "reaction", event, match: {phase: "interrupt"},
+    triggerPredicate: {equals: {path: "event.data.relations.{self}.leavesReach", value: true}}}}]}});
+  const made = reachWorld({bars: {way: "both", attacks: SHORT_REACH}});
+  // The goblin beside the ward, at square 2, with a 5-ft sword and a 10-ft glaive; the ally steps from square 3 to 4.
+  made.mover.x = 200;
+  made.mover.actor.items = [opportunity("sword", SWORD), opportunity("glaive", GLAIVE), opportunity("riposte", {...SWORD, id: "action:riposte"}, "attack.miss")];
+  const services = createFoundryReactionProvider({resolve: () => null})({scene: made.scene, token: made.ally});
+  const step = fields => ({type: "movement.transition-proposed", source: {tokenId: "ally"},
+    data: {previous: {fields}, relations: {mover: {leavesReach: true}}}});
+  const offered = event => {
+    const context = services.reactions.context({event});
+    return services.reactions.triggers.filter(trigger => (trigger.owner.tokenId === "mover") && (trigger.event.type === event.type))
+      .filter(trigger => evaluatePredicate(trigger.predicate, {event, ...context}).ok).map(trigger => trigger.reaction.action.id);
+  };
+  assert.deepEqual(offered(step([{x: 3, y: 0}])), ["action:glaive"], "the sword can't reach into the ward; the glaive's 10 ft can");
+  assert.deepEqual(offered(step([{x: 1, y: 0}])), ["action:sword", "action:glaive"],
+    "judged where the step starts, not where its Token stands");
+  const miss = {type: "attack.miss", source: {tokenId: "ally"}, targets: [{tokenId: "mover"}], data: {relations: {mover: {leavesReach: true}}}};
+  assert.deepEqual(offered(miss), [], "a Riposte at an attacker inside the ward, judged where its Token stands");
+  made.ally.x = 100;
+  assert.deepEqual(offered(miss), ["action:riposte"], "and offered once the attacker stands outside it");
+  const plain = reachWorld({bars: {way: "both"}});
+  plain.mover.x = 200;
+  plain.mover.actor.items = [opportunity("sword", SWORD)];
+  const ungated = createFoundryReactionProvider({resolve: () => null})({scene: plain.scene, token: plain.ally});
+  assert.deepEqual(ungated.reactions.triggers.find(trigger => trigger.owner.tokenId === "mover").predicate,
+    {equals: {path: "event.data.relations.mover.leavesReach", value: true}}, "an area barring no reach adds no gate");
 });

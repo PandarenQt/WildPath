@@ -61,8 +61,9 @@ export function createMovementResolutionHost(options, ports) {
                     return ports.discovery(context);
                 const reactions = context.services.reactions;
                 const resolve = (value) => typeof value === "function" ? value(context) : value;
+                // Its predicates' facts for this step (`reachBarred`, `toSource`: the provider's context), as an Action's are.
                 return { ...reactions, triggers: resolve(reactions?.triggers) ?? [],
-                    resourcesByActor: resolve(reactions?.resourcesByActor) ?? {} };
+                    resourcesByActor: resolve(reactions?.resourcesByActor) ?? {}, context: resolve(reactions?.context) ?? {} };
             },
             createChildState: createActionReactionChildState });
         stages.push({ ...reaction, canRun: s => !movementTraversal(s).stopped });

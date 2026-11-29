@@ -2,7 +2,8 @@ import {actionDefinitionFromAction, usedDefinition} from "../helpers/action-defi
 import {createReactionTrigger, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {commonAction} from "../helpers/common-actions.mjs";
 import {movementTracked, requiresContext} from "../helpers/combat.mjs";
-import {turnKey} from "./foundry-v14-persistent-areas.mjs";
+import {areaBarsReach, sceneAreas, turnKey} from "./foundry-v14-persistent-areas.mjs";
+import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -142,6 +143,23 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
         context: {hostile: tokensHostile(token, mover)}
       });
     }
+    // A lasting area's reach bar (`bars.attacks`: Antilife Shell) keeps a reaction from reaching across its edge as it keeps an
+    // Action (the authority's AreaBarredReach): one whose creature the event fixes (an Opportunity Attack's mover where its
+    // step starts, a Riposte's attacker) is not offered while the bar holds (`reachBarred.<key>`, worked out when read).
+    // shortcut: a reaction that picks its creature as it runs (`targetChoice` "creatures" or "around") is not judged; filter
+    // its pick (redirectCandidates) once a reach-barred pick matters.
+    const reachGates: Array<{key: string; token: TokenLike; definition: Data}> = [];
+    if ( sceneAreas(scene as never).some(({flag}) => flag.persistence?.bars?.attacks != null) ) triggers.forEach((trigger, index) => {
+      const definition = (trigger.reaction as {action?: Data} | undefined)?.action;
+      const from = (definition?.targetChoice as {from?: string} | undefined)?.from;
+      const owner = [...scene.tokens!].find(token => token.id === (trigger.owner as {tokenId?: string} | undefined)?.tokenId);
+      if ( !definition || !owner || ["self", "area"].includes(String((definition.targeting as {type?: string} | undefined)?.type))
+        || ["self", "creatures", "around"].includes(String(from)) ) return;
+      const key = String(trigger.id).replace(/\./g, "_");
+      reachGates.push({key, token: owner, definition});
+      const gate = {not: {equals: {path: `reachBarred.${key}`, value: true}}};
+      triggers[index] = {...trigger, predicate: trigger.predicate ? {all: [trigger.predicate, gate]} : gate};
+    });
     // Each reactor's relation to the event's source (`toSource`), and to the first creature it damages or targets
     // (`toTarget`, that creature itself as `self`: Interception, Cloud Rune); and that creature's effects by name
     // (`targetEffects.<slug>`: Protective Bond's other bonded creature) and creature type (`targetType`: a Smite's
@@ -168,8 +186,13 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
           range: Number(spec.range) || 5, notHostile: spec.notHostile === true, notAllied: spec.notAllied === true, eligible: spec.eligible ?? null, turns,
           exclude: spec.exclude ?? [sourceId, targetId as string, token.id].filter((id): id is string => !!id)}).length > 0)});
       }
+      const reachBarred: Record<string, boolean> = {};
+      for ( const {key, token, definition} of reachGates ) {
+        let memo: boolean | null = null;
+        Object.defineProperty(reachBarred, key, {enumerable: true, get: () => (memo ??= reachBarredFor(scene, token, definition, event))});
+      }
       return {toSource: relationsToSource(scene, event, {turns}), toTarget: relationsToSource(scene, {source: {tokenId: targetId}}, {includeSource: true, turns}),
-        targetFrom, redirectable,
+        targetFrom, redirectable, reachBarred,
         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
           .map(effect => [slug(effect.name), true])),
         targetType: (target?.actor?.system as {details?: {type?: string}} | undefined)?.details?.type || null,
@@ -182,6 +205,18 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
     }},
       ...(observers.length ? {movement: {observers}} : {})} : {};
   };
+}
+
+/**
+ * Whether a lasting area's reach bar keeps `token`'s reaction (`definition`) from its creature on `event` (reactionTargetTokenId),
+ * judged where a moving creature's step starts (`event.data.previous`), not where its Token is.
+ */
+function reachBarredFor(scene: SceneLike, token: TokenLike, definition: Data, event: Data | undefined) {
+  const targetId = (reactionTargetTokenId as (definition: unknown, reactor: string, event: unknown) => string | null)(definition, token.id, event);
+  const target = targetId ? [...scene.tokens!].find(entry => entry.id === targetId) ?? null : null;
+  const step = (targetId === (event?.source as Data | undefined)?.tokenId)
+    ? ((event?.data as {previous?: {fields?: Data[]}} | undefined)?.previous?.fields ?? null) : null;
+  return !!target && !!areaBarsReach(token as never, target as never, definition, {targetFields: step});
 }
 
 /** A creature's Hit Points, `{value, max, temp}` from `system.resources.health`, or null when it has none. */
