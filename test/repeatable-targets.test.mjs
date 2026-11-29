@@ -101,6 +101,23 @@ test("two creatures and three darts: its user shares them in the prompt, and onl
   assert.deepEqual(damagePlans(all.state).map(([token]) => token), ["token-orc", "token-orc", "token-orc"], "all three at one of the two");
 });
 
+test("darts reflected by a creature turn on their caster: it is not offered a share, and takes the reflecting creature's", () => {
+  const names = ["orc", "goblin", "caster"];
+  const waiting = plan("resolution:darts-reflected", names, {context: {unaffected: [target("orc")],
+    reflected: [{by: target("orc"), target: target("caster")}]},
+  targeting: {required: true, candidates: names.map(candidate), refinementPolicy: {minSelections: 3, maxSelections: 3}}});
+  const request = waiting.state.pendingRequests[0];
+  assert.equal(request.type, RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, "the orc and the goblin share the darts");
+  assert.deepEqual(projectPendingRequestPayloadForChooser(request.type, request.payload).candidates.map(entry => entry.id),
+    ["orc", "goblin"], "the caster is not offered");
+  const resumed = resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id, requestId: request.id,
+    type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, value: {decisions: [{operation: "select", targetId: "orc", count: 2},
+      {operation: "select", targetId: "goblin", count: 1}]}}});
+  assert.equal(resumed.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(resumed.state.errors));
+  assert.deepEqual(damagePlans(resumed.state), [["token-goblin", 30, 27], ["token-caster", 30, 27], ["token-caster", 27, 24]],
+    "the orc's two darts hit the caster");
+});
+
 test("repeatable targets may have an attack roll: each hit then rolls its own", () => {
   assert.equal(validateActionDefinition(darts).ok, true);
   assert.equal(validateActionDefinition(rays).ok, true, JSON.stringify(validateActionDefinition(rays).errors));

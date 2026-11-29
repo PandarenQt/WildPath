@@ -2291,10 +2291,13 @@ test("an area placed out of range, or not placed at all, is refused by the autho
 const SPELL_A_IMMUNITY = {name: "Spell Immunity", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1,
   id: "immune", type: "Unaffected", data: {actions: {tagsAny: ["spell:spell-a"]}}}]}};
 
-/** Declares `intent` from player-a and resolves it on gm-a (every d20 a 1); the GM's record of it, and its card's data. */
-async function declaredRecord(game, intent) {
+/**
+ * Declares `intent` from player-a and resolves it on gm-a (every d20 a 1, or `rolls` first, in order); the GM's record of
+ * it, and its card's data.
+ */
+async function declaredRecord(game, intent, {rolls=[]}={}) {
   const posts = [];
-  const rollProviders = [createTestRollProvider({result: {natural: 1, total: 1}})];
+  const rollProviders = [createTestRollProvider({result: {natural: 1, total: 1}, queue: rolls})];
   const hub = createTestResolutionTransportHub({users: [{id: "gm-a", active: true, isGM: true, isActiveGM: true},
     {id: "player-a", active: true, isGM: false}]});
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
@@ -2347,6 +2350,79 @@ test("Unaffected: a spell aimed at a creature immune to it is cast, its slot spe
   assert.equal(other.targetActor.system.resources.health.value, 14, "a spell it is not immune to affects it");
   assert.equal(other.record.state.results.saveResolution.results.length, 1, "and asks its save");
   assert.equal(other.record.options.context.unaffected, undefined);
+});
+
+test("Unaffected's reflect: a spell aimed at a reflecting creature is turned on its caster when the creature's d6 shows a 6 (Reflective Carapace)", async t => {
+  const reflecting = reflect => ({name: "Reflective Carapace", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1,
+    id: "reflective-carapace", type: "Unaffected", data: {actions: {tagsAny: ["spell:spell-a"]}, ...(reflect ? {reflect} : {})}}]}});
+  const cast = async ({reflect, rolls=[], definition}) => {
+    const fixture = syntheticRuntimeFixture(t, definition);
+    Object.assign(fixture.sourceActor.system, {resources: {...fixture.sourceActor.system.resources, health: {value: 20, max: 20}},
+      defenses: {ac: {value: 12}}});
+    fixture.targetActor.effects = [reflecting(reflect)];
+    return {...fixture, record: await declaredRecord(fixture.game, fixture.intent, {rolls})};
+  };
+  const saveSpell = {schemaVersion: 1, id: "action:spell-a", label: "Spell A", tags: ["spell", "spell:spell-a"],
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 120, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "agility", dc: {value: 30}},
+    damage: [{id: "bolt", expression: {type: "constant", value: 6}, damageType: "force", provenance: "spell-base"}]};
+  const D6 = {formula: "1d6", atLeast: 6};
+  const six = await cast({reflect: D6, rolls: [{total: 6}], definition: structuredClone(saveSpell)});
+  assert.equal(six.targetActor.system.resources.health.value, 20, "the creature is untouched");
+  assert.equal(six.sourceActor.system.resources.health.value, 14, "its caster fails its own save and takes the damage");
+  assert.deepEqual(six.record.state.results.saveResolution.results
+    .filter(result => result.code !== "TARGET_SKIPPED").map(result => result.target.tokenId), ["source-token"],
+    "only the caster saves, against its own DC");
+  assert.deepEqual(six.record.state.rollResults.filter(entry => entry.requestId.endsWith(":reflect:target-token"))
+    .map(entry => [entry.rollRequest.chooser, entry.rollResult.total]), [["target-controller", 6]], "the creature's controller rolls the d6");
+  assert.deepEqual(six.record.posts.map(post => post.result.outcomes.unaffected?.map(target => target.tokenId)), [["target-token"]],
+    "its card names the creature Unaffected");
+  const five = await cast({reflect: D6, rolls: [{total: 5}], definition: structuredClone(saveSpell)});
+  assert.equal(five.sourceActor.system.resources.health.value, 20, "on a 5 the caster is untouched");
+  assert.equal(five.targetActor.system.resources.health.value, 20, "and so is the creature");
+  assert.deepEqual(five.record.state.results.targetResolution.targetContexts.map(context => context.target.target.tokenId), ["target-token"],
+    "the caster was never its target");
+  const always = await cast({reflect: {}, definition: structuredClone(saveSpell)});
+  assert.equal(always.sourceActor.system.resources.health.value, 14, "reflect {} always turns it");
+  const plain = await cast({definition: structuredClone(saveSpell)});
+  assert.equal(plain.sourceActor.system.resources.health.value, 20, "without reflect nothing turns");
+  assert.deepEqual(plain.record.options.context.reflected, undefined);
+  // A spell attack: one roll, judged against the caster's own AC.
+  const attack = {...structuredClone(saveSpell), save: undefined, attack: {type: "ranged", statistic: "attack.weapon"}};
+  delete attack.save;
+  const hit = await cast({reflect: D6, rolls: [{total: 6}, {natural: 9, total: 13}], definition: structuredClone(attack)});
+  assert.equal(hit.sourceActor.system.resources.health.value, 14, "13 hits its caster's AC 12, not the creature's 14");
+  assert.equal(hit.targetActor.system.resources.health.value, 20);
+  const miss = await cast({reflect: D6, rolls: [{total: 6}, {natural: 7, total: 11}], definition: structuredClone(attack)});
+  assert.equal(miss.sourceActor.system.resources.health.value, 20, "11 misses it");
+  // Three darts at it, all turned: no prompt to share them with the caster, who takes all three.
+  const darts = {...structuredClone(saveSpell), targeting: {type: "single", required: true, count: 3, repeatable: true},
+    damage: [{id: "dart", expression: {type: "constant", value: 2}, damageType: "force", provenance: "spell-base"}]};
+  delete darts.save;
+  const missiles = await cast({reflect: D6, rolls: [{total: 6}], definition: structuredClone(darts)});
+  assert.equal(missiles.sourceActor.system.resources.health.value, 14, "every dart turns on its caster");
+  assert.equal(missiles.targetActor.system.resources.health.value, 20);
+  assert.deepEqual(missiles.record.state.results.targetResolution.targetContexts.filter(context => !context.excluded)
+    .map(context => [context.target.target.tokenId, context.instances]), [["source-token", 3]]);
+});
+
+test("Unaffected's reflect: a caster Unaffected by its own reflected spell is untouched by it", async t => {
+  const rule = (id, data) => ({name: id, disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id,
+    type: "Unaffected", data: {actions: {tagsAny: ["spell:spell-a"]}, ...data}}]}});
+  const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:spell-a", label: "Spell A", tags: ["spell", "spell:spell-a"],
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 120, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "bolt", expression: {type: "constant", value: 6}, damageType: "force", provenance: "spell-base"}]});
+  Object.assign(fixture.sourceActor.system, {resources: {...fixture.sourceActor.system.resources, health: {value: 20, max: 20}}});
+  fixture.targetActor.effects = [rule("reflective-carapace", {reflect: {}})];
+  // Its own rule reflects too, but a reflected spell is not sent back again.
+  fixture.sourceActor.effects = [rule("immune", {reflect: {}})];
+  const record = await declaredRecord(fixture.game, fixture.intent);
+  assert.equal(fixture.sourceActor.system.resources.health.value, 20, "its own Unaffected keeps it out");
+  assert.equal(fixture.targetActor.system.resources.health.value, 20);
+  assert.equal(record.options.context.reflected.length, 1, "reflected once, not back again");
+  assert.deepEqual(record.options.context.unaffected.map(target => target.tokenId), ["target-token", "source-token"]);
 });
 
 test("an area's bars.unaffected leave a creature inside untouched by a spell from outside below the ward's level, at its cast level (Globe of Invulnerability)", async t => {

@@ -1040,6 +1040,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const coverByTarget = [];
   // Each target its rules leave untouched by this Action (`Unaffected`), shown on the card.
   const unaffected = [];
+  // Each creature turning this Action on its user (an Unaffected rule's `reflect`), with its chance, for the pipeline.
+  const reflected = [];
   const inspirationByTarget = {};
   const portentByTarget = {};
   const rollModeOfferByTarget = {};
@@ -1094,7 +1096,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     // Its cover against this Action (walls and creatures between): +2 or +5 to its AC and Dexterity saves.
     const holds = (targetActor !== actor) && heldThere(targetActor);
     const cover = definition ? actionCover({definition, sourceToken, targetToken: targetTokenFor(targetActor, hint, game),
-      points: intent.area?.points ?? [], noCover: Boolean(authorityAction && noCover) || landingIds.has(hint.tokenId) || holds, item: action}) : "none";
+      points: intent.area?.points ?? [], noCover: Boolean(authorityAction && noCover) || landingIds.has(hint.tokenId) || holds
+        || Boolean(ref.reflected), item: action}) : "none";
     // An automatic Action on several creatures (a death burst; an aura or lasting area only by its own Total Cover, a
     // swallowed creature's) leaves out one behind Total Cover or on another plane, rather than failing for all of them.
     if ( authorityAction && (targetActor !== actor) && ((cover === "total") || ((planeOf(targetActor) !== planeOf(actor)) && !holds)) ) continue;
@@ -1102,7 +1105,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     // an Action the authority runs (a lasting area's, an aura's), leaves it out; one aimed at it still targets it, so the
     // Action is spent on it for nothing (the pipeline leaves it out of what the Action does). So is one a lasting area's bars
     // shield from this Action aimed across its edge (`bars.unaffected`: Globe of Invulnerability, against a spell from outside).
-    const unaffecting = (definition && (targetActor !== actor)) ? (targetActor.unaffectingRule?.(definition, {castLevel})
+    // An Action reflected onto its user is judged against the user's own rules too.
+    const unaffecting = (definition && ((targetActor !== actor) || ref.reflected)) ? (targetActor.unaffectingRule?.(definition, {castLevel})
       ?? (sourceToken ? areaBarsReach(sourceToken, targetTokenFor(targetActor, hint, game), definition, {bar: "unaffected", castLevel}) : null)) : null;
     if ( unaffecting && (authorityAction || (targetingType === "area")) ) continue;
     const target = withActorDefense({
@@ -1146,6 +1150,18 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     }
     targets.push(target);
     if ( unaffecting ) unaffected.push({...target});
+    // A reflecting creature (`reflect`, a Tarrasque's Reflective Carapace): the Action's user is its target too, prepared
+    // as any (its save, its defense, no cover from itself), once; the pipeline keeps it only when a chance lands.
+    // Its user takes the reflecting creatures' darts or rays (the pipeline's withReflectedUser), on one roll per creature.
+    // One its user already aims at itself is not reflected, nor one reflected already reflected again.
+    const reflecting = unaffecting?.reflect && sourceToken && !ref.reflected
+      && !declaredTargets.some(entry => (entry.tokenId === sourceToken.id) && !entry.reflected);
+    if ( reflecting ) {
+      if ( !reflected.length ) declaredTargets.push({actorRef: actor.uuid ?? null, actorId: actor.id ?? null,
+        tokenId: sourceToken.id, sceneId: sourceToken.parent?.id ?? null, reflected: true});
+      reflected.push({by: {...target}, ...unaffecting.reflect, ...(unaffecting.name ? {label: unaffecting.name} : {})});
+    }
+    if ( ref.reflected ) for ( const entry of reflected ) entry.target = {...target};
     const keys = uniqueStrings([targetActor.uuid, targetActor.id, `actor:${targetActor.id}`, targetRef,
       ...targetControllerKeys(targetActor, hint, game)]);
     for ( const key of keys ) {
@@ -1156,7 +1172,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       const profile = targetActor.getDamageProfile?.({token: targetTokenFor(targetActor, hint, game)}) ?? null;
       if ( profile ) targetProfiles[key] = clonePlainData(profile, "target.damageProfile");
     }
-    targetEntries.push({actor: targetActor, hint, cover, ...(landingIds.has(hint.tokenId) ? {landing: true} : {})});
+    targetEntries.push({actor: targetActor, hint, cover, ...((landingIds.has(hint.tokenId) || ref.reflected) ? {unchosen: true} : {})});
     if ( (cover !== "none") && coverCounted ) coverByTarget.push({target: {...target}, degree: cover});
   }
   // An Action the authority runs on creatures given to it, every one left out above (gone, behind Total Cover, on another
@@ -1211,8 +1227,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       if ( barred(targetEntries[index]) ) { targetEntries.splice(index, 1); targets.splice(index, 1); }
     }
   }
-  // The creatures its user chose: a throw's landing creatures are not (above), so its targeting's limits skip them.
-  const chosenEntries = targetEntries.filter(entry => !entry.landing);
+  // The creatures its user chose: a throw's landing creatures are not (above), nor its user a reflection makes its target,
+  // so its targeting's limits skip them.
+  const chosenEntries = targetEntries.filter(entry => !entry.unchosen);
   // 2024 Total Cover: a creature behind it can't be targeted directly (an area's is left out of the area).
   if ( (definition?.targeting?.type !== "area") && targetEntries.some(entry => entry.cover === "total") ) return refused("WILDPATH.COVER.TotalRefused");
   // A weapon that fires ammunition its character has none of (2024).
@@ -1397,16 +1414,18 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       source,
       targets,
       targetActors,
-      // A throw's landing creatures (above) join its one chosen target: its count is all of them, none for its user to pick.
+      // A throw's landing creatures (above) join its one chosen target, as a reflection's user does: its count is all of
+      // them, none for its user to pick.
       // A GM-hidden creature is never offered to a player's choice among them ("each creature of your choice in" an area,
       // `refinementPolicy`); left unoffered, it stays chosen.
       targeting: spatial?.targetFootprints.length ? {candidates: spatial.targetFootprints.map(footprint => ((footprint?.metadata?.foundry?.hidden
-        && actor?.hasPlayerOwner) ? {...footprint, undisclosed: true} : footprint)), ...(landingIds.size
+        && actor?.hasPlayerOwner) ? {...footprint, undisclosed: true} : footprint)), ...((landingIds.size || reflected.length)
         ? {refinementPolicy: {minSelections: targets.length, maxSelections: targets.length}} : {})} : null,
       context: {
         ...(spatial ? {spatial: spatial.context} : {}),
         ...(coverByTarget.length ? {cover: coverByTarget} : {}),
         ...(unaffected.length ? {unaffected} : {}),
+        ...(reflected.length ? {reflected} : {}),
         ...(typeof intent.messageMode === "string" ? {messageMode: intent.messageMode} : {}),
         // Its Hit Die outcomes, for the healing it pays with Hit Point Dice (Potion of Vitality, Periapt of Wound Closure).
         ...hitDieContext(actor?.hitDieOutcomes?.())

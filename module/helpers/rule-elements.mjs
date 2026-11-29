@@ -137,7 +137,7 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM, damageDieMinimumRuleElement],
     [RULE_ELEMENT_TYPES.FORBID, actionsRuleElement("Forbid", "forbids")],
     [RULE_ELEMENT_TYPES.ALLOW, actionsRuleElement("Allow", "allows", {lifts: true})],
-    [RULE_ELEMENT_TYPES.UNAFFECTED, actionsRuleElement("Unaffected", "unaffected")],
+    [RULE_ELEMENT_TYPES.UNAFFECTED, actionsRuleElement("Unaffected", "unaffected", {reflects: true})],
     [RULE_ELEMENT_TYPES.SUPPRESS, actionsRuleElement("Suppress", "suppressions")],
     [RULE_ELEMENT_TYPES.AURA, auraRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_RESOURCE, grantResourceRuleElement],
@@ -856,7 +856,7 @@ function damageDieMinimumRuleElement(ruleElement) {
  * creature's other effects and Items that count for nothing while it applies (an Antimagic Field's
  * `{tagsAny: ["spell", "magical"]}`), matched against their source tags (effect-sources.mjs `sourceSuppressed`).
  */
-function actionsRuleElement(type, key, {lifts=false}={}) {
+function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
   return ruleElement => {
     const data = ruleElement.data;
     const actions = data.actions;
@@ -867,7 +867,16 @@ function actionsRuleElement(type, key, {lifts=false}={}) {
     if ( lifts && !((typeof data.lifts === "string") && data.lifts) ) {
       return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${type} RuleElement requires the id of the Forbid it lifts.`);
     }
+    // Unaffected's `reflect`: an Action aimed at its creature is turned on its own user, always ({}) or when its creature's
+    // `formula` rolls at least `atLeast` (a Tarrasque's 1d6, on a 6).
+    const reflect = data.reflect;
+    if ( (reflect !== undefined) && !(reflects && reflect && (typeof reflect === "object") && !Array.isArray(reflect)
+      && ((reflect.formula === undefined) ? (reflect.atLeast === undefined)
+        : ((typeof reflect.formula === "string") && reflect.formula.trim() && Number.isFinite(reflect.atLeast)))) ) {
+      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${type} RuleElement's reflect must be {} or {formula, atLeast}.`);
+    }
     return success({[key]: [{id: data.id ?? ruleElement.id, actions: clonePlain(actions), ...(lifts ? {lifts: data.lifts} : {}),
+      ...(reflect ? {reflect: clonePlain(reflect)} : {}),
       ...(typeof data.reason === "string" ? {reason: data.reason} : {}), label: ruleElement.label ?? null,
       source: ruleElementSource(ruleElement), metadata: contributionMetadata(ruleElement, data.metadata)}]});
   };

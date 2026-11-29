@@ -484,6 +484,9 @@ saves. The damage dice are rolled once for the Action and every hit deals that r
 A reaction to the damage answers one hit: its reduction (Stone's Endurance) comes off a creature's first damage result and
 its redirect (Protective Bond) moves only that one.
 Magic Missile's more darts per level raise the count (`scaleTargets`), and so its instances; no die is added to a dart.
+A target named in `refinementPolicy.sharesOf` (`{id: [ids]}`, set by the pipeline for an Action reflected onto its
+user: rule-elements.md, Unaffected) is not shared among nor counted for the prompt: its share is the sum of the listed
+targets' shares.
 
 **With an attack (2026-11-12).** A repeatable Action with an attack (Scorching Ray's rays, Eldritch Blast's beams) makes
 one attack per instance, each judged on its own and damaged on its own. The attack roll stage asks for every instance's

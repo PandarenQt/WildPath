@@ -291,14 +291,57 @@ export function createActionResolutionPipeline({reactions=false}={}) {
  * A target its rules leave untouched by this Action (`Unaffected`, found by the runtime: `context.unaffected`) stays
  * targeted, so the Action is still spent, but is excluded from what it does: no attack, save, damage or effect.
  */
-function withoutUnaffected(resolution, unaffected=[]) {
+function withoutUnaffected(resolution, unaffected=[], dropped=[]) {
   const keys = new Set(normalizeArray(unaffected).map(rollModeTargetKey));
-  if ( !resolution.ok || !keys.size ) return resolution;
-  const spared = target => keys.has(rollModeTargetKey(target));
+  // A reflection that missed (reflectionLands): its user was never its target, so it leaves without a trace.
+  const gone = new Set(normalizeArray(dropped).map(rollModeTargetKey));
+  if ( !resolution.ok || !(keys.size || gone.size) ) return resolution;
+  const spared = target => keys.has(rollModeTargetKey(target)) || gone.has(rollModeTargetKey(target));
   return {...resolution,
     refinement: {...resolution.refinement, finalTargets: (resolution.refinement?.finalTargets ?? []).filter(target => !spared(target))},
-    targetContexts: (resolution.targetContexts ?? []).map(context => (spared(context.target ?? context)
-      ? {...context, excluded: true, resolutionState: "excluded", unaffected: true} : context))};
+    targetContexts: (resolution.targetContexts ?? []).filter(context => !gone.has(rollModeTargetKey(context.target ?? context)))
+      .map(context => (spared(context.target ?? context) ? {...context, excluded: true, resolutionState: "excluded", unaffected: true} : context))};
+}
+
+/**
+ * Whether an Action reflected onto its user reaches it (`context.reflected`, found by the runtime: an `Unaffected` rule's
+ * `reflect` on a creature it was aimed at, its user then prepared as a target too): it does when a reflecting creature's
+ * chance lands (its `formula`, a RollRequest its controller answers, at least `atLeast`) or that creature has none.
+ * Until each roll is answered, `{stage}`; then `{state}` with the rolls recorded and `dropped`: its user, when none landed.
+ */
+function reflectionLands(state, input) {
+  const reflected = normalizeArray(input.context?.reflected).filter(entry => entry?.target);
+  let current = state;
+  let lands = false;
+  for ( const entry of reflected ) {
+    if ( entry.formula === undefined ) { lands = true; continue; }
+    const by = entry.by ?? {};
+    const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.TARGETING,
+      requestId: requestIdFor(current, `reflect:${by.tokenId ?? by.id}`), formula: entry.formula, targets: [by],
+      label: entry.label ?? null, input, targetKey: rollModeTargetKey(by), chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
+      reason: "A creature rolls whether it turns the Action on its user."});
+    if ( rolled.stage ) return {stage: rolled.stage};
+    current = rolled.state;
+    if ( rolled.total >= Number(entry.atLeast) ) lands = true;
+  }
+  return {state: current, dropped: (reflected.length && !lands) ? [reflected[0].target] : []};
+}
+
+/**
+ * The targeting of an Action reflected onto its user (`context.reflected`): its user is kept from a refinement prompt
+ * (`undisclosed`), so the prompt neither reveals the reflection nor shares instances with it, and takes the reflecting
+ * creatures' shares of the Action's instances (`sharesOf`: Magic Missile's darts at a Tarrasque all turn on its caster).
+ */
+function withReflectedUser(targeting, reflected) {
+  const entries = normalizeArray(reflected).filter(entry => entry?.target);
+  if ( !entries.length || !targeting?.candidates?.length ) return targeting;
+  const userKey = rollModeTargetKey(entries[0].target);
+  const byKeys = new Set(entries.map(entry => rollModeTargetKey(entry.by)));
+  const user = targeting.candidates.find(candidate => rollModeTargetKey(candidate) === userKey);
+  if ( !user ) return targeting;
+  const by = targeting.candidates.filter(candidate => byKeys.has(rollModeTargetKey(candidate))).map(candidate => String(candidate.id));
+  return {...targeting, candidates: targeting.candidates.map(candidate => ((candidate === user) ? {...candidate, undisclosed: true} : candidate)),
+    refinementPolicy: {...(targeting.refinementPolicy ?? {}), sharesOf: {[String(user.id)]: by}}};
 }
 
 const TARGETED_STAGE_IDS = new Set([ACTION_PIPELINE_STAGE_IDS.DRAW, ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME,
@@ -1082,7 +1125,7 @@ function createTargetingStage() {
         state = updateResolutionState(state, {input});
       }
 
-      const targeting = input.targeting;
+      const targeting = withReflectedUser(input.targeting, input.context?.reflected);
       if ( !accepted && needsTargetInput({targeting, targets: input.targets ?? []}) ) {
         // A required target with no creature targeted and no candidates offered: a chooser would open empty and could
         // only confirm nothing (its answer is decisions about offered candidates), so it is refused here instead.
@@ -1125,6 +1168,9 @@ function createTargetingStage() {
         });
       }
 
+      const reflection = reflectionLands(state, input);
+      if ( reflection.stage ) return reflection.stage;
+      state = reflection.state;
       const targetResolution = withoutUnaffected(resolveActionTargets({
         source: actionContext.source,
         targetSet: targeting?.targetSet ?? actionContext.targetSet,
@@ -1136,7 +1182,7 @@ function createTargetingStage() {
         context: {action: actionContext.action, ...(targeting?.context ?? {})},
         required: targeting?.required ?? false,
         metadata: targeting?.metadata ?? {}
-      }), input.context?.unaffected);
+      }), input.context?.unaffected, reflection.dropped);
       if ( !targetResolution.ok ) {
         return failActionPlanningStage({
           state,
@@ -1364,13 +1410,14 @@ function createDrawStage() {
 }
 
 /**
- * One number its Action's user rolls for `targets` (a draw's d8 for a creature, an effect's rolled amount): a RollRequest
- * its dice policy answers (physical dice too), named for its creature when there is one. Until it is answered,
+ * One number its Action's user rolls for `targets` (a draw's d8 for a creature, an effect's rolled amount; `chooser`, another
+ * roller: a reflecting creature's controller): a RollRequest its dice policy answers (physical dice too), named for its
+ * creature when there is one. Until it is answered,
  * `{stage}`: the stage waits, keeping `input`. Then `{total, state}`, the roll recorded. A bad answer fails the stage.
  */
-function rollForTargets(current, {stageId, requestId, formula, targets, label, input, targetKey, reason}) {
+function rollForTargets(current, {stageId, requestId, formula, targets, label, input, targetKey, reason, chooser}) {
   const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-  const rollRequest = rollRequestFromAcceptedResponse(accepted, () => drawRollRequest(current, targets, formula, requestId));
+  const rollRequest = rollRequestFromAcceptedResponse(accepted, () => drawRollRequest(current, targets, formula, requestId, chooser));
   if ( !accepted ) return {stage: waitResolutionStage({
     state: updateResolutionState(current, {input, rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
     request: createResolutionRequest({id: requestId, resolutionId: current.id, stageId,
@@ -1442,10 +1489,10 @@ function drawKeptParts(choice, option) {
 }
 
 /** A draw's roll, its user's to roll (the dice policy may prompt for physical dice), named for its creature. */
-function drawRollRequest(state, targets, formula, requestId) {
+function drawRollRequest(state, targets, formula, requestId, chooser=ROLL_AUTHORITY.SOURCE_CONTROLLER) {
   return createDamageRollRequest({id: requestId, resolutionId: state.id, type: ROLL_TYPES.CUSTOM, formula,
     source: state.source ?? state.input?.source ?? null, target: (targets.length === 1) ? targets[0] : null,
-    chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, authority: {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
+    chooser, authority: {kind: chooser},
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "draw"}});
 }
 
@@ -5568,9 +5615,11 @@ function needsTargetRefinement(targeting) {
   const min = positiveLimit(policy.minSelections ?? policy.minChoices);
   if ( (policy.defaultSelection ?? TARGET_DEFAULT_SELECTION.ALL) === TARGET_DEFAULT_SELECTION.NONE && min ) return true;
   const max = finiteNumber(policy.maxSelections ?? policy.maxChoices);
-  // Fewer creatures than instances, but more than one: how they share them is its user's to say.
+  // Fewer creatures than instances, but more than one: how they share them is its user's to say (one whose share is
+  // others', `sharesOf`, not counted).
   const instances = finiteNumber(policy.instances);
-  if ( (instances != null) && (candidates.length > 1) && (candidates.length < instances) ) return true;
+  const sharing = candidates.filter(candidate => !policy.sharesOf?.[candidate.id]).length;
+  if ( (instances != null) && (sharing > 1) && (sharing < instances) ) return true;
   return max != null && candidates.length > max;
 }
 

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, scaleTables, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -864,6 +864,29 @@ test("a creature's notes name each item once, also when the item's own note alre
     abilities: {str: {value: 30}}, attributes: {hp: {max: 697}, movement: {walk: "60"}}, traits: {size: "grg"}}, items: [carapace]});
   assert.deepEqual(actor.flags.wildpath.conversion.notes.filter(note => note.includes("Reflective")),
     ["Reflective Carapace: reflecting the spell back at its caster on a 6 is by hand"]);
+});
+
+test("reflectChanceOf: a d6 whose 6 turns a spell on its caster becomes Unaffected's reflect (Reflective Carapace)", () => {
+  const srd = "If the tarrasque is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d6. "
+    + "On a 1–5 , the tarrasque is unaffected. On a 6 , the tarrasque is unaffected and reflects the spell, turning the caster into the target.";
+  assertReads(reflectChanceOf, {
+    reads: [{name: "SRD 5.2", text: srd, expected: {formula: "1d6", atLeast: 6}},
+      {name: "2014", text: "Any time the tarrasque is targeted by a magic missile spell, a line spell, or a spell that requires a ranged "
+        + "attack roll, roll a d6. On a 1 to 5, the tarrasque is unaffected. On a 6, the tarrasque is unaffected, and the effect is "
+        + "reflected back at the caster as though it originated from the tarrasque, turning the caster into the target.",
+      expected: {formula: "1d6", atLeast: 6}}],
+    misses: [{name: "a roll without reflection", text: "Roll 1d6. On a 6, the creature regains the use of this action."},
+      {name: "a Reaction's deflection (Ring of Spell Turning)", text: "you can take a Reaction to deflect the spell back at the "
+        + "spell's caster; the caster must make a saving throw against the spell using their own spell save DC."}]});
+  const carapace = {_id: "reflectivecarap0", name: "Reflective Carapace", type: "feat",
+    system: {source: SRD, identifier: "reflective-carapace", activities: {}, description: {value: "<p>If the monster is targeted by a "
+      + "spell that requires a ranged attack roll, roll [[/r 1d6]].</p><p>On a <strong>1–5</strong>, the monster is unaffected.</p>"
+      + "<p>On a <strong>6</strong>, the monster is unaffected and reflects the spell, turning the caster into the target.</p>"}}};
+  const {actor} = convertActor({_id: "testTarrasque001", name: "Test Tarrasque", type: "npc", system: {source: SRD, details: {cr: 30},
+    abilities: {str: {value: 30}}, attributes: {hp: {max: 697}, movement: {walk: "60"}}, traits: {size: "grg"}}, items: [carapace]});
+  const [rule] = actor.items[0].system.ruleElements;
+  assert.deepEqual([rule.type, rule.data.reflect], ["Unaffected", {formula: "1d6", atLeast: 6}]);
+  assert.ok(!actor.flags.wildpath.conversion.notes.some(note => note.includes("Reflective")), "no by-hand note");
 });
 
 test("summons (G4): its creature, a choice of creatures, for the spell's duration, and what it gains with the spell's level", () => {

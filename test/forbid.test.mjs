@@ -263,6 +263,21 @@ test("Unaffected: a feature's rule leaves its creature untouched by the spells i
     .unaffectingRule({id: "action:d", tags: ["spell", "school:divination"]}), null, "suppressed: the feature toggled off");
 });
 
+test("Unaffected's reflect: {} or {formula, atLeast}, carried on the rule unaffectingRule finds; nothing else validates", () => {
+  const rule = (reflect, type="Unaffected") => ({schemaVersion: 1, id: "carapace", type, data: {actions: {tagsAny: ["spell"]}, reflect}});
+  for (const reflect of [{}, {formula: "1d6", atLeast: 6}]) assert.equal(evaluateRuleElement(rule(reflect)).ok, true, JSON.stringify(reflect));
+  for (const reflect of [true, [], {formula: "1d6"}, {atLeast: 6}, {formula: "", atLeast: 6}, {formula: "1d6", atLeast: "6"}]) {
+    assert.equal(evaluateRuleElement(rule(reflect)).ok, false, JSON.stringify(reflect));
+  }
+  assert.equal(evaluateRuleElement(rule({}, "Forbid")).ok, false, "only an Unaffected reflects");
+  const carapace = creature({items: [{id: "f", type: "feature", name: "Reflective Carapace", system: {active: true,
+    ruleElements: [rule({formula: "1d6", atLeast: 6})]}}]});
+  assert.deepEqual(carapace.unaffectingRule({id: "action:a", tags: ["spell"]})?.reflect, {formula: "1d6", atLeast: 6});
+  assert.equal(creature({items: [{id: "f", type: "feature", name: "Immunity", system: {active: true,
+    ruleElements: [{schemaVersion: 1, id: "i", type: "Unaffected", data: {actions: {tagsAny: ["spell"]}}}]}}]})
+    .unaffectingRule({id: "action:a", tags: ["spell"]}).reflect, undefined, "none without it");
+});
+
 test("actionFacts: a spell's cast level (its slot's, else its own) beside its tags, which an Unaffected may test", () => {
   const fireball = {id: "action:fireball", tags: ["spell"], metadata: {spellLevel: 3}};
   assert.deepEqual(actionFacts(fireball), {tags: actionTags(fireball), castLevel: 3}, "its own level");

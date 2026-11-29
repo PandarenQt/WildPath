@@ -5770,10 +5770,14 @@ const TRAITS = Object.freeze({
     data: {actions: {tagsAll: ["school:divination"]}}}],
   notes: ["Telepathic Shroud: immunity to mind-reading effects other than spells is by hand"]}),
   // A Tarrasque's Reflective Carapace: Magic Missile and spells with a ranged attack roll targeting it leave it
-  // unaffected, whatever its d6 shows (`attack:ranged`, actionTags). Reflecting the spell on a 6 stays by hand.
-  "reflective-carapace": (document, {activities}) => ({rules: [{schemaVersion: 1, id: "reflective-carapace", type: "Unaffected",
-    data: {actions: {any: [{tagsAny: ["spell:magic-missile"]}, {tagsAll: ["spell", "attack:ranged"]}]}}}],
-  consumes: [...activities], notes: ["Reflective Carapace: reflecting the spell back at its caster on a 6 is by hand"]}),
+  // unaffected, whatever its d6 shows (`attack:ranged`, actionTags), and its d6's 6 turns the spell on its caster
+  // (`reflect`, reflectChanceOf); a text without that roll keeps the reflection by hand.
+  "reflective-carapace": (document, {activities}) => {
+    const reflect = reflectChanceOf(rolledText(document));
+    return {rules: [{schemaVersion: 1, id: "reflective-carapace", type: "Unaffected",
+      data: {actions: {any: [{tagsAny: ["spell:magic-missile"]}, {tagsAll: ["spell", "attack:ranged"]}]}, ...(reflect ? {reflect} : {})}}],
+    consumes: [...activities], notes: reflect ? [] : ["Reflective Carapace: reflecting the spell back at its caster on a 6 is by hand"]};
+  },
   // Beast Spells (druid 18): casting in a form it keeps its features in (Wild Shape) lifts the transformed Forbid, but
   // for a spell with a costly or consumed Material component (2024), or any Material component (2014).
   "beast-spells": document => {
@@ -7187,6 +7191,15 @@ function siblingAreaMove({document, activity, activities, system, items}) {
 // usual "&Reference[frightened]".
 const plainText = document => String(document.system?.description?.value ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
   .replace(/(&(?:amp;)?Reference\[)\w+=/gu, "$1");
+
+/**
+ * The chance a creature turns a spell aimed at it on its caster (Unaffected's `reflect`): "roll 1d6 ... On a 6, ...
+ * reflects the spell" (2014: "roll a d6 ... the effect is reflected back") as {formula, atLeast}, or null.
+ */
+export function reflectChanceOf(text) {
+  const match = /\broll (?:a |1)d(\d+)\b.*?\bOn an? (\d+)\s*,[^.]*\breflect/isu.exec(String(text ?? ""));
+  return match ? {formula: `1d${match[1]}`, atLeast: Number(match[2])} : null;
+}
 
 /**
  * Effects that only remind the table of what a creature can sense, say or seem (Detect Magic, Zone of Truth's "Cannot
