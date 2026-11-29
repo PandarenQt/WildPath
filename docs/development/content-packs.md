@@ -68,9 +68,9 @@ itself is `dnd5e-to-wildpath.mjs`.
   are rewritten so or left as their label; only Foundry's own art is kept (`convertTable`). Foundry draws them as any
   table. An item whose table picks its creature (a Bag of Tricks: its description embeds the table) draws it when used
   (`definition.draw: {table, choiceId}`, `Item#use`): the result names the option its summon takes. A rolled option
-  may run another Action of its creature (`useAction`: Eye Rays). shortcut: a Wand of Wonder's result is still applied by
-  hand (its results are points of origin and other documents' casts, not Actions of its own); upgrade with follow-ups
-  placed at the drawing Action's point. Live (14.369): the Gray Bag of Tricks table rolled 8, Giant Elk, the SRD creature; using the
+  may run another Action of its creature (`useAction`: Eye Rays; a Wand of Wonder's Invisibility and burst, `tableDraw`,
+  wave E C6b below). shortcut: a Wand of Wonder result placed at its chosen point (a Fireball, Heavy Rain) is still named
+  for the GM; upgrade with follow-ups placed at the drawing Action's point. Live (14.369): the Gray Bag of Tricks table rolled 8, Giant Elk, the SRD creature; using the
   Gray Bag of Tricks drew it and summoned a Dire Wolf beside its holder.
 - **Reading dnd5e's packs.** Copy them out of the dnd5e system folder, extract the copy with the Foundry CLI
   (`extractPack`), and point the script at the extracted folder. Opening a LevelDB pack writes to it.
@@ -738,13 +738,39 @@ equipped. Equipping it (`system.active`) turns its rules on.
     Absorption, Explosive Emanation and the Helm; the Horn (gear, Blow Horn; Explosion Damage removed); Iron Bands
     (gear, Throw Bands, Release); Heat Metal (2); Fear, Wand of Fear: Fear, Ring of Animal Influence: Fear, and the Fear
     casts of the Adult and Ancient Black and White Dragons and the Lich. The Wand of Wonder is left for C6b, whose draw
-    makes its pool documents.
+    makes its pool documents (C6b gave it its last-charge Trigger).
   - Census: SRD real gaps 150 to 153 (six honest last-charge notes for silent gaps, three closed), informational 313.
   - Limits: an overfill with nobody within its Emanation runs nothing, so the staff is kept (the dispatcher skips an
     `around` Trigger reaching no one); a reaction child's own item rows are not applied (B23), which the overfill's
     Trigger avoids; what Retributive Strike does to its user, becoming nonmagical, a 20 regaining charges, the Horn's
     glass objects and Heat Metal's drop stay by hand; the premium books are not reconverted; nothing checked in live
     Foundry.
+- **A use rolling its table (2026-11-29, wave E C6b, srd-effect-reads R10).** `numberedDraw` (Eye Rays' "Roll 1d10" over
+  numbered activities) also takes a table's rows (`tableDraw`): an item whose paragraph reads "take a Magic action (Bonus
+  Action, action) to expend N charge(s) ... determined by rolling on the" and embeds that table (`rollTables`), with no
+  "Roll <dice>" or numbered activity of its own, gets a "Roll <table formula>" use at that action and charge, converted
+  last (so no result takes the document's id) and renamed the item; each row tiling the dice is an option over its
+  range. A row's activity is the one named "<label> (<lo>-<hi>)", or a cast whose spell is the only one the row links
+  and which rolls nothing more (a spell two rows cast maps to neither); dnd5e leaves those activities passive. A row's
+  "on yourself" makes its Action self-only. An option `useAction`s its Action when the roll aims at one creature (Eye
+  Rays, unchanged) or that Action needs no creature of its own: `self`, `none` or an instant Emanation from its user
+  (`runsUnaimed` in action-definitions.mjs, shared with the dispatcher, wave E B30). Only such a row's activity becomes
+  an Action, at the use's cost (Q26); any other row's is dropped, so a held wand never offers its holder a result of its
+  choice (a Lightning Bolt at will), and a cast no row is alone in (the nested Fireball) stays passive. Those rows, and a
+  row with no activity (labelled by its range), are named only, in one "draw: results ... are named only" note (its own
+  census reason); a kept row's Action has "draw: what else its result's text says". No persisted key is new.
+  - SRD reconverted: only the Wand of Wonder (the gear's notes and grants, 3 new Actions: the use, Invisibility and the
+    Burst of Colorful Light), each carrying its charges and C9's last-charge Trigger. The Hat of Many Spells, Candle of
+    Invocation, Deck of Illusions, Necklace of Prayer Beads, Bags of Tricks and Feather Token are unchanged (no charge
+    sentence, or no row with an activity). Census: SRD real gaps 148 to 150 (the honest named-only and "what else" notes),
+    informational 312.
+  - Not built: the design's `castSpell` DC change (C15). dnd5e's wand casts now carry `challenge.save: 15` (only
+    Darkness, which has no save, is null), so every wand save is DC 15 without it.
+  - Limits: the chosen point of origin, row 1-20's nested d10, Enlarge (two rows), Polymorph's nested d4, the rows
+    aimed elsewhere and the text-only rows are the GM's; shortcut: Invisibility and the burst are also on their holder's
+    bar at a Magic action and a charge (Q26, as Eye Rays' rays), so a player may pick them, until a "follow-up only"
+    Action exists; the burst's repeat save at the end of each turn is not in dnd5e's data (noted); the premium books are
+    not reconverted; nothing checked in live Foundry.
 - **An Action using another (2026-11-29, wave E C10, use-action-within).** Two wording reads onto the existing `uses`
   and `reaction.actionId` parts (action-definitions.md "An Action that uses another", reactions.md); no engine code and
   no persisted key is new, and nothing names a feature.
@@ -819,6 +845,26 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Limits: only a cast at touch is read (shortcut); another creature eating from its caster's batch with its own
     Bonus Action is by hand (noted on the item), as for a potion; an Actor holding the old Exhale keeps it as it worked before; the premium
     books are not reconverted; nothing checked in live Foundry.
+- **Wave E's closing census (2026-11-29, wave E C13).** No new read. The SRD was reconverted with the converter as it
+  stands after C1-C12 and C6b: `srd-conversion.md`, the notes and the packs came out identical (the converter is at a
+  fixed point). Census (`gap-census.mjs`, document-reason pairs), against the plan's baseline (9b44e8c7): SRD real gaps
+  160 to 150 as printed, informational 323 to 312; with wave D Phase 3's seven documents left out on both sides, as
+  the plan counted them (8 then, 7 now), real gaps 152 to 143. The books are frozen (PHB 269, DMG 163, MM 109, Tasha's
+  347 real). The plan's estimate was about 95-105.
+  - Why it missed: the reads closed 63 pairs (passive or triggered 47 to 24, utility 31 to 15, enchant 4 to 2, effect
+    marker 6 to 3, the rolled-consequences, escape and one-off notes), above the estimate's 45-60, but 53 pairs were
+    added: honest notes for what the reads left by hand (the "area:" rest-of-text note on 15 lasting areas, C1-C3;
+    last charge's nonmagical and regaining notes on 6 items, C9; the draws' "what else" and "named only" on 5, C6a and
+    C6b), the cast-keeps-every-Action slice's Control Weather note on 7 stat blocks, and one-off notes (wave D Phase 3's
+    among them). A narrowed note is still one pair, so the metric falls only when a document's last reason of a kind
+    goes.
+  - Every removal the plan listed happened (True Strike's two Spellcasting Attacks, Dragon's Breath (Exhale), Searing
+    Smite (Start of Turn Save), the Horn's Explosion Damage, Falling Net's four Escape Checks, the Darkmantle's Crush
+    (check), the Bearded Devil's Stanch Wound, the folded area activities). Flame Tongue's attunement note is gone.
+    Still open from the plan's findings, not built: Supreme Healing (a silent gap), Shield of the Cavalier's Protective
+    Field as an area ward, the Giant Frog's Swallow aimed at itself, reaction Actions offered with an unmet `requires`.
+  - Two-browser live check of one converted document per design: `docs/development/wave-e-live-qa.md` (plan section 5,
+    Phase 4); not run yet.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;

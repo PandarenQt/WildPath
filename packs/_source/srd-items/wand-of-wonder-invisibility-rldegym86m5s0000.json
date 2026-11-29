@@ -1,0 +1,220 @@
+{
+  "_id": "rldegym86m5s0000",
+  "_key": "!items!rldegym86m5s0000",
+  "name": "Wand of Wonder: Invisibility",
+  "type": "action",
+  "img": "icons/creatures/magical/spirit-undead-ghost-purple.webp",
+  "system": {
+    "active": true,
+    "description": "<p>A creature you touch has the Invisible condition until the spell ends. The spell ends early immediately after the target makes an attack roll, deals damage, or casts a spell.</p><p><strong>Using a Higher-Level Spell Slot.</strong> You can target one additional creature for each spell slot level above 2.</p>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-wand-of-wonder-invisibility",
+      "tags": [
+        "spell",
+        "school:illusion",
+        "spell:invisibility",
+        "component:verbal",
+        "component:somatic",
+        "component:material"
+      ],
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          },
+          {
+            "capability": "wand-of-wonder",
+            "amount": 1
+          }
+        ]
+      },
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "self"
+      },
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "invisible",
+          "duration": {
+            "value": 3600,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "attacks",
+              "damages",
+              {
+                "when": "acts",
+                "actions": {
+                  "tagsAny": [
+                    "cast"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "metadata": {
+        "spellLevel": 2
+      },
+      "label": "Wand of Wonder: Invisibility"
+    },
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "wand-of-wonder-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "wand-of-wonder",
+          "label": "Wand of Wonder",
+          "maximum": {
+            "type": "constant",
+            "value": 7
+          },
+          "recovery": "none",
+          "regain": {
+            "longRest": {
+              "type": "add",
+              "terms": [
+                {
+                  "type": "dice",
+                  "number": 1,
+                  "faces": 6
+                },
+                {
+                  "type": "constant",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "wand-of-wonder-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "wand-of-wonder"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:wand-of-wonder-last-charge",
+            "label": "Wand of Wonder",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Wand of Wonder",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "destroyed"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "phbsplInvisibili",
+        "type": "spell",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "invisibility",
+        "subtype": null,
+        "castBy": "Wand of Wonder"
+      },
+      "conversion": {
+        "notes": [
+          "draw: what else its result's text says is by hand"
+        ]
+      },
+      "price": 4000,
+      "rarity": "rare"
+    }
+  }
+}

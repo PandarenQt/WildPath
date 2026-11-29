@@ -24,6 +24,13 @@ test("conversion notes: what a common-action Action's text adds is a real gap of
   assert.deepEqual(realGapNotes(notes), notes);
 });
 
+test("conversion notes: a table draw's named-only results are one real gap, whatever rows it names", () => {
+  const notes = ["draw: results 1–20, Gust of Wind are named only; the GM applies them (the table's text)",
+    "draw: results Grow, 16–20 are named only; the GM applies them (the table's text)"];
+  assert.deepEqual(notes.map(noteReason), ["draw: results named only (by hand)", "draw: results named only (by hand)"]);
+  assert.deepEqual(realGapNotes(notes), notes);
+});
+
 test("conversion notes: Polymorph's form, all else automated, leaves only its anatomy to the GM: informational", () => {
   const note = "transform: a Beast the caster chooses; what the creature may do in its form is by hand";
   assert.equal(noteReason(note), "transform: what its form's anatomy allows (the GM's call)");

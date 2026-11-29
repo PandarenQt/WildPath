@@ -1417,6 +1417,14 @@ function validateDraw(definition, errors) {
 }
 
 /**
+ * Whether a used Action (an option's `useAction`) acts with no creature of its own to aim at: on its user, at nobody, or an
+ * instant Emanation from its user. The automation dispatcher runs such an Action whoever drew it; the converter keeps a
+ * table row's Action only then.
+ */
+export const runsUnaimed = definition => ["self", "none"].includes(definition?.targeting?.type)
+  || ((definition?.targeting?.type === "area") && (definition.area?.shape === "emanation") && (definition.area.persistence == null));
+
+/**
  * An option its dice draw may use another Action of its creature (`useAction`: that Action's definition id, a Beholder's
  * Eye Rays' ray), which runs once the Action completes, paying nothing. Only a drawn option: a picked one would make
  * any limited Action free at its user's pick.

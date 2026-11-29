@@ -15,6 +15,7 @@ import {parseFormula} from "../../module/helpers/formula.mjs";
 import {evaluateValueExpression} from "../../module/helpers/value-expressions.mjs";
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {assistedEffect, commonAction} from "../../module/helpers/common-actions.mjs";
+import {runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 
 /** dnd5e ability keys to WildPath's. */
@@ -2707,23 +2708,68 @@ function tableOptions(table, definition) {
   return {component, parts, keep, unread, options};
 }
 
+/** "take a Magic action to expend 1 charge ... determined by rolling on the" (2024 Wand of Wonder): a use rolling a table. */
+const USE_ROLLS_TABLE = /\btake an? (Magic action|Bonus Action|action) to expend (\d+) charges?\b.*?\bdetermined by rolling on the\b/iu;
+/** A table result's own activity, named for its rows ("Heavy Rain (36-40)"). */
+const RANGED_ACTIVITY = /^(.+) \((\d+)[–-](\d+)\)$/u;
+
+/**
+ * An item whose use rolls the table its text embeds ("take a Magic action to expend 1 charge ... determined by rolling on
+ * the Wand of Wonder Effects table", in one paragraph; `rollTables`, the raw dnd5e tables by id) and has no "Roll <dice>"
+ * or numbered activity of its own: that use as a "Roll <table formula>" activity at that action and charge (the table's
+ * numberedDraw parent), and the table's rows tiling its dice, each `{range, label, text, activity}`. A row's activity is
+ * the one named "<label> (<lo>-<hi>)" for it, or a cast whose spell is the only one the row links and which rolls nothing
+ * more ("You cast Gust of Wind"; a spell two rows cast maps to neither); a row with none is labelled by its range. Null
+ * when no row has an activity, or the rows leave a gap: the Deck of Illusions, the traps' "(1-4)" tiers, a Bag of Tricks.
+ */
+function tableDraw(document, activities, rollTables) {
+  if ( activities.some(activity => /^Roll \d*d\d+$/iu.test(activity.name ?? "") || NUMBERED_ACTIVITY.test(activity.name ?? "")) ) return null;
+  const html = String(document.system?.description?.value ?? "");
+  const used = html.split("</p>").map(paragraph => USE_ROLLS_TABLE.exec(plainText({system: {description: {value: paragraph}}}))).find(Boolean);
+  const table = used ? rollTables[TABLE_LINK.exec(html)?.[1]] : null;
+  if ( !table?.formula ) return null;
+  const rows = (table.results ?? []).map(result => ({range: (result.range ?? []).map(Number), text: String(result.description ?? ""), activity: null}))
+    .sort((a, b) => a.range[0] - b.range[0]);
+  if ( !rowsTile(rows.map(row => row.range), table.formula) ) return null;
+  const linked = text => [...text.matchAll(/@UUID\[[^\]]*\.Item\.(\w+)\]/gu)].map(match => match[1]);
+  for ( const activity of activities ) {
+    const named = RANGED_ACTIVITY.exec(activity.name ?? "");
+    const spell = (activity.type === "cast") ? String(activity.spell?.uuid ?? "").split(".").pop() : null;
+    const found = rows.filter(row => (named ? ((row.range[0] === Number(named[2])) && (row.range[1] === Number(named[3])))
+      : (spell && linked(row.text).length && linked(row.text).every(id => id === spell) && !/\[\[\/r(?:oll)? /u.test(row.text))));
+    if ( (found.length !== 1) || found[0].activity ) continue;
+    found[0].activity = activity;
+    found[0].label = named?.[1] ?? /@UUID\[[^\]]*\]\{([^}]+)\}/u.exec(found[0].text)?.[1];
+  }
+  if ( !rows.some(row => row.activity) ) return null;
+  for ( const row of rows ) row.label ??= (row.range[0] === row.range[1]) ? String(row.range[0]) : `${row.range[0]}–${row.range[1]}`;
+  const activation = {type: (used[1].toLowerCase() === "bonus action") ? "bonus" : "action", value: 1, override: true};
+  return {activation, rows, table, roll: {_id: "tableDraw", type: "utility", name: `Roll ${table.formula}`, sort: 0, activation,
+    consumption: {targets: [{type: "itemUses", value: used[2]}]}, range: {units: "self", override: true},
+    target: {override: true, template: {}, affects: {type: "self"}}, effects: [], duration: {units: "inst", override: true}}};
+}
+
 /**
  * An activity named "Roll <dice>" (2024 Eye Rays' "Roll 1d10") beside activities that are each one numbered result
- * ("1: Charm Ray", NUMBERED_ACTIVITY) tiling every total of those dice: the roll's Action draws one result, each option
- * using that result's own Action (`useAction`), which runs once the roll's Action completes, paying nothing. Each result
- * keeps its Action at its own cost, for the GM's use by hand (Q26). One the roll shoots "at a target" targets that one
- * creature, not its dnd5e template (what it does to an object). A gap or an overlap leaves them all as they were.
+ * ("1: Charm Ray", NUMBERED_ACTIVITY) tiling every total of those dice, or a table's rows (`rows`, tableDraw: the Wand of
+ * Wonder's): the roll's Action draws one result, each option using that result's own Action (`useAction`), which runs once
+ * the roll's Action completes, paying nothing, when the roll aims at one creature (which that Action then targets) or the
+ * result's Action needs no creature of its own (runsUnaimed; a table row's "on yourself" makes it so). Any other result is
+ * its label only, as is a table row with no Action, all noted for the GM. Each result keeps its Action at its own cost, for
+ * the GM's use by hand (Q26), except a table row's its draw does not run, which is dropped. One the roll shoots "at a target" targets that one creature, not its dnd5e template (what it
+ * does to an object). A gap or an overlap leaves them all as they were. `made` maps an activity's id to its Action;
  * `items` and `notes` (the document's) are changed in place.
  */
-function numberedDraw({document, activities, items, itemName, system, notes}) {
+function numberedDraw({document, activities, items, itemName, system, notes, made=new Map(), rows=null}) {
   const roll = activities.find(activity => /^Roll \d*d\d+$/iu.test(activity.name ?? ""));
   const formula = roll ? roll.name.slice(5).replace(/^d/iu, "1d") : null;
-  const actionOf = activity => items.find(item => (item.type === "action") && (item.name === `${itemName} (${activity.name})`));
+  const actionOf = activity => made.get(activity._id) ?? items.find(item => (item.type === "action") && (item.name === `${itemName} (${activity.name})`));
   const parent = roll ? actionOf(roll) : null;
-  const results = activities.map(activity => [activity, NUMBERED_ACTIVITY.exec(activity.name ?? "")]).filter(([, at]) => at)
-    .map(([activity, at]) => ({activity, item: actionOf(activity), range: [Number(at[1]), Number(at[2] ?? at[1])], label: at[3]}))
-    .sort((a, b) => a.range[0] - b.range[0]);
-  const tiled = rowsTile(results.map(result => result.range), formula) && results.every(result => result.item);
+  const results = rows ? rows.map(row => ({...row, item: row.activity ? actionOf(row.activity) : null}))
+    : activities.map(activity => [activity, NUMBERED_ACTIVITY.exec(activity.name ?? "")]).filter(([, at]) => at)
+      .map(([activity, at]) => ({activity, item: actionOf(activity), range: [Number(at[1]), Number(at[2] ?? at[1])], label: at[3]}))
+      .sort((a, b) => a.range[0] - b.range[0]);
+  const tiled = rowsTile(results.map(result => result.range), formula) && results.every(result => result.item || rows);
   if ( !parent || !tiled ) return;
   const {targeting} = targetingOf({activity: roll, system, notes: []});
   const range = rangeOf({activity: roll, system, document, attack: null});
@@ -2731,27 +2777,47 @@ function numberedDraw({document, activities, items, itemName, system, notes}) {
   const dropped = own.filter(note => note.startsWith("not automated"));
   // "Reroll if it has already used that ray during this turn" (Q25).
   const noRepeat = /\breroll if\b[^.]*\balready used\b[^.]*\bthis turn\b/iu.test(plainText(document));
+  // "you cast Invisibility on yourself": that row's Action is its user's alone.
+  for ( const {item, text} of results ) if ( item && /\bon yourself\b/iu.test(text ?? "") ) {
+    item.system.definition = {...item.system.definition, range: {type: "self"}, targeting: {type: "self"}};
+  }
+  const runs = result => Boolean(result.item) && ((targeting?.type === "single") || runsUnaimed(result.item.system.definition));
+  // A table row's Action its draw does not run is not kept: on its own it would be its holder's pick of the table's result
+  // (a Wand of Wonder's Lightning Bolt at will), so that row is named only, as dnd5e left it passive.
+  // shortcut: a row the draw runs (the wand's Invisibility) stays its holder's own Action at the use's cost, as Eye Rays'
+  // rays (Q26), so a player may pick it; upgrade with a "follow-up only" Action (Q26's cost if no).
+  const unkept = rows ? results.filter(result => result.item && !runs(result)).map(result => result.item) : [];
+  const unkeptNotes = new Set(unkept.flatMap(item => item.flags?.wildpath?.conversion?.notes ?? []));
+  items.splice(0, items.length, ...items.filter(item => !unkept.includes(item)));
+  for ( const result of results ) if ( unkept.includes(result.item) ) result.item = null;
   parent.name = itemName;
   parent.system.definition = {...parent.system.definition, label: itemName, ...(range ? {range} : {}), targeting,
     configuration: [...(parent.system.definition.configuration ?? []), {id: "drawn", type: "option", label: itemName, required: true,
       options: results.map(result => ({id: slugify(result.label), label: result.label, range: result.range,
-        useAction: result.item.system.definition.id}))}],
+        ...(runs(result) ? {useAction: result.item.system.definition.id} : {})}))}],
     draw: {choiceId: "drawn", formula, ...(noRepeat ? {noRepeat: "turn"} : {})}};
   parent.flags.wildpath.conversion.notes = own.filter(note => !dropped.includes(note));
   // Its note goes from the document's unless another of its Actions still has it.
   const kept = new Set(items.flatMap(item => item.flags?.wildpath?.conversion?.notes ?? []));
-  notes.splice(0, notes.length, ...notes.filter(note => !dropped.includes(note) || kept.has(note)));
+  notes.splice(0, notes.length, ...notes.filter(note => !(dropped.includes(note) || unkeptNotes.has(note)) || kept.has(note)));
+  // The results it only names are the GM's to apply.
+  const named = results.filter(result => !runs(result)).map(result => result.label);
+  if ( named.length ) {
+    const note = `draw: results ${named.join(", ")} are named only; the GM applies them (the table's text)`;
+    parent.flags.wildpath.conversion.notes.push(note);
+    notes.push(note);
+  }
   // A result drawn now runs on its own, so what else its paragraph says is noted on it.
   const more = "draw: what else its result's text says is by hand";
-  for ( const {activity, item} of results ) {
-    const sentences = plainText({system: {description: {value: activityText(document, activity)}}}).split(/(?<=\.)\s+/u)
+  for ( const {activity, item, text} of results.filter(result => result.item) ) {
+    const sentences = plainText({system: {description: {value: text ?? activityText(document, activity)}}}).split(/(?<=\.)\s+/u)
       .map(sentence => sentence.trim()).filter(Boolean);
     if ( sentences.every(sentence => PLAIN_RESULT.some(plain => plain.test(sentence))) ) continue;
     item.flags.wildpath.conversion.notes.push(more);
     if ( !notes.includes(more) ) notes.push(more);
   }
   if ( targeting?.type !== "single" ) return;
-  for ( const {item} of results ) {
+  for ( const {item} of results.filter(runs) ) {
     const {area: _area, ...definition} = item.system.definition;
     item.system.definition = {...definition, targeting: structuredClone(targeting)};
   }
@@ -2944,10 +3010,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const commanded = activities.some(entry => entry.type === "summon") && LATER_BONUS.test(plainText(document));
   // One attack with the weapon used in its casting (weaponUse: True Strike): its rider attacks are that attack.
   const weaponUsed = weaponUse(document, activities);
-  const usable = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
+  const merged = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
     .filter(entry => (entry !== summonArea?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
       && (pick(entry, system, "activation").type === "bonus"))), activities);
-  // The Action each activity became, by activity id (withEffectGrants' follow-up).
+  // A use rolling the table it embeds (tableDraw: a Wand of Wonder): that roll is an Action of its own, last, so no result
+  // takes the document's id, and each row's activity, which dnd5e leaves passive, is one at that use's cost, for numberedDraw
+  // to keep only those its draw runs. A cast no row is alone in (a Wand of Wonder's nested Fireball) stays passive.
+  const tableUse = tableDraw(document, merged, rollTables);
+  const rowActivities = new Set((tableUse?.rows ?? []).map(row => row.activity).filter(Boolean));
+  const usable = tableUse ? [...merged.map(entry => ((pick(entry, system, "activation").type || !rowActivities.has(entry)) ? entry
+    : {...entry, activation: tableUse.activation})), tableUse.roll] : merged;
+  // The Action each activity became, by activity id (numberedDraw's results).
   const made = new Map();
   // The tag a stat block attack's own save answers (attackRider), or an item's own "On a hit" rider (hitOffer: a Staff of
   // Withering's charge), on that attack's Action.
@@ -4013,7 +4086,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( twoHanded ) items.push(action(stableId(`${id}:two-handed`), `${document.name}${suffix} (Two-Handed)`, twoHanded));
     allNotes.push(...notes);
   }
-  numberedDraw({document, activities: usable, items, itemName, system, notes: allNotes});
+  numberedDraw({document, activities: usable, items, itemName, system, notes: allNotes, made, rows: tableUse?.rows});
   // The Actions its spell's effect gives its holder (wave E C12): a follow-up its target takes, berries it conjures.
   if ( spell ) withEffectGrants({document, activities, items, made, folded, allNotes, system, level});
   // Its damage every so often, skipped above, is passive after all when its save carried no effect for it (the save left

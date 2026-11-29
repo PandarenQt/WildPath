@@ -58,6 +58,7 @@ const RULES = [
   [/^summon: its Bonus Action should be its summoner's/, () => "summon: its Bonus Action is its own, not its summoner's (by hand)"],
   [/^draw: a result already drawn this turn/, () => "draw: no repeat in a turn (by hand)"],
   [/^draw: what else its result's text says/, () => "draw: what else a drawn result says (by hand)"],
+  [/^draw: results .* are named only/, () => "draw: results named only (by hand)"],
   [/^save: a second failure's outcome/, () => "save: a second failure's outcome (by hand)"],
   [/^push: /, () => "push: a move its text adds (a throw, objects, height: by hand)"],
   [/^common action: /, () => "common action: what else its text adds (by hand)"],

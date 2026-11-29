@@ -619,6 +619,15 @@ who answers its choices; its saves go to each target's controller as usual. It i
   Multiattack that only uses an Action ("uses Eye Rays three times") and a Legendary Action whose whole text is "The
   <creature> uses <Action>." refill a pool that Action may be paid from, never its results. A document saying "reroll if
   ... already used ... this turn" gives its draw `noRepeat: "turn"`.
+- It also makes it from a table (wave E C6b, `tableDraw`): an item whose paragraph reads "take a Magic action (Bonus
+  Action, action) to expend N charge(s) ... determined by rolling on the" and embeds that table, with no `Roll <dice>` or
+  numbered activity, gets a `Roll <table formula>` use at that action and charge, each row tiling the dice an option over
+  its range. A row's activity is the one named `<label> (<lo>-<hi>)`, or a cast whose spell is the only one the row links
+  and which rolls nothing more; dnd5e leaves those passive. A row's Action is kept, at the use's cost, only when the draw
+  runs it (`runsUnaimed`, shared with the dispatcher: on its user, at nobody, or an instant Emanation from its user; a row's
+  "on yourself" makes it self-only); any other row is named only ("draw: results ... are named only"), so a held wand
+  never offers its holder a result of its choice. shortcut: a row the draw runs is still its holder's own Action at the
+  use's cost (Q26, as Eye Rays' rays).
 
 Limits: a used Action's own drawn `useAction` options do not run (no nesting, so two Actions drawing each other never
 loop: the Wand of Wonder's nested d10; shortcut in `useDrawnActions`); a used area Action other than an instant Emanation
@@ -628,8 +637,8 @@ included (the coordinator's `holdUntil` and `holdsActor`, multiplayer-authority.
 its target picked, on the battlefield the last ray left; a Multiattack or Extra Attack swing already waits for the last
 one's follow-ups (`followingUp`). The target is still picked before the ray is rolled (Q98 (c) default). A used Action
 whose target is gone or Unaffected by the time it runs (something else acted meanwhile) still fails as any Action does. Also by hand: the 2014
-Beholder's three distinct rays and its Lair Action ray (its rays are not Actions); the Wand of Wonder (its results are
-points of origin and casts of other documents, not its own Actions).
+Beholder's three distinct rays and its Lair Action ray (its rays are not Actions); the Wand of Wonder's results placed at
+its chosen point of origin, its nested d10 and its casts of other documents no row is alone in (named only).
 
 ### An Action that uses another (wave E B26, 2026-11-23: data shape and pure parts)
 

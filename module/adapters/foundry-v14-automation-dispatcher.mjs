@@ -1,4 +1,4 @@
-import { actionDefinitionActivationCost, actionDefinitionFromAction, costsAtEvent, usedDefinition } from "../helpers/action-definitions.mjs";
+import { actionDefinitionActivationCost, actionDefinitionFromAction, costsAtEvent, runsUnaimed, usedDefinition } from "../helpers/action-definitions.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
 import { poolChanges, resolveActorResourcePayment } from "../resolvers/resource-resolver.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
@@ -634,8 +634,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             // through the areas adapter. shortcut: its size is the written one, as its choices (a scaleArea level) are made
             // after its targets; upgrade by resolving its configuration first.
             const area = own?.area;
-            const emanation = (targeting === "area") && (area?.shape === "emanation") && (area.persistence == null)
-                && Boolean(token?.parent) && (Number(area.size?.value) > 0);
+            const emanation = (targeting === "area") && runsUnaimed(own) && Boolean(token?.parent) && (Number(area?.size?.value) > 0);
             // Not measured (no grid, no footprint) is the GM's, as an area always was.
             const measured = emanation ? foundryAreaFootprint({ definition: own, sourceToken: token, points: [] }) : null;
             const ids = targets.map(target => target.tokenId);
