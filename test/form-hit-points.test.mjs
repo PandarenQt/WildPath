@@ -159,7 +159,7 @@ test("the active GM gives Hit Points back only to a body this possession holds: 
 /** Records a creature's effect writes (`created`, `deleted` with their options) on `target`. */
 function recordsEffects(target) {
   return Object.assign(target, {created: [], deleted: [],
-    async createEmbeddedDocuments(type, data) { this.created.push(...data); return data; },
+    async createEmbeddedDocuments(type, data, options) { this.created.push(...data); this.createdOptions = options; return data; },
     async deleteEmbeddedDocuments(type, ids, options) {
       this.deleted.push([ids, options]);
       for ( const id of ids ) this.effects.splice(this.effects.findIndex(effect => effect.id === id), 1);
@@ -189,6 +189,7 @@ test("a condition laid on the ridden body moves to the body when the possession 
   assert.deepEqual(gm.host.created, [{type: "condition", statuses: ["prone"], flags: {wildpath: {conditionEffect: {sourceRef: "Actor.wolf"}}}},
     {type: "effect", statuses: undefined, flags: {wildpath: {conditionEffect: {sourceRef: "Actor.mage"}}}}],
     "the bite's Prone and the foe's Slowed, their sources kept");
+  assert.deepEqual(gm.host.createdOptions, {wildpath: {applied: false}}, "moved to the body as no new application");
   assert.deepEqual(gm.caster.deleted, [[[prone.id, slowed.id], {wildpath: {ended: false}}]], "taken off its creature as no ending");
   assert.deepEqual(gm.caster.effects.map(each => each.id), [frightened.id, bless.id, note.id],
     "its own condition from before, its own Bless and a source-less effect stay");

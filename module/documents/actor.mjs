@@ -801,8 +801,8 @@ export default class WildPathActor extends Actor {
    * What was laid on a `hitPoints: "form"` creature while it rode its body (created after the possession began) is the
    * body's, as its Hit Points are: every condition (a bite's Prone, a Hold Person's Paralyzed) and every custom effect
    * another creature gave it (a Slow's Slowed, a Ray of Enfeeblement); each moves to the body as it is (its source, DC
-   * and concentration kept) and leaves the creature as no ending. Its own from before, and the custom effects it gave
-   * itself (its own Bless), stay with it.
+   * and concentration kept) as no new application (no `effect.applied`) and leaves the creature as no ending. Its own
+   * from before, and the custom effects it gave itself (its own Bless), stay with it.
    * @param {ActiveEffect} effect  the ending transformation effect
    * @param {Actor} form  the body, which names this possession
    */
@@ -823,7 +823,7 @@ export default class WildPathActor extends Actor {
       const data = each.toObject();
       delete data._id;
       return data;
-    }));
+    }), {wildpath: {applied: false}});
     await this.deleteEmbeddedDocuments("ActiveEffect", laid.map(each => each.id), {wildpath: {ended: false}});
   }
 

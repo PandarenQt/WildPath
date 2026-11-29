@@ -1604,6 +1604,7 @@
         "Carry": "carrying a creature",
         "Ram": "a ram into a creature's space",
         "EffectEnded": "an effect ending",
+        "EffectApplied": "a trigger as a condition begins",
         "Interval": "a trigger as time passes",
         "ActionCompleted": "a trigger after an action",
         "Control": "giving or ending control of a creature",

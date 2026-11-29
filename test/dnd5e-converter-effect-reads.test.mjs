@@ -325,3 +325,49 @@ test("R9: a state rolled for as a Bloodied turn starts (a golem's Berserk) is a 
   // Without its ending ("no longer Bloodied") nothing is read.
   assert.ok(berserk(BERSERK.replace(" or it is no longer Bloodied", "")).notes[0].includes("is passive or triggered"));
 });
+
+// Synthetic wording in our own words, in the shape of a book trait (a Flumph's Prone Deficiency, closed on the book reconvert).
+const TOPPLE = "<p>If the [[lookup @name lowercase]] receives the Prone condition, roll a die. On an odd number, it has the"
+  + " &amp;Reference[Incapacitated apply=false] condition. At the end of each of its turns, the [[lookup @name lowercase]] makes a DC"
+  + " [[lookup @save.dc.value activity=acttopplesave000]] Dexterity saving throw, ending the Incapacitated condition on a success.</p>";
+// What readConditionGainedRoll reads is the document's plain text (its tags gone).
+const untagged = html => html.replace(/<[^>]+>/g, " ");
+const topple = (text, saveDC="10") => feat("Topple Weakness", text, {
+  r: activity("acttoppleroll000", "utility", {name: "Roll a Die", sort: 1, roll: {formula: "1d6"}}),
+  s: activity("acttopplesave000", "save", {sort: 2, save: {ability: ["dex"], dc: {calculation: "", formula: saveDC}}})});
+
+test("B21: a die rolled as its creature gains a condition is an effect.applied Trigger drawing its parity's condition, saved out of each turn", async () => {
+  const {readConditionGainedRoll} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  assertReads(readConditionGainedRoll, {reads: [
+    {name: "2024 wording, DC from its save activity", text: untagged(TOPPLE),
+      expected: {gained: "prone", faces: 6, parity: "odd", given: "incapacitated", timing: "turnEnd", ability: "agility"}},
+    {name: "2014 wording, a reference with its label", text: "If the bogwing is knocked prone, roll a die. On an even result, the bogwing"
+      + " flails and is &amp;Reference[stunned]{stunned}. At the start of each of its turns, the bogwing can make a DC 12 Constitution saving"
+      + " throw, ending the stunned condition if it succeeds.",
+      expected: {gained: "prone", faces: 6, parity: "even", given: "stunned", timing: "turnStart", ability: "fortitude", dc: 12}},
+    {name: "a named die", text: "If it gains the Grappled condition, roll a d4. On an odd roll, it has the Frightened condition. At the end"
+      + " of each of its turns, it makes a DC 11 Wisdom saving throw, ending it on a success.",
+      expected: {gained: "grappled", faces: 4, parity: "odd", given: "frightened", timing: "turnEnd", ability: "wits", dc: 11}}
+  ], misses: [
+    {name: "no repeated save", text: "If it receives the Prone condition, roll a die. On an odd number, it has the Incapacitated condition."},
+    {name: "not a condition", text: "If it receives the Prone condition, roll a die. On an odd number, it is upset. At the end of each of its"
+      + " turns, it makes a DC 10 Dexterity saving throw, ending it on a success."},
+    {name: "a number, not a parity", text: "If it receives the Prone condition, roll a d6. On a 6, it has the Stunned condition. At the end"
+      + " of each of its turns, it makes a DC 10 Dexterity saving throw, ending it on a success."}
+  ]});
+
+  const result = topple(TOPPLE);
+  assert.deepEqual(result.notes, [], "both passive activities fold into the Trigger");
+  assert.equal(result.items.length, 1);
+  const [rule] = result.items[0].system.ruleElements;
+  assert.deepEqual([rule.type, rule.data.event, rule.data.match], ["Trigger", "effect.applied", {tagsAny: ["status:prone"]}]);
+  const {action} = rule.data;
+  assert.deepEqual(action.draw, {choiceId: "roll", formula: "1d6"});
+  assert.deepEqual(action.effects, [{id: "incapacitated", type: "condition", conditionId: "incapacitated",
+    metadata: {repeatSave: {timing: "turnEnd", ability: "agility", dc: 10}}}]);
+  const [keep] = action.configuration[0].effects;
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(roll => keep.keep[`roll-${roll}`].length), [1, 0, 1, 0, 1, 0], "odd numbers keep it");
+  valid(action);
+  // Without a DC in its text or its save activity nothing is read.
+  assert.ok(topple(TOPPLE, "").notes.some(note => note.includes("is passive or triggered")));
+});

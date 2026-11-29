@@ -366,6 +366,10 @@ export function registerFoundryV14MultiplayerResolution({
     {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error);
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options, userId) => void automation.onEffectDeleted(effect, options, userId)
     .catch(effectEndedFailed));
+  // A status its creature newly gains runs that creature's `effect.applied` Triggers (a Flumph's Prone Deficiency).
+  globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void automation.onEffectCreated(effect, options)
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed",
+      {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectApplied") ?? "EffectApplied"}, error)));
   // An Item deleted ends its effects (an enchantment's run on its creator), with the Item deletion's options: V14 raises
   // no deleteActiveEffect for the effects of an Item it deletes, so none runs twice. A hand-over is no ending. Nor does
   // it raise a deleteItem for the Items of a creature it deletes whole: a world Actor, or an unlinked Token's own (a

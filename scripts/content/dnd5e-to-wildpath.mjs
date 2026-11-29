@@ -3025,6 +3025,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // "N percent chance of causing the <item> to explode" (explosionChance): its folded activities and the Trigger's parts.
   const blast = explosionChance(document, activities);
   for ( const entry of blast?.folds ?? [] ) folded.add(entry);
+  // A die rolled as it gains a condition (conditionGainedRoll: a Flumph's Prone Deficiency): its passive activities' Trigger.
+  const gainedRoll = conditionGainedRoll(document, activities);
+  if ( gainedRoll ) initiativeRules.push(gainedRoll.rule);
+  for ( const entry of gainedRoll?.folds ?? [] ) folded.add(entry);
   // Its hit offers' own move of their user (selfMoveOffer), added once beside the first.
   let selfMoved = false;
   const trait = traitOf(document, {activities, system, spell, level, scales, pool, saveDC, creature});
@@ -3101,7 +3105,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   for ( const [index, listed] of usable.entries() ) {
     if ( startRoll && (listed._id === startRoll._id) ) continue;
     // Its explosion's damage and chance roll are its explosion Trigger's (explosionChance), not Actions of their own.
-    if ( blast?.folds.some(entry => entry._id === listed._id) ) continue;
+    if ( [...(blast?.folds ?? []), ...(gainedRoll?.folds ?? [])].some(entry => entry._id === listed._id) ) continue;
     let activity = listed;
     // A capturing object's tally use is its prisoners' Trapped effects; its trap and Free are Actions though dnd5e leaves
     // them passive, spending none of its uses, free as its GM's (captureDefinition).
@@ -10624,7 +10628,6 @@ function bloodiedRoll(document, activity) {
   if ( !effect || (count !== 1) || !(on >= 1) || (on > faces) || !/\bno longer Bloodied\b/iu.test(plainText(document)) ) return null;
   const slug = slugify(said[4]);
   const self = {costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}};
-  const numbers = Array.from({length: faces}, (_, index) => index + 1);
   return {notes: ["draw: what else its result's text says is by hand"], rule: {schemaVersion: 1, id: `${slug}-roll`, type: "Trigger",
     data: {kind: "automation", event: "turn.started", predicate: {all: [{bloodied: true}, {not: {hasCondition: slug}}]},
       action: {schemaVersion: 1, id: `action:${slug}-roll`, label: document.name, ...self,
@@ -10632,10 +10635,57 @@ function bloodiedRoll(document, activity) {
           ruleElements: [{schemaVersion: 1, id: `${slug}-ends`, type: "Trigger", data: {kind: "automation", event: "turn.started",
             predicate: {not: {bloodied: true}}, action: {schemaVersion: 1, id: `action:${slug}-ends`, label: effect.name, ...self,
               ends: {statuses: [slug]}}}}]}],
-        configuration: [{id: "roll", type: "option", label: document.name, required: true,
-          options: numbers.map(roll => ({id: `roll-${roll}`, label: String(roll), range: [roll, roll]})),
-          effects: [{type: "keepEffect", effectIds: [slug], keep: Object.fromEntries(numbers.map(roll => [`roll-${roll}`, (roll === on) ? [slug] : []]))}]}],
-        draw: {choiceId: "roll", formula: `1d${faces}`}}}}};
+        ...dieKeepDraw(document.name, faces, slug, roll => roll === on)}}}};
+}
+
+/**
+ * An Action's draw of one die (`draw`), one option per number, the numbers `keeps(roll)` accepts keeping its effect
+ * `effectId` (`keepEffect`) and the others keeping nothing: its `configuration` and `draw`.
+ */
+function dieKeepDraw(label, faces, effectId, keeps) {
+  const numbers = Array.from({length: faces}, (_, index) => index + 1);
+  return {configuration: [{id: "roll", type: "option", label, required: true,
+    options: numbers.map(roll => ({id: `roll-${roll}`, label: String(roll), range: [roll, roll]})),
+    effects: [{type: "keepEffect", effectIds: [effectId], keep: Object.fromEntries(numbers.map(roll => [`roll-${roll}`, keeps(roll) ? [effectId] : []]))}]}],
+  draw: {choiceId: "roll", formula: `1d${faces}`}};
+}
+
+/**
+ * A die its creature rolls as it gains a condition, an odd or even result giving it another condition it saves out of at
+ * the end or start of each of its turns (a Flumph's Prone Deficiency, 2024 "receives the Prone condition" and 2014 "is
+ * knocked prone"). What it reads: the condition gained, the die ("a die" is a d6, else the one named), the parity, the
+ * condition given and its repeated save; the DC is the text's number, else its passive save activity's.
+ */
+const CONDITION_GAINED_ROLL = new RegExp(String.raw`\bIf (?:the|it) [^.,]{0,40}?\b(?:(?:receives|gains|is given) the (\w+) condition|is knocked (prone))\b, roll (?:a die|an? d(\d+)|1d(\d+))\. On an? (odd|even) (?:number|result|roll), [^.]*?\b(?:has the (\w+) condition|is (\w+))\. At the (end|start) of each of its turns, [^.]*?\bDC (\d+|it) ${ABILITY_WORD} saving throw\b[^.]*?\bending (?:the \w+ condition|it)\b`, "iu");
+export function readConditionGainedRoll(text) {
+  // A reference's own label ("&Reference[incapacitated]{incapacitated}") is its word once.
+  const said = CONDITION_GAINED_ROLL.exec(repeatText(text.replace(/(&amp;Reference\[[^\]]*\])\{[^}]*\}/gu, "$1")));
+  const [gained, given] = said ? [said[1] ?? said[2], said[6] ?? said[7]].map(word => CONDITION_MAP[word.toLowerCase()]) : [];
+  if ( !gained || !given || (gained === given) ) return null;
+  return {gained, faces: Number(said[3] ?? said[4] ?? 6), parity: said[5].toLowerCase(), given,
+    timing: (said[8].toLowerCase() === "end") ? "turnEnd" : "turnStart", ability: ABILITY_NAMES[said[10].toLowerCase()],
+    ...(Number(said[9]) ? {dc: Number(said[9])} : {})};
+}
+
+/**
+ * CONDITION_GAINED_ROLL as an automatic `effect.applied` Trigger matching its creature's newly gained status
+ * (`status:<id>`): a draw of its die, one option per number, the numbers of its parity keeping the condition given, whose
+ * row repeats its own save (`metadata.repeatSave`). Its passive save and roll activities fold into it. Null when the text
+ * does not say so or no DC is found.
+ */
+function conditionGainedRoll(document, activities) {
+  const read = readConditionGainedRoll(plainText(document));
+  const saveActivity = activities.find(entry => (entry.type === "save") && !entry.activation?.type);
+  const dc = read?.dc ?? Number(saveActivity?.save?.dc?.formula);
+  if ( !read || !(dc > 0) ) return null;
+  const slug = slugify(document.name);
+  return {folds: activities.filter(entry => !entry.activation?.type && ((entry === saveActivity) || (entry.type === "utility"))),
+    rule: {schemaVersion: 1, id: `${slug}-roll`, type: "Trigger", data: {kind: "automation", event: "effect.applied",
+      match: {tagsAny: [`status:${read.gained}`]},
+      action: {schemaVersion: 1, id: `action:${slug}-roll`, label: document.name, costs: {allOf: []}, range: {type: "self"},
+        targeting: {type: "self"}, effects: [{id: read.given, type: "condition", conditionId: read.given,
+          metadata: {repeatSave: {timing: read.timing, ability: read.ability, dc}}}],
+        ...dieKeepDraw(document.name, read.faces, read.given, roll => (roll % 2) === ((read.parity === "odd") ? 1 : 0))}}}};
 }
 
 /** How often as world time passes: "every 10 minutes", "once per hour" (the number, then the unit). */

@@ -513,6 +513,21 @@ happens to that creature:
     homebrew infusion whose ending warns its artificer. An Item that goes with its whole creature raises no
     `deleteItem`, so the active GM's `deleteActor` (a world Actor) and `deleteToken` (an unlinked Token's own Actor:
     a summon dismissed) pass each of its Items' effects the same way; a linked Token's Actor stays.
+- `effect.applied` (2026-11-29, wave E B21) comes from `createActiveEffect` (active GM): an effect created on a
+  creature, enabled, that gives it a status none of its other enabled effects already gave. It runs that creature's own
+  Items' and effects' Triggers, with the creature as source and only target, tagged `status:<id>` for each newly gained
+  status (`event.data` `{effectId, statuses}`), whoever applied it: an Action, a fall, the GM's Token HUD. A second
+  source's instance of a status it has (Q19) is no new status, so a Trigger applying the status it answers never answers
+  itself; a rollback's restore (`{wildpath: {rollback: true}}`) and a ridden creature's condition moved to its body
+  (`{wildpath: {applied: false}}`) are no new effect; a suppressed effect (a condition its creature is immune to) gives
+  no status, and one whose suppression later lifts raises nothing; a stacking level raised is an update, not an
+  application. Shortcut: an Action's effect raises it as it lands, so that Action's rollback cannot take the
+  Trigger back (as a fall's Prone). A Flumph's Prone Deficiency (converter `conditionGainedRoll`: "receives the Prone
+  condition" / "is knocked prone, roll a die. On an odd number, it has the Incapacitated condition. At the end of each
+  of its turns, ... DC 10 Dexterity saving throw, ending ..."): `{type: "Trigger", data: {event: "effect.applied", match:
+  {tagsAny: ["status:prone"]}, action: {..., draw: {choiceId: "roll", formula: "1d6"}, configuration: [/* one option
+  per number, the odd ones keeping incapacitated */], effects: [{id: "incapacitated", type: "condition", conditionId:
+  "incapacitated", metadata: {repeatSave: {timing: "turnEnd", ability: "agility", dc: 10}}}]}}}`.
 - `initiative.rolled` comes from any client's roll, through the Combatant update the GM sees
   (`event.data.initiative`): only an initiative set where it had none (`Combatant#_preUpdate` marks it), so a GM's
   later edit, a re-sort or Portent's replacement refills nothing. A tracker Reroll of a set initiative is no new roll.

@@ -126,7 +126,8 @@ function creaturesInRange(token: Placed | null, definition: Data): Placed[] {
       && !ineligibleTarget((definition.targeting as Data | undefined)?.eligible, other as never, token as never)
       && !(choice?.notAllied && alliedTokens(token as never, other as never)));
 }
-const {EFFECT_ENDED, TIME_ELAPSED, POOL_CHANGED} = AUTOMATION_EVENT_TYPES as {EFFECT_ENDED: string; TIME_ELAPSED: string; POOL_CHANGED: string};
+const {EFFECT_APPLIED, EFFECT_ENDED, TIME_ELAPSED, POOL_CHANGED} = AUTOMATION_EVENT_TYPES as {EFFECT_APPLIED: string; EFFECT_ENDED: string;
+  TIME_ELAPSED: string; POOL_CHANGED: string};
 // One time change runs an interval at most 24 times (that many chat cards); the rest of a larger jump is dropped. The
 // areas adapter's world-time clock ticks under the same cap.
 export const MAX_INTERVAL_RUNS = 24;
@@ -897,6 +898,32 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
   }
 
   /**
+   * An effect created on a creature (the createActiveEffect hook) that gives it a status none of its other enabled effects
+   * already gave: `effect.applied` on that creature, tagged `status:<id>` for each newly gained status, with
+   * `event.data` `{effectId, statuses}`. Its own Items' and effects' Triggers answer it (a Flumph's Prone Deficiency,
+   * `match: {tagsAny: ["status:prone"]}`), whoever applied it: an Action, a fall, the GM's Token HUD. A status it
+   * already had (a second source's Prone, Q19) is no new one, so a Trigger applying its own status never answers itself.
+   * A rollback's restore (`{wildpath: {rollback: true}}`) and a condition moved from a ridden creature to its body
+   * (`{wildpath: {applied: false}}`, giveFormConditions) are no new effect; a suppressed one (a condition its creature
+   * is immune to) gives no status. Only the active GM dispatches.
+   * shortcut: an Action's effect raises it as it lands, so a later rollback of that Action cannot take its Triggers back
+   * (as a fall's Prone); defer it to the transaction's afterCommit, as effect.ended does, if that shows in play.
+   */
+  async function onEffectCreated(effect: {id?: string; disabled?: boolean; isSuppressed?: boolean; parent?: unknown;
+    statuses?: Iterable<string>}, options: {wildpath?: {rollback?: boolean; applied?: boolean}} = {}) {
+    const actor = effect?.parent as (PlacedActor & {documentName?: string; effects?: Iterable<{disabled?: boolean;
+      isSuppressed?: boolean; statuses?: Iterable<string>}>}) | null;
+    if ( !isActiveGM() || effect?.disabled || effect?.isSuppressed || options?.wildpath?.rollback
+      || (options?.wildpath?.applied === false) || (actor?.documentName !== "Actor") ) return [];
+    const had = new Set([...(actor.effects ?? [])].filter(other => (other !== effect) && !other.disabled && !other.isSuppressed)
+      .flatMap(other => [...(other.statuses ?? [])]));
+    const statuses = [...new Set(effect.statuses ?? [])].filter(status => !had.has(status));
+    if ( !statuses.length ) return [];
+    return dispatch(EFFECT_APPLIED, {actor, token: creatureToken(actor), data: {effectId: effect.id, statuses},
+      tags: statuses.map(status => `status:${status}`)});
+  }
+
+  /**
    * World time moved on by `seconds` (the updateWorldTime hook's dt): each creature's `time.elapsed` Triggers, with its
    * Token (an interval with `around` acts on those around it). Active GM only; one time change at a time, so two never
    * count the same carry.
@@ -911,5 +938,5 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     return worldTimeQueue;
   }
 
-  return {dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectDeleted, onWorldTime};
+  return {dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime};
 }

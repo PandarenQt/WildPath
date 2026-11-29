@@ -281,6 +281,58 @@ test("an effect that ends runs only its own effect.ended Triggers, on the active
   assert.equal(player.intents.length, 0);
 });
 
+test("a status newly gained runs its creature's effect.applied Triggers matching it, on the active GM (Prone Deficiency)", async () => {
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  // Hand-written: a trait answering Prone (the converter's conditionGainedRoll shape, without its draw).
+  const trait = {id: "trait", type: "feature", name: "Topple Weakness", system: {ruleElements: [{type: "Trigger", data: {kind: "automation",
+    event: "effect.applied", match: {tagsAny: ["status:prone"]}, action: {id: "action:topple", label: "Topple", costs: {allOf: []},
+      targeting: {type: "self"}, effects: [{id: "incapacitated", type: "condition", conditionId: "incapacitated"}]}}}]}};
+  const actor = {id: "npc", uuid: "Actor.npc", documentName: "Actor", items: [trait], effects: [], statuses: new Set(),
+    getActiveTokens: () => [], getDependentTokens: () => [{id: "token-npc", parent: {id: "scene"}}]};
+  const status = (id, statuses, extra={}) => ({id, statuses: new Set(statuses), disabled: false, parent: actor, ...extra});
+  const dispatcher = gm => {
+    const intents = [];
+    const resolveAction = async ({intent, action, sourceEvent}) => { intents.push({intent, action, sourceEvent}); return {ok: true}; };
+    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
+    return {intents, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}}, coordinator,
+      resolveAction, logger: {warn() {}}})};
+  };
+  const {intents, automation} = dispatcher("gm");
+  const prone = status("prone-a", ["prone"]);
+  actor.effects = [prone];
+  assert.equal((await automation.onEffectCreated(prone, {})).length, 1);
+  assert.deepEqual([intents[0].action.id, intents[0].intent.actorRef], ["action:topple", "Actor.npc"], "its own Action, on its creature");
+  // Unconscious brings Prone with it: one effect, two statuses, both newly gained.
+  const unconscious = status("unconscious", ["unconscious", "prone"]);
+  actor.effects = [unconscious];
+  assert.equal((await automation.onEffectCreated(unconscious, {})).length, 1);
+  intents.length = 0;
+  const second = status("prone-b", ["prone"]);
+  actor.effects = [prone, second];
+  assert.deepEqual(await automation.onEffectCreated(second, {}), [], "a second source's Prone is no new status (Q19)");
+  actor.effects = [{...prone, disabled: true}, second];
+  assert.equal((await automation.onEffectCreated(second, {})).length, 1, "a disabled effect's status was not had");
+  intents.length = 0;
+  actor.effects = [second];
+  assert.deepEqual(await automation.onEffectCreated(second, {wildpath: {rollback: true}}), [], "a rollback's restore is no new effect");
+  assert.deepEqual(await automation.onEffectCreated(second, {wildpath: {applied: false}}), [], "a ridden creature's condition moved to its body");
+  assert.deepEqual(await automation.onEffectCreated({...second, isSuppressed: true}, {}), [], "a suppressed (immune) Prone gives no status");
+  actor.effects = [{...prone, isSuppressed: true}, second];
+  assert.equal((await automation.onEffectCreated(second, {})).length, 1, "a suppressed effect's status was not had");
+  intents.length = 0;
+  actor.effects = [second];
+  const blinded = status("blinded", ["blinded"]);
+  actor.effects = [blinded];
+  assert.deepEqual(await automation.onEffectCreated(blinded, {}), [], "another status does not match");
+  assert.deepEqual(await automation.onEffectCreated(status("off", ["prone"], {disabled: true}), {}), [], "a disabled effect");
+  assert.deepEqual(await automation.onEffectCreated(status("item", ["prone"], {parent: trait}), {}), [], "an Item's own effect");
+  assert.equal(intents.length, 0);
+  const player = dispatcher("player");
+  actor.effects = [prone];
+  assert.deepEqual(await player.automation.onEffectCreated(prone, {}), [], "only the active GM runs it");
+  assert.equal(player.intents.length, 0);
+});
+
 test("an Item's enchantment that ends runs its effect.ended Triggers on its creator, not on the creature holding the Item", async () => {
   const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   // Hand-written: a binding whose ending ends a status on its creator (a soul vessel broken).
