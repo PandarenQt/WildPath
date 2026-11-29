@@ -3777,6 +3777,7 @@ test("a section is an object: the object rule passes it by but for attacks and A
   assert.deepEqual([data.type, data.system.details.threat, data.system.defenses.ac.value, data.system.resources.health.base,
     data.system.resources.health.value, data.prototypeToken], ["npc", 0, 12, 30, 30, {actorLink: false, disposition: 0, texture: {src: OBJECT_IMG}}]);
   assert.equal(data.img, OBJECT_IMG, "a neutral object image when the sections name none");
+  assert.equal(data.system.details.type, "object", "its type, which an attack's rules read (attack.targetType)");
   const painted = objectActorData({...ICE_SECTIONS, img: "icons/svg/frozen.svg"}, "Ice Wall");
   assert.deepEqual([painted.img, painted.prototypeToken.texture.src], ["icons/svg/frozen.svg", "icons/svg/frozen.svg"], "its own img when given");
   const [feature] = data.items;

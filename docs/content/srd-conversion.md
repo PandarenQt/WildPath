@@ -1503,7 +1503,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Swarm of Ravens | actors24 | Swarm of Ravens (5 items) | — |
 | Swarm of Venomous Snakes | actors24 | Swarm of Venomous Snakes (4 items) | — |
 | Sword of Life Stealing | equipment24 | Sword of Life Stealing (automated) | — |
-| Sword of Sharpness | equipment24 | Sword of Sharpness (automated) | Sword of Sharpness: maximum weapon dice against an object are by hand |
+| Sword of Sharpness | equipment24 | Sword of Sharpness (automated) | — |
 | Sword of Wounding | equipment24 | Sword of Wounding (Sword of Wounding) (automated), Sword of Wounding (Sword of Wounding Save) (automated) | — |
 | Symbol | spells24 | Symbol (Inscribe Glyph) (automated) | area: what else its description says is by hand; activation: 1 minute is not an action-economy cost |
 | Tactical Master | classes24 | Tactical Master (feature) | — |

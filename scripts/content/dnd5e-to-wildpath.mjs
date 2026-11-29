@@ -916,8 +916,11 @@ function naturalTwentyRule(document, bonus, {id, host=false}) {
   const damageType = said?.[2].toLowerCase();
   if ( !amount || !said || !DAMAGE_TYPES.includes(damageType) ) return null;
   const spared = /\bif it isn['’]t an? (\w+)(?: or an? (\w+))?/u.exec(said[3]);
+  // "When you attack a creature with this weapon and roll a 20" (Sword of Sharpness, Sword of Life Stealing): not an object.
+  const creature = /\bWhen you attack a creature with (?:this (?:magic )?(?:weapon|sword)|it) and roll a 20\b/u.test(plainText(document));
+  const spares = [...(spared ? spared.slice(1).filter(Boolean).map(type => type.toLowerCase()) : []), ...(creature ? ["object"] : [])];
   const parts = [...(host ? [{tagsAny: ["weapon:{{host}}"]}] : []),
-    ...(spared ? [{not: {oneOf: {path: "attack.targetType", values: spared.slice(1).filter(Boolean).map(type => type.toLowerCase())}}}] : [])];
+    ...(spares.length ? [{not: {oneOf: {path: "attack.targetType", values: spares}}}] : [])];
   return {schemaVersion: 1, id, type: "ExtraDamage", data: {domains: [host ? "damage.weapon" : "damage"],
     expression: {type: "constant", value: Number(amount[1])}, damageType, natural: 20},
     ...(parts.length ? {predicate: (parts.length > 1) ? {all: parts} : parts[0]} : {})};
@@ -995,6 +998,24 @@ function typeExtraDamage(document, {host=false}={}) {
     data: {domains: [host ? "damage.weapon" : "damage"], expression: {type: "dice", number: hit.number, faces: hit.faces},
       ...(hit.damageType ? {damageType: hit.damageType} : {})},
     predicate: host ? {all: [{tagsAny: ["weapon:{{host}}"]}, of]} : of};
+}
+
+/**
+ * "When you attack an object with this magic weapon and hit, maximize your weapon damage dice against the target" (Sword
+ * of Sharpness; 2014: "this magic sword"): whether its text says so.
+ */
+export function maximizesAgainstObjects(text) {
+  return /\bWhen you attack an object with (?:this (?:magic )?(?:weapon|sword)|it) and hit, maximize your weapon damage dice\b/u
+    .test(text) || null;
+}
+
+/** maximizesAgainstObjects as a rule: its weapon's own damage dice at their highest against an object (`maximum`). */
+function objectMaximumRule(document, {host=false}={}) {
+  if ( !maximizesAgainstObjects(plainText(document)) ) return null;
+  const object = {equals: {path: "attack.targetType", value: "object"}};
+  return {schemaVersion: 1, id: `${identifierOf(document)}-object-maximum`, type: "RollOutcome",
+    data: {domains: [host ? "damage.weapon" : "damage"], outcome: "maximum"},
+    predicate: host ? {all: [{tagsAny: ["weapon:{{host}}"]}, object]} : object};
 }
 
 /** The id of its extra damage on a 20 (naturalTwentyRule): its template enchantment's, else its first such attack's. */
@@ -1151,7 +1172,8 @@ function enchantEffectRules(document, ref, effect, riderNotes=[]) {
     const rules = effectRules(rider, said);
     if ( rules.length ) riderNotes.push(...said);
     return rules;
-  }), ...structuredClone(ENCHANT_TEXT_RULES[identifierOf(document)] ?? []), typeExtraDamage(document, {host: true})].filter(Boolean);
+  }), ...structuredClone(ENCHANT_TEXT_RULES[identifierOf(document)] ?? []), typeExtraDamage(document, {host: true}),
+  objectMaximumRule(document, {host: true})].filter(Boolean);
 }
 
 function itemEnchantDefinition({document, activity, activities=[], system, spell, level, pool, usesOf={}, scales={}, notes=[]}) {
@@ -4898,9 +4920,11 @@ function attackModifiers({activity, system, definition, notes, document}) {
   // Each of its Action's copies (two-handed, thrown) comes here with the same notes.
   else if ( critical && !notes.includes(criticalBonusNote(critical)) ) notes.push(criticalBonusNote(critical));
   // Its extra dice against creature types (W1: Sun Blade's Undead), unless a template's enchantment carries them.
-  const typed = templateEnchant(document, Object.values(document.system?.activities ?? {}).filter(entry => entry?.type)) ? null
-    : typeExtraDamage(document);
+  const template = templateEnchant(document, Object.values(document.system?.activities ?? {}).filter(entry => entry?.type));
+  const typed = template ? null : typeExtraDamage(document);
   if ( typed ) rules.push(typed);
+  const maximum = template ? null : objectMaximumRule(document);
+  if ( maximum ) rules.push(maximum);
   return rules;
 }
 
@@ -8360,10 +8384,9 @@ const ACTIONS_BY_HAND = Object.freeze({
   // against a Giant instead (typeExtraDamage), its save its hit rider (textHitRiders).
   "giant-slayer/Giant Slayer": {folds: [], drops: ["Attack vs Giant"], definition: definition => definition},
   // What its text adds on a 20 beyond the extra damage (naturalTwentyRule) is its hit rider (textHitRiders: Exhaustion);
-  // maximum weapon dice against an object are not a hit rider. Its "Requires Attunement" is its binding's
-  // (`enchant.attunement`, Q43).
-  "sword-of-sharpness/Sword of Sharpness": {folds: [], drops: [], definition: definition => definition,
-    notes: ["Sword of Sharpness: maximum weapon dice against an object are by hand"]},
+  // maximum weapon dice against an object are its binding's rule (objectMaximumRule). Its "Requires Attunement" is its
+  // binding's (`enchant.attunement`, Q43).
+  "sword-of-sharpness/Sword of Sharpness": {folds: [], drops: [], definition: definition => definition, notes: []},
   // A template qualifier its enchantment can't read: "your Warlock spells" (class checks deferred, owner question Q44 (b)).
   // Its tier is its rod's rarity (option `rarity`, withGrantedRarity).
   "rod-of-the-pact-keeper/Rod of the Pact Keeper": {folds: [], drops: [], definition: definition => definition,

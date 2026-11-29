@@ -194,13 +194,14 @@ interface SectionActor {id: string; getTokenDocument(data: Data, options: {paren
 /**
  * An object's world Actor (an area's sections, a statue, a crate): an `npc` of threat 0 with its AC and Hit Points typed,
  * and one feature carrying the object rule (`OBJECT_RULE`) and its own rules (Wall of Ice's Immunity to Cold, Vulnerability
- * to Fire). An unlinked Token of it keeps its own Hit Points; at 0 it dies, as any npc does.
+ * to Fire). Its type is `object`, which an attack's rules read as `attack.targetType` (Sword of Sharpness). An unlinked
+ * Token of it keeps its own Hit Points; at 0 it dies, as any npc does.
  */
 export function objectActorData(object: {ac: number; hp: number; ruleElements?: Data[]; img?: string}, label: string) {
   // shortcut: a definition cannot drop the object rule (the GM can, on the Actor); upgrade if Q141's answer wants that.
   const img = object.img || OBJECT_IMG;
   return {name: label, type: "npc", img,
-    system: {details: {threat: 0}, defenses: {ac: {value: object.ac}},
+    system: {details: {threat: 0, type: "object"}, defenses: {ac: {value: object.ac}},
       resources: {health: {base: object.hp, value: object.hp}}},
     prototypeToken: {actorLink: false, disposition: (globalThis as {CONST?: {TOKEN_DISPOSITIONS?: {NEUTRAL: number}}}).CONST
       ?.TOKEN_DISPOSITIONS?.NEUTRAL ?? 0, texture: {src: img}},

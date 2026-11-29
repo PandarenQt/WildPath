@@ -1,7 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {censusNotes, convertActor, convertItem, foldAppliedEnchantments, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {censusNotes, convertActor, convertItem, foldAppliedEnchantments, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
@@ -1193,6 +1192,34 @@ test("a slayer's weapon deals its extra dice to its creature type (Giant Slayer,
     {equals: {path: "attack.targetType", value: "dragon"}});
 });
 
+test("maximizesAgainstObjects: \"attack an object ... maximize your weapon damage dice\" is its binding's RollOutcome maximum against an object", () => {
+  assertReads(maximizesAgainstObjects, {
+    reads: [{name: "SRD 5.2", text: "When you attack an object with this magic weapon and hit, maximize your weapon damage dice against "
+      + "the target.", expected: true},
+    {name: "2014", text: "When you attack an object with this magic sword and hit, maximize your weapon damage dice against the target.",
+      expected: true}],
+    misses: [{name: "a creature's 20", text: "When you attack a creature with this weapon and roll a 20 on the d20 for the attack roll, "
+      + "that target takes an extra 14 Slashing damage."},
+    {name: "maximized without an object", text: "When you hit with this weapon, maximize your weapon damage dice."}]});
+  const words = "When you attack an object with this magic weapon and hit, maximize your weapon damage dice against the target.";
+  const sharp = convertItem(doc("weapon", "Sword of Sharpness", "sword-of-sharpness", {description: {value: `<p>${words}</p>`},
+    activities: {e: activity("enchant", {name: "Sword of Sharpness", effects: [{_id: "sharpenchant0000"}]})}},
+  [{_id: "sharpenchant0000", name: "Sword of Sharpness", type: "enchantment", system: {changes: []}}]));
+  const rule = enchantOf(sharp).enchant.effects[0].ruleElements.find(entry => entry.type === "RollOutcome");
+  assert.deepEqual([rule.id, rule.data], ["sword-of-sharpness-object-maximum", {domains: ["damage.weapon"], outcome: "maximum"}]);
+  const bound = JSON.parse(JSON.stringify(rule.predicate).replaceAll("{{host}}", "sword"));
+  const of = (targetType, tags=["weapon:sword"]) => ({tags, attack: {targetType}});
+  assert.deepEqual([of("object"), of("humanoid"), of("object", ["weapon:axe"])].map(context => evaluatePredicate(bound, context).ok),
+    [true, false, false], "an object, with this weapon");
+  assert.ok(!sharp.notes.some(note => note.includes("against an object")), "no by-hand note");
+  // A weapon of its own (not a template): the rule rides its attack.
+  const own = convertItem(doc("weapon", "Test Blade", "test-blade", {description: {value: `<p>${words.replace("magic weapon", "magic sword")}</p>`},
+    type: {value: "martialM", baseItem: "longsword"}, damage: {base: {number: 1, denomination: 8, types: ["slashing"]}},
+    activities: {a: activity("attack", {attack: {type: {value: "melee", classification: "weapon"}}, damage: {includeBase: true, parts: []}})}}));
+  assert.deepEqual(actions(own)[0].system.ruleElements.find(entry => entry.type === "RollOutcome")?.predicate,
+    {equals: {path: "attack.targetType", value: "object"}});
+});
+
 test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \"roll a 20\" (Q84), else noted", () => {
   const text = words => ({value: `<p>You gain a +3 bonus to attack rolls and damage rolls made with this magic weapon. ${words}</p>`});
   const enchanted = (name, identifier, words, changes) => convertItem(doc("weapon", name, identifier, {description: text(words),
@@ -1208,17 +1235,23 @@ test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \
     expression: {type: "constant", value: 15}, damageType: "necrotic", natural: 20}]);
   const bound = JSON.parse(JSON.stringify(drain.predicate).replaceAll("{{host}}", "sword"));
   const of = (targetType, tags=["weapon:sword"]) => ({tags, attack: {targetType}});
-  assert.deepEqual([of("humanoid"), of("construct"), of("undead"), of("humanoid", ["weapon:axe"])].map(context => evaluatePredicate(bound, context).ok),
-    [true, false, false, false]);
+  // "attack a creature": not an object either.
+  assert.deepEqual([of("humanoid"), of("construct"), of("undead"), of("humanoid", ["weapon:axe"]), of("object")]
+    .map(context => evaluatePredicate(bound, context).ok), [true, false, false, false, false]);
   assert.equal(life.notes.some(note => note.startsWith("not automated")), false);
   assert.equal(life.notes.some(note => note.startsWith("drain:")), false, "its Temporary Hit Points are its hit rider (W4)");
   valid(actions(life)[0]);
   assert.deepEqual(actions(life)[0].system.definition.costs, {allOf: []}, "binding it is free (Q43), though dnd5e gives an Action");
-  // The text's type over dnd5e's ("14d1[necrotic]" is 14), and no creature spared.
+  // The text's type over dnd5e's ("14d1[necrotic]" is 14), and no creature spared, only an object ("attack a creature").
   const sharp = natural(enchanted("Sword of Sharpness", "sword-of-sharpness", "When you attack a creature with this weapon and roll a 20 "
     + "on the d20 for the attack roll, that target takes an extra 14 Slashing damage and gains 1 Exhaustion level.",
   [["activities[attack].damage.critical.bonus", "14d1[necrotic]"]]));
-  assert.deepEqual([sharp.data.expression.value, sharp.data.damageType, sharp.predicate], [14, "slashing", {tagsAny: ["weapon:{{host}}"]}]);
+  assert.deepEqual([sharp.data.expression.value, sharp.data.damageType, sharp.predicate], [14, "slashing", {all: [{tagsAny: ["weapon:{{host}}"]},
+    {not: {oneOf: {path: "attack.targetType", values: ["object"]}}}]}]);
+  // A 20 on any attack (not "attack a creature"): an object takes it too.
+  const any = natural(enchanted("Test Blade", "test-blade", "When you roll a 20 on the attack roll with this weapon, the target takes an "
+    + "extra 7 Slashing damage.", [["activities[attack].damage.critical.bonus", "7[slashing]"]]));
+  assert.deepEqual(any.predicate, {tagsAny: ["weapon:{{host}}"]});
   // Vorpal Sword's 30 is for a creature it can't behead: noted, its +3 kept.
   const vorpal = enchanted("Vorpal Sword", "vorpal-sword", "When you attack a creature that has at least one head with this weapon and "
     + "roll a 20 on the d20 for the attack roll, you cut off one of the creature's heads. Such a creature instead takes an extra 30 "

@@ -993,7 +993,8 @@ went with it, and the Dagger was back to 75%.
       axis (a footprint's are sorted by string key), split into sections of `ceil(size / grid distance)` steps (every
       field of a step, across a thick wall), the
       last perhaps shorter and at the high-coordinate end, as the wall's start is not kept (`wallSections`,
-      `helpers/tactical-areas.mjs`). One world Actor stands for them (`objectActorData`: an `npc` of threat 0, its
+      `helpers/tactical-areas.mjs`). One world Actor stands for them (`objectActorData`: an `npc` of threat 0 and type
+      `object` (an attack's `attack.targetType`: Sword of Sharpness's maximum dice), its
       AC typed, its Hit Points as `health.base` and `value`, a neutral unlinked prototype Token, and one feature whose
       rules are the object rule, `OBJECT_RULE`, then `ruleElements`); its id is the flag's `sectionActorId`. Each
       section is an unlinked Token of it, so it keeps its own Hit Points: over its fields when they fill a rectangle

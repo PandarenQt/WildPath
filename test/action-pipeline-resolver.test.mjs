@@ -1361,6 +1361,27 @@ test("Piercer: a critical piercing hit rolls one more die; a hit's lowest die be
   assert.deepEqual(used(missed.state), [], "a miss rolls nothing");
 });
 
+test("maximumDice (a RollOutcome maximum on damage: Sword of Sharpness against an object): its own dice unrolled at their highest, its extras rolled", () => {
+  const definition = {schemaVersion: 1, id: "action:sword", label: "Sword", costs: {allOf: []}, tags: ["weapon"],
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
+  const strike = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    source: {actorId: "actor-source"}, damage: {modifierTotal: 2, extraComponents: [{id: "extra:fire", expression: {type: "dice", number: 1,
+      faces: 6}, damageType: "fire", provenance: "additional"}], ...damage},
+    targeting: {required: true, candidates: [{id: "door", target: target("door", {defenses: {ac: {value: 12}}}),
+      actor: {id: "actor-door"}, disposition: "neutral", kind: "creature"}]}});
+  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
+    requestId: state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}).state;
+  const formula = state => rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula;
+  let state = answer(strike("resolution:maximum", {maximumDice: true}).state, {total: 15, die: 15});
+  assert.equal(formula(state), "1d6", "the blade is not rolled: only the fire is");
+  state = answer(state, {total: 3, dice: [{number: 1, faces: 6, results: [{result: 3, active: true}]}]});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(state.input.damage.components.map(component => component.amount), [10, 3], "8 and its 2, then the rolled 3");
+  const rolled = answer(strike("resolution:rolled", {}).state, {total: 15, die: 15});
+  assert.equal(formula(rolled), "1d8 + 2", "without it the blade is rolled");
+});
+
 test("extra damage gated on the d20 (natural: Mace of Smiting's 20) counts only when the kept die shows it, critical or not", () => {
   const definition = {schemaVersion: 1, id: "action:mace", label: "Mace", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},

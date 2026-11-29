@@ -733,6 +733,36 @@ test("Piercer and Genie's Wrath (converted, synthetic): a crit's extra die and a
   assert.equal(actionCombatStatistics(genie, weapon("slashing"), {turn: "c:1:0"}).damage?.extraComponents, undefined, "once a turn");
 });
 
+test("a RollOutcome maximum on damage gated on an object target (Sword of Sharpness): maximumDice, its own component marked maximized", async () => {
+  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
+  const sharp = Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
+    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "f", uuid: "Actor.c.Item.f", type: "feature", system: {active: true,
+      modifiers: [], ruleElements: [{schemaVersion: 1, id: "sharp", type: "RollOutcome", data: {outcome: "maximum", domains: ["damage.weapon"]},
+        predicate: {equals: {path: "attack.targetType", value: "object"}}}]}}]});
+  const sword = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8},
+    damageType: "slashing", provenance: "weapon-base"}]};
+  const against = targetType => actionCombatStatistics(sharp, sword, {context: {attack: {targetType}}}).damage;
+  assert.equal(against("object")?.maximumDice, true);
+  assert.equal(against("humanoid")?.maximumDice, undefined, "a creature: rolled");
+  const resolved = actionDefinitionToResolverInput({...sword, damage: [...sword.damage]}, {actorSystem: {},
+    damage: {...against("object"), extraComponents: [{id: "extra:fire", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire"}]}})
+    .damage.components;
+  assert.deepEqual(resolved.map(component => component.metadata?.maximized ?? false), [true, false], "its own die, not the extra");
+  // A once-a-turn Savage Attacker is not spent on dice at their highest; against a creature it rolls twice.
+  sharp.items.push({id: "feat", type: "feature", flags: {wildpath: {damageTwice: true}}, system: {active: true, modifiers: [], ruleElements: []}});
+  const savage = targetType => actionCombatStatistics(sharp, sword, {turn: "c:1:0", context: {attack: {targetType}}}).damage;
+  assert.equal(savage("object")?.bestOfTwo, undefined, "maximized: not rolled twice");
+  assert.deepEqual(savage("humanoid")?.bestOfTwo, {once: {key: "feat-damageTwice", turn: "c:1:0"}});
+  // The rule on the acting Action's own Item (a weapon's attack, not a template's binding) counts too.
+  const bare = Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [], statuses: new Set(), flags: {},
+    system: {}, allApplicableEffects: () => [], items: []});
+  const item = {id: "a", type: "action", system: {ruleElements: [{schemaVersion: 1, id: "own", type: "RollOutcome",
+    data: {outcome: "maximum", domains: ["damage"]}, predicate: {equals: {path: "attack.targetType", value: "object"}}}]}};
+  const own = targetType => actionCombatStatistics(bare, sword, {item, context: {attack: {targetType}}}).damage;
+  assert.deepEqual([own("object")?.maximumDice, own("humanoid")?.maximumDice], [true, undefined]);
+});
+
 test("a save's roll modes: the caster's own on the saves it imposes (Magical Ambush), and marks the saver bears from it (Eldritch Strike)", async () => {
   const {saveRollModesFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");

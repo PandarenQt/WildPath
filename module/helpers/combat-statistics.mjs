@@ -329,11 +329,13 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // (`critical-dice`), each only for damage of one of its types; a once-a-turn reroll already used this turn is left out.
   const typed = outcome => !outcome.damageTypes?.length || components.some(entry => outcome.damageTypes.includes(entry.damageType));
   const outcomes = (attackDefinition && components.length) ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
-    {context: {...context, tags: extraTags}}) ?? []).filter(typed) : [];
+    {item, context: {...context, tags: extraTags}}) ?? []).filter(typed) : [];
   const criticalDice = outcomes.filter(outcome => outcome.outcome === "critical-dice")
     .map(outcome => ({dice: outcome.dice, damageTypes: outcome.damageTypes ?? []}));
   const rerollDice = outcomes.filter(outcome => (outcome.outcome === "reroll-damage-die") && unused(outcome))
     .map(outcome => ({count: outcome.count, ...(((outcome.once === "turn") && turn) ? {once: {key: onceKey(outcome), turn}} : {})}));
+  // Its own damage dice at their highest, unrolled (`maximum`: Sword of Sharpness against an object).
+  const maximumDice = outcomes.some(outcome => outcome.outcome === "maximum");
   // Healing bonuses (`healing.spell`, `healing`), added once to its first component; their values see `context`
   // (`castLevel`: Disciple of Life).
   const healing = (definition?.healing ?? []).length ? (resolveActorStatisticModifier(actor,
@@ -341,10 +343,11 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
-      || criticalDice.length || rerollDice.length))
+      || criticalDice.length || rerollDice.length || maximumDice))
       ? {modifierTotal, ...(modifierOneRoll ? {modifierOneRoll} : {}), ...(extraComponents.length ? {extraComponents} : {}), ...(replaced ? {baseExpression: replaced} : {}),
-        ...(dieMinimums.length ? {dieMinimums} : {}), ...(bestOfTwo ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
-        ...(rerollDice.length ? {rerollDice} : {})} : null,
+        // Dice at their highest are not rolled twice, so a once-a-turn Savage Attacker is not spent on them.
+        ...(dieMinimums.length ? {dieMinimums} : {}), ...((bestOfTwo && !maximumDice) ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
+        ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {})} : null,
     ...(healing ? {healing: {modifierTotal: healing}} : {}),
     attack: statistic ? {
       statistic,

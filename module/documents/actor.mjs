@@ -393,9 +393,14 @@ export default class WildPathActor extends Actor {
       conditions: [...(this.statuses ?? [])]});
   }
 
-  /** The outcomes forced on this creature's rolls in `domains` (`RollOutcome`), e.g. automatic failure. */
-  getRollOutcomes(domains, {context={}}={}) {
-    return rollOutcomesFromRuleElements(grantOwners(this), {domains, context: {actor: this, actorSystem: this.system,
+  /**
+   * The outcomes forced on this creature's rolls in `domains` (`RollOutcome`), e.g. automatic failure; with `item`, the
+   * acting Action's own rules too, as getExtraDamage reads them (a weapon's maximum dice against an object).
+   */
+  getRollOutcomes(domains, {item=null, context={}}={}) {
+    const owners = grantOwners(this);
+    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
+    return rollOutcomesFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system,
       conditions: [...(this.statuses ?? [])], ...context}});
   }
 

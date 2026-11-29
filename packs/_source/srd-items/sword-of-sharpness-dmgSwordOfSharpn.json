@@ -62,8 +62,48 @@
                   "natural": 20
                 },
                 "predicate": {
-                  "tagsAny": [
-                    "weapon:{{host}}"
+                  "all": [
+                    {
+                      "tagsAny": [
+                        "weapon:{{host}}"
+                      ]
+                    },
+                    {
+                      "not": {
+                        "oneOf": {
+                          "path": "attack.targetType",
+                          "values": [
+                            "object"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "sword-of-sharpness-object-maximum",
+                "type": "RollOutcome",
+                "data": {
+                  "domains": [
+                    "damage.weapon"
+                  ],
+                  "outcome": "maximum"
+                },
+                "predicate": {
+                  "all": [
+                    {
+                      "tagsAny": [
+                        "weapon:{{host}}"
+                      ]
+                    },
+                    {
+                      "equals": {
+                        "path": "attack.targetType",
+                        "value": "object"
+                      }
+                    }
                   ]
                 }
               }
@@ -135,9 +175,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "Sword of Sharpness: maximum weapon dice against an object are by hand"
-        ]
+        "notes": []
       },
       "price": 40000,
       "rarity": "veryRare"

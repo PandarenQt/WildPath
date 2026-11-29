@@ -987,8 +987,11 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
     const index = resolved.findIndex(component => !entry.damageTypes?.length || entry.damageTypes.includes(component.damageType));
     if ( index >= 0 ) criticalDice.set(index, (criticalDice.get(index) ?? 0) + (Number(entry.dice) || 0));
   }
-  const components = resolved.map((component, index) => (criticalDice.get(index)
-    ? {...component, metadata: {...(component.metadata ?? {}), criticalDice: criticalDice.get(index)}} : component));
+  // Its own dice at their highest, unrolled (`maximumDice`: Sword of Sharpness against an object); its extras are rolled.
+  const maximized = index => (runtimeDamage?.maximumDice === true) && (index < own.length);
+  const components = resolved.map((component, index) => ((criticalDice.get(index) || maximized(index))
+    ? {...component, metadata: {...(component.metadata ?? {}), ...(criticalDice.get(index) ? {criticalDice: criticalDice.get(index)} : {}),
+      ...(maximized(index) ? {maximized: true} : {})}} : component));
   return mergeResolverRequest({
     components,
     saveOutcomePolicy: firstDefined(definition.damage.map(component => component.outcomePolicy?.saveOutcomePolicy ?? component.saveOutcomePolicy)),
