@@ -210,7 +210,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Boots of Elvenkind | equipment24 | Boots of Elvenkind (gear) | — |
 | Boots of Levitation | equipment24 | Boots of Levitation (gear), Boots of Levitation: Levitate (automated) | effect: "Levitating" marks its creature (narrative) |
 | Boots of Speed | equipment24 | Boots of Speed (gear), Boots of Speed (automated) | — |
-| Boots of Striding and Springing | equipment24 | Boots of Striding and Springing (gear) | effect: "Unburdened Movement" change system.attributes.movement.walk (upgrade) not converted |
+| Boots of Striding and Springing | equipment24 | Boots of Striding and Springing (gear) | effect: "Unburdened Movement": "Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor" is by hand |
 | Boots of the Winterlands | equipment24 | Boots of the Winterlands (gear) | — |
 | Bottle, Glass | equipment24 | Bottle, Glass (gear) | — |
 | Bowl of Commanding Water Elementals | equipment24 | Bowl of Commanding Water Elementals (gear), Bowl of Commanding Water Elementals (automated) | — |
@@ -1589,7 +1589,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Universal Solvent | equipment24 | Universal Solvent (gear), Universal Solvent (Apply Glue) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Unseen Servant | spells24 | Unseen Servant (automated) | — |
 | Unseen Servant | actors24 | Unseen Servant (0 items) | — |
-| Use Magic Device | classes24 | Use Magic Device (feature) | effect: "Attunement Bonus" change system.attributes.attunement.max (add) not converted |
+| Use Magic Device | classes24 | Use Magic Device (feature) | — |
 | Vampire | actors24 | Vampire (13 items) | Misty Escape: "Paralyzed" is passive or triggered (narrative): not automated; Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Vampire Familiar | actors24 | Vampire Familiar (6 items) | — |
 | Vampire Spawn | actors24 | Vampire Spawn (8 items) | — |

@@ -1194,7 +1194,8 @@ does not add. Like `save.rollModes`, only the first save reads it, not a repeate
 **A minimum d20 (2026-10-19, Reliable Talent).** `RollOutcome {domains: ["check.proficient"], outcome: "minimum-natural",
 threshold: 10}`: a check with its skill's proficiency reads `check.proficient`, and `resolveActorCheckStatistic` returns the
 highest such threshold as `naturalMinimum`. Every check also reads `check.<ability>` and `check.<skill>`, proficient or
-not (2026-10-24): Glibness's "Glib" is `{domains: ["check.presence"], threshold: 15}`.
+not (2026-10-24): Glibness's "Glib" is `{domains: ["check.presence"], threshold: 15}`, and a dnd5e `roll.min` change on
+an ability's or skill's check (Trance of Order) is one such rule per threshold over the domains it names. Saves do not read it.
 - **The roll:** an Action's check request puts `min10` on its d20 (kept with Advantage: `2d20min10kh`) and
   `expected.naturalMinimum`. The sheet's roll uses the same formula (`d20FormulaWith`).
 - **Typed dice:** a typed natural below the minimum counts as it, so its total is `max(natural, 10) + modifier`. The
@@ -1442,7 +1443,9 @@ own creature stored Ki 3/3 from their own client.
 
 **Movement grants.** `GrantMovement` gives a Speed for a mode (`{mode: "fly", distance: 60}`), prepared into
 `system.speeds`; movement in that mode uses it (movement-paths.md, "Movement modes (2024)"). `hover: true` on a fly
-Speed keeps the creature up when it is knocked Prone (areas.md, "Falling").
+Speed keeps the creature up when it is knocked Prone (areas.md, "Falling"). A walking grant faster than the creature's
+walking Speed (Boots of Striding and Springing: `{mode: "walk", distance: 30}`) becomes `resources.movement.max`, so the
+movement left, the sheet and the token ruler read it too.
 
 **Custom resources and Legendary Actions (2024).** Both are `GrantResource` pools:
 - Spirit Points, maximum 2 × proficiency bonus, recovered on a long rest:

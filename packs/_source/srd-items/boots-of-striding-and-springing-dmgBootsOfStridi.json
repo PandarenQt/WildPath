@@ -10,7 +10,17 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "unburdened-movement-1",
+        "type": "GrantMovement",
+        "data": {
+          "mode": "walk",
+          "distance": 30
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 400,
@@ -31,7 +41,7 @@
       },
       "conversion": {
         "notes": [
-          "effect: \"Unburdened Movement\" change system.attributes.movement.walk (upgrade) not converted"
+          "effect: \"Unburdened Movement\": \"Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor\" is by hand"
         ]
       }
     }

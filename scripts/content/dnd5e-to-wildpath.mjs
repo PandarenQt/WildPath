@@ -17,6 +17,7 @@ import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {assistedEffect, commonAction} from "../../module/helpers/common-actions.mjs";
 import {runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
+import {ATTUNEMENT_SLOTS} from "../../module/helpers/effect-sources.mjs";
 
 /** dnd5e ability keys to WildPath's. */
 export const ABILITY_MAP = Object.freeze({str: "might", dex: "agility", con: "fortitude", int: "intellect", wis: "wits", cha: "presence"});
@@ -4264,7 +4265,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   if ( GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length) ) {
     const gearId = items.some(item => item._id === document._id) ? stableId(`${document._id}:gear`) : document._id;
     // Its training is its flag, no longer a note.
-    if ( trainingKeys(document).length ) allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/traits\.(armorProf|weaponProf|languages)/.test(note)));
+    dropTrainingNotes(document, allNotes);
     items.unshift({_id: gearId, _key: `!items!${gearId}`, name: document.name, type: "gear", img,
       system: {active: false, description, quantity: Math.max(0, Math.round(number(system.quantity) ?? 1)),
         weight: number(system.weight?.value ?? system.weight) ?? 0, slot: "", ruleElements: [...armorRules(document, allNotes), ...(trait?.rules ?? []), ...passive],
@@ -4291,10 +4292,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // Nothing to use: a passive ability is a feature carrying its text (and any uses its other Actions spend).
   if ( !items.length ) {
     // Its training is its flag (`flags.wildpath.training`), no longer a note.
-    if ( trainingKeys(document).length ) allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/traits\.(armorProf|weaponProf|languages)/.test(note)));
+    dropTrainingNotes(document, allNotes);
     // An extra cantrip is its cantrip choice (FEAT_ADVANCEMENT), not dnd5e's raised cantrips-known scale.
     if ( FEAT_ADVANCEMENT[identifierOf(document)]?.advancement.some(entry => entry.pool?.spellLevel === 0) ) {
-      allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.scale\.\w+\.cantrips-known\.value/.test(note)));
+      // Some data names the scale without `.value` (the 2024 PHB's Primal Order: Magician).
+      allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.scale\.[\w-]+\.cantrips-known(?:\.value)? /.test(note)));
     }
     items.push({_id: document._id, _key: `!items!${document._id}`, name: document.name, type: "feature", img,
       // Portent's and Infuse Item's dnd5e use counts are no pool: its dice are (portentDice), and its limit is the
@@ -5305,9 +5307,37 @@ function trainingKeys(document) {
         .map(value => `languages:${value}`);
     }
     const kind = {"system.traits.armorProf.value": "armor", "system.traits.weaponProf.value": "weapon"}[change.key];
-    if ( !kind || (change.type !== "add") ) return [];
-    return String(change.value ?? "").split(/[,;]/).map(entry => entry.trim()).filter(Boolean).map(value => traitKey(`${kind}:${value}`));
+    if ( kind && (change.type === "add") ) {
+      return String(change.value ?? "").split(/[,;]/).map(entry => entry.trim()).filter(Boolean).map(value => traitKey(`${kind}:${value}`));
+    }
+    return proficiencyKeys(change);
   }).filter(Boolean))];
+}
+
+/**
+ * Its training is its flag (`flags.wildpath.training`), no longer a note: drops the "not converted" notes of the armor,
+ * weapon and language training and of the skill and tool proficiencies `trainingKeys` read. Called only where the flag
+ * is written, so a feature with Actions keeps them.
+ */
+function dropTrainingNotes(document, notes) {
+  if ( !trainingKeys(document).length ) return;
+  const read = new Set(passiveEffects(document, {riders: true}).flatMap(effect => effectChanges(effect).filter(change => proficiencyKeys(change).length)
+    .map(change => `effect: "${effect.name}" change ${change.key} (${change.type ?? CHANGE_MODES[change.mode] ?? "add"}) not converted`)));
+  notes.splice(0, notes.length, ...notes.filter(note => !/traits\.(armorProf|weaponProf|languages)/.test(note) && !read.has(note)));
+}
+
+/**
+ * A skill's or tool's proficiency a change raises to (Boon of Skill's every skill at 1, an Axe of the Dwarvish Lords'
+ * brewer's supplies), as training keys: a skill's 1 is `skills:<skill>`, its 2 `expertise:<skill>`; a tool's 1 or more
+ * `tools:<tool>` (dnd5e's data names a tool with or without `.value`). Anything else: none.
+ */
+function proficiencyKeys(change) {
+  const level = Number(change.value);
+  if ( !["upgrade", "override"].includes(change.type ?? CHANGE_MODES[change.mode]) || !(level >= 1) ) return [];
+  const skill = /^system\.skills\.(\w+)\.value$/u.exec(String(change.key ?? ""))?.[1];
+  if ( DND_SKILLS[skill] && [1, 2].includes(level) ) return [`${(level === 2) ? "expertise" : "skills"}:${slugify(DND_SKILLS[skill])}`];
+  const tool = /^system\.tools\.([\w-]+)(?:\.value)?$/u.exec(String(change.key ?? ""))?.[1];
+  return tool ? [`tools:${tool}`] : [];
 }
 
 /** dnd5e's progression Item types and WildPath's (G8). */
@@ -12809,12 +12839,17 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
     && extraDamageOf(change.value, {subtract: (change.type ?? CHANGE_MODES[change.mode]) === "subtract"})?.subtract);
   const everyDamage = (penalties.length === 4) && (new Set(penalties.map(change => String(change.value))).size === 1);
   let everyDamageDone = false;
+  // A d20's minimum on checks, by threshold: the domains it holds on (one RollOutcome each).
+  const minimums = {};
   for ( const change of changes ) {
-    const key = String(change.key ?? "");
+    // Older data names a Speed without `movement` (2014 Tasha's Otherworldly Guise's `system.attributes.fly`).
+    const key = String(change.key ?? "").replace(/^system\.attributes\.(fly|swim|climb|burrow)$/u, "system.attributes.movement.$1");
     const type = change.type ?? CHANGE_MODES[change.mode] ?? "add";
+    // A change left without its value takes the one its text gives (blankChangeValue).
+    const given = (String(change.value ?? "").trim() === "") ? (blankChangeValue(key, text) ?? change.value) : change.value;
     // A class's scale ("+ @scale.barbarian.rage-damage", "@scale.monk.unarmored-movement") reads its table.
-    const value = changeValue(change.value, {scales});
-    const number = Number(change.value);
+    const value = changeValue(given, {scales});
+    const number = Number(given);
     const unmapped = () => notes.push(`effect: "${effect.name}" change ${key} (${type}) not converted`);
     let match;
     if ( (match = /^system\.bonuses\.(mwak|rwak|msak|rsak)\.attack$/.exec(key)) && (type === "add") && value ) {
@@ -12851,6 +12886,18 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       rule("RollMode", {domains: [`${match[2]}.${ABILITY_MAP[match[1]]}`], mode: number > 0 ? "advantage" : "disadvantage"});
     } else if ( (match = /^system\.skills\.(\w+)\.roll\.mode$/.exec(key)) && DND_SKILLS[match[1]] && number ) {
       rule("RollMode", {domains: [`check.${slugify(DND_SKILLS[match[1]])}`], mode: number > 0 ? "advantage" : "disadvantage"});
+    } else if ( (match = /^system\.(?:abilities\.(\w+)\.check|skills\.(\w+))\.roll\.min$/.exec(key)) && (ABILITY_MAP[match[1]] || DND_SKILLS[match[2]])
+      && ["upgrade", "override"].includes(type) && Number.isInteger(number) && (number > 1) && (number <= 20) ) {
+      // Trance of Order: a d20 of 9 or lower on a check counts as 10, on each ability's and skill's checks it names.
+      (minimums[number] ??= []).push(`check.${match[1] ? ABILITY_MAP[match[1]] : slugify(DND_SKILLS[match[2]])}`);
+    } else if ( (key === "system.attributes.attunement.max") && (type === "add") && Number.isInteger(number) && number ) {
+      // Use Magic Device: one more magic item attuned at once (the sheet's limit reads `attunement.max`).
+      modifier(["attunement.max"], {type: "constant", value: number});
+    } else if ( (key === "system.attributes.attunement.max") && (type === "upgrade") && Number.isInteger(number) && (number > ATTUNEMENT_SLOTS) ) {
+      // Magic Item Adept's 4, Savant's 5, Master's 6: a limit raised to that many, so only the highest of them counts.
+      // shortcut: an added slot (Use Magic Device) adds on top of a raised limit (4 and 6 give 7, dnd5e's add-then-upgrade
+      // gives 6); upgrade when a Modifier can raise a statistic to at least a value.
+      rule("Modifier", {domains: ["attunement.max"], modifierType: "upgrade", value: number - ATTUNEMENT_SLOTS});
     } else if ( (key === "system.attributes.ac.bonus") && (type === "add") && value ) {
       modifier(["defense.ac"], value);
     } else if ( (key === "system.attributes.ac.calc") && UNARMORED_AC[change.value] ) {
@@ -12926,6 +12973,12 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       rule("ResourceCap", {resources: ["movement"], maximum: Math.max(number, 0)});
     } else if ( (key === "system.attributes.movement.walk") && (type === "add") && value ) {
       modifier(["resources.movement.max"], value);
+    } else if ( (key === "system.attributes.movement.walk") && (type === "upgrade") && (number > 0) ) {
+      // Boots of Striding and Springing: a Speed of 30 unless it is higher, a walking grant (the faster of the two counts).
+      rule("GrantMovement", {mode: "walk", distance: number});
+      // Carrying and Heavy Armor penalties (the `speed` domain) still reduce the grant: a Speed its text keeps unreduced is noted.
+      const unreduced = /\bSpeed (?:isn't|is not|can't be|cannot be) reduced by [^.]*/iu.exec(text)?.[0];
+      if ( unreduced ) notes.push(`effect: "${effect.name}": "${unreduced}" is by hand`);
     } else if ( (key === "system.attributes.movement.ignoredDifficultTerrain") && (type === "add") && slugify(change.value) ) {
       // Freedom of Movement ("all"), Boots of the Winterlands ("ice", "snow"): that Difficult Terrain costs nothing extra.
       const kind = slugify(change.value);
@@ -12958,7 +13011,9 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       // Darkvision) is its own sense, which sees through magical Darkness.
       const sense = (/devil.?s sight/i.test(String(effect.name ?? "")) && (SENSE_KEYS[match[1]] === "darkvision")) ? "devilsSight" : SENSE_KEYS[match[1]];
       rule("GrantSense", {sense, range: number});
-    } else if ( /^system\.traits\.languages\.(value|custom)$/.test(key) && (type === "add") ) {
+    } else if ( /^system\.traits\.languages\.(value|custom)$/.test(key)
+      // An Intellect Devourer's Steal Body writes its Telepathy in dnd5e's custom mode.
+      && ((type === "add") || ((type === "custom") && telepathyRange(change.value))) ) {
       // A language it gives: a language spell's understanding by its effect's name (Comprehend Languages, Tongues, Speak
       // with Animals, Telepathic Bond), Telepathy with its range (a Helm of Telepathy), or, for an effect a spell or
       // feature applies, the language itself (Alter Self's Aquan; worn gear's are its training: trainingKeys).
@@ -12984,6 +13039,9 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       modifier(["proficiency"], value);
     } else unmapped();
   }
+  for ( const [threshold, domains] of Object.entries(minimums) ) {
+    rule("RollOutcome", {domains, outcome: "minimum-natural", threshold: Number(threshold)});
+  }
   if ( hover ) {
     const flying = rules.find(entry => (entry.type === "GrantMovement") && (entry.data.mode === "fly"));
     if ( flying ) flying.data.hover = true;
@@ -13005,6 +13063,16 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
   if ( conditions.length ) rule("ConditionImmunity", {conditions});
   for ( const id of adjustments.ci.filter(id => !IMMUNITY_MAP[id]) ) notes.push(`effect: "${effect.name}" condition immunity ${id} not converted`);
   return rules;
+}
+
+/**
+ * The value a change dnd5e's data leaves blank takes from its document's text (2014 Tasha's Otherworldly Guise: "a +2
+ * bonus to AC", "a flying speed of 40 feet"): an AC bonus, or a Speed of its mode. Null when the text gives none.
+ */
+export function blankChangeValue(key, text) {
+  if ( key === "system.attributes.ac.bonus" ) return /\+(\d+) bonus to (?:your |its |their |the target's )?(?:AC|Armor Class)\b/iu.exec(text)?.[1] ?? null;
+  const mode = /^system\.attributes\.movement\.(fly|swim|climb|burrow)$/u.exec(key)?.[1];
+  return mode ? (new RegExp(`\\b${mode}\\w* speed of (\\d+) (?:feet|ft)\\b`, "iu").exec(text)?.[1] ?? null) : null;
 }
 
 /** dnd5e's unarmored AC calculations: base, then the abilities whose modifiers add. */

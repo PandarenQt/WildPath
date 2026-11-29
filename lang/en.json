@@ -118,7 +118,8 @@
       "Ability": "Ability",
       "Item": "Item",
       "Status": "Status",
-      "Proficiency": "Proficiency"
+      "Proficiency": "Proficiency",
+      "Upgrade": "Upgrade"
     },
     "CHAT": {
       "Roll": {

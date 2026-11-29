@@ -7,7 +7,7 @@ import {actorProficiencyBonus, resolveActorCheckStatistic, resolveActorDefense} 
 import {levelUp} from "./level-up.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival} from "../helpers/effect-sources.mjs";
+import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES} from "../helpers/level-up.mjs";
@@ -515,7 +515,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     if ( !item || (target.dataset.effectId && !binding) ) return;
     const attuning = (binding ? binding.flags?.wildpath?.enchantment?.attunement : item.system.attunement) === "required";
     // 2024: three, and more with its rules' `attunement.max` Modifiers (a Thief's Use Magic Device: four).
-    const max = 3 + (Math.trunc(Number(this.actor.getStatistic?.("attunement.max")?.totalModifier)) || 0);
+    const max = ATTUNEMENT_SLOTS + (Math.trunc(Number(this.actor.getStatistic?.("attunement.max")?.totalModifier)) || 0);
     if ( attuning && (attunedCount(this.actor.items) >= max) ) {
       return void ui.notifications.warn(game.i18n.format("WILDPATH.SHEET.AttuneLimit", {max}));
     }

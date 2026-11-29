@@ -281,6 +281,13 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
         this.resourceCaps.movement ?? Infinity)};
     });
     this.speeds = movementSpeeds(this.resources.movement.max, grants);
+    // A faster walking grant (Boots of Striding and Springing) is the movement maximum, so what is left of it, the sheet,
+    // the ruler and a stopped move all read the walking Speed the move may spend.
+    const movement = this.resources.movement;
+    if ( this.speeds.walk > movement.max ) {
+      movement.max = this.speeds.walk;
+      movement.value = remainingFromSpent(movement.max, movement.spent);
+    }
     // Its senses, the best range of each its grants give (GrantSense); its Token's vision follows them.
     this.senses = bestSenses(this.parent?.getGrantedSenses?.() ?? []);
     // The light it sheds, the brightest its grants give (GrantLight: a lit Torch); its Token's light follows it.

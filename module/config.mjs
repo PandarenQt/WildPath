@@ -127,7 +127,9 @@ WILDPATH.MODIFIER_TYPES = {
   ability: {label: "WILDPATH.MODIFIERS.Ability"},
   item: {label: "WILDPATH.MODIFIERS.Item"},
   status: {label: "WILDPATH.MODIFIERS.Status"},
-  proficiency: {label: "WILDPATH.MODIFIERS.Proficiency"}
+  proficiency: {label: "WILDPATH.MODIFIERS.Proficiency"},
+  // A value raised to at least a limit, written as its rise over the base (an attunement limit of N: N - 3).
+  upgrade: {label: "WILDPATH.MODIFIERS.Upgrade"}
 };
 
 /**

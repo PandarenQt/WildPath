@@ -120,7 +120,7 @@
     "rolled (attack); what it does is by hand"
   ],
   "Boots of Striding and Springing [dmgBootsOfStridi]": [
-    "effect: \"Unburdened Movement\" change system.attributes.movement.walk (upgrade) not converted"
+    "effect: \"Unburdened Movement\": \"Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor\" is by hand"
   ],
   "Broom of Flying [dmgBroomOfFlying]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -1065,9 +1065,6 @@
   ],
   "Universal Solvent [dmgUniversalSolv]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Use Magic Device [phbrgeUseMagicDe]": [
-    "effect: \"Attunement Bonus\" change system.attributes.attunement.max (add) not converted"
   ],
   "Vampire [mmVampire0000000]": [
     "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",

@@ -129,6 +129,8 @@ test("a maximum's factor scales what its data and Items give it; its effects' Mo
 test("a walking GrantMovement is walking Speed, so the movement maximum's factor reaches it", () => {
   const grant = {type: "GrantMovement", data: {mode: "walk", distance: 40}};
   assert.equal(preparedWith(grant).speeds.walk, 40);
+  assert.equal(preparedWith(grant).movement, 40, "the faster grant is the movement maximum the sheet and ruler read");
+  assert.equal(preparedWith({type: "GrantMovement", data: {mode: "walk", distance: 20}}).movement, 30, "a slower one changes nothing");
   assert.equal(preparedWith(grant, [["resources.movement.max.multiplier"], 0.5]).speeds.walk, 20, "40 halved, not the grant's 40");
   assert.equal(preparedWith({type: "GrantMovement", data: {mode: "fly", distance: 40}}, [["resources.movement.max.multiplier"], 0.5])
     .speeds.fly, 40, "another mode's Speed is not the movement maximum");

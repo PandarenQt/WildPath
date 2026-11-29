@@ -248,9 +248,15 @@ the local book module.
     are no endings (wave D B17, rule-elements.md).
 - **On the sheet.** An inventory row, and a weapon Action's row (an SRD Longsword), lists the Item's enchantments, each
   with an End control and, when the binding needs attunement, an Attuned toggle. An attuned binding counts toward its
-  creature's attunement limit as an attuned Item does (`attunedCount`). An enchanted Item dropped from another creature
-  its user owns is moved, not copied. Attunement belongs to a creature: an Item or binding that arrives attuned from a
-  drop needs attuning again (`unattunedOnArrival`, Q107 (a)'s default), and a new binding always starts unattuned, so
+  creature's attunement limit as an attuned Item does (`attunedCount`). That limit is 3 plus its `attunement.max`
+  Modifiers: an added slot is untyped (Use Magic Device: +1), and a limit raised to N (Magic Item Adept, Savant, Master) is
+  modifierType `upgrade` +(N - 3), so only the highest of those counts (gap read-effectchange). `upgrade` is a registered
+  typed Modifier type (`WILDPATH.MODIFIER_TYPES`), and the base 3 is `ATTUNEMENT_SLOTS` (helpers/effect-sources.mjs), read
+  by the sheet and the converter alike. Shortcut: an added slot still adds on top of a raised limit (Use Magic Device
+  and Magic Item Master: 7, where dnd5e's add-then-upgrade gives 6).
+  An enchanted Item dropped from another creature its user owns is moved, not copied. Attunement belongs to a creature:
+  an Item or binding that arrives attuned from a drop needs attuning again (`unattunedOnArrival`, Q107 (a)'s default), and
+  a new binding always starts unattuned, so
   moving a template to another weapon needs attuning again too.
 - **Converter** (`itemEnchantDefinition`):
   - A dnd5e enchant activity's `system.magicalBonus` becomes an attack and damage Modifier on `weapon:{{host}}`, and

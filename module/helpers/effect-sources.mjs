@@ -268,6 +268,12 @@ export function workingEnchantmentKeys(item) {
     .map(effect => String(effect.flags.wildpath.enchantment.key));
 }
 
+/**
+ * 2024: the magic items a creature attunes to at once before its `attunement.max` Modifiers raise it. A converted
+ * "attune to up to N" stores N less this (an `upgrade` Modifier), so both read this one base.
+ */
+export const ATTUNEMENT_SLOTS = 3;
+
 /** How many magic items a creature is attuned to: its attuned Items and the attuned bindings on its Items. */
 export function attunedCount(items) {
   return [...(items ?? [])].reduce((count, item) => count + ((item.system?.attunement === "attuned") ? 1 : 0)
