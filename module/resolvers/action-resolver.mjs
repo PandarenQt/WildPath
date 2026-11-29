@@ -903,8 +903,20 @@ export function saveEvents(actionContext, saveResolution) {
   return events;
 }
 
+/**
+ * Whether its damage deals something to a creature its attack missed: a component with a `missOutcomePolicy` (Acid
+ * Arrow's splash, a cantrip with Potent Cantrip: "half").
+ */
+export function dealsDamageOnMiss(damage) {
+  return (damage?.components ?? []).some(missDamaging);
+}
+
+/** A component dealing something on a miss: a policy above none ("none" only keeps Potent Cantrip's "half" off it). */
+const missDamaging = component => (component?.missOutcomePolicy != null)
+  && (normalizeDamageOutcomePolicy(component.missOutcomePolicy).multiplier > 0);
+
 export function resolveActionDamage({damage, targetResolution, attackResolution, saveResolution, actionContext}) {
-  if ( attackResolution && !attackResolution.hits.length ) {
+  if ( attackResolution && !attackResolution.hits.length && !dealsDamageOnMiss(damage) ) {
     return emptyDamageResolutionFromMisses(attackResolution, {
       action: actionContext.action,
       source: actionContext.source,
@@ -913,7 +925,7 @@ export function resolveActionDamage({damage, targetResolution, attackResolution,
   }
 
   const targetContexts = damage.targetContexts
-    ?? damageTargetContextsFromAttack(attackResolution)
+    ?? damageTargetContextsFromAttack(attackResolution, dealsDamageOnMiss(damage))
     ?? targetResolution?.targetContexts
     ?? [];
   const preparedDamage = prepareActionDamageComponents({damage, actionContext});
@@ -1419,11 +1431,14 @@ function componentsForTargetFromDamage({damage, saveResolution, attackResolution
   return (targetContext, components) => {
     const refs = targetLookupRefs(targetContext.target ?? targetContext);
     // Its own hits: the one of its instance when each hit rolled its own attack.
-    const hits = (attackResolution?.hits ?? []).filter(hit => sameTargetRefs(targetLookupRefs(hit.target), refs)
-      && (!Number.isInteger(targetContext.instance) || (hit.targetContext?.instance === targetContext.instance)));
+    const mine = hit => sameTargetRefs(targetLookupRefs(hit.target), refs)
+      && (!Number.isInteger(targetContext.instance) || (hit.targetContext?.instance === targetContext.instance));
+    const hits = (attackResolution?.hits ?? []).filter(mine);
     // A further hit of a repeatable attack deals its own roll (Scorching Ray's second ray: `damage.byInstance`).
     const own = (damage.byInstance?.[targetContext.instance]?.components ?? components).filter(component => (!Array.isArray(component.metadata?.targetRefs)
       || sameTargetRefs(component.metadata.targetRefs, refs)) && gateShown(component, hits));
+    // Missed: only what its damage deals on a miss (damageTargetContextsFromAttack lists a miss only then).
+    if ( !hits.length && (attackResolution?.misses ?? []).some(mine) ) return missedDamageComponents(own);
     return saved ? saved(targetContext, own) : own;
   };
 }
@@ -1553,9 +1568,24 @@ function firstHitOnEachCreature(hits) {
   });
 }
 
-function damageTargetContextsFromAttack(attackResolution) {
+/** The creatures its attack hit, then those it missed when its damage deals something on a miss (dealsDamageOnMiss). */
+function damageTargetContextsFromAttack(attackResolution, misses=false) {
   if ( !attackResolution ) return null;
-  return attackResolution.hits.map(hit => hit.targetContext ?? {target: hit.target, selected: true});
+  return [...attackResolution.hits, ...(misses ? attackResolution.misses ?? [] : [])]
+    .map(hit => hit.targetContext ?? {target: hit.target, selected: true});
+}
+
+/**
+ * What a creature its attack missed takes: only its components with a `missOutcomePolicy` ("half", or a multiplier),
+ * scaled and rounded down; extra damage riding a hit (Hex, Sneak Attack) has none, so it is left out.
+ */
+function missedDamageComponents(components) {
+  return components.filter(missDamaging).map(component => {
+    const {multiplier} = normalizeDamageOutcomePolicy(component.missOutcomePolicy);
+    const amount = (component.amount == null) ? component.amount : roundDamageAmount(component.amount * multiplier, "floor");
+    return {...component, amount, metadata: {...(component.metadata ?? {}),
+      missOutcomeDamagePolicy: {multiplier, originalAmount: component.amount, adjustedAmount: amount}}};
+  });
 }
 
 function prepareActionDamageComponents({damage, actionContext}) {

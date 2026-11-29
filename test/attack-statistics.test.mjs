@@ -585,6 +585,24 @@ test("half-on-success: a save against its creature's Action halves damage it wou
   assert.deepEqual([success(searing, fiery), success(searing)], ["half", "none"]);
 });
 
+test("half-on-success on attack: a cantrip attack's damage parts deal half on a miss (Potent Cantrip), a leveled spell's none", async () => {
+  const fs = await import("node:fs");
+  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const read = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${name}.json`, "utf8"));
+  const potent = read("potent-cantrip-phbwzdPotentCant");
+  const feat = rules => ({id: "f", type: "feature", flags: {}, system: {active: true, modifiers: [], ruleElements: rules}});
+  const caster = rules => Object.assign(Object.create(WildPathActor.prototype), {id: "c", uuid: "Actor.c", effects: [], statuses: new Set(),
+    flags: {}, system: {}, allApplicableEffects: () => [], items: rules ? [feat(rules)] : []});
+  const onMiss = (actor, spell) => actionDefinitionFromItem({...spell, actor}).definition.damage.map(entry => entry.missOutcomePolicy ?? null);
+  assert.deepEqual(potent.system.ruleElements[0].data.domains, ["imposed.save", "attack"]);
+  assert.deepEqual(onMiss(caster(potent.system.ruleElements), read("fire-bolt-phbsplFireBolt00")), ["half"]);
+  assert.deepEqual(onMiss(caster(null), read("fire-bolt-phbsplFireBolt00")), [null], "without the feature");
+  assert.deepEqual(onMiss(caster(potent.system.ruleElements), read("guiding-bolt-phbsplGuidingBol")), [null], "not a cantrip");
+  // The old save-only rule (an Item converted before) still halves only saves.
+  const saveOnly = [{...potent.system.ruleElements[0], data: {outcome: "half-on-success", domains: ["imposed.save"]}}];
+  assert.deepEqual(onMiss(caster(saveOnly), read("fire-bolt-phbsplFireBolt00")), [null]);
+});
+
 test("ignored Resistances: a feature's flag, and an ignore-resistance rule naming its recorded choice (Elemental Adept, homebrew)", async () => {
   const {ignoredResistances} = await import("../module/helpers/combat-statistics.mjs");
   const feat = (id, ruleElements, flags) => ({id, type: "feature", flags: {wildpath: flags}, system: {active: true, modifiers: [], ruleElements}});

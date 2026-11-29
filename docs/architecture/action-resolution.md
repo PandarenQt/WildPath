@@ -128,7 +128,8 @@ action-configuration.md).
 
 - **Rolled after its damage**, in the damage roll stage once the Action's own damage (and an Empowered reroll) is done,
   each component its own roll request (`source-damage-roll`). Never doubled by a critical hit, maximized or rerolled;
-  rolled even when every attack missed. A component with no dice left (Overchannel's free first use) is not rolled.
+  rolled even when every attack missed (as the Action's own damage is when a part of it deals some on a miss:
+  `missOutcomePolicy`, rule-elements.md). A component with no dice left (Overchannel's free first use) is not rolled.
 - **Planned with its damage**: the damage stage adds a result on the source beside its targets' (`withSourceDamage`), so
   one durability plan covers both (a caster inside its own Fireball takes each from one snapshot), the commit is the
   same transaction, and the concentration stage checks the source's Concentration as any damaged creature's. A

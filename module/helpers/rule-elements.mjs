@@ -1041,7 +1041,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // calls for no check (Relentless Hunter). `no-advantage`: on `attacked`, no attack roll against it has Advantage (Elusive).
   // `minimum-score`: a check's or save's total counts as at least the score of its ability (Indomitable Might: Might).
   // `half-on-success`: on `imposed.save` (saves its creature's Actions force), damage a success would reduce to none is
-  // halved instead (Potent Cantrip): `evasion`'s caster-side mirror.
+  // halved instead (Potent Cantrip): `evasion`'s caster-side mirror. On `attack` (`attack.<statistic>`), its attack that
+  // misses deals half its damage instead of none (each damage part's `missOutcomePolicy: "half"`, withHalfOnSuccess).
   // `ignore-resistance`: on `damage.*`, its creature's damage of `damageTypes` ignores Resistance; Immunity still holds
   // (Elemental Adept).
   // `reroll-damage-die`: on `damage.*`, `count` of its damage dice (default 1) below their average are rolled again, the

@@ -1191,6 +1191,9 @@ Damage components preserve:
 - `damageTypeFrom: "event"`, optional and kept only when written (wave E B10): on an Action's own damage, its type is
   the first type the event its reaction answers dealt (its `data.damageTypes`), `damageType` without one (reactions.md "After a
   reduction")
+- `missOutcomePolicy`, optional and kept only when written (2026-11-29): what a creature its attack missed takes of it,
+  `"half"`, `"none"`, `"full"` or a multiplier of 0 or more, rounded down; absent or `"none"`, nothing (validated;
+  rule-elements.md `half-on-success`)
 - provenance/category
 - weapon-size scaling metadata
 - predicates

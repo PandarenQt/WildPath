@@ -5567,10 +5567,10 @@ const TRAITS = Object.freeze({
   // Trigger the runtime reads: durability.lifeBonds).
   "life-bond": () => ({rules: [{schemaVersion: 1, id: "life-bond", type: "Trigger", data: {kind: "shared-healing", event: "healing.applied",
     from: "summoner", range: 5, minimumCastLevel: 1, tagsAll: ["spell"]}}], notes: []}),
-  // 2024 Potent Cantrip: a saved cantrip deals half its damage (a `half-on-success` RollOutcome on the saves it imposes).
+  // 2024 Potent Cantrip: a saved or missed cantrip deals half its damage (a `half-on-success` RollOutcome on the saves it
+  // imposes and on its attacks).
   "potent-cantrip": () => ({rules: [{schemaVersion: 1, id: "potent-cantrip", type: "RollOutcome", predicate: {tagsAll: ["cantrip"]},
-    data: {outcome: "half-on-success", domains: ["imposed.save"]}}],
-  notes: ["Potent Cantrip: half damage on a missed cantrip attack is by hand"]}),
+    data: {outcome: "half-on-success", domains: ["imposed.save", "attack"]}}], notes: []}),
   // 2024 Perfect Focus (monk 15) and Superior Inspiration (bard 18): when it rolls Initiative, its pool comes back up to
   // 4 Focus Points, or 2 Bardic Inspiration dice. shortcut: Perfect Focus doesn't check that Uncanny Metabolism wasn't used.
   "perfect-focus": () => ({rules: [refillOnInitiative("perfect-focus", "monk-s-focus", "Perfect Focus", 4)], notes: []}),

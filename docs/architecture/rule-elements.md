@@ -1070,6 +1070,22 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
 - `half-on-success` on `imposed.save` (the saves its own Actions force): damage a successful save would reduce to none
   is halved instead, while the predicate holds against the Action's tags. It is `evasion`'s caster-side mirror (2024
   Potent Cantrip: `{tagsAll: ["cantrip"]}`). It is read when the Action's definition is built (`withHalfOnSuccess`).
+  On `attack` (or `attack.<statistic>`: `attack.spell`, `attack.weapon`) it is the attack's: a creature its attack misses
+  takes half its damage instead of none, by giving each of its damage parts that has none `missOutcomePolicy: "half"`
+  (below). Potent Cantrip carries both domains, `["imposed.save", "attack"]`.
+- `missOutcomePolicy` (2026-11-29) on an Action's damage part (`"half"`, `"none"`, `"full"` or a multiplier of 0 or
+  more, validated; absent or `"none"`: nothing, `"none"` only keeping Potent Cantrip's fill off the part) is what a
+  creature its attack missed takes of that part, rounded down (Acid Arrow's splash would be `"half"` on its first
+  part). When a part deals some, the damage roll happens even when every attack missed (never a critical), and a
+  missed ray of a repeatable attack rolls its own after the hits (`instanceHitRolls`); the missed creature takes only
+  the parts with a policy, so extra damage riding a hit (Hex, Sneak Attack, a rider's) is left out, and none of the Action's
+  effects land on it (they follow its hits). A once-a-turn extra is not spent by a miss's damage. The resolver marks a
+  halved part `metadata.missOutcomeDamagePolicy` (`missedDamageComponents`). A critical hit on a shared roll a missed
+  creature takes some of doubles the dice only for the creatures it critically hit (`missesShareRoll`). While the
+  attack hit another creature, a creature it only missed is left out of the damage events (`hitOnlyWhenHit`), whose
+  `hit` tag is the Action's. shortcut: it then gets no reaction to its half either; upgrade with per-target tags.
+  shortcut: the hit-riding extras are still rolled with a missed roll and then left out; upgrade if a roll for nothing
+  matters.
 - `ignore-resistance` on `damage.spell`, `damage.weapon` or `damage` with `damageTypes` (required): its damage of
   those types ignores the target's Resistance; Immunity still holds. Its predicate sees the Action's tags and its
   attack's statistic (`weapon`, `spell`), which also picks the domain (`ignoredResistances(actor, {tags, attack})`,

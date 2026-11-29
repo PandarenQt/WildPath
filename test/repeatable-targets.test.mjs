@@ -376,3 +376,117 @@ test("a redirect keeping the attack's roll lands a natural 20 whatever the new c
   assert.deepEqual(moved("resolution:rays-redirect-cover-ac", 19, {attack: {defenseBonusByTarget: {"token-orc": 2}}, against: 19}),
     [["token-ally", 30, 23]], "19 against the ally's 19: the orc's raised AC does not lower the moved roll");
 });
+
+// A part dealing half on a miss (`missOutcomePolicy`: Potent Cantrip's cantrips, Acid Arrow's splash).
+const halfOnMiss = {...rays, id: "action:bolt", targeting: {type: "single", required: true, count: 1},
+  damage: [{...rays.damage[0], missOutcomePolicy: "half"}]};
+const onceExtra = {damage: {extraComponents: [{id: "extra:once", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire",
+  once: {key: "once", turn: "1.1"}}]}};
+const onceSpent = state => state.mutationPlans.some(entry => (entry.type === "sourceUpdate") && ("flags.wildpath.onceUsed.once" in entry.updates));
+
+test("a missed attack with a missOutcomePolicy rolls its damage and deals half of its own parts, rounded down; without one, none", () => {
+  let state = planRays("resolution:miss-half", ["orc"], {definition: halfOnMiss}).state;
+  state = answer(state, "attack-roll", {natural: 5, total: 5});
+  assert.deepEqual(pendingIds(state), ["damage-roll"], "rolled though the attack missed");
+  assert.deepEqual(diceOf(state, "damage-roll"), [2], "never a critical");
+  state = answer(state, "damage-roll", {total: 7});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(damagePlans(state), [["token-orc", 30, 27]], "half of 7");
+  // A hit still deals it all.
+  let hit = planRays("resolution:miss-half-hit", ["orc"], {definition: halfOnMiss}).state;
+  hit = answer(hit, "attack-roll", {natural: 15, total: 15});
+  hit = answer(hit, "damage-roll", {total: 7});
+  assert.deepEqual(damagePlans(hit), [["token-orc", 30, 23]]);
+  // Without the policy a miss rolls nothing and deals nothing.
+  let plain = planRays("resolution:miss-none", ["orc"], {definition: {...halfOnMiss, damage: rays.damage}}).state;
+  plain = answer(plain, "attack-roll", {natural: 5, total: 5});
+  assert.equal(plain.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(plain.errors));
+  assert.deepEqual(damagePlans(plain), []);
+});
+
+test("a miss's damage leaves out extra damage riding a hit and spends no once-a-turn extra", () => {
+  let state = planRays("resolution:miss-half-once", ["orc"], {definition: halfOnMiss, damage: onceExtra.damage}).state;
+  state = answer(state, "attack-roll", {natural: 5, total: 5});
+  state = answer(state, "damage-roll", {total: 7});
+  state = answer(state, "damage-roll:1", {total: 4});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(damagePlans(state), [["token-orc", 30, 27]], "half the bolt's 7, not the extra's 4");
+  assert.equal(onceSpent(state), false, "the once-a-turn extra is not used up");
+});
+
+test("rays with a missOutcomePolicy: a missed ray rolls its own damage after the hits and takes half; the hit keeps the extra", () => {
+  const halfRays = {...rays, damage: halfOnMiss.damage};
+  let state = planRays("resolution:rays-miss-half", ["orc"], {definition: halfRays, damage: onceExtra.damage}).state;
+  state = answer(state, "attack-roll", {natural: 5, total: 5});
+  state = answer(state, "attack-roll:2", {natural: 16, total: 16});
+  state = answer(state, "attack-roll:3", {natural: 2, total: 2});
+  assert.deepEqual(pendingIds(state), ["damage-roll"], "the hit ray's roll is the Action's own");
+  state = answer(state, "damage-roll", {total: 10});
+  state = answer(state, "damage-roll:1", {total: 4});
+  assert.deepEqual(pendingIds(state), ["damage-roll:hit-1"], "then the first missed ray's own");
+  assert.deepEqual(diceOf(state, "damage-roll:hit-1"), [2]);
+  state = answer(state, "damage-roll:hit-1", {total: 9});
+  assert.deepEqual(pendingIds(state), ["damage-roll:hit-3"]);
+  state = answer(state, "damage-roll:hit-3", {total: 6});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(damagePlans(state), [["token-orc", 30, 16], ["token-orc", 16, 12], ["token-orc", 12, 9]],
+    "14 with the extra on the hit, then 4 and 3 for the misses");
+  assert.equal(onceSpent(state), true, "the hit dealt the extra");
+});
+
+test("missOutcomePolicy \"none\" deals nothing and rolls nothing on a miss, as none written; a malformed one is refused", () => {
+  const none = {...halfOnMiss, damage: [{...rays.damage[0], missOutcomePolicy: "none"}]};
+  let state = planRays("resolution:miss-policy-none", ["orc"], {definition: none}).state;
+  state = answer(state, "attack-roll", {natural: 5, total: 5});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "no damage roll asked for");
+  assert.deepEqual(damagePlans(state), []);
+  const valid = policy => validateActionDefinition({...halfOnMiss, damage: [{...rays.damage[0], missOutcomePolicy: policy}]}).ok;
+  assert.deepEqual(["half", "none", "full", 0.5, 0].map(valid), [true, true, true, true, true]);
+  assert.deepEqual(["halve", "Half", -1, {multiplier: 0.5}].map(valid), [false, false, false, false], "never full damage by a typo");
+});
+
+test("rays hitting one creature and missing another: the missed creature takes its half but is no target of the hit-tagged damage events", () => {
+  const run = (id, naturals) => {
+    const events = [];
+    const services = {reactions: {discover: ({event}) => { events.push(event); return {}; }}};
+    let state = planStagedActionResolution({id, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+      action: {...rayAction, system: {definition: {...rays, damage: halfOnMiss.damage}}}, source: {actorId: "actor-caster", tokenId: "token-caster"},
+      services, targeting: {required: true, candidates: ["orc", "goblin", "kobold"].map(armored)}, attack: {modifierTotal: 0},
+      durability: {targetSystems: {"token-orc": health(30), "token-goblin": health(30), "token-kobold": health(30)}}}).state;
+    const rolls = naturals.map(natural => ({natural, die: natural, total: natural}));
+    while ( state.pendingRequests.length ) {
+      const request = state.pendingRequests[0];
+      const roll = request.payload.rollRequest;
+      state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
+        type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: state.id, type: roll.type, ...(rolls.shift() ?? {total: 8})}}}).state;
+    }
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    const of = phase => events.find(event => (event?.type === "damage.applied") && (event.phase === phase));
+    return {state, coming: of("before"), taken: of("interrupt")};
+  };
+  const mixed = run("resolution:rays-mixed-events", [16, 5, 2]);
+  assert.deepEqual(damagePlans(mixed.state), [["token-orc", 30, 22], ["token-goblin", 30, 26], ["token-kobold", 30, 26]]);
+  assert.ok(mixed.coming.tags.includes("hit"));
+  assert.deepEqual(mixed.coming.targets.map(target => target.tokenId), ["token-orc"], "the missed goblin and kobold are not offered Deflect Energy");
+  assert.deepEqual(mixed.taken.targets.map(target => target.tokenId), ["token-orc"]);
+  const missed = run("resolution:rays-all-missed-events", [5, 2, 3]);
+  assert.equal(missed.coming.tags.includes("hit"), false);
+  assert.deepEqual(missed.coming.targets.map(target => target.tokenId), ["token-orc", "token-goblin", "token-kobold"], "a total miss keeps them all");
+});
+
+test("a shared roll critical for every creature it hit, with a missed creature taking half: the missed one halves the plain roll", () => {
+  const sweep = {...halfOnMiss, id: "action:sweep-half", targeting: {type: "multiple", required: true, count: 2}};
+  const ac = (id, value) => ({...candidate(id), target: {...target(id), defenses: {ac: {value}}}});
+  let state = planStagedActionResolution({id: "resolution:sweep-half-crit", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    action: {...rayAction, system: {definition: sweep}}, source: {actorId: "actor-caster", tokenId: "token-caster"},
+    targeting: {required: true, candidates: [ac("orc", 10), ac("goblin", 20)]}, attack: {modifierTotal: 0, outcomesByTarget: {"token-orc": "critical-on-hit"}},
+    durability: {targetSystems: {"token-orc": health(30), "token-goblin": health(30)}}}).state;
+  state = answer(state, "attack-roll", {natural: 17, total: 17});
+  assert.deepEqual(state.results.attackResolution.results.map(result => [result.target.id, result.outcome]), [["orc", "criticalHit"], ["goblin", "miss"]]);
+  assert.deepEqual(diceOf(state, "damage-roll"), [2], "the shared roll is not doubled");
+  state = answer(state, "damage-roll", {total: 7});
+  assert.deepEqual(pendingIds(state), ["damage-roll:1"], "the orc's critical dice rolled once more");
+  state = answer(state, "damage-roll:1", {total: 6});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(damagePlans(state), [["token-orc", 30, 17], ["token-goblin", 30, 27]], "13 for the orc, half of 7 for the goblin");
+});

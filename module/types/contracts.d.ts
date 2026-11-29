@@ -1065,6 +1065,8 @@ export interface DamageDefinition {
   readonly ignoreImmunity?: boolean;
   /** Its type is the first damage type of the event its reaction answers, `damageType` without one (Deflect Attacks' Redirect). */
   readonly damageTypeFrom?: "event";
+  /** What a creature its attack missed takes of it, rounded down (Acid Arrow's splash: "half"); absent, nothing. */
+  readonly missOutcomePolicy?: "half" | "none" | "full" | number;
 }
 
 export interface HealingDefinition {

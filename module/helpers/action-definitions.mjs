@@ -525,16 +525,24 @@ function withRangeBonus(raw, item) {
 }
 
 /**
- * A creature that succeeds on its save against the Action takes half its damage rather than none, while its creature
- * has a `half-on-success` RollOutcome on `imposed.save` whose predicate holds for the Action's tags (2024 Potent
- * Cantrip: cantrips).
+ * A creature that succeeds against the Action takes half its damage rather than none, while its creature has a
+ * `half-on-success` RollOutcome whose predicate holds for the Action's tags (2024 Potent Cantrip: cantrips): on
+ * `imposed.save`, a creature that saves; on `attack` (or `attack.<statistic>`), a creature its attack misses (each of
+ * its damage parts without a `missOutcomePolicy` gets "half").
  */
 function withHalfOnSuccess(raw, actor) {
-  if ( !raw?.save || !(raw.damage ?? []).some(entry => entry?.saveOutcomePolicy?.success === "none") ) return raw;
-  if ( !(actor?.getRollOutcomes?.(["imposed.save"], {context: {tags: raw.tags ?? []}}) ?? [])
-    .some(outcome => outcome.outcome === "half-on-success") ) return raw;
-  return {...raw, damage: raw.damage.map(entry => ((entry?.saveOutcomePolicy?.success === "none")
-    ? {...entry, saveOutcomePolicy: {...entry.saveOutcomePolicy, success: "half"}} : entry))};
+  const halves = domains => (actor?.getRollOutcomes?.(domains, {context: {tags: raw.tags ?? []}}) ?? [])
+    .some(outcome => outcome.outcome === "half-on-success");
+  let halved = raw;
+  if ( raw?.save && (raw.damage ?? []).some(entry => entry?.saveOutcomePolicy?.success === "none") && halves(["imposed.save"]) ) {
+    halved = {...halved, damage: halved.damage.map(entry => ((entry?.saveOutcomePolicy?.success === "none")
+      ? {...entry, saveOutcomePolicy: {...entry.saveOutcomePolicy, success: "half"}} : entry))};
+  }
+  if ( raw?.attack && (raw.damage ?? []).some(entry => entry?.missOutcomePolicy == null)
+    && halves(["attack", `attack.${raw.attack.statistic ?? "weapon"}`]) ) {
+    halved = {...halved, damage: halved.damage.map(entry => ((entry?.missOutcomePolicy == null) ? {...entry, missOutcomePolicy: "half"} : entry))};
+  }
+  return halved;
 }
 
 /**
@@ -1110,6 +1118,7 @@ function damageComponentForResolver({component, index, runtimeComponents, evalua
     tags: component.tags,
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
+    ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
     metadata: {
       ...(component.metadata ?? {}),
       ...(overlay.metadata ?? {}),
@@ -2045,6 +2054,11 @@ function validateDamage(components, errors, prefix="damage") {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE_TYPE, `${path}.damageTypeFrom`,
         "damageTypeFrom is \"event\", on an Action's own damage."));
     }
+    const miss = component.missOutcomePolicy;
+    if ( (miss != null) && !["half", "none", "full"].includes(miss) && !(Number.isFinite(miss) && (miss >= 0)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.missOutcomePolicy`,
+        "missOutcomePolicy is \"half\", \"none\", \"full\" or a multiplier of 0 or more."));
+    }
   });
 }
 
@@ -2616,7 +2630,9 @@ function normalizeDamageDefinition(component={}, index=0) {
     // Its type from the event its reaction answers (`"event"`), `damageType` its fallback; kept only when written.
     ...((component.damageTypeFrom != null) ? {damageTypeFrom: component.damageTypeFrom} : {}),
     ...(component.ignoreResistance === true ? {ignoreResistance: true} : {}),
-    ...(component.ignoreImmunity === true ? {ignoreImmunity: true} : {})
+    ...(component.ignoreImmunity === true ? {ignoreImmunity: true} : {}),
+    // What a creature its attack missed takes of it ("half": Acid Arrow's splash); kept only when written.
+    ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {})
   };
 }
 

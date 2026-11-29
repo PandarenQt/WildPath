@@ -76,6 +76,7 @@ import {
   attackEvents,
   commitPlannedActionResult,
   conditionEffectTargetsForRequest,
+  dealsDamageOnMiss,
   finalTargetRefs,
   gateShown,
   resolveActionDamage,
@@ -615,7 +616,7 @@ function damageComingReactionEvent(state) {
   }), input.durability?.redirectsByTarget, state.results?.attackResolution ?? null,
   {...(input.policies?.attack ?? {}), ...(input.attack?.policy ?? {})});
   const dealt = (damageResolution?.results ?? []).filter(result => result.ok && ((Number(result.total) || 0) > 0));
-  const damaged = eachCreatureOnce(dealt.map(result => result.target));
+  const damaged = hitOnlyWhenHit(state, eachCreatureOnce(dealt.map(result => result.target)));
   if ( !damaged.length ) return null;
   // What a reaction may ask of it: an attack roll's hit (`hit`: Deflect Attacks, Interception), and its damage types
   // (`damage:<type>`: Deflect Attacks' bludgeoning, piercing or slashing).
@@ -636,6 +637,19 @@ function damageComingReactionEvent(state) {
       timing: REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE
     }
   });
+}
+
+/**
+ * The damage events' targets without a creature the attack only missed while it hit another (a ray's half on a miss,
+ * missOutcomePolicy): their `hit` tag is the Action's (attackEventTags), so a missed creature would be offered a
+ * reaction to being hit (Deflect Energy). A total miss carries no `hit`, so its missed creatures stay.
+ * shortcut: the missed creature then gets no reaction to its half (Stone's Endurance) either; upgrade with per-target tags.
+ */
+function hitOnlyWhenHit(state, targets) {
+  const {hits=[], misses=[]} = state.results?.attackResolution ?? {};
+  if ( !hits.length || !misses.length ) return targets;
+  const among = (entries, target) => entries.some(entry => sameTargetRefs(targetLookupRefs(entry.target), targetLookupRefs(target)));
+  return targets.filter(target => among(hits, target) || !among(misses, target));
 }
 
 /**
@@ -752,7 +766,7 @@ export function damageTaken(state) {
 }
 
 function damageTakenReactionEvent(state) {
-  const damaged = damagedTargetsOf(state);
+  const damaged = hitOnlyWhenHit(state, damagedTargetsOf(state));
   if ( !damaged.length ) return null;
   const input = preparedResolverInput(state);
   // Each creature's Hit Points join its relation (`relations.{self}.health`), the first's also at the top, as targetSize.
@@ -2704,7 +2718,7 @@ function createHealingRollStage() {
  * its own roll (a physical total can be typed per type, and resistance lands on the right part). A component's flat
  * part ("1d8 + 3") rolls with it. Damage also: a critical hit doubles each component's dice, the creature's damage
  * modifier (`damage.modifierTotal`: ability modifier and bonuses) is added once, to the first weapon component or
- * else the first component, and nothing rolls when every attack missed.
+ * else the first component, and nothing rolls when every attack missed, unless its damage deals some on a miss.
  */
 function createComponentRollStage({id, kind, rollType, request}) {
   return createResolutionPipelineStage({
@@ -2717,7 +2731,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
       if ( kind === "damage" ) state = withoutUnshownModeExtras(state);
       const input = preparedResolverInput(state);
       const resolves = kind === "damage" ? shouldResolveDamage(input.damage) : shouldResolveHealing(input.healing);
-      if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state)) ) {
+      if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state) && !dealsDamageOnMiss(input.damage)) ) {
         const own = (kind === "damage") ? sourceDamageRolls(state, input, id) : ownHealingRolls(state, services, input, id);
         if ( own?.stop ) return own.stop;
         return continueResolutionStage({state: updateResolutionState(own?.state ?? state, {input: {...input, ...own?.patch}})});
@@ -2852,7 +2866,12 @@ function ownHealingRolls(state, services, input, id) {
  * shortcut: Empowered Spell and a damage-die reroll (Piercer) reroll only the first hit's; upgrade if one should reach each.
  */
 function instanceHitRolls(state, input, values, {id, rollType}) {
-  const further = instanceHits(state).slice(1);
+  // A missed ray whose damage deals some on a miss (Potent Cantrip) rolls its own too, after the hits: the Action's own
+  // roll is the first hit's, or the first miss's when none hit.
+  // shortcut: a missed roll still rolls the extra damage riding a hit, which the miss then leaves out; upgrade if it matters.
+  const missed = dealsDamageOnMiss(input.damage) ? normalizeArray(state.results?.attackResolution?.misses)
+    .filter(miss => Number.isInteger(miss?.targetContext?.instance)) : [];
+  const further = [...instanceHits(state), ...missed].slice(1);
   if ( !further.length ) return null;
   let current = state;
   let byInstance = {...(values.byInstance ?? {})};
@@ -4303,6 +4322,14 @@ function damageComponentsHaveAmounts(components=[]) {
   return !entries.length || entries.every(component => component?.amount != null);
 }
 
+/**
+ * Whether a creature its attack missed takes some of the shared damage roll (missOutcomePolicy, no roll per ray): a
+ * critical then doubles the dice only for the creatures it critically hit (withCriticalDice), never the shared roll.
+ */
+function missesShareRoll(state, input) {
+  return !instanceHits(state).length && !!state.results?.attackResolution?.misses?.length && dealsDamageOnMiss(input.damage);
+}
+
 function attackResolvedAsOnlyMisses(state) {
   const attackResolution = state.results?.attackResolution;
   return !!attackResolution && !attackResolution.hits?.length && !!attackResolution.misses?.length;
@@ -4316,7 +4343,8 @@ function componentRollRequestForState(state, input, {kind, rollType, requestId, 
   // With a roll per hit (Scorching Ray's rays), each hit's damage is critical on its own: the Action's own roll is the first's.
   const hits = hit ? [hit] : (instanceHits(state).length ? instanceHits(state).slice(0, 1) : (state.results?.attackResolution?.hits ?? []));
   const critical = (kind === "damage") && !component.metadata?.subtract
-    && ((hits.length && hits.every(entry => entry.outcome === "criticalHit")) || (input.damage?.critical === true));
+    && ((hits.length && hits.every(entry => entry.outcome === "criticalHit") && (hit || !missesShareRoll(state, input)))
+      || (input.damage?.critical === true));
   // ... and a rule's extra dice on top (Piercer: `metadata.criticalDice`).
   const more = critical ? (Number(component.metadata?.criticalDice) || 0) : 0;
   const rolled = !critical ? component : {...component,
@@ -4354,6 +4382,8 @@ function oncePerTurnPlans(once) {
  */
 function onceUsePlans(damage, damageResolution, attackResolution) {
   if ( !(damageResolution?.results ?? []).some(result => (Number(result.total) || 0) > 0) ) return [];
+  // Only a miss's damage (Potent Cantrip's half): no hit dealt the extra.
+  if ( attackResolution && !attackResolution.hits?.length ) return [];
   // And its weapon's dice rolled twice (Savage Attacker), and its dice rerolled (Piercer's Puncture).
   return [...(damage?.extraComponents ?? []).filter(component => gateShown(component, hitsRidden(component, attackResolution?.hits ?? []))),
     damage?.bestOfTwo ?? null, ...normalizeArray(damage?.rerollDice)]
@@ -4391,7 +4421,7 @@ function withFixedModifier(damage) {
 
 /**
  * A critical hit doubles the dice for the creature it hit only. With every hit one, the shared roll is doubled
- * (componentRollRequestForState); with only some, each unrolled component's dice (and a rule's extra critical dice) are
+ * (componentRollRequestForState); with only some, or a missed creature taking some of it (missesShareRoll), each unrolled component's dice (and a rule's extra critical dice) are
  * rolled once more as their own component, kept for the creatures critically hit (`metadata.targetRefs`), so the others
  * take the shared roll alone. They are extra damage (`extraComponents`), so the input rebuilt from the definition after each
  * roll keeps them, and are added once (`criticalSplit`).
@@ -4400,7 +4430,8 @@ function withCriticalDice(state, input, damage) {
   const hits = state.results?.attackResolution?.hits ?? [];
   const critical = hits.filter(hit => hit.outcome === "criticalHit");
   // A roll per hit (Scorching Ray) already makes each hit's own damage critical.
-  if ( !critical.length || (critical.length === hits.length) || (input.damage?.critical === true) || damage?.criticalSplit
+  if ( !critical.length || ((critical.length === hits.length) && !missesShareRoll(state, input)) || (input.damage?.critical === true)
+    || damage?.criticalSplit
     || instanceHits(state).length ) return damage;
   // Only the refs no other hit creature shares: unlinked copies of one Actor share its id, not their Token's.
   const others = new Set(hits.filter(hit => hit.outcome !== "criticalHit").flatMap(hit => targetLookupRefs(hit.target)));
