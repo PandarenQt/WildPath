@@ -783,7 +783,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Hezrou | actors24 | Hezrou (7 items) | Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Hidden Pit | equipment24 | Hidden Pit (gear), Hidden Pit (Trigger (1-4)) (automated), Hidden Pit (Trigger (5-10)) (automated), Hidden Pit (Trigger (11-16)) (automated), Hidden Pit (Trigger (17-20)) (automated) | — |
 | Hide Armor | equipment24 | Hide Armor (gear) | — |
-| Hideous Laughter | spells24 | Hideous Laughter (automated) | effect: its creature can't end Prone on itself, which is by hand |
+| Hideous Laughter | spells24 | Hideous Laughter (automated) | — |
 | Hill Giant | actors24 | Hill Giant (4 items) | — |
 | Hill's Tumble | origins24 | Hill's Tumble (automated) | — |
 | Hippogriff | actors24 | Hippogriff (4 items) | — |

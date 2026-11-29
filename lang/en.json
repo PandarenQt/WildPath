@@ -1041,6 +1041,7 @@
       },
       "Issue": "Rule {n}: {text}",
       "Refused": "{name} was not changed. {problems}",
+      "Locked": "Only the GM can end {name}.",
       "ResourceLabelExample": "Spirit Points"
     },
     "BUILDER": {

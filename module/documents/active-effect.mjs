@@ -1,7 +1,7 @@
 import {WILDPATH} from "../config.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
 import {effectGrantedItems, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
-import {refuseBrokenRules, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
+import {refuseBrokenRules, refuseLockedEnding, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
 
 /**
  * The ActiveEffect document subclass for the WildPath system.
@@ -18,7 +18,14 @@ export default class WildPathActiveEffect extends ActiveEffect {
   async _preUpdate(changes, options, user) {
     if ( refusePlayerMechanics(this, changes, user) ) return false;
     if ( refuseBrokenRules(this, foundry.utils.getProperty(changes, "system.ruleElements")) ) return false;
+    if ( refuseLockedEnding(this, user, {changes, options}) ) return false;
     return super._preUpdate(changes, options, user);
+  }
+
+  /** A player cannot end an effect its creature cannot end itself (`metadata.locked`: refuseLockedEnding). */
+  async _preDelete(options, user) {
+    if ( refuseLockedEnding(this, user, {options}) ) return false;
+    return super._preDelete(options, user);
   }
 
   /**

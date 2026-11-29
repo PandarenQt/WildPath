@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, scaleTables, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, lockedCondition, scaleTables, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -3982,9 +3982,9 @@ test("a save its text repeats as the creature takes damage (Dominate Person, Hid
     "spell:dominate-person"])], "damage.taken");
   assert.deepEqual(groups.map(group => advantage({tags: group.tags})), [["advantage"], []], "not on Dominate Person's save");
   assert.deepEqual(advantage({tags}), [], "nor on its own save at a turn's end");
-  assert.deepEqual(laughter.notes, ["effect: its creature can't end Prone on itself, which is by hand"]);
+  assert.deepEqual(laughter.notes, ["effect: its creature can't end prone on itself, which is by hand"], "no Prone row to lock");
   assert.deepEqual(converted("<p>It can’t end the Prone condition on itself.</p>").notes,
-    ["effect: its creature can't end Prone on itself, which is by hand"], "a curly apostrophe (the premium books)");
+    ["effect: its creature can't end prone on itself, which is by hand"], "a curly apostrophe (the premium books)");
   // 2014 Tasha's Hideous Laughter: its turn's repeat and the damage-triggered save's Advantage too.
   const laughter2014 = converted("<p>At the end of each of its turns, and each time it takes damage, the target can make another Wisdom"
     + " saving throw. The target has advantage on the saving throw if it's triggered by damage. On a success, the spell ends.</p>");
@@ -3994,6 +3994,25 @@ test("a save its text repeats as the creature takes damage (Dominate Person, Hid
   assert.deepEqual(laughter2014.notes, []);
   assert.equal(converted("<p>Each time it takes damage, it makes another Wisdom saving throw, taking 1d6 on a failure.</p>").items[0]
     .system.definition.effects[0].repeatOnDamage, undefined, "nothing ends on a success");
+});
+
+test("lockedCondition: a condition its creature can't end itself locks its row (Hideous Laughter's Prone)", () => {
+  assertReads(lockedCondition, {reads: [
+    {name: "Hideous Laughter", text: "It can't end the Prone condition on itself.", expected: "prone"},
+    {name: "a curly apostrophe (the premium books)", text: "It can’t end the Prone condition on itself.", expected: "prone"}
+  ], misses: [
+    {name: "another creature's ending", text: "It can't end the Prone condition on another creature."},
+    {name: "a repeated save ending it", text: "It repeats the save, ending the Prone condition on itself on a success."},
+    {name: "empty", text: ""}
+  ]});
+  const laughter = convertItem({...trip, _id: "testLockedProne1", type: "spell", system: {...trip.system, level: 1,
+    description: {value: "<p>It can't end the Prone condition on itself.</p>"}}});
+  valid(laughter.items[0]);
+  assert.deepEqual(laughter.items[0].system.definition.effects.map(effect => [effect.conditionId, effect.metadata?.locked]),
+    [["prone", true]]);
+  assert.deepEqual(laughter.notes, [], "no note once its row is locked");
+  const trip2 = convertItem(trip);
+  assert.equal(trip2.items[0].system.definition.effects[0].metadata?.locked, undefined, "a Prone it may end is not locked");
 });
 
 test("a 2014 spell a document casts or carries is the converted 2024 spell of its name", () => {

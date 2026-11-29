@@ -1098,6 +1098,27 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
   `escapeDC: 12` (8 + 2 + 2). Player1's bar then showed Escape; it rolled Athletics, 1d20 + 6 = 14, which ended
   Grappled and spent the Action. Escape then left the bar.
 
+**A locked effect: `metadata.locked` (2026-11-29, gap-analysis cond-lock).** The optional effect-row key
+`metadata.locked: true` (any condition or custom effect; additive, absent means unlocked) is one its creature cannot
+end itself: Hideous Laughter's Prone ("it can't end the Prone condition on itself").
+```json
+{"id": "effect-2", "type": "condition", "conditionId": "prone", "saveOutcomePolicy": "failure", "metadata": {"locked": true}}
+```
+- **Read.** It reaches the applied effect's `flags.wildpath.conditionEffect.metadata` as every row key does.
+  `WildPathActiveEffect` refuses a non-GM user's deletion of it (`_preDelete`) or an update that ends it (`_preUpdate`:
+  `disabled: true`, a `statuses` list dropping one it has, any `duration` change), through `refuseLockedEnding`
+  (rule-guard.mjs), and tells the player "Only the GM can end {name}." So the Token HUD's status toggle, the sheet's
+  condition toggle, its effect delete and its effect sheet leave it, while another source's instance of the same
+  condition (Q19) still ends. A deletion marked `{wildpath: {ended: false}}` is a move, not an ending (a condition handed
+  to a possessed body, `giveFormConditions`), and passes.
+- **What still ends it.** A GM, and its own endings (its duration, a repeated save, concentration, an Escape), which
+  run on the active GM (multiplayer-authority.md).
+- **Converter.** `lockedCondition` reads "can't end the <condition> condition on itself" and locks that condition's row;
+  with no such row the old by-hand note stays.
+- shortcut: standing up from Prone is not a modelled move, so the lock forbids only a player's ending of it by hand;
+  upgrade when a stand-up cost lands, which should ask the same key.
+- Other uses: a homebrew curse its bearer cannot shake off, a glue trap's Restrained only a GM or its escape ends.
+
 Live (two browsers, 2026-10-19): Player1's QA Fighter used Utilize from the bar; its Action went from 1 to 0 and a
 "Utilize" card was posted.
 

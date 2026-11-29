@@ -11325,9 +11325,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
     definition.save.rollModes = [{schemaVersion: 1, id: "fighting-advantage", type: "RollMode",
       data: {domains: ["save"], mode: "advantage"}, predicate: {equals: {path: "save.fighting", value: true}}}];
   } else if ( advantageIf ) notes.push(`save: its Advantage if ${advantageIf} is by hand`);
-  // "it can't end the Prone condition on itself" (Hideous Laughter): standing up is not stopped.
-  const kept = definition.save ? /\bcan[’']t end the (\w+) condition on itself\b/i.exec(plainText(document))?.[1] : null;
-  if ( kept ) notes.push(`effect: its creature can't end ${kept} on itself, which is by hand`);
+  // "it can't end the Prone condition on itself" (Hideous Laughter): that condition's row is locked, so its player cannot
+  // take it off (refuseLockedEnding); only a row it can't find is left by hand.
+  const kept = definition.save ? lockedCondition(plainText(document)) : null;
+  const locked = kept ? effects.filter(effect => effect.conditionId === kept) : [];
+  for ( const effect of locked ) effect.metadata = {...(effect.metadata ?? {}), locked: true};
+  if ( kept && !locked.length ) notes.push(`effect: its creature can't end ${kept} on itself, which is by hand`);
   if ( effects.length ) definition.effects = effects;
 
   // A spell of level 1 or higher spends a slot of its level or higher; damage dice that scale grow per level above.
@@ -12414,6 +12417,14 @@ export function extraDamageOf(value, {subtract=false}={}) {
   const expression = formulaExpression(text.replace(/\[\w+\]/gu, "").replace(/^\+\s*/u, ""));
   if ( !expression || (expression.type === "constant") ) return null;
   return {expression, ...(DAMAGE_TYPES.includes(typed) ? {damageType: typed} : {}), ...(subtract ? {subtract: true} : {})};
+}
+
+/**
+ * The condition a text says its creature can't end itself ("it can't end the Prone condition on itself": Hideous
+ * Laughter), as its id; null without one. Its effect row gets `metadata.locked`.
+ */
+export function lockedCondition(text) {
+  return /\bcan[’']t end the (\w+) condition on itself\b/i.exec(text ?? "")?.[1]?.toLowerCase() ?? null;
 }
 
 /**
