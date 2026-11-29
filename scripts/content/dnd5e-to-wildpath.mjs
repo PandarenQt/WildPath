@@ -3731,12 +3731,16 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Or the repeated save of an effect it gives, whose failure deals damage (Weird's End of Turn Save: repeatDamage).
     if ( repeatActivity && !shedding && !lasting && definition.effects?.some(effect => effect.repeatDamage) ) folded.add(repeatActivity);
     if ( lasting ) {
-      definition = lasting;
+      // One that lasts "until you have the Incapacitated condition or die" (Nature's Sanctuary) ends then; a concentration
+      // area already does. (lastingArea never writes an endsWhen of its own: a mirror's sourceDies comes on another path.)
+      const ending = lasting.area.persistence.concentration ? null : sourceIncapacitatedEnding(plainText(document));
+      definition = ending ? {...lasting, area: {...lasting.area, persistence: {...lasting.area.persistence, endsWhen: ending}}} : lasting;
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
       // A ward's text past its bars (Hallow's Extra Effect, Magic Circle's teleport save) and a one-sided area's past its
       // terrain are by hand, unless that is its caster's extra damage in it (Conjure Minor Elementals: sourceRules); the
       // marker its bars replace (Antilife Shell's) is gone.
-      // So is an allies' side's past what it gives them (Nature's Sanctuary's ending, the Rod of Alertness being planted).
+      // So is an allies' side's past what it gives them (Nature's Sanctuary appearing "on the ground", the Rod of Alertness
+      // being planted).
       const sided = lasting.area.persistence.affects === "allies";
       const read = lasting.area.persistence.sourceRules && !lasting.area.persistence.bars && !written && !sided
         && ownAreaHitAllRead(plainText(document));
@@ -6810,6 +6814,14 @@ export function ownAreaHitRules(text, size) {
   return [{schemaVersion: 1, id: "own-area-hit", type: "ExtraDamage", predicate: {atMost: {path: "attack.distance", value: Number(size)}},
     data: {domains: ["damage"], expression: {type: "dice", number, faces: Number(hit[2])},
       ...((types.length > 1) ? {damageTypes: types} : types.length ? {damageType: types[0]} : {})}}];
+}
+
+/**
+ * "until you have the Incapacitated condition or die" (Nature's Sanctuary): a lasting area's `persistence.endsWhen`
+ * `"sourceIncapacitated"` (Dead ends concentration too, so "or die" is in it); null otherwise.
+ */
+export function sourceIncapacitatedEnding(text) {
+  return /\buntil you have the Incapacitated condition\b/iu.test(text) ? "sourceIncapacitated" : null;
 }
 
 /** The Difficult Terrain an area makes: dnd5e's region behavior on its activity (Web's `web`), else its text's; or null. */

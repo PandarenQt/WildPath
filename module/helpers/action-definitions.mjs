@@ -1712,6 +1712,14 @@ function refuseAreaPathsOutsideTriggers(definition, errors) {
 export const AREA_PERSISTENCE_EVENTS = Object.freeze(["area.created", "area.entered", "area.exited", "area.moved", "area.rammed", "area.ended",
   "turn.started", "turn.ended"]);
 
+/**
+ * When a lasting area ends early (`persistence.endsWhen`): its caster dies (`sourceDies`), or gets a condition that ends
+ * concentration (`sourceIncapacitated`: Incapacitated, Stunned, Paralyzed, Petrified, Unconscious or Dead), concentration or not.
+ * shortcut: an effect (EFFECT_ENDS_WHEN) has no such ending yet (Draconic Flight's, a 2024 Rage's are by hand); add it there,
+ * read in the same createActiveEffect hook (endConcentrationOnIncapacitation), when a document's effect is converted to it.
+ */
+export const AREA_ENDS_WHEN = Object.freeze(["sourceDies", "sourceIncapacitated"]);
+
 /** The senses walls raised on a lasting area's outline can stop (`persistence.blocks`), as a Wall document's fields. */
 /** A path with one of Foundry V14's image extensions (CONST.IMAGE_FILE_EXTENSIONS, tested as its hasFileExtension does). */
 const IMAGE_PATH = /\.(apng|avif|bmp|gif|jpe?g|png|svg|tiff|webp)(\?.*)?$/iu;
@@ -1729,7 +1737,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * resize?: {size?, top?, min?, max?}, drift?: {distance, carries?}},
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
- * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies",
+ * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
  * blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement]}`.
@@ -1791,9 +1799,12 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   if ( (persistence.depth != null) && !(Number.isFinite(persistence.depth) && (persistence.depth > 0)) ) {
     fail(".depth", "A lasting area's depth is a positive number of feet.");
   }
-  // "sourceDies": it ends when its caster dies (the areas adapter's endWithSource).
-  if ( (persistence.endsWhen != null) && (persistence.endsWhen !== "sourceDies") ) {
-    fail(".endsWhen", "A lasting area ends with its caster's death (\"sourceDies\") or not at all.");
+  // It ends when its caster dies or is Incapacitated (the areas adapter's endWithSource).
+  if ( (persistence.endsWhen != null) && !AREA_ENDS_WHEN.includes(persistence.endsWhen) ) {
+    fail(".endsWhen", `A lasting area ends with one of ${AREA_ENDS_WHEN.join(", ")} or not at all.`);
+  } else if ( (persistence.endsWhen === "sourceIncapacitated") && (persistence.concentration === true) ) {
+    // Its concentration ending would end it a second time, racing endWithSource for the same Region.
+    fail(".endsWhen", "A concentration area already ends when its caster is Incapacitated.");
   }
   // Walls stay where they are raised, so only a placed area has them: not an emanation, nor one cast on an object.
   const blocks = persistence.blocks;

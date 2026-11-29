@@ -442,7 +442,7 @@ export function registerFoundryV14MultiplayerResolution({
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   game.wildpath = {...(game.wildpath ?? {}), dying, turnDamage, endEffectsWhenChecked, contagions};
   // 2024: an Incapacitated creature's concentration ends; everything it sustains ends with it (active GM).
-  globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game)
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game, areas)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EndConcentration") ?? "EndConcentration"}, error)));
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, _changed, options, userId) => void dying.onEffectChanged(effect, options, userId));
   // The status watcher (active GM): `statusEnds` and `sourceAway` endings, and the Temporary Hit Points an ending takes back.
@@ -2239,14 +2239,24 @@ export function formBeyondLimits(limits, actor, form) {
 /**
  * When a condition that ends concentration (Incapacitated: Stunned, Unconscious, Dead) reaches a creature, every
  * effect it sustains ends, its lasting concentration areas included (their marker's deletion removes the
- * Region). A sustained effect names its source by Actor or Token ref.
+ * Region), and so do its lasting areas that end when it is Incapacitated (`persistence.endsWhen: "sourceIncapacitated"`,
+ * through the areas adapter's endWithSource). A sustained effect names its source by Actor or Token ref.
  */
-export async function endConcentrationOnIncapacitation(effect, game=globalThis.game) {
+export async function endConcentrationOnIncapacitation(effect, game=globalThis.game, areas=null) {
   if ( !WILDPATH.CONDITIONS[effect?.system?.type]?.endsConcentration ) return [];
   if ( game?.users?.activeGM?.id !== game?.user?.id ) return [];
   const actor = effect.parent;
   if ( !actor?.uuid ) return [];
-  return endSustained(actor, game);
+  // An area that fails to end must not keep what it sustains alive: end those anyway, then report the failure.
+  let failure = null;
+  try {
+    await areas?.endWithSource(actor, "sourceIncapacitated");
+  } catch (error) {
+    failure = error;
+  }
+  const ended = await endSustained(actor, game);
+  if ( failure ) throw failure;
+  return ended;
 }
 
 /**

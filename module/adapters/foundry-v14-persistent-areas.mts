@@ -3,7 +3,7 @@ import {createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridField
 import {createReachFootprint, fieldDistance, fieldKey, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
 import {AREA_SHAPES, createRadialFootprint, suggestLanes, wallSections} from "../helpers/tactical-areas.mjs";
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
-import {customEffectId, damageExpressionOf, validateCarriedArea} from "../helpers/action-definitions.mjs";
+import {AREA_ENDS_WHEN, customEffectId, damageExpressionOf, validateCarriedArea} from "../helpers/action-definitions.mjs";
 import {MAX_INTERVAL_RUNS, playerOf, runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {difficultTerrainBehavior} from "./foundry-v14-terrain.mjs";
 import {combatOf, combatStart, deadCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
@@ -112,8 +112,8 @@ export interface AreaFlag {
      * times (springOut), leaving a radial area of `leaves.size` with `leaves.persistence` at its center (Symbol's sphere).
      */
     budget?: {damage: number; springs?: number; leaves?: {shape: "radial"; size: {value: number; unit?: string}; persistence: Data}} | null;
-    /** `"sourceDies"`: it ends when its caster dies (endWithSource). */
-    endsWhen?: "sourceDies" | null;
+    /** It ends when its caster dies (`"sourceDies"`) or is Incapacitated (`"sourceIncapacitated"`; endWithSource). */
+    endsWhen?: "sourceDies" | "sourceIncapacitated" | null;
     /** The senses the walls raised on its outline stop (`move`, `sight`, `light`, `sound`): it stays where it was made. */
     blocks?: string[] | null;
     /** Its fields as object sections, `size` feet each, each a Token of one Actor with this AC, HP and rules (raiseSections). */
@@ -387,7 +387,8 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
       ...(persistence.budget ? {budget: {damage: Number(persistence.budget.damage) || 0,
         ...((Number(persistence.budget.springs) > 0) ? {springs: Number(persistence.budget.springs)} : {}),
         ...(persistence.budget.leaves ? {leaves: structuredClone(persistence.budget.leaves)} : {})}} : {}),
-      ...(persistence.endsWhen === "sourceDies" ? {endsWhen: "sourceDies" as const} : {}),
+      ...(AREA_ENDS_WHEN.includes(persistence.endsWhen as string)
+        ? {endsWhen: persistence.endsWhen as "sourceDies" | "sourceIncapacitated"} : {}),
       ...(persistence.blocks?.length ? {blocks: [...persistence.blocks]} : {}),
       ...(persistence.sections ? {sections: structuredClone(persistence.sections)} : {}),
       ...(persistence.walls === "open" ? {walls: "open" as const} : {}),
@@ -1262,14 +1263,16 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   }
 
   /**
-   * A creature died: each lasting area of its own on any Scene that ends with it (`persistence.endsWhen: "sourceDies"`)
-   * ends through `end`. Called by the death settle step (plan S2), before its effects go, so nobody is saved against again.
+   * A creature died (`ending` `"sourceDies"`) or was Incapacitated (`"sourceIncapacitated"`): each lasting area of its own
+   * on any Scene whose `persistence.endsWhen` is that ending ends through `end`. Called by the death settle step (plan S2),
+   * before its effects go, so nobody is saved against again, and by the runtime's endConcentrationOnIncapacitation; Dead
+   * ends concentration, so a death ends a `sourceIncapacitated` area there.
    */
-  async function endWithSource(actor: {uuid?: string | null} | null | undefined) {
+  async function endWithSource(actor: {uuid?: string | null} | null | undefined, ending: "sourceDies" | "sourceIncapacitated" = "sourceDies") {
     if ( !actor?.uuid || !isActiveGM() ) return;
     for ( const scene of game.scenes ?? [] ) {
       for ( const {region, flag} of sceneAreas(scene) ) {
-        if ( (flag.sourceActorRef === actor.uuid) && (flag.persistence.endsWhen === "sourceDies") ) await end(region);
+        if ( (flag.sourceActorRef === actor.uuid) && (flag.persistence.endsWhen === ending) ) await end(region);
       }
     }
   }

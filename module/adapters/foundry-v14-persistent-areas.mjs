@@ -2,7 +2,7 @@ import { createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridFiel
 import { createReachFootprint, fieldDistance, fieldKey, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
 import { AREA_SHAPES, createRadialFootprint, suggestLanes, wallSections } from "../helpers/tactical-areas.mjs";
 import { rollAmount } from "./foundry-digital-roll-provider.mjs";
-import { customEffectId, damageExpressionOf, validateCarriedArea } from "../helpers/action-definitions.mjs";
+import { AREA_ENDS_WHEN, customEffectId, damageExpressionOf, validateCarriedArea } from "../helpers/action-definitions.mjs";
 import { MAX_INTERVAL_RUNS, playerOf, runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
 import { difficultTerrainBehavior } from "./foundry-v14-terrain.mjs";
 import { combatOf, combatStart, deadCreature, planeOf, roundsPassed } from "./foundry-v14-creature-tokens.mjs";
@@ -198,7 +198,8 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
             ...(persistence.budget ? { budget: { damage: Number(persistence.budget.damage) || 0,
                     ...((Number(persistence.budget.springs) > 0) ? { springs: Number(persistence.budget.springs) } : {}),
                     ...(persistence.budget.leaves ? { leaves: structuredClone(persistence.budget.leaves) } : {}) } } : {}),
-            ...(persistence.endsWhen === "sourceDies" ? { endsWhen: "sourceDies" } : {}),
+            ...(AREA_ENDS_WHEN.includes(persistence.endsWhen)
+                ? { endsWhen: persistence.endsWhen } : {}),
             ...(persistence.blocks?.length ? { blocks: [...persistence.blocks] } : {}),
             ...(persistence.sections ? { sections: structuredClone(persistence.sections) } : {}),
             ...(persistence.walls === "open" ? { walls: "open" } : {}),
@@ -1077,15 +1078,17 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             await region.delete();
     }
     /**
-     * A creature died: each lasting area of its own on any Scene that ends with it (`persistence.endsWhen: "sourceDies"`)
-     * ends through `end`. Called by the death settle step (plan S2), before its effects go, so nobody is saved against again.
+     * A creature died (`ending` `"sourceDies"`) or was Incapacitated (`"sourceIncapacitated"`): each lasting area of its own
+     * on any Scene whose `persistence.endsWhen` is that ending ends through `end`. Called by the death settle step (plan S2),
+     * before its effects go, so nobody is saved against again, and by the runtime's endConcentrationOnIncapacitation; Dead
+     * ends concentration, so a death ends a `sourceIncapacitated` area there.
      */
-    async function endWithSource(actor) {
+    async function endWithSource(actor, ending = "sourceDies") {
         if (!actor?.uuid || !isActiveGM())
             return;
         for (const scene of game.scenes ?? []) {
             for (const { region, flag } of sceneAreas(scene)) {
-                if ((flag.sourceActorRef === actor.uuid) && (flag.persistence.endsWhen === "sourceDies"))
+                if ((flag.sourceActorRef === actor.uuid) && (flag.persistence.endsWhen === ending))
                     await end(region);
             }
         }

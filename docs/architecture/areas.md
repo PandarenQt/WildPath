@@ -882,7 +882,7 @@ went with it, and the Dagger was back to 75%.
   the area from Dispel Magic: aimed at the summoned Token, Dispel Magic still dismisses it, and its area with it.
   A summon's own `summon.dispellable: false` (companions.md) sets it on the area it carries too (`carry`).
   Uses: Antimagic Field, Earthquake's fissures, Wall of Force once lasting, a homebrew ward.
-- **Ending with its caster (2026-11-21, wave D S2).** `persistence.endsWhen: "sourceDies"` (the only value; absent, the
+- **Ending with its caster (2026-11-21, wave D S2).** `persistence.endsWhen: "sourceDies"` (or `"sourceIncapacitated"`, below; absent, the
   area outlives its caster, as before) is copied into `flags.wildpath.area.persistence.endsWhen`. The areas adapter's
   `endWithSource(actor)` ends, through `end`, every Region on every Scene whose flag has that key and whose
   `sourceActorRef` is that creature's uuid (a Token's synthetic Actor and the world Actor are different creatures, as
@@ -892,6 +892,16 @@ went with it, and the Dagger was back to 75%.
   homebrew hag's curse ending with the hag. On a carried area (`summon.area.persistence`), `end` dismisses its summon too,
   with its whole cast; `end` then leaves alone an attached area whose Token is already gone (another wolf of that cast),
   since V14 deletes a deleted Token's attached Regions itself without awaiting, and deleting it again would throw.
+- **Ending when its caster is Incapacitated (2026-11-29, gap-analysis p-area-status-end).** `persistence.endsWhen:
+  "sourceIncapacitated"`, the second value (`AREA_ENDS_WHEN` in action-definitions.mjs), ends the area when its caster
+  gets any condition that ends concentration (`WILDPATH.CONDITIONS[id].endsConcentration`: Incapacitated, Stunned,
+  Paralyzed, Petrified, Unconscious, Dead), concentration area or not. The runtime's `endConcentrationOnIncapacitation`
+  (the `createActiveEffect` hook, active GM only) calls `endWithSource(actor, "sourceIncapacitated")` before it ends what
+  the creature sustains; `endWithSource(actor)` alone still ends only `"sourceDies"` areas, so a death ends a
+  `"sourceIncapacitated"` area through its Dead condition and never twice. Validation refuses it on a concentration area,
+  whose marker already ends it then (the two endings would race to delete one Region). The converter reads "until you have
+  the Incapacitated condition (or die)" on a non-concentration lasting area (`sourceIncapacitatedEnding`): SRD Nature's
+  Sanctuary; Wrath of the Sea (PHB) on the book reconvert if its wording matches.
 - **Walls from an area (2026-11-21, wave D S3).** `persistence.blocks: ["move", "sight", "light", "sound"]` (a non-empty
   list of those Wall senses) raises Wall documents on the area's outline that stop exactly those senses: Wall of Ice
   `["move", "sight"]`, Wall of Force `["move"]`, a homebrew portcullis. It is copied into

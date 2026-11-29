@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, ownAreaHitAllRead, ownAreaHitRules} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
@@ -225,7 +225,7 @@ test("what an area gives \"you and your allies\" while in it is held on its alli
   const ward = (id, name, damageType) => ({_id: id, name, statuses: ["coverHalf"], description: "",
     changes: [{key: "system.traits.dr.value", mode: 2, value: damageType}]});
   const converted = feature("Grove", "<p>As a Magic action, you can cause spectral trees and vines to appear in a 15-foot Cube on the ground "
-    + "within 120 feet of yourself. They last there for 1 minute. You and your allies have Half Cover while in that area, and your allies gain "
+    + "within 120 feet of yourself. They last there for 1 minute or until you have the Incapacitated condition or die. You and your allies have Half Cover while in that area, and your allies gain "
     + "the current Resistance of your Nature's Ward while there. As a Bonus Action, you can move the Cube up to 60 feet to ground within 120 "
     + "feet of yourself.</p>", {
     a: activity("utility", {name: "Trees", range: {value: "120", units: "ft", override: false}, duration: {value: "1", units: "minute", override: false},
@@ -235,7 +235,8 @@ test("what an area gives \"you and your allies\" while in it is held on its alli
   [ward("wardfire00000000", "Ward: Arid", "fire"), ward("wardcold00000000", "Ward: Polar", "cold")]);
   const [trees, move] = converted.items;
   const {area} = trees.system.definition;
-  assert.deepEqual([area.persistence.affects, area.persistence.duration], ["allies", {unit: "round", value: 10}]);
+  assert.deepEqual([area.persistence.affects, area.persistence.duration, area.persistence.endsWhen],
+    ["allies", {unit: "round", value: 10}, "sourceIncapacitated"], "it ends when its caster is Incapacitated or dies");
   const [trigger] = area.persistence.triggers;
   assert.deepEqual(trigger.on, ["area.entered"]);
   const cover = trigger.action.effects.filter(effect => effect.conditionId === "coverHalf");
@@ -246,9 +247,31 @@ test("what an area gives \"you and your allies\" while in it is held on its alli
   assert.deepEqual(move.system.definition.targeting, {type: "none"});
   valid(move.system.definition);
   assert.equal(converted.items.length, 2, "the area's own document gets no second move");
-  // Its ending, and where the Cube may be moved to, are by hand.
+  // Where the Cube may appear and be moved to ("on the ground", "within 120 feet of yourself") is by hand.
   assert.deepEqual(converted.notes, ["area: what else its description says is by hand"]);
   assert.equal(area.persistence.includesAnchor, undefined, "a placed Cube has no anchor");
+});
+
+test("a lasting area \"until you have the Incapacitated condition\" ends when its caster is (sourceIncapacitated)", () => {
+  assertReads(sourceIncapacitatedEnding, {reads: [
+    {name: "Nature's Sanctuary", text: "They last there for 1 minute or until you have the Incapacitated condition or die.",
+      expected: "sourceIncapacitated"},
+    {name: "without death", text: "It lasts for 1 hour or until you have the Incapacitated condition.", expected: "sourceIncapacitated"}],
+  misses: [
+    {name: "another creature's", text: "It lasts until the target has the Incapacitated condition."},
+    {name: "while, not until", text: "While you have the Incapacitated condition, the area is suppressed."},
+    {name: "no ending", text: "They last there for 1 minute."}]});
+  // A concentration area already ends on its caster's Incapacitation: the key is left off (validation refuses both).
+  const grove = concentration => spell("Spirits", "<p>You conjure spirits that flit around you in a 15-foot Emanation until you have "
+    + `the Incapacitated condition. ${OWN_HIT}</p><p>In addition, the ground in the Emanation is &amp;Reference[DifficultTerrain] `
+    + "for your enemies.</p>", {a: activity("utility", {name: "Cast"})},
+  {template: {type: "radius", size: "15", units: "ft"}, range: {units: "self"}, duration: {value: "10", units: "minute"},
+    properties: ["vocal", "somatic", ...(concentration ? ["concentration"] : [])], level: 4});
+  const [plain, sustained] = [grove(false), grove(true)];
+  assert.deepEqual([persistenceOf(plain)?.endsWhen, persistenceOf(sustained)?.concentration, persistenceOf(sustained)?.endsWhen],
+    ["sourceIncapacitated", true, undefined]);
+  valid(plain.items[0].system.definition);
+  valid(sustained.items[0].system.definition);
 });
 
 test("an emanation \"you and your allies\" gain from while in it includes its own creature (Rod of Alertness)", () => {

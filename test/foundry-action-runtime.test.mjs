@@ -2428,8 +2428,10 @@ test("a lasting area's persistence is validated: rounds, an elevation band, and 
     reasons({includesAnchor: true}), reasons({includesAnchor: true, onObject: "object"}), reasons({includesAnchor: false})],
   [[], [], ["area.persistence.includesAnchor"], ["area.persistence.includesAnchor"], [], []],
   "includesAnchor is a boolean, true only on an area that surrounds a Token (an emanation, or one cast on an object)");
-  assert.deepEqual([reasons({endsWhen: "sourceDies"}), reasons({endsWhen: "leavesArea"})], [[], ["area.persistence.endsWhen"]],
-    "a lasting area ends only with its caster's death");
+  assert.deepEqual([reasons({endsWhen: "sourceDies"}), reasons({endsWhen: "sourceIncapacitated"}), reasons({endsWhen: "leavesArea"}),
+    reasons({endsWhen: "sourceIncapacitated", concentration: true})],
+  [[], [], ["area.persistence.endsWhen"], ["area.persistence.endsWhen"]],
+  "a lasting area ends early only with its caster's death or Incapacitation, the latter not on a concentration area");
   assert.deepEqual([reasons({affects: "enemies"}), reasons({affects: "allies"}), reasons({affects: "friends"})],
     [[], [], ["area.persistence.affects"]], "a lasting area affects everyone, its caster's enemies or its caster's allies");
 });
@@ -4147,6 +4149,21 @@ test("endWithSource ends only its creature's lasting areas with endsWhen: \"sour
   assert.deepEqual(scene.regions, [lasting, theirs], "its own keyed area ends; one without the key and another's stay");
   await areas.endWithSource(targetActor);
   assert.deepEqual(scene.regions, [lasting]);
+});
+
+test("endWithSource with \"sourceIncapacitated\" ends only its creature's areas keyed so, and a death only its sourceDies ones", async t => {
+  const {scene, sourceToken, sourceActor, targetToken, areas} = lastingAreaFixture(t);
+  const cast = (label, token, persistence) => areas.create({options: {persistentArea: {footprint: {topology: "square",
+    fields: [{x: 1, y: 0}]}, definition: {id: `action:${label}`, label, area: {shape: "radial", size: {value: 5, unit: "ft"},
+      persistence}}, sourceTokenId: token.id, sceneId: scene.id}}, state: {}});
+  const grove = await cast("Grove", sourceToken, {endsWhen: "sourceIncapacitated"});
+  await cast("Mirror", sourceToken, {endsWhen: "sourceDies"});
+  const theirs = await cast("Theirs", targetToken, {endsWhen: "sourceIncapacitated"});
+  assert.equal(grove.flags.wildpath.area.persistence.endsWhen, "sourceIncapacitated", "the key reaches the Region's flag");
+  await areas.endWithSource(sourceActor);
+  assert.deepEqual(scene.regions, [grove, theirs], "a death ends its sourceDies area alone (Dead's own condition ends the other)");
+  await areas.endWithSource(sourceActor, "sourceIncapacitated");
+  assert.deepEqual(scene.regions, [theirs], "its Incapacitation ends its own keyed area; another creature's stays");
 });
 
 test("endWithSource dismisses a summoned cast once and leaves its other Tokens' Regions to Foundry, then ends the rest (S2)", async t => {

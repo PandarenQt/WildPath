@@ -177,7 +177,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "endsWhen": "sourceIncapacitated"
         }
       },
       "configuration": [

@@ -50,6 +50,28 @@ test("a caster who becomes Incapacitated ends every effect it sustains, wherever
     "a condition that does not incapacitate ends nothing");
 });
 
+test("an Incapacitated creature's lasting areas that end so end with it, on the active GM only (persistence.endsWhen)", async () => {
+  const caster = holder("caster");
+  const calls = [];
+  const areas = {endWithSource: async (actor, ending) => { calls.push([actor.uuid, ending]); }};
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [caster], scenes: []};
+  await endConcentrationOnIncapacitation({system: {type: "unconscious"}, parent: caster}, game, areas);
+  await endConcentrationOnIncapacitation({system: {type: "prone"}, parent: caster}, game, areas);
+  await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: caster}, {...game, user: {id: "player"}}, areas);
+  assert.deepEqual(calls, [["Actor.caster", "sourceIncapacitated"]], "Unconscious ends them; Prone, or another client, does not");
+  // The runtime's hook passes its areas adapter; registerFoundryV14MultiplayerResolution has no harness of its own.
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /"createActiveEffect", effect => void endConcentrationOnIncapacitation\(effect, game, areas\)/u);
+});
+
+test("an area that fails to end still lets an Incapacitated creature's sustained effects end, then reports the failure", async () => {
+  const caster = holder("caster", [sustained("marker", "Actor.caster")]);
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [caster], scenes: []};
+  const areas = {endWithSource: async () => { throw new Error("region gone"); }};
+  await assert.rejects(endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: caster}, game, areas), /region gone/u);
+  assert.deepEqual(caster.deleted, ["marker"], "its concentration ended despite the area's failure");
+});
+
 test("a caster that failed the check to keep the concentration its Action started ends what it sustains once it completes", async () => {
   const caster = holder("caster", [sustained("wall-marker", "token:caster-token")]);
   const enemy = holder("enemy", [sustained("burning", "uuid:Actor.caster.Item.wall")]);
