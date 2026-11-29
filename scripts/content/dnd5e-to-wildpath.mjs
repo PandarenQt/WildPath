@@ -107,7 +107,9 @@ const NARRATIVE_SAVES = new Set(["scrying", "detect-thoughts", "seeming", "light
   "crystal-ball-of-telepathy", "crystal-ball-of-true-seeing", "helm-of-telepathy", "medallion-of-thoughts", "potion-of-mind-reading",
   // A Sprite's Heart Sight (emotions and alignment); a creature sent off the Scene (Plane Shift's precedent: it leaves): an
   // Iron Flask's prisoner, Dispel Evil and Good's Dismissal; Reverse Gravity's upward fall (heights are not tracked).
-  "heart-sight", "iron-flask", "dispel-evil-and-good", "reverse-gravity"]);
+  "heart-sight", "iron-flask", "dispel-evil-and-good", "reverse-gravity",
+  // A Nothic's Weird Insight: it learns a fact or secret.
+  "weird-insight"]);
 
 /**
  * Saves whose failure the conditions its text gives (failedSaveOutcome) are all of, with their duration, size limit,
@@ -3369,7 +3371,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         // A trait whose text names no game rule (an option's heading, a 2014 trait's flavor) is its own description. So is
         // a check that only tells an illusion or a disguise for what it is (revealsOnly).
         const narrative = NARRATIVE_ACTIVITIES.has(activity.name ?? "") || revealsOnly(document, activity)
-          || !MECHANICAL_TEXT.test(`${plainText(document)} ${activity.description?.chatFlavor ?? ""}`);
+          || !namesRules(document, activity);
         allNotes.push(`"${label}" is passive or triggered${narrative ? " (narrative)" : ""}: not automated`);
       }
       continue;
@@ -3548,8 +3550,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         .some(target => (target.type === "itemUses") && (number(target.value) > 0)));
       const refills = Boolean(definition.restores?.length)
         && (spell || (spends && definition.restores.every(entry => entry.resourceId === pool?.id)));
-      const narrative = ((activity.type === "utility") && (casts || NARRATIVE_USES.has(identifierOf(document))
-        || !MECHANICAL_TEXT.test(`${plainText(document)} ${activity.description?.chatFlavor ?? ""}`) || refills))
+      // A check naming nothing to roll (blankCheck) and an enchantment only renaming its item (restatedEnchant: Smoldering
+      // Armor) are uses like a utility's.
+      const used = (activity.type === "utility") || ((activity.type === "check") && blankCheck(activity.check, document.type))
+        || restatedEnchant(document, activity);
+      const narrative = (used && (casts || NARRATIVE_USES.has(identifierOf(document)) || !namesRules(document, activity) || refills))
         || ((activity.type === "teleport") && !((number(activity.teleport?.value) > 0) && ((activity.teleport?.units ?? "ft") === "ft")))
         || NARRATIVE_ACTIVITIES.has(activity.name ?? "");
       // A narrative use's area is what it is used on (Sovereign Glue's surfaces). One named narrative (NARRATIVE_ACTIVITIES,
@@ -4968,8 +4973,12 @@ function templateEnchant(document, activities) {
  * only its own attacks read.
  */
 function restatesItself(document, activity) {
+  return (Object.values(document.system?.activities ?? {}).filter(entry => entry?.type).length >= 2) && restatedEnchant(document, activity);
+}
+
+/** An enchant activity whose effects only restate the document they are on (RESTATED_KEYS, RESTATED_OWN), with no riders. */
+function restatedEnchant(document, activity) {
   if ( (activity.type !== "enchant") || !activity.effects?.length ) return false;
-  if ( Object.values(document.system?.activities ?? {}).filter(entry => entry?.type).length < 2 ) return false;
   if ( activity.effects.some(entry => entry.riders?.effect?.length || entry.riders?.item?.length) ) return false;
   const own = key => key.split(".").reduce((value, part) => value?.[part], document);
   return activity.effects.every(entry => {
@@ -5561,6 +5570,8 @@ export function armorKind(system) {
   const base = number(system?.armor?.value);
   // Specific magic armor (Dwarven Plate) may name only its base armor, or only its Agility cap.
   const cap = number(system?.armor?.dex);
+  // A Wondrous Item with no AC of its own is not armor, whatever kind dnd5e gives it (its Helm of Brilliance is "light").
+  if ( (base == null) && /^\s*Wondrous Item\b/iu.test(plainText({system})) ) return null;
   const kind = system?.type?.value || ((base == null) ? null : (ARMOR_KINDS[system?.type?.baseItem] ?? {0: "heavy", 2: "medium"}[cap] ?? "light"));
   return ["light", "medium", "heavy", "shield"].includes(kind) ? kind : null;
 }
@@ -7142,7 +7153,12 @@ const NARRATIVE_MARKERS = new Set(["Detect Magic", "Detect Evil and Good", "Dete
   // (its Half Cover is the other option), a Fan token's wind (a ship's travel speed is not a rule), and Alter Self's
   // chosen Natural Weapons (their attacks are Actions of their own). Not Phantasmal Force's "Seeing Illusions": its
   // phantasm's damage each turn is by hand, noted on the marker.
-  "Animated Shield", "Interposed", "Feather Token: Fan", "Natural Weapon"]);
+  "Animated Shield", "Interposed", "Feather Token: Fan", "Natural Weapon",
+  // A cap's bubble of air to breathe in (dnd5e also tags it "transformed", which it is not).
+  "Air Bubble"]);
+
+/** Whether an effect's name is a narrative marker's (NARRATIVE_MARKERS), in any case ("X-ray Vision"). */
+const narrativeMarker = name => [...NARRATIVE_MARKERS].some(marker => marker.toLowerCase() === String(name ?? "").toLowerCase());
 
 /**
  * Activities that only tell the table something, by their dnd5e name: Scrying's sensor, a revival or re-forming days
@@ -7173,7 +7189,7 @@ const NARRATIVE_USES = new Set(["tinderbox", "prestidigitation", "mending", "ill
   "decanter-of-endless-water", "boat-utility", "swan-boat-feather-token", "portable-hole", "rope-of-climbing", "instant-fortress",
   "immovable-rod", "instant-summons", "dust-of-dryness", "detect-thoughts", "helm-of-telepathy", "medallion-of-thoughts",
   "mind-reading-crystal-ball-of", "gaze-of-two-minds", "whispers-of-the-grave", "word-of-recall", "awaken", "divine-intervention",
-  "gift-of-the-protectors", "true-resurrection", "apparatus-of-the-crab",
+  "gift-of-the-protectors", "true-resurrection", "apparatus-of-the-crab", "apparatus-of-kwalish", "swan-boat-quaals-feather-token",
   // Breaking an object (objects have no Hit Points here); a demiplane off the Scene; an alarm; the nearest foe's direction.
   "ring-of-the-ram", "rod-of-security", "shriek", "wand-of-enemy-detection"]);
 
@@ -7188,6 +7204,26 @@ const STABILIZES = new Set(["spare-the-dying", "healers-kit"]);
 
 /** Words of a game rule in a use's text: one without any is narrative (its cost spent is all there is). */
 const MECHANICAL_TEXT = /\b(damage|saving throw|save\b|DC \d|Advantage|Disadvantage|attack roll|Hit Points?|Armor Class|\bAC\b|Speed|Blinded|Charmed|Deafened|Frightened|Grappled|Incapacitated|Invisible|Paralyzed|Petrified|Poisoned|Prone|Restrained|Stunned|Unconscious|Exhaustion|Resistance|Immunity|teleport|Bright Light|Dim Light|ability check|bonus|darkvision|blindsight|tremorsense|truesight|difficult terrain|reaction|Bonus Action|extra attack|spell slot)/i;
+
+/**
+ * How a use is paid ("take a Bonus Action to", "As a Bonus Action,"): its activation, not a rule its text names. Not a
+ * Bonus Action taking an action of its own ("to Dash"): that is the rule.
+ */
+const USE_COST = /\b(?:as|take|use|using|by taking) a Bonus Action\b(?! to (?:take the )?(?:Attack|Dash|Disengage|Dodge|Help|Hide|Search|Study|Influence|Utilize)\b)/giu;
+
+/** An attack or an action of its own a Bonus Action gives in another word order ("take the Dash action as a Bonus Action"). */
+const GRANTED_ACTION = /\b(?:attack|(?:Attack|Dash|Disengage|Dodge|Help|Hide|Search|Study|Influence|Utilize) action)\b/iu;
+
+/**
+ * Whether a use's text, or its chat flavor, names a game rule (MECHANICAL_TEXT) beside what it costs (USE_COST, only for
+ * a use that costs a Bonus Action: another's, such as eating a conjured berry, is a rule of what it makes).
+ */
+function namesRules(document, activity) {
+  const text = `${plainText(document)} ${activity.description?.chatFlavor ?? ""}`;
+  if ( activity.activation?.type !== "bonus" ) return MECHANICAL_TEXT.test(text);
+  const paid = text.replace(USE_COST, " ");
+  return MECHANICAL_TEXT.test(paid) || ((paid !== text) && GRANTED_ACTION.test(paid));
+}
 
 /**
  * The push or pull (G6) its text gives an Action that hits or forces a save: "pushed up to 10 feet (straight) away
@@ -11419,7 +11455,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // One whose DC the GM sets (Fast Hands' Sleight of Hand): its skill, chosen and checked when it is used, the GM judging
     // it (Search's shape: `metadata.test`).
     const judged = judgedCheck(activity.check ?? {});
-    const check = judged ? null : checkOf(activity.check ?? {}, {spell, scales, notes});
+    const check = judged ? null : checkOf(activity.check ?? {}, {spell, scales, notes, type: document.type});
     if ( !check && !judged ) return null;
     if ( check ) definition.check = check;
     else definition.metadata = {...(definition.metadata ?? {}), test: judged};
@@ -11536,7 +11572,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const gaseous = statuses.includes("transformed") && /\b(?:gaseous|cloud form|misty cloud)\b/i.test(plainText(document));
     // dnd5e's "flying" on an effect that gives a fly Speed (a Broom of Flying's) is that Speed in use.
     const flies = (EFFECTS_BY_NAME[effect?.name]?.ruleElements ?? []).some(rule => (rule.type === "GrantMovement") && (rule.data?.mode === "fly"));
-    if ( !byHand?.slug ) for ( const status of statuses.filter(status => !CONDITION_MAP[status] && !["marked", "suffocation"].includes(status)
+    if ( !byHand?.slug && !narrativeMarker(effect?.name) ) for ( const status of statuses.filter(status => !CONDITION_MAP[status] && !["marked", "suffocation"].includes(status)
       && !(gaseous && (status === "transformed")) && !((status === "flying") && flies)) ) {
       notes.push(`effect: ${status} is not a WildPath condition yet`);
     }
@@ -11660,7 +11696,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
       const duration = effectDuration(effect.duration);
       effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: effect.name, ...(effect.img ? {img: effect.img} : {}),
         ruleElements: [], ...(duration ? {duration} : {}), ...onFailure, ...(concentration ? {concentration: true} : {})});
-      notes.push(NARRATIVE_MARKERS.has(effect.name) ? `effect: "${effect.name}" marks its creature (narrative)`
+      notes.push(narrativeMarker(effect.name) ? `effect: "${effect.name}" marks its creature (narrative)`
         : `effect: "${effect.name}" marks its creature only; its rules are by hand`);
     }
     // dnd5e's "cursed" status (Bestow Curse, Hex) tags what it became, so Remove Curse ends it.
@@ -11957,18 +11993,24 @@ function convertActivity({document, activity, system, spell, level, scales, note
  * and its DC. Null, with a note, when either is missing.
  * shortcut: a tool's proficiency bonus is not added; add it when tool training feeds checks.
  */
-export function checkOf(check, {spell=false, scales={}, notes=[]}={}) {
+export function checkOf(check, {spell=false, scales={}, notes=[], type=null}={}) {
   const skills = [].concat(check.associated ?? []).filter(key => DND_SKILLS[key]);
   if ( skills.length > 1 ) notes.push(`check: a choice of ${skills.join("/")} uses ${skills[0]}`);
   const skill = skills[0] ? slugify(DND_SKILLS[skills[0]]) : null;
   const ability = ABILITY_MAP[check.ability] ?? null;
   const dc = check.dc?.formula ? formulaExpression(check.dc.formula, {spell, scales}) : null;
   if ( (!ability && !skill) || !dc ) {
-    notes.push(`check: ${check.ability || skills.join("/") || "?"} DC (${check.dc?.formula || check.dc?.calculation || "?"}) not converted`);
+    if ( !blankCheck(check, type) ) notes.push(`check: ${check.ability || skills.join("/") || "?"} DC (${check.dc?.formula || check.dc?.calculation || "?"}) not converted`);
     return null;
   }
   return {...(ability ? {ability} : {}), ...(skill ? {skill} : {}), dc: dc.type === "constant" ? {value: dc.value} : {valueExpression: dc}};
 }
+
+/**
+ * A dnd5e check naming no ability, skill, tool or DC: nothing to roll, so its activity is only used (a wondrous tool's
+ * change of form). Not on a tool Item (its `type`): dnd5e rolls a tool's blank check with the tool itself.
+ */
+const blankCheck = (check, type) => (type !== "tool") && !check?.ability && ![].concat(check?.associated ?? []).length && !check?.dc?.formula && !check?.dc?.calculation;
 
 /**
  * Tools whose check stands in as a skill's. shortcut: Thieves' Tools is checked as Sleight of Hand; upgrade when tool
