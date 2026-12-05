@@ -60,6 +60,14 @@
           }
         }
       ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "prone",
+          "saveOutcomePolicy": "failure"
+        }
+      ],
       "label": "Decanter of Endless Water (Geyser)"
     },
     "ruleElements": []
@@ -78,7 +86,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "save: a failure gives prone (its text); the rest is by hand"
+        ]
       },
       "price": 400,
       "rarity": "uncommon"

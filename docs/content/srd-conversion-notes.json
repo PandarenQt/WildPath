@@ -238,7 +238,8 @@
     "Bite: not automated (utility): using it spends its cost; its description says the rest"
   ],
   "Decanter of Endless Water [dmgDecanterOfEnd]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest",
+    "save: a failure gives prone (its text); the rest is by hand"
   ],
   "Delayed Blast Fireball [phbsplDelayedBla]": [
     "area: what else its description says is by hand"
@@ -371,8 +372,7 @@
     "activation: 10 minute is not an action-economy cost"
   ],
   "Forcecage [phbsplForcecage0]": [
-    "not automated (utility): using it spends its cost; its description says the rest",
-    "concentration: its caster concentrates; what it sustains is by hand"
+    "area: what else its description says is by hand"
   ],
   "Foresight [phbsplForesight0]": [
     "activation: 1 minute is not an action-economy cost"
@@ -699,6 +699,9 @@
   "Pact of the Chain [phbinvPactChain0]": [
     "summon: not in the SRD, so not offered: Slaad Tadpole"
   ],
+  "Pale Tincture [dmgPaleTincture0]": [
+    "save: a failure gives poisoned (its text); the rest is by hand"
+  ],
   "Passwall [phbsplPasswall00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -837,7 +840,8 @@
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
   "Rolling Stone [dmgRollingStone0]": [
-    "\"save\" is passive or triggered: not automated"
+    "hazard: what else its description says is by hand",
+    "save: a failure gives prone (its text); the rest is by hand"
   ],
   "Rope of Climbing [dmgRopeOfClimbin]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",

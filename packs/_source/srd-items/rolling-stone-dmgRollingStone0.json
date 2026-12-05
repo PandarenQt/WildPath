@@ -30,10 +30,12 @@
       },
       "conversion": {
         "notes": [
-          "\"save\" is passive or triggered: not automated"
+          "hazard: what else its description says is by hand",
+          "save: a failure gives prone (its text); the rest is by hand"
         ]
       },
       "grants": [
+        "kf7oql9fcb3p0000",
         "k5831m18msjn4000"
       ]
     }

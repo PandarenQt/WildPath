@@ -407,6 +407,58 @@ test("an activation-less hazard is set by the GM as a lasting area: its template
   assert.equal(actions(fungus)[0]?.system.definition.area?.persistence, undefined);
 });
 
+test("a rolling hazard others can only check against is still a hazard: its radius, its Difficult Terrain and its failure's condition", () => {
+  const boulder = (text, extra={}) => convertItem(doc("equipment", "Test Boulder", "test-boulder", {description: {value: text}, activities: {
+    a: passive("save", {_id: "actboulder", save: {ability: ["dex"], dc: {calculation: "", formula: "14"}},
+      damage: {onSave: "none", parts: [{number: 4, denomination: 10, types: ["bludgeoning"]}]}}),
+    b: activity("check", {_id: "actbrake", name: "Brake", check: {ability: "str", skill: "ath", dc: {calculation: "", formula: "18"}}}), ...extra}}));
+  const TEXT = "<p>A 10-foot-radius boulder rolls down the hall. Creatures can climb over it, treating it as &amp;Reference[Difficult Terrain]. "
+    + "When the boulder enters a creature's space for the first time on a turn, that creature must succeed on a DC 14 Dexterity saving throw "
+    + "or take 22 (4d10) Bludgeoning damage and have the &amp;Reference[Prone apply=false] condition.</p>";
+  const rolled = boulder(TEXT);
+  const [trap, brake] = actions(rolled);
+  valid(trap);
+  const {area, costs, range} = trap.system.definition;
+  assert.deepEqual([costs, range, area.shape, area.size.value, area.persistence.difficultTerrain, area.persistence.triggers[0].on],
+    [{allOf: []}, {type: "special"}, "radial", 10, {types: []}, ["area.entered"]]);
+  assert.deepEqual(area.persistence.triggers[0].action.effects, [{id: "effect-1", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]);
+  assert.deepEqual(brake.system.definition.check.dc, {value: 18}, "the check stays its own Action");
+  assert.deepEqual(rolled.notes, ["hazard: what else its description says is by hand", "save: a failure gives prone (its text); the rest is by hand"]);
+  // Its gear keeps the document's id, which it held while the save was passive; the trap takes its own.
+  const gear = rolled.items.find(item => item.type === "gear");
+  assert.equal(gear._id, "testboulder00000");
+  assert.notEqual(trap._id, gear._id);
+  assertReads(text => actions(boulder(text))[0]?.system.definition.area?.persistence.triggers[0].action.effects, {
+    reads: [{name: "a condition after its damage", text: TEXT, expected: [{id: "effect-1", type: "condition", conditionId: "prone",
+      saveOutcomePolicy: "failure"}]},
+    // A time its sentence gives stays on it (failedSaveOutcome), so the condition does not outlast it.
+    {name: "a timed condition", text: TEXT.replace("Prone apply=false] condition", "Poisoned apply=false] condition for 1 minute"),
+      expected: [{id: "effect-1", type: "condition", conditionId: "poisoned", saveOutcomePolicy: "failure", duration: {value: 1, units: "minutes"}}]}],
+    // The damage alone gives no condition; a sentence naming no condition gives none.
+    misses: [{name: "damage only", text: TEXT.replace(" and have the &amp;Reference[Prone apply=false] condition", "")}]});
+  // "can" before "treating it as" is the creatures' move, not a caster's choice; a caster's "can turn ... into" stays none.
+  assertReads(text => actions(boulder(text))[0]?.system.definition.area?.persistence.difficultTerrain, {
+    reads: [{name: "treating it as", text: TEXT, expected: {types: []}}],
+    misses: [{name: "a caster's choice", text: TEXT.replace("Creatures can climb over it, treating it as", "You can turn the hall into")}]});
+  // An Action used on its own (not a check against it) still keeps it from being a hazard.
+  assert.equal(actions(boulder(TEXT, {c: activity("utility", {_id: "actpush", name: "Push"})}))
+    .some(item => item.system.definition.area?.persistence), false);
+});
+
+test("any damaging save whose sentence gives a condition with its damage gets it, not another activity's", () => {
+  const SENTENCE = "<p>A creature that drinks it must succeed on a DC 13 Constitution saving throw or take 2 (1d4) Poison damage and have the Poisoned condition.</p>";
+  const tonic = (text, extra={}) => convertItem(doc("consumable", "Test Tonic", "test-tonic", {description: {value: text}, activities: {
+    a: activity("save", {_id: "acttonic", save: {ability: ["con"], dc: {calculation: "", formula: "13"}},
+      damage: {onSave: "none", parts: [{number: 1, denomination: 4, types: ["poison"]}]}}), ...extra}}));
+  assertReads(text => actions(tonic(text)).find(item => item.system.definition.save?.ability === "fortitude")?.system.definition.effects, {
+    reads: [{name: "a condition after its damage", text: SENTENCE,
+      expected: [{id: "effect-1", type: "condition", conditionId: "poisoned", saveOutcomePolicy: "failure"}]}],
+    misses: [{name: "damage only", text: SENTENCE.replace(" and have the Poisoned condition", "")},
+      // The sentence names another save's ability and damage: its condition is that save's.
+      {name: "another activity's sentence", text: SENTENCE.replace("Constitution", "Wisdom").replace("Poison damage", "Psychic damage")}]});
+});
+
+
 test("a golem made over days is still summoned, spending the manual's one use (its long activation is informational)", () => {
   const golem = name => activity("summon", {_id: `act${name.toLowerCase()}`, name: `Create ${name} Golem`, activation: {type: "special"},
     profiles: [{count: "", uuid: `Compendium.dnd5e.actors24.Actor.${name.toLowerCase()}`}]});

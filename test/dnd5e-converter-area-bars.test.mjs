@@ -470,3 +470,22 @@ test("Hallow's and Magic Circle's wards hold on those inside, leaving with them,
     if ( attacks ) assert.deepEqual(attacks.predicate.oneOf.values, ["fiend"]);
   }
 });
+
+test("a prison its creatures can't leave by nonmagical means bars walking or being pushed out, its teleport save by hand (Forcecage)", () => {
+  const prison = text => spell("Prison", text, {a: activity("utility", {target: {template: {type: "cube", size: "20", units: "ft"},
+    affects: {type: "creature"}, override: true, prompt: true}})}, {range: {value: "100", units: "ft"},
+  properties: ["vocal", "somatic", "material", "concentration"], level: 7});
+  const converted = prison("<p>A cube of force forms around an area you choose. A creature inside the cube can't leave it by nonmagical "
+    + "means. A creature that teleports out first makes a Charisma saving throw.</p>");
+  const {definition} = converted.items[0].system;
+  assert.deepEqual([definition.targeting.type, definition.area.shape, definition.area.size.value], ["area", "cube", 20]);
+  assert.deepEqual(definition.area.persistence, {duration: {unit: "round", value: 600}, concentration: true,
+    bars: {moves: ["voluntary", "forced"], way: "out"}, triggers: []});
+  assert.deepEqual(converted.notes, ["area: what else its description says is by hand"]);
+  valid(definition);
+  assertReads(text => persistenceOf(prison(text))?.bars, {
+    reads: [{name: "a box, without the means", text: "<p>A creature inside the box can't leave it.</p>", expected: {moves: ["voluntary", "forced"],
+      way: "out"}}],
+    misses: [{name: "one that can't enter", text: "<p>A creature outside the cube can't enter it by nonmagical means.</p>"},
+      {name: "a creature's own choice", text: "<p>A creature inside the cube can leave it at will.</p>"}]});
+});

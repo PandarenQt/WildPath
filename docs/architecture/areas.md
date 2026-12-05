@@ -411,7 +411,9 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     "ends"` for "If you move so that an affected creature is forced to pass through" (Antilife Shell); "can't willingly
     enter the area (Cylinder)" is `bars {moves: ["voluntary"], way: "in"}`, `who` the chosen types when there are any
     (a text naming "the chosen type(s)" whose list was not read bars nothing, by hand, rather than everyone);
-    "creatures can't teleport into the area" is `bars {moves: ["teleport"], way: "in"}` (Forbiddance); "Any spell of
+    "creatures can't teleport into the area" is `bars {moves: ["teleport"], way: "in"}` (Forbiddance); "A creature inside
+    the <cage> can't leave it" is `bars {moves: ["voluntary", "forced"], way: "out"}` (Forcecage, gap F3: its teleport save
+    and the box's blocking of spells are by hand); "Any spell of
     level N or lower cast from outside the <barrier> can't affect anything within it" is `bars {moves: [], way: "in",
     unaffected}` (`spellWardOf`): with "blocks spells of 1 level higher for each spell slot level above N+1" and a
     spell-slot choice, a spell below `{{spell-slot}}` (the choice gets `bindChoice`; an item's cast at a fixed level,
@@ -1324,16 +1326,20 @@ shortcut: finding it (Wisdom (Perception)), disarming it, and a trap that spring
 its Region. Upgrade with hazard Regions that hold their DCs (Phase 7). A trap that springs once has its part since wave E
 A9 (`budget.springs: 1`, "Springs" above); the converter does not write it yet.
 
-Hazards (2026-11-13) take the same shape. A hazard is a 2024 DMG document whose activities all lack an activation, with
+Hazards (2026-11-13) take the same shape. A hazard is a 2024 DMG document whose activities all lack an activation (but a
+check others make against it, which stays their Action: Rolling Stone's Slow the Stone, gap F3), with
 one sentence saying what befalls a creature that "enters ... for the first time on a turn" and naming its save ability
 or damage type (Brown Mold, Poisonous Gas, Inferno, Webs). `trapDefinition` takes the hazard's own `on`, area and
 Difficult Terrain (`hazardOf`):
 - `on` is `area.entered`, plus `turn.started` when the sentence says "or starts its turn there".
 - The area is its placing utility's template (Brown Mold's 10-Foot Square, which folds in), else a "10-foot Cube" its
-  text names (Webs), else 5 feet. It is widened by a "within 5 feet of" the sentence reaches, on both sides of a Cube
+  text names (Webs), else a "5-foot-radius" its text names (radial: Rolling Stone), else 5 feet. It is widened by a "within 5 feet of" the sentence reaches, on both sides of a Cube
   (Brown Mold: 20 feet) and once on a radius.
 - On a Hazard Actor, whose item is named "Description/Effects", the Action and its area take the Actor's name.
 - Each of its passive saves or damage is a tier (Poisonous Gas's "Level 5-10 Save").
+- A condition its save's sentence gives with its damage ("or take ... damage and have the Prone condition", any damaging
+  save's read in `failedSaveOutcome`, with any time the sentence gives) comes with the save; "treating it as Difficult
+  Terrain" is its Difficult Terrain (Rolling Stone).
 
 The GM reshapes the Region to the hazard's extent; its fields follow (`onRegionUpdated`). What else its text says (growth,
 its AC and HP, Disadvantage while in it) is noted by hand. These Actions are free and GM-set like a trap's: only the

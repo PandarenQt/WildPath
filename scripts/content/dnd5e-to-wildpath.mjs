@@ -39,7 +39,8 @@ function failedSaveOutcome(document, {onHit=false}={}) {
   const text = plainText(document).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/g, "$1");
   let choose = false;
   // An attack's: those its hit gives ("Hit: The target has the Grappled condition (escape DC 15)").
-  const outcome = onHit ? /\bhit:/i : /on a failed save|failure:|saving throw,?(?: \([^)]*\))?(?: against [^.,]*?)? or (?:the target )?(?:have|has|be|become|gain)\b/i;
+  // 2024 "saving throw or take 3 (1d6) Poison damage and have the Poisoned condition" (TAKES_AND_HAS) too.
+  const outcome = onHit ? /\bhit:/i : new RegExp(`on a failed save|failure:|saving throw,?(?: \\([^)]*\\))?(?: against [^.,]*?)? or (?:the target )?(?:have|has|be|become|gain)\\b|${TAKES_AND_HAS.source}`, "i");
   for ( const sentence of text.split(/(?<=[.!?])\s+/) ) {
     if ( !outcome.test(sentence) || /\bon you\b/i.test(sentence) ) continue;
     for ( const match of sentence.matchAll(/\b(?:(?:has|have) the (\w+) condition|(?:be|becomes?) (\w+)(?: (?:of|by) [^.,;]*?)?(?= for\b| until\b|[.,;])|(?:be|is) (\w+) or (\w+) \(your choice\))/gi) ) {
@@ -301,6 +302,8 @@ const ACTING_ENDINGS = Object.freeze(["attacks", "damages", {when: "acts", actio
 const ENDS_ON_DAMAGING = /\bends early immediately after (?:it|the [^.,]{1,40}?) deals damage\b/iu;
 // "until the aboleth dies or is on a different plane of existence from the target" (Dominate Mind): its giver's death or
 // another plane than its creature's ends it.
+/** A failed save's damage and condition in one clause: "saving throw or take 55 (10d10) Bludgeoning damage and have the Prone condition". */
+const TAKES_AND_HAS = /\bsaving throw\b[^.]*?\bor take\b[^.]*?\bdamage,? and (?:the target )?(?:have|has)\b/iu;
 const ENDS_WITH_SOURCE_AWAY = /\buntil (?:the|its) [^.,]{1,40}? dies or is on a different plane\b/iu;
 // "The wound closes ... after a spell restores Hit Points to the target" (a Bearded Devil's Infernal Glaive): a spell's
 // healing ends it, not a potion's.
@@ -4189,8 +4192,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( moved ) definition = moved.definition;
     const suffix = usable.length > 1 ? ` (${label})` : "";
     // dnd5e left that energy's slots passive, so its item kept its id: it still does (its gear is not moved to a new one).
+    // So did equipment's hazard tier (Rolling Stone's passive save, gap F3): its gear keeps the document's id.
     const idIndex = index + restatedBefore(listed);
-    const id = (idIndex || forEnergy) ? stableId(`${document._id}:${idIndex}`) : document._id;
+    const gearTier = trapTier && hazard?.own.includes(listed) && GEAR_TYPES.has(document.type) && (document.type !== "consumable");
+    const id = (idIndex || forEnergy || gearTier) ? stableId(`${document._id}:${idIndex}`) : document._id;
     // A choice it adds to its creature's other Actions: its feature's, kept beside its own Actions (CHOICES_FOR
     // `keepsActions`), or the magic item Actions its text lets it pay for (magicItemChoice).
     const choiceFor = (actionDefinition) => {
@@ -6739,7 +6744,8 @@ const SHORT_REACH = Object.freeze({all: [{tagsAny: ["range:reach"]}, {notTagsAny
  * move that "forces an affected creature to pass through" ends it; "can't willingly enter the area" (Hallow, Magic
  * Circle's Cylinder) bars walking in, those of its chosen types (`chosen`) when it has them; "creatures can't teleport
  * into the area" (Forbiddance) bars teleporting in; a ward against spells from outside leaves those in it untouched by them
- * (spellWardOf, `slotted` passed on). Null for none.
+ * (spellWardOf, `slotted` passed on); "A creature inside the cage can't leave it" (Forcecage) bars walking or being pushed
+ * out. Null for none.
  */
 function areaBarsOf(text, chosen, slotted=false) {
   const through = PASSING_THROUGH.exec(text);
@@ -6752,6 +6758,9 @@ function areaBarsOf(text, chosen, slotted=false) {
     return {...(chosen ? {who: structuredClone(CHOSEN_TYPES)} : {}), moves: ["voluntary"], way: "in"};
   }
   if ( /\bcreatures can['’]t teleport into the area\b/iu.test(text) ) return {moves: ["teleport"], way: "in"};
+  // "A creature inside the cage can't leave it by nonmagical means" (Forcecage): walking or being pushed out. A teleport
+  // out (Forcecage's save first) is by hand.
+  if ( /\bA creature inside the \w+ can['’]t leave it\b/iu.test(text) ) return {moves: ["voluntary", "forced"], way: "out"};
   return spellWardOf(text, slotted);
 }
 
@@ -7502,7 +7511,7 @@ function upcastRepeats(document, definition, several) {
 }
 
 /** "Its space is Difficult Terrain", "turns it into Difficult Terrain" (2024 Grease, Blade Barrier, Earthquake). */
-const DIFFICULT_TEXT = /\b(?:is|are|becomes?|into)\s+(?:&(?:amp;)?Reference\[difficult ?terrain[^\]]*\]|Difficult Terrain\b)/iu;
+const DIFFICULT_TEXT = /\b(?:is|are|becomes?|into|treating it as)\s+(?:&(?:amp;)?Reference\[difficult ?terrain[^\]]*\]|Difficult Terrain\b)/iu;
 /** "the ground in the Emanation is Difficult Terrain for your enemies" (Conjure Minor Elementals): its caster's enemies only. */
 const ENEMY_TERRAIN = new RegExp(`${DIFFICULT_TEXT.source}\\s+for your enem`, "iu");
 
@@ -7555,9 +7564,11 @@ function difficultTerrainOf(document, activity) {
   const behaviors = (activity?.behaviors ?? []).filter(behavior => behavior?.type === "difficultTerrain");
   if ( behaviors.length ) return {types: [...new Set(behaviors.flatMap(behavior => behavior.config?.types ?? []))]};
   // Not one its caster only may make ("you can turn ordinary terrain ... into Difficult Terrain": Speak with Plants); a
-  // "can" after it is about something else (Hunger of Hadar's noises, "which can be heard").
+  // "can" after it is about something else (Hunger of Hadar's noises, "which can be heard"). Creatures moving through it
+  // "treating it as Difficult Terrain" (Rolling Stone) is no caster's choice, whatever "can" comes before.
   const sentence = plainText(document).split(/(?<=\.)\s/u).find(text => DIFFICULT_TEXT.test(text));
-  return (sentence && !/\bcan\b/iu.test(sentence.slice(0, sentence.search(DIFFICULT_TEXT)))) ? {types: []} : null;
+  const at = sentence ? DIFFICULT_TEXT.exec(sentence) : null;
+  return (at && (/^treating\b/iu.test(at[0]) || !/\bcan\b/iu.test(sentence.slice(0, at.index)))) ? {types: []} : null;
 }
 
 /**
@@ -9264,24 +9275,29 @@ function heldSpellStore({capacity, maxLevel}) {
 const HAZARD_WORDING = /\benters?\b[^.]*\bfor the first time on a turn\b/iu;
 
 /**
- * A hazard (2024 DMG Brown Mold, Poisonous Gas, Inferno, Webs): a document none of whose activities has an activation,
+ * A hazard (2024 DMG Brown Mold, Poisonous Gas, Inferno, Webs, Rolling Stone): a document none of whose activities but a
+ * check (Slow the Stone) has an activation,
  * whose text says in one sentence what befalls a creature that enters it for the first time on a turn (HAZARD_WORDING),
  * or starts its turn there, naming the save ability or damage type of its passive saves or damage (`own`: each a tier,
  * Poisonous Gas's "Level 5-10 Save"). The GM sets it as a trap's tier is set (trapDefinition): `on` those events, its
  * area the template of the utility that places it (`placer`: Brown Mold's 10-Foot Square), else the "10-foot Cube" its
- * text names, else 5 feet, widened by the "within 5 feet of" its sentence reaches; Difficult Terrain where its text says
- * so (Webs). Null for anything else (a Vicious Vine's sentence names neither its save nor its damage). shortcut: the GM
+ * text names, else its "5-foot-radius" (radial), else 5 feet, widened by the "within 5 feet of" its sentence reaches;
+ * Difficult Terrain where its text says so (Webs). Null for anything else (a Vicious Vine's sentence names neither its
+ * save nor its damage). shortcut: the GM
  * reshapes its Region to the hazard's extent (Poisonous Gas's ten Cubes); upgrade when a hazard can be drawn cell by cell.
  */
 function hazardOf(document, activities, system) {
-  if ( !activities.length || activities.some(entry => pick(entry, system, "activation").type) ) return null;
+  // A check others make against it (Rolling Stone's Slow the Stone) stays their Action; anything else used is no hazard.
+  if ( !activities.length || activities.some(entry => (entry.type !== "check") && pick(entry, system, "activation").type) ) return null;
   const sentence = plainText(document).split(/(?<=\.)\s/u).find(text => HAZARD_WORDING.test(text));
   const own = sentence ? activities.filter(entry => ["save", "damage"].includes(entry.type) && namesActivity(sentence, entry)) : [];
   if ( !own.length ) return null;
   const placer = activities.find(entry => (entry.type === "utility") && entry.target?.template?.type) ?? null;
   const placed = placer ? targetingOf({activity: placer, system, notes: []}).area : null;
   const written = Number(/\b(\d+)-foot (?:Cube|square)\b/iu.exec(plainText(document))?.[1]) || 5;
-  const area = placed ?? {shape: "cube", size: {value: written, unit: "ft"}};
+  // "a 5-foot-radius orb" (Rolling Stone) is radial.
+  const radius = Number(/\b(\d+)-foot-radius\b/iu.exec(plainText(document))?.[1]);
+  const area = placed ?? (radius ? {shape: "radial", size: {value: radius, unit: "ft"}} : {shape: "cube", size: {value: written, unit: "ft"}});
   // A Cube's size is its side, which the reach widens on both sides; a sphere's or an emanation's is its radius.
   const reach = (Number(/\bwithin (\d+) feet of\b/iu.exec(sentence)?.[1]) || 0) * ((area.shape === "cube") ? 2 : 1);
   return {own, placer, at: {on: ["area.entered", ...(/\bstarts (?:its|their) turn\b/iu.test(sentence) ? ["turn.started"] : [])],
@@ -12545,8 +12561,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Infernal Tail) gets that wound's marker too.
   const wounds = (activity.type === "save") && damage.length && lastingDuration(pick(activity, system, "duration"))
     && turnStartDamageRules(document, {spell, scales, notes: [], slotted}).length;
-  if ( definition.save && (!damage.length || wounds) && !healing.length && !effects.length && !definition.check && !forcedMovement(document, definition) ) {
-    const outcome = failedSaveOutcome(document);
+  // A damaging save whose text gives a condition with its damage (TAKES_AND_HAS: Rolling Stone, Pale Tincture): the
+  // condition its own sentence gives (naming its save or damage, not another activity's: Storm of Vengeance), and no marker.
+  const takenText = (damage.length && !wounds) ? plainText(ownText).split(/(?<=\.)\s/u)
+    .find(sentence => TAKES_AND_HAS.test(sentence) && namesActivity(sentence, activity)) : null;
+  const taken = Boolean(takenText);
+  if ( definition.save && (!damage.length || wounds || taken) && !healing.length && !effects.length && !definition.check && !forcedMovement(document, definition) ) {
+    const outcome = failedSaveOutcome(taken ? {system: {description: {value: takenText}}} : document);
     const {levels, choose} = outcome;
     const lasts = outcomeLasts(outcome, outcome.duration);
     const conditions = ((lasts === false) || wounds) ? [] : outcome.conditions;
@@ -12564,12 +12585,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
       label: effect.conditionId.charAt(0).toUpperCase() + effect.conditionId.slice(1), ids: [effect.id]})), effects.map(entry => entry.id), "Effect")];
     // 2014 "If the target fails the saving throw by 5 or more, it is also paralyzed" (failureByMargin): on such a failure only.
     marginEffects(effects, margined);
-    const lasting = conditions.length ? null : lastingDuration(pick(activity, system, "duration"));
+    const lasting = (conditions.length || taken) ? null : lastingDuration(pick(activity, system, "duration"));
     // Its damage at the start of each of its creature's turns while it lasts (a Bearded Devil's infernal wound): the
     // marker's own. A spell restoring its Hit Points ends it (ENDS_ON_SPELL_HEALING), a creature's Stanch Wound check is
     // its escape (holdMetadata, below); what else its text ends it with is by hand (noted).
     const wound = (lasting && (activity.type === "save")) ? turnStartDamageRules(document, {spell, scales, notes, slotted}) : [];
-    if ( lasting || (!conditions.length && concentration) ) effects.push({id: "effect-1", type: "effect", name: document.name,
+    if ( lasting || (!conditions.length && concentration && !taken) ) effects.push({id: "effect-1", type: "effect", name: document.name,
       ...(document.img ? {img: document.img} : {}), ruleElements: wound, ...(lasting ? {duration: lasting} : {}), saveOutcomePolicy: "failure",
       ...(concentration ? {concentration: true} : {})});
     if ( effects.length && wound.length ) {

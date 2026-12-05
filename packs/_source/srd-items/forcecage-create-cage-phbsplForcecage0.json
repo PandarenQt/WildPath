@@ -63,10 +63,37 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "hours"
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "cube",
+        "size": {
+          "value": 20,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 600
+          },
+          "concentration": true,
+          "bars": {
+            "moves": [
+              "voluntary",
+              "forced"
+            ],
+            "way": "out"
+          },
+          "dispellable": false,
+          "triggers": []
+        }
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 100,
+          "unit": "ft"
         }
       },
       "metadata": {
@@ -96,8 +123,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
+          "area: what else its description says is by hand"
         ]
       }
     }
