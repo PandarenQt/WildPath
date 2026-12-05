@@ -4120,8 +4120,10 @@ test("a 2014 spell a document casts or carries is the converted 2024 spell of it
   assert.deepEqual(cast.items.filter(item => item.type === "action").map(item => item.name), ["Test Book: Hold Monster", "Test Book: Hideous Laughter",
     "Test Book: Hold Monster (Fiends Only)"], "the 2024 spell, never a 2014 one of that name; a limited cast keeps its activity's name");
   assert.equal(cast.notes.some(note => /not found among the converted spells/.test(note)), false);
-  assert.equal(cast.notes.includes("cast: \"Hold Monster (Fiends Only)\" is the whole spell; its limit is by hand"), true);
-  const [held] = cast.items.filter(item => item.type === "action");
+  assert.equal(cast.notes.some(note => note.includes("its limit is by hand")), false, "its creature-type limit is read");
+  const [held, , fiends] = cast.items.filter(item => item.type === "action");
+  assert.deepEqual(fiends.system.definition.targeting.eligible, {equals: {path: "actor.system.details.type", value: "fiend"}});
+  assert.equal(held.system.definition.targeting.eligible, undefined, "the unlimited cast takes any creature");
   valid(held);
   assert.equal(held.system.definition.effects[0].repeatSave, "turnEnd");
   assert.deepEqual(held.system.definition.save.dc, {value: 20}, "the item's own DC its text gives, not its user's");

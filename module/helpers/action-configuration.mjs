@@ -1164,7 +1164,7 @@ function declinedDefinition(definition) {
   return {...kept, costs: {allOf: []}};
 }
 
-function applyKeepEffectEffect({definition, effect, selection}) {
+export function applyKeepEffectEffect({definition, effect, selection}) {
   const listed = new Set(normalizeArray(effect.effectIds));
   const kept = new Set(normalizeArray(effect.keep?.[selection.value] ?? String(selection.value ?? "")));
   const stays = entry => !listed.has(entry?.id) || kept.has(entry.id);

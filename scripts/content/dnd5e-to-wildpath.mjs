@@ -15,7 +15,8 @@ import {parseFormula} from "../../module/helpers/formula.mjs";
 import {evaluateValueExpression} from "../../module/helpers/value-expressions.mjs";
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {assistedEffect, commonAction} from "../../module/helpers/common-actions.mjs";
-import {runsUnaimed} from "../../module/helpers/action-definitions.mjs";
+import {isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
+import {applyKeepEffectEffect} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 import {ATTUNEMENT_SLOTS} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
@@ -8582,7 +8583,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const base = baseDefinition({document, activity: paying, system, spell: false, notes, pool: itemPool, names: options.names ?? {},
     scales: options.scales ?? {}});
   // A magic item's is named after the item too ("Wand of Fireballs: Fireball"), and after its activity when that says more of
-  // the spell ("Telekinesis Using Psionic Die"); a limit the name gives ("Plane Shift (to layers of the Abyss only)") is by hand.
+  // the spell ("Telekinesis Using Psionic Die"); a limit the name gives is read where it can be (limitTransform, limitCast),
+  // else by hand ("Plane Shift (to layers of the Abyss only)").
   const own = String(activity.name ?? "");
   const named = own.toLowerCase().startsWith(spellDocument.name.toLowerCase()) ? own : spellDocument.name;
   const name = options.creature ? spellDocument.name : `${document.name}: ${named}`;
@@ -8641,14 +8643,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     // "the "reduce" effect of the Enlarge/Reduce spell" (Potion of Diminution): only that option's effects, nothing asked.
     const quoted = gains && new RegExp(`${QUOTED.source} effect of the (?:@UUID\\[[^\\]]*\\]\\{)?${spellName}\\b`, "i")
       .exec(plainText(document))?.[1]?.toLowerCase();
-    const choice = quoted && (definition.configuration ?? []).find(entry => (entry.effects ?? []).some(part => part.type === "keepEffect"));
-    const option = choice?.options?.find(entry => String(entry.label ?? "").toLowerCase().startsWith(quoted));
-    if ( option ) {
-      const keep = choice.effects.find(part => part.type === "keepEffect");
-      const dropped = new Set((keep.effectIds ?? []).filter(id => !(keep.keep?.[option.id] ?? []).includes(id)));
-      definition.effects = definition.effects.filter(effect => !dropped.has(effect.id));
-      definition.configuration = definition.configuration.filter(entry => entry !== choice);
-    }
+    if ( quoted ) keepEffectOption(definition, quoted);
     if ( gained ) Object.assign(definition, administered(definition, document));
     // Cast without a slot; its other choices stay (Polymorph's Beast, a damage type, one of its effects). One cast above its
     // own level (a Lich's 5th-level Fireball) keeps the slot choice's scaling at that level, a choice the authority answers.
@@ -8668,7 +8663,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     }
     if ( choices.length ) definition.configuration = choices;
     else delete definition.configuration;
-    const unread = (limit && definition.transform) ? limitTransform(definition, limit, options.forms ?? []) : [limit];
+    const unread = (limit && definition.transform) ? limitTransform(definition, limit, options.forms ?? [])
+      : ((limit && limitCast(definition, limit)) ? [] : [limit]);
     if ( limit && unread.length && (!options.creature || definition.transform) ) {
       sink.push(`cast: "${options.creature ? `${named} (${limit})` : named}" is the whole spell; its limit is by hand`);
     }
@@ -8772,6 +8768,43 @@ function limitTransform(definition, limit, forms) {
     }
     return true;
   });
+}
+
+/**
+ * Keeps only the effects of the one option of a cast's effect choice (keepEffect) whose label starts with `label`, and drops
+ * the choice: nothing is asked. Changes `definition`; returns whether exactly one option matched.
+ */
+function keepEffectOption(definition, label) {
+  const choice = (definition.configuration ?? []).find(entry => (entry.effects ?? []).some(isKeepEffect));
+  const matched = (choice?.options ?? []).filter(entry => String(entry.label ?? "").toLowerCase().startsWith(label.toLowerCase()));
+  if ( matched.length !== 1 ) return false;
+  // As the engine applies the choice: its damage and lasting-area triggers too, an option without a `keep` entry its value.
+  const selection = {id: choice.id, value: matched[0].value ?? matched[0].id};
+  const absent = ["effects", "damage"].filter(key => !(key in definition));
+  for ( const effect of choice.effects.filter(isKeepEffect) ) applyKeepEffectEffect({definition, effect, selection});
+  for ( const key of absent ) delete definition[key];
+  definition.configuration = definition.configuration.filter(entry => entry !== choice);
+  if ( !definition.configuration.length ) delete definition.configuration;
+  return true;
+}
+
+/**
+ * A cast copy's "... Only" limit on a spell it does not transform with: creature types ("Affects Beasts Only", "Fiends
+ * Only": `targeting.eligible` on its target's creature type, beside any it has) or one option of its effect choice
+ * ("Lightning Only": keepEffectOption). Changes `definition`; returns whether it read the limit.
+ */
+export function limitCast(definition, limit) {
+  const words = /^(?:affects\s+)?(.+?)\s+only$/iu.exec(limit.trim())?.[1];
+  if ( !words ) return false;
+  const types = creatureTypesIn(words);
+  if ( definition.targeting && types ) {
+    const kind = (types.length > 1) ? {oneOf: {path: "actor.system.details.type", values: types}}
+      : {equals: {path: "actor.system.details.type", value: types[0]}};
+    const {eligible} = definition.targeting;
+    definition.targeting = {...definition.targeting, eligible: eligible ? {all: [eligible, kind]} : kind};
+    return true;
+  }
+  return keepEffectOption(definition, words);
 }
 
 /**

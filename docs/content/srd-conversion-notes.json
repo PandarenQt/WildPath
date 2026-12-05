@@ -797,9 +797,6 @@
   "Reverse Gravity [phbsplReverseGra]": [
     "save: a failure marks its creature (narrative)"
   ],
-  "Ring of Animal Influence [dmgRingOfAnimalI]": [
-    "cast: \"Fear (Affects Beasts Only)\" is the whole spell; its limit is by hand"
-  ],
   "Ring of Regeneration [dmgRingOfRegener]": [
     "interval: what else its description says is by hand"
   ],
