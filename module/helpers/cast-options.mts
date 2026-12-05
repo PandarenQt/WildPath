@@ -189,7 +189,9 @@ function resolvedEffect(effect: Data, raw: Data, actor: Data | null | undefined)
       if ( Number(effect.perLevel) > 0 ) return resolved;
       const own = (raw.configuration ?? []).flatMap((choice: Data) => choice?.effects ?? [])
         .find((entry: Data) => ["scaleTargets", "scale-targets"].includes(entry?.type));
-      return own ? {...resolved, perLevel: Number(own.perLevel) || 1} : null;
+      // A self spell's added creatures keep what its own scaling says of them (Etherealness: willing, within 10 feet).
+      return own ? {...resolved, perLevel: Number(own.perLevel) || 1,
+        ...(own.range ? {range: own.range} : {}), ...(own.notHostile ? {notHostile: true} : {})} : null;
     }
     case "scale-range": {
       // A range `factor` times as long; a touch spell's becomes `touch` (Distant Spell). It is a `set-range` once offered.

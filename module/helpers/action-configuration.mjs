@@ -1382,11 +1382,16 @@ function applyScaleTargetsEffect({definition, effect, selection, selectionsById}
   if ( !added || !definition.targeting ) {
     return {ok: true, trace: [appliedTrace(selection, "target-scaling-noop", {selectedLevel, baseLevel})], errors: []};
   }
-  const before = finiteNumber(definition.targeting.count) ?? 1;
+  // A spell its user casts on itself reaching others (Etherealness: "up to three willing creatures (including yourself)"):
+  // its user is one of those added, chosen like the rest, all within the effect's `range` and, with `notHostile`, willing.
+  const self = definition.targeting.type === "self";
+  const before = self ? 0 : (finiteNumber(definition.targeting.count) ?? 1);
   // 2024: "you can target one additional creature" for each level above: up to that many, as few as before.
   const refinementPolicy = definition.targeting.refinementPolicy ?? {};
-  definition.targeting = {...definition.targeting, type: definition.targeting.type === "single" ? "multiple" : definition.targeting.type,
-    count: before + added, refinementPolicy: {...refinementPolicy, minSelections: refinementPolicy.minSelections ?? before}};
+  definition.targeting = {...definition.targeting, type: ["single", "self"].includes(definition.targeting.type) ? "multiple" : definition.targeting.type,
+    count: before + added, refinementPolicy: {...refinementPolicy, minSelections: refinementPolicy.minSelections ?? (self ? 1 : before)},
+    ...(effect.notHostile === true ? {notHostile: true} : {})};
+  if ( effect.range ) definition.range = clonePlain(effect.range);
   return {ok: true, trace: [appliedTrace(selection, "scaled-targets", {before, after: before + added, selectedLevel, baseLevel})], errors: []};
 }
 

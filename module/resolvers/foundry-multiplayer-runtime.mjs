@@ -1067,12 +1067,16 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const spellDcBonus = spellSaveDcBonus(actor, definition, action);
   // The level it is cast at (its slot's): an Unaffected rule or an area's bars test it (actionFacts, a spell's only), and
   // healing bonuses read it (Disciple of Life: 2 + that level).
-  const castLevel = (definition && intent.configuration?.choices)
-    ? resolveActionConfiguration({definition, actorSystem, choices: intent.configuration.choices}).configuration?.castingLevel ?? null : null;
+  const configured = (definition && intent.configuration?.choices)
+    ? resolveActionConfiguration({definition, actorSystem, choices: intent.configuration.choices}).configuration ?? null : null;
+  const castLevel = configured?.castingLevel ?? null;
+  // Its targeting as its choices configure it (a scaleTargets level reaching willing creatures from a self spell:
+  // Etherealness at 8th level, Twinned Spell).
+  const configuredTargeting = configured?.effectiveDefinition?.targeting ?? definition?.targeting;
   const ambiguousKeys = new Set();
   // The authority, not the client's selection, decides who a "self" or "no target" Action targets.
   // `targeting.selfIfNone`: its user when the client chose no creature (a potion drunk unless given to another).
-  const targetingType = definition?.targeting?.type;
+  const targetingType = configuredTargeting?.type;
   const chosenTargets = (targetingType === "none") ? [] : (area.targetRefs ?? normalizeArray(intent.targetRefs ?? intent.targets));
   // A throw (push.thrown: a Kraken's Fling, Q42): the creatures on the ground where it lands are its targets too, after
   // the one thrown, each making its own save; not chosen, so with no cover (Q106 (d) default) and none of its targeting's
@@ -1232,7 +1236,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     [entry => maxSize && !pushable(foundryTokenCreatureSize(tokenOf(entry)), maxSize),
       ["WILDPATH.COMMON.TargetTooLarge", {size: globalThis.game?.i18n?.localize?.(`WILDPATH.SIZES.${maxSize}`) ?? maxSize}]],
     // A willing creature only (`targeting.notHostile`): none on the other side from its source.
-    [entry => definition?.targeting?.notHostile && sourceToken && tokensHostile(sourceToken, tokenOf(entry), game), ["WILDPATH.COMMON.NotWilling"]],
+    [entry => configuredTargeting?.notHostile && sourceToken && tokensHostile(sourceToken, tokenOf(entry), game), ["WILDPATH.COMMON.NotWilling"]],
     // Only a creature its `targeting.eligible` admits (Dreadful Glare: one that sees the mummy); refused, nothing spent (Q127
     // default). An area leaves the others out instead (foundryActionArea).
     [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), sourceToken), ["WILDPATH.COMMON.NotEligible"]],

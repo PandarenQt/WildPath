@@ -9677,6 +9677,27 @@ test("a willing creature only (targeting.notHostile): a target hostile to its so
   assert.deepEqual([enemy.ok, enemy.reason], [false, "WILDPATH.COMMON.NotWilling"]);
 });
 
+test("a self spell a higher level spreads (scaleTargets on self) targets the chosen willing creatures, not only its user", async t => {
+  const definition = {schemaVersion: 1, id: "action:spread", label: "Spread", costs: {allOf: []}, tags: ["spell"],
+    range: {type: "self"}, targeting: {type: "self"},
+    configuration: [{id: "level", type: "option", label: "Level", required: true,
+      options: [7, 8].map(value => ({id: `level-${value}`, label: String(value), value})),
+      effects: [{type: "scaleTargets", levelChoiceId: "level", baseLevel: 7, perLevel: 3,
+        range: {type: "ranged", normal: {value: 10, unit: "ft"}}, notHostile: true}]}]};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const use = level => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game,
+    intent: {...fixture.intent, configuration: {choices: {level: `level-${level}`}}}});
+  const base = await use(7);
+  assert.equal(base.ok, true, JSON.stringify(base.reason));
+  assert.deepEqual(base.options.targets.map(target => target.tokenId), ["source-token"], "at its own level: its user alone");
+  const spread = await use(8);
+  assert.equal(spread.ok, true, JSON.stringify(spread.reason));
+  assert.deepEqual(spread.options.targets.map(target => target.tokenId), ["target-token"], "the chosen creature, not its user");
+  fixture.targetToken.disposition = 1;
+  const foe = await use(8);
+  assert.deepEqual([foe.ok, foe.reason], [false, "WILDPATH.COMMON.NotWilling"], "never a creature hostile to it");
+});
+
 test("a compulsion to attack the nearest creature it can see (Compel attack: nearest) refuses an attack on a farther one", async t => {
   const fixture = syntheticRuntimeFixture(t);
   const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});

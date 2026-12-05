@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -6321,6 +6321,22 @@ test("an Action on \"a willing creature\" never targets one hostile to its user;
   assert.equal(JSON.parse(fs.readFileSync("packs/_source/srd-items/warding-bond-phbsplWardingBon.json", "utf8")).system.definition.targeting.notSelf, true);
 });
 
+test("selfSpreadPerLevel reads a self spell's more willing creatures per slot level and the distance they must be within", () => {
+  const with10 = {range: {type: "ranged", normal: {value: 10, unit: "ft"}}, notHostile: true};
+  assertReads(selfSpreadPerLevel, {reads: [
+    {name: "2024", text: "You can target up to three willing creatures (including yourself) for each spell slot level above 7. The "
+      + "creatures must be within 10 feet of you when you cast the spell.", expected: {perLevel: 3, perLevelWith: with10}},
+    {name: "2014 wording, synthetic", text: "you can target up to two willing creatures (including you) for each slot level above 5th. "
+      + "The creatures must be within 30 feet of you.", expected: {perLevel: 2, perLevelWith: {...with10,
+      range: {type: "ranged", normal: {value: 30, unit: "ft"}}}}}
+  ], misses: [
+    {name: "no distance", text: "You can target up to three willing creatures (including yourself) for each spell slot level above 7."},
+    {name: "not its user too", text: "You can target up to three willing creatures for each spell slot level above 7. The creatures "
+      + "must be within 10 feet of you."},
+    {name: "one additional creature", text: "You can target one additional creature for each spell slot level above 1."}
+  ]});
+});
+
 test("a higher slot grows each spell as its text says, read from dnd5e's scaling modes", async () => {
   const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
   const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
@@ -6393,6 +6409,21 @@ test("a higher slot grows each spell as its text says, read from dnd5e's scaling
     + "you) for each spell slot level above 7.", data: {effects: [{_id: "e"}]},
     effects: [{_id: "e", name: "Ethereal", transfer: false, statuses: [], system: {changes: []}}]}).items;
   assert.ok(notes(ether).includes("upcast: the more targets its text gives for each slot level above its own are by hand"));
+  // With the distance its creatures must be within, a self spell's upcast is read: three willing creatures a level above
+  // 7, its caster one of them, within 10 feet; at its own level it is still its caster's alone.
+  const [border] = spell({name: "Border", level: 7, type: "utility", count: "", text: "You can target up to three willing creatures "
+    + "(including yourself) for each spell slot level above 7. The creatures must be within 10 feet of you when you cast the spell.",
+  data: {range: {units: "self", override: true}, target: {override: true, template: {}, affects: {type: "self"}}, effects: [{_id: "b"}]},
+  effects: [{_id: "b", name: "Bordered", transfer: false, statuses: [], system: {changes: []}}]}).items;
+  const tenFeet = {type: "ranged", normal: {value: 10, unit: "ft"}};
+  assert.deepEqual(slotEffects(border), [{type: "scaleTargets", levelChoiceId: "spell-slot", baseLevel: 7, perLevel: 3, range: tenFeet,
+    notHostile: true}]);
+  assert.deepEqual(border.system.definition.targeting, {type: "self"});
+  assert.equal(notes(border).some(note => note.startsWith("upcast:")), false);
+  assert.deepEqual([at(border, 7).targeting.type, at(border, 7).range.type], ["self", "self"]);
+  const border9 = at(border, 9);
+  assert.deepEqual([border9.targeting.type, border9.targeting.count, border9.targeting.refinementPolicy.minSelections,
+    border9.targeting.notHostile, border9.range.type, border9.range.normal], ["multiple", 6, 1, true, "ranged", tenFeet.normal], "six at 9th level, as few as one");
 
   // Jump: the more creatures its text gives, though its count is "1".
   const [jump] = spell({name: "Jump", level: 1, type: "utility", count: "1",

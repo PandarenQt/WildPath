@@ -103,7 +103,8 @@ itself is `dnd5e-to-wildpath.mjs`.
   - class scale values as tables on the class level (Sneak Attack's dice, Martial Arts' die).
   - Cantrips are tables of dice on character level, which the engine resolves before rolling.
   - A higher slot adds damage and healing dice, targets and area size (`scaleDamage`, `scaleHealing`, `scaleTargets`,
-    `scaleArea`).
+    `scaleArea`). A self spell's `scaleTargets` makes it reach that many willing creatures, its user one of them, within
+    its `range` (Etherealness: `perLevel: 3`, 10 feet).
   - A part's slot scaling is read as dnd5e's `DamageData#scaledFormula` does (`slotScaling`, 2026-11-08). Only mode
     `whole` grows; `""` is none, though dnd5e stores `number: 1` on every part. `number` more dice of the first die
     (a missing key is 1, `null` none); a constant `formula` is a flat `bonus` per level (False Life's 5, Heal's 10), a

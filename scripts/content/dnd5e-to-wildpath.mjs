@@ -2846,7 +2846,10 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
     notes.push(`area: ${template.size}-ft ${template.type} is not supported; the user picks the targets`);
     return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
   }
-  if ( (affects.type === "self") || (rangeUnits === "self") ) return {targeting: {type: "self"}};
+  if ( (affects.type === "self") || (rangeUnits === "self") ) {
+    // A spell its user casts on itself that reaches more willing creatures near it at a higher level (Etherealness).
+    return {targeting: {type: "self"}, ...((level && selfSpreadPerLevel(plainText({system}))) || {})};
+  }
   // A count may be a formula, and grow with the spell's level ("@item.level - 1"): its value at the spell's own level,
   // and what each level above adds.
   const at = castLevel => {
@@ -2890,6 +2893,18 @@ function levelTable(expression) {
 function textTargetsPerLevel(text) {
   const word = /\byou can (?:target|affect) (one|two|three|\d+) additional (?:creature|target|Beast|Humanoid)s?\b[^.]*\bslot level above\b/i.exec(text)?.[1];
   return word ? (COUNTS[word.toLowerCase()] ?? Number(word)) : 0;
+}
+
+/**
+ * "You can target up to three willing creatures (including yourself) for each spell slot level above 7. The creatures
+ * must be within 10 feet of you" (Etherealness; 2014 "including you", "slot level above 7th"): that many more per level
+ * (its user one of them), and what its scaleTargets says of them (`perLevelWith`): the range they are within, willing.
+ * Null without the distance.
+ */
+export function selfSpreadPerLevel(text) {
+  const match = /\byou can target up to (one|two|three|\d+) willing creatures \(including (?:yourself|you)\) for each (?:spell )?slot level above \d+(?:st|nd|rd|th)?\.\s*The creatures must be within (\d+) feet of you\b/iu.exec(text);
+  return match ? {perLevel: COUNTS[match[1].toLowerCase()] ?? Number(match[1]),
+    perLevelWith: {range: {type: "ranged", normal: {value: Number(match[2]), unit: "ft"}}, notHostile: true}} : null;
 }
 
 /**
@@ -12060,21 +12075,22 @@ function baseDefinition({document, activity, system, spell, notes, pool, names={
  * A spell of `level` spends a slot of that level or higher. Per level above, damage and healing with scaling dice grow,
  * and `perLevel` more creatures can be targeted.
  */
-function slotConfiguration(level, damage, {healing=[], perLevel=0, areaPerLevel=0}={}) {
+function slotConfiguration(level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0}={}) {
   const levels = Array.from({length: 10 - level}, (_, offset) => level + offset);
   return [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
     cost: {anyOf: levels.map(each => [{capability: `spell-slot.${each}`, amount: 1}])},
     levelByResourceId: Object.fromEntries(levels.map(each => [`spell-slot.${each}`, each])),
-    effects: levelScaling("spell-slot", level, damage, {healing, perLevel, areaPerLevel})}];
+    effects: levelScaling("spell-slot", level, damage, {healing, perLevel, perLevelWith, areaPerLevel})}];
 }
 
 /** What a higher level adds to a spell's dice and targets, read from the level its choice `choiceId` names. */
-function levelScaling(choiceId, level, damage, {healing=[], perLevel=0, areaPerLevel=0}={}) {
+function levelScaling(choiceId, level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0}={}) {
   const scale = (type, components) => components.filter(component => component.scaleDice || component.scaleBonus).map(component => ({type,
     levelChoiceId: choiceId, baseLevel: level, componentIds: [component.id], ...(component.scaleDice ? {dice: component.scaleDice} : {}),
     ...(component.scaleBonus ? {bonus: component.scaleBonus} : {})}));
   return [...scale("scaleDamage", damage), ...scale("scaleHealing", healing),
-    ...(perLevel ? [{type: "scaleTargets", levelChoiceId: choiceId, baseLevel: level, perLevel}] : []),
+    ...(perLevel ? [{type: "scaleTargets", levelChoiceId: choiceId, baseLevel: level, perLevel,
+      ...(perLevelWith ?? {})}] : []),
     ...(areaPerLevel ? [{type: "scaleArea", levelChoiceId: choiceId, baseLevel: level, perLevel: areaPerLevel}] : [])];
 }
 
@@ -12082,8 +12098,8 @@ function levelScaling(choiceId, level, damage, {healing=[], perLevel=0, areaPerL
  * A follow-up of a spell already cast (Flame Blade's attack, Hunter's Mark's Move Mark) is at the level the spell was
  * cast: its `cast-level` choice is `fromCast`, answered by the authority from its caster's record, never asked.
  */
-function castLevelConfiguration(level, damage, {healing=[], perLevel=0, areaPerLevel=0}={}) {
-  const scaling = levelScaling("cast-level", level, damage, {healing, perLevel, areaPerLevel});
+function castLevelConfiguration(level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0}={}) {
+  const scaling = levelScaling("cast-level", level, damage, {healing, perLevel, perLevelWith, areaPerLevel});
   if ( !scaling.length ) return [];
   const levels = Array.from({length: 10 - level}, (_, offset) => level + offset);
   return [{id: "cast-level", type: "option", label: "WILDPATH.PROMPT.CastLevel", required: true, fromCast: true,
@@ -12258,7 +12274,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const total = repeats ? INLINE_TOTAL.exec(String(document.system?.description?.value ?? ""))?.[1] : null;
   const aimed = total ? {...melee, target: {...pick(melee, system, "target"), affects: {...(pick(melee, system, "target").affects ?? {}),
     count: total}, override: true}} : melee;
-  const {perLevel=0, areaPerLevel=0, areaScaling=null, ...targets} = targetingOf({activity: aimed, system, notes, level, scales});
+  const {perLevel=0, perLevelWith=null, areaPerLevel=0, areaScaling=null, ...targets} = targetingOf({activity: aimed, system, notes, level, scales});
   Object.assign(definition, targets);
   // Not on a copy restricted to its caster ("Invisibility (Self Only)", modernSpellCopy): it has no more targets.
   if ( spell && level && !perLevel && !SELF_ONLY.test(document.name ?? "") && MORE_PER_SLOT.test(plainText(document)) ) {
@@ -12689,9 +12705,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // A follow-up activity that spends none (Hunter's Mark's Move Mark, Flame Blade's attack) has no slot choice: it is at
   // the level its spell was cast (castLevelConfiguration).
   if ( spell && level && SLOT_MODES.has(system.preparation?.mode ?? "prepared") && (activity.consumption?.spellSlot !== false) ) {
-    definition.configuration = slotConfiguration(level, damage, {healing, perLevel, areaPerLevel});
+    definition.configuration = slotConfiguration(level, damage, {healing, perLevel, perLevelWith, areaPerLevel});
   } else if ( spell && level && (activity.consumption?.spellSlot === false) ) {
-    const followUp = castLevelConfiguration(level, damage, {healing, perLevel, areaPerLevel});
+    const followUp = castLevelConfiguration(level, damage, {healing, perLevel, perLevelWith, areaPerLevel});
     if ( followUp.length ) definition.configuration = [...(definition.configuration ?? []), ...followUp];
   }
   // Such a follow-up continues its spell's concentration rather than starting one (startsConcentration).

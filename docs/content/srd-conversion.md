@@ -532,7 +532,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Epic Boon | classes24 | Epic Boon (feature) | — |
 | Erinyes | actors24 | Erinyes (9 items) | Magic Rope: "Magic Rope" is passive or triggered (narrative): not automated |
 | Essence of Ether | equipment24 | Essence of Ether (automated) | — |
-| Etherealness | spells24 | Etherealness (automated) | upcast: the more targets its text gives for each slot level above its own are by hand |
+| Etherealness | spells24 | Etherealness (automated) | — |
 | Ettercap | actors24 | Ettercap (8 items) | — |
 | Ettin | actors24 | Ettin (5 items) | — |
 | Euryale | equipment24 | Euryale (gear), Euryale (automated) | — |

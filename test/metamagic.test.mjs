@@ -63,6 +63,18 @@ test("Metamagic: Twinned Hold Person at level 3 holds 3; Distant doubles its ran
   assert.equal(bless.configuration.effectiveDefinition.effects[0].duration.value, 120);
 });
 
+test("Metamagic: Twinned Etherealness at 7th level takes three willing creatures within 10 feet, as an 8th-level slot does", () => {
+  const actor = sorcerer(["twinned"]);
+  actor.system.pools.push({id: "spell-slot.7", value: 1, max: 1});
+  const definition = withMetamagic(spell("etherealness"), actor);
+  const at7 = metamagic => resolveActionConfiguration({definition, actorSystem: actor.system,
+    choices: {"spell-slot": {resourceId: "spell-slot.7"}, metamagic}}).configuration.effectiveDefinition;
+  const {targeting, range} = at7("twinned");
+  assert.deepEqual([targeting.type, targeting.count, targeting.notHostile, range.type, range.normal], ["multiple", 3, true, "ranged",
+    {value: 10, unit: "ft"}]);
+  assert.deepEqual([at7("none").targeting.type, at7("none").range.type], ["self", "self"], "without it, its caster alone");
+});
+
 test("Seeking Spell (a test offer): a missed spell attack may be rerolled for 1 Sorcery Point, by a sorcerer who knows it", () => {
   const actor = sorcerer(["seeking"]);
   const spellAttack = {tags: ["spell"]};

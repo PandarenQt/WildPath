@@ -304,6 +304,11 @@ warnings.
 `scaleTargets` raises `targeting.count` and keeps `refinementPolicy.minSelections` at the base count: 2024's "you can
 target one additional creature" is optional. Before, Command from a 3rd-level slot needed exactly three targets.
 
+On a `self` targeting (2026-12-05) a level that adds targets makes it `multiple` with only the added count, its user
+one of them, and `minSelections` 1 (Etherealness: "up to three willing creatures (including yourself)"). Two optional
+fields describe the added creatures: `range` replaces the Action's range, and `notHostile: true` admits willing
+creatures only. Twinned Spell copies both. The authority assembles its targets from the configured targeting.
+
 ## Areas That Grow With The Slot (2026-10-22)
 
 `{type: "scaleArea", levelChoiceId, baseLevel, perLevel}` adds `perLevel` feet to `area.size` for each level the choice
