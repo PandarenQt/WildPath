@@ -70,7 +70,10 @@ present on the damage components that this resolver totals.
   repeated ray (`damageInstance`), is its own damage result
 - applies damage absorption to what is left, like Temporary Hit Points
 - supports flat, scaled, and already-rolled absorption amounts
-- records which resource receives absorbed damage
+- records which resource receives absorbed damage; an absorption with `metadata.fromPool` (the `DamageAbsorption`
+  rule, an Arcane Ward) instead spends that pool by what it took (rule-elements.md)
+- takes its reductions and absorptions from the creature's rules too (`DamageReduction`, `DamageAbsorption`), beside a
+  reaction's reduction for one creature
 - applies a Damage Threshold last
 - keeps original and adjusted totals for audit
 

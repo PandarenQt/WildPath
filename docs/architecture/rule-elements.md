@@ -25,6 +25,7 @@ The default registry currently supports these contribution types:
 - `GrantResource`
 - `GrantResistance`
 - `GrantImmunity`, `GrantVulnerability`
+- `DamageReduction`, `DamageAbsorption` (damage wards: the `DamageReduction and DamageAbsorption` section)
 - `ConditionImmunity`
 - `Reveal`
 - `GrantMovement`
@@ -2084,6 +2085,33 @@ condition rules read live), so a Compel on an Item, with no giver, does nothing.
   when no creature is near), a move in a random direction or an attack on a random creature (a gibbering mouther,
   Confusion), and a compulsion anchored on something other than its giver (Antipathy/Sympathy's target, Symbol's glyph)
   are not built: forced turns and anchors are the next slice (framework 5).
+
+## DamageReduction and DamageAbsorption (2026-12-05, gap-analysis framework 11)
+
+Two damage wards on a creature's active features, gear and enabled effects, read into its damage profile
+(`getDamageProfile`) beside `GrantResistance`; the damage resolver already applied both lists, which no rule fed.
+
+- `{type: "DamageReduction", data: {amount, damageTypes?, tags?, attackOnly?}}` contributes a flat `reductions` entry: `amount` (a
+  number or ValueExpression its creature works out, such as `{type: "proficiency-bonus"}`) off each hit of those types
+  or tags (any damage with neither), before Resistance and Vulnerability (Q94 (a) default). Its predicate gates it
+  (`{wearing: {heavy: true}}`: Heavy Armor Master). `attackOnly: true` limits it to damage an attack's hit dealt (the
+  action resolver marks that damage's context `attackHit`), so a fall, a save's damage or a hazard keeps it whole; a
+  creature an attack missed but still damaged (a miss policy) counts as hit for now.
+- `{type: "DamageAbsorption", data: {pool, damageTypes?, tags?}}` contributes an `absorptions` entry holding what its
+  creature's `pool` (a stored pool, `GrantResource`) holds, with `metadata.fromPool`: after Resistance and Vulnerability
+  the pool takes the damage first, up to what it holds, and only the rest reaches Temporary Hit Points and Hit Points.
+  The durability resolver spends the pool by what it took (a damage plan on the pool, `durabilityAbsorption`, where an
+  absorption without `fromPool` still heals its `resourceId`), reads the pool from its working snapshot so a second hit
+  in the Action (another dart) finds it spent. Several absorptions naming one pool, each with its own types or tags,
+  share what it holds, each taking from what the earlier ones left. A missing pool or none named is
+  refused. Refilling it is the pool's own business: a rest, or an Action or Trigger restoring it.
+- The converter writes `DamageReduction` from dnd5e's negative `system.traits.dm.amount.<type>` changes, one rule per
+  amount with its types, `attackOnly` when its text says "hit by an attack", gated by `wornWhile` ("while you're wearing Heavy armor": `{wearing: {heavy: true}}`; "while
+  wearing armor": `{wearing: {armor: true}}`). A positive amount (more damage) and one whose text limits it to
+  nonmagical weapons stay noted, as damage carries no mark of being magical.
+- Not built yet: a ward taking another creature's damage as a Reaction (Projected Ward: the pool is its owner's, the
+  damage another's), dice of a ward spent by choice against a hit (Bastion of Law), and Arcane Ward's own conversion
+  (book documents; its pool, absorption and refill on an Abjuration cast compose from these parts).
 
 ## Future Types
 

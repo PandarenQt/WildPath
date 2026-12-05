@@ -11,6 +11,8 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   GRANT_RESISTANCE: "GrantResistance",
   GRANT_IMMUNITY: "GrantImmunity",
   GRANT_VULNERABILITY: "GrantVulnerability",
+  DAMAGE_REDUCTION: "DamageReduction",
+  DAMAGE_ABSORPTION: "DamageAbsorption",
   CONDITION_IMMUNITY: "ConditionImmunity",
   AVOID_OPPORTUNITY_ATTACKS: "AvoidOpportunityAttacks",
   EXTRA_ATTACK: "ExtraAttack",
@@ -68,6 +70,8 @@ const TYPE_ALIASES = Object.freeze({
   immunity: RULE_ELEMENT_TYPES.GRANT_IMMUNITY,
   grantvulnerability: RULE_ELEMENT_TYPES.GRANT_VULNERABILITY,
   vulnerability: RULE_ELEMENT_TYPES.GRANT_VULNERABILITY,
+  damagereduction: RULE_ELEMENT_TYPES.DAMAGE_REDUCTION,
+  damageabsorption: RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION,
   conditionimmunity: RULE_ELEMENT_TYPES.CONDITION_IMMUNITY,
   avoidopportunityattacks: RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS,
   extraattack: RULE_ELEMENT_TYPES.EXTRA_ATTACK,
@@ -145,6 +149,8 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.GRANT_RESISTANCE, grantResistanceRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_IMMUNITY, grantImmunityRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_VULNERABILITY, grantVulnerabilityRuleElement],
+    [RULE_ELEMENT_TYPES.DAMAGE_REDUCTION, damageReductionRuleElement],
+    [RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION, damageAbsorptionRuleElement],
     [RULE_ELEMENT_TYPES.CONDITION_IMMUNITY, conditionImmunityRuleElement],
     [RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS, avoidOpportunityAttacksRuleElement],
     [RULE_ELEMENT_TYPES.EXTRA_ATTACK, extraAttackRuleElement],
@@ -666,6 +672,58 @@ function grantVulnerabilityRuleElement(ruleElement) {
         damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
         tags: normalizeStrings(data.tags),
         metadata: contributionMetadata(ruleElement, data.metadata)
+      }]
+    }
+  });
+}
+
+/**
+ * Damage its creature takes is reduced by `amount` (a number or ValueExpression its creature works out), before its
+ * Resistance and Vulnerability: Heavy Armor Master's Proficiency Bonus off Bludgeoning, Piercing and Slashing damage
+ * while wearing Heavy armor (its predicate). `damageTypes` or `tags` limit it; with neither it reduces any damage.
+ * `attackOnly: true` limits it to damage an attack's hit deals (Heavy Armor Master's "hit by an attack").
+ */
+function damageReductionRuleElement(ruleElement, context) {
+  const data = ruleElement.data;
+  const amount = evaluateNumeric(data.amount ?? 0, context);
+  if ( !amount.ok ) return amount;
+  return success({
+    damageAdjustments: {
+      reductions: [{
+        id: data.adjustmentId ?? ruleElement.id,
+        type: "flat",
+        amount: Math.max(amount.value, 0),
+        damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
+        tags: normalizeStrings(data.tags),
+        ...(data.attackOnly === true ? {attackOnly: true} : {}),
+        metadata: contributionMetadata(ruleElement, data.metadata)
+      }]
+    }
+  });
+}
+
+/**
+ * Damage its creature takes goes to its `pool` first, up to what the pool holds, after its Resistance and Vulnerability,
+ * and spends the pool by what it takes (an Arcane Ward's Hit Points); the rest reaches its Temporary Hit Points and Hit
+ * Points. A pool at 0 takes nothing. `damageTypes` or `tags` limit it, as `DamageReduction`'s.
+ */
+function damageAbsorptionRuleElement(ruleElement, context) {
+  const data = ruleElement.data;
+  if ( !data.pool || (typeof data.pool !== "string") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "DamageAbsorption RuleElement requires a pool id.");
+  }
+  const held = evaluateNumeric({type: "resource-current", resource: data.pool}, context);
+  if ( !held.ok ) return held;
+  return success({
+    damageAdjustments: {
+      absorptions: [{
+        id: data.adjustmentId ?? ruleElement.id,
+        type: "flat",
+        amount: Math.max(held.value, 0),
+        damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
+        tags: normalizeStrings(data.tags),
+        // In its metadata, which the damage resolver keeps on its result: what the durability resolver spends.
+        metadata: {...contributionMetadata(ruleElement, data.metadata), fromPool: data.pool}
       }]
     }
   });

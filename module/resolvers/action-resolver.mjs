@@ -937,6 +937,9 @@ export function resolveActionDamage({damage, targetResolution, attackResolution,
       action: actionContext.action,
       source: actionContext.source,
       weaponDamageScaling: preparedDamage.weaponDamageScaling,
+      // Dealt by an attack's hit, for a reduction only an attack's damage gets (`attackOnly`). shortcut: a creature the
+      // attack missed but still damaged (a miss policy) counts too; split per target if a ward needs it.
+      ...(attackResolution?.hits?.length ? {attackHit: true} : {}),
       ...(damage.context ?? {})
     },
     componentsForTarget: componentsForTargetFromDamage({

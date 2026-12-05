@@ -68,7 +68,9 @@ export function adjustDamageResult(damageResult, profile={}) {
   // 2024: "Resistance and then Vulnerability are applied after all other modifiers", so reductions (Heavy Armor Master,
   // Deflect Attacks) come before them (Q94 (a) default). Absorption, like Temporary Hit Points, takes what is left.
   const immune = applyImmunities(originalComponents, normalizedProfile);
-  const reduced = applyReductions(immune.components, normalizedProfile);
+  // An `attackOnly` reduction (Heavy Armor Master's "hit by an attack") only on damage an attack's hit dealt.
+  const reduced = applyReductions(immune.components, {...normalizedProfile,
+    reductions: normalizedProfile.reductions.filter(reduction => !reduction.attackOnly || (damageResult.context?.attackHit === true))});
   const typed = applyMultipliers(reduced.components, normalizedProfile);
   const absorbed = applyAbsorptions(typed.components, normalizedProfile);
   const held = applyDamageThreshold(absorbed.components, normalizedProfile);
@@ -277,11 +279,16 @@ function applyAbsorptions(components, profile) {
   let adjustedComponents = components.map(component => ({...component, adjustments: [...(component.adjustments ?? [])]}));
   const applications = [];
   const absorptionResults = [];
+  // What each pool (`metadata.fromPool`: DamageAbsorption) has left: several absorptions naming one pool, each with its
+  // own types, share what it holds, each taking from what the earlier ones left.
+  const poolsLeft = new Map();
   for ( const absorption of profile.absorptions ) {
     const matchingTotal = adjustedComponents
       .filter(component => matchesComponent(component, absorption))
       .reduce((sum, component) => sum + component.amount, 0);
-    const absorptionAmount = absorptionAmountFor(absorption, matchingTotal, profile.rounding);
+    const pool = absorption.metadata?.fromPool ?? null;
+    const own = absorptionAmountFor(absorption, matchingTotal, profile.rounding);
+    const absorptionAmount = poolsLeft.has(pool) ? Math.min(own, poolsLeft.get(pool)) : own;
     if ( absorptionAmount <= 0 || matchingTotal <= 0 ) {
       const result = {
         kind: DAMAGE_ADJUSTMENT_KINDS.ABSORPTION,
@@ -328,6 +335,7 @@ function applyAbsorptions(components, profile) {
     };
     applications.push(result);
     absorptionResults.push(result);
+    if ( pool ) poolsLeft.set(pool, remaining);
   }
 
   return {components: adjustedComponents, applications, absorptionResults};
@@ -483,6 +491,7 @@ function normalizeReductions(value) {
       damageTypes: uniqueStrings(entry.damageTypes ?? entry.types ?? entry.damageType),
       tags: uniqueStrings(entry.tags ?? []),
       rounding: entry.rounding ?? null,
+      ...(entry.attackOnly === true ? {attackOnly: true} : {}),
       metadata: clonePlain(entry.metadata ?? {}) ?? {}
     };
   });

@@ -13599,6 +13599,8 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
   const modifier = (domains, value, predicate=null) => rule("Modifier", {domains, modifierType: "untyped",
     ...(value.type === "constant" ? {value: value.value} : {valueExpression: value})}, predicate);
   const adjustments = {dr: [], di: [], dv: [], ci: []};
+  // Damage reductions (dnd5e's negative `traits.dm.amount.<type>`), the types of each amount: one DamageReduction each.
+  const reductions = new Map();
   // Ability score changes, by ability: written as AbilityScore rules once every change is read.
   const scores = {};
   let hover = false;
@@ -13740,6 +13742,14 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       // dnd5e misspells one (Armor of Vulnerability's "bludegoning").
       adjustments[match[1]].push(...String(change.value ?? "").split(/[,;]/).map(entry => entry.trim().toLowerCase()).filter(Boolean)
         .map(entry => ((entry === "bludegoning") ? "bludgeoning" : entry)));
+    } else if ( (match = /^system\.traits\.dm\.amount\.(\w+)$/u.exec(key)) && (type === "add") && /^\s*-/u.test(String(given))
+      && formulaExpression(String(given).trim().replace(/^-\s*/u, ""), {scales}) && !/\bnonmagical\b/iu.test(text) ) {
+      // Heavy Armor Master's "-@prof" on Bludgeoning, Piercing and Slashing: that much off the damage it takes. A reduction
+      // limited to nonmagical weapons (2014) is not read, as damage carries no mark of being magical.
+      const amount = formulaExpression(String(given).trim().replace(/^-\s*/u, ""), {scales});
+      const amountKey = JSON.stringify(amount);
+      if ( !reductions.has(amountKey) ) reductions.set(amountKey, {amount, damageTypes: []});
+      reductions.get(amountKey).damageTypes.push(match[1]);
     } else if ( (key === "system.attributes.movement.walk") && ["override", "downgrade"].includes(type) && Number.isFinite(number) ) {
       // shortcut: a walking Speed set to a value only caps it; raising a Speed this way is not converted.
       rule("ResourceCap", {resources: ["movement"], maximum: Math.max(number, 0)});
@@ -13828,6 +13838,9 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
     if ( entry.override != null ) rule("AbilityScore", {ability, mode: "override", value: entry.override});
     if ( (entry.max != null) && (entry.add == null) ) notes.push(`effect: "${effect.name}" raises ${ability}'s maximum only, not converted`);
   }
+  // Heavy Armor Master's "when you're hit by an attack": only an attack's damage.
+  const attackOnly = /\bhit by an attack\b/iu.test(text) ? {attackOnly: true} : {};
+  for ( const {amount, damageTypes} of reductions.values() ) rule("DamageReduction", {amount, damageTypes, ...attackOnly}, wornWhile(text));
   if ( adjustments.dr.length ) rule("GrantResistance", {damageTypes: adjustments.dr});
   if ( adjustments.di.length ) rule("GrantImmunity", {damageTypes: adjustments.di});
   if ( adjustments.dv.length ) rule("GrantVulnerability", {damageTypes: adjustments.dv});
@@ -13845,6 +13858,15 @@ export function blankChangeValue(key, text) {
   if ( key === "system.attributes.ac.bonus" ) return /\+(\d+) bonus to (?:your |its |their |the target's )?(?:AC|Armor Class)\b/iu.exec(text)?.[1] ?? null;
   const mode = /^system\.attributes\.movement\.(fly|swim|climb|burrow)$/u.exec(key)?.[1];
   return mode ? (new RegExp(`\\b${mode}\\w* speed of (\\d+) (?:feet|ft)\\b`, "iu").exec(text)?.[1] ?? null) : null;
+}
+
+/**
+ * The armor a rule holds only in, by its text's "while you're wearing Heavy armor" (Heavy Armor Master) or "while wearing
+ * armor": a `wearing` predicate, else null. dnd5e's effect holds always, its condition left to the text.
+ */
+export function wornWhile(text) {
+  const match = /\bwhile (?:you(?:['’]re| are) |it(?:['’]s| is) )?wearing (Heavy )?armor\b/iu.exec(String(text ?? ""));
+  return match ? {wearing: match[1] ? {heavy: true} : {armor: true}} : null;
 }
 
 /** dnd5e's unarmored AC calculations: base, then the abilities whose modifiers add. */

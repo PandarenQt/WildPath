@@ -77,13 +77,16 @@ export function planDamageDurabilityMutations({
     }
 
     const target = damageResult.target ?? {};
+    const actorSystem = resolveTargetActorSystem(targetSystems, target, damageResult);
+    const planningSystem = actorSystem ? (working.get(actorSystem) ?? clonePlain(actorSystem)) : null;
     const adjusted = adjustDamageForTarget({
       damageResult,
       target,
       adjustments,
       adjustmentProfiles,
       reductionsByTarget,
-      spentReductions
+      spentReductions,
+      planningSystem
     });
     if ( !adjusted.ok ) {
       failures.push({
@@ -96,7 +99,6 @@ export function planDamageDurabilityMutations({
       continue;
     }
 
-    const actorSystem = resolveTargetActorSystem(targetSystems, target, damageResult);
     if ( !actorSystem ) {
       failures.push({
         code: DAMAGE_DURABILITY_RESOLUTION_CODES.TARGET_ACTOR_SYSTEM_NOT_FOUND,
@@ -108,7 +110,6 @@ export function planDamageDurabilityMutations({
       continue;
     }
 
-    const planningSystem = working.get(actorSystem) ?? clonePlain(actorSystem);
     working.set(actorSystem, planningSystem);
     const mutationPlan = createActorDamageMutationPlan(planningSystem, {
       damageResult: adjusted.damageResult,
@@ -152,10 +153,7 @@ export function planDamageDurabilityMutations({
       metadata
     });
     failures.push(...absorptionPlans.failures);
-    for ( const absorptionPlan of absorptionPlans.mutationPlans ) {
-      mutationPlans.push(absorptionPlan);
-      applyMutationPlanToActorSystemSnapshot(planningSystem, absorptionPlan.plan);
-    }
+    mutationPlans.push(...absorptionPlans.mutationPlans);
   }
 
   return {
@@ -222,14 +220,31 @@ function resolveTargetActorSystem(targetSystems, target, damageResult) {
   });
 }
 
-function adjustDamageForTarget({damageResult, target, adjustments, adjustmentProfiles, reductionsByTarget={}, spentReductions=new Set()}) {
+/**
+ * The profile with each pool's absorption (`metadata.fromPool`: DamageAbsorption) holding what that pool holds in the
+ * working snapshot, so a second damage result on its creature (another dart) finds it spent by the first. Two rules
+ * naming one pool share it (applyAbsorptions). The profile as given without a snapshot.
+ */
+function withPoolsHeld(profile, planningSystem) {
+  if ( !planningSystem || !profile.absorptions.some(entry => entry.metadata?.fromPool) ) return profile;
+  const held = id => {
+    const pool = planningSystem.resources?.[id] ?? (planningSystem.pools ?? []).find(entry => entry.id === id);
+    return Math.max(Number(pool?.value) || 0, 0);
+  };
+  return {...profile, absorptions: profile.absorptions.map(entry => (entry.metadata?.fromPool
+    ? {...entry, amount: held(entry.metadata.fromPool)} : entry))};
+}
+
+function adjustDamageForTarget({damageResult, target, adjustments, adjustmentProfiles, reductionsByTarget={}, spentReductions=new Set(),
+  planningSystem=null}) {
   const targetProfile = resolveTargetLookupValue(adjustmentProfiles, target, damageResult) ?? null;
   // What a reaction took off this creature's own damage (Stone's Endurance), by its Token: one Reaction, one hit, so
   // only its first damage result (Magic Missile's other darts on it keep their damage).
   const found = resolveTargetLookupValue(reductionsByTarget, target, damageResult) ?? null;
   const reductions = (found && !spentReductions.has(found) && ((Number(damageResult.total) || 0) > 0)) ? found : null;
   if ( reductions ) spentReductions.add(reductions);
-  const profile = mergeDamageAdjustmentProfiles(adjustments, targetProfile, ...(reductions ? [{reductions}] : []));
+  const profile = withPoolsHeld(mergeDamageAdjustmentProfiles(adjustments, targetProfile, ...(reductions ? [{reductions}] : [])),
+    planningSystem);
   // A type its attacker picks is picked for this creature before anything reads the result, so its damage events and
   // their tags (originalDamageResult) name the type it took, not the first option.
   const picked = withChosenDamageTypes(damageResult, profile);
@@ -248,9 +263,11 @@ function createAbsorptionMutationPlans({
   const mutationPlans = [];
   const failures = [];
   for ( const absorption of absorptionResults.filter(result => (result.absorbedAmount ?? 0) > 0) ) {
-    const mutationPlan = createActorHealingMutationPlan(actorSystem, {
+    // A pool's absorption spends the pool by what it took (an Arcane Ward); any other heals its resource.
+    const fromPool = absorption.metadata?.fromPool;
+    const mutationPlan = (fromPool ? createActorDamageMutationPlan : createActorHealingMutationPlan)(actorSystem, {
       amount: absorption.absorbedAmount,
-      resourceId: absorption.resourceId ?? "health",
+      resourceId: fromPool ?? absorption.resourceId ?? "health",
       source,
       target,
       metadata: {
@@ -279,6 +296,8 @@ function createAbsorptionMutationPlans({
       target: clonePlain(target),
       plan: mutationPlan
     });
+    // The next builds on it: two absorptions spending one pool spend it in turn.
+    applyMutationPlanToActorSystemSnapshot(actorSystem, mutationPlan);
   }
   return {mutationPlans, failures};
 }
