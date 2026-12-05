@@ -46,6 +46,14 @@
             "tags": [
               "magical"
             ],
+            "targeting": {
+              "eligible": {
+                "equals": {
+                  "path": "actor.system.details.type",
+                  "value": "undead"
+                }
+              }
+            },
             "damage": [
               {
                 "id": "damage-1",

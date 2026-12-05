@@ -144,6 +144,19 @@ const SEES_ITS_USER = /\bIf the target can see (?:the|it|you)\b/iu;
  */
 const SEEN_BY_SOURCE = Object.freeze({equals: Object.freeze({path: "seenBySource", value: true})});
 const SEEN_BY_ITS_USER = /\b(?:Saving Throw|Attack Roll)\s*:[^.]*?\b(?:it|creatures?|targets?)(?: within it (?:feet|it))? the it can see\b/u;
+/**
+ * The sight a turn aura's text asks (turnAreaTrigger): its creature seen by the one whose turn it is ("any Beast or Humanoid
+ * that starts its turn within 30 feet of the hag and can see the hag": SEES_SOURCE), or seeing it ("if the spirit can see
+ * it", "a creature the spirit can see starts its turn": SEEN_BY_SOURCE); not its summoner's ("you can see") nor a target's.
+ * Both when it says both (a gaze's "a creature that can see the gorgon's eyes ... if the gorgon ... can see the creature");
+ * "if the creature can see the gorgon" is the creature's sight.
+ */
+export const turnAuraSight = text => {
+  const sees = /\b(?:and|that|who|the creatures?) can see (?!(?:the|that) creatures?\b)/iu.test(text);
+  const seen = /\bcan see (?:the|that) creatures?\b/iu.test(text)
+    || /\b(?:the (?!target\b|creatures?\b)(?:(?!\b(?:the|and|that|who)\b)[^.,]){1,40}?|it) can see\b/iu.test(text);
+  return (sees && seen) ? {all: [SEES_SOURCE, SEEN_BY_SOURCE]} : sees ? SEES_SOURCE : seen ? SEEN_BY_SOURCE : null;
+};
 /** The same in 2014 words: "The mummy targets one creature it can see within 60 feet of it" (Dreadful Glare), not a spell's "you". */
 const TARGETS_SEEN = /\btargets one creature (?:it|the \w+) can see\b/iu;
 /**
@@ -11230,9 +11243,20 @@ function turnAreaTrigger(options) {
     : /\bof (?:its|their|your|the [^.,]{1,60}?'s) choice\b/iu.test(text);
   // "(other than you)" and 2014's ", other than you,": a summon's aura spares its summoner (`around.notSummoner`, Q76).
   const notSummoner = /\(other than you\)|, other than you,/iu.test(text);
-  // What it says of whom or when that the Trigger does not check.
+  // Whom it reaches by sight ("and can see the hag", "if the spirit can see it") and by kind ("any Beast or Humanoid that
+  // starts its turn", or a lookup of dnd5e's affects.special): its Action's `targeting.eligible`, which the dispatcher reads
+  // for each creature around it (actsOn).
+  const sight = turnAuraSight(text);
+  const types = others && creatureTypesIn(/\b(?:any|each) \[\[lookup @target\.affects\.special\b/u.test(raw)
+    ? (activity.target?.affects?.special ?? "") : others[1]);
+  const kind = types && ((types.length > 1) ? {oneOf: {path: "actor.system.details.type", values: types}}
+    : {equals: {path: "actor.system.details.type", value: types[0]}});
+  const eligible = (sight && kind) ? {all: [structuredClone(sight), kind]} : (kind ?? (sight && structuredClone(sight)));
+  // What it says of whom or when that the Trigger does not check: a sight it did not read, a hag's "true form" (seeing
+  // her while her illusion hides it still counts).
   // A burst as it dies "or the spell ends" is its caller's twin on `creature.dismissed` (spellEndsToo), so no note.
-  for ( const qualifier of [/\bcan see(?: it\b)?/iu, ...((dies && spellEndsToo(lookupsRead(plainText(document)))) ? [] : [/\bor the spell ends\b/iu])] ) {
+  for ( const qualifier of [...(sight ? [/\btrue form\b/iu] : [/\bcan see(?: it\b)?/iu]),
+    ...((dies && spellEndsToo(lookupsRead(plainText(document)))) ? [] : [/\bor the spell ends\b/iu])] ) {
     const said = qualifier.exec(text)?.[0];
     if ( said ) notes.push(`trigger: "${said}" is by hand`);
   }
@@ -11248,6 +11272,7 @@ function turnAreaTrigger(options) {
     around: swallowed ? {swallowed: true} : {radius: size, affects: enemies ? "enemies" : "others", ...(others ? {on: "others"} : {}),
       ...(notSummoner ? {notSummoner: true} : {})},
     action: {schemaVersion: 1, id: definition.id, label: document.name, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
+      ...(eligible ? {targeting: {eligible}} : {}),
       ...((chooses || definition.draw) ? {configuration: [...(chooses ? [useChoice(document.name)] : []),
         ...(definition.draw ? definition.configuration.filter(choice => choice.id === definition.draw.choiceId) : [])]} : {}),
       ...(definition.draw ? {draw: definition.draw} : {}),

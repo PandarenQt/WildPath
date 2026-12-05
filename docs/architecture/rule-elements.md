@@ -778,7 +778,11 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
 - With `on: "others"`, it runs when another creature's own turn starts or ends within `radius` feet, on that creature
   (a Pit Fiend's Fear Aura: "any enemy that starts its turn in the aura"; a Ghast's Stench). The converter reads a 2024
   stat block's lookups as words, and its distance from "within N feet" or the activity's range (2026-10-23: a Sea Hag's
-  Vile Appearance, 30 feet). shortcut: "Beast or Humanoid" and "can see its true form" are not checked.
+  Vile Appearance, 30 feet). Whom it reaches by sight or kind is its Action's `targeting.eligible` (2026-12-05, gap F3),
+  which the dispatcher checks for each creature around it: "and can see the hag" is `seesSource`, "if the spirit can
+  see it" or "a creature the spirit can see" `seenBySource` (Stony Lethargy), both when a gaze says both, and "any Beast or Humanoid that starts its
+  turn" (or its lookup of the activity's `affects.special`) their creature types. shortcut: seeing a disguised Sea Hag
+  counts as seeing her "true form" (a note says so); a sight its summoner has ("you can see") stays by hand.
 - Its event decides cover (2026-11-20, Q37, Q103 defaults): on `turn.started` or `turn.ended` (its own or another's
   turn) it is a lasting aura and gives no cover (`noCover`, senses-and-cover.md), unless it picks one creature
   (`targetChoice: {from: "around"}`, the Faithful Hound's bite); on any other event (`creature.died`'s Death Burst,

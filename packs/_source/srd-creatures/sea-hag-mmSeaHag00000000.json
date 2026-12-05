@@ -1669,6 +1669,27 @@
                 "tags": [
                   "creature:sea-hag"
                 ],
+                "targeting": {
+                  "eligible": {
+                    "all": [
+                      {
+                        "equals": {
+                          "path": "seesSource",
+                          "value": true
+                        }
+                      },
+                      {
+                        "oneOf": {
+                          "path": "actor.system.details.type",
+                          "values": [
+                            "beast",
+                            "humanoid"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
                 "save": {
                   "ability": "wits",
                   "dc": {
@@ -1731,7 +1752,7 @@
           },
           "conversion": {
             "notes": [
-              "trigger: \"can see\" is by hand"
+              "trigger: \"true form\" is by hand"
             ]
           }
         }
@@ -2049,7 +2070,7 @@
           "Coven Magic: activation: 10 minute is not an action-economy cost",
           "Coven Magic: save: a failure marks its creature (narrative)",
           "Coven Magic: \"Create Sensor\" is passive or triggered (narrative): not automated",
-          "Vile Appearance: trigger: \"can see\" is by hand",
+          "Vile Appearance: trigger: \"true form\" is by hand",
           "Illusory Appearance: effect: \"Disguised\" marks its creature (narrative)"
         ]
       }
