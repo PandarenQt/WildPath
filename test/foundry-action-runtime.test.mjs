@@ -694,6 +694,15 @@ test("succeed instead (a test offer): a failed save its item covers succeeds, fo
   assert.equal(await asleep(["unconscious"]), 0, "not while Unconscious");
   assert.equal(await asleep(["stunned"]), 1, "still while only Stunned");
   assert.equal(await asleep(["unconscious"], {...RING, reaction: false}), 1, "an offer without the key is unchanged");
+  // `requires` (Luck Blade's Luck): offered only while its bearer has a working binding of that key on one of its Items.
+  const bound = (binding) => offered({}, fortitudeBlast("agility"), {prepareTarget: actor => {
+    wearing({offer: {...RING, requires: {equals: {path: "enchantments.luck-blade", value: true}}}})(actor);
+    actor.items.push({id: "sword", name: "Longsword", type: "weapon", system: {active: true},
+      effects: binding ? [{flags: {wildpath: {enchantment: {key: "luck-blade"}}}, disabled: binding === "disabled"}] : []});
+  }});
+  assert.equal(await bound("working"), 1, "with its working binding");
+  assert.equal(await bound("disabled"), 0, "not while its binding gives nothing");
+  assert.equal(await bound(null), 0, "not without its binding");
   // A success needs no Legendary Resistance: it is not asked after the ring.
   const legendary = await plannedWithConditions(fortitudeBlast("agility"), {saveRoll: failing, prepareTarget: wearing({legendary: true})});
   const afterRing = choose(legendary.state, "test-offer:ring");

@@ -2851,12 +2851,14 @@ function statusBarsOffer(spec, actor, foe=false) {
 /**
  * Whether a test offer's Item counts: active, attuned when it needs it, and the magic item that brought it (`grantedBy`)
  * equipped and attuned (2024), as its reactions (tokenReactions) and its Actions do; and not suppressed on its `bearer`
- * (sourceSuppressed: a Ring of Evasion inside an Antimagic Field).
+ * (sourceSuppressed: a Ring of Evasion inside an Antimagic Field); and its `requires` met by its bearer, over what an
+ * Action's `requires` sees (requiresContext: Luck Blade's Luck only while its binding gives its benefits, Q43 (c)).
  */
 function offerItemCounts(item, items, bearer) {
   const gear = item.flags?.wildpath?.grantedBy ? items.find(entry => entry?.id === item.flags.wildpath.grantedBy) : null;
+  const requires = item.flags?.wildpath?.testOffer?.requires;
   return ![item, gear].some(entry => entry && ((entry.system?.active === false) || (entry.system?.attunement === "required")))
-    && !sourceSuppressed(item, bearer);
+    && !sourceSuppressed(item, bearer) && (!requires || evaluatePredicate(requires, requiresContext(bearer)).ok);
 }
 
 /**

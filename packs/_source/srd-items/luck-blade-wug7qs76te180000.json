@@ -1,0 +1,67 @@
+{
+  "_id": "wug7qs76te180000",
+  "_key": "!items!wug7qs76te180000",
+  "name": "Luck Blade",
+  "type": "feature",
+  "img": "icons/weapons/swords/sword-guard-worn-gold.webp",
+  "system": {
+    "active": true,
+    "description": "<p><em>Weapon (Glaive, Greatsword, Longsword, Rapier, Scimitar, Sickle, or Shortsword), Legendary (Requires Attunement)</em></p><p>You gain a +1 bonus to attack rolls and damage rolls made with this magic weapon. While the weapon is on your person, you also gain a +1 bonus to saving throws.</p><p><strong>Luck.</strong> If the weapon is on your person, you can call on its luck (no action required) to reroll one failed D20 Test if you don't have the Incapacitated condition. You must use the second roll. Once used, this property can't be used again until the next dawn.</p><p><strong>Wish.</strong> The weapon has 1d3 charges. While holding it, you can expend 1 charge and cast <em>Wish</em> from it. Once used, this property can't be used again until the next dawn. The weapon loses this property if it has no charges.</p><p></p>",
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "luck-blade-luck-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "luck-blade-luck",
+          "label": "Luck Blade (Luck)",
+          "maximum": {
+            "type": "constant",
+            "value": 1
+          },
+          "recovery": "longRest"
+        }
+      }
+    ]
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "dmgLuckBlade0000",
+        "type": "weapon",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "luck-blade",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": []
+      },
+      "testOffer": {
+        "tests": [
+          "check",
+          "save",
+          "attack"
+        ],
+        "reroll": true,
+        "unlessStatus": [
+          "incapacitated",
+          "stunned",
+          "paralyzed",
+          "petrified",
+          "unconscious"
+        ],
+        "pool": "luck-blade-luck",
+        "requires": {
+          "equals": {
+            "path": "enchantments.luck-blade",
+            "value": true
+          }
+        }
+      }
+    }
+  }
+}

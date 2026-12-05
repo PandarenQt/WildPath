@@ -1662,3 +1662,41 @@ test("a poison's counted repeat (Burnt Othur Fumes): a marker its failure gives 
   const plain = fumes("<p>A creature subjected to it must succeed on a DC 13 Constitution saving throw or take 10 (3d6) Poison damage.</p>");
   assert.equal(actions(plain)[0].system.definition.effects, undefined);
 });
+
+test("a made-from weapon's once-a-dawn reroll and a gear's set natural are test offers (Luck Blade's Luck, Clockwork Amulet)", () => {
+  // Luck Blade's Luck rides its binding: a reroll of a failed D20 Test from its activity's own pool (not the Wish's charges),
+  // never while Incapacitated, offered only while the binding gives its benefits; its "1d20" is the reroll, not a bonus.
+  const bonus = [["name", "Luck Blade ({})"], ["system.magicalBonus", 1, "upgrade"], ["system.attunement", "required"]];
+  const luck = passive("utility", {_id: "actluck", name: "Luck", roll: {formula: "1d20"}, consumption: {targets: [{type: "activityUses", value: "1"}]},
+    uses: {spent: 0, max: "1", recovery: [{period: "dawn", type: "recoverAll"}]}});
+  const wish = activity("utility", {_id: "actwish", name: "Wish", consumption: {targets: [{type: "itemUses", value: "1"}]}});
+  const bladeDoc = madeFrom({name: "Luck Blade", identifier: "luck-blade", effects: [{_id: "bladeenchant0000", changes: bonus}], others: {a: luck, b: wish}});
+  bladeDoc.system.uses = {spent: 0, max: "3", recovery: []};
+  const blade = convertItem(bladeDoc);
+  const offering = blade.items.find(item => item.flags.wildpath.testOffer);
+  assert.deepEqual(offering?.flags.wildpath.testOffer, {tests: ["check", "save", "attack"], reroll: true,
+    unlessStatus: ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"], pool: "luck-blade-luck",
+    requires: {equals: {path: "enchantments.luck-blade", value: true}}});
+  assert.deepEqual(offering.system.ruleElements.map(rule => [rule.data.resourceId, rule.data.maximum.value, rule.data.recovery]),
+    [["luck-blade-luck", 1, "longRest"]], "its own pool, once per dawn");
+  assert.equal(blade.notes.some(note => note.includes("\"Luck\"")), false, "no longer by hand");
+  assert.equal(evaluatePredicate(offering.flags.wildpath.testOffer.requires, {enchantments: {"luck-blade": true}}).ok, true);
+  assert.equal(evaluatePredicate(offering.flags.wildpath.testOffer.requires, {enchantments: {}}).ok, false, "not without its binding");
+  // Another made-from weapon's Luck is not read.
+  const other = convertItem(madeFrom({effects: [{_id: "bladeenchant0000", changes: bonus}], others: {a: luck}}));
+  assert.equal(other.items.some(item => item.flags.wildpath.testOffer), false);
+  assert.ok(other.notes.includes("\"Luck\" is passive or triggered: not automated"));
+
+  // Clockwork Amulet: an attack roll's d20 becomes a 10, from the amulet's own once-a-dawn use, as a feature it brings.
+  const amuletOf = uses => convertItem(doc("equipment", "Clockwork Amulet", "clockwork-amulet", {type: {value: "trinket"}, uses,
+    activities: {a: passive("utility", {_id: "actforgo", name: "Forgo Roll", roll: {formula: "10"},
+      consumption: {targets: [{type: "itemUses", value: "1"}]}})}}));
+  const amulet = amuletOf({spent: 0, max: "1", recovery: [{period: "dawn", type: "recoverAll"}]});
+  const offer = amulet.items.find(item => item.flags.wildpath.testOffer);
+  assert.deepEqual([offer?.type, offer?.flags.wildpath.testOffer], ["feature", {tests: ["attack"], setNatural: 10, pool: "clockwork-amulet"}]);
+  assert.equal(amulet.notes.some(note => note.includes("Forgo Roll")), false);
+  // With no use to spend it is not offered for free: its text stays by hand.
+  const unlimited = amuletOf({spent: 0, max: "", recovery: []});
+  assert.equal(unlimited.items.some(item => item.flags.wildpath.testOffer), false);
+  assert.ok(unlimited.notes.some(note => note.startsWith("\"Forgo Roll\" is passive or triggered")));
+});

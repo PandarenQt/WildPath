@@ -871,6 +871,12 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
   Q69): the side the roll falls on (its bearer's own or an ally's failure, or a foe's success) needs its own status, and a
   side left out needs none. The "succeed instead" rows carry
   `unlessStatus: "unconscious"` (Q22). Legendary Resistance and the other offers are unchanged (Q96 default).
+- **Requires (2026-12-05):** `testOffer.requires`, a predicate over what an Action's `requires` sees of its bearer
+  (requiresContext), offers it only while that holds (`offerItemCounts`, for its own and its allies' offers). The converter
+  gives what a magic item made from a base item carries `{equals: {path: "enchantments.<key>", value: true}}`, so Luck
+  Blade's Luck (a reroll of a failed D20 Test once per dawn, its activity's own pool) is offered only while its binding
+  gives its benefits, as its Wish is used (Q43 (c)). Other plausible uses: an offer only while wearing no armor, or while
+  a creature has a resource left.
 - **A status its bearer gives (2026-11-21):** `testOffer.givenStatus: "<status id>"` makes the offer a thing its bearer
   hands out. A creature with an enabled effect giving that status from the bearer (its `sourceRef`) is offered it on its
   own failed roll, decides itself, and the bearer pays from its own pool (registered as a paying ally, so the commit

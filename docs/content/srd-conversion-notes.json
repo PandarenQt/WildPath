@@ -566,9 +566,6 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "concentration: its caster concentrates; what it sustains is by hand"
   ],
-  "Luck Blade [dmgLuckBlade0000]": [
-    "\"Luck\" is passive or triggered: not automated"
-  ],
   "Magic Circle [phbsplMagicCircl]": [
     "activation: 1 minute is not an action-economy cost",
     "area: what else its description says is by hand"

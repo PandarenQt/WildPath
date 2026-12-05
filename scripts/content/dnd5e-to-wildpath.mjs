@@ -1664,6 +1664,13 @@ const TEST_OFFERS = Object.freeze({
   "dark-ones-own-luck": {tests: ["check", "save"]},
   // 2024 Stroke of Luck: a failed D20 Test becomes a 20, once per Short Rest.
   "stroke-of-luck": {tests: ["check", "save", "attack"], setNatural: 20},
+  // 2024 Luck Blade's Luck: a failed D20 Test rerolled once per dawn (its activity's uses), never while Incapacitated (or a
+  // condition including it, as Ambush's list); only while its binding gives its benefits (`requires`, Q43 (c)), as its Wish.
+  "luck-blade/Luck": {tests: ["check", "save", "attack"], reroll: true,
+    unlessStatus: ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"]},
+  // 2024 Clockwork Amulet: an attack roll's d20 counts as a 10, once per dawn (its uses). shortcut: offered after a miss, as
+  // Stroke of Luck (the Portent ruling moves a before-the-roll d20 to after it).
+  "clockwork-amulet": {tests: ["attack"], setNatural: 10},
   // 2024 Boon of Combat Prowess, Peerless Aim: "When you miss with an attack roll, you can hit instead", once until the start
   // of its next turn (its own pool, which TRAITS gives: dnd5e gives the boon no activity). shortcut: one d20 against several
   // targets hits each it missed.
@@ -3247,6 +3254,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // Activities another Action folds in (a lasting area's repeat: areaRepeat; ACTIONS_BY_HAND `folds`): not passive abilities.
   const folded = new Set();
   let testOffer = null;
+  // The test offer's own pool when its activity spends its own uses (Luck Blade's Luck once per dawn), not the item's.
+  let testOfferRule = null;
   let rollModeOffer = null;
   // Its reactions running another of its Actions as its pool overfills (spellAnswer's `overfillsAs`), for withItemEnds.
   const overfills = [];
@@ -3367,10 +3376,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const offered = TEST_OFFERS[`${identifierOf(document)}/${activity.name}`] ?? TEST_OFFERS[identifierOf(document)];
     if ( offered ) {
       const faces = offered.reroll ? null : testOfferFaces(activity.roll?.formula, scales);
-      const offerPool = offered.pool ?? targetPoolId(activity.consumption?.targets?.[0] ?? {}, pool, names);
+      const spends = activity.consumption?.targets?.[0] ?? {};
+      const ownPool = (spends.type === "activityUses") ? activityPool({document, activity, scales}) : null;
+      const offerPool = offered.pool ?? ownPool?.id ?? targetPoolId(spends, pool, names);
       // What it spends of that pool (2014 Seeking Spell's 2 Sorcery Points; one when unsaid).
-      const offerAmount = number(activity.consumption?.targets?.[0]?.value) ?? 1;
-      const bonus = (offered.reroll && activity.roll?.formula) ? formulaExpression(activity.roll.formula, {scales}) : null;
+      const offerAmount = number(spends.value) ?? 1;
+      // A reroll's roll is its bonus, not the new d20 itself (Luck Blade's "1d20").
+      const bonus = (offered.reroll && activity.roll?.formula && !/^\s*1?d20\s*$/iu.test(activity.roll.formula))
+        ? formulaExpression(activity.roll.formula, {scales}) : null;
       if ( offered.pool || ((faces || offered.setNatural || offered.reroll || offered.succeed || offered.uncritical || (offered.add != null))
         && offerPool) ) {
         // What of its rule it leaves by hand (`note`: Cosmic Omen's one side a day).
@@ -3378,6 +3391,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         if ( note ) allNotes.push(note);
         testOffer = offered.pool ? structuredClone(row)
           : {...row, pool: offerPool, ...((offerAmount > 1) ? {amount: offerAmount} : {}), ...(faces ? {faces} : {}), ...(bonus ? {bonus} : {})};
+        if ( !offered.pool && ownPool ) testOfferRule = ownPool.rule;
         continue;
       }
     }
@@ -4545,7 +4559,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   if ( (testOffer || rollModeOffer) && (GEAR_TYPES.has(document.type) || items.length) ) {
     const offerId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:offer`) : document._id;
     items.push({_id: offerId, _key: `!items!${offerId}`, name: document.name, type: "feature", img,
-      system: {active: true, description, ruleElements: [pool?.rule].filter(Boolean)},
+      system: {active: true, description, ruleElements: [testOfferRule ?? pool?.rule].filter(Boolean)},
       flags: {wildpath: {source, conversion: {notes: []}, ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {})}}});
   }
   // What ends it (its last charge, an overfill, an explosion), on its Items, before its gear takes its notes.
@@ -4610,6 +4624,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // Portent's and Infuse Item's dnd5e use counts are no pool: its dice are (portentDice), and its limit is the
       // enchantments' (itemEnchantDefinition).
       system: {active: true, description, ruleElements: [(["portent", "infuse-item"].includes(identifierOf(document)) || FREE_CASTS[identifierOf(document)]) ? null : pool?.rule,
+        testOfferRule,
         ...(trait?.rules ?? []), ...initiativeRules,
         // A paladin's aura is what it grants those around it, not what its dnd5e effect gives the paladin alone.
         ...(PALADIN_AURAS[identifierOf(document)] ? [paladinAura(identifierOf(document))] : passive),
@@ -4737,11 +4752,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const bindingEnchant = items.find(item => item.system?.definition?.enchant)?.system.definition.enchant;
   const binding = (!GEAR_TYPES.has(document.type) && bindingEnchant && (bindingEnchant.attunement || templateEnchant(document, activities)))
     ? bindingEnchant.key : null;
+  const bound = binding ? {equals: {path: `enchantments.${binding}`, value: true}} : null;
   if ( binding ) for ( const item of items.filter(entry => (entry.type === "action") && !entry.system.definition?.enchant) ) {
-    const bound = {equals: {path: `enchantments.${binding}`, value: true}};
     const {definition} = item.system;
     item.system.definition = {...definition, requires: definition.requires ? {all: [definition.requires, bound]} : bound};
   }
+  // And its test offer (Luck Blade's Luck): the offer's `requires`, over the same context.
+  if ( binding ) for ( const item of items.filter(entry => entry.flags?.wildpath?.testOffer) ) item.flags.wildpath.testOffer.requires = bound;
   // What it costs and how rare it is, on Actions that stand for it with no gear (an SRD Longbow, a Potion of Healing).
   const price = priceInGold(system.price);
   if ( price || system.rarity ) for ( const item of items.filter(entry => entry.type === "action") ) {
