@@ -95,7 +95,8 @@
             "spell:augury",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -173,7 +174,8 @@
             "component:verbal",
             "component:somatic",
             "component:material",
-            "component:costly-material"
+            "component:costly-material",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -371,7 +373,8 @@
             "spell:identify",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -1548,7 +1551,8 @@
             "spell:unseen-servant",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -1860,7 +1864,8 @@
             "school:divination",
             "spell:detect-magic",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [

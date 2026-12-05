@@ -25,7 +25,44 @@
       "conversion": {
         "notes": []
       },
-      "metamagic": "distant"
+      "metamagic": "distant",
+      "castOption": {
+        "choice": {
+          "id": "metamagic",
+          "label": "WILDPATH.METAMAGIC.Choice",
+          "none": "WILDPATH.METAMAGIC.None"
+        },
+        "value": "distant",
+        "order": 4,
+        "name": "WILDPATH.METAMAGIC.Name.distant",
+        "label": "WILDPATH.METAMAGIC.Cost",
+        "cost": {
+          "capability": "font-of-magic",
+          "amount": 1
+        },
+        "effects": [
+          {
+            "type": "scale-range",
+            "factor": 2,
+            "touch": {
+              "value": 30,
+              "unit": "ft"
+            }
+          },
+          {
+            "type": "add-tags",
+            "tags": [
+              "metamagic",
+              "metamagic:distant"
+            ]
+          }
+        ],
+        "when": {
+          "notTagsAny": [
+            "teleport"
+          ]
+        }
+      }
     }
   }
 }

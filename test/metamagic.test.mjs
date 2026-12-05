@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {withMetamagic} from "../module/helpers/metamagic.mjs";
+import {withCastOptions as withMetamagic} from "../module/helpers/cast-options.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {withTestOffers} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
@@ -96,7 +96,8 @@ test("Metamagic: Extended doubles to 24 hours at most, with Advantage on Concent
   // Subtle: its components go, so Counterspell can't see it; a costly material would stay.
   const subtle = resolveActionConfiguration({definition: withMetamagic(lasting(1), actor), actorSystem: actor.system,
     choices: {metamagic: "subtle"}}).configuration.effectiveDefinition;
-  assert.deepEqual(subtle.tags, ["spell", "component:none"]);
+  // It carries its option's tags too (add-tags), which action.completed reads.
+  assert.deepEqual(subtle.tags, ["spell", "component:none", "metamagic", "metamagic:subtle"]);
 });
 
 test("Metamagic: what its rules forbid (a level 1+ spell after a Quickened one) is greyed on the bar, with the reason", async () => {

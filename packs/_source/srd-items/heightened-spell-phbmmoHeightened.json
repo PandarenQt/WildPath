@@ -25,7 +25,36 @@
       "conversion": {
         "notes": []
       },
-      "metamagic": "heightened"
+      "metamagic": "heightened",
+      "castOption": {
+        "choice": {
+          "id": "metamagic",
+          "label": "WILDPATH.METAMAGIC.Choice",
+          "none": "WILDPATH.METAMAGIC.None"
+        },
+        "value": "heightened",
+        "order": 6,
+        "name": "WILDPATH.METAMAGIC.Name.heightened",
+        "label": "WILDPATH.METAMAGIC.Cost",
+        "cost": {
+          "capability": "font-of-magic",
+          "amount": 2
+        },
+        "effects": [
+          {
+            "type": "set-save",
+            "key": "heightened",
+            "value": true
+          },
+          {
+            "type": "add-tags",
+            "tags": [
+              "metamagic",
+              "metamagic:heightened"
+            ]
+          }
+        ]
+      }
     }
   }
 }

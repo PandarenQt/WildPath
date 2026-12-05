@@ -15,7 +15,8 @@
         "school:illusion",
         "spell:phantom-steed",
         "component:verbal",
-        "component:somatic"
+        "component:somatic",
+        "ritual"
       ],
       "costs": {
         "allOf": []

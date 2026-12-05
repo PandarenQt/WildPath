@@ -417,6 +417,12 @@ pool spent "up to the level of the slot you expend".
   - `{type: "set-range", range}` sets its range (Distant Spell).
   - `{type: "scale-duration", factor}` multiplies its effects' and concentration's durations (Extended Spell).
   - `replace-damage-type` takes a fixed `damageType` too (Transmuted Spell).
+- **`{type: "set-duration", duration: {value, units}, concentration?: false}` (2026-12-05)** makes what the Action
+  sustains last `duration`: its effects that last, its summon (`rounds`), its lasting area (whole rounds), its form and
+  its own concentration. With `concentration: false` none of them needs Concentration and its `concentration` goes, so
+  it starts none (Dragon Companion's cast option, classes-and-spellcasting.md "Cast options").
+- **`{type: "add-tags", tags}` (2026-12-05)** puts `tags` on the use, which action.completed Triggers and turn records
+  read (a Metamagic option's `metamagic`, `metamagic:<option>`; Quickened's `no-leveled-spell-after`).
 - **`{type: "set-check", check}` (2026-11-21)** sets the Action's check to the one its choice decides: Escape and Free
   holding it by a Grappled and a Restrained set the chosen hold's skill, DC and `escapes`, beside `keep-effect` keeping
   its removal row. Any Action whose check depends on a choice can use it.

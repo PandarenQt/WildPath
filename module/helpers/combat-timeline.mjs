@@ -18,6 +18,14 @@ export const DURATION_UNITS = Object.freeze({
   PERMANENT: "permanent"
 });
 
+const SECONDS = Object.freeze({seconds: 1, second: 1, rounds: 6, round: 6, turns: 6, minutes: 60, minute: 60, hours: 3600, hour: 3600,
+  days: 86400, day: 86400});
+
+/** A duration's length in seconds (rounds are 6), or 0 when it has none or none known. */
+export function durationSeconds(duration) {
+  return (Number(duration?.value) || 0) * (SECONDS[String(duration?.units ?? "")] ?? 0);
+}
+
 export const DURATION_TICK_TIMING = Object.freeze({
   TURN_START: "turnStart",
   TURN_END: "turnEnd",

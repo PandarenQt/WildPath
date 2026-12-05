@@ -15,7 +15,8 @@
         "school:illusion",
         "spell:silence",
         "component:verbal",
-        "component:somatic"
+        "component:somatic",
+        "ritual"
       ],
       "costs": {
         "allOf": [

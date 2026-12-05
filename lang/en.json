@@ -531,6 +531,14 @@
       "Points": "{spent} of {budget} points spent (each score 8 to 15).",
       "OutOfRange": "Each score is 8 to 15."
     },
+    "CASTOPTION": {
+      "Choice": "Cast option",
+      "None": "None",
+      "Cost": "{name} (costs {cost})",
+      "CostOne": "{name} (costs 1)",
+      "Free": "{name}",
+      "NoConcentration": "{name}: no Concentration"
+    },
     "METAMAGIC": {
       "heightened": "Heightened Spell: which creature has Disadvantage on its save?",
       "careful": "Careful Spell: which creatures succeed on their saves?",
@@ -544,7 +552,7 @@
       "TransmutedFrom": "Transmuted Spell: {from} to {type} ({cost} points)",
       "TransmutedFromOne": "Transmuted Spell: {from} to {type} (1 point)",
       "EmpoweredOne": "Empowered Spell: reroll 1 damage die (1 point)",
-      "EmpoweredMany": "Empowered Spell: reroll up to {count} damage dice (1 point)",
+      "Empowered": "Empowered Spell: reroll up to {count} damage dice (1 point)",
       "Name": {
         "quickened": "Quickened Spell",
         "twinned": "Twinned Spell",

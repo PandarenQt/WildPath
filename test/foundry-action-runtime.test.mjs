@@ -8719,17 +8719,20 @@ test("turn.started: a pick around it (the Faithful Hound's bite) is no aura: a w
   assert.equal(hound.targetActor.system.resources.health.value, 29, "Total Cover from the wall: not bitten");
 });
 
-test("actionCompletedEvent: cast, slot and Metamagic tags; a follow-up of a spell already cast is no cast", () => {
+test("actionCompletedEvent: cast, slot and its options' tags; a follow-up of a spell already cast is no cast", () => {
   const state = (definition, {choices={}, paid=[]}={}) => ({id: "resolution:x", actionDefinition: definition, targets: [{actorId: "a", tokenId: "t"}],
     configuration: {choices, castingLevel: 2}, results: {paymentResolution: {paymentPlan: {resources: paid.map(resourceId => ({resourceId}))}}}});
   const spell = {id: "action:sleep", tags: ["spell", "school:enchantment"], metadata: {spellLevel: 1}};
-  const event = actionCompletedEvent({state: state(spell, {choices: {metamagic: "transmuted-fire", empowered: "no"}, paid: ["spell-slot.2"]})});
-  assert.deepEqual(event.tags, ["spell", "school:enchantment", "spell:leveled", "id:action:sleep", "cast", "slot", "metamagic",
-    "metamagic:transmuted"]);
+  // A chosen Metamagic option's tags are its effective definition's (add-tags), not read from its choice.
+  const transmuted = {...state(spell, {paid: ["spell-slot.2"]})};
+  transmuted.configuration.effectiveDefinition = {...spell, tags: [...spell.tags, "metamagic", "metamagic:transmuted"]};
+  const event = actionCompletedEvent({state: transmuted});
+  assert.deepEqual(event.tags, ["spell", "school:enchantment", "metamagic", "metamagic:transmuted", "spell:leveled", "id:action:sleep",
+    "cast", "slot"]);
   assert.deepEqual([event.targets, event.data], [[{actorId: "a", tokenId: "t"}], {actionDefinitionId: "action:sleep", castLevel: 2,
     resolutionId: "resolution:x"}]);
-  assert.deepEqual(actionCompletedEvent({state: state(spell, {choices: [{id: "metamagic", value: "none"}, {id: "empowered", value: "empowered"}],
-    paid: ["spell-slot.pact"]})}).tags.slice(-4), ["cast", "slot", "metamagic", "metamagic:empowered"]);
+  assert.deepEqual(actionCompletedEvent({state: state(spell, {choices: {metamagic: "quickened"}, paid: ["spell-slot.pact"]})}).tags.slice(-3),
+    ["id:action:sleep", "cast", "slot"], "a choice's id or value is no tag");
   const flameBladeAttack = {...spell, configuration: [{id: "spell-level", fromCast: true, options: []}]};
   assert.equal(actionCompletedEvent({state: state(flameBladeAttack)}).tags.includes("cast"), false);
   // A follow-up that does not scale has no such choice, only its mark (Dispel Evil and Good's Dismissal).

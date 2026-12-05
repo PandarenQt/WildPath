@@ -18,6 +18,7 @@ import {assistedEffect, commonAction} from "../../module/helpers/common-actions.
 import {runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 import {ATTUNEMENT_SLOTS} from "../../module/helpers/effect-sources.mjs";
+import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
 
 /** dnd5e ability keys to WildPath's. */
 export const ABILITY_MAP = Object.freeze({str: "might", dex: "agility", con: "fortitude", int: "intellect", wis: "wits", cha: "presence"});
@@ -1526,9 +1527,10 @@ const SPELL_CHOICES = Object.freeze({
  * Faithful Steed's Find Steed once per Long Rest (its paladin class grants the spell, always prepared).
  */
 const FREE_CASTS = Object.freeze({"faithful-steed": {spells: ["find-steed"], recovery: "longRest"},
-  // 2024 Dragon Companion: Summon Dragon once per Long Rest without a slot (its dnd5e uses are this pool). shortcut: casting it
-  // without Concentration (1 minute) is by hand; upgrade with a free cast's own configuration.
-  "dragon-companion": {spells: ["summon-dragon"], recovery: "longRest", note: "free cast: Summon Dragon without Concentration (1 minute) is by hand"},
+  // 2024 Dragon Companion: Summon Dragon once per Long Rest without a slot (its dnd5e uses are this pool); casting it
+  // without Concentration is its cast option (concentrationFreeCast). shortcut: casting it without a Material component is
+  // by hand; upgrade with a standing cast option that needs no choice.
+  "dragon-companion": {spells: ["summon-dragon"], recovery: "longRest", note: "free cast: Summon Dragon without a Material component is by hand"},
   // Its level 1 spell, whichever it gave (`granted`); each copy of the feat its own pool (`perItem`: `{item}` in the pool's
   // id is the feat Item's id), since the feat may be taken again with another list.
   "magic-initiate": {spells: [], granted: true, perItem: true, recovery: "longRest"},
@@ -1539,6 +1541,30 @@ const FREE_CASTS = Object.freeze({"faithful-steed": {spells: ["find-steed"], rec
   // 2024 Natural Recovery: one of the level 1+ spells its Circle of the Land Spells gave, once per Long Rest.
   "natural-recovery": {spells: [], fromFeatures: ["circle-of-the-land-spells"], recovery: "longRest"}});
 const freeCastResource = identifier => `free-cast.${identifier}${FREE_CASTS[identifier]?.perItem ? ".{item}" : ""}`;
+
+/**
+ * The duration a feature lets its creature cast a spell for without Concentration (2024 Dragon Companion: "you can modify
+ * it so that it doesn't require Concentration. If you do so, the spell's duration becomes 1 minute"), or null.
+ */
+export function concentrationFreeCast(text) {
+  const match = /\bso that it doesn['’]t require Concentration\b[^.]*\.\s*If you do so, (?:the spell['’]s|its) duration becomes (\d+) (minute|hour|round)s?\b/iu
+    .exec(String(text ?? ""));
+  return match ? {value: Number(match[1]), units: `${match[2].toLowerCase()}s`} : null;
+}
+
+/**
+ * A feature's cast option (cast-options.mts): a Metamagic option's (LEGACY_METAMAGIC), or casting the spells its text
+ * links without Concentration for a set duration (concentrationFreeCast). Null for any other.
+ */
+function castOptionOf(document, metamagic) {
+  if ( LEGACY_METAMAGIC[metamagic] ) return structuredClone(LEGACY_METAMAGIC[metamagic]);
+  const duration = concentrationFreeCast(plainText(document));
+  const spells = [...String(document.system?.description?.value ?? "")
+    .matchAll(/@UUID\[Compendium\.[\w-]+\.[\w-]*spells[\w-]*\.Item\.[\w-]+\]\{([^}]+)\}/g)]
+    .map(([, name]) => `spell:${slugify(name.replace(/['’]/g, ""))}`);
+  return (duration && spells.length) ? {name: document.name, label: "WILDPATH.CASTOPTION.NoConcentration", when: {tagsAny: [...new Set(spells)]},
+    effects: [{type: "set-duration", duration, concentration: false}]} : null;
+}
 
 /**
  * A feature dnd5e leaves without automation, as the effects its use puts on its creature. 2024 Steady Aim: Advantage
@@ -3154,8 +3180,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // leaves its other passive activities unnoted.
   const ownTrait = traitOf(document, {activities, system, spell, level, scales, pool, saveDC, creature});
   const trait = ownTrait ?? propertyTraits(document, {activities, system, spell, level, scales, pool, saveDC, creature});
-  // A Metamagic option (Quickened Spell: "quickened"), which its sorcerer's spells offer (metamagic.mjs).
+  // A Metamagic option (Quickened Spell: "quickened"), which its sorcerer's spells offer, and its cast option (cast-options.mjs).
   const metamagic = (system.type?.subtype === "metamagic") ? identifierOf(document).replace(/-spell$/, "") : null;
+  const castOption = castOptionOf(document, metamagic);
   if ( trait ) allNotes.push(...trait.notes);
   // A feature letting its creature Hide where 2024 Hide's own place requirement would not (Naturally Stealthy: obscured
   // only by a larger creature; 2014 Mask of the Wild, Skulker: Lightly Obscured). shortcut: no part relaxes the common
@@ -4014,6 +4041,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       summon: {...definition.summon, area: tagged(definition.summon.area)}};
     if ( spell ) definition = {...definition, tags: [...new Set([...(definition.tags ?? []), ...(Number(level) === 0 ? ["cantrip"] : []),
       ...identity, ...componentTags(system),
+      // A Ritual, which its caster may cast without a slot outside combat (spellcasting.mts RITUAL_CAST).
+      ...((system.properties ?? []).includes("ritual") ? ["ritual"] : []),
       // Sleep magic, which a creature that doesn't sleep shrugs off (2024 Sleep: "Creatures that don't sleep ...").
       ...(/\bdon['’]t sleep\b/iu.test(plainText(document)) ? ["sleep"] : []),
       // A strong wind, which disperses a cloud that names it (areaEndings): "The gust disperses gas or vapor" (Gust of Wind).
@@ -4495,6 +4524,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.rules ?? [])].filter(Boolean),
         ...(FEAT_ADVANCEMENT[identifierOf(document)] ? {advancement: structuredClone(FEAT_ADVANCEMENT[identifierOf(document)].advancement)} : {})},
       flags: {wildpath: {source, conversion: {notes: [...new Set(allNotes)]}, ...(metamagic ? {metamagic} : {}),
+        ...(castOption ? {castOption} : {}),
         ...(masterySwaps ? {choiceFor: masteryChoiceFor(document, masterySwaps)} : {}), ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {}),
         ...(trainingKeys(document).length ? {training: trainingKeys(document)} : {}),
         ...(IGNORES_RESISTANCE[identifierOf(document)] ? {ignoresResistance: [...IGNORES_RESISTANCE[identifierOf(document)]]} : {}),

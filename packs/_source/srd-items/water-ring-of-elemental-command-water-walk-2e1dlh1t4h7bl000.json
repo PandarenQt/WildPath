@@ -16,7 +16,8 @@
         "spell:water-walk",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "ritual"
       ],
       "costs": {
         "allOf": [

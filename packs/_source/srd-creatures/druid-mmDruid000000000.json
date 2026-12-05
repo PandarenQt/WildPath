@@ -387,7 +387,8 @@
             "school:divination",
             "spell:speak-with-animals",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -713,7 +714,8 @@
             "spell:animal-messenger",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [

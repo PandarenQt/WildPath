@@ -148,16 +148,18 @@ test("a countered cast's afterCancelled reports action.cast with the slot a wast
     update: async data => { if ( data["system.pools"] ) system.pools = data["system.pools"]; }};
   const dispatched = [];
   const automation = {dispatch: async (type, event) => { dispatched.push([type, event.key, event.tags]); return []; }};
+  const fireball = {id: "action:fireball", label: "Fireball", tags: ["spell"],
+    costs: {allOf: [{capability: "action", amount: 1}, {capability: "spell-slot.3", amount: 1}]}};
   const event = used => ({resolutionId: "fireball:1", used, initiatorUserId: "player-a", options: {actor}, state: {id: "fireball:1",
     warnings: [{code: "COUNTERED", reason: "Ioun Stone stopped it.", data: {directive: {data: {wastes: true}}}}],
-    configuration: {choices: [{id: "metamagic", value: "quickened"}]},
-    actionDefinition: {id: "action:fireball", label: "Fireball", tags: ["spell"],
-      costs: {allOf: [{capability: "action", amount: 1}, {capability: "spell-slot.3", amount: 1}]}}}});
+    // Its Metamagic is its configured definition's tags (a cast option's add-tags), resolved before the counter.
+    configuration: {choices: [{id: "metamagic", value: "quickened"}], effectiveDefinition: {...fireball, tags: ["spell", "metamagic", "metamagic:quickened"]}},
+    actionDefinition: fireball}});
   const {reported} = await afterActionCancelled(event(true), {game: {}, automation, fromUuid: async () => null});
   await reported;
   assert.deepEqual(system.pools, [{id: "spell-slot.3", value: 0, max: 3}], "the wasting counter spent its slot");
-  assert.deepEqual(dispatched, [["action.cast", "fireball:1", ["spell", "id:action:fireball", "cost:action", "cost:spell-slot.3", "cast",
-    "metamagic", "metamagic:quickened", "slot", "countered"]]]);
+  assert.deepEqual(dispatched, [["action.cast", "fireball:1", ["spell", "metamagic", "metamagic:quickened", "id:action:fireball", "cost:action",
+    "cost:spell-slot.3", "cast", "slot", "countered"]]]);
   system.pools = [{id: "spell-slot.3", value: 1, max: 3}];
   assert.equal((await afterActionCancelled(event(false), {game: {}, automation, fromUuid: async () => null})).reported, null,
     "only for an Action a user used");

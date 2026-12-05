@@ -16,7 +16,8 @@
         "spell:alarm",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "ritual"
       ],
       "costs": {
         "allOf": []

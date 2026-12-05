@@ -1173,11 +1173,62 @@ nothing, so their chat card offers what an Action's d20 is offered after its rol
 - **Live (two browsers, 14.369):** QA Caster, as wizard 5 and sorcerer 2, had 2 points. Player1 created a level-1 slot
   (points 2 to 0, slot 0 to 1), then spent it for 1 point.
 
+## Cast options (2026-12-05, gap framework 4)
+
+What a feature or Item lets its creature do to a spell it casts is data on it: `flags.wildpath.castOption`, read on
+every spell Action whenever it is read (`withCastOptions`, module/helpers/cast-options.mts). No engine code names an
+option or a pool. An Item counts while its rules do (`itemCounts`: active, gear equipped, not suppressed).
+
+    {choice?: "<id>" | {id, label?, none?}, value?, order?, name?, label?, labelFrom?,
+     cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
+
+- **Offered when** `when` holds on the spell's cast facts (`castFacts`: actionFacts' `tags` and `castLevel`, the level
+  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`), its creature has `cost.amount`
+  in the `cost.capability` pool, and each effect can change the spell: `replace-cost` needs its `from` cost, `set-save` a
+  save, `empower-damage` damage dice, `set-duration` something sustained by Concentration, `scale-targets` without
+  `perLevel` the spell's own `scale-targets` (Twinned Spell takes its `perLevel`).
+- **Worked out when offered:** a value expression `count` or `value` is evaluated with its creature (Careful Spell's
+  max(1, Presence modifier); left out when it can't be, so the effect's own default applies); `{type: "scale-range",
+  factor, touch?}` becomes a `set-range` (Distant Spell: x2, touch to 30 ft; no range to scale and it is not offered); a
+  `replace-damage-type` with `damageTypes` and no `damageType` is one option per listed type the spell deals and other
+  listed type (Transmuted Spell; `labelFrom` names those of a spell dealing several).
+- **The choice:** options with the same `choice` (default `cast-option`) form one select-one choice, None first
+  (`choice.label`, `choice.none`; defaults `WILDPATH.CASTOPTION.Choice`, `.None`), sorted by `order`; an option two Items
+  give (the same `value`, else the same data) is offered once, and a choice the Action already has is left alone. Each
+  option adds its `cost` (`add-cost`) and its effects. Its id and value are `value`, else its Item's id. Its label is
+  the lang key `label` (default `WILDPATH.CASTOPTION.Cost`, or `.Free` without a cost), `<label>One` when its count
+  (else its cost) is 1, with `{name, cost, count}`; the default keys go by the cost only.
+- **What it tells later rules** is its effects too: `{type: "add-tags", tags}` (action-configuration.md) puts tags on
+  the use, which action.completed Triggers match (a Metamagic option's `metamagic` and `metamagic:<option>`), and the
+  tag `no-leveled-spell-after` (`NO_LEVELED_SPELL_AFTER`, Quickened's) makes the runtime record
+  `flags.wildpath.quickenedTurn`, barring its creature's spells of level 1+ for the rest of that turn. No engine code
+  names an option's id or value.
+- **A slot option** (`slot: true`) is no choice: its spell's slot choice gets a branch spending nothing, once, cast at
+  the spell's own level (`metadata.freeCastLevel`, `freeSlotBranch`, which Spell Mastery's free branch shares).
+  shortcut: a slot option with a `cost` or `effects` is not offered, as that branch would spend nothing; upgrade with a
+  pool-paid branch (Psionic Sorcery).
+- **Ritual (2024 Rules Glossary).** A spell whose dnd5e properties hold `ritual` is tagged `ritual`. Every creature has
+  the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:
+  ["ritual"]}, {equals: {path: "inCombat", value: false}}]}}`. An unprepared spell can't be cast at all, so "prepared" is
+  kept. shortcut: no casting time is modelled, so a Ritual is offered only outside combat and its 10 minutes are by
+  hand; Ritual Adept (cast from the spellbook unprepared) is not built.
+- **Dragon Companion (SRD):** the converter reads "modify it so that it doesn't require Concentration. If you do so, the
+  spell's duration becomes N minutes" (`concentrationFreeCast`) into a castOption on the spells its text links, with no
+  cost: `{name, label: "WILDPATH.CASTOPTION.NoConcentration", when: {tagsAny: ["spell:summon-dragon"]}, effects:
+  [{type: "set-duration", duration: {value: 1, units: "minutes"}, concentration: false}]}`. Its free cast stays its
+  `freeCast`. Its "without a Material component" is not built: a by-hand note says so.
+- **Not built yet** (framework 4's book rows): an option on an Action that is no spell (Amulet of the Devout's charge for
+  Channel Divinity), a slot option paid from a pool scaled by level (Psionic Sorcery), a slot option with effects
+  (Tome of the Stilled Tongue), the Disadvantage riders of Duplicitous Manuscript and Heart Weaver's Primer, and Ritual
+  Caster. The books are not reconverted.
+
 ## Metamagic (2026-10-19)
 
-A Metamagic option converts to a feature flagged `flags.wildpath.metamagic` (`quickened`, `twinned`, ...). A creature
-with Sorcery Points and known options gets a "Metamagic" choice on each spell Action when it is read (`withMetamagic`,
-module/helpers/metamagic.mts). Its first option is None. The others are those that apply and that it has the points for:
+A Metamagic option converts to a feature flagged `flags.wildpath.metamagic` (`quickened`, `twinned`, ...) and, since
+2026-12-05, its `castOption` ("Cast options" above): `LEGACY_METAMAGIC` in cast-options.mts is that data, which the
+converter writes and which an Item carrying only the old `metamagic` id is read as. Its choice is "Metamagic"
+(`choice.id: "metamagic"`), paid from Sorcery Points (`cost.capability: "font-of-magic"`). Its first option is None. The
+others are those that apply and that it has the points for:
 
 | Option | Offered when | Effect |
 |---|---|---|
@@ -1199,7 +1250,8 @@ module/helpers/metamagic.mts). Its first option is None. The others are those th
   and 1 point was spent.
 - **Payments that share a pool:** two payments of one payer from the same pool, both planned before the Action, are
   committed one after the other (`chainPayments`). Seeking's point comes after Quickened's two, not over them.
-- **Quickened afterwards (2026-10-20):** a Quickened cast records `flags.wildpath.quickenedTurn`. A spell of level 1+
+- **Quickened afterwards (2026-10-20):** a Quickened cast (since 2026-12-05, any use tagged `no-leveled-spell-after`)
+  records `flags.wildpath.quickenedTurn`. A spell of level 1+
   is then refused by the authority and greyed on the action bar for the rest of that turn (`requiresContext`).
 - **Extended's Advantage:** its effective definition has `concentration.advantage`; the caster's concentration marker
   then carries a RollMode on `concentration`.

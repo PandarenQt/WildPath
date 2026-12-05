@@ -23,7 +23,7 @@ import {OBJECT_RULE, RULE_ELEMENT_TYPES, actionFacts, actionTags, normalizeRuleE
 import {endsOn, hostedRules, itemCounts} from "../helpers/effect-sources.mjs";
 import {withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
-import {durationSeconds} from "../helpers/metamagic.mjs";
+import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {evaluateValueExpression, fillContextPaths} from "../helpers/value-expressions.mjs";
 
 type Data = Record<string, unknown>;

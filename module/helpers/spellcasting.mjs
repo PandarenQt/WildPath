@@ -155,6 +155,13 @@ export function spellBaseLevel(definition) {
     return levels.length ? Math.min(...levels) : null;
 }
 /**
+ * 2024 Ritual (Rules Glossary): "If you have a spell prepared that has the Ritual tag, you can cast that spell as a
+ * Ritual", 10 minutes longer and without a slot, so not at a higher level. Every creature's cast option (cast-options.mts):
+ * its slot choice may be left unpaid. shortcut: no casting time is modelled, so it is offered only outside combat and its
+ * 10 minutes are by hand; upgrade when a casting time is.
+ */
+export const RITUAL_CAST = Object.freeze({ slot: true, when: { all: [{ tagsAll: ["ritual"] }, { equals: { path: "inCombat", value: false } }] } });
+/**
  * A spell cast free at `level` (a stored cast released: Contingency's spell at the level it was stored at): its slot choice
  * offers only the free option at that level (`metadata.freeCastLevel`). It keeps `levelByResourceId`, so spellBaseLevel
  * still reads the spell's own level, and its scaling `effects`, which read the casting level. A definition with no slot

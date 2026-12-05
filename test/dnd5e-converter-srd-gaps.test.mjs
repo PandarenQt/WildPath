@@ -440,11 +440,16 @@ test("Summon Dragon: its caster chooses a Shared Resistance; the spirit's own ac
   assert.deepEqual(shared.notes, []);
 
   const companion = convertItem(doc("feat", "Dragon Companion", "dragon-companion", {uses: {max: "1", recovery: [{period: "lr", type: "recoverAll"}]},
+    description: {value: "<p>You can cast @UUID[Compendium.dnd5e.spells24.Item.phbsplSummonDrag]{Summon Dragon} once without a spell slot.</p>"
+      + "<p>Whenever you start casting the spell, you can modify it so that it doesn't require Concentration. If you do so, the spell's"
+      + " duration becomes 1 minute for that casting.</p>"},
     activities: {a: passive("utility", {name: "Expend Use"})}}));
   const [feature] = companion.items;
   assert.deepEqual(feature.flags.wildpath.freeCast, {spells: ["summon-dragon"], resourceId: "free-cast.dragon-companion"});
   assert.deepEqual(feature.system.ruleElements.map(rule => rule.data.resourceId), ["free-cast.dragon-companion"], "its dnd5e uses are this pool");
-  assert.deepEqual(companion.notes, ["free cast: Summon Dragon without Concentration (1 minute) is by hand"]);
+  // Its cast without Concentration is its cast option (gap framework 4); only its cast without a Material component is by hand.
+  assert.deepEqual(feature.flags.wildpath.castOption.effects, [{type: "set-duration", duration: {value: 1, units: "minutes"}, concentration: false}]);
+  assert.deepEqual(companion.notes, ["free cast: Summon Dragon without a Material component is by hand"]);
   assert.equal(noteReason(companion.notes[0]), "free cast: an option of its cast (by hand)");
 });
 

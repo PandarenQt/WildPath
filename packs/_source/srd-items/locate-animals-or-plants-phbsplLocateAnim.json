@@ -16,7 +16,8 @@
         "spell:locate-animals-or-plants",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "ritual"
       ],
       "costs": {
         "allOf": [

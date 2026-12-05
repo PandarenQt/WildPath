@@ -14,7 +14,8 @@ import {simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {endsOn} from "./effect-sources.mjs";
-import {durationSeconds, withMetamagic} from "./metamagic.mjs";
+import {durationSeconds} from "./combat-timeline.mjs";
+import {freeSlotBranch, withCastOptions} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
 
 /**
@@ -402,11 +403,11 @@ export function serializeActionDefinition(rawDefinition={}, options={}) {
 
 export function actionDefinitionFromItem(item, options={}) {
   const system = item?.system ?? {};
-  // Its range bonus before Metamagic, so Distant Spell doubles the longer range.
+  // Its range bonus before its cast options, so Distant Spell doubles the longer range.
   const actor = item?.actor ?? null;
   const stored = system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null;
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
-  const raw = withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withMetamagic(
+  const raw = withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
     withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
@@ -690,7 +691,7 @@ function withSpellChoices(raw, item) {
     const mark = spellChoiceMark(spellChoice, item);
     if ( (mark === null) || !fitsSpellChoice(spellChoice, raw) ) continue;
     const capability = spellChoicePool(spellChoice, mark, level);
-    if ( !capability ) slot = {...slot, cost: {anyOf: [...(slot.cost?.anyOf ?? []), []]}, metadata: {...(slot.metadata ?? {}), freeCastLevel: level}};
+    if ( !capability ) slot = freeSlotBranch(slot, level);
     else if ( pools.has(capability) ) slot = {...slot, cost: {anyOf: [...(slot.cost?.anyOf ?? []), [{capability, amount: 1}]]},
       levelByResourceId: {...(slot.levelByResourceId ?? {}), [capability]: level}};
   }

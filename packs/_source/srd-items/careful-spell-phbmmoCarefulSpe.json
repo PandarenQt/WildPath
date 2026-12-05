@@ -25,7 +25,48 @@
       "conversion": {
         "notes": []
       },
-      "metamagic": "careful"
+      "metamagic": "careful",
+      "castOption": {
+        "choice": {
+          "id": "metamagic",
+          "label": "WILDPATH.METAMAGIC.Choice",
+          "none": "WILDPATH.METAMAGIC.None"
+        },
+        "value": "careful",
+        "order": 7,
+        "name": "WILDPATH.METAMAGIC.Name.careful",
+        "label": "WILDPATH.METAMAGIC.Cost",
+        "cost": {
+          "capability": "font-of-magic",
+          "amount": 1
+        },
+        "effects": [
+          {
+            "type": "set-save",
+            "key": "careful",
+            "value": {
+              "type": "max",
+              "terms": [
+                {
+                  "type": "constant",
+                  "value": 1
+                },
+                {
+                  "type": "ability-modifier",
+                  "ability": "presence"
+                }
+              ]
+            }
+          },
+          {
+            "type": "add-tags",
+            "tags": [
+              "metamagic",
+              "metamagic:careful"
+            ]
+          }
+        ]
+      }
     }
   }
 }

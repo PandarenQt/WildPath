@@ -25,7 +25,45 @@
       "conversion": {
         "notes": []
       },
-      "metamagic": "quickened"
+      "metamagic": "quickened",
+      "castOption": {
+        "choice": {
+          "id": "metamagic",
+          "label": "WILDPATH.METAMAGIC.Choice",
+          "none": "WILDPATH.METAMAGIC.None"
+        },
+        "value": "quickened",
+        "order": 1,
+        "name": "WILDPATH.METAMAGIC.Name.quickened",
+        "label": "WILDPATH.METAMAGIC.Cost",
+        "cost": {
+          "capability": "font-of-magic",
+          "amount": 2
+        },
+        "effects": [
+          {
+            "type": "replace-cost",
+            "from": "action",
+            "to": "bonus-action"
+          },
+          {
+            "type": "add-tags",
+            "tags": [
+              "metamagic",
+              "metamagic:quickened",
+              "no-leveled-spell-after"
+            ]
+          }
+        ],
+        "when": {
+          "not": {
+            "equals": {
+              "path": "slotSpellThisTurn",
+              "value": true
+            }
+          }
+        }
+      }
     }
   }
 }

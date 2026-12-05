@@ -26,6 +26,7 @@ import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-se
 import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, requiresContext} from "../helpers/combat.mjs";
+import {NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, helpedByAlly} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
@@ -1893,25 +1894,18 @@ const spendsSpellSlot = plan => (plan?.resources ?? []).some(entry => String(ent
 /** Whether an Action's payment spent a spell slot. */
 const paidSpellSlot = state => spendsSpellSlot(state?.results?.paymentResolution?.paymentPlan);
 
-/** A configuration choice's value, from either shape choices are kept in (a list of `{id, value}`, or by id). */
-const choiceValue = (choices, id) => (Array.isArray(choices) ? choices.find(choice => choice?.id === id)?.value : choices?.[id]);
-
 /**
  * What an Action a user used tells its creature's `action.completed` Triggers: its tags (actionTags: `spell`,
  * `school:<x>`, `id:<definition id>`, ...) and `cast` for a spell cast (not a follow-up of one already cast: marked
  * `metadata.followUp`, Dispel Evil and Good's Dismissal, or with a `fromCast` choice, Flame Blade's attack), `slot` when
- * a spell slot paid for it, and `metamagic` with
- * `metamagic:<option>` for each Metamagic option used; its targets; and its definition id, cast level and resolution id.
+ * a spell slot paid for it (the tags its chosen options add are its definition's: a Metamagic option's `metamagic` and
+ * `metamagic:<option>`); its targets; and its definition id, cast level and resolution id.
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const tags = actionTags(definition);
-  const choices = state?.configuration?.choices;
-  const metamagic = [choiceValue(choices, "metamagic"), choiceValue(choices, "empowered")]
-    .filter(value => value && !["none", "no"].includes(value)).map(value => `metamagic:${String(value).split("-")[0]}`);
   const cast = tags.includes("spell") && !isFollowUp(definition);
-  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : []),
-    ...(metamagic.length ? ["metamagic", ...metamagic] : [])],
+  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])],
   targets: (state?.targets ?? []).map(target => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null})),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
     resolutionId: state?.id ?? null}};
@@ -2138,15 +2132,14 @@ export function drawnThisTurn(actor, definitionId, game=globalThis.game) {
 }
 
 /**
- * A spell cast with Quickened Spell this combat turn: its creature's `flags.wildpath.quickenedTurn` becomes that turn,
- * and it can't cast another spell of level 1+ this turn (the authority refuses it; the action bar greys it).
+ * A use tagged NO_LEVELED_SPELL_AFTER (Quickened Spell's) this combat turn: its creature's `flags.wildpath.quickenedTurn`
+ * becomes that turn, and it can't cast another spell of level 1+ this turn (the authority refuses it; the action bar greys it).
  */
 export async function recordQuickened({options, state}={}, {game=globalThis.game}={}) {
   const actor = options?.actor ?? null;
   const turn = combatTurnKey(game);
-  const choices = state?.configuration?.choices;
-  const metamagic = choiceValue(choices, "metamagic");
-  if ( !turn || (metamagic !== "quickened") || (typeof actor?.setFlag !== "function") ) return;
+  const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
+  if ( !turn || !definition?.tags?.includes(NO_LEVELED_SPELL_AFTER) || (typeof actor?.setFlag !== "function") ) return;
   if ( actor.flags?.wildpath?.quickenedTurn !== turn ) await actor.setFlag("wildpath", "quickenedTurn", turn);
 }
 

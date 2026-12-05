@@ -11,7 +11,7 @@ import {alliedTokens, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-placement.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed} from "../helpers/effect-sources.mjs";
-import {durationSeconds} from "../helpers/metamagic.mjs";
+import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {creatureToken, creatureTokens, deadCreature} from "./foundry-v14-creature-tokens.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {atCastLevel} from "../helpers/spellcasting.mjs";

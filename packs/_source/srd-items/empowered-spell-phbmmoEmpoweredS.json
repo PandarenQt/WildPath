@@ -25,7 +25,46 @@
       "conversion": {
         "notes": []
       },
-      "metamagic": "empowered"
+      "metamagic": "empowered",
+      "castOption": {
+        "choice": {
+          "id": "empowered",
+          "label": "WILDPATH.METAMAGIC.empowered",
+          "none": "WILDPATH.PROMPT.No"
+        },
+        "value": "empowered",
+        "order": 9,
+        "label": "WILDPATH.METAMAGIC.Empowered",
+        "cost": {
+          "capability": "font-of-magic",
+          "amount": 1
+        },
+        "effects": [
+          {
+            "type": "empower-damage",
+            "count": {
+              "type": "max",
+              "terms": [
+                {
+                  "type": "constant",
+                  "value": 1
+                },
+                {
+                  "type": "ability-modifier",
+                  "ability": "presence"
+                }
+              ]
+            }
+          },
+          {
+            "type": "add-tags",
+            "tags": [
+              "metamagic",
+              "metamagic:empowered"
+            ]
+          }
+        ]
+      }
     }
   }
 }

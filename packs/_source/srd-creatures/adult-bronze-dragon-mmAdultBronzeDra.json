@@ -530,7 +530,8 @@
             "school:divination",
             "spell:detect-magic",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -1322,7 +1323,8 @@
             "school:divination",
             "spell:speak-with-animals",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -1699,7 +1701,8 @@
             "spell:water-breathing",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [

@@ -16,6 +16,7 @@
         "spell:meld-into-stone",
         "component:verbal",
         "component:somatic",
+        "ritual",
         "damage:untyped"
       ],
       "costs": {

@@ -20,7 +20,7 @@ import { OBJECT_RULE, RULE_ELEMENT_TYPES, actionFacts, actionTags, normalizeRule
 import { endsOn, hostedRules, itemCounts } from "../helpers/effect-sources.mjs";
 import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
-import { durationSeconds } from "../helpers/metamagic.mjs";
+import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { evaluateValueExpression, fillContextPaths } from "../helpers/value-expressions.mjs";
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
 export const OBJECT_IMG = "icons/svg/obelisk.svg";

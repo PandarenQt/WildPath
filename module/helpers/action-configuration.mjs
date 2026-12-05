@@ -10,6 +10,7 @@ import {
   normalizeActionDefinition,
   validateActionDefinition
 } from "./action-definitions.mjs";
+import {durationSeconds} from "./combat-timeline.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {actionTags} from "./rule-elements.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
@@ -1008,8 +1009,14 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
       // The check its choice decides (Escape: the chosen hold's skill and DC).
       definition.check = clonePlain(effect.check);
       return {ok: true, trace: [appliedTrace(selection, "set-check", {check: effect.check})], errors: []};
+    case "add-tags":
+      // Tags the use carries once chosen, which action.completed and turn records read (a Metamagic option's).
+      definition.tags = [...new Set([...normalizeArray(definition.tags), ...normalizeArray(effect.tags).map(String)])];
+      return {ok: true, trace: [appliedTrace(selection, "add-tags", {tags: effect.tags})], errors: []};
     case "scale-duration":
       return applyScaleDurationEffect({definition, effect, selection});
+    case "set-duration":
+      return applySetDurationEffect({definition, effect, selection});
     case "scale-area":
       return applyScaleAreaEffect({definition, effect, selection, selectionsById});
     case "replace-damage-type":
@@ -1325,6 +1332,27 @@ function applyScaleDurationEffect({definition, effect, selection}) {
   // And Advantage on the Concentration saves it calls for (the caster's concentration marker carries it).
   if ( effect.concentrationAdvantage && definition.concentration ) definition.concentration = {...definition.concentration, advantage: true};
   return {ok: true, trace: [appliedTrace(selection, "scale-duration", {factor, cap})], errors: []};
+}
+
+/**
+ * What it sustains lasts `duration` instead, and with `concentration: false` needs no Concentration (Dragon Companion:
+ * "you can modify it so that it doesn't require Concentration. If you do so, the spell's duration becomes 1 minute"):
+ * `{type: "set-duration", duration: {value, units}, concentration?: false}`, on its effects that last, its summon
+ * (`rounds`), its lasting area (whole rounds), its form and its own concentration.
+ */
+function applySetDurationEffect({definition, effect, selection}) {
+  const duration = isPlainObject(effect.duration) ? clonePlain(effect.duration) : null;
+  const rounds = Math.ceil(durationSeconds(duration) / 6) || null;
+  const free = effect.concentration === false ? {concentration: false} : {};
+  definition.effects = normalizeArray(definition.effects).map(entry => ((entry?.duration || entry?.concentration)
+    ? {...entry, ...(duration ? {duration: clonePlain(duration)} : {}), ...free} : entry));
+  if ( definition.summon ) definition.summon = {...definition.summon, ...(rounds ? {rounds} : {}), ...free};
+  if ( definition.transform ) definition.transform = {...definition.transform, ...(duration ? {duration: clonePlain(duration)} : {}), ...free};
+  if ( definition.area?.persistence ) definition.area = {...definition.area, persistence: {...definition.area.persistence,
+    ...(rounds ? {duration: {value: rounds, unit: "round"}} : {}), ...free}};
+  if ( free.concentration === false ) delete definition.concentration;
+  else if ( duration && definition.concentration ) definition.concentration = {...definition.concentration, duration};
+  return {ok: true, trace: [appliedTrace(selection, "set-duration", {duration, concentration: effect.concentration !== false})], errors: []};
 }
 
 /**

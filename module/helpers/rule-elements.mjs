@@ -1,5 +1,5 @@
 import {AUTOMATION_EVENT_TYPES, createTriggerDefinition} from "./automation-events.mjs";
-import {durationSeconds} from "./metamagic.mjs";
+import {durationSeconds} from "./combat-timeline.mjs";
 import {createMovementCapability} from "./movement.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
