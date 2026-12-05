@@ -17,6 +17,7 @@ import {gmNotice} from "../helpers/gm-notice.mjs";
 import {atCastLevel} from "../helpers/spellcasting.mjs";
 import {configurationDeclined} from "../helpers/action-configuration.mjs";
 import {enchantmentsOf} from "./foundry-v14-enchantments.mjs";
+import {relatedCreature} from "../helpers/related-creatures.mjs";
 
 type Data = Record<string, unknown>;
 interface RuleElement {id?: string; type?: string; enabled?: boolean; data?: Data}
@@ -391,19 +392,28 @@ function anchorToken<T extends Placed>(anchor: string, token: T | null, sceneTok
 const placedTargets = (list: Placed[], sceneId?: string) => list.map(other => ({actorRef: other.actor?.uuid ?? null, tokenId: other.id, sceneId}));
 
 /**
- * What an effect's Trigger sees of the creature that gave the effect (effectGiverActor), or null for an Item's or an effect
- * with no giver: `statuses` (`{<status>: true}`: "for as long as you continue to play the pipes") and `distance`, the feet
- * from `token` to the giver's nearest Token on its Scene (tokenDistance), absent with none there ("starts its turn more
- * than 30 feet away from you"). Other uses: a tether, a mark or a bond ending when its giver is far, or stops a stance.
+ * A Trigger's measure of its related creatures (related-creatures.mjs `distanceTo`): the feet from `token` to a creature's
+ * nearest Token on its Scene (tokenDistance), undefined with none there ("starts its turn more than 30 feet away from you").
+ */
+function distanceFrom(token: Placed | null) {
+  return (actor: unknown): number | undefined => {
+    const distances = token?.parent ? (creatureTokens as (actor: unknown) => Placed[])(actor).filter(other => other.parent?.id === token.parent?.id)
+      .map(other => tokenDistance(token as never, other as never)).filter((feet): feet is number => Number.isFinite(feet)) : [];
+    return distances.length ? Math.min(...distances) : undefined;
+  };
+}
+
+/**
+ * The legacy `giver` an effect's Trigger sees (`giver.statuses.<status>`, `giver.distance`), as Items converted before the
+ * `related` predicate carry it (Pipes of the Sewers' Swayed): its related giver (relatedCreature) and the same measure, or
+ * null with none. New data reads `{related: {creature: "giver", predicate}}`.
  */
 export function giverFacts(owner: Owner, token: Placed | null) {
-  if ( !(owner as {flags?: {wildpath?: {conditionEffect?: unknown}}}).flags?.wildpath?.conditionEffect ) return null;
-  const giver = (effectGiverActor as (effect: unknown) => (AutomationActor & {statuses?: Iterable<string>}) | null)(owner);
+  const giver = (relatedCreature as (creature: string, context: Data) => (AutomationActor & {statuses?: Iterable<string>}) | null)("giver", {owner});
   if ( !giver?.uuid ) return null;
-  const distances = token?.parent ? (creatureTokens as (actor: unknown) => Placed[])(giver).filter(other => other.parent?.id === token.parent?.id)
-    .map(other => tokenDistance(token as never, other as never)).filter((feet): feet is number => Number.isFinite(feet)) : [];
+  const distance = distanceFrom(token)(giver);
   return {statuses: Object.fromEntries([...(giver.statuses ?? [])].map(status => [status, true])),
-    ...(distances.length ? {distance: Math.min(...distances)} : {})};
+    ...((distance === undefined) ? {} : {distance})};
 }
 
 /**
@@ -438,9 +448,10 @@ export function automationTriggers(actor: AutomationActor, event: Data, context:
     // or effect carrying the Trigger (`owner.system.attunement`: a ring that works only attuned), whether its creature
     // is missing Hit Points (`damaged`: an interval's healing stops once it is full), whether it stands in sunlight
     // (`inSunlight`: a Vampire's) and what place it stands in (`environment.runningWater`: a Vampire's Running Water).
-    // An effect's Trigger also sees the creature that gave the effect (`giver`: giverFacts), worked out only once its event
-    // matches (evaluateTrigger reads the context then).
-    if ( !triggerMatches(trigger, event, {actor, owner, damaged, ...context, get giver() { return giverFacts(owner, token); }}).ok ) return [];
+    // Its `related` parts measure how far their creature stands (`distanceTo`); the legacy `giver` (giverFacts) is worked
+    // out only once its event matches (evaluateTrigger reads the context then).
+    if ( !triggerMatches(trigger, event, {actor, owner, damaged, ...context, distanceTo: distanceFrom(token),
+      get giver() { return giverFacts(owner, token); }}).ok ) return [];
     const actionItem = owner.type === "action" ? owner : actionItemOf(items, data.actionId);
     const definition = (data.action as Data | undefined) ?? (actionItem ? definitionFor(actionItem).definition : null);
     const policy = (reactionPolicyOf as (item: unknown) => string)(owner);

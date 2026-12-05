@@ -1,4 +1,5 @@
 import {effectsFrom} from "../helpers/effect-sources.mjs";
+import {summonerUuid} from "../helpers/related-creatures.mjs";
 import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {createReachFootprint, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -150,7 +151,7 @@ export function tokensAround(bearer: AuraToken | null | undefined, {radius, affe
   const context = adapter.getSceneContext() as {ok: boolean; context?: {grid: {topology: string}}};
   if ( !context.ok || !context.context ) return [];
   const topology = context.context.grid.topology;
-  const summoner = notSummoner ? bearer.flags?.wildpath?.summon?.casterUuid : undefined;
+  const summoner = notSummoner ? summonerUuid(bearer) : null;
   return [...scene.tokens].filter(token => (token.id !== bearer.id) && token.actor && !deadCreature(token.actor) && (!summoner || (token.actor.uuid !== summoner))
     && ((affects !== "enemies") || affectsToken("enemies", bearer, token)) && within(adapter, topology, scene, bearer, token, Number(radius)));
 }

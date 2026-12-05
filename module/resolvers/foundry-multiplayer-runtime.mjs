@@ -106,6 +106,7 @@ import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
 
@@ -1411,7 +1412,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // summoner, when the Action fits its rule (`sharedHealingRule`: tags, cast level, range).
   const tags = definition?.tags ?? [];
   const bondedSteeds = (healed, token) => [...(token?.parent?.tokens ?? [])].filter(steed => {
-    if ( !steed.actor || (steed.flags?.wildpath?.summon?.casterUuid !== healed.uuid) ) return false;
+    if ( !steed.actor || (summonerUuid(steed) !== healed.uuid) ) return false;
     const rule = sharedHealingRule(steed.actor);
     return rule && rule.tagsAll.every(tag => tags.includes(tag)) && ((Number(castLevel) || 0) >= rule.minimumCastLevel)
       && ((allyDistance(token, steed) ?? Infinity) <= rule.range);
@@ -1633,7 +1634,7 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     // A creature a lasting spell summoned is that spell: ending it dismisses the creatures it brought.
     const summoned = Number(token?.flags?.wildpath?.summon?.castLevel ?? NaN);
     // `fromSource`: only a creature its own user summoned.
-    const ownSummon = !ends.fromSource || (Boolean(source?.actor?.uuid) && (token?.flags?.wildpath?.summon?.casterUuid === source.actor.uuid));
+    const ownSummon = !ends.fromSource || (Boolean(source?.actor?.uuid) && (summonerUuid(token) === source.actor.uuid));
     if ( endSummon && ownSummon && Number.isFinite(limit) && Number.isFinite(summoned)
       && await dispels({effect: {name: token.name}, level: summoned}) ) {
       await endSummon(scene, [token.id]);
@@ -2668,7 +2669,7 @@ function joinOwnOptions(offer, options, {chooser, label, rollerName=null}) {
  * Dice its effects let a creature add to a failed d20 test (2024 Bardic Inspiration: "roll the Bardic Inspiration die
  * and add the number rolled"): an option each, added to its own offer (or an offer alone). Its size and count
  * (`addDie: {faces, number?}`) are worked out from the creature that gave it (a bard's level), and using it ends the
- * effect (`payment`: a condition removal plan). One naming `tests` is offered only on those (`test`: "attack", "check",
+ * effect (`payment`: a condition removal plan), unless it keeps it on a test that still fails (`refundOnFail`). One naming `tests` is offered only on those (`test`: "attack", "check",
  * "save"; Inspiring Help's on the roll its Help covers), and one with a `predicate` only when the roll's `context` fits it
  * (effectAddedDice).
  */
@@ -2679,12 +2680,13 @@ export function withAddedDice(offer, roller, game, {chooser, target, test=null, 
     const flag = effect?.flags?.wildpath?.conditionEffect;
     const dice = flag?.conditionId ? effectAddedDice(effect, roller, {test, context}) : null;
     if ( !dice ) continue;
-    const {number: count, faces} = dice;
-    // `addDie.anyResult: true`, as a test offer's: offered whatever the roll shows, not only on a failure.
+    const {number: count, faces, refundOnFail} = dice;
+    // `addDie.anyResult: true`, as a test offer's: offered whatever the roll shows, not only on a failure. `refundOnFail`:
+    // the effect is kept when the test still fails.
     options.push({value: `add:${effect.id}`, addDice: {number: count, faces}, name: effect.name ?? "",
-      ...((flag.metadata?.addDie?.anyResult === true) ? {anyResult: true} : {}),
+      ...((flag.metadata?.addDie?.anyResult === true) ? {anyResult: true} : {}), ...(refundOnFail ? {refundOnFail: true} : {}),
       label: (count > 1) ? format("WILDPATH.INSPIRATION.AddDice", {name: effect.name, number: count, faces})
-        : format("WILDPATH.INSPIRATION.AddDie", {name: effect.name, faces}),
+        : format(refundOnFail ? "WILDPATH.INSPIRATION.AddDieKept" : "WILDPATH.INSPIRATION.AddDie", {name: effect.name, faces}),
       payment: {type: "conditionEffect", conditionId: flag.conditionId, levels: -1, action: "delete", stacking: false,
         existingEffectId: effect.id, target: clonePlainData(target, "target"), definition: {id: flag.conditionId, custom: true},
         metadata: {}}});

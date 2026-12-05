@@ -214,6 +214,34 @@ test("Bardic Inspiration: a failed save may add the die, which can turn it into 
   assert.equal(state.mutationPlans.some(plan => plan.conditionId === "prone"), false, "and no Prone");
 });
 
+test("an added die kept on a save that still fails (addDie.refundOnFail: Unfailing Inspiration) ends its effect only on a success", () => {
+  const save = {schemaVersion: 1, id: "action:trip", label: "Trip", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "might", dc: {value: 12}}};
+  const ending = {type: "conditionEffect", conditionId: "custom:inspired", levels: -1, action: "delete", target: {id: "orc", tokenId: "token-orc"}};
+  const run = (dieTotal, refundOnFail, legendary=false) => {
+    const offer = {own: true, chooser: "target-controller", label: "x",
+      options: [{value: "add:inspired", addDice: {number: 1, faces: 8}, label: "Add Inspired (d8)", payment: ending, refundOnFail}]};
+    let state = planStagedActionResolution({id: "resolution:kept", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+      action: {id: save.id, type: "action", name: save.label, system: {definition: save}}, source: {actorId: "actor-source"},
+      targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}],
+      save: {inspirationByTarget: {"token-orc": offer}, ...(legendary ? {legendaryByTarget: {"token-orc": {policy: "always",
+        plan: {legendary: true}, payerRef: {id: "orc"}}}} : {})}}).state;
+    for ( const value of [8, "add:inspired", dieTotal] ) {
+      const request = state.pendingRequests[0];
+      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+        value: (typeof value === "string") ? value
+          : {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: value, total: value}}}).state;
+    }
+    return {success: state.results.saveResolution.results[0].success,
+      ended: state.mutationPlans.some(plan => (plan.type === "conditionEffect") && (plan.conditionId === "custom:inspired"))};
+  };
+  assert.deepEqual(run(1, true), {success: false, ended: false}, "8 + 1 still fails: the die is kept");
+  assert.deepEqual(run(5, true), {success: true, ended: true}, "8 + 5 succeeds: it is used up");
+  assert.deepEqual(run(1, false), {success: false, ended: true}, "without it a failure spends it too");
+  assert.deepEqual(run(1, true, true), {success: true, ended: false},
+    "8 + 1 still fails and Legendary Resistance succeeds instead: the roll with the die failed, so it is kept");
+});
+
 test("Tactical Mind (a test offer): a failed check may add 1d10 from Second Wind, spent only when the check then succeeds", async () => {
   const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const fighter = level => ({pools: [{id: "second-wind", value: 2, max: 2}], classes: [{id: "fighter", level}], resources: {}});

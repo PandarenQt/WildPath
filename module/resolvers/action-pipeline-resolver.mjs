@@ -2746,7 +2746,7 @@ function createSaveOutcomeStage() {
           makeRollRequest: (suffix, bonus=0, rollMode=null) => saveRollRequestForState(state, input, {target, suffix, bonus, rollMode})});
         if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
         for ( const path of spentPaths(reroll.payment ?? {}) ) paid.add(path);
-        if ( reroll.roll ) rerolls.push({...reroll, rollKey: saveTargetKey(target)});
+        if ( reroll.roll ) rerolls.push({...reroll, rollKey: saveTargetKey(target), targetKey: key});
         if ( reroll.succeed ) {
           succeeded[key] = {type: "succeed-instead", name: reroll.name};
           if ( reroll.payment ) succeededPayments.push(reroll.payment);
@@ -2758,6 +2758,8 @@ function createSaveOutcomeStage() {
         targetContexts = contextsFor(input.save.rollsByTarget);
         saveResolution = resolveSaves(targetContexts);
       }
+      // A kept die is judged on the roll with it, before Legendary Resistance turns a failure into a success.
+      const rolledFailures = saveResolution.failures ?? [];
       // Legendary Resistance: a target that fails may succeed instead, spending a use of its own pool.
       const legendary = saveResolution.ok ? legendaryResistanceChoices(state, input, saveResolution) : {chosen: []};
       if ( legendary.wait ) return legendary.wait;
@@ -2784,10 +2786,12 @@ function createSaveOutcomeStage() {
           type: "saveResolved",
           saveResolution
         }],
-        // Each use is paid by the creature that succeeded instead, in the Action's transaction; so is each reroll's point.
+        // Each use is paid by the creature that succeeded instead, in the Action's transaction; so is each reroll's point,
+        // but for one kept when its save still fails (`refundOnFail`), as a check's and an attack's are.
         mutationPlans: [...legendary.chosen.map(key => ({type: "resourcePayment", resolver: "ResourceResolver",
           plan: input.save.legendaryByTarget[key].plan, payerRef: input.save.legendaryByTarget[key].payerRef})),
-          ...rerolls.map(reroll => reroll.payment).filter(Boolean), ...succeededPayments],
+          ...rerolls.filter(reroll => !(reroll.refundOnFail && rolledFailures.some(result => rollModeTargetKey(result.target) === reroll.targetKey)))
+            .map(reroll => reroll.payment).filter(Boolean), ...succeededPayments],
         data: {saveResolution}
       });
 

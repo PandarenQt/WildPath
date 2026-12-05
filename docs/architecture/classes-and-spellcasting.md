@@ -1119,6 +1119,12 @@ nothing, so their chat card offers what an Action's d20 is offered after its rol
   and offered on an Action's d20 whatever it shows too (the pipeline's `inspirationReroll` filter), so Ambush adds its die
   to a Hide check that succeeded (2024 Hide's total is the DC to find it). An effect's added die takes it too
   (`metadata.addDie.anyResult: true`, read by `withAddedDice`), so the two parts giving a die keep one rule.
+- **A kept added die (2026-12-05):** an effect's `metadata.addDie.refundOnFail` (true, or a predicate judged with the
+  roller as `actor` and the effect as `owner`, so `related` reads its giver) keeps the effect when the test still fails,
+  as a test offer's `refundOnFail` does: on a sheet roll's card ("Does the roll succeed now?") and on an Action's check,
+  attack and save (the save stage keeps it for each target whose save with it still fails, even when Legendary
+  Resistance then succeeds instead). Bardic Inspiration's die is kept
+  while its bard has Unfailing Inspiration (rule-elements.md "Related creatures").
 - **Judged rolls:** a roll its caller judges at once (Dispel Magic's caster check, a scroll's, a contagion's or forced
   march's save, a chase's Dash) is `Actor#rollTest` with `judged: true`. Its card has no `rollTest` flag, so nothing that
   could no longer count (a test offer, Portent, Heroic Inspiration) is offered on it. A Search card keeps its flag (the

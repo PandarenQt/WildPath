@@ -58,7 +58,7 @@ the control: its duration, concentration, a Trigger's `ends`, or the GM deleting
     (`requires` reads `eligibleTargetInRange`, action-definitions.md), as the owner's application of Q18 asks.
   - A failed DC 15 Wisdom save gives "Swayed" (`metadata.control`). A success gives 24 hours of being Unaffected by
     Sway Rats.
-  - Swayed carries two `turn.started` Triggers that read its giver (rule-elements.md, "An effect's giver"). If its piper
+  - Swayed carries two `turn.started` Triggers that read its giver (`related`: rule-elements.md, "Related creatures"). If its piper
     is more than 30 feet away (or off the Scene), the swarm's turn start ends Swayed (`ends.statuses`) and gives the
     24-hour immunity. If its piper is near but no longer playing, it ends Swayed alone.
 - **Other uses:** a domination's Charmed with `metadata.control` and concentration (the controller drives the creature

@@ -964,9 +964,10 @@ test("Pipes of the Sewers: Play the Pipes, a called swarm no one's, and Sway Rat
   // Its control ends as the swarm's turn starts with its piper more than 30 feet away (and 24 hours not swayed), or silent.
   const [far, silent] = swayed.ruleElements.map(rule => rule.data);
   assert.deepEqual([far.event, far.predicate, far.action.ends, far.action.effects.map(effect => effect.ruleElements[0].type)],
-    ["turn.started", {not: {atMost: {path: "giver.distance", value: 30}}}, {statuses: ["pipes-of-the-sewers-swayed"]}, ["Unaffected"]]);
+    ["turn.started", {not: {related: {creature: "giver", predicate: {atMost: {path: "distance", value: 30}}}}}, {statuses: ["pipes-of-the-sewers-swayed"]},
+      ["Unaffected"]]);
   assert.deepEqual([silent.predicate.all[1], silent.action.ends, silent.action.effects],
-    [{not: {equals: {path: "giver.statuses.pipes-of-the-sewers-playing", value: true}}}, {statuses: ["pipes-of-the-sewers-swayed"]}, []]);
+    [{not: {related: {creature: "giver", predicate: {hasCondition: "pipes-of-the-sewers-playing"}}}}, {statuses: ["pipes-of-the-sewers-swayed"]}, []]);
   assert.equal(items.flatMap(item => item.flags.wildpath.conversion?.notes ?? []).length, 0, "nothing of it left by hand");
   assert.deepEqual(items[0].flags.wildpath.grants.length, 3, "the gear brings all three");
 });

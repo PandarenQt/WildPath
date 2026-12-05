@@ -238,7 +238,7 @@ bard's) Unarmored Defense, Martial Arts' Monk weapon rules and strikes, and Unar
 Shield; a barbarian's Unarmored Defense, Mage Armor and Draconic Resilience no armor; Fast Movement no Heavy armor. With
 no creature's Items in its context it holds. `requires` sees the creature (`requiresContext`'s `actor`).
 
-**Related creatures (2026-12-05, gap framework 10, first slice).** A rule can depend on another creature tied to it, read
+**Related creatures (2026-12-05, gap framework 10, first and second slices).** A rule can depend on another creature tied to it, read
 through one helper (`relatedCreature`, module/helpers/related-creatures.mjs) instead of a lookup per feature:
 - `giver`: the creature that gave the effect carrying the rule (`effectGiverActor`: its `sourceRef`, else `originRef`);
   none for an Item's rule;
@@ -253,8 +253,14 @@ gives its predicate) and the rest. A caller that knows them better passes `relat
 null, or a function giving one when first read).
 - The predicate `{related: {creature: "giver" | "summoner", predicate}}` holds when `predicate` holds for that creature,
   judged with it as `actor` (its features, `hasFeature`; its pools; `bloodied`; `wearing`; `equals` on
-  `actor.system.*`; its statuses as `hasCondition`). It fails with no such creature; an unknown creature or a malformed
-  inner predicate is invalid. Like `all`, it stands alone in its object.
+  `actor.system.*`; its statuses as `hasCondition`; `distance`, below). It fails with no such creature; an unknown
+  creature or a malformed inner predicate is invalid. Like `all`, it stands alone in its object.
+- `distance` (2026-12-05, second slice) is the feet from the rule's creature to that creature, where the rule's caller
+  measures Tokens: it passes `distanceTo(actor)`, and an automatic Trigger's (the dispatcher's `distanceFrom`) gives the
+  nearest of that creature's Tokens on the Scene, measured between footprints (`tokenDistance`). It is absent with no
+  measure or no Token there, so `{not: {related: {creature: "giver", predicate: {atMost: {path: "distance", value:
+  30}}}}}` holds for a giver gone from the Scene. shortcut: only automatic Triggers measure; a Modifier's or a
+  reaction's rule sees no `distance` (upgrade by passing `distanceTo` from that caller when a document needs it).
 - The ValueExpression `{type: "related", creature, value}` works `value` out for that creature (an unknown value, so its
   rule contributes nothing, with none). Validation refuses an unknown creature.
 - A reaction's trigger predicate is judged on its event, whose context names neither its creature nor its carrier, so
@@ -269,12 +275,25 @@ while its summoner has a feature (`{related: {creature: "summoner", predicate: {
 its damage bonus of its summoner's Intelligence modifier (`{type: "related", creature: "summoner", value: {type:
 "ability-modifier", ability: "intellect"}}`).
 
-Kept beside it: a Trigger's `giver.distance` and `giver.statuses` (below), which also measure Tokens; `around.notSummoner`
-and `shared-healing`'s `from: "summoner"`, which compare Tokens rather than judge a creature. Not built yet (the book rows
-of the framework): the summoner's view of its summons (`summon`), a summon's extra damage gated on its summoner's mark on
-the target (Bestial Fury, Create Thrall), a feature changing the creatures another spell summons (Investment of the Chain
-Master), an after-cast effect on the creature a cast summoned (Planecaller's Codex), the companion command economy
-(Exceptional Training), and an `addDie` kept on a failure by its giver's feature (Unfailing Inspiration).
+It also replaces a Trigger's own giver lookup (second slice): Pipes of the Sewers' Swayed ends as its swarm's turn
+starts once `{not: {related: {creature: "giver", predicate: {atMost: {path: "distance", value: 30}}}}}` (its piper
+more than 30 feet away) or `{not: {related: {creature: "giver", predicate: {hasCondition: "<playing status>"}}}}`. The
+legacy `giver.distance` and `giver.statuses.<status>` an Item converted before carries are still read (below), through
+the same giver and measure. Every read of a Token's summon link goes through `summonerUuid(token)` (an aura's
+`around.notSummoner`, a Life Bond steed's `shared-healing`, an ending's `fromSource`, a dismissal's casters), and `summonerOf` resolves it for
+a creature.
+
+An added die's `refundOnFail` (an effect's `metadata.addDie`) may be a predicate judged with the roller as `actor` and
+the effect as `owner`, so it reads the effect's giver: Bardic Inspiration's die is kept on a test that still fails while
+its bard has Unfailing Inspiration (`{related: {creature: "giver", predicate: {hasFeature: "unfailing-inspiration"}}}`,
+the converter's `UNFAILING_INSPIRATION`; classes-and-spellcasting.md "Offers on a sheet roll's or initiative's card").
+
+Not built yet (the book rows of the framework): the summoner's view of its summons (`summon`), a summon's extra damage
+gated on its summoner's mark on the target (Bestial Fury, Create Thrall: a feature that changes the creatures another
+Action summons, as Investment of the Chain Master does, is the missing part, not the predicate), summon bonuses that read
+the summoned creature's own Hit Points or Hit Dice (Phantasmal Creatures, Primal Companion), an after-cast effect on the
+creature a cast summoned (Planecaller's Codex), the companion command economy (Exceptional Training), the Steel
+Defender's Improved Defender (its stat block's own rules) and Expansive Bond's Resistance.
 
 **Damage profile context (2026-10-31).** A creature's damage profile (`getDamageProfile`) reads its rules with its
 conditions, the light its Token stands in (`inSunlight`, `inBrightLight`) and its place (`environment`, below): a Stars druid's Full of Stars resists
@@ -741,16 +760,16 @@ gridless; shortcut: an `atLeast` never fires then). Magic Jar's spell ending giv
 more than 100 feet from its body (`{atLeast: {path: "form.distance", value: 101}}`, wave D MJ1); a homebrew tether ending
 when its rider strays reads it too.
 
-**An effect's giver (2026-11-21, Q18.6).** A Trigger on an effect also sees the creature that gave the effect
-(`giverFacts`, read through `effectGiverActor`) as `giver`:
+**An effect's giver (2026-11-21, Q18.6; legacy since 2026-12-05).** New data reads the giver through `related`
+("Related creatures" above). A Trigger on an effect still sees the creature that gave the effect as `giver`
+(`giverFacts`, read through `relatedCreature` and the same measure), for Items converted before:
 - `giver.statuses.<status>: true` for each of the giver's statuses;
 - `giver.distance`: the feet from its creature's Token to the giver's nearest Token on that Scene, measured between their
   footprints (`tokenDistance`). It is absent when the giver has no Token there, so `{not: {atMost: {path:
   "giver.distance", value: 30}}}` holds for a giver gone from the Scene.
 
-An Item's Trigger, or an effect with no giver, has no `giver`. Pipes of the Sewers' Swayed ends as its swarm's turn
-starts once its piper is more than 30 feet away, or is no longer playing (companions.md, "Control by an effect"). Other
-uses: a tether or bond ending when its giver is far, or a mark lasting only while its giver holds a stance.
+An Item's Trigger, or an effect with no giver, has no `giver`. Pipes of the Sewers' Swayed converted before 2026-12-05
+reads it (companions.md, "Control by an effect").
 
 Regeneration
 is a `turn.started` trigger whose inline Action heals its creature. Its predicate holds only what its own text says:

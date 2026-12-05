@@ -37,15 +37,21 @@ export function effectGiverActor(effect, fromUuidSync=globalThis.fromUuidSync, g
 }
 
 /**
- * The Actor that summoned `actor`, or null: the one its Token's summon link names (`flags.wildpath.summon.casterUuid`,
- * written by the summons adapter). An unlinked Token's Actor reads its own Token; a linked Actor its Tokens on any Scene.
- * A creature placed by hand names nobody.
+ * The uuid of the creature that summoned `token`'s creature, or null: its summon link (`flags.wildpath.summon.casterUuid`,
+ * written by the summons adapter), the one place a Token's link is read. Callers holding the Token compare it (an aura sparing its
+ * summoner, a Life Bond's steed); summonerOf resolves it for a creature.
+ */
+export const summonerUuid = token => token?.flags?.wildpath?.summon?.casterUuid || null;
+
+/**
+ * The Actor that summoned `actor`, or null: the one its Token's summon link names (summonerUuid). An unlinked Token's Actor
+ * reads its own Token; a linked Actor its Tokens on any Scene. A creature placed by hand names nobody.
  */
 export function summonerOf(actor, {fromUuidSync=globalThis.fromUuidSync, game=globalThis.game}={}) {
   if ( !actor ) return null;
   const tokens = actor.token ? [actor.token] : collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
     .filter(token => token?.actorLink && (token.actorId === actor.id));
-  const uuid = tokens.map(token => token?.flags?.wildpath?.summon?.casterUuid).find(Boolean);
+  const uuid = tokens.map(summonerUuid).find(Boolean);
   const caster = uuid ? (fromUuidSync?.(uuid) ?? null) : null;
   return (caster?.documentName === "Token") ? caster.actor ?? null : caster;
 }
@@ -83,7 +89,15 @@ export function relatedCreature(creature, context={}, {fromUuidSync=globalThis.f
   return null;
 }
 
-/** What a rule sees of a related creature: it as `actor`, its system, and its statuses as `conditions`. */
-export function relatedContext(actor) {
-  return {actor, actorSystem: actor?.system ?? null, conditions: [...(actor?.statuses ?? [])]};
+/**
+ * What a rule sees of a related creature: it as `actor`, its system, its statuses as `conditions`, and `distance`, the
+ * feet from the rule's creature to it, where the rule's caller measures Tokens (`context.distanceTo(actor)`: an automatic
+ * Trigger's, the nearest of its Tokens on the Scene). Absent with no measure or no Token there, so "more than 30 feet
+ * away" (`{not: {atMost}}`) holds then.
+ */
+export function relatedContext(actor, context={}) {
+  const seen = {actor, actorSystem: actor?.system ?? null, conditions: [...(actor?.statuses ?? [])]};
+  const measure = context?.distanceTo;
+  if ( typeof measure === "function" ) Object.defineProperty(seen, "distance", {enumerable: true, get: () => measure(actor) ?? undefined});
+  return seen;
 }

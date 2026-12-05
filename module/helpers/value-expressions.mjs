@@ -87,7 +87,7 @@ export function evaluateValueExpression(expression, context={}) {
     // summoner) as its `actor`; none there is an unknown value.
     case "related": {
       const actor = relatedCreature(expression.creature, context);
-      return actor ? evaluateValueExpression(expression.value, relatedContext(actor))
+      return actor ? evaluateValueExpression(expression.value, relatedContext(actor, context))
         : fail(VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH, `No ${expression.creature} to read.`);
     }
     default:

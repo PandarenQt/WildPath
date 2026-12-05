@@ -5,6 +5,7 @@ import {evaluateValueExpression, fillContextPaths} from "../helpers/value-expres
 import {resolveActorAttackStatistic} from "../helpers/combat-statistics.mjs";
 import {controllerPaid, withGrantedCastingAbility} from "../helpers/action-definitions.mjs";
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
+import {summonerUuid} from "../helpers/related-creatures.mjs";
 import {combatantOf, combatOf, combatStart, deadCreature, liesOnCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
 import type {CombatStart} from "./foundry-v14-creature-tokens.mjs";
 
@@ -341,7 +342,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
    * caster's marker naming none still on the Scene goes (dispelled, out of budget or rounds), so concentration ends too.
    */
   async function removeTokens(scene: SummonScene, tokenIds: string[]) {
-    const casters = new Set(tokenIds.map(id => scene.tokens.get(id)?.flags?.wildpath?.summon?.casterUuid).filter(Boolean));
+    const casters = new Set(tokenIds.map(id => summonerUuid(scene.tokens.get(id))).filter(Boolean));
     for ( const combat of game.combats ?? [] ) {
       const combatantIds = [...(combat.combatants ?? [])].filter(combatant => (combatant.sceneId === scene.id)
         && tokenIds.includes(combatant.tokenId ?? "")).map(combatant => combatant.id);

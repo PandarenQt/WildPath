@@ -4,7 +4,7 @@ import {PREDICATE_CODES, bindRelated, evaluatePredicate} from "../module/helpers
 import {evaluateValueExpression} from "../module/helpers/value-expressions.mjs";
 import {WildPathModifier, WildPathStatistic} from "../module/helpers/modifiers.mjs";
 import {collectRuleElementContributions, modifiersFromRuleElements} from "../module/helpers/rule-elements.mjs";
-import {relatedCreature, summonerOf} from "../module/helpers/related-creatures.mjs";
+import {relatedCreature, summonerOf, summonerUuid} from "../module/helpers/related-creatures.mjs";
 import {effectReactionItems} from "../module/adapters/foundry-v14-reaction-provider.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 
@@ -144,4 +144,53 @@ test("Protective Bond's reaction: giverItem read through the giver, and Expansiv
     flags: {wildpath: {conditionEffect: {sourceRef: "token:gone", originRef: "Actor.giver.Item.bond"}}}}]};
   const viaOrigin = effectReactionItems(orphan, {fromUuidSync: uuid => (uuid === "Actor.giver.Item.bond" ? {uuid, parent: giver} : null)});
   assert.equal(viaOrigin.length, 1, "offered through its originRef");
+});
+
+test("related distance: the feet its caller measures to the related creature (a Trigger's distanceTo); absent without a measure", t => {
+  withUuids(t);
+  const within = feet => ({related: {creature: "giver", predicate: {atMost: {path: "distance", value: feet}}}});
+  const measured = {owner: bonded, distanceTo: actor => ((actor === cleric) ? 25 : undefined)};
+  assert.equal(evaluatePredicate(within(30), measured).ok, true, "25 feet is within 30");
+  assert.equal(evaluatePredicate(within(20), measured).ok, false);
+  assert.equal(evaluatePredicate({not: within(30)}, {owner: bonded}).ok, true, "no measure: \"more than 30 feet away\" holds");
+  assert.equal(evaluatePredicate({not: within(30)}, {owner: bonded, distanceTo: () => undefined}).ok, true, "no Token on the Scene");
+  assert.equal(evaluateValueExpression({type: "related", creature: "giver", value: {type: "context", path: "distance"}}, measured).value, 25);
+});
+
+test("the summon link is read in one place (summonerUuid): a Token's, null without one", () => {
+  assert.equal(summonerUuid({flags: {wildpath: {summon: {casterUuid: "Actor.cleric"}}}}), "Actor.cleric");
+  assert.equal(summonerUuid({flags: {}}), null);
+  assert.equal(summonerUuid(null), null);
+});
+
+test("an added die kept on a test that still fails while its giver has a feature (addDie.refundOnFail: Unfailing Inspiration)", async t => {
+  const {effectAddedDice} = await import("../module/helpers/effect-sources.mjs");
+  const {withAddedDice} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const bard = {uuid: "Actor.bard", documentName: "Actor", items: [], system: {}};
+  withUuids(t, {"Actor.bard": bard});
+  const inspired = refundOnFail => ({id: "inspired", name: "Inspired", flags: {wildpath: {conditionEffect: {conditionId: "custom:inspired",
+    sourceRef: "Actor.bard", metadata: {addDie: {faces: 6, refundOnFail}}}}}});
+  const unfailing = giverHas("unfailing-inspiration");
+  assert.deepEqual(effectAddedDice(inspired(unfailing), {}), {number: 1, faces: 6}, "its bard lacks the feature: used up");
+  bard.items = [feature("unfailing-inspiration")];
+  assert.deepEqual(effectAddedDice(inspired(unfailing), {}), {number: 1, faces: 6, refundOnFail: true}, "its bard has it: kept");
+  assert.deepEqual(effectAddedDice(inspired(true), {}), {number: 1, faces: 6, refundOnFail: true}, "always kept");
+  assert.deepEqual(effectAddedDice(inspired(undefined), {}), {number: 1, faces: 6});
+  const game = {i18n: {format: key => key}};
+  const [option] = withAddedDice(null, {name: "Fighter", effects: [inspired(unfailing)]}, game, {chooser: "target-controller",
+    target: {id: "fighter"}}).options;
+  assert.deepEqual([option.refundOnFail, option.label, option.payment.existingEffectId], [true, "WILDPATH.INSPIRATION.AddDieKept", "inspired"]);
+});
+
+test("the converter: Bardic Inspiration's die is kept while its bard has Unfailing Inspiration, which is then no silent feature", async () => {
+  const {readFileSync} = await import("node:fs");
+  const packed = JSON.parse(readFileSync("packs/_source/srd-items/bardic-inspiration-phbbrdBardicInsp.json", "utf8"));
+  assert.deepEqual(packed.system.definition.effects[0].metadata.addDie.refundOnFail, giverHas("unfailing-inspiration"));
+  // Synthetic text in its own words: the feature is read by the dice its bard gives, so it is not noted by hand.
+  const feat = identifier => convertItem({_id: "testUnfailing001", name: "Unfailing Inspiration", type: "feat", effects: [],
+    system: {identifier, source: {license: "", rules: "2014", book: "Test"}, activities: {},
+      description: {value: "<p>A creature that adds your inspiration die to a saving throw and still fails keeps the die.</p>"}}},
+  {licensed: () => true});
+  assert.deepEqual(feat("unfailing-inspiration").notes, []);
+  assert.deepEqual(feat("another-feature").notes, ["silent: its text names a rule that is not converted (by hand)"], "another identifier still is");
 });

@@ -158,7 +158,8 @@ export function endsOn(effect, when, tags=[]) {
  * `anyResult: true` offers them whatever the roll shows, read by the runtime's withAddedDice), worked
  * out from its giver (a bard's or sidekick's level), as `{number, faces}`. Null when it has none, it names other `tests`
  * ("attack", "check", "save"), or its `predicate` doesn't fit the roll's `context` (Inspiring Help's attack: an ally
- * beside the target).
+ * beside the target). `refundOnFail` (true, or a predicate judged with the roller as `actor` and the effect as `owner`, so
+ * `related` reads its giver: Unfailing Inspiration's bard) keeps the effect when the test still fails, as a test offer's.
  */
 export function effectAddedDice(effect, roller, {test=null, context={}}={}) {
   const die = effect?.flags?.wildpath?.conditionEffect?.metadata?.addDie;
@@ -169,7 +170,9 @@ export function effectAddedDice(effect, roller, {test=null, context={}}={}) {
   const faces = evaluateValueExpression(die.faces, {actor: giver, actorSystem: giver?.system});
   const number = (die.number == null) ? {ok: true, value: 1} : evaluateValueExpression(die.number, {actor: giver, actorSystem: giver?.system});
   if ( !faces.ok || !(faces.value > 0) || !number.ok || !(number.value >= 1) ) return null;
-  return {number: Math.trunc(number.value), faces: faces.value};
+  const kept = (die.refundOnFail === true) || (Boolean(die.refundOnFail) && (typeof die.refundOnFail === "object")
+    && evaluatePredicate(die.refundOnFail, {...context, actor: roller, actorSystem: roller?.system, owner: effect}).ok);
+  return {number: Math.trunc(number.value), faces: faces.value, ...(kept ? {refundOnFail: true} : {})};
 }
 
 /**

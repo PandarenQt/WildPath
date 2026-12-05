@@ -5561,7 +5561,7 @@ test("an aura skips a creature immune to its Action: an Unaffected effect, or th
   assert.equal(targetActor.system.resources.health.value, 26, "without it the aura reaches it");
 });
 
-test("an effect's automatic trigger sees its giver: how far its nearest Token stands and its statuses (Pipes of the Sewers' Swayed, Q18.6)", async t => {
+test("an effect's automatic trigger sees its giver through related, and the legacy giver path: how far its nearest Token stands and its statuses (Pipes of the Sewers' Swayed, Q18.6)", async t => {
   const {sourceActor, sourceToken, targetActor, targetToken, scene, automation} = lastingAreaFixture(t);
   const previous = globalThis.fromUuidSync;
   globalThis.fromUuidSync = ref => ((ref === sourceActor.uuid) ? sourceActor : null);
@@ -5581,15 +5581,25 @@ test("an effect's automatic trigger sees its giver: how far its nearest Token st
     await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
     return targetActor.system.resources.health.value < 30;
   };
-  assert.equal(await burns({atMost: {path: "giver.distance", value: 5}}), true, "its giver stands 5 feet away");
-  assert.equal(await burns({atMost: {path: "giver.distance", value: 0}}), false);
-  const playing = {equals: {path: "giver.statuses.pipes-playing", value: true}};
+  const giver = predicate => ({related: {creature: "giver", predicate}});
+  for ( const [within, legacy] of [[giver({atMost: {path: "distance", value: 5}}), {atMost: {path: "giver.distance", value: 5}}],
+    [giver({atMost: {path: "distance", value: 0}}), {atMost: {path: "giver.distance", value: 0}}]] ) {
+    const expected = within.related.predicate.atMost.value === 5;
+    assert.equal(await burns(within), expected, `related: its giver stands 5 feet away (within ${within.related.predicate.atMost.value})`);
+    assert.equal(await burns(legacy), expected, "the legacy giver.distance the same");
+  }
+  const playing = giver({hasCondition: "pipes-playing"});
+  const legacyPlaying = {equals: {path: "giver.statuses.pipes-playing", value: true}};
   assert.equal(await burns(playing), true, "its giver is playing");
+  assert.equal(await burns(legacyPlaying), true);
   sourceActor.statuses = new Set();
   assert.equal(await burns(playing), false, "and once it stops");
+  assert.equal(await burns(legacyPlaying), false);
   assert.equal(await burns(playing, {item: true}), false, "an Item's Trigger has no giver");
+  assert.equal(await burns(legacyPlaying, {item: true}), false);
   // Its giver gone from the Scene: no distance, so "more than 30 feet away" holds.
   scene.tokens.splice(scene.tokens.indexOf(sourceToken), 1);
+  assert.equal(await burns({not: giver({atMost: {path: "distance", value: 30}})}), true);
   assert.equal(await burns({not: {atMost: {path: "giver.distance", value: 30}}}), true);
 });
 

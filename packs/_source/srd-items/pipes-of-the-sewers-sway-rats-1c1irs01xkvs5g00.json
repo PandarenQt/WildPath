@@ -108,9 +108,14 @@
                 "event": "turn.started",
                 "predicate": {
                   "not": {
-                    "atMost": {
-                      "path": "giver.distance",
-                      "value": 30
+                    "related": {
+                      "creature": "giver",
+                      "predicate": {
+                        "atMost": {
+                          "path": "distance",
+                          "value": 30
+                        }
+                      }
                     }
                   }
                 },
@@ -170,16 +175,23 @@
                 "predicate": {
                   "all": [
                     {
-                      "atMost": {
-                        "path": "giver.distance",
-                        "value": 30
+                      "related": {
+                        "creature": "giver",
+                        "predicate": {
+                          "atMost": {
+                            "path": "distance",
+                            "value": 30
+                          }
+                        }
                       }
                     },
                     {
                       "not": {
-                        "equals": {
-                          "path": "giver.statuses.pipes-of-the-sewers-playing",
-                          "value": true
+                        "related": {
+                          "creature": "giver",
+                          "predicate": {
+                            "hasCondition": "pipes-of-the-sewers-playing"
+                          }
                         }
                       }
                     }

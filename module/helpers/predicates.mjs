@@ -112,7 +112,7 @@ function evaluateRelated(related, context) {
     return invalid(`Predicate 'related' must name a creature (${RELATED_CREATURES.join(", ")}) and a structured predicate.`);
   }
   const actor = relatedCreature(related.creature, context);
-  const result = evaluatePredicate(related.predicate, actor ? relatedContext(actor) : {});
+  const result = evaluatePredicate(related.predicate, actor ? relatedContext(actor, context) : {});
   return (actor || (result.code === PREDICATE_CODES.INVALID)) ? result : fail(`no ${related.creature}`);
 }
 

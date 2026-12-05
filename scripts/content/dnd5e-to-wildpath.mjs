@@ -4883,7 +4883,14 @@ const ENGINE_FEATURES = new Set(["ability-score-improvement", "divine-order", "p
   // A Rune Knight's Rune Carver: its runes are its subclass's "Runes Known" choices, each rune's Items one option.
   "rune-carver",
   // A Draconic Spirit's Shared Resistances: Summon Dragon's choice as it is cast (SUMMON_RULES).
-  "shared-resistances"]);
+  "shared-resistances",
+  // Unfailing Inspiration: its Bardic Inspiration dice read it through their giver (UNFAILING_INSPIRATION).
+  "unfailing-inspiration"]);
+/**
+ * Unfailing Inspiration: a creature whose roll still fails after adding the bard's die keeps the die. Bardic Inspiration's
+ * added die is kept (`addDie.refundOnFail`) while the bard that gave it has the feature.
+ */
+const UNFAILING_INSPIRATION = Object.freeze({related: {creature: "giver", predicate: {hasFeature: "unfailing-inspiration"}}});
 /**
  * Features whose rule nothing in play exercises, so their text is their rule (an informational note, not a gap): what a
  * creature can't carry (Ephemeral), thoughts no one reads (Shielded Mind, Inscrutable: an Insight check is the GM's call
@@ -9104,7 +9111,7 @@ const ACTIONS_BY_HAND = Object.freeze({
   // playing, on one such swarm (`targeting.eligible`: its stat block's name, no controller). A success: not swayed for 24
   // hours (Unaffected by this Action). A failure: Swayed, its piper's companion (`metadata.control`) "for as long as you
   // continue to play the pipes each round", which its Triggers end as its turn starts once its piper is not playing, or,
-  // with 24 hours not swayed, is more than 30 feet away (`giver`). Friendly to its piper's allies and obeying are its
+  // with 24 hours not swayed, is more than 30 feet away (its `related` giver). Friendly to its piper's allies and obeying are its
   // controller's to play.
   "pipes-of-the-sewers/Sway Rats": {folds: [], dropNotes: /^rolled \(save\); /u, definition: definition => {
     const immune = {id: "immune", type: "effect", name: "Pipes of the Sewers: not swayed", img: "icons/svg/sound-off.svg",
@@ -9113,7 +9120,8 @@ const ACTIONS_BY_HAND = Object.freeze({
     const released = (id, label, predicate, effects) => ({schemaVersion: 1, id, type: "Trigger", data: {event: "turn.started", predicate,
       action: {schemaVersion: 1, id: `${definition.id}:${id}`, label, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
         ends: {statuses: [PIPES_SWAYED]}, effects}}});
-    const near = {atMost: {path: "giver.distance", value: 30}};
+    // Its piper is the effect's giver (`related`): how far it stands, and whether it is still playing.
+    const near = {related: {creature: "giver", predicate: {atMost: {path: "distance", value: 30}}}};
     // Usable while playing with such a swarm in range (the owner's "when an eligible uncontrolled swarm is available").
     return {...definition, costs: {allOf: []}, requires: {all: [{hasCondition: PIPES_PLAYING}, {equals: {path: "eligibleTargetInRange", value: true}}]}, range: {type: "ranged", normal: {value: 30, unit: "ft"}},
       targeting: {type: "single", required: true, count: 1, eligible: {all: [{equals: {path: "actor.name", value: "Swarm of Rats"}},
@@ -9123,7 +9131,7 @@ const ACTIONS_BY_HAND = Object.freeze({
         {id: "swayed", type: "effect", name: "Swayed", slug: PIPES_SWAYED, img: "icons/svg/sound.svg", saveOutcomePolicy: "failure",
           metadata: {control: true}, ruleElements: [
             released("far", "Swayed: Too Far", {not: near}, [immune]),
-            released("silent", "Swayed: Pipes Silent", {all: [near, {not: {equals: {path: `giver.statuses.${PIPES_PLAYING}`, value: true}}}]}, [])]}]};
+            released("silent", "Swayed: Pipes Silent", {all: [near, {not: {related: {creature: "giver", predicate: {hasCondition: PIPES_PLAYING}}}}]}, [])]}]};
   }, notes: []}
 });
 
@@ -12645,11 +12653,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
       ...(first?.duration ? {duration: first.duration} : {}), ruleElements: [structuredClone(MIRROR_IMAGE)]});
     notes.splice(0, notes.length, ...notes.filter(note => ![...names].some(name => note.includes(`"${name}"`))));
   }
-  // Bardic Inspiration: the creature may add the bard's die to a failed d20 test (its size on the bard's level).
+  // Bardic Inspiration: the creature may add the bard's die to a failed d20 test (its size on the bard's level). Its die
+  // is kept on a test that still fails while its bard has Unfailing Inspiration (UNFAILING_INSPIRATION).
   if ( identifierOf(document) === "bardic-inspiration" ) {
     const faces = formulaExpression("@scale.bard.inspiration.faces", {scales});
     if ( faces ) for ( const effect of effects.filter(entry => entry.type === "effect") ) {
-      effect.metadata = {...(effect.metadata ?? {}), addDie: {faces}};
+      effect.metadata = {...(effect.metadata ?? {}), addDie: {faces, refundOnFail: structuredClone(UNFAILING_INSPIRATION)}};
       // Its die is its rule (effect-sources.mjs offers it), not a bare marker.
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }

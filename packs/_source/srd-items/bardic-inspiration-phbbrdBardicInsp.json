@@ -60,6 +60,14 @@
                   "10": 10,
                   "15": 12
                 }
+              },
+              "refundOnFail": {
+                "related": {
+                  "creature": "giver",
+                  "predicate": {
+                    "hasFeature": "unfailing-inspiration"
+                  }
+                }
               }
             }
           }
