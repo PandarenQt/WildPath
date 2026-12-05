@@ -589,6 +589,66 @@
                   }
                 }
               ]
+            },
+            {
+              "id": "effect-3",
+              "type": "effect",
+              "name": "Possession",
+              "saveOutcomePolicy": "failure",
+              "endsWhen": {
+                "when": "statusEnds",
+                "status": [
+                  "incapacitated"
+                ]
+              },
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "immune-once-ended",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "effect.ended",
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-possession:immune",
+                      "label": "Possession",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "effect",
+                          "name": "Possession: immune",
+                          "duration": {
+                            "value": 24,
+                            "units": "hours"
+                          },
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "immune",
+                              "type": "Unaffected",
+                              "data": {
+                                "actions": {
+                                  "tagsAll": [
+                                    "id:action:srd-possession",
+                                    "creature:ghost"
+                                  ],
+                                  "notTagsAny": [
+                                    "attack"
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ],
           "label": "Possession"
@@ -609,9 +669,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "save: immunity once its effect ends is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -715,9 +773,7 @@
         "challenge": 4
       },
       "conversion": {
-        "notes": [
-          "Possession: save: immunity once its effect ends is by hand"
-        ]
+        "notes": []
       }
     }
   }

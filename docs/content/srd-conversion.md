@@ -654,7 +654,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gem of Seeing | equipment24 | Gem of Seeing (gear), Gem of Seeing (automated) | — |
 | Gentle Repose | spells24 | Gentle Repose (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Ghast | actors24 | Ghast (5 items) | — |
-| Ghost | actors24 | Ghost (8 items) | Possession: save: immunity once its effect ends is by hand |
+| Ghost | actors24 | Ghost (8 items) | — |
 | Ghoul | actors24 | Ghoul (5 items) | — |
 | Giant Ancestry | origins24 | Giant Ancestry (feature) | — |
 | Giant Ape | actors24 | Giant Ape (5 items) | Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |

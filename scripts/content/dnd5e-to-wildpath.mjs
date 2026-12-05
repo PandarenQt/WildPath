@@ -12011,37 +12011,55 @@ export function weaponOf(document) {
  * that saved, Unaffected by Actions tagged as this one (`spell:<identifier>` for a spell, so an item's or creature's cast
  * is covered too; else `id:<definition id>` and, on a stat block, `creature:<its name>`, which this tags the Action
  * with: creature Actions of one name share an id, and a Mummy's success must not cover a Mummy Lord's Dreadful Glare),
- * or null. A "Failure:" clause is never read (Possession's "When the possession ends, ... immune"), and what it does
- * not cover is noted.
+ * A "Failure:" clause is never read for the success (Possession's "When the possession ends, ... immune").
+ * Immunity once its effect ends (2014 "If a creature's saving throw is successful or the effect ends for it, the creature
+ * is immune ... for the next 24 hours", Possession's "When the possession ends, ... the target is immune ... for 24
+ * hours"): a marker on those that failed, ended once its creature has none of the conditions the failure gave
+ * (`endsWhen: {when: "statusEnds", status}`), whose `effect.ended` Trigger gives its creature that immunity, so a repeated
+ * save's success, the condition's duration or the GM removing it all lead to it. The effects to add (none, one or both);
+ * what it does not cover is noted.
  * shortcut: the tags name the stat block, not the one creature, so one ghost's success makes a creature immune to every
  * ghost's Visage; upgrade when an Unaffected can name the Token whose Action it was.
+ * shortcut: a creature immune to the condition keeps the marker (it never gets the status to lose) until it is removed,
+ * and the same status from another source holds it until that ends too; upgrade if either shows in play.
  */
 function saveImmunity(document, definition, {spell, creature, notes}) {
-  if ( !definition.save ) return null;
+  if ( !definition.save ) return [];
   const text = lookupsRead(plainText(document));
-  if ( !/\bimmune to\b/iu.test(text) ) return null;
+  if ( !/\bimmune to\b/iu.test(text) ) return [];
   // 2024's "Success:" clause, up to its next clause; else a sentence saying it succeeds.
   const clause = /(?<!\bor )\bSuccess:(.{0,400})/u.exec(text)?.[1].split(/\b(?:Failure|Success|Hit|Miss|Trigger|Response)\b[^.:]{0,25}:/u)[0];
   const said = clause != null ? [clause] : succeeding(text);
   const immunity = said.map(part => IMMUNE_FOR.exec(part)).find(Boolean);
-  // Immunity once its effect ends (2014 "or the effect ends for it", "after the possession ends"), not from a save.
-  if ( /\bends\b[^.]{0,200}\bimmune to\b|\bimmune to\b[^.]{0,200}\bafter [^.]{0,60}\bends\b/iu.test(text) ) {
-    notes.push("save: immunity once its effect ends is by hand");
-  }
-  if ( !immunity ) return null;
-  if ( /\bOnce it succeeds\b/iu.test(text) ) notes.push("save: immunity after a later repeated save's success is by hand");
-  const others = /\bof all [\w ]{1,40}? and [\w ]{1,40}?(?= for\b)/iu.exec(immunity.input);
+  const ending = text.split(/(?<=[.!?])\s+/u).find(sentence => IMMUNE_ONCE_ENDED.test(sentence));
+  const afterEnd = ending ? IMMUNE_FOR.exec(ending) : null;
+  const watched = [...new Set((definition.effects ?? []).filter(effect => (effect.type === "condition") && (effect.saveOutcomePolicy === "failure"))
+    .map(effect => effect.conditionId))];
+  if ( ending && !(afterEnd && watched.length) ) notes.push("save: immunity once its effect ends is by hand");
+  if ( !immunity && !(afterEnd && watched.length) ) return [];
+  if ( immunity && /\bOnce it succeeds\b/iu.test(text) ) notes.push("save: immunity after a later repeated save's success is by hand");
+  const others = /\bof all [\w ]{1,40}? and [\w ]{1,40}?(?= for\b)/iu.exec((immunity ?? afterEnd).input);
   if ( others ) notes.push(`save: immunity "${others[0]}" covers this stat block only; the other is by hand`);
-  const unit = immunity[2].toLowerCase();
   const own = (!spell && creature?.name) ? `creature:${slugify(creature.name)}` : null;
   if ( own ) definition.tags = [...new Set([...(definition.tags ?? []), own])];
-  // Not an attack of the same id: a lycanthrope's Bite is an attack and a save, two Actions of one id.
-  return {type: "effect", name: `${document.name}: immune`, saveOutcomePolicy: "success",
-    duration: {value: (Number(immunity[1]) || 1) * ({day: 24}[unit] ?? 1), units: unit === "minute" ? "minutes" : "hours"},
-    ruleElements: [{schemaVersion: 1, id: "immune", type: "Unaffected", data: {actions: {
-      tagsAll: spell ? [`spell:${identifierOf(document)}`] : [`id:${definition.id}`, ...(own ? [own] : [])],
-      ...(definition.attack ? {} : {notTagsAny: ["attack"]})}}}]};
+  const immune = (lasting, outcome) => {
+    const unit = lasting[2].toLowerCase();
+    // Not an attack of the same id: a lycanthrope's Bite is an attack and a save, two Actions of one id.
+    return {type: "effect", name: `${document.name}: immune`, ...(outcome ? {saveOutcomePolicy: outcome} : {}),
+      duration: {value: (Number(lasting[1]) || 1) * ({day: 24}[unit] ?? 1), units: unit === "minute" ? "minutes" : "hours"},
+      ruleElements: [{schemaVersion: 1, id: "immune", type: "Unaffected", data: {actions: {
+        tagsAll: spell ? [`spell:${identifierOf(document)}`] : [`id:${definition.id}`, ...(own ? [own] : [])],
+        ...(definition.attack ? {} : {notTagsAny: ["attack"]})}}}]};
+  };
+  return [...(immunity ? [immune(immunity, "success")] : []),
+    ...((afterEnd && watched.length) ? [{type: "effect", name: document.name, saveOutcomePolicy: "failure",
+      endsWhen: {when: "statusEnds", status: watched}, ruleElements: [{schemaVersion: 1, id: "immune-once-ended", type: "Trigger",
+        data: {kind: "automation", event: "effect.ended", action: {schemaVersion: 1, id: `${definition.id}:immune`, label: document.name,
+          costs: {allOf: []}, effects: [{id: "effect-1", ...immune(afterEnd)}]}}}]}] : [])];
 }
+
+/** Immunity once its effect ends ("or the effect ends for it, ... immune to", "immune to ... after the possession ends"). */
+const IMMUNE_ONCE_ENDED = /\bends\b[^.]{0,200}\bimmune to\b|\bimmune to\b[^.]{0,200}\bafter [^.]{0,60}\bends\b/iu;
 
 /** "immune to this|the|its|these ... for (the next) N|a|an|one hour|minute|day(s)": its count and unit. */
 const IMMUNE_FOR = /\bimmune to (?:this|the|its|these)\b[^.]{0,120}?\bfor (?:the next )?(\d+|an?|one) (hour|minute|day)s?\b/iu;
@@ -12732,8 +12750,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( wearByHand.length ) notes.push(`wear: ${wearByHand.join(", and ")} ${(wearByHand.length > 1) ? "are" : "is"} by hand`);
   const converted = damage.length || healing.length || effects.length || wear || definition.check || definition.metadata?.test;
   // Its success's immunity is added last, beside whatever its failure gives (or the "rolled" note below).
-  const immune = saveImmunity(document, definition, {spell, creature, notes});
-  if ( immune ) definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, ...immune}];
+  for ( const immune of saveImmunity(document, definition, {spell, creature, notes}) ) {
+    definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, ...immune}];
+  }
   // Read 2: a hold read 1 reads on any other row (escapeCheckOf's `anyRow`: a Cloaker's Blinded, a Bearded Devil's wound,
   // Phantasmal Force's marker) is the first row its activity applies, unless a Grappled or Restrained already holds.
   const [first] = definition.effects ?? [];

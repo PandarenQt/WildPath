@@ -2787,7 +2787,7 @@ test("a save's success making its creature immune for a while is an Unaffected e
   const presence = mummy("Each creature must succeed on a DC 19 Wisdom saving throw or become frightened for 1 minute. If a creature's saving "
     + "throw is successful or the effect ends for it, the creature is immune to the dragon's Frightful Presence for the next 24 hours.");
   assert.ok(immuneOf(presence));
-  assert.ok(presence.flags.wildpath.conversion.notes.includes("save: immunity once its effect ends is by hand"));
+  assert.equal(presence.flags.wildpath.conversion.notes.some(note => /immunity/u.test(note)), false);
   const goats = mummy("Each creature must succeed on a DC 15 Wisdom saving throw or have the Frightened condition. The Frightened creature "
     + "repeats the save at the end of each of its turns. Once it succeeds on the save, a creature is immune to this effect for the next 24 hours.");
   assert.ok(goats.flags.wildpath.conversion.notes.includes("save: immunity after a later repeated save's success is by hand"));
@@ -2820,6 +2820,54 @@ test("a save's success making its creature immune for a while is an Unaffected e
       level: {min: null, max: null}}], bonuses: {}, summon: {mode: ""}})}}},
   {creatures: {goat000000000001: "Compendium.wildpath.srd-creatures.Actor.goat000000000001"}}).items.find(item => item.system.definition?.summon);
   assert.ok(goat.flags.wildpath.conversion.notes.includes("save: the save it describes, and the immunity its success gives, are by hand"));
+});
+
+test("immunity once a failed save's effect ends is a marker whose ending gives it (saveImmunity, gap F3 read-presence)", () => {
+  const saveOf = (ability, effects) => ({save: {ability: [ability], dc: {calculation: "", formula: "13"}}, damage: {parts: []}, effects});
+  const conditions = [{_id: "afraid", name: "Frightened", statuses: ["frightened"], duration: {value: 1, units: "minute"}},
+    {_id: "taken", name: "Incapacitated", statuses: ["incapacitated"]}];
+  const convert = (text, applied, creature) => convertItem({_id: "testPresence0001", name: "Test Presence", type: "feat", effects: conditions,
+    system: {source: SRD, description: {value: text}, activities: {a: activity("save", saveOf("wis", applied))}}}, creature ? {creature} : {}).items[0];
+  const markerOf = item => item.system.definition.effects.find(effect => effect.endsWhen);
+  // 2014 wording, in our own words: the success's immunity as before, and a marker on a failure ending with its Frightened.
+  const presence = convert("<p>Each creature of the beast's choice within 90 feet must succeed on a DC 13 Wisdom saving throw or be "
+    + "frightened for 1 minute. If a creature's saving throw is successful or the effect ends for it, the creature is immune to the beast's "
+    + "Test Presence for the next 24 hours.</p>", [{_id: "afraid", onSave: false}], {name: "Test Beast"});
+  const definition = presence.system.definition;
+  const marker = markerOf(presence);
+  assert.deepEqual([marker.name, marker.saveOutcomePolicy, marker.endsWhen], ["Test Presence", "failure", {when: "statusEnds", status: ["frightened"]}]);
+  const [rule] = marker.ruleElements;
+  assert.deepEqual([rule.type, rule.data.event, rule.data.action.costs], ["Trigger", "effect.ended", {allOf: []}]);
+  const [given] = rule.data.action.effects;
+  assert.equal(given.saveOutcomePolicy, undefined, "its creature failed already");
+  assert.deepEqual([given.duration, given.ruleElements[0].data.actions], [{value: 24, units: "hours"},
+    {tagsAll: [`id:${definition.id}`, "creature:test-beast"], notTagsAny: ["attack"]}]);
+  assert.equal(definition.effects.filter(effect => effect.saveOutcomePolicy === "success").length, 1, "the success's own immunity");
+  assert.equal(presence.flags.wildpath.conversion.notes.some(note => /immunity/u.test(note)), false);
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.equal(validateActionDefinition(normalizeActionDefinition(rule.data.action)).ok, true);
+  // A possession whose ending makes its target immune, beside a success saying so too.
+  const possession = convert("<p>Failure: The target has the Incapacitated condition and is possessed. When the possession ends, the "
+    + "target is immune to this spirit's Test Presence for 24 hours.</p><p>Success: The target is immune to this spirit's Test Presence for 24 "
+    + "hours.</p>", [{_id: "taken", onSave: false}]);
+  assert.deepEqual(markerOf(possession).endsWhen.status, ["incapacitated"]);
+  // Misses: no condition its failure gives (nothing to watch), and no period in the ending's sentence: still by hand.
+  const unwatched = convert("<p>Each creature must succeed on a DC 13 Wisdom saving throw or be marked. If its saving throw is successful or "
+    + "the effect ends for it, the creature is immune to this Test Presence for the next 24 hours.</p>", []);
+  assert.equal(markerOf(unwatched), undefined);
+  assert.ok(unwatched.flags.wildpath.conversion.notes.includes("save: immunity once its effect ends is by hand"));
+  const unbounded = convert("<p>Each creature must succeed on a DC 13 Wisdom saving throw or be frightened. When the effect ends, it is immune "
+    + "to this Test Presence.</p>", [{_id: "afraid", onSave: false}]);
+  assert.equal(markerOf(unbounded), undefined);
+  assert.ok(unbounded.flags.wildpath.conversion.notes.includes("save: immunity once its effect ends is by hand"));
+  // The wording, through the shared fixture runner: what the marker watches, or none.
+  assertReads(text => markerOf(convert(`<p>${text}</p>`, [{_id: "afraid", onSave: false}]))?.endsWhen, {
+    reads: [{name: "2014 effect ends", text: "If its saving throw is successful or the effect ends for it, the creature is immune to this "
+      + "Test Presence for the next 24 hours.", expected: {when: "statusEnds", status: ["frightened"]}},
+    {name: "after it ends", text: "On a failed save it is frightened. It is immune to this Test Presence for 1 hour after the fear ends.",
+      expected: {when: "statusEnds", status: ["frightened"]}}],
+    misses: [{name: "success only", text: "Success: The target is immune to this Test Presence for 24 hours."},
+      {name: "ends, no immunity", text: "On a failed save it is frightened until the effect ends."}]});
 });
 
 test("a summoned spirit's turn aura and death burst in the books' wording (Whispering Aura, Stony Lethargy, Death Throes)", () => {
