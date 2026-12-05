@@ -29,7 +29,10 @@ test("an enchantment's Item choice: its creature's own gear of the kinds it suit
     {id: "board", type: "gear", name: "Shield", system: {armor: "shield"}},
     {id: "rope", type: "gear", name: "Rope", system: {}},
     {id: "slash", type: "action", name: "Longsword", flags: {wildpath: {grantedBy: "sword"}}, system: {definition: {attack: {weapon: {base: "longsword"}}}}},
-    {id: "dagger", type: "action", name: "Dagger", system: {definition: {attack: {weapon: {base: "dagger"}}}}}
+    {id: "dagger", type: "action", name: "Dagger", system: {definition: {attack: {weapon: {base: "dagger"}}}}},
+    // An attack Plate's binding gives its holder does not make Plate a weapon.
+    {id: "gauntlet", type: "action", name: "Gauntlet", flags: {wildpath: {grantedBy: "plate", grantedByEffect: "infusion"}},
+      system: {definition: {attack: {weapon: {base: "unarmed"}}}}}
   ];
   const choice = kinds => ({schemaVersion: 1, id: "action:infuse", label: "Infuse", costs: {allOf: []}, targeting: {type: "self"},
     configuration: [{id: "item", type: "select-one", label: "Item", required: true, options: [], optionsFrom: {type: "gear", kinds}}]});
@@ -195,4 +198,21 @@ test("a binding replaced on its Item is deleted as no ending, so its effect.ende
   await createFoundryEnchantments({game}).afterResolution({options: {actor}, state});
   assert.deepEqual(deleted.map(([id]) => id), ["on-gem", "on-pearl"], "the same key on its Item, then the oldest past the limit");
   assert.deepEqual(deleted.map(([, flag]) => flag), [{ended: false}, undefined], "the oldest past the limit ends (Infuse Item)");
+});
+
+test("dropHeld lets go of a weapon, not armor whose binding gives its holder an attack", async () => {
+  globalThis.Actor ??= class {};
+  globalThis.foundry ??= {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, documents: {}, utils: {}};
+  const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+  const list = [
+    {id: "sword", type: "gear", system: {active: true}},
+    {id: "plate", type: "gear", system: {active: true, armor: "heavy"}},
+    {id: "slash", type: "action", flags: {wildpath: {grantedBy: "sword"}}, system: {definition: {attack: {}}}},
+    {id: "gauntlet", type: "action", flags: {wildpath: {grantedBy: "plate", grantedByEffect: "infusion"}}, system: {definition: {attack: {}}}}
+  ];
+  const updates = [];
+  const actor = {items: Object.assign(list, {get: id => list.find(item => item.id === id)}),
+    updateEmbeddedDocuments: async (type, data) => updates.push(...data.map(entry => entry._id))};
+  await WildPathActor.prototype.dropHeld.call(actor);
+  assert.deepEqual(updates, ["sword"]);
 });

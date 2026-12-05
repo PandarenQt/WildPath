@@ -10396,3 +10396,37 @@ test("targeting.within: a target a bolt leaps to is judged for cover from the ot
   walled(t, scene, (a, b) => Math.min(a.x, b.x) < 50);
   assert.equal((await resolve()).ok, false, "refused: Total Cover from its user for each");
 });
+
+test("a giver-paid zero-HP rule (Gift of the Protectors) registers its giver to commit on, and an outright kill passes it over", async t => {
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-gift"});
+  const sourceActor = fakeActor("gift-foe", {system: actorSystem()});
+  const ally = fakeActor("gift-ally", {system: targetActorSystem(5, 20)});
+  // documentName "Actor", as a real Actor has, so the effect's sourceRef reads as its giver.
+  const warlock = Object.assign(fakeActor("gift-warlock", {system: {...actorSystem(), pools: [{id: "protect", value: 1, max: 1}]}}),
+    {documentName: "Actor"});
+  ally.effects = [{uuid: `${ally.uuid}.ActiveEffect.name`, name: "Name", flags: {wildpath: {conditionEffect: {sourceRef: warlock.uuid}}},
+    system: {ruleElements: [{type: "Trigger", data: {event: "health.zero",
+      zeroHp: {mode: "set", hitPoints: 1, pool: "protect", poolOf: "source", endsEffect: false, notOn: ["killed"]}}}]}}];
+  const sourceToken = fakeTokenDocument({id: "gift-foe", actor: sourceActor, scene, offset: {i: 0, j: 0}});
+  const allyToken = fakeTokenDocument({id: "gift-ally", actor: ally, scene, offset: {i: 1, j: 0}});
+  sourceActor.tokens = [sourceToken];
+  ally.tokens = [allyToken];
+  scene.tokens = [sourceToken, allyToken];
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = ref => [sourceActor, ally, warlock].find(actor => actor.uuid === ref) ?? null;
+  t.after(() => { if ( previous === undefined ) delete globalThis.fromUuidSync; else globalThis.fromUuidSync = previous; });
+  const resolve = extra => {
+    const action = actionItem({...meleeStrikeDefinition(), id: `action:gift-${Object.keys(extra).length}`, ...extra}, sourceActor);
+    return foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: {actorRef: sourceActor.uuid, actionRef: action.uuid,
+      targetRefs: [{actorRef: ally.uuid, tokenId: allyToken.id, sceneId: scene.id}]},
+      game: fakeGame({actors: [sourceActor, ally, warlock], scenes: [scene]}), persistencePort: createTestDocumentPersistenceAdapter()});
+  };
+  const resolved = await resolve({});
+  assert.equal(resolved.ok, true, resolved.reason);
+  assert.equal(resolved.options.durability.zeroHpByTarget?.[allyToken.id]?.payment?.payerRef, warlock.uuid);
+  assert.equal(resolved.options.targetActors[warlock.uuid], warlock, "its giver is a payer the commit can pay on");
+  const killing = await resolve({killsAtZero: true});
+  assert.equal(killing.ok, true, killing.reason);
+  assert.equal(killing.options.durability.zeroHpByTarget, undefined, "killed outright: not kept up");
+  assert.equal(killing.options.targetActors[warlock.uuid], undefined);
+});

@@ -319,7 +319,7 @@ test("drop to 0 outside an Action (a condition's damage): Relentless Endurance k
 test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked) gets its rescue; a planned drop does not", async () => {
   const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []},
     coordinator: {}, resolveAction: async () => ({ok: false})});
-  const resolved = async (zeroHpUnchecked, {notOn=[], critical=false}={}) => {
+  const resolved = async (zeroHpUnchecked, {notOn=[], critical=false, actionDefinition}={}) => {
     const orc = creature({type: "npc", health: 0});
     orc.items = [{name: "Relentless Endurance", system: {active: true, ruleElements: [{type: "Trigger",
       data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, pool: "relentless-endurance", notOn}}}]}}];
@@ -327,7 +327,7 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
     orc.toObject = function () { return {system: structuredClone(this.system)}; };
     const target = {actorRef: "Actor.hero", tokenId: "orc-token"};
     const results = critical ? {attackResolution: {hits: [{outcome: "criticalHit", target}]}} : {};
-    await dying.afterResolution({options: {targetActors: {"token:orc-token": orc}}, state: {mutationPlans: [{type: "durabilityDamage",
+    await dying.afterResolution({options: {targetActors: {"token:orc-token": orc}}, state: {actionDefinition, mutationPlans: [{type: "durabilityDamage",
       target, plan: {...damage(2, 3), ...(zeroHpUnchecked ? {zeroHpUnchecked} : {})}}], results}});
     return orc;
   };
@@ -335,6 +335,13 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
   assert.equal((await resolved(true, {notOn: ["critical"]})).system.resources.health.value, 1, "not a critical hit: kept");
   assert.equal((await resolved(true, {notOn: ["critical"], critical: true})).system.resources.health.value, 0,
     "a critical hit bars it");
+  // A rule an outright kill bars (Relentless Endurance's notOn "killed") does not keep it up against Disintegrate,
+  // nor spends its use; against ordinary damage it still does.
+  const disintegrated = await resolved(true, {notOn: ["killed"], actionDefinition: {id: "action:test", killsAtZero: true}});
+  assert.equal(disintegrated.system.resources.health.value, 0, "killed outright: not kept");
+  assert.deepEqual(disintegrated.system.pools.map(pool => pool.value), [1], "its use not spent");
+  assert.ok(disintegrated.effects.some(effect => effect.system.type === "dead"));
+  assert.equal((await resolved(true, {notOn: ["killed"]})).system.resources.health.value, 1, "ordinary damage: kept");
   const rescued = await resolved(true);
   assert.equal(rescued.system.resources.health.value, 1, "kept at 1 HP");
   assert.deepEqual(rescued.effects, []);

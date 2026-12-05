@@ -22,7 +22,7 @@ export interface OutcomeItem {
   id: string; name?: string; type?: string; isOwner?: boolean;
   system?: {quantity?: unknown; ruleElements?: OutcomeRule[] | null; active?: unknown; armor?: unknown; rarity?: unknown;
     definition?: {attack?: {weapon?: {category?: unknown} | null} | null} | null};
-  flags?: {wildpath?: {grantedBy?: string | null; source?: {id?: string | null} | null}};
+  flags?: {wildpath?: {grantedBy?: string | null; grantedByEffect?: string | null; source?: {id?: string | null} | null}};
   actor?: OutcomeActor | null;
   effects?: Iterable<OutcomeEffect>;
   createEmbeddedDocuments?(type: "ActiveEffect", data: Data[]): Promise<unknown>;
@@ -132,7 +132,9 @@ export function armorBaseAC(item: OutcomeItem): number | null {
  */
 export function wornDownItem(holder: OutcomeActor, wear: Wear): {item: OutcomeItem; kind: "armor" | "weapon"} | null {
   const items = [...(holder.items ?? [])];
-  const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon);
+  // An attack an Item binding gives (grantedBy and grantedByEffect) does not make its Item a weapon (infused armor).
+  const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon
+    && !(item.flags?.wildpath?.grantedBy && item.flags.wildpath.grantedByEffect));
   const magical = (item: OutcomeItem) => Boolean(item.system?.rarity)
     || magicalItem(item.id, {items, attacks, actor: holder, key: null});
   const armor = wear.armor ? items.find(item => (item.type === "gear") && (item.system?.active === true)

@@ -97,7 +97,9 @@ export function armorBaseAC(item) {
  */
 export function wornDownItem(holder, wear) {
     const items = [...(holder.items ?? [])];
-    const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon);
+    // An attack an Item binding gives (grantedBy and grantedByEffect) does not make its Item a weapon (infused armor).
+    const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon
+        && !(item.flags?.wildpath?.grantedBy && item.flags.wildpath.grantedByEffect));
     const magical = (item) => Boolean(item.system?.rarity)
         || magicalItem(item.id, { items, attacks, actor: holder, key: null });
     const armor = wear.armor ? items.find(item => (item.type === "gear") && (item.system?.active === true)

@@ -26,11 +26,12 @@ export function sourceRefDocument(ref, {fromUuidSync=globalThis.fromUuidSync, ga
 /**
  * The Actor that gave `effect` (its `sourceRef`: an Actor, or a Token or Item of one), or null: what an effect's values
  * are worked out from when they are its giver's (Bardic Inspiration's die by its bard's level). Its `originRef` (the
- * giving Action, an Item of its giver) when the Token its `sourceRef` names is gone.
+ * giving Action, an Item of its giver) when the Token its `sourceRef` names is gone. An Item binding's giver is its
+ * creator (`enchantment.creatorRef`: an infusion's artificer), as its Actions' `fromSource` DC reads it.
  */
 export function effectGiverActor(effect, fromUuidSync=globalThis.fromUuidSync, game=globalThis.game) {
   const flag = effect?.flags?.wildpath?.conditionEffect ?? {};
-  const giver = sourceRefDocument(flag.sourceRef, {fromUuidSync, game})
+  const giver = sourceRefDocument(flag.sourceRef ?? effect?.flags?.wildpath?.enchantment?.creatorRef, {fromUuidSync, game})
     ?? (flag.originRef ? sourceRefDocument(flag.originRef, {fromUuidSync, game}) : null);
   return (giver?.documentName === "Actor") ? giver : giver?.actor ?? giver?.parent ?? null;
 }
@@ -54,7 +55,7 @@ export function summonerOf(actor, {fromUuidSync=globalThis.fromUuidSync, game=gl
  * uuid, or `{uuid}` as an Actor's rules name their Item or effect). Null when that is no effect with a WildPath flag.
  */
 function carryingEffect(context, fromUuidSync) {
-  const isEffect = document => Boolean(document?.flags?.wildpath?.conditionEffect);
+  const isEffect = document => Boolean(document?.flags?.wildpath?.conditionEffect ?? document?.flags?.wildpath?.enchantment);
   const carrier = [context?.owner, context?.effect].find(isEffect);
   if ( carrier ) return carrier;
   const source = context?.source ?? context?.ruleElement?.source;

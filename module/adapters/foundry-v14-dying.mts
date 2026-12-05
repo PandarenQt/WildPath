@@ -331,8 +331,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans.
    */
   async function afterPlans(actor: DyingActor | null, plans: readonly Data[] = [], {critical=false, rescue=false, killed=null,
-    dropped=new Set<string>(), kills=false}: {critical?: boolean; rescue?: boolean; killed?: string[] | null; dropped?: Set<string>;
-    kills?: boolean}={}) {
+    dropped=new Set<string>(), kills=false, definition=null}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
+    dropped?: Set<string>; kills?: boolean; definition?: Data | null}={}) {
     if ( !actor || !isActiveGM() ) return false;
     let died = false;
     for ( const entry of plans ) {
@@ -341,7 +341,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       if ( dropped.has(actor.uuid) ) break;
       const change = ((entry.plan as DurabilityChange | undefined) ?? entry) as DurabilityChange & {type?: string};
       const type = String((entry.plan ? (change.type ?? entry.type) : entry.type) ?? "");
-      const rescued = rescue && DAMAGE.has(type) && await rescueAtZero(actor, change as DurabilityChange & Data, critical);
+      const rescued = rescue && DAMAGE.has(type) && await rescueAtZero(actor, change as DurabilityChange & Data, critical, definition);
       // Kept up at 1, it still took the damage (a dominated Zombie's repeated save).
       if ( DAMAGE.has(type) ) await recordStoppingDamage(actor, entry);
       if ( DAMAGE.has(type) ) await dispatchDamageTaken(actor, entry);
@@ -402,12 +402,14 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * (Relentless Endurance, Relentless Rage, Undead Fortitude; zeroHpFor) may keep it up. Its use is paid; a save is a
    * save-only authority Action on it, so the dice policy prompts its controller or rolls. True when it stayed up.
    */
-  async function rescueAtZero(actor: DyingActor, change: DurabilityChange & Data, critical = false): Promise<boolean> {
+  async function rescueAtZero(actor: DyingActor, change: DurabilityChange & Data, critical = false,
+    definition: Data | null = null): Promise<boolean> {
     if ( !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0)
       || ((Number(change.overflow) || 0) >= (Number(change.max) || 0)) ) return false;
     let system: Data;
     try { system = foundryActorSystemSnapshot(actor as never) as Data; } catch { return false; }
-    const rule = zeroHpFor(actor as unknown as Data, system);
+    // The damaging Action's definition, so a rule its outright kill bars (notOn killed) is passed over as in planning.
+    const rule = zeroHpFor(actor as unknown as Data, system, {definition});
     if ( !rule ) return false;
     const metadata = (change.metadata ?? {}) as {damageType?: string; damageResult?: {byDamageType?: Record<string, number>}};
     const byType = metadata.damageResult?.byDamageType ?? {};
@@ -481,6 +483,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       }
       if ( await afterPlans(actor, [entry], {critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
         rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, killed, dropped,
+        definition: (state?.actionDefinition as Data | undefined) ?? null,
         kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data)}) && actor ) killed.push(actor.uuid);
     }
     return killed;

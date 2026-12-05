@@ -332,6 +332,10 @@ test("wornDownItem: worn nonmagical body armor first, else a held nonmagical wea
   assert.equal(pick([{id: "spear", type: "action", system: {definition: {attack: {weapon: {category: "simple"}}}}}]), "spear",
     "a stat block's weapon Action");
   assert.equal(pick([sword, swing], {armor: 10}), null, "nothing a row that wears armor alone can reach");
+  // An attack an Item binding gives (an infused gauntlet strike) does not make its armor a weapon.
+  const strike = {id: "strike", type: "action", flags: {wildpath: {grantedBy: "chain", grantedByEffect: "infusion"}},
+    system: {definition: {attack: {weapon: {category: "simple"}}}}};
+  assert.equal(pick([{...chain, system: {...chain.system, rarity: "rare"}}, strike], {weapon: 5}), null, "a binding's attack is no weapon");
 });
 
 test("wearDown: one more -1 as a transferred effect on its Item, the armor gone at AC 10 and the weapon at -5", async () => {

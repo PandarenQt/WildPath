@@ -36,6 +36,14 @@ test("related giver: the effect's giver judged as actor, from a Trigger's owner 
   assert.deepEqual([none.ok, none.code], [false, PREDICATE_CODES.FAILED], "an Item's rule has no giver");
 });
 
+test("related giver of an Item binding's rules: its creator (an infusion scaled by its artificer), as its Actions' DC reads", t => {
+  const binding = {uuid: "Actor.bonded.Item.boots.ActiveEffect.infusion", flags: {wildpath: {enchantment: {key: "infuse", creatorRef: "Actor.cleric"}}}};
+  withUuids(t, {...lookup, [binding.uuid]: binding});
+  assert.equal(evaluatePredicate(giverHas("expansive-bond"), {source: {type: "effect", uuid: binding.uuid}}).ok, true, "a binding's creator");
+  assert.equal(evaluateValueExpression({type: "related", creature: "giver", value: {type: "ability-modifier", ability: "intellect"}},
+    {source: binding.uuid}).value, 3);
+});
+
 test("related summoner: the creature its Token's summon link names; none placed by hand", t => {
   const defender = {id: "defender", token: {flags: {wildpath: {summon: {casterUuid: "Actor.cleric"}}}}};
   withUuids(t);

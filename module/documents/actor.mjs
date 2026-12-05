@@ -1346,11 +1346,13 @@ export default class WildPathActor extends Actor {
 
   /**
    * Let go of what it holds: its equipped Shields and gear whose Actions attack (its weapons) are unequipped, and a stat
-   * block's manufactured weapons (an Action with a weapon category, not granted by gear; not a Bite) are put down.
+   * block's manufactured weapons (an Action with a weapon category, not granted by gear; not a Bite) are put down. An
+   * attack an Item binding gives its holder (`grantedByEffect`) does not make its Item a weapon (infused armor stays on).
    */
   async dropHeld() {
     const attacks = item => (item.flags?.wildpath?.grants ?? []).some(id => this.items.get(id)?.system?.definition?.attack)
-      || this.items.some(other => (other.flags?.wildpath?.grantedBy === item.id) && other.system?.definition?.attack);
+      || this.items.some(other => (other.flags?.wildpath?.grantedBy === item.id) && !other.flags.wildpath.grantedByEffect
+        && other.system?.definition?.attack);
     const held = this.items.filter(item => (item.system?.active !== false) && (((item.type === "gear") && (item.system?.active === true)
       && ((item.system?.armor === "shield") || attacks(item))) || ((item.type === "action") && !item.flags?.wildpath?.grantedBy
       && (item._source ?? item).system?.definition?.attack?.weapon?.category)));

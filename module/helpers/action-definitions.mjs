@@ -469,7 +469,9 @@ function withOwnWeapons(raw, actor) {
   const choices = raw?.configuration;
   if ( !Array.isArray(choices) || !choices.some(choice => ["weapons", "gear"].includes(choice?.optionsFrom?.type)) ) return raw;
   const items = [...(actor?.items ?? [])];
-  const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon);
+  // An attack an Item binding gives (grantedBy and grantedByEffect) does not make its Item a weapon (infused armor).
+  const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon
+    && !(item.flags?.wildpath?.grantedBy && item.flags.wildpath.grantedByEffect));
   // `magical: false` ("one nonmagical weapon"): none that is magical, even for a while (Q45, Q109). The Action's own
   // enchantment key (the adapter's) does not count, so the Item it already binds can be picked again. Judged by the
   // weapon (`weaponOf`), an attack listed by its own id too.

@@ -278,7 +278,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * A creature in a `hitPoints: "form"` form that drops to 0 drops its form instead (dropForm): `killed` collects a form
      * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans.
      */
-    async function afterPlans(actor, plans = [], { critical = false, rescue = false, killed = null, dropped = new Set(), kills = false } = {}) {
+    async function afterPlans(actor, plans = [], { critical = false, rescue = false, killed = null, dropped = new Set(), kills = false, definition = null } = {}) {
         if (!actor || !isActiveGM())
             return false;
         let died = false;
@@ -289,7 +289,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 break;
             const change = (entry.plan ?? entry);
             const type = String((entry.plan ? (change.type ?? entry.type) : entry.type) ?? "");
-            const rescued = rescue && DAMAGE.has(type) && await rescueAtZero(actor, change, critical);
+            const rescued = rescue && DAMAGE.has(type) && await rescueAtZero(actor, change, critical, definition);
             // Kept up at 1, it still took the damage (a dominated Zombie's repeated save).
             if (DAMAGE.has(type))
                 await recordStoppingDamage(actor, entry);
@@ -352,7 +352,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * (Relentless Endurance, Relentless Rage, Undead Fortitude; zeroHpFor) may keep it up. Its use is paid; a save is a
      * save-only authority Action on it, so the dice policy prompts its controller or rolls. True when it stayed up.
      */
-    async function rescueAtZero(actor, change, critical = false) {
+    async function rescueAtZero(actor, change, critical = false, definition = null) {
         if (!((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0)
             || ((Number(change.overflow) || 0) >= (Number(change.max) || 0)))
             return false;
@@ -363,7 +363,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         catch {
             return false;
         }
-        const rule = zeroHpFor(actor, system);
+        // The damaging Action's definition, so a rule its outright kill bars (notOn killed) is passed over as in planning.
+        const rule = zeroHpFor(actor, system, { definition });
         if (!rule)
             return false;
         const metadata = (change.metadata ?? {});
@@ -443,6 +444,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             }
             if (await afterPlans(actor, [entry], { critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
                 rescue: entry.plan?.zeroHpUnchecked === true, killed, dropped,
+                definition: state?.actionDefinition ?? null,
                 kills: !!actor && killsAtZeroFor(state?.actionDefinition, actor) }) && actor)
                 killed.push(actor.uuid);
         }
