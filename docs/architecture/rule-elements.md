@@ -38,6 +38,8 @@ The default registry currently supports these contribution types:
   an emanation with no lifetime of its own; `validateCarriedArea` and the areas adapter's `ownAreas` read it: the
   `CarriedArea` section)
 - `Compel` (what a compulsion makes its creature do; contributes `compulsions`: the `Compel` section)
+- `SummonRules` (what its creature's summons gain while they stay; contributes `summonRules`, read by each summon's
+  `summonOwners`: "What a summoner's features give its summons" under Related creatures)
 
 Handlers return contribution bundles only:
 
@@ -288,9 +290,34 @@ the effect as `owner`, so it reads the effect's giver: Bardic Inspiration's die 
 its bard has Unfailing Inspiration (`{related: {creature: "giver", predicate: {hasFeature: "unfailing-inspiration"}}}`,
 the converter's `UNFAILING_INSPIRATION`; classes-and-spellcasting.md "Offers on a sheet roll's or initiative's card").
 
-Not built yet (the book rows of the framework): the summoner's view of its summons (`summon`), a summon's extra damage
-gated on its summoner's mark on the target (Bestial Fury, Create Thrall: a feature that changes the creatures another
-Action summons, as Investment of the Chain Master does, is the missing part, not the predicate), summon bonuses that read
+**What a summoner's features give its summons: `SummonRules` (2026-12-05, gap cluster summon-mod, first slice).**
+`{type: "SummonRules", predicate?, data: {rules: [RuleElement, ...]}}` on any of a creature's Items or effects changes
+the creatures one of its Actions summons: each of them reads `rules` as its own while it stays, named after the Item or
+effect carrying the rule (`Actor#summonOwners`, part of every rule read through `grantOwners` and of `getStatistic`; the
+summoner's `getSummonRules(tags)`, `summonRulesFromRuleElements`). The summons adapter keeps the summoning Action's tags
+(`actionTags`: `spell:<identifier>`, `id:<action id>`) on the summon link (`flags.wildpath.summon.tags`; a summon placed
+before it has none and reads nothing), and the predicate is judged with the summoner as `actor` and those tags, so it
+names the summons it changes; without one it changes all of them. It is read live, so a feature or level the summoner
+gains meanwhile counts at once (Bestial Fury on a beast summoned at 3rd level). Its numbers are the summoner's, worked out
+with the summoner as an Aura's are: a Modifier's `valueExpression` becomes its `value`, and the tables of an
+ExtraDamage's `expression` (a class scale by the summoner's level) their row. Empty `rules`, or a rule of an unknown
+type, is refused.
+- An attack's predicates see `attack.fromSummoner`, the statuses its target has from effects the attacker's summoner
+  gave it (by the attacker's Token's summon link, `summonerUuid`), beside `attack.fromAttacker`; empty for a creature
+  nobody summoned.
+- Use: the converter's `summonMarkDamage` reads "the first time each turn it hits a creature under the effect of your
+  <mark>, it deals extra <type> damage equal to the bonus damage of that spell" on a passive damage activity as a
+  SummonRules rule on the feature, predicated on the summoning Action (a spell its text says it casts, else
+  `SUMMONING_FEATURES`: Primal Companion's summon Action id), giving a once-a-turn ExtraDamage on attacks with
+  `attack.fromSummoner.<mark slug>`, the activity's dice (Bestial Fury: `@scale.ranger.mark`, its ranger's Hunter's
+  Mark die; Create Thrall: 1d6 Psychic on its warlock's Hex). Bestial Fury's beast using its Strike twice stays by hand
+  (noted), as Create Thrall's Temporary Hit Points do.
+- Homebrew: a familiar whose attacks count as magical while its summoner has a pact (a Modifier or a tag rule in
+  `rules`), a summon's +2 AC from its summoner's feature, a conjurer's spirits gaining its Proficiency Bonus to damage.
+
+Not built yet (the book rows of the framework): the summoner's view of its summons (`summon`), the rest of a feature
+that changes the creatures another Action summons (Investment of the Chain Master's speed choice, Bonus Action command,
+magical attacks, DC and resistance reaction: SummonRules can carry most of them once read), summon bonuses that read
 the summoned creature's own Hit Points or Hit Dice (Phantasmal Creatures, Primal Companion), an after-cast effect on the
 creature a cast summoned (Planecaller's Codex), the companion command economy (Exceptional Training), the Steel
 Defender's Improved Defender (its stat block's own rules) and Expansive Bond's Resistance.

@@ -6,6 +6,7 @@ import { resolveActorAttackStatistic } from "../helpers/combat-statistics.mjs";
 import { controllerPaid, withGrantedCastingAbility } from "../helpers/action-definitions.mjs";
 import { completedTargetRefs } from "../helpers/target-actor-refs.mjs";
 import { summonerUuid } from "../helpers/related-creatures.mjs";
+import { actionTags } from "../helpers/rule-elements.mjs";
 import { combatantOf, combatOf, combatStart, deadCreature, liesOnCreature, planeOf, roundsPassed } from "./foundry-v14-creature-tokens.mjs";
 const key = (offset) => `${offset.i},${offset.j}`;
 const evaluate = evaluateValueExpression;
@@ -535,7 +536,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
         const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
         const summon = { casterUuid: caster.uuid, kind: "summon", rounds: Number(spec.rounds) || null,
-            createdAt: combatStart(combat), actionId, at: Date.now(), ...(dispellable ? { castLevel: Number(state?.configuration?.castingLevel ?? spellLevel) } : {}),
+            createdAt: combatStart(combat), actionId, tags: actionTags(definition), at: Date.now(), ...(dispellable ? { castLevel: Number(state?.configuration?.castingLevel ?? spellLevel) } : {}),
             ...(spec.endsWithSummoner ? { endsWithSummoner: true } : {}), ...(source?.pack ? { sourceUuid: source.uuid } : {}) };
         // At most `limit` of its caster's from this Action (a Steel Defender, two Eldritch Cannons): the oldest go first.
         const limit = (spec.limit && (typeof spec.limit === "object")) ? Number(evaluate(spec.limit, { actor: caster, actorSystem: caster.system }).value)

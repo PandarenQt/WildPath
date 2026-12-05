@@ -3485,6 +3485,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( restSave(document, activity) ) continue;
     // And the heal its creature gets as the creature its save holds dies (heldDeathHealEffects: a Necrohulk's Absorb Body).
     if ( heldDeathHeal(document, activity) ) continue;
+    // And the extra damage its summons deal a creature under its mark is what it gives them (summonMarkDamage: Bestial Fury).
+    const markDamage = summonMarkDamage(document, activity, scales);
+    if ( markDamage ) {
+      initiativeRules.push(markDamage);
+      if ( /\bcan use it twice\b/u.test(plainText(document)) ) allNotes.push("summon: its creature using that Action twice when commanded is by hand");
+      continue;
+    }
     // And a follow-up save a drawn row's counted repeat rolls itself (Prismatic Spray's Indigo Save: countedRowSave).
     if ( countedRowSave(document, activity, rollTables) ) continue;
     // dnd5e's passive helper rolling a feature's dice less those an option gave up ("(... - @scaling)d6": Cunning Sneak
@@ -8250,6 +8257,42 @@ function heldDeathHealEffects(document, effects, options) {
   return conditionCompanions(effects, carrier, `${document.name} (death)`, [{schemaVersion: 1, id: slug, type: "Trigger",
     data: {kind: "automation", event: "creature.died", actsFor: "giver", predicate: {hasCondition: carrier.conditionId},
       action: {...heal, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}}}}]);
+}
+
+/**
+ * The summoning Action of a feature a text names by its creature ("your Primal Companion beast"), as its `id:` tag
+ * (definitionIdOf: the feature's name and its summon activity's). A spell is named by its `spell:` tag instead.
+ */
+const SUMMONING_FEATURES = Object.freeze({"primal-companion": "id:action:srd-primal-companion-summon-companion"});
+/**
+ * "the first time each turn it hits a creature under the effect of your Hunter's Mark spell, the beast deals extra Force
+ * damage equal to the bonus damage of that spell" (Bestial Fury; Create Thrall's Aberration and Hex): the mark's name
+ * and the damage type.
+ */
+const SUMMON_MARK_DAMAGE = /\b[Tt]he first time each turn (?:it|the [A-Za-z][\w ]{0,30}?) hits a creature under the effect of your ([A-Z][\w’']*(?: [A-Z][\w’']*)*)(?: spell)?\s*,\s*(?:it|the [A-Za-z][\w ]{0,30}?) deals extra ([A-Z][a-z]+) damage (?:to the target )?equal to the bonus damage of that spell\b/u;
+
+/**
+ * A passive damage activity its creature's summons deal a creature bearing its own mark (SUMMON_MARK_DAMAGE), as a
+ * `SummonRules` rule giving the creatures it summons (a spell its text says it casts, else SUMMONING_FEATURES) a
+ * once-a-turn ExtraDamage on their attacks against a creature with that mark from their summoner (`attack.fromSummoner`),
+ * the activity's dice worked out with the summoner as they are read (Hunter's Mark's die by its ranger's level). Null for
+ * any other activity, or with no summoning Action to name.
+ */
+export function summonMarkDamage(document, activity, scales={}) {
+  if ( (activity?.type !== "damage") || !["", "none", "special"].includes(activity.activation?.type ?? "") ) return null;
+  const text = plainText(document).replace(/@UUID\[[^\]]*\]\{([^}]+)\}/gu, "$1");
+  const match = SUMMON_MARK_DAMAGE.exec(text);
+  const damageType = match?.[2].toLowerCase();
+  if ( !match || !DAMAGE_TYPES.includes(damageType) ) return null;
+  const cast = /\bcast ([A-Z][\w’']*(?: [A-Z][\w’']*)*)/u.exec(text)?.[1];
+  const feature = /\byour ([A-Z][\w’']*(?: [A-Z][\w’']*)*) (?:beast|creature|companion)\b/u.exec(text)?.[1];
+  const summons = cast ? `spell:${slugify(cast.replace(/['’]/g, ""))}` : SUMMONING_FEATURES[slugify(feature ?? "")];
+  const expression = partExpression(activity.damage?.parts?.[0], {spell: false, ability: null, scales, notes: [], label: document.name});
+  if ( !summons || !expression ) return null;
+  const id = `${slugify(document.name)}-summon-damage`;
+  return {schemaVersion: 1, id, type: "SummonRules", predicate: {tagsAll: [summons]}, data: {rules: [{schemaVersion: 1, id, type: "ExtraDamage",
+    predicate: {all: [{tagsAny: ["melee", "ranged"]}, {equals: {path: `attack.fromSummoner.${slugify(match[1].replace(/['’]/g, ""))}`, value: true}}]},
+    data: {domains: ["damage"], expression, damageType, once: "turn"}}]}};
 }
 
 /** A utility activity rolling a drain's dice (`formula`, whitespace-stripped): that drain's own roll, not an Action. */

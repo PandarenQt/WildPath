@@ -48,10 +48,20 @@ export const summonerUuid = token => token?.flags?.wildpath?.summon?.casterUuid 
  * reads its own Token; a linked Actor its Tokens on any Scene. A creature placed by hand names nobody.
  */
 export function summonerOf(actor, {fromUuidSync=globalThis.fromUuidSync, game=globalThis.game}={}) {
+  return summonerFromToken(summonTokenOf(actor, game), fromUuidSync);
+}
+
+/** The Token of `actor` carrying a summon link, or null: an unlinked Token's Actor its own Token, a linked Actor its Tokens on any Scene. */
+export function summonTokenOf(actor, game=globalThis.game) {
   if ( !actor ) return null;
   const tokens = actor.token ? [actor.token] : collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
     .filter(token => token?.actorLink && (token.actorId === actor.id));
-  const uuid = tokens.map(summonerUuid).find(Boolean);
+  return tokens.find(summonerUuid) ?? null;
+}
+
+/** The Actor a Token's summon link names (summonerUuid: an Actor, or a Token standing for one), or null. */
+export function summonerFromToken(token, fromUuidSync=globalThis.fromUuidSync) {
+  const uuid = summonerUuid(token);
   const caster = uuid ? (fromUuidSync?.(uuid) ?? null) : null;
   return (caster?.documentName === "Token") ? caster.actor ?? null : caster;
 }

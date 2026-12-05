@@ -432,6 +432,30 @@ test("match.saves alone is applied as the summon appears (Guardian of Faith has 
   assert.deepEqual(updated.map(update => update["system.definition"].save.dc), [{value: 16}], "a fixed DC (a held spell's storer's)");
 });
 
+test("SummonRules: a summon's link keeps its Action's tags, by which its summoner's rules name it; empty or unknown rules give nothing", async () => {
+  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
+  const {summonRulesFromRuleElements, validateRuleElementDefinition} = await import("../module/helpers/rule-elements.mjs");
+  const tokens = new Map();
+  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+    grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
+    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `g${i}`, parent: scene};
+      tokens.set(token.id, token); return token; }),
+    deleteEmbeddedDocuments: async () => {}};
+  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
+  tokens.set("caster", casterToken);
+  const beast = {uuid: "Actor.beast", getTokenDocument: async data => ({toObject: () => ({...data})})};
+  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
+    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.beast": beast})[uuid] ?? null});
+  await summons.afterResolution({options: {actor: {uuid: "Actor.ranger"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
+    actionDefinition: {id: "action:companion", tags: ["feature"], label: "Companion", summon: {actorRef: "Actor.beast", count: 1}}}});
+  assert.deepEqual(tokens.get("g0").flags.wildpath.summon.tags, ["feature", "id:action:companion"]);
+  assert.equal(validateRuleElementDefinition({schemaVersion: 1, id: "x", type: "SummonRules", data: {rules: []}}).ok, true,
+    "the definition's shape alone; its handler refuses empty rules");
+  assert.deepEqual(summonRulesFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "x", type: "SummonRules", data: {rules: []}},
+    {schemaVersion: 1, id: "y", type: "SummonRules", data: {rules: [{schemaVersion: 1, id: "z", type: "Unknown", data: {}}]}}]}], {tags: []}), [],
+  "no rules, or an unknown one, gives nothing");
+});
+
 test("a lasting spell's summon keeps its cast level; its cast leaves together, and its caster's concentration with its last creature (Q31, Q99 (f))", async () => {
   const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const tokens = new Map();
@@ -803,7 +827,7 @@ test("copyTarget: the GM copies the target Token's creature into one linked worl
     assert.equal(constructed.length, 1);
     assert.deepEqual(system.pools.map(pool => pool.value), [4, 4, 1, 0, 2], "slots full, Heroic Inspiration empty, the rest as they were");
     const made = copy.prototypeToken.flags.wildpath.summon;
-    const flag = {casterUuid: "Actor.caster", kind: "summon", rounds: null, createdAt: made.createdAt, actionId: "action:simulacrum",
+    const flag = {casterUuid: "Actor.caster", kind: "summon", rounds: null, createdAt: made.createdAt, actionId: "action:simulacrum", tags: ["id:action:simulacrum"],
       at: made.at, of: spy.uuid};
     assert.deepEqual(copy.prototypeToken, {name: "Merchant (Simulacrum)", actorLink: true, disposition: 1, texture: {src: "merchant.webp"},
       flags: {wildpath: {summon: flag}}}, "a Token of it from the sidebar is linked and its summon too");

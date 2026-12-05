@@ -2,7 +2,7 @@ import {AUTOMATION_EVENT_TYPES, createTriggerDefinition} from "./automation-even
 import {durationSeconds} from "./combat-timeline.mjs";
 import {createMovementCapability} from "./movement.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
-import {evaluateValueExpression} from "./value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
 import {collectionContents} from "./collections.mjs";
 import {RELATED_CREATURES} from "./related-creatures.mjs";
 
@@ -37,7 +37,8 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   TRIGGER: "Trigger",
   PHASE: "Phase",
   CARRIED_AREA: "CarriedArea",
-  COMPEL: "Compel"
+  COMPEL: "Compel",
+  SUMMON_RULES: "SummonRules"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -99,7 +100,8 @@ const TYPE_ALIASES = Object.freeze({
   aura: RULE_ELEMENT_TYPES.AURA,
   trigger: RULE_ELEMENT_TYPES.TRIGGER,
   phase: RULE_ELEMENT_TYPES.PHASE,
-  carriedarea: RULE_ELEMENT_TYPES.CARRIED_AREA
+  carriedarea: RULE_ELEMENT_TYPES.CARRIED_AREA,
+  summonrules: RULE_ELEMENT_TYPES.SUMMON_RULES
 });
 
 /* -------------------------------------------- */
@@ -164,7 +166,8 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.TRIGGER, triggerRuleElement],
     [RULE_ELEMENT_TYPES.PHASE, phaseRuleElement],
     [RULE_ELEMENT_TYPES.CARRIED_AREA, carriedAreaRuleElement],
-    [RULE_ELEMENT_TYPES.COMPEL, compelRuleElement]
+    [RULE_ELEMENT_TYPES.COMPEL, compelRuleElement],
+    [RULE_ELEMENT_TYPES.SUMMON_RULES, summonRulesRuleElement]
   ]);
 }
 
@@ -445,6 +448,11 @@ export function suppressionsFromRuleElements(owners=[], context={}) {
 /** The auras (`Aura`) a creature's owners give it: each grants its rules to creatures within its radius. */
 export function aurasFromRuleElements(owners=[], context={}) {
   return owners.flatMap(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions.auras);
+}
+
+/** What a creature's owners give the creatures it summons (`SummonRules`), for the summoning Action's `context.tags`. */
+export function summonRulesFromRuleElements(owners=[], context={}) {
+  return owners.flatMap(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions.summonRules);
 }
 
 /**
@@ -1066,23 +1074,11 @@ function auraRuleElement(ruleElement, context={}) {
   const ruleElements = Array.isArray(data.ruleElements) ? data.ruleElements : [];
   if ( !(radius > 0) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Aura RuleElement requires a radius in feet.");
   if ( !AURA_AFFECTS.includes(affects) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Aura RuleElement affects allies, enemies or all.");
-  for ( const [index, nested] of ruleElements.entries() ) {
-    const validation = validateRuleElementDefinition(nested, {index});
-    if ( !validation.ok ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `Aura rule ${index}: ${validation.reason ?? validation.code}`);
-    if ( !DEFAULT_RULE_ELEMENT_REGISTRY.has(validation.ruleElement.type) ) {
-      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `Aura rule ${index}: unknown RuleElement type ${nested.type}`);
-    }
-  }
+  const invalid = nestedRulesInvalid(ruleElements, "Aura");
+  if ( invalid ) return invalid;
   // Its bonuses are its bearer's (Aura of Protection: the paladin's Charisma modifier), worked out here, not by whoever
   // stands in it.
-  const granted = ruleElements.map(nested => {
-    const expression = nested?.data?.valueExpression;
-    if ( (nested?.type !== "Modifier") || !expression ) return clonePlain(nested);
-    const value = evaluateNumeric(expression, context);
-    if ( !value.ok ) return clonePlain(nested);
-    const {valueExpression: _expression, ...rest} = nested.data;
-    return {...clonePlain(nested), data: {...rest, value: value.value}};
-  });
+  const granted = ruleElements.map(nested => modifierWorkedOut(nested, context));
   return success({
     // `bearerOnly`: its rules are its bearer's alone, while another creature it `affects` stands within its radius (Steadfast).
     auras: [{id: data.id ?? ruleElement.id, radius, affects, ruleElements: granted, ...(data.bearerOnly === true ? {bearerOnly: true} : {}),
@@ -1276,6 +1272,47 @@ function compelRuleElement(ruleElement) {
     source: ruleElementSource(ruleElement)}]});
 }
 
+/** The failure for the first invalid or unknown rule a rule grants (an Aura's, a SummonRules'), or null. */
+function nestedRulesInvalid(rules, label) {
+  for ( const [index, nested] of rules.entries() ) {
+    const validation = validateRuleElementDefinition(nested, {index});
+    if ( !validation.ok ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${label} rule ${index}: ${validation.reason ?? validation.code}`);
+    if ( !DEFAULT_RULE_ELEMENT_REGISTRY.has(validation.ruleElement.type) ) {
+      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${label} rule ${index}: unknown RuleElement type ${nested.type}`);
+    }
+  }
+  return null;
+}
+
+/** A granted rule with its Modifier's `valueExpression` worked out now with `context`'s creature, as a number. */
+function modifierWorkedOut(nested, context) {
+  const expression = nested?.data?.valueExpression;
+  if ( (nested?.type !== "Modifier") || !expression ) return clonePlain(nested);
+  const value = evaluateNumeric(expression, context);
+  if ( !value.ok ) return clonePlain(nested);
+  const {valueExpression: _expression, ...rest} = nested.data;
+  return {...clonePlain(nested), data: {...rest, value: value.value}};
+}
+
+/**
+ * What its creature's summons gain (`{rules: [RuleElement, ...]}`): each creature an Action of its creature summons reads
+ * `rules` as its own while it stays (Actor#summonOwners). Its predicate is judged with the summoner as `actor` and the
+ * summoning Action's tags (actionTags: `spell:summon-aberration`, `id:<action id>`), so it names the summons it changes.
+ * Its numbers are its summoner's, worked out here with the summoner as an Aura's are: a Modifier's `valueExpression`, and
+ * the tables of an ExtraDamage's `expression` (Bestial Fury's Hunter's Mark die by its ranger's level).
+ */
+function summonRulesRuleElement(ruleElement, context={}) {
+  const rules = ruleElement.data.rules;
+  if ( !Array.isArray(rules) || !rules.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A SummonRules RuleElement requires rules.");
+  const invalid = nestedRulesInvalid(rules, "SummonRules");
+  if ( invalid ) return invalid;
+  const granted = rules.map(nested => {
+    const rule = modifierWorkedOut(nested, context);
+    return rule.data?.expression ? {...rule, data: {...rule.data, expression: selectTableRows(rule.data.expression, context)}} : rule;
+  });
+  return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
+}
+
 function triggerRuleElement(ruleElement) {
   const data = ruleElement.data;
   const event = data.event ?? data.eventType ?? null;
@@ -1405,6 +1442,7 @@ function emptyContributions() {
     armorClasses: [],
     reveals: [],
     compulsions: [],
+    summonRules: [],
     triggers: []
   };
 }
@@ -1440,6 +1478,7 @@ function mergeContributions(target, source={}) {
   target.armorClasses.push(...(source.armorClasses ?? []));
   target.reveals.push(...(source.reveals ?? []));
   target.compulsions.push(...(source.compulsions ?? []));
+  target.summonRules.push(...(source.summonRules ?? []));
   target.triggers.push(...(source.triggers ?? []));
 
   const damage = source.damageAdjustments ?? {};

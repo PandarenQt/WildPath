@@ -106,7 +106,7 @@ import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed} from "../helpers/effect-sources.mjs";
-import {summonerUuid} from "../helpers/related-creatures.mjs";
+import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
 
@@ -2590,9 +2590,13 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
   const distance = Number.isFinite(fields) ? fields * spatial.context.gridDistance : null;
   const sight = (attacker && entry?.actor) ? attackSight({attacker, target: entry.actor, attackerToken: sourceToken, targetToken: token,
     distance}) : {};
+  // A summoned attacker's summoner, by its Token's summon link.
+  const summoner = summonerFromToken(sourceToken);
   // `distance`: feet between the two footprints (a target in its attacker's own 15-foot Emanation, Conjure Minor Elementals).
   return {attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance <= 5, distance} : {}), ...sight,
     fromTarget: conditionsFrom(attacker, entry?.actor, game), fromAttacker: conditionsFrom(entry?.actor, attacker, game),
+    // ... and from its summoner (`fromSummoner`: a beast's extra damage against its ranger's Hunter's Mark, Bestial Fury).
+    fromSummoner: summoner ? conditionsFrom(entry?.actor, summoner, game) : {},
     allyNearTarget: allyNearTarget(sourceToken, token), targetDamaged: targetDamaged(entry?.actor), targetBloodied: targetBloodied(entry?.actor),
     // An ally of the attacker Helped against this target (2024 Help: its Distracted).
     helpedByAlly: helpedByAlly(sourceToken, entry?.actor),

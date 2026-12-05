@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {compelRules, convertItem, corpseEscape, elapsedSave, heldDeathHeal} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {compelRules, convertItem, corpseEscape, elapsedSave, heldDeathHeal, summonMarkDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -500,4 +500,46 @@ test("an effect whose failed save leashes its creature to the caster takes that 
   valid(result.items[0].system.definition);
   const loose = leash("<p>The target makes a Wisdom saving throw. On a failed save, it feels the pull of your voice.</p>");
   assert.deepEqual(loose.items[0].system.definition.effects[0].ruleElements ?? [], []);
+});
+
+// Synthetic wording in this project's own words, shaped as the PHB's Bestial Fury and Create Thrall rows (gap cluster summon-mod).
+const MARK_TEXT = "<p>When you cast Summon Hound, the hound is yours to command.</p><p>The first time each turn the hound hits a creature under"
+  + " the effect of your Witch Mark spell, it deals extra Necrotic damage to the target equal to the bonus damage of that spell.</p>";
+const markActivity = (part=d6(["necrotic"]).parts[0]) => activity("actmarkdamage000", "damage", {damage: {parts: [part]}});
+const markFeat = (text, part, options={}) => feat("Hound Fury", text, {d: markActivity(part)}, [], options);
+
+test("summonMarkDamage: its summons' extra damage against its own mark is a SummonRules rule naming the Action that summons them", () => {
+  const read = text => summonMarkDamage({name: "Hound Fury", system: {description: {value: text}}}, markActivity());
+  const rules = (summons, mark="witch-mark", damageType="necrotic") => ({schemaVersion: 1, id: "hound-fury-summon-damage", type: "SummonRules",
+    predicate: {tagsAll: [summons]}, data: {rules: [{schemaVersion: 1, id: "hound-fury-summon-damage", type: "ExtraDamage",
+      predicate: {all: [{tagsAny: ["melee", "ranged"]}, {equals: {path: `attack.fromSummoner.${mark}`, value: true}}]},
+      data: {domains: ["damage"], expression: {type: "dice", number: 1, faces: 6}, damageType, once: "turn"}}]}});
+  assertReads(read, {reads: [
+    {name: "a spell it casts", text: MARK_TEXT, expected: rules("spell:summon-hound")},
+    {name: "a linked spell, \"it\" hitting, a mark with an apostrophe", text: "<p>You can cast @UUID[Compendium.x.spells.Item.abc]{Summon Hound}.</p>"
+      + "<p>The first time each turn it hits a creature under the effect of your Hunter’s Mark spell, the hound deals extra Force damage"
+      + " equal to the bonus damage of that spell.</p>", expected: rules("spell:summon-hound", "hunters-mark", "force")},
+    {name: "a feature's creature", text: "<p>Order your Primal Companion beast to strike.</p><p>The first time each turn it hits a creature"
+      + " under the effect of your Hex, it deals extra Psychic damage equal to the bonus damage of that spell.</p>",
+    expected: rules("id:action:srd-primal-companion-summon-companion", "hex", "psychic")}
+  ], misses: [
+    {name: "no summoning Action named", text: MARK_TEXT.replace("When you cast Summon Hound, the", "The")},
+    {name: "a feature no table knows", text: MARK_TEXT.replace("When you cast Summon Hound, the hound", "Your Shadow Hound creature")},
+    {name: "its own hits", text: "<p>When you cast Summon Hound, it comes.</p><p>The first time each turn you hit a creature under the effect"
+      + " of your Witch Mark spell, you deal extra Necrotic damage equal to the bonus damage of that spell.</p>"},
+    {name: "not a damage type", text: MARK_TEXT.replace("Necrotic", "Shadow")}
+  ]});
+  assert.equal(summonMarkDamage({name: "Hound Fury", system: {description: {value: MARK_TEXT}}},
+    {...markActivity(), activation: {type: "bonus"}}), null, "an activity used on its own is no passive rider");
+  // Converted: the feature carries the rule and no Action; its dice by the summoner's class scale are kept as a table.
+  const scaled = markFeat(MARK_TEXT, {custom: {enabled: true, formula: "@scale.ranger.mark"}, number: null, denomination: 0, bonus: "",
+    types: ["necrotic"]}, {scales: {"ranger.mark": {1: {number: 1, faces: 6}, 20: {number: 1, faces: 10}}}});
+  assert.deepEqual(scaled.items.map(item => item.type), ["feature"]);
+  const [rule] = scaled.items[0].system.ruleElements.filter(entry => entry?.type === "SummonRules");
+  assert.deepEqual(rule.data.rules[0].data.expression, {type: "table", key: {type: "class-level", class: "ranger"},
+    rows: {1: {type: "dice", number: 1, faces: 6}, 20: {type: "dice", number: 1, faces: 10}}});
+  assert.deepEqual(scaled.notes, []);
+  // "can use it twice" (its command economy) stays by hand; an unread text keeps its passive note.
+  assert.deepEqual(markFeat(`<p>The hound can use it twice.</p>${MARK_TEXT}`).notes, ["summon: its creature using that Action twice when commanded is by hand"]);
+  assert.ok(markFeat(MARK_TEXT.replace("Necrotic", "Shadow")).notes.some(note => note.includes("is passive or triggered")));
 });

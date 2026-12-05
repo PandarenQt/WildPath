@@ -192,6 +192,10 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   - Live (two browsers): Player1 cast the SRD Find Steed with a 2nd-level slot and chose the Celestial Steed. It
     arrived where Player1 clicked, owned by Player1, with 25 Hit Points (5 + 20) and AC 13 (11 + 2). Its Otherworldly
     Slam added +2 damage.
+- **What its summoner's features give it (2026-12-05).** A `SummonRules` rule on its caster whose predicate holds for
+  the summoning Action's tags (kept on its summon link, `flags.wildpath.summon.tags`) gives each summoned creature its
+  `rules`, read live while it stays (Bestial Fury's extra damage on a Primal Companion beast; rule-elements.md "What a
+  summoner's features give its summons"). A copy (`copyTarget`) reads them too.
 - **The level it was summoned at** is `flags.wildpath.summonLevel` on each summoned creature, which its own rules may
   read (a spirit's Multiattack: half of it). Live (GM): a 9th-level wizard's Summon Dragon at 5th level brought a
   Draconic Spirit with 50 Hit Points, AC 19 and a Multiattack of 2 attacks and its Breath Weapon.

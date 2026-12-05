@@ -6,6 +6,7 @@ import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
 import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
+import {summonerFromToken, summonTokenOf} from "../helpers/related-creatures.mjs";
 import {requiresContext} from "../helpers/combat.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
@@ -15,7 +16,7 @@ import {carriesSuppress, effectAddedDice, effectGiverActor, effectsFrom, endsOn,
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
-  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, forbiddingRule, unaffectingRule,
+  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, suppressionsFromRuleElements
 } from "../helpers/rule-elements.mjs";
@@ -207,6 +208,9 @@ export default class WildPathActor extends Actor {
     // What its own data gives it (a vehicle's deck: `occupancy.share`).
     for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(this.system?.ownRules ?? [], {actor: this,
       domain: entry, source: null, context: seen}));
+    // What its summoner's features give it (summonOwners).
+    for ( const owner of this.summonOwners() ) for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(owner.ruleElements,
+      {actor: this, domain: entry, source: owner.source, context: seen}));
 
     // Auras around the creature (game.wildpath.auras), when a roll or defense is read; data preparation leaves them out.
     if ( auras ) for ( const owner of this.auraOwners() ) {
@@ -349,6 +353,27 @@ export default class WildPathActor extends Actor {
     const compute = () => aurasFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
     // While its immunities are worked out its conditions all count, so that reading is not kept.
     return READING_IMMUNITIES.has(this) ? compute() : cachedRules(this, "auras", compute);
+  }
+
+  /** What its features, gear and effects give the creatures one of its Actions summons (`SummonRules`), by that Action's tags. */
+  getSummonRules(tags=[]) {
+    return summonRulesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, tags, conditions: [...(this.statuses ?? [])]});
+  }
+
+  /**
+   * The rule owners (`{ruleElements, source}`, named after its summoner's feature) its summoner's `SummonRules` give it,
+   * by the tags of the Action that summoned it (its Token's summon link), read live so a feature or level its summoner
+   * gains meanwhile counts at once (Bestial Fury on a beast summoned before it). Every rule read includes them (grantOwners).
+   */
+  summonOwners() {
+    return cachedRules(this, "summonOwners", () => {
+      // A linked Actor is summoned only as a copy (`summonCopy`): no other one looks through the Scenes for its Tokens.
+      const token = (this.token || this.flags?.wildpath?.summonCopy) ? summonTokenOf(this) : null;
+      const summoner = summonerFromToken(token);
+      if ( !summoner || (summoner === this) ) return [];
+      return (summoner.getSummonRules?.(token.flags.wildpath.summon.tags ?? []) ?? [])
+        .map(entry => ({ruleElements: entry.rules, source: entry.source?.parent ?? entry.source}));
+    });
   }
 
   /** The rule owners (`{ruleElements, source}`) the auras around its Tokens grant it (game.wildpath.auras). */
@@ -1536,6 +1561,7 @@ function grantOwners(actor) {
     ...(load.length ? [{ruleElements: load, source: {type: "rule", uuid: null, id: "carrying", name: "Carrying"}}] : []),
     // What its own data gives it (a vehicle's immunities).
     ...(actor.system?.ownRules?.length ? [{ruleElements: actor.system.ownRules, source: {type: "rule", uuid: null, id: "own", name: actor.name}}] : []),
+    ...(actor.summonOwners?.() ?? []),
     {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}}];
 }
 

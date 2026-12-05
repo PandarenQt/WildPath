@@ -455,7 +455,8 @@ async function firstRollRequest(definition, options={}) {
 
 /** The planned resolution of an Action between two conditioned creatures (`attackRoll` answers the attack). */
 async function plannedWithConditions(definition, {attacker=[], target=[], offset={i: 1, j: 0}, targetStatistics={}, attackRoll=null,
-  allies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null, configuration=null}={}) {
+  allies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null, configuration=null,
+  sourceTokenFlags=null}={}) {
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-roll-modes"});
   if ( sunlit ) scene.flags = {wildpath: {sunlight: true}};
   const sourceActor = withConditions(fakeActor("roll-source", {system: actorSystem(),
@@ -465,6 +466,8 @@ async function plannedWithConditions(definition, {attacker=[], target=[], offset
   prepareTarget?.(targetActor);
   prepareSource?.(sourceActor);
   const sourceToken = fakeTokenDocument({id: "source", actor: sourceActor, scene, offset: {i: 0, j: 0}});
+  // Its summon link, as the summons adapter writes it (a summoned beast's `attack.fromSummoner`).
+  if ( sourceTokenFlags ) sourceToken.flags = sourceTokenFlags;
   const targetToken = fakeTokenDocument({id: "enemy", actor: targetActor, scene, offset});
   sourceActor.tokens = [sourceToken];
   targetActor.tokens = [targetToken];
@@ -606,6 +609,29 @@ test("common traits (G5): Magic Resistance is Advantage on saves against spells,
     "an ally 10 ft from the target");
   assert.equal((await firstRollRequest(strike, {attacker: [packTactics], allies: [{offset: {i: 2, j: 0}, conditions: ["unconscious"]}]}))
     .rollMode, "normal", "an Incapacitated ally");
+});
+
+test("a summon's attack sees what its target has from its summoner (attack.fromSummoner): a beast's Bestial Fury on its ranger's Hunter's Mark", async t => {
+  const {extraDamageFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const ranger = fakeActor("ranger", {system: actorSystem()});
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = uuid => ((uuid === ranger.uuid) ? ranger : (previous?.(uuid) ?? null));
+  t.after(() => { globalThis.fromUuidSync = previous; });
+  const fury = {schemaVersion: 1, id: "fury", type: "ExtraDamage", predicate: {equals: {path: "attack.fromSummoner.hunters-mark", value: true}},
+    data: {domains: ["damage"], expression: {type: "constant", value: 7}, damageType: "force"}};
+  const beast = actor => { actor.getExtraDamage = (domains, {tags=[], context={}}={}) => extraDamageFromRuleElements([{ruleElements: [fury]}],
+    {domains, context: {...context, tags}}); };
+  const markedBy = ref => actor => { actor.effects = [{id: "mark", statuses: new Set(["hunters-mark"]),
+    flags: {wildpath: {conditionEffect: {sourceRef: ref}}}}]; };
+  const summoned = {wildpath: {summon: {casterUuid: ranger.uuid, kind: "summon"}}};
+  const extra = async ({by=ranger.uuid, flags=summoned}={}) => {
+    const {state} = await plannedWithConditions(meleeStrikeDefinition(), {attackRoll: {total: 25, natural: 15, die: 15}, prepareSource: beast,
+      prepareTarget: markedBy(by), sourceTokenFlags: flags, extraActors: [ranger]});
+    return state.results.damageResolution.results[0].byDamageType;
+  };
+  assert.deepEqual(await extra(), {slashing: 6, force: 7}, "its ranger's mark: the beast's extra Force damage");
+  assert.deepEqual(await extra({by: "Actor.another-ranger"}), {slashing: 6}, "another ranger's mark");
+  assert.deepEqual(await extra({flags: null}), {slashing: 6}, "a creature nobody summoned");
 });
 
 test("Legendary Resistance: a failed save succeeds instead, at once or when its controller chooses, paid from its own pool", async () => {
