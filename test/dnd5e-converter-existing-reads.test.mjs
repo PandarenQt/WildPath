@@ -220,3 +220,67 @@ test("a passive hit rider whose only words are its activation's condition: a nam
   assertReads(read, {reads: [{text: "Once per turn when you hit a target with a Wild Shape form's attack", expected: ["attack.hit", "wild-shape", "turn"]}],
     misses: [{text: "Once per turn when you hit a target with a Spirit Bolt"}]});
 });
+
+// Gap-analysis F3, read-hitoffer: hit offers on a named strike.
+test("a passive save whose condition names its own Item's attack is offered on that attack's hits", () => {
+  const feature = (condition, type="", text="Sparks gather around your fists.") => convertItem({_id: "testSparkStrike1", name: "Spark Stance",
+    type: "feat", effects: [], system: {source: SRD, description: {value: `<p>${text}</p>`}, activities: {
+      a: activity("attack", {_id: "actsparkstrike00", name: "Spark Strike", attack: {type: {value: "melee", classification: "unarmed"}}}),
+      b: passive("save", {_id: "actsparksave0000", name: "Spark Save", activation: {type, condition, override: false},
+        save: {ability: ["str"], dc: {calculation: "wis", formula: ""}}})}}});
+  const read = condition => {
+    const result = feature(condition);
+    const save = actionsOf(result).find(item => item.name.includes("Spark Save"));
+    const trigger = save?.system.ruleElements.find(rule => rule.type === "Trigger")?.data;
+    const strike = actionsOf(result).find(item => item.name.includes("Spark Strike"));
+    return trigger ? [trigger.event, trigger.match.tagsAll, strike.system.definition.tags ?? [], result.notes.filter(note => note.includes("is passive"))] : null;
+  };
+  const expected = ["attack.hit", ["hit:spark-stance"], ["hit:spark-stance"], []];
+  assertReads(read, {reads: [{text: "When you deal Spark Strike damage", expected}, {text: "When you hit with your Spark Strike", expected}],
+    misses: [{name: "another feature's strike", text: "When you deal damage to a target with your Psionic Strike"},
+      {name: "no attack of that name", text: "When you deal Psionic Strike damage"}, {text: ""}]});
+  // Review: one used as an Action is no free offer (widerHit's guard).
+  const asAction = actionsOf(feature("When you deal Spark Strike damage", "action")).find(item => item.name.includes("Spark Save"));
+  assert.equal(asAction.system.ruleElements.some(rule => rule.type === "Trigger"), false);
+  assert.equal(asAction.system.definition.costs.allOf.some(cost => cost.capability === "action"), true);
+  // Review: a push on a failed save is the save's alone, not also the strike's unsaved; a damage-type gate is noted.
+  const pushed = feature("When you deal Spark Strike damage", "", "When you deal one of these types with it, you can also force the target to make "
+    + "a Strength saving throw. On a failed save, you can move the target up to 10 feet toward or away from you.");
+  const push = name => actionsOf(pushed).find(item => item.name.includes(name)).system.definition.push ?? null;
+  assert.equal(push("Spark Strike"), null);
+  assert.deepEqual(push("Spark Save"), {distance: 10, choose: "line"});
+  assert.ok(pushed.notes.includes("hit offer: only a hit dealing the damage types its text names is by hand"));
+  assert.ok(!feature("When you deal Spark Strike damage").notes.some(note => note.startsWith("hit offer:")));
+});
+
+test("a hit offer on a melee weapon hit answers melee weapon hits only", () => {
+  const read = text => {
+    const action = actionsOf(convertItem(doc("feat", "Jolt", "jolt", text, {a: passive("damage", {damage: {parts: [{number: 1, denomination: 6,
+      types: ["lightning"]}]}})})))[0];
+    return action?.system.ruleElements.find(rule => rule.type === "Trigger")?.data.match.tagsAll ?? null;
+  };
+  assertReads(read, {reads: [{text: "When you hit a creature with a melee weapon, it takes an extra 1d6 Lightning damage.", expected: ["weapon", "melee"]},
+    {text: "When you hit a creature with a weapon, it takes an extra 1d6 Lightning damage.", expected: ["weapon"]}],
+  misses: [{text: "When a creature hits you with a melee weapon, it takes 1d6 Lightning damage."}]});
+});
+
+test("a shield bash on a melee weapon hit within 5 feet as part of the Attack action is a once-a-turn offer needing a Shield", () => {
+  const feat = text => convertItem({_id: "testShieldShove1", name: "Shield Shover", type: "feat", effects: [], system: {source: SRD,
+    description: {value: `<p>You gain these benefits.</p><p>Shield Shove. ${text}</p>`}, activities: {
+      a: passive("save", {_id: "actshieldshove00", name: "Shield Shove", save: {ability: ["str"], dc: {calculation: "str", formula: ""}}})}}});
+  const read = text => {
+    const action = actionsOf(feat(text))[0];
+    const trigger = action?.system.ruleElements.find(rule => rule.type === "Trigger")?.data;
+    return trigger ? [trigger.match.tagsAll, trigger.once ?? null, trigger.ownTurn ?? null, trigger.triggerPredicate ?? null,
+      action.system.definition.requires ?? null, feat(text).notes.filter(note => note.startsWith("hit offer:"))] : null;
+  };
+  const within5 = {atMost: {path: "toTarget.{self}.distance", value: 5}};
+  assertReads(read, {reads: [
+    {name: "with a Shield", text: "If you attack a creature within 5 feet of you as part of the Attack action and hit with a Melee weapon, you can "
+      + "shove the target with your Shield if it's equipped, forcing a Strength saving throw. If it fails, you either push the target 5 feet from "
+      + "you or knock it Prone (your choice). You can use this benefit only once on each of your turns.",
+    expected: [["weapon", "melee"], "turn", true, within5, {wearing: {shield: true}}, ["hit offer: pushing the target instead of its condition is by hand"]]},
+    {name: "no Shield, any weapon, any distance", text: "If you attack a target as part of the Attack action and hit with a weapon, you can "
+      + "force a Strength saving throw.", expected: [["weapon"], null, null, null, null, []]}
+  ], misses: [{name: "no Attack action", text: "If you attack a creature with a Melee weapon, you can force a Strength saving throw."}]});
+});

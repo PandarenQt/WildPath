@@ -1875,7 +1875,11 @@ const WIDER_HIT = [
   new RegExp(String.raw`\bthe first creature (?:you|it) hits? ${HIT_WITH}`, "iu"),
   // "when you hit a target with a <Wild Shape> form's attack" too (an activation's condition: Lunar Form's).
   new RegExp(String.raw`\b(?:(?:a target|a creature) (?:you|it) hits?|[Ww]hen (?:you|it) hits? (?:a target|a creature)) with an? `
-    + String.raw`(?<form>${CAPITALIZED}) form['’]s attack\b`, "u")
+    + String.raw`(?<form>${CAPITALIZED}) form['’]s attack\b`, "u"),
+  // "If you attack a creature within 5 feet of you as part of the Attack action and hit with a Melee weapon" (Shield
+  // Bash). shortcut: any of its weapon attacks on its own turn counts, not only the Attack action's; upgrade when an
+  // attack's event says which action made it.
+  new RegExp(String.raw`\bif you attack (?:a creature|a target) (?:within (?<within>\d+) feet of you )?as part of the Attack action and hit ${HIT_WITH}`, "iu")
 ];
 const DEALS_WITH = [new RegExp(String.raw`\b[Ww]hen you deal (?<name>${CAPITALIZED}) damage with your (?<item>${CAPITALIZED})`, "u"),
   new RegExp(String.raw`\b[Ww]hen you use your (?<item>${CAPITALIZED}) to deal (?<name>${CAPITALIZED}) damage`, "u")];
@@ -1890,7 +1894,8 @@ function widerHit(document, activity, activities, text) {
   const lead = WIDER_HIT.map(pattern => pattern.exec(text)).find(Boolean);
   if ( lead ) {
     const within = Number(lead.groups.within) || null;
-    const tags = (/weapon/iu.test(lead.groups.with ?? "") || /\band deal damage to it with a weapon\b/iu.test(text)) ? ["weapon"]
+    const tags = (/weapon/iu.test(lead.groups.with ?? "") || /\band deal damage to it with a weapon\b/iu.test(text))
+      ? ["weapon", ...(/melee weapon/iu.test(lead.groups.with ?? "") ? ["melee"] : [])]
       : (/unarmed strike/iu.test(lead.groups.with ?? "") ? ["unarmed"] : []);
     const first = /^the first/iu.test(lead[0]);
     // "The first creature you hit ... takes extra damage", its sentence giving no "can": no choice, used on that hit (Q52).
@@ -1917,6 +1922,23 @@ function widerHit(document, activity, activities, text) {
   return null;
 }
 
+/**
+ * A passive activity whose activation's condition names an attack of its own Item ("When you deal Elemental Strike
+ * damage", "When you hit with Elemental Strike"): offered on that Item's own hits (`hit:<item>`), which its attack's Action
+ * carries. Only a sibling's name: a condition naming another feature's strike (Psionic Strike) is that feature's to tag.
+ * Null otherwise.
+ */
+function ownStrikeHit(activity, activities, document) {
+  // As widerHit: never one used as an Action, which an offer would make free.
+  if ( !["", "none", "special"].includes(activity.activation?.type ?? "") ) return null;
+  const condition = activity.activation?.condition;
+  const named = new RegExp(String.raw`\b[Ww]hen you (?:deal (?<dealt>${CAPITALIZED}) damage|hit (?:a creature |a target )?with (?:your )?(?<hit>${CAPITALIZED}))\b`, "u")
+    .exec(condition ?? "")?.groups;
+  const name = named?.dealt ?? named?.hit;
+  return (name && activities.some(entry => (entry.type === "attack") && (entry.name === name)))
+    ? {spell: true, tagsAll: [`hit:${slugify(document.name)}`]} : null;
+}
+
 /** The status a feature's effect gives while it lasts ("while your Rage is active": raging): its EFFECTS_BY_HAND slug, else its name's. */
 function featureStatus(name) {
   return EFFECTS_BY_HAND[slugify(name)]?.slug ?? slugify(name);
@@ -1936,7 +1958,8 @@ function hitOffer(document, activity, activities=[]) {
   const hit = /\bwhen (?:you|it|the [^.,]{1,40}?) hits? (?:a creature|a target|an enemy|one or more creatures|a creature or an object)? ?with (an attack roll|a weapon|a melee weapon|a melee attack|an attack)/iu
     .exec(text);
   // Its condition alone only for a named form's attack (Lunar Form's): another condition's hit may be another feature's.
-  const wider = hit ? null : widerHit(document, activity, activities, own || (WIDER_HIT[2].test(condition) ? condition : ""));
+  const wider = hit ? null : (widerHit(document, activity, activities, own || (WIDER_HIT[2].test(condition) ? condition : ""))
+    ?? ownStrikeHit(activity, activities, document));
   if ( !hit && !wider ) return null;
   const once = wider?.once || /\bonce (?:per turn|on each of (?:your|its) turns)\b/iu.test(text);
   // "On each of your turns": only on its creature's own turn, never on an Opportunity Attack's hit on another's turn.
@@ -1944,6 +1967,14 @@ function hitOffer(document, activity, activities=[]) {
   // Only while a feature of its creature's lasts ("while your Rage is active"): its effect's status.
   const active = /\b[Ww]hile your ([A-Z][\w' ]+?) is active\b/u.exec(plainText(document))?.[1];
   const whileStatus = active ? featureStatus(active) : (wider?.whileStatus ?? null);
+  // Only while its creature wields a Shield ("bash the target with your Shield if it's equipped": Shield Bash).
+  const shield = /\bwith your Shield if it['’]s equipped\b/iu.test(text) ? {wearing: {shield: true}} : null;
+  // What the offer cannot yet ask: a push its text gives instead of its condition (Shield Bash), and the damage types its
+  // hit must deal (Elemental Attunement: "one of these types"). Its feature's text when no paragraph is its own.
+  const told = own || plainText(document);
+  const byHand = [...(/\beither push(?:es)? the target \d+ feet\b[^.]*\bor\b[^.]*\(your choice\)/iu.test(told)
+    ? ["hit offer: pushing the target instead of its condition is by hand"] : []),
+  ...(/\bwhen you deal one of these (?:damage )?types\b/iu.test(told) ? ["hit offer: only a hit dealing the damage types its text names is by hand"] : [])];
   // A part of any type (dnd5e lists every one: "add the die to the attack's damage roll") is the attack's own type: a
   // rider on the attack it answers, whose type is the attack's.
   const anyType = (activity.damage?.parts ?? []).map(part => (part.types ?? []).length >= DAMAGE_TYPES.length);
@@ -1965,11 +1996,16 @@ function hitOffer(document, activity, activities=[]) {
   const extra = carried ? enchantEffectRules(document, carrier, carried).find(rule => rule.type === "ExtraDamage") : null;
   const {once: _once, shared, triggerPredicate, whileStatus: _status, ...answers} = wider ?? {};
   return {...(extra ? {spell: true, tagsAll: [`extra:${extra.id}`], ...((activity.consumption?.targets ?? []).length ? {} : {always: true})}
-    : (wider ? answers : (/weapon/iu.test(hit[1]) ? {tagsAll: ["weapon"]} : {spell: true, tagsAll: []}))),
+    : (wider ? answers : (/weapon/iu.test(hit[1]) ? {tagsAll: ["weapon", ...(/melee weapon/iu.test(hit[1]) ? ["melee"] : [])]}
+      : {spell: true, tagsAll: []}))),
+    ...(byHand.length ? {byHand} : {}),
     ...(triggerPredicate ? {triggerPredicate} : {}), ...(whileStatus ? {whileStatus} : {}), ...(ownTurn ? {ownTurn} : {}),
     ...(once ? {once: "turn", onceKey: slugify(document.name)} : (shared ? {onceKey: slugify(document.name), uses: shared} : {})),
     ...(anyType.some(Boolean) ? {dropNotes: /: a choice of acid\//u} : {}),
-    definition: riding};
+    definition: shield ? definition => {
+      const ridden = riding(definition);
+      return {...ridden, requires: ridden.requires ? {all: [ridden.requires, shield]} : shield};
+    } : riding};
 }
 
 /**
@@ -4362,6 +4398,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       notes.splice(0, notes.length, ...notes.filter(note => onHit.keepNotes ? !/^(?:not automated|activation:)/u.test(note)
         : (!note.startsWith("effect: ") && !note.startsWith("not automated") && !note.startsWith("save: a failure gives")
           && !onHit.dropNotes?.test(note))));
+      notes.push(...(onHit.byHand ?? []));
     }
     if ( riderTag && (activity.type === "attack") ) definition = {...definition, tags: [...new Set([...(definition.tags ?? []), riderTag])]};
     // dnd5e's "0" part of W1's type (Mace of Disruption's Radiant) is its extra dice against those creatures instead (attackModifiers).
@@ -7776,6 +7813,9 @@ function forcedMovement(document, definition) {
     ?.slice(1).find(Boolean).toLowerCase();
   const outcome = [...text.slice(0, found[0].index).matchAll(/\b(Failure or Success|Failure|Success|On a failed save|On a successful save)\b/gi)]
     .at(-1)?.[1].toLowerCase();
+  // "On a failed save, you can move the target": a save's push, never an attack's own (Elemental Attunement's Elemental
+  // Strike leaves it to its Elemental Save).
+  if ( outcome && !definition.save ) return null;
   return {distance: Number(feet), ...((way === "toward") ? {toward: true} : {}), ...(choose ? {choose} : {}), ...(inRange ? {inRange: true} : {}),
     ...(size ? {maxSize: size} : {}), ...((definition.save && ["success", "on a successful save"].includes(outcome)) ? {on: "success"} : {})};
 }
