@@ -27,6 +27,16 @@
       "targeting": {
         "type": "self"
       },
+      "effects": [
+        {
+          "id": "destroyed",
+          "type": "item",
+          "item": "granting",
+          "outcome": "destroy",
+          "appliesTo": "source",
+          "withPool": true
+        }
+      ],
       "configuration": [
         {
           "id": "item",
@@ -109,7 +119,8 @@
                   ]
                 }
               }
-            ]
+            ],
+            "lostOnHit": true
           },
           {
             "name": "Ammunition +2",
@@ -149,7 +160,8 @@
                   ]
                 }
               }
-            ]
+            ],
+            "lostOnHit": true
           },
           {
             "name": "Ammunition +3",
@@ -189,7 +201,8 @@
                   ]
                 }
               }
-            ]
+            ],
+            "lostOnHit": true
           }
         ]
       },

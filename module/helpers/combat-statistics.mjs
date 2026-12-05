@@ -2,6 +2,7 @@ import {combineRollModes, ROLL_MODES} from "./rolls.mjs";
 import {WILDPATH} from "../config.mjs";
 import {selectTableRows, warnUnknownAbility} from "./value-expressions.mjs";
 import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
+import {firedAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 
 /**
  * Snapshot actor combat statistics into plain data for staged action resolution.
@@ -237,8 +238,12 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // ... and each working binding on that weapon (`enchanted:<key>`), so a rule outside the binding can answer "with a
   // weapon bound by key X", whichever weapon carries it. A binding's own rules use `weapon:{{host}}` instead: every
   // binding sharing a key answers `enchanted:<key>`, so two would both count on either weapon.
-  const enchantments = weaponId ? workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === weaponId)) : [];
-  const tags = [...(definition?.tags ?? []), ...(weaponId ? [`weapon:${weaponId}`] : []), ...weaponKind,
+  // ... and the piece of ammunition it fires (firedAmmunition), as a weapon of its own with its own bindings, so a magic
+  // piece's rules (`weapon:{{host}}`: Ammunition +1) and hit riders count on the shot that spends it.
+  const ammunitionId = firedAmmunition(actor, definition)?.id ?? null;
+  const enchantments = [...new Set([weaponId, ammunitionId].filter(Boolean)
+    .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
+  const tags = [...(definition?.tags ?? []), ...[weaponId, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
     ...enchantments.map(key => `enchanted:${key}`)];
   const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags}) : null;
   const components = definition?.damage ?? [];
@@ -358,6 +363,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       // Its weapon and that weapon's working binding keys, which its attack events carry as `weapon:<id>` and
       // `enchanted:<key>` (attackEventTags), so a binding's hit rider answers `weapon:{{host}}` for its own weapon.
       ...(weaponId ? {weaponId} : {}),
+      ...(ammunitionId ? {ammunitionId} : {}),
       ...(enchantments.length ? {enchantments} : {}),
       modifiers: [{id: `statistic:${statistic.domain}`, value: statistic.totalModifier, source: statistic.source}]
     } : null

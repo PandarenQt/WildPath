@@ -1326,6 +1326,8 @@ function validateEnchant(enchant, errors) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `enchant.effects.${index}.dropsRules`,
         "dropsRules is a list of {type, domain}: the Item's own rules it drops."));
     }
+    if ( (effect?.lostOnHit != null) && (effect.lostOnHit !== true) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
+      `enchant.effects.${index}.lostOnHit`, "lostOnHit is true: the binding ends when a shot from its Item hits."));
   });
 }
 

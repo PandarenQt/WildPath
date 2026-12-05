@@ -222,6 +222,37 @@ gear of that kind (`flags.wildpath.source.subtype`) supplies it (`adapters/found
 
 Live (14.369): a character's Longbow shot spent its one arrow, and the next shot was refused.
 
+**Magic ammunition (2026-12-05, gap cluster fw-ammo).** A magic piece is a stack of ammunition gear with a binding (an
+Item enchantment, below: Ammunition +1, Ammunition of Slaying), so its rules count only while the stack is equipped.
+- **Which piece a shot fires** (`firedAmmunition`): its character's equipped gear of that kind first, else the first
+  with some left. Equipping a magic stack is how its character readies it. The shot spends that piece.
+- **The piece on the shot.** `actionCombatStatistics` gives the attack the piece as a weapon of its own: its tags gain
+  `weapon:<piece id>` and `enchanted:<key>` for each working binding on the piece, and `attack.ammunitionId`, which
+  `attackEventTags` turns into `weapon:<piece id>` on the attack's hit, miss and damage events. A binding's own rules
+  on `weapon:{{host}}` (Ammunition +1's attack and damage bonus) therefore count on the shots that piece fires, beside
+  the bow's own. Before, a binding on a stack of arrows did nothing.
+- **The piece's rider.** A binding's rules may hold a hit rider: a reaction Trigger carrying its Action (`data.action`)
+  on `attack.hit` matching `{sourceTokenId: "{self}", tagsAll: ["weapon:{{host}}"]}`. The reaction provider reads an
+  Item's working bindings' rules beside its own (`itemRules`, through hostedRules), so the rider answers that stack's
+  hits alone, only while the binding works, and is never an Action Item to use by hand. Ammunition of Slaying's binding
+  for each creature type gives its DC 17 save for 6d10 Force (half on a success), gated on `{equals: {path:
+  "targetType", value: <type>}}`. A homebrew piece composes the same parts: any save, condition or damage Action as the
+  rider, any predicate.
+- **One piece.** An enchantment effect's `lostOnHit: true` (kept on the binding's flag) makes the binding one magic
+  piece in its stack: "once it hits, it is no longer magical". A shot from that stack that hits deletes the binding (its
+  rules and rider with it); the piece is counted for recovery as any other, now mundane. shortcut: a miss leaves the
+  binding, so the stack's next shot is the magic piece again instead of waiting for its recovery; upgrade when recovery
+  can move pieces between stacks.
+- **The converter** reads dnd5e's ammunition consumables (`system.type.value: "ammo"`). Its enchant Action uses itself up
+  as it binds (an item row `destroysOwn`: one Item, one piece, one binding). A passive save the enchant activity brings
+  along (`riders.activity`) becomes each binding's rider (`ammunitionRiders`, `ammunitionRiderRule`), typed by a creature
+  type ending the binding's name; "is no longer magical" or "becomes nonmagical" sets `lostOnHit` (`pieceLostOnHit`).
+  SRD: Ammunition of Slaying (was noted by hand) and Ammunition +1, +2, or +3. shortcut: a typed rider's piece loses its
+  magic on any hit, where Slaying's text keeps it on a creature of another type (noted by hand); upgrade when the loss can
+  read the creature hit.
+- shortcut: a reaction's attack (rare with a ranged weapon) carries its piece but spends none, as it spent none before;
+  upgrade when a reaction's ammunition must be counted.
+
 ## Item enchantments (2026-10-20)
 
 An Action with `enchant` puts an effect on one of its creature's Items: an Artificer's infusions, from Tasha's, through
@@ -246,6 +277,8 @@ the local book module.
     "check.stealth"}]` takes away an armor's Strength speed penalty and Stealth Disadvantage; a homebrew "feather-light"
     rune can drop the same, or any other rule of its Item's own. shortcut: an Antimagic Field does not give the dropped
     rules back (the read stays flag-only so it cannot recurse through `Suppress`).
+  - `lostOnHit: true`: the binding is one magic piece of ammunition, ended by a hit from its stack ("Magic ammunition",
+    above).
   - `grantedActions`: Action Item data, as a custom effect's (action-definitions.md, "Actions an effect gives"). They
     are the Item's holder's: made as the binding lands on a held Item (`WildPathActiveEffect#_onCreate`) and as the Item
     reaches a new holder (`WildPathItem#_onCreate`, since V14 runs no `_onCreate` for the effects made with it), by

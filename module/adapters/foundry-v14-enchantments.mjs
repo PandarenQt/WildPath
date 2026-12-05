@@ -5,7 +5,8 @@
  * (`hostedRules`: an infused weapon's `weapon:{{host}}` attacks). Each names its creator and key
  * (`flags.wildpath.enchantment`); the same key on that Item is replaced, and past `limit` with that key the creator's
  * oldest ends, wherever its Item now is. An effect may also give the Item's holder Actions (`grantedActions`: Item data,
- * effectGrantedItems) and drop rules of the Item's own (`dropsRules`: keptItemRules), both kept on the binding's flag.
+ * effectGrantedItems) and drop rules of the Item's own (`dropsRules`: keptItemRules), both kept on the binding's flag, and
+ * be lost on its Item's hit (`lostOnHit`: a magic piece of ammunition, ended by a hit from its stack: foundry-v14-ammunition).
  */
 import { sourceTags } from "../helpers/effect-sources.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
@@ -116,7 +117,7 @@ export function createFoundryEnchantments({ game, logger = console }) {
                             // its own, and each new one starts unattuned (Q43, Q107 (a)).
                             ...(spec.attunement ? { attunement: "required" } : {}), ...(gear?.system?.attunement ? { attunedWith: gear.id } : {}),
                             ...(effect.grantedActions?.length ? { grantedActions: effect.grantedActions } : {}),
-                            ...(effect.dropsRules?.length ? { dropsRules: effect.dropsRules } : {}) } } } }]);
+                            ...(effect.dropsRules?.length ? { dropsRules: effect.dropsRules } : {}), ...(effect.lostOnHit ? { lostOnHit: true } : {}) } } } }]);
         return created ?? null;
     }
     return { afterResolution };

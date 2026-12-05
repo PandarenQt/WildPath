@@ -638,8 +638,9 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     take their attack tags from one helper, `attackEventTags` (pipeline), so a rider keyed on a fact reads it the same on
     each: the attack's kind (`attackKindTags`), `hit` (any hit), `critical` (any hit a Critical Hit), `extra:<rule id>`
     for each extra damage rule riding the Action (one gated on the d20, `natural`, only when a hit showed it), the
-    tags a rider added (`riderTags`: `brutal-strike`), its weapon (`weapon:<id>`) and `enchanted:<key>` for each
-    working binding on it (wave E B6: `input.attack.weaponId` and `input.attack.enchantments`, which the authority's
+    tags a rider added (`riderTags`: `brutal-strike`), its weapon (`weapon:<id>`), the piece of ammunition it fires
+    (`weapon:<piece id>`, `input.attack.ammunitionId`: inventory.md "Magic ammunition") and `enchanted:<key>` for each
+    working binding on them (wave E B6: `input.attack.weaponId` and `input.attack.enchantments`, which the authority's
     `actionCombatStatistics` gives a declared attack and a reaction's alike; rule-elements.md), so a binding's rider
     answers "a hit with this weapon" whether or not it adds extra damage (`{tagsAll: ["hit", "weapon:{{host}}"]}`; not
     `enchanted:<key>`, which every binding sharing the key answers). The hit and miss events add their

@@ -12,7 +12,7 @@ import {type HostileTurn, tokensHostile} from "./foundry-v14-hostility.mjs";
 import {deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {alliedTokens} from "./foundry-v14-auras.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
-import {conditionsFrom, effectActionDefinition, effectGiverActor} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules} from "../helpers/effect-sources.mjs";
 import {bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {replacedCosts} from "../helpers/action-configuration.mjs";
@@ -25,6 +25,7 @@ interface ItemLike {
   readonly type?: string;
   readonly system?: {active?: boolean; attunement?: string; ruleElements?: readonly Data[]; definition?: {id?: string}};
   readonly flags?: {wildpath?: {reactionPolicy?: string; grantedBy?: string | null; source?: {identifier?: string}}};
+  readonly effects?: Iterable<EffectLike>;
 }
 
 interface EffectLike {
@@ -33,7 +34,18 @@ interface EffectLike {
   readonly disabled?: boolean;
   readonly isSuppressed?: boolean;
   readonly system?: {ruleElements?: readonly Data[]; level?: number | null};
-  readonly flags?: {wildpath?: {conditionEffect?: {sourceRef?: string | null}}};
+  readonly flags?: {wildpath?: {conditionEffect?: {sourceRef?: string | null}; enchantment?: Data}};
+}
+
+/**
+ * An Item's own rules and its working bindings' (an Item enchantment, enabled and unsuppressed), `{{host}}` in them the
+ * Item (hostedRules), so a binding's reaction Trigger carrying its Action (a magic piece of ammunition's hit rider on
+ * `weapon:{{host}}`) is offered as the Item's own, never an Action to use by hand.
+ */
+function itemRules(item: ItemLike): readonly Data[] {
+  return [...(item.system?.ruleElements ?? []), ...[...(item.effects ?? [])]
+    .filter(effect => effect.flags?.wildpath?.enchantment && !effect.disabled && !effect.isSuppressed)
+    .flatMap(effect => (hostedRules as (effect: unknown) => Data[])(effect))];
 }
 
 interface ActorLike {
@@ -283,7 +295,7 @@ function tokenReactions(token: TokenLike, {avoidedModes = [], scene}: {avoidedMo
   const requiresMet = requiresChecker(token);
   return items.flatMap(item => {
     if ( !usable(item) ) return [];
-    return (item.system?.ruleElements ?? []).flatMap(element => {
+    return itemRules(item).flatMap(element => {
       const data = (element.data ?? {}) as Data;
       if ( (element.type !== "Trigger") || (element.enabled === false) ) return [];
       const event = String(data.event ?? data.eventType ?? "");

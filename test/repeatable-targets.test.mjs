@@ -226,13 +226,14 @@ test("a once-a-turn extra gated on the d20 (natural) is judged on the first ray 
 
 test("an attack's hit or miss and both its damage events carry the same attack facts, and its damage taken the first creature's Hit Points", () => {
   // Rays at one orc, with a d20-gated extra (`smiting`, on a 20), an ungated one (`flame`), a rider's tag already on it and
-  // its weapon and a working binding on it (`weaponId`, `enchantments`, actionCombatStatistics'), kept as the input is rebuilt at each stage.
+  // its weapon, the piece of ammunition it fires and a working binding (`weaponId`, `ammunitionId`, `enchantments`,
+  // actionCombatStatistics'), kept as the input is rebuilt at each stage.
   const run = (id, naturals) => {
     const events = [];
     const services = {reactions: {discover: ({event}) => { events.push(event); return {}; }}};
     const base = createActionResolutionState({id, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
       action: rayAction, source: {actorId: "actor-caster", tokenId: "token-caster"},
-      targeting: {required: true, candidates: [armored("orc")]}, attack: {modifierTotal: 0, weaponId: "sword", enchantments: ["slayer"]},
+      targeting: {required: true, candidates: [armored("orc")]}, attack: {modifierTotal: 0, weaponId: "sword", ammunitionId: "arrows", enchantments: ["slayer"]},
       damage: {extraComponents: [
         {id: "extra:smiting", expression: {type: "constant", value: 7}, damageType: "fire", provenance: "additional", metadata: {ruleId: "smiting", natural: 20}},
         {id: "extra:flame", expression: {type: "constant", value: 2}, damageType: "fire", provenance: "additional", metadata: {ruleId: "flame"}}]},
@@ -251,7 +252,7 @@ test("an attack's hit or miss and both its damage events carry the same attack f
     return {state, events, hit: of("attack.hit", "interrupt"), miss: of("attack.miss", "interrupt"),
       coming: of("damage.applied", "before"), taken: of("damage.applied", "interrupt")};
   };
-  const facts = ["ranged", "spell", "hit", "critical", "weapon:sword", "enchanted:slayer", "extra:smiting", "extra:flame", "brutal-strike"];
+  const facts = ["ranged", "spell", "hit", "critical", "weapon:sword", "weapon:arrows", "enchanted:slayer", "extra:smiting", "extra:flame", "brutal-strike"];
   const shown = (event, tags) => tags.filter(tag => event.tags.includes(tag));
   // A 20, a 15 and a miss: the 20 is a Critical Hit and shows the gated extra.
   const critical = run("resolution:rays-facts-20", [20, 15, 2]);
@@ -277,12 +278,12 @@ test("an attack's hit or miss and both its damage events carry the same attack f
   assert.equal(evaluatePredicate(ownRider("axe"), {tags: critical.hit.tags}).ok, false);
   // A 15 and a 16: no critical, and the gated extra not shown, on all three.
   const plain = run("resolution:rays-facts-15", [15, 16, 2]);
-  const plainFacts = ["ranged", "spell", "hit", "weapon:sword", "enchanted:slayer", "extra:flame", "brutal-strike"];
+  const plainFacts = ["ranged", "spell", "hit", "weapon:sword", "weapon:arrows", "enchanted:slayer", "extra:flame", "brutal-strike"];
   for ( const event of [plain.hit, plain.coming, plain.taken] ) assert.deepEqual(shown(event, facts), plainFacts, `${event.type} ${event.phase}`);
   assert.equal(evaluatePredicate(die(20), {event: plain.hit}).ok, false);
   // All three miss: its miss shows its kind, its weapon and binding, the ungated extra and the rider's tag, never hit nor critical.
   const missed = run("resolution:rays-facts-miss", [2, 3, 4]);
-  assert.deepEqual(shown(missed.miss, facts), ["ranged", "spell", "weapon:sword", "enchanted:slayer", "extra:flame", "brutal-strike"]);
+  assert.deepEqual(shown(missed.miss, facts), ["ranged", "spell", "weapon:sword", "weapon:arrows", "enchanted:slayer", "extra:flame", "brutal-strike"]);
   assert.equal(missed.events.some(event => event?.type === "damage.applied"), false, "a miss deals no damage");
 });
 

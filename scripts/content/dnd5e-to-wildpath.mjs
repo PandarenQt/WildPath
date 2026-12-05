@@ -1265,7 +1265,44 @@ function enchantEffectRules(document, ref, effect, riderNotes=[]) {
   objectMaximumRule(document, {host: true})].filter(Boolean);
 }
 
-function itemEnchantDefinition({document, activity, activities=[], system, spell, level, pool, usesOf={}, scales={}, notes=[]}) {
+/** A magic piece of ammunition: dnd5e's ammunition consumable, whose enchant activity binds it onto a stack of its holder's. */
+const AMMO_ENCHANT = document => (document?.type === "consumable") && (document.system?.type?.value === "ammo");
+
+/** "Once it hits a target, the ammunition is no longer magical" (Ammunition +1), "the ammunition becomes nonmagical" (Slaying). */
+const LOST_ON_HIT = /\b(?:is no longer magical|becomes nonmagical)\b/iu;
+/** Whether a magic piece of ammunition is lost once it hits (LOST_ON_HIT, on an ammunition document): true, else null. */
+export const pieceLostOnHit = document => (AMMO_ENCHANT(document) && LOST_ON_HIT.test(plainText(document))) || null;
+
+/**
+ * A magic piece of ammunition's passive saves its enchantment brings along (`riders.activity`: Ammunition of Slaying's
+ * Slaying Save, Walloping Ammunition's), by id: each is the hit rider of the bound piece (ammunitionRiderRule), not an
+ * Action of its own. Empty for anything else.
+ */
+export function ammunitionRiders(document, activities=[]) {
+  if ( !AMMO_ENCHANT(document) ) return new Map();
+  const ridden = new Set(activities.filter(entry => entry.type === "enchant").flatMap(entry => (entry.effects ?? []).flatMap(ref => ref.riders?.activity ?? [])));
+  return new Map(activities.filter(entry => (entry.type === "save") && ridden.has(entry._id) && ["", "none"].includes(entry.activation?.type ?? ""))
+    .map(entry => [entry._id, entry]));
+}
+
+/**
+ * A magic piece's binding's hit rider, a rule of the binding (so of the bound stack, never an Action to use by hand): a
+ * reaction Trigger carrying its save's Action, offered at once on a hit by a shot that stack fired (`weapon:{{host}}`:
+ * foundry-v14-ammunition, the reaction provider's itemRules), free of the turn's economy, on the creature hit; only on a
+ * creature of the type its binding's name ends in when it does (Ammunition of Slaying Dragons). shortcut: "takes damage
+ * from the ammunition" is read as its hit; upgrade if a hit dealing no damage must skip it.
+ */
+function ammunitionRiderRule(document, effect, definition, rider) {
+  const type = creatureTypeOf(String(effect.name ?? "").split(/\s+/u).at(-1) ?? "");
+  const label = rider.name ? `${document.name} (${rider.name})` : (definition.label ?? document.name);
+  return {schemaVersion: 1, id: `rider-${slugify(rider.name || rider._id)}`, type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["weapon:{{host}}"]}, policy: "always",
+    ...(type ? {triggerPredicate: {equals: {path: "targetType", value: type}}} : {}),
+    action: {...definition, label, costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1}}}};
+}
+
+function itemEnchantDefinition({document, activity, activities=[], system, spell, level, pool, usesOf={}, scales={}, notes=[],
+  riders=new Map(), riderDefinition=null}) {
   // Each enchantment with the effects it brings along on its Item (enchantEffectRules).
   const byId = id => (document.effects ?? []).find(effect => effect._id === id);
   // A template's later enchantment that only adds to the name (Hammer of Thunderbolts' Giant's Bane: ", Giant's Bane") is
@@ -1277,20 +1314,33 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   const addOns = found.filter(({effect}, index) => addOn(effect, index)).map(({effect}) => effect.name);
   // What a rider changes that converts to nothing is noted.
   const riderNotes = [];
+  // A magic piece of ammunition lost once it hits ("is no longer magical", "becomes nonmagical"): each binding's.
+  const lostOnHit = pieceLostOnHit(document);
+  // Its rider saves (ammunitionRiders), each converted once for every binding that brings it.
+  const riderActions = new Map([...riders].map(([id, entry]) => [id, riderDefinition(entry)]));
   const kept = found.filter(({effect}) => !addOns.includes(effect.name))
     .map(({ref, effect}) => {
       const dropsRules = enchantmentDrops(effectChanges(effect));
+      const riderRules = (ref.riders?.activity ?? []).filter(id => riderActions.has(id))
+        .map(id => ammunitionRiderRule(document, effect, riderActions.get(id), riders.get(id)));
       return {source: effect, effect: {name: effect.name, ...(effect.img ? {img: effect.img} : {}),
-        ruleElements: enchantEffectRules(document, ref, effect, riderNotes), ...(dropsRules ? {dropsRules} : {})}};
+        ruleElements: [...enchantEffectRules(document, ref, effect, riderNotes), ...riderRules], ...(dropsRules ? {dropsRules} : {}),
+        ...(lostOnHit ? {lostOnHit} : {})}};
     })
     .filter(({effect}) => effect.ruleElements.length || effect.dropsRules);
   const effects = kept.map(({effect}) => effect);
   if ( !effects.length ) return null;
+  // shortcut: its magic ends on any hit, where a rider for one creature type ("after dealing its extra damage") keeps it on
+  // a creature of another type; upgrade when a binding's loss can read the creature hit.
+  if ( lostOnHit && effects.some(effect => effect.ruleElements.some(rule => rule.data?.triggerPredicate && rule.data?.action)) ) {
+    notes.push(`${document.name}: a hit on a creature its rider does not name also ends its magic, which its text keeps (by hand)`);
+  }
   // What each sets on its Item: attunement, and its tier's rarity (Armor +1 Rare, +2 Very Rare), kept where the options'
   // rarities tell them apart (not Armor of Resistance's ten Rare ones).
   const changed = (source, key) => effectChanges(source).find(change => change.key === key)?.value;
   const rarities = kept.map(({source}) => changed(source, "system.rarity") ?? null);
-  const tiered = new Set(rarities).size > 1;
+  // Only when each has one (Ammunition of Slaying names a rarity on its first option alone).
+  const tiered = (new Set(rarities).size > 1) && rarities.every(Boolean);
   // Or set by an enchantment restating the document itself (Flame Tongue's template, beside its Engulf in Flames): the item
   // converted is that magic item, so this binding stands for it and carries its attunement. shortcut: each new binding
   // starts unattuned (Q107 (a)), so a Flame Tongue is attuned again after every ignition; upgrade when an Item can keep
@@ -1324,6 +1374,8 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   const limit = (limitId && usesOf[limitId]) ? formulaExpression(String(usesOf[limitId]), {scales}) : null;
   const definition = manualDefinition({document, activity, system, spell, level, notes: [], pool, scales});
   return {...definition, range: {type: "self"}, targeting: {type: "self"},
+    // A magic piece of ammunition is one piece: binding it onto a stack uses it up (destroysOwn), so it binds once.
+    ...(AMMO_ENCHANT(document) ? {effects: [...(definition.effects ?? []), destroysOwn()]} : {}),
     configuration: [...(definition.configuration ?? []), {id: "item", type: "select-one", label: "Item", required: true, options: [],
       optionsFrom: {type: "gear", kinds, ...nonmagical(document)}},
     // Each option its tier's rarity, which the gear granting it picks once the GM sets the gear's (Q44, withGrantedRarity).
@@ -3394,8 +3446,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const itemName = (hazard && creature?.name) || document.name;
   // The use rolling its starting count is its pool's start (startingRoll), not a use of its own.
   const startRoll = pool ? startingRoll(document)?.activity : null;
+  // A magic piece of ammunition's passive save is the hit rider its enchantment gives (ammunitionRiders).
+  const pieceRiders = ammunitionRiders(document, activities);
   for ( const [index, listed] of usable.entries() ) {
     if ( startRoll && (listed._id === startRoll._id) ) continue;
+    if ( pieceRiders.has(listed._id) ) continue;
     // Its explosion's damage and chance roll are its explosion Trigger's (explosionChance), not Actions of their own.
     if ( [...(blast?.folds ?? []), ...(gainedRoll?.folds ?? [])].some(entry => entry._id === listed._id) ) continue;
     let activity = listed;
@@ -3706,7 +3761,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
           : ((activity.type === "transform") ? wildShapeDefinition({document, activity, system, spell, level, notes, pool, beasts})
             : (enchant ? enchantDefinition({document, activity, system, spell, level, pool, enchant})
               : ((activity.type === "enchant")
-                ? (template ?? itemEnchantDefinition({document, activity, activities, system, spell, level, pool, usesOf, scales, notes}))
+                ? (template ?? itemEnchantDefinition({document, activity, activities, system, spell, level, pool, usesOf, scales, notes,
+                  riders: pieceRiders, riderDefinition: entry => convertActivity({document, activity: entry, system, spell, level, scales,
+                    notes, pool, saveDC, spellDC, creature, beasts, names})}))
                 : null))))))
       ?? moveUse({document, activity, system, spell, level, pool}) ?? commonAgainDefinition({document, activity, system, spell, level, pool, img});
     // An own teleport's dnd5e effects land on its user as it arrives (Moonlight Step's Advantage on its next attack roll).

@@ -142,6 +142,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
                 // Its weapon and its working bindings, which its attack events carry (`weapon:<id>`, `enchanted:<key>`): an
                 // Opportunity Attack's too.
                 ...(statistics.attack.weaponId ? { weaponId: statistics.attack.weaponId } : {}),
+                ...(statistics.attack.ammunitionId ? { ammunitionId: statistics.attack.ammunitionId } : {}),
                 ...(statistics.attack.enchantments ? { enchantments: statistics.attack.enchantments } : {}) } : {}),
             ...(rollMode ? { rollMode } : {}), ...(critical ? { outcomesByTarget: { [target.id]: "critical-on-hit" } } : {})
         } : null,

@@ -1199,7 +1199,8 @@ see the Action's tags (`tagsAny: ["spell"]`).
 it, else the attack) and the ability it uses (`might`, `agility`, ...) among its tags, for its attack, damage and extra
 damage rules. A predicate `{tagsAny: ["weapon:<id>"]}` reaches that weapon alone (Magic Weapon), and `{tagsAll:
 ["weapon:<id>", "might"]}` its Strength-based attacks (Pact of the Blade's Charisma swap: `max(0, Pres - Might)`).
-It also carries `enchanted:<key>` for each binding on that weapon that gives its benefits now (wave E B6: an Item
+A shot also carries the piece of ammunition it fires as a weapon of its own, `weapon:<piece id>` (2026-12-05, inventory.md
+"Magic ammunition"). It also carries `enchanted:<key>` for each binding on that weapon (or piece) that gives its benefits now (wave E B6: an Item
 enchantment's `flags.wildpath.enchantment.key`, enabled and unsuppressed, so equipped and attuned when it needs it;
 inventory.md "Item enchantments"). The tag is worked out by the authority from the creature's Items
 (`actionCombatStatistics`, also for a reaction's attack such as an Opportunity Attack), never stored or read from a

@@ -6,12 +6,27 @@
  * - In combat, what it spends is counted on its creature (`flags.wildpath.ammunitionSpent`, by Item). When the combat
  *   ends, the GM is asked whether its creatures recover half of it (2024: "After a fight, you can spend 1 minute to
  *   recover half the ammunition, rounded down"). Only characters: a stat block's attacks need none.
+ * - The piece a shot fires (firedAmmunition) is its equipped gear of that kind first: a magic piece is gear with a
+ *   binding (Ammunition +1, Ammunition of Slaying), whose rules count only while it is equipped, so equipping it is how
+ *   its character readies it. The shot carries it as a weapon of its own (`weapon:<id>`, its working bindings'
+ *   `enchanted:<key>`: combat-statistics.mjs), so the piece's rules and hit riders reach the shot that spends it.
+ * - A binding lost on a hit (`flags.wildpath.enchantment.lostOnHit`: "once it hits, it is no longer magical") is one
+ *   magic piece in its stack: a shot from that stack that hits ends it (its effect deleted, its rules and rider with it),
+ *   and the piece is counted for recovery as any other, now mundane. shortcut: a shot that misses leaves the binding, so
+ *   the stack's next shot is the magic piece again rather than waiting for its recovery; upgrade when recovery can move
+ *   pieces between stacks.
  */
 
-/** Its creature's gear of `kind` with some left, in its order. */
+/** Its creature's gear of `kind` with some left, its equipped pieces first, else in its order. */
 export function ammunitionOf(actor, kind) {
-  return [...(actor?.items ?? [])].filter(item => (item.type === "gear") && (item.flags?.wildpath?.source?.subtype === kind)
+  const pieces = [...(actor?.items ?? [])].filter(item => (item.type === "gear") && (item.flags?.wildpath?.source?.subtype === kind)
     && ((Number(item.system?.quantity) || 0) > 0));
+  return [...pieces.filter(item => item.system?.active === true), ...pieces.filter(item => item.system?.active !== true)];
+}
+
+/** The piece of ammunition an attack Action of `actor` fires and spends: a character's first (ammunitionOf), else null. */
+export function firedAmmunition(actor, definition) {
+  return (definition?.ammunition && definition.attack && (actor?.type === "character")) ? (ammunitionOf(actor, definition.ammunition)[0] ?? null) : null;
 }
 
 /** Whether an Action of `actor` needs ammunition it does not have. */
@@ -21,11 +36,13 @@ export function lacksAmmunition(actor, definition) {
 
 /** After an attack Action: one piece of its ammunition spent, and counted when in combat. */
 export async function spendAmmunition({options, state}, {game}) {
-  const kind = state?.actionDefinition?.ammunition;
   const actor = options?.actor;
-  if ( !kind || (actor?.type !== "character") || !state?.actionDefinition?.attack ) return null;
-  const [item] = ammunitionOf(actor, kind);
+  const item = firedAmmunition(actor, state?.actionDefinition);
   if ( !item ) return null;
+  // A hit ends each working binding lost on a hit: the magic piece was the one fired.
+  const lost = state?.results?.attackResolution?.hits?.length ? [...(item.effects ?? [])]
+    .filter(effect => effect.flags?.wildpath?.enchantment?.lostOnHit && !effect.disabled && !effect.isSuppressed).map(effect => effect.id) : [];
+  if ( lost.length ) await item.deleteEmbeddedDocuments("ActiveEffect", lost);
   await item.update({"system.quantity": (Number(item.system.quantity) || 0) - 1});
   if ( game?.combat?.started && [...(game.combat.combatants ?? [])].some(combatant => combatant.actor?.uuid === actor.uuid) ) {
     const spent = actor.flags?.wildpath?.ammunitionSpent ?? {};

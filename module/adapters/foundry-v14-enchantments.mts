@@ -5,7 +5,8 @@
  * (`hostedRules`: an infused weapon's `weapon:{{host}}` attacks). Each names its creator and key
  * (`flags.wildpath.enchantment`); the same key on that Item is replaced, and past `limit` with that key the creator's
  * oldest ends, wherever its Item now is. An effect may also give the Item's holder Actions (`grantedActions`: Item data,
- * effectGrantedItems) and drop rules of the Item's own (`dropsRules`: keptItemRules), both kept on the binding's flag.
+ * effectGrantedItems) and drop rules of the Item's own (`dropsRules`: keptItemRules), both kept on the binding's flag, and
+ * be lost on its Item's hit (`lostOnHit`: a magic piece of ammunition, ended by a hit from its stack: foundry-v14-ammunition).
  */
 
 import {sourceTags} from "../helpers/effect-sources.mjs";
@@ -18,7 +19,7 @@ type Data = Record<string, any>;
 
 /** One of an enchantment's effects, for a range of its creator's class level (Enhanced Weapon +1, then +2 from 10). */
 export interface EnchantEffect {name: string; img?: string; level?: {min?: number | null; max?: number | null; class?: string}; ruleElements: Data[];
-  grantedActions?: Data[]; dropsRules?: Array<{type: string; domain: string}>}
+  grantedActions?: Data[]; dropsRules?: Array<{type: string; domain: string}>; lostOnHit?: boolean}
 
 /** The effect whose level range holds `level` (the first with none when nothing matches). */
 export function enchantEffectFor(effects: readonly EnchantEffect[], level: number): EnchantEffect | null {
@@ -116,7 +117,7 @@ export function createFoundryEnchantments({game, logger=console}: {game: Data; l
         // its own, and each new one starts unattuned (Q43, Q107 (a)).
         ...(spec.attunement ? {attunement: "required"} : {}), ...(gear?.system?.attunement ? {attunedWith: gear.id} : {}),
         ...(effect.grantedActions?.length ? {grantedActions: effect.grantedActions} : {}),
-        ...(effect.dropsRules?.length ? {dropsRules: effect.dropsRules} : {})}}}}]);
+        ...(effect.dropsRules?.length ? {dropsRules: effect.dropsRules} : {}), ...(effect.lostOnHit ? {lostOnHit: true} : {})}}}}]);
     return created ?? null;
   }
   return {afterResolution};

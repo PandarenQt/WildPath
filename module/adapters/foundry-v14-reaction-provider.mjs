@@ -12,11 +12,21 @@ import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { alliedTokens } from "./foundry-v14-auras.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
-import { conditionsFrom, effectActionDefinition, effectGiverActor } from "../helpers/effect-sources.mjs";
+import { conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules } from "../helpers/effect-sources.mjs";
 import { bindRelated, evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
 import { replacedCosts } from "../helpers/action-configuration.mjs";
 import { isUnprepared } from "../helpers/spellcasting.mjs";
+/**
+ * An Item's own rules and its working bindings' (an Item enchantment, enabled and unsuppressed), `{{host}}` in them the
+ * Item (hostedRules), so a binding's reaction Trigger carrying its Action (a magic piece of ammunition's hit rider on
+ * `weapon:{{host}}`) is offered as the Item's own, never an Action to use by hand.
+ */
+function itemRules(item) {
+    return [...(item.system?.ruleElements ?? []), ...[...(item.effects ?? [])]
+            .filter(effect => effect.flags?.wildpath?.enchantment && !effect.disabled && !effect.isSuppressed)
+            .flatMap(effect => hostedRules(effect))];
+}
 const MOVEMENT_EVENT = "movement.transition-proposed";
 // The JS builders are untyped; these are the only places their shapes are asserted.
 const reactionTrigger = createReactionTrigger;
@@ -230,7 +240,7 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
     return items.flatMap(item => {
         if (!usable(item))
             return [];
-        return (item.system?.ruleElements ?? []).flatMap(element => {
+        return itemRules(item).flatMap(element => {
             const data = (element.data ?? {});
             if ((element.type !== "Trigger") || (element.enabled === false))
                 return [];

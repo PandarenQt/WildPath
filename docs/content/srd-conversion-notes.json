@@ -27,8 +27,7 @@
     "effect: \"Natural Weapon\" marks its creature (narrative)"
   ],
   "Ammunition of Slaying [dmgSlayingAmmuni]": [
-    "\"Slaying Save\" is passive or triggered: not automated",
-    "not automated (enchant): using it spends its cost; its description says the rest"
+    "Ammunition of Slaying: a hit on a creature its rider does not name also ends its magic, which its text keeps (by hand)"
   ],
   "Ancient Brass Dragon [mmAncientBrassDr]": [
     "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
