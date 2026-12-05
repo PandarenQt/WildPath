@@ -4456,7 +4456,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     allNotes.push(`"${interval.name || interval.type}" is passive or triggered: not automated`);
   }
   const drainRoll = activities.find(entry => drainRollOf(document, entry));
-  if ( drainRoll && !JSON.stringify(items).includes(`"${slugify(document.name)}-interval-drain"`) ) {
+  if ( drainRoll && !["interval-drain", "elapsed-save"].some(slug => JSON.stringify(items).includes(`"${slugify(document.name)}-${slug}"`)) ) {
     allNotes.push(`"${drainRoll.name || drainRoll.type}" is passive or triggered: not automated`);
   }
   // A passive save one of its effects asks with a Trigger (Sanctuary's Save on Target: its Warded effect's ward), and a
@@ -7958,7 +7958,8 @@ function hitPointDrain(document, definition, damage, notes, own=[]) {
   const outcome = outcomeBefore(definition, text.slice(0, text.indexOf(sentence) + sentence.search(/\bHit Point maximum\b/iu)));
   const lasts = /\breduction lasts ([^.]*)/iu.exec(text)?.[1];
   if ( (outcome === undefined) || /\breturn to normal\b/iu.test(sentence) || (lasts && !/\blong rest\b/iu.test(lasts)) ) {
-    // One whose dice a utility of its own rolls (a Death Dog's "Max HP Decrease") is noted with that utility.
+    // One whose dice a utility of its own rolls is noted with that utility (a Death Dog's "Max HP Decrease" before
+    // elapsedSave read its repeated save, which now leaves that utility out instead).
     const rolledApart = Object.values(document.system?.activities ?? {}).some(entry => rollsDrainDice(entry, formula));
     if ( !rolledApart ) notes.push(`drain: "${sentence.trim().replace(/\(\(([^()]*)\)\)/gu, "($1)")}" is by hand`);
     return null;
@@ -8075,34 +8076,64 @@ function restSave(document, activity) {
 }
 
 /**
- * Its rest save (restSave) as an effect beside the condition its Action gives: an automatic `rest.completed` Trigger, on
- * that rest while its creature has that condition, whose Action is the save at its own DC on that creature. A failure
- * drains its Hit Point maximum by the dice (DRAIN_ROLL), only while it has the condition; a success removes the condition.
- * shortcut: the drains and this effect stay, inert, after the condition ends, and count again if it is given again by
- * anything (intervalDamageEffects' precedent); upgrade when an effect can end with the condition it came beside.
+ * "While Poisoned, ... it repeats the save every 24 hours that elapse, ending the effect on itself on a success" beside
+ * "Subsequent Failures: The Poisoned target's Hit Point maximum decreases by 5 (1d10)" (a Death Dog's Bite, its inline
+ * rolls read: inlineRolls): the save giving that condition repeated as time passes, `{name, every, formula}`, else null.
  */
-function restSaveEffects(document, effects, options) {
+const ELAPSED_SAVE = /\bWhile (\w+), [^.]*?\bit repeats the save every (\d+) (hour|minute|day)s? that elapse, ending the effect on itself on a success\b/u;
+export function elapsedSave(text) {
+  const said = ELAPSED_SAVE.exec(text);
+  const formula = said ? DRAIN_ROLL.exec(text)?.[1].replace(/\s+/gu, "") : null;
+  return (formula && simpleFormulaBounds(formula))
+    ? {name: said[1], every: {value: Number(said[2]), units: `${said[3].toLowerCase()}s`}, formula} : null;
+}
+
+/**
+ * Its rest save (restSave) as an effect beside the condition its Action gives: an automatic `rest.completed` Trigger, on
+ * that rest while its creature has that condition, whose Action is the save at its own DC on that creature. Or, with no
+ * rest save, the save its own Action (`definition`) rolls repeated as time passes (elapsedSave): a `time.elapsed` Trigger
+ * every so often instead. A failure drains its Hit Point maximum by the dice (DRAIN_ROLL), only while it has the
+ * condition; a success removes the condition. "Its Hit Point maximum doesn't return to normal when finishing a Long Rest"
+ * (HELD_MAXIMUM) instead holds the drains through Long Rests while the condition lasts and ends them on the first Long
+ * Rest after (intervalDrainEffects'). shortcut: the drains and this effect stay, inert, after the condition ends, and
+ * count again if it is given again by anything (intervalDamageEffects' precedent); upgrade when an effect can end with
+ * the condition it came beside.
+ */
+function restSaveEffects(document, effects, options, definition, notes) {
   const activity = Object.values(document.system?.activities ?? {}).find(entry => restSave(document, entry));
-  const {name, rest, formula} = activity ? restSave(document, activity) : {};
+  const elapsed = (!activity && definition.save) ? elapsedSave(inlineRolls(lookupsRead(plainText(document)))) : null;
+  const {name, rest, every, formula} = (activity ? restSave(document, activity) : elapsed) ?? {};
   const carrier = effects.find(effect => (effect.type === "condition") && (effect.conditionId === name?.toLowerCase()));
-  const save = carrier ? convertActivity({...options, document, activity, notes: [], pool: null})?.save : null;
+  const save = !carrier ? null : elapsed ? definition.save : convertActivity({...options, document, activity, notes: [], pool: null})?.save;
   if ( !save ) return [];
+  // Its drain follows "Subsequent Failures", which a new failure of this Action while the condition lasts is too; only
+  // the repeat drains (effects have no gate on a condition held before the Action), so that one is by hand.
+  if ( elapsed ) notes.push(`save: a new failure while already ${carrier.conditionId} lowers its Hit Point maximum by hand`);
   const condition = {hasCondition: carrier.conditionId};
-  const slug = `${slugify(document.name)}-rest-save`;
-  const drain = drainEffect(document, {formula}, {saveOutcomePolicy: "failure"});
-  return conditionCompanions(effects, carrier, `${document.name} (${rest} Rest)`, [{schemaVersion: 1, id: slug, type: "Trigger",
-    data: {kind: "automation", event: "rest.completed", predicate: {all: [{equals: {path: "event.data.restType", value: `${rest.toLowerCase()}Rest`}},
-      condition]}, action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
-      targeting: {type: "self"}, save, effects: [{id: "effect-1", ...drain, ruleElements: drain.ruleElements.map(rule => ({...rule, predicate: condition}))},
-        {id: "effect-2", type: "condition", conditionId: carrier.conditionId, levels: -1, saveOutcomePolicy: "success"}]}}}]);
+  const slug = `${slugify(document.name)}-${elapsed ? "elapsed" : "rest"}-save`;
+  const held = HELD_MAXIMUM.test(plainText(document));
+  if ( held ) carrier.metadata = {...(carrier.metadata ?? {}), holdsRests: ["resources.health.max"]};
+  const drain = drainEffect(document, {formula}, {saveOutcomePolicy: "failure", ...(held ? {restsLeft: 1} : {})});
+  const when = elapsed ? {event: "time.elapsed", every, predicate: condition}
+    : {event: "rest.completed", predicate: {all: [{equals: {path: "event.data.restType", value: `${rest.toLowerCase()}Rest`}}, condition]}};
+  return conditionCompanions(effects, carrier, `${document.name} (${elapsed ? `every ${every.value} ${every.units}` : `${rest} Rest`})`,
+    [{schemaVersion: 1, id: slug, type: "Trigger", data: {kind: "automation", ...when, action: {schemaVersion: 1, id: `action:${slug}`,
+      label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}, save, effects: [{id: "effect-1", ...drain,
+        ...(held ? {} : {ruleElements: drain.ruleElements.map(rule => ({...rule, predicate: condition}))})},
+      {id: "effect-2", type: "condition", conditionId: carrier.conditionId, levels: -1, saveOutcomePolicy: "success"}]}}}]);
 }
 
 /** A utility activity rolling a drain's dice (`formula`, whitespace-stripped): that drain's own roll, not an Action. */
 const rollsDrainDice = (activity, formula) => (activity.type === "utility") && Boolean(formula)
   && (String(activity.roll?.formula ?? "").replace(/\s+/gu, "") === formula);
 
-/** A utility activity rolling its document's interval drain's dice (a Mummy's "HP Max Decrease"). */
-const drainRollOf = (document, activity) => rollsDrainDice(activity, intervalDrain(document)?.formula);
+/**
+ * A utility activity rolling its document's interval drain's dice (a Mummy's "HP Max Decrease"), or its repeated save's
+ * (elapsedSave: a Death Dog's "Max HP Decrease").
+ */
+// The utility check first skips reading the document's text for every other activity (arguments are evaluated eagerly).
+const drainRollOf = (document, activity) => (activity.type === "utility") && rollsDrainDice(activity, intervalDrain(document)?.formula
+  ?? elapsedSave(inlineRolls(lookupsRead(plainText(document))))?.formula);
 
 /**
  * Its damage at the start of each of its creature's turns (turnStartDamage) as automation Triggers, while `predicate`
@@ -12500,9 +12531,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( activity.type === "save" ) effects.push(...turnStartDamageEffects(document, effects, {spell, scales, notes, slotted}));
   // And every so often as world time passes while it lasts (an Aboleth's Mucus Cloud curse, outside water).
   if ( activity.type === "save" ) effects.push(...intervalDamageEffects(document, effects, {spell, scales, notes}));
-  // And its save as its creature finishes a rest while it lasts (an Otyugh's Bite).
+  // And its save as its creature finishes a rest while it lasts (an Otyugh's Bite), or every so often (a Death Dog's).
   if ( !restSave(document, activity) ) effects.push(...restSaveEffects(document, effects, {system, spell, level, scales, saveDC, spellDC, creature,
-    beasts, names}));
+    beasts, names}, definition, notes));
   // "While Poisoned, the target can't regain Hit Points" (a Bone Devil's Sting; "Until this poison ends": a Bearded
   // Devil's Beard; "While cursed": a Mummy's Rotting Fist): beside the effect bringing that condition, one capping its
   // healing at 0 for as long as it has the condition (Lesser Restoration ending it ends the cap too).

@@ -246,7 +246,102 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "poisoned",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "holdsRests": [
+                  "resources.health.max"
+                ]
+              }
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Bite (every 24 hours)",
+              "slug": "bite-elapsed-save",
+              "img": "icons/svg/poison.svg",
+              "saveOutcomePolicy": "failure",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "bite-elapsed-save",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "time.elapsed",
+                    "every": {
+                      "value": 24,
+                      "units": "hours"
+                    },
+                    "predicate": {
+                      "hasCondition": "poisoned"
+                    },
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:bite-elapsed-save",
+                      "label": "Bite",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "range": {
+                        "type": "self"
+                      },
+                      "targeting": {
+                        "type": "self"
+                      },
+                      "save": {
+                        "ability": "fortitude",
+                        "dc": {
+                          "value": 12
+                        }
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "effect",
+                          "name": "Bite (Hit Point maximum)",
+                          "img": "icons/svg/blood.svg",
+                          "stack": "separate",
+                          "amount": {
+                            "formula": "1d10"
+                          },
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "hit-point-drain",
+                              "type": "Modifier",
+                              "label": "Bite",
+                              "data": {
+                                "domains": [
+                                  "resources.health.max"
+                                ],
+                                "valueExpression": {
+                                  "type": "multiply",
+                                  "terms": [
+                                    {
+                                      "type": "context",
+                                      "path": "amount"
+                                    },
+                                    -1
+                                  ]
+                                }
+                              }
+                            }
+                          ],
+                          "saveOutcomePolicy": "failure",
+                          "restsLeft": 1
+                        },
+                        {
+                          "id": "effect-2",
+                          "type": "condition",
+                          "conditionId": "poisoned",
+                          "levels": -1,
+                          "saveOutcomePolicy": "success"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ],
           "label": "Bite (save)"
@@ -267,51 +362,8 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "3sgnql1ml0wg5000",
-      "_key": "!actors.items!mmDeathDog000000.3sgnql1ml0wg5000",
-      "name": "Bite (Max HP Decrease)",
-      "type": "action",
-      "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
-      "system": {
-        "active": true,
-        "description": "<p>Melee Attack Roll: +4, reach 5 ft. Hit: 4 (1d4 + 2) Piercing damage. If the target is a creature, it is subjected to the following effect.</p><p><em>Constitution Saving Throw</em>: DC 12.</p><p><em>First Failure</em>: The target has the Poisoned condition. While Poisoned, the target's Hit Point maximum doesn't return to normal when finishing a Long Rest, and it repeats the save every 24 hours that elapse, ending the effect on itself on a success.</p><p><em>Subsequent Failures</em>: The Poisoned target's Hit Point maximum decreases by 5 (1d10).</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-bite-max-hp-decrease",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
-            ]
-          },
-          "label": "Bite (Max HP Decrease)"
-        },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmBite0000000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "bite",
-            "subtype": null
-          },
-          "conversion": {
             "notes": [
-              "not automated (utility): using it spends its cost; its description says the rest"
+              "save: a new failure while already poisoned lowers its Hit Point maximum by hand"
             ]
           }
         }
@@ -361,7 +413,7 @@
       },
       "conversion": {
         "notes": [
-          "Bite: not automated (utility): using it spends its cost; its description says the rest"
+          "Bite: save: a new failure while already poisoned lowers its Hit Point maximum by hand"
         ]
       }
     }

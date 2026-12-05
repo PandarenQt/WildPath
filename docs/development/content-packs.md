@@ -609,7 +609,14 @@ equipped. Equipping it (`system.active`) turns its rules on.
     ("Hit Point maximum decreases by <dice>") and "Success: The <Condition> condition ends" is a companion effect of
     that condition: a `rest.completed` Trigger on that rest while its creature has it, whose self Action is the save at
     its DC, a failure a drain whose Modifier holds only while the condition does, a success its removal (an Otyugh's
-    Bite). shortcut (commented): the companion and drains stay, inert, after the condition ends.
+    Bite). shortcut (commented): the companion and drains stay, inert, after the condition ends. Gap F3 (`elapsedSave`):
+    "While <Condition>, ... it repeats the save every <N> hours that elapse, ending the effect on itself on a success"
+    with such a drain is the same companion on the save Action giving that condition, a `time.elapsed` Trigger every N
+    hours rolling that Action's own save; "Hit Point maximum doesn't return to normal when finishing a Long Rest" makes
+    the condition hold `resources.health.max` and each drain end on the first Long Rest after (`restsLeft: 1`), as a
+    Mummy's curse. The utility rolling the drain's dice ("Max HP Decrease") is no Action (a Death Dog's Bite). A new failure of
+    that Action while the condition already lasts drains by hand, noted (an effect has no gate on a condition held
+    before its Action).
   - R6: "If the <name> dies, (a|the) swallowed (creature|target) is no longer Restrained" gives the Restrained row
     `metadata.endsWhen: "sourceDies"` (Giant Toad, Behir, Giant Frog); a swallower's damage activity the swallowed
     Trigger reads becomes that Trigger whatever its activation (the toad's was an Action). The frog's "next turn"

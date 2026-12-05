@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {compelRules, convertItem, corpseEscape} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {compelRules, convertItem, corpseEscape, elapsedSave} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -140,6 +140,59 @@ test("R4: a save at each Long Rest while Poisoned (an Otyugh's Bite) is a compan
   const unread = bite(OTYUGH.replace("<p><em>Success:</em> The Poisoned condition ends.</p>", ""));
   assert.equal(unread.items[0].system.definition.effects.length, 1);
   assert.ok(unread.notes.some(note => note.includes("is passive or triggered")));
+});
+
+const DEATH_DOG = "<p>Melee Attack Roll: +4, reach 5 ft. Hit: 4 (1d4 + 2) Piercing damage. If the target is a creature, it is subjected to the"
+  + " following effect.</p><p><em>Constitution Saving Throw</em>: DC 12.</p><p><em>First Failure</em>: The target has the Poisoned condition."
+  + " While Poisoned, the target's Hit Point maximum doesn't return to normal when finishing a Long Rest, and it repeats the save every 24"
+  + " hours that elapse, ending the effect on itself on a success.</p><p><em>Subsequent Failures</em>: The Poisoned target's Hit Point"
+  + " maximum decreases by 5 (1d10).</p>";
+const dogBite = text => convertItem({_id: id("Bite"), name: "Bite", type: "weapon", img: "icons/svg/item-bag.svg",
+  effects: [effect("effpoisoned00000", "Poisoned", ["poisoned"])], system: {source: SRD, identifier: "bite", type: {value: "natural"},
+    description: {value: text}, damage: {base: {number: 1, denomination: 4, types: ["piercing"], bonus: ""}}, activities: {
+      a: activity("actattack0000000", "attack", {activation: {type: "action", override: false}, attack: {type: {value: "melee"}},
+        damage: {includeBase: true, parts: []}}),
+      s: activity("actsave000000000", "save", {activation: {type: "action", override: false}, save: {ability: ["con"],
+        dc: {calculation: "", formula: "12"}}, effects: [{_id: "effpoisoned00000"}]}),
+      u: activity("actmaxhp00000000", "utility", {name: "Max HP Decrease", activation: {type: "action", override: false},
+        roll: {prompt: true, visible: true, name: "Max HP Decrease", formula: "1d10"}})}}}, {creature: CREATURE});
+
+test("R4: a save repeated every 24 hours while Poisoned (a Death Dog's Bite) is a time.elapsed companion; its drain roll is no Action", () => {
+  assertReads(elapsedSave, {reads: [
+    {name: "Death Dog", text: "While Poisoned, the target's Hit Point maximum doesn't return to normal when finishing a Long Rest, and it"
+      + " repeats the save every 24 hours that elapse, ending the effect on itself on a success. Subsequent Failures: The Poisoned target's"
+      + " Hit Point maximum decreases by 5 (1d10).", expected: {name: "Poisoned", every: {value: 24, units: "hours"}, formula: "1d10"}},
+    {name: "a homebrew rot every 8 hours", text: "While Cursed, it repeats the save every 8 hours that elapse, ending the effect on itself"
+      + " on a success. Its Hit Point maximum decreases by 7 (2d6).", expected: {name: "Cursed", every: {value: 8, units: "hours"}, formula: "2d6"}}
+  ], misses: [
+    {name: "a drain on a clock with no save (a Mummy's curse)", text: "While cursed, its Hit Point maximum decreases by 10 (3d6) every 24"
+      + " hours that elapse."},
+    {name: "a repeated save with no drain", text: "While Poisoned, it repeats the save every 24 hours that elapse, ending the effect on"
+      + " itself on a success."},
+    {name: "a repeat at a turn's end", text: "While Poisoned, it repeats the save at the end of each of its turns, ending the effect on"
+      + " itself on a success. Its Hit Point maximum decreases by 5 (1d10)."}
+  ]});
+  const result = dogBite(DEATH_DOG);
+  assert.deepEqual(result.items.map(item => item.name), ["Bite (attack)", "Bite (save)"], "the drain's roll is the repeat's, not an Action");
+  const {definition} = result.items[1].system;
+  const [poisoned, companion] = definition.effects;
+  assert.deepEqual([poisoned.conditionId, poisoned.metadata?.holdsRests], ["poisoned", ["resources.health.max"]]);
+  const [rule] = companion.ruleElements;
+  assert.deepEqual([rule.data.event, rule.data.every, rule.data.predicate], ["time.elapsed", {value: 24, units: "hours"}, {hasCondition: "poisoned"}]);
+  const {save, effects} = rule.data.action;
+  assert.deepEqual(save, {ability: "fortitude", dc: {value: 12}}, "the Bite's own save");
+  assert.deepEqual([effects[0].amount, effects[0].saveOutcomePolicy, effects[0].restsLeft, effects[0].ruleElements[0].predicate],
+    [{formula: "1d10"}, "failure", 1, undefined], "held through Long Rests while Poisoned, ended by the first after");
+  assert.deepEqual(effects[1], {id: "effect-2", type: "condition", conditionId: "poisoned", levels: -1, saveOutcomePolicy: "success"});
+  assert.deepEqual(result.notes, ["save: a new failure while already poisoned lowers its Hit Point maximum by hand"],
+    "a second Bite failed while Poisoned keeps its drain by hand, now its utility is no Action");
+  valid(definition);
+  valid(rule.data.action);
+  // Without its repeat the save gives Poisoned alone, and its drain roll stays an Action of its own, noted.
+  const unread = dogBite(DEATH_DOG.replace(", and it repeats the save every 24 hours that elapse, ending the effect on itself on a success", ""));
+  assert.equal(unread.items.find(item => item.name === "Bite (save)").system.definition.effects.length, 1);
+  assert.ok(unread.items.some(item => item.name === "Bite (Max HP Decrease)"));
+  assert.ok(!unread.notes.some(note => note.includes("new failure while already")));
 });
 
 const TOAD = "<p>The toad swallows a Medium or smaller target it is grappling.</p><p>While swallowed, the target isn't Grappled but has the"

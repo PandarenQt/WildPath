@@ -306,9 +306,10 @@ debuff with its own rules.
     `resources.health.max` as its "doesn't return to normal when finishing a Long Rest" says; without that wording
     a curse's drains have no `restsLeft`, noted). Each drain applies on the
     outcome its sentence follows. A drain whose outcome or ending sits elsewhere in its text stays by hand with a note
-    (a 2014 "must succeed on ... or", "Subsequent Failures", "until removed by greater restoration"). So does the Death
-    Dog's drain, which comes from a repeated save the engine can't run yet. The Otyugh's, a save at each Long Rest
-    while Poisoned, is a `rest.completed` Trigger beside that condition (wave E C6a; content-packs.md).
+    (a 2014 "must succeed on ... or", "Subsequent Failures", "until removed by greater restoration"). The Otyugh's,
+    a save at each Long Rest while Poisoned, is a `rest.completed` Trigger beside that condition (wave E C6a;
+    content-packs.md); the Death Dog's, a save repeated every 24 hours while Poisoned, is the same companion on a
+    `time.elapsed` Trigger, its drains held through Long Rests while Poisoned (gap F3).
     Its "and the vampire regains Hit Points equal to that amount" is a healing entry on its user by the same damage
     (`appliesTo: "source"`, `amount: {damage}`, the drain's outcome: "Healing for its user" under Component Model); a
     drain by dice keeps that by hand. The converter also reads a user's own share ("you regain Hit Points equal to half
