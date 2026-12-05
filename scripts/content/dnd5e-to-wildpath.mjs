@@ -3483,6 +3483,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( activity === turnSaveActivity ) continue;
     // And the save its condition's creature makes as it finishes a rest (restSaveEffects: an Otyugh's Bite).
     if ( restSave(document, activity) ) continue;
+    // And the heal its creature gets as the creature its save holds dies (heldDeathHealEffects: a Necrohulk's Absorb Body).
+    if ( heldDeathHeal(document, activity) ) continue;
     // And a follow-up save a drawn row's counted repeat rolls itself (Prismatic Spray's Indigo Save: countedRowSave).
     if ( countedRowSave(document, activity, rollTables) ) continue;
     // dnd5e's passive helper rolling a feature's dice less those an option gave up ("(... - @scaling)d6": Cunning Sneak
@@ -4544,6 +4546,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const drainRoll = activities.find(entry => drainRollOf(document, entry));
   if ( drainRoll && !["interval-drain", "elapsed-save"].some(slug => JSON.stringify(items).includes(`"${slugify(document.name)}-${slug}"`)) ) {
     allNotes.push(`"${drainRoll.name || drainRoll.type}" is passive or triggered: not automated`);
+  }
+  // So is its held creature's death heal when no condition its save gives carried it (heldDeathHealEffects).
+  const deathHeal = activities.find(entry => heldDeathHeal(document, entry));
+  if ( deathHeal && !JSON.stringify(items).includes(`"${slugify(document.name)}-held-death"`) ) {
+    allNotes.push(`"${deathHeal.name || deathHeal.type}" is passive or triggered: not automated`);
   }
   // A passive save one of its effects asks with a Trigger (Sanctuary's Save on Target: its Warded effect's ward), and a
   // passive transformation one of its Actions carries (2024 Polymorph's, on its save), are those Actions'.
@@ -8220,6 +8227,29 @@ function restSaveEffects(document, effects, options, definition, notes) {
       label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}, save, effects: [{id: "effect-1", ...drain,
         ...(held ? {} : {ruleElements: drain.ruleElements.map(rule => ({...rule, predicate: condition}))})},
       {id: "effect-2", type: "condition", conditionId: carrier.conditionId, levels: -1, saveOutcomePolicy: "success"}]}}}]);
+}
+
+/**
+ * A passive heal its creature gets when the creature its save holds dies (dnd5e's activation condition "the target dies
+ * while grafted": a Violet Fungus Necrohulk's Absorb Body), beside a save that gives something lasting.
+ */
+export const heldDeathHeal = (document, activity) => (activity?.type === "heal") && ["", "none", "special"].includes(activity.activation?.type ?? "")
+  && /\btarget dies\b/iu.test(activity.activation?.condition ?? "") && givesLastingSave(document);
+
+/**
+ * Its held creature's death heal (heldDeathHeal) as an effect beside the condition its save gives: a `creature.died`
+ * Trigger acting for the effect's giver (`actsFor: "giver"`), healing that creature, while the dying creature still has
+ * the condition. shortcut: as restSaveEffects', it stays after the condition ends, inert by its predicate.
+ */
+function heldDeathHealEffects(document, effects, options) {
+  const carrier = effects.find(effect => effect.type === "condition");
+  const activity = Object.values(document.system?.activities ?? {}).find(entry => heldDeathHeal(document, entry));
+  const heal = (carrier && activity) ? convertActivity({...options, document, activity, notes: [], pool: null}) : null;
+  if ( !heal?.healing?.length ) return [];
+  const slug = `${slugify(document.name)}-held-death`;
+  return conditionCompanions(effects, carrier, `${document.name} (death)`, [{schemaVersion: 1, id: slug, type: "Trigger",
+    data: {kind: "automation", event: "creature.died", actsFor: "giver", predicate: {hasCondition: carrier.conditionId},
+      action: {...heal, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}}}}]);
 }
 
 /** A utility activity rolling a drain's dice (`formula`, whitespace-stripped): that drain's own roll, not an Action. */
@@ -12752,6 +12782,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // And its save as its creature finishes a rest while it lasts (an Otyugh's Bite), or every so often (a Death Dog's).
   if ( !restSave(document, activity) ) effects.push(...restSaveEffects(document, effects, {system, spell, level, scales, saveDC, spellDC, creature,
     beasts, names}, definition, notes));
+  // And what its creature regains when the creature it holds dies (a Violet Fungus Necrohulk's grafted body).
+  if ( activity.type === "save" ) effects.push(...heldDeathHealEffects(document, effects, {system, spell, level, scales, saveDC, spellDC, creature,
+    beasts, names}));
   // "While Poisoned, the target can't regain Hit Points" (a Bone Devil's Sting; "Until this poison ends": a Bearded
   // Devil's Beard; "While cursed": a Mummy's Rotting Fist): beside the effect bringing that condition, one capping its
   // healing at 0 for as long as it has the condition (Lesser Restoration ending it ends the cap too).

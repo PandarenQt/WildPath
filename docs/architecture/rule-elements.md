@@ -771,6 +771,18 @@ when its rider strays reads it too.
 An Item's Trigger, or an effect with no giver, has no `giver`. Pipes of the Sewers' Swayed converted before 2026-12-05
 reads it (companions.md, "Control by an effect").
 
+**Acting for a related creature (2026-12-05, gap framework 6, `p-death-for-giver`).** An automatic Trigger's
+`data.actsFor: "giver" | "summoner"` (one of `RELATED_CREATURES`; validation refuses another) runs its Action as that
+related creature instead of its own: the dispatcher resolves it (`relatedCreature`, with the Trigger's `owner` and
+creature), and its cost, range, `around` Emanation, `targetChoice` and `self` are that creature's, from its Token
+(`creatureToken`), its choices going to that creature's player. Its event and predicate stay its own creature's. With
+no such creature, or a dead one, it runs nothing. Use: a Violet Fungus Necrohulk's grafted creature carries an effect
+whose `creature.died` Trigger heals the necrohulk (`{event: "creature.died", actsFor: "giver", predicate: {hasCondition:
+"restrained"}, action: <heal, targeting self>}`; the converter's `heldDeathHealEffects`, from a passive heal whose
+activation condition reads "the target dies" beside a save giving a condition). Not built: Blackrazor's Devour Soul
+(its wielder killing a creature, not an effect's creature dying) and the 2014 Gas Spore's spores sprouting from a
+corpse.
+
 Regeneration
 is a `turn.started` trigger whose inline Action heals its creature. Its predicate holds only what its own text says:
 - "if it has at least 1 Hit Point": `{not: {equals: {path: "actor.system.resources.health.value", value: 0}}}`;

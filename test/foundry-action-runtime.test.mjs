@@ -5603,6 +5603,30 @@ test("an effect's automatic trigger sees its giver through related, and the lega
   assert.equal(await burns({not: {atMost: {path: "giver.distance", value: 30}}}), true);
 });
 
+test("an effect's Trigger with actsFor giver runs its Action as the effect's giver: a held creature's death heals the creature holding it", async t => {
+  const {sourceActor, targetActor, targetToken, automation} = lastingAreaFixture(t);
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = ref => ((ref === sourceActor.uuid) ? sourceActor : null);
+  t.after(() => { if ( previous === undefined ) delete globalThis.fromUuidSync; else globalThis.fromUuidSync = previous; });
+  sourceActor.documentName = "Actor";
+  const ABSORB = {schemaVersion: 1, id: "action:absorb", label: "Absorb", costs: {allOf: []}, range: {type: "self"},
+    targeting: {type: "self"}, healing: [{id: "fixed", expression: {type: "constant", value: 10}}]};
+  const dies = async ({actsFor="giver", sourceRef=sourceActor.uuid}={}) => {
+    sourceActor.system.resources.health = {value: 5, max: 30};
+    targetActor.system.resources.health = {value: 5, max: 30};
+    targetActor.effects = [{id: "held", type: "effect", name: "Held", disabled: false,
+      flags: {wildpath: {conditionEffect: {sourceRef}}}, system: {ruleElements: [{id: "absorb", type: "Trigger",
+        data: {event: "creature.died", ...(actsFor ? {actsFor} : {}), action: ABSORB}}]}}];
+    const states = await automation.dispatch("creature.died", {actor: targetActor, token: targetToken});
+    return [states.length, sourceActor.system.resources.health.value, targetActor.system.resources.health.value];
+  };
+  assert.deepEqual(await dies(), [1, 15, 5], "its giver regains 10; the creature carrying it none");
+  assert.deepEqual(await dies({actsFor: null}), [1, 5, 15], "without actsFor it acts as its own creature");
+  assert.deepEqual(await dies({sourceRef: "Actor.gone"}), [0, 5, 5], "no giver found: nothing runs");
+  sourceActor.statuses = new Set(["dead"]);
+  assert.deepEqual(await dies(), [0, 5, 5], "a dead giver acts for nothing");
+});
+
 test("an automatic trigger's predicate sees form.distance, how far a possession's Token stands from its body's (wave D B18)", async t => {
   const {targetActor, targetToken, automation} = lastingAreaFixture(t);
   targetActor.items = [triggerFeature("far", {event: "turn.started", predicate: {atLeast: {path: "form.distance", value: 101}}})];

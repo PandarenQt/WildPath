@@ -4,6 +4,7 @@ import {createMovementCapability} from "./movement.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
 import {collectionContents} from "./collections.mjs";
+import {RELATED_CREATURES} from "./related-creatures.mjs";
 
 export const RULE_ELEMENT_TYPES = Object.freeze({
   MODIFIER: "Modifier",
@@ -1304,6 +1305,10 @@ function triggerRuleElement(ruleElement) {
   // An Emanation centred on its event's first target (Ice Knife's shard), or on its own creature (`self`, the default).
   if ( (data.around?.anchor != null) && (!["self", "trigger-target"].includes(data.around.anchor) || !(Number(data.around.radius) > 0)) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's around.anchor is \"self\" or \"trigger-target\", with a radius.");
+  }
+  // An automatic Trigger acting as one of its rule's related creatures (an effect's giver healing as its creature dies).
+  if ( (data.actsFor != null) && !RELATED_CREATURES.includes(data.actsFor) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Trigger's actsFor is one of ${RELATED_CREATURES.join(", ")}.`);
   }
   return success({
     triggers: [createTriggerDefinition({

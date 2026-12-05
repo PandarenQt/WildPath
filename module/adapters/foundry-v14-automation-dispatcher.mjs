@@ -407,7 +407,9 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
         return definition ? [{ id: String(trigger.id), definition, label: owner.name ?? String(definition.label ?? ""),
                 policy, around: data.around ?? null,
                 // `runsFor`: the Item its Action runs for (runAuthorityAction's `item`), the Action Item it names or else its owner.
-                owner, runsFor: actionItem ?? owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every) }] : [];
+                owner, runsFor: actionItem ?? owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every),
+                // `actsFor`: the related creature (RELATED_CREATURES) its Action runs as instead of its own (dispatch).
+                actsFor: (typeof data.actsFor === "string") ? data.actsFor : null }] : [];
     }));
 }
 /**
@@ -472,12 +474,20 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         // An Emanation on a turn event is a lasting aura, which gives no cover (Q37); one on another event (a death burst) is
         // an instant area, which keeps it from its creature (Q103 default), as do the swallowed and the held.
         const lastingAura = (around) => Boolean(around?.radius) && ["turn.started", "turn.ended"].includes(type);
-        for (const { id, definition, label, policy, around, owner, runsFor, carryKey, every } of automationTriggers(actor, event, contextOf(), owners, token)) {
+        for (const { id, definition, label, policy, around, owner, runsFor, carryKey, every, actsFor } of automationTriggers(actor, event, contextOf(), owners, token)) {
             if (["others", "swallowed"].includes(String(around?.on)))
                 continue;
+            // One acting for a related creature (`actsFor`: "giver", the creature that grafted its own as that one dies) runs as
+            // that creature, from its Token (creatureToken): its cost, range, Emanation and `self` are that creature's. None
+            // living runs nothing.
+            const runner = actsFor ? relatedCreature(actsFor, { owner, actor }) : actor;
+            if (!runner || (actsFor && deadCreature(runner)))
+                continue;
+            const at = (actsFor ? creatureToken(runner) : token);
+            const own = actsFor ? { actorRef: runner.uuid, ...(at?.parent ? { tokenId: at.id, sceneId: at.parent.id } : {}) } : self;
             // A "you can" (Persistent Rage when initiative is rolled): Never skips it, Always uses it, Ask asks its controller.
             const optional = (definition.configuration ?? []).some(choice => choice.id === "use");
-            if ((optional && (policy === "never")) || !affordable(actor, definition, event))
+            if ((optional && (policy === "never")) || !affordable(runner, definition, event))
                 continue;
             // A creature its controller picks as it runs (`targetChoice: {from: "creatures", range, includeSelf}`: "a creature
             // you can see within 60 feet"): every creature in range (creaturesInRange). Or the first creature its event names
@@ -486,28 +496,28 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const choice = definition.targetChoice;
             const picksAround = (choice?.from === "around") && Boolean(around);
             const choosing = ((choice?.from === "creatures") && !around) || picksAround;
-            const placed = (list) => placedTargets(list, token?.parent?.id);
-            const sceneTokens = [...(token?.parent?.tokens ?? [])];
+            const placed = (list) => placedTargets(list, at?.parent?.id);
+            const sceneTokens = [...(at?.parent?.tokens ?? [])];
             const pickable = (other) => (other.hidden !== true) && !deadCreature(other.actor);
             const eventTarget = String(targets[0]?.tokenId ?? "");
             // Its Emanation's centre (`around.anchor`, docs/architecture/targeting.md "Anchors"): its own creature, or the
             // event's first target ("trigger-target": Ice Knife's shard bursting on the creature it was flung at, hit or miss),
             // that creature then in it too. One whose anchor is gone from the scene runs nothing.
             const anchoring = (around?.anchor ?? "self") !== "self";
-            const anchored = anchoring ? anchorToken(String(around?.anchor), token, sceneTokens, eventTarget) : null;
+            const anchored = anchoring ? anchorToken(String(around?.anchor), at, sceneTokens, eventTarget) : null;
             if (anchoring && !anchored)
                 continue;
             // Everyone in the Emanation (or swallowed, or held by a condition) at once: one Action, one damage roll (2024).
             // Never a dead creature, an object now (a creature that died swallowed).
-            const acted = around ? placed((around.swallowed ? swallowedBy(actor, token)
-                : around.condition ? heldBy(actor, token, around)
+            const acted = around ? placed((around.swallowed ? swallowedBy(runner, at)
+                : around.condition ? heldBy(runner, at, around)
                     : anchored ? [anchored, ...tokensAround(anchored, around)]
-                        : tokensAround(token, around))
-                .filter(other => actsOn(definition, token)(other) && (!picksAround || pickable(other))))
-                : choosing ? [...(choice?.includeSelf ? [self] : []), ...placed(creaturesInRange(token, definition))]
+                        : tokensAround(at, around))
+                .filter(other => actsOn(definition, at)(other) && (!picksAround || pickable(other))))
+                : choosing ? [...(choice?.includeSelf ? [own] : []), ...placed(creaturesInRange(at, definition))]
                     : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]
                         .filter((other) => Boolean(other?.actor)))
-                        : [self];
+                        : [own];
             if (!acted.length)
                 continue;
             let runs = 1;
@@ -526,10 +536,10 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 if (run && !stillHolds(id))
                     break;
                 const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
-                    resolutionId: run ? `${id}:${eventSequence}:${run}` : `${id}:${eventSequence}`, definition, label, actorRef: actor.uuid,
-                    source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}, targets: acted,
+                    resolutionId: run ? `${id}:${eventSequence}:${run}` : `${id}:${eventSequence}`, definition, label, actorRef: runner.uuid,
+                    source: at?.parent ? { tokenId: at.id, sceneId: at.parent.id } : {}, targets: acted,
                     // One creature it picks (the Faithful Hound's bite) is a targeted attack, not an aura's save: it keeps cover.
-                    sourceEvent: event, initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor,
+                    sourceEvent: event, initiatorUserId: actsFor ? playerOf(game, runner) : initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor,
                     // An anchored burst's cover is judged from its centre, not from the creature whose Trigger it is.
                     ...(anchored ? { coverFrom: anchored.id } : {}),
                     ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });

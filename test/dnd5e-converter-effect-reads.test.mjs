@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {compelRules, convertItem, corpseEscape, elapsedSave} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {compelRules, convertItem, corpseEscape, elapsedSave, heldDeathHeal} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -193,6 +193,51 @@ test("R4: a save repeated every 24 hours while Poisoned (a Death Dog's Bite) is 
   assert.equal(unread.items.find(item => item.name === "Bite (save)").system.definition.effects.length, 1);
   assert.ok(unread.items.some(item => item.name === "Bite (Max HP Decrease)"));
   assert.ok(!unread.notes.some(note => note.includes("new failure while already")));
+});
+
+// A book row (a Violet Fungus Necrohulk's Absorb Body) in synthetic words: the creature its save holds dying heals it.
+const HOLD_TEXT = "<p>A creature that fails is pulled into the monster and held there, Restrained. When the held creature dies, the"
+  + " monster regains 10 Hit Points.</p>";
+const holdSave = activity("actholdsave00000", "save", {activation: {type: "bonus", override: false}, save: {ability: ["str"],
+  dc: {calculation: "", formula: "14"}}, target: {override: false, template: {}, affects: {type: "creature", count: "1"}},
+  effects: [{_id: "effheld000000000"}]});
+const holdHeal = condition => activity("actholdheal00000", "heal", {activation: {type: "special", override: false, condition},
+  target: {override: false, template: {}, affects: {type: "self"}}, healing: {number: null, denomination: 0, bonus: "10", types: ["healing"],
+    custom: {enabled: false, formula: ""}, scaling: {number: 1}}});
+const holdFeat = (condition, saves=true) => feat("Hold Body", HOLD_TEXT, {...(saves ? {s: holdSave} : {}), h: holdHeal(condition)},
+  [effect("effheld000000000", "Held", ["restrained"])]);
+
+test("heldDeathHeal: a passive heal on the death of the creature its save holds is an effect beside that condition, acting for its giver", () => {
+  const document = {system: {activities: {s: holdSave}}};
+  assertReads(condition => heldDeathHeal(document, holdHeal(condition)) || null, {reads: [
+    {name: "grafted", text: "the target dies while grafted", expected: true},
+    {name: "plain", text: "the target dies", expected: true}
+  ], misses: [
+    {name: "a rest", text: "the target finishes a Long Rest"},
+    {name: "its own death", text: "the monster dies"},
+    {name: "no condition", text: ""}
+  ]});
+  assert.equal(heldDeathHeal({system: {activities: {}}}, holdHeal("the target dies")), false, "no save holding anything");
+  const result = holdFeat("the target dies while held");
+  assert.equal(result.items.length, 1, "the heal is no Action");
+  const {definition} = result.items[0].system;
+  const [held, companion] = definition.effects;
+  assert.deepEqual([held.conditionId, companion.type], ["restrained", "effect"]);
+  const [rule] = companion.ruleElements;
+  assert.deepEqual([rule.data.event, rule.data.actsFor, rule.data.predicate], ["creature.died", "giver", {hasCondition: "restrained"}]);
+  assert.deepEqual([rule.data.action.targeting, rule.data.action.healing[0].expression], [{type: "self"}, {type: "constant", value: 10}]);
+  assert.deepEqual(result.notes, []);
+  valid(definition);
+  valid(rule.data.action);
+  // Another condition: the heal stays noted, no companion.
+  const unread = holdFeat("the target finishes a Long Rest");
+  assert.equal(unread.items[0].system.definition.effects.length, 1);
+  assert.ok(unread.notes.some(note => note.includes("is passive or triggered")));
+  // A save lasting a minute but giving no condition carries no companion: the heal stays noted, not dropped.
+  const lasting = {...holdSave, effects: [], duration: {value: "1", units: "minute", override: true}};
+  const bare = feat("Hold Body", HOLD_TEXT, {s: lasting, h: holdHeal("the target dies")}, []);
+  assert.ok(bare.items.every(item => !JSON.stringify(item).includes("hold-body-held-death")));
+  assert.ok(bare.notes.some(note => note.includes("is passive or triggered")), JSON.stringify(bare.notes));
 });
 
 const TOAD = "<p>The toad swallows a Medium or smaller target it is grappling.</p><p>While swallowed, the target isn't Grappled but has the"
