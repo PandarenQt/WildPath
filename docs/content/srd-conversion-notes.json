@@ -427,8 +427,7 @@
     "effect: \"Water Breathing\" marks its creature (narrative)"
   ],
   "Gift of the Protectors [phbinvGiftoftheP]": [
-    "\"Protect\" is passive or triggered: not automated",
-    "not automated (utility, narrative): using it spends its cost; its description says the rest"
+    "Write Name: the creature writing its name takes the action, not its warlock (by hand)"
   ],
   "Globe of Invulnerability [phbsplGlobeofInv]": [
     "area: what else its description says is by hand"

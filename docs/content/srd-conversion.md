@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1139 automated, 172 manual, 228 features. Creatures: 383.
+Items: 1141 automated, 170 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -689,7 +689,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Giant Wolf Spider | actors24 | Giant Wolf Spider (3 items) | — |
 | Gibbering Mouther | actors24 | Gibbering Mouther (5 items) | Gibbering: draw: what else its result's text says is by hand |
 | Gift of the Depths | classes24 | Gift of the Depths (automated) | effect: "Water Breathing" marks its creature (narrative) |
-| Gift of the Protectors | classes24 | Gift of the Protectors (Write Name) (manual), Gift of the Protectors (Erase Name) (manual) | "Protect" is passive or triggered: not automated; not automated (utility, narrative): using it spends its cost; its description says the rest |
+| Gift of the Protectors | classes24 | Gift of the Protectors (Write Name) (automated), Gift of the Protectors (Erase Name) (automated) | Write Name: the creature writing its name takes the action, not its warlock (by hand) |
 | Glabrezu | actors24 | Glabrezu (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative) |
 | Gladiator | actors24 | Gladiator (6 items) | — |
 | Glaive | equipment24 | Glaive (automated) | — |

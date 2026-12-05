@@ -1,7 +1,7 @@
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {runAuthorityAction, worldCreatures} from "./foundry-v14-automation-dispatcher.mjs";
-import {zeroHpFor, beginPhase} from "./foundry-v14-zero-hp.mjs";
+import {zeroHpFor, beginPhase, killsAtZeroFor} from "./foundry-v14-zero-hp.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mjs";
 import {creatureToken, creatureTokens} from "./foundry-v14-creature-tokens.mjs";
@@ -104,7 +104,7 @@ interface DyingActor {
   setFlag(scope: string, key: string, value: unknown): Promise<unknown>;
   unsetFlag(scope: string, key: string): Promise<unknown>;
   system: {resources?: {health?: {value?: number}}; deathSaves?: DeathSaves; dyingMode?: string;
-    companion?: {controllers?: string[]}};
+    companion?: {controllers?: string[]}; details?: {type?: string}};
   effects: Iterable<{system?: {type?: string; level?: number}; parent?: unknown}>;
   /** WildPathActor's: a `hitPoints: "form"` transformation makes its Hit Points its form's (dropForm). */
   transformation?: {policy?: {formRef?: string; hitPoints?: unknown}} | null;
@@ -331,7 +331,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans.
    */
   async function afterPlans(actor: DyingActor | null, plans: readonly Data[] = [], {critical=false, rescue=false, killed=null,
-    dropped=new Set<string>()}: {critical?: boolean; rescue?: boolean; killed?: string[] | null; dropped?: Set<string>}={}) {
+    dropped=new Set<string>(), kills=false}: {critical?: boolean; rescue?: boolean; killed?: string[] | null; dropped?: Set<string>;
+    kills?: boolean}={}) {
     if ( !actor || !isActiveGM() ) return false;
     let died = false;
     for ( const entry of plans ) {
@@ -351,16 +352,19 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         await dropForm(actor, entry, {...change, type}, critical, killed);
         continue;
       }
-      died = await apply(actor, consequenceOf(actor, {...change, type}, critical)) || died;
+      died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills)) || died;
     }
     return died;
   }
 
-  /** What a health change means for `actor` under its own dying rule. */
-  function consequenceOf(actor: DyingActor, change: DurabilityChange, critical: boolean) {
-    const consequence = dyingAfterChange({change, critical, character: savesForDeath(actor), deathSaves: deathSavesOf(actor)});
+  /**
+   * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
+   * death there, as if it made no death saves, and no Regeneration puts it off.
+   */
+  function consequenceOf(actor: DyingActor, change: DurabilityChange, critical: boolean, kills=false) {
+    const consequence = dyingAfterChange({change, critical, character: !kills && savesForDeath(actor), deathSaves: deathSavesOf(actor)});
     // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
-    if ( consequence?.die && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath) ) {
+    if ( consequence?.die && !kills && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath) ) {
       return {unconscious: true};
     }
     return consequence;
@@ -410,10 +414,14 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     if ( (rule.notOn ?? []).some((reason: string) => ((reason === "critical") ? critical
       : ((reason === metadata.damageType) || (Number(byType[reason]) > 0)))) ) return false;
     const resolutionId = `zero-hp:${actor.uuid}:${++sequence}`;
-    // Its use paid, then the pools that changed raise `pool.changed` (its use's last), not awaited.
-    if ( rule.payment?.plan && await commitActorResourceMutationPlan(actor, rule.payment.plan) ) {
+    // Its use paid, by its payer (its effect's giver: `poolOf: "source"`), then the pools that changed raise `pool.changed`
+    // (its use's last), not awaited.
+    const payer = (!rule.payment?.payerRef || (rule.payment.payerRef === actor.uuid)) ? actor
+      : await fromUuid(String(rule.payment.payerRef)) as DyingActor | null;
+    if ( !payer ) return false;
+    if ( rule.payment?.plan && await commitActorResourceMutationPlan(payer, rule.payment.plan) ) {
       void (globalThis as {game?: {wildpath?: {automation?: {raisePoolChanges?(options: Data): Promise<unknown>}}}}).game?.wildpath
-        ?.automation?.raisePoolChanges?.({actor, plans: [rule.payment.plan], key: resolutionId})
+        ?.automation?.raisePoolChanges?.({actor: payer, plans: [rule.payment.plan], key: resolutionId})
         ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
     }
     let kept = rule.mode !== "save";
@@ -472,7 +480,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         continue;
       }
       if ( await afterPlans(actor, [entry], {critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
-        rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, killed, dropped}) && actor ) killed.push(actor.uuid);
+        rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, killed, dropped,
+        kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data)}) && actor ) killed.push(actor.uuid);
     }
     return killed;
   }

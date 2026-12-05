@@ -985,10 +985,13 @@ test("a creature its damage kills rises as its user's: the passive summon folds 
   valid(killed.items[0]);
   assert.deepEqual(killed.items[0].system.definition.summon, {actorRef: zombie, fromKilled: {types: ["humanoid"]}});
   assert.deepEqual(killed.notes, [], "the passive summon is folded in");
-  // "reduced to 0 Hit Points by this damage dies" (Shadow Breath), the creature's link inside the sentence: a character is dying, by hand.
+  // "reduced to 0 Hit Points by this damage dies" (Shadow Breath), the creature's link inside the sentence: its Action kills
+  // a Humanoid it drops, a character too (killsAtZero), so nothing is by hand.
   const breath = killing("<p>A Humanoid reduced to 0 Hit Points by this damage dies, and a @UUID[Compendium.dnd5e.actors24.Actor.mmZombie00000000]{Zombie} rises from its corpse.</p>", "Rises");
   assert.deepEqual(breath.items[0].system.definition.summon.fromKilled, {types: ["humanoid"]});
-  assert.deepEqual(breath.notes.map(noteReason), ["summon: a character its text kills at 0 Hit Points is dying (by hand)"]);
+  assert.deepEqual(breath.items[0].system.definition.killsAtZero, {types: ["humanoid"]});
+  assert.deepEqual(breath.notes, []);
+  assert.equal(killed.items[0].system.definition.killsAtZero, undefined, "killed by it, not at 0: no outright kill");
   // "slain by this attack rises 24 hours later" (a Wight's Life Drain) is not this.
   assert.equal(killing("<p>A Humanoid slain by this attack rises 24 hours later as a Zombie.</p>").items[0].system.definition.summon, undefined);
 });

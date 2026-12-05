@@ -3757,8 +3757,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( raised && !folded.has(raised.activity) && definition.damage?.length && !definition.summon ) {
       definition = {...definition, summon: raised.summon};
       folded.add(raised.activity);
-      notes.push(...raised.notes);
     }
+    const kills = definition?.damage?.length ? killedAtZero(plainText(document)) : null;
+    if ( kills ) definition = {...definition, killsAtZero: kills};
     // Healing its passive heal activity gives its user, or one creature it picks, from what it does (sharedHealing).
     const healed = sharedHealing({document, activity, activities, definition, system, spell, level, scales, pool, saveDC, spellDC, creature,
       beasts, names});
@@ -4177,7 +4178,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const contributes = choiceFor(actionDefinition);
       return {_id: actionId, _key: `!items!${actionId}`, name, type: "action", img,
         system: {active: true, description, definition: {...actionDefinition, label: name},
-          ruleElements: [pool?.rule, energy?.rule, activityPool({document, activity, scales})?.rule, ...attackModifiers({activity, system,
+          ruleElements: [pool?.rule, energy?.rule, activityPool({document, activity, scales})?.rule,
+            ...(byHand?.rules?.({document, activities, scales}) ?? []), ...attackModifiers({activity, system,
             definition: actionDefinition, notes, document}), ownCoverIgnored(document, actionDefinition)].filter(Boolean)},
         flags: {wildpath: {source, conversion: {notes}, ...(contributes ? {choiceFor: contributes} : {})}}};
     };
@@ -6176,10 +6178,12 @@ const TRAITS = Object.freeze({
   // What keeps a creature up when damage would drop it to 0 Hit Points (`Trigger`, `event: "health.zero"`, read by the
   // runtime): 2024 Relentless Endurance (1 HP, once per Long Rest), Relentless Rage (while raging, a DC 10 Constitution
   // save, +5 each use until a rest: 2x its barbarian level), Undead Fortitude (a Constitution save, DC 5 + the damage
-  // taken, not against radiant damage or a critical hit: 1 HP).
-  "relentless-endurance": (document, {activities, pool}) => zeroHpTrait(activities, {mode: "set", hitPoints: 1, pool: pool?.id}),
+  // taken, not against radiant damage or a critical hit: 1 HP). "Not killed outright" (Relentless Endurance, Relentless
+  // Rage) is `notOn: ["killed"]`: no use against an Action that kills it at 0 (killsAtZero).
+  "relentless-endurance": (document, {activities, pool}) => zeroHpTrait(activities, {mode: "set", hitPoints: 1, pool: pool?.id,
+    notOn: ["killed"]}),
   "relentless-rage": (document, {activities, pool}) => zeroHpTrait(activities, {mode: "save", ability: "fortitude",
-    dc: {base: 10, perUse: 5, usesPool: pool?.id}, whileStatus: "raging",
+    dc: {base: 10, perUse: 5, usesPool: pool?.id}, whileStatus: "raging", notOn: ["killed"],
     hitPoints: {type: "multiply", terms: [{type: "constant", value: 2}, {type: "class-level", class: "barbarian"}]}}),
   "undead-fortitude": (document, {activities}) => zeroHpTrait(activities, {mode: "save", ability: "fortitude", dc: {plusDamage: 5},
     hitPoints: 1, notOn: ["radiant", "critical"]}),
@@ -8716,7 +8720,8 @@ const BEYOND_100_FEET = path => ({atLeast: {path, value: 101}});
 /**
  * Actions whose 2024 text the converter writes, by `<identifier>/<activity name>`: the definition dnd5e's activity
  * leaves out, and the activities of the same item it folds in (`folds`, by name, else type), which are then no passive
- * abilities of their own. What of its text stays by hand is its `notes`; the notes its definition answers, `dropNotes`.
+ * abilities of their own. What of its text stays by hand is its `notes`; the notes its definition answers, `dropNotes`;
+ * the rules its Action's Item carries besides its own pool (a folded activity's uses), `rules({document, activities, scales})`.
  */
 const ACTIONS_BY_HAND = Object.freeze({
   // 2024 Helm of Brilliance's Taking Fire Damage: "Each creature within a 60-foot Emanation originating from you must succeed
@@ -8735,6 +8740,21 @@ const ACTIONS_BY_HAND = Object.freeze({
     targeting: {type: "single", required: true, count: 1}, effects: (definition.effects ?? []).map(effect => ((effect.name === "Sworn Enemy")
       ? {...effect, duration: {value: 7, units: "days"}} : effect))}),
   notes: ["Swear Oath: one sworn enemy at a time (a new one only after it dies) and Disadvantage with other weapons are by hand"]},
+  // 2024 Gift of the Protectors: a creature whose name is on the page "is reduced to 0 Hit Points but not killed outright"
+  // drops to 1 instead; "Once this magic is triggered, no creature can benefit from it until you finish a Long Rest". A
+  // name is an effect on its creature whose zero-HP rule spends its warlock's Protect use (`poolOf: "source"`, its Long
+  // Rest pool: `rules`) and stays (`endsEffect: false`); Erase Name ends it. shortcut: Erase Name restores a name whether
+  // or not its creature had one; upgrade when a restore can depend on what an Action ended.
+  "gift-of-the-protectors/Write Name": {folds: ["Protect"],
+    rules: ({document, activities, scales}) => [activityPool({document, activity: activities.find(entry => entry.name === "Protect"), scales})?.rule],
+    definition: definition => ({...definition, range: {type: "touch", distance: {value: 5, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+      effects: [{id: "effect-1", type: "effect", name: "Gift of the Protectors", img: "icons/sundries/books/book-open-red.webp",
+        metadata: {tags: ["gift-of-the-protectors"]}, ruleElements: [{schemaVersion: 1, id: "gift-of-the-protectors", type: "Trigger",
+          data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, pool: "gift-of-the-protectors-protect",
+            poolOf: "source", endsEffect: false, notOn: ["killed"]}}}]}]}),
+    notes: ["Write Name: the creature writing its name takes the action, not its warlock (by hand)"]},
+  "gift-of-the-protectors/Erase Name": {folds: [], definition: definition => ({...definition, range: {type: "special"},
+    targeting: {type: "single", required: true, count: 1}, ends: {tags: ["gift-of-the-protectors"], fromSource: true}})},
   // Giant Slayer: its "Attack vs Giant" (a flat 2d6 attack with no weapon die) is the enchanted weapon's own extra damage
   // against a Giant instead (typeExtraDamage), its save its hit rider (textHitRiders).
   "giant-slayer/Giant Slayer": {folds: [], drops: ["Attack vs Giant"], definition: definition => definition},
@@ -9346,10 +9366,21 @@ function raisedFromKilled(document, activities, creatures, system) {
   const activity = match && activities.find(entry => (entry.type === "summon") && ["", "none"].includes(pick(entry, system, "activation").type ?? "")
     && (entry.profiles ?? []).length === 1);
   const actorRef = activity ? creatureRef(creatures, activity.profiles[0].uuid) : null;
-  // "reduced to 0 Hit Points by this damage dies": a character it drops is dying, not dead, so none rises from one.
-  return actorRef ? {activity, summon: {actorRef, fromKilled: {types: [match[1].toLowerCase()]}},
-    notes: /\bdies\b/iu.test(match[0]) ? [`summon: "${activity.name}" raises no character: one reduced to 0 Hit Points is dying, not dead as its text says (by hand)`] : []}
-    : null;
+  // "reduced to 0 Hit Points by this damage dies": its Action's killsAtZero (killedAtZero) kills a character it drops too.
+  return actorRef ? {activity, summon: {actorRef, fromKilled: {types: [match[1].toLowerCase()]}}} : null;
+}
+
+/** "If this damage reduces it to 0 Hit Points, it ... disintegrated", "A Humanoid reduced to 0 Hit Points by this damage dies". */
+const KILLED_AT_ZERO = /\b(?:If this damage (?:reduces|leaves) (?:it|the target|the creature) (?:to|with) 0 Hit Points, (?:it|the target|the creature)\b[^.]*?\b(?:dies|is killed|(?:is|are) disintegrated)|An? (Aberration|Beast|Celestial|Construct|Dragon|Elemental|Fey|Fiend|Giant|Humanoid|Monstrosity|Ooze|Plant|Undead) reduced to 0 Hit Points by this\b[^.]*?\bdies)\b/iu;
+
+/**
+ * A damaging Action that kills a creature it leaves at 0 Hit Points outright, no death saves (the dying adapter's
+ * killsAtZero): `true` (Disintegrate), `{types}` when its text names one creature type (a Shadow Dragon's Shadow Breath),
+ * else null.
+ */
+export function killedAtZero(text) {
+  const match = KILLED_AT_ZERO.exec(String(text).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"));
+  return match ? (match[1] ? {types: [match[1].toLowerCase()]} : true) : null;
 }
 
 /**

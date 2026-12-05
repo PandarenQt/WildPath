@@ -84,6 +84,7 @@ ActionDefinition
 |- effects[]
 |- duration?
 |- configuration[]
+|- killsAtZero?     (true or {types}: its damage kills a creature it leaves at 0 outright; dying-and-death.md)
 |- transform? / summon? / push? / fall? / opens? / moveArea? / teleport? / swap / stabilize   (applied when the Action completes; push, fall, opens, moveArea, swap: areas.md;
 |                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
 |- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")

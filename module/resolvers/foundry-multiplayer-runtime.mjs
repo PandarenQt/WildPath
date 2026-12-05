@@ -1166,7 +1166,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     }
     if ( definition?.damage?.length ) {
       const key = target.tokenId ?? target.id;
-      const zero = zeroHpFor(targetActor, systemSnapshots.get(targetActor));
+      // A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
+      const zero = zeroHpFor(targetActor, systemSnapshots.get(targetActor), {definition,
+        register: payer => { allyPayers.push(payer); }});
       if ( zero ) zeroHpByTarget[key] = zero;
       // An attack's own turn to hostility counts already (hostileTurns): Dark One's Blessing on a neutral creature it drops.
       const targetToken = targetTokenFor(targetActor, hint, game);
@@ -1575,7 +1577,8 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
       ac: Number.isFinite(ac) ? ac + (COVER_BONUS[cover] ?? 0) : null,
       // Where it stands, for a reaction that makes it its target (`targetChoice`) to measure its range.
       footprint: clonePlainData(footprintOf(token), "redirect.footprint"),
-      profile: clonePlainData(actor.getDamageProfile?.({token}) ?? null, "redirect.damageProfile"), zeroHp: zeroHpFor(actor, actorSystem)}];
+      profile: clonePlainData(actor.getDamageProfile?.({token}) ?? null, "redirect.damageProfile"), zeroHp: zeroHpFor(actor, actorSystem,
+        {register: payer => { targetActors[payer.uuid] ??= payer; }})}];
     });
 }
 

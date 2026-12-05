@@ -38,6 +38,16 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   before, Spare the Dying only left a marker). An ally's Help needs a DC 10 Wits (Medicine) `check` (action-definitions.md), and a failed check
   stabilizes no one.
   - Damage of at least the maximum health kills outright.
+- **Killed outright at 0 (2026-12-05, gap framework 6).** An Action with `killsAtZero` kills each creature its damage
+  leaves at 0 health: `true` any creature (Disintegrate), `{types: [...]}` only creatures of those types
+  (`system.details.type`: a Shadow Dragon's breath and a Humanoid). It counts as if the creature made no death saves,
+  already at 0 too, and no Regeneration puts it off; it counts among the Action's killed (`summon.fromKilled`). A
+  zero-HP rule that keeps the creature up (Death Ward) acts first, so it is not at 0 and lives; one written "not
+  killed outright" (`notOn: ["killed"]`: Relentless Endurance, Relentless Rage, Gift of the Protectors) does not.
+  The converter reads "If this damage reduces it to 0 Hit Points, it ... dies / is disintegrated" and "A <type>
+  reduced to 0 Hit Points by this damage dies" (`killedAtZero`). Outside an Action (a condition's damage at turn
+  start) and for a possessed body's form it is not read. Disintegrate's gear turning to dust and its revival limit
+  are by hand.
 - **Healing at 0** wakes the creature, and its death saves reset.
 - **Exhaustion 6** is death.
 - **A borrowed body at 0 (2026-11-22, wave D B15).** A creature whose Hit Points are its form's (`transform.hitPoints:

@@ -3798,6 +3798,12 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
   const records = [];
   let rewarded = false;
   const mutationPlans = [];
+  // What this Action's rescues spent already, per payer and path: a use several creatures share (an effect's giver's,
+  // `poolOf: "source"`) or one creature's second drop in it (another ray) is there only while its pool holds it.
+  const spent = new Map();
+  const spentKey = (payment, entry) => `${payment.payerRef}:${entry.path}`;
+  const affordable = payment => (payment?.plan?.payments ?? []).every(entry => !Number.isFinite(entry.from)
+    || ((entry.from - (spent.get(spentKey(payment, entry)) ?? 0)) >= (entry.from - entry.to)));
   for ( const entry of entries ) {
     const plan = entry.plan;
     if ( (entry.type !== "durabilityDamage") || !plan || !dropsToZero(plan) ) {
@@ -3809,7 +3815,7 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
     const byType = plan.metadata?.damageResult?.byDamageType ?? {};
     const barred = (rule?.notOn ?? []).some(reason => ((reason === "critical") ? critical.has(key) : (Number(byType[reason]) > 0)));
     let kept = false;
-    if ( rule && !barred ) {
+    if ( rule && !barred && (!rule.payment || affordable(rule.payment)) ) {
       if ( rule.mode === "save" ) {
         if ( !rolled[key] ) {
           const requestId = requestIdFor(current, `zero-hp:${key}`);
@@ -3843,6 +3849,9 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
           ...(rule.effectUuid ? {effectUuid: rule.effectUuid} : {}),
           // A Phase begins once the damage commits (its flag set on `actorUuid`).
           ...(rule.flag ? {flag: rule.flag, actorUuid: rule.actorUuid ?? null} : {})});
+      }
+      for ( const payment of rule.payment?.plan?.payments ?? [] ) {
+        if ( Number.isFinite(payment.from) ) spent.set(spentKey(rule.payment, payment), (spent.get(spentKey(rule.payment, payment)) ?? 0) + (payment.from - payment.to));
       }
       // Paid only if the damage as it commits still drops it (executeActionMutationTransaction's whenDropped).
       if ( rule.payment ) plans.push({type: "resourcePayment", resolver: "ResourceResolver", plan: rule.payment.plan,

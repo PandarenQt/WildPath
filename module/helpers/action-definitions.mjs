@@ -223,6 +223,9 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // Its bonus to its spell save DCs, fixed in place of its creature's `dc.spell` (a spell cast with its storer's numbers).
     ...(raw.spellDcBonus != null ? {spellDcBonus: raw.spellDcBonus} : {}),
     ...(raw.stabilize === true ? {stabilize: true} : {}),
+    // Its damage kills a creature it leaves at 0 Hit Points outright, no death saves (`true`: Disintegrate), or only one of
+    // these creature types (`{types}`: a Shadow Dragon's breath and a Humanoid); the dying adapter reads it.
+    ...(raw.killsAtZero != null ? {killsAtZero: normalizePlainComponent(raw.killsAtZero)} : {}),
     // Its creature and its one target swap places once it resolves (Bait and Switch; adapters/foundry-v14-teleport).
     ...(raw.swap === true ? {swap: true} : {}),
     // A reaction whose target failing its save cancels the Action that triggered it (2024 Counterspell); without a save,
@@ -334,6 +337,10 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( (definition.ends?.enchantments != null) && !(Array.isArray(definition.ends.enchantments)
     && definition.ends.enchantments.every(key => (typeof key === "string") && key)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.enchantments", "enchantments is a list of enchantment keys."));
+  }
+  if ( (definition.killsAtZero != null) && (definition.killsAtZero !== true) && !(Array.isArray(definition.killsAtZero?.types)
+    && definition.killsAtZero.types.length && definition.killsAtZero.types.every(type => (typeof type === "string") && type)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "killsAtZero", "killsAtZero is true or {types: [creature types]}."));
   }
   validateDraw(definition, errors);
   validateUseAction(definition, errors);

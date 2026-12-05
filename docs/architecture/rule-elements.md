@@ -164,7 +164,18 @@ reads it, and no dispatcher runs it.
   - `save` asks for a save of `ability` against `dc`:
     - `{base, perUse, usesPool}` is base + perUse × the uses spent (Relentless Rage);
     - `{plusDamage}` is that + the damage (Undead Fortitude).
-  - `notOn` lists damage types, or `critical`, that bar it.
+  - `notOn` lists damage types, or `critical`, that bar it; `killed` bars it against an Action whose damage kills its
+    creature outright at 0 (`killsAtZero`, killsAtZeroFor; Relentless Endurance, Relentless Rage and Gift of the
+    Protectors: "not killed outright"), and the next rule that applies (Death Ward) is tried instead.
+  - `poolOf: "source"` (2026-12-05, gap framework 6), on an effect's rule: the effect's giver (effectGiverActor) pays
+    the use of `pool`, not its creature; with the giver gone nothing pays and the rule does nothing. In an Action the
+    giver commits the payment as an ally offer's payer does (the runtime registers it); outside one the dying adapter
+    pays on it. One use several creatures share holds one rescue per Action: the damage stage keeps up only those its
+    payer's pools still cover, counting what earlier rescues in it spent (a second ray on one creature too). Gift of
+    the Protectors: Write Name gives the named creature this rule, paid from its warlock's once-a-Long-Rest Protect
+    use; Erase Name ends it (`ends: {tags, fromSource}`).
+  - `endsEffect: false`: an effect's rule does not end its effect once it kept its creature up (Death Ward's does, the
+    default).
 - **`Phase`** (2026-11-01, vehicles-and-mythic.md): `{type: "Phase", data: {on: "zero-hp", restore: <ValueExpression>,
   once?: true, flag?: "mythicPhase"}}` is a `set` rule to `zeroHpFor`: its creature stays up at `restore` Hit Points.
   Once that damage commits, `beginPhase` sets `flags.wildpath.mythicPhase` (the only `flag` accepted: the `mythic` Forbid
