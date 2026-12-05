@@ -9873,6 +9873,9 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
   }
   if ( lost.includes("hd") ) notes.push("summon: its Hit Dice by the spell's level are not added (spent only on a rest)");
   if ( lost.some(name => name !== "hd") ) notes.push(`summon: what it gains with the spell's level (${lost.filter(name => name !== "hd").join(", ")}) is not added`);
+  // A creature splitting into copies (Split): the copies come with their Hit Points (`summon.hp`), but nothing removes
+  // the original, shrinks them or checks its trigger.
+  if ( /\bsplits into\b/iu.test(plainText(document)) ) notes.push("summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand");
   const rules = SUMMON_RULES[identifierOf(document)] ?? {};
   const limit = (rules.limit === "uses") ? formulaExpression(String(system.uses?.max ?? ""), {scales}) : rules.limit;
   const timing = {count: uniform ? counts[0] : 1, ...(byCreature ? {counts: byCreature} : {}), ...(rounds ? {rounds} : {}),
@@ -10648,13 +10651,17 @@ function summonerChoice(choose, concentration) {
 
 function summonBonus(formula, level=0, spell=true) {
   // The summoner's numbers, worked out when cast: its spellcasting modifier (a spell's `@mod`: Conjure Fey's), its Hit
-  // Point maximum (Arcane Hand's), and the levels above the spell's own (`@scaling`: Conjure Elemental's dice).
+  // Point maximum (Arcane Hand's) and current Hit Points, and the levels above the spell's own (`@scaling`: Conjure
+  // Elemental's dice); the creature's own Hit Points (`summon.hp`), so "-@summon...hp.value + X" sets them to X (Split's
+  // half its splitter's). A leading negative term is moved after the rest, as the parser has no unary minus.
   const text = String(formula).replace(/@item\.level/g, "castlevelx").replace(/@scaling\b/g, "scalingx")
     .replace(spell ? /@attributes\.spell\.mod|@mod\b/g : /@attributes\.spell\.mod/g, "spellmodx")
-    .replace(/@attributes\.hp\.(?:effectiveMax|max)\b/g, "hpmaxx").trim();
+    .replace(/@summon\.attributes\.hp\.value\b/g, "summonhpx").replace(/@attributes\.hp\.value\b/g, "hpx")
+    .replace(/@attributes\.hp\.(?:effectiveMax|max)\b/g, "hpmaxx").trim().replace(/^-\s*(\w+)\s*\+\s*(.+)$/u, "$2 - $1");
   const variables = {castlevelx: {type: "context", path: "castLevel"},
     scalingx: {type: "subtract", left: {type: "context", path: "castLevel"}, right: {type: "constant", value: Number(level) || 0}},
-    spellmodx: {type: "spellcasting-modifier"}, hpmaxx: {type: "resource-max", resource: "health"}};
+    spellmodx: {type: "spellcasting-modifier"}, hpmaxx: {type: "resource-max", resource: "health"},
+    hpx: {type: "resource-current", resource: "health"}, summonhpx: {type: "context", path: "summon.hp"}};
   const terms = [];
   for ( const part of text.split(/\s*\+\s*(?![^(]*\))/) ) {
     const dice = /^\((.+)\)\s*d\s*(\d+)$/.exec(part);

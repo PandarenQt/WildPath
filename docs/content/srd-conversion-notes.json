@@ -114,7 +114,7 @@
     "\"Consume\" is passive or triggered (narrative): not automated"
   ],
   "Black Pudding [mmBlackPudding00]": [
-    "Split: summon: what it gains with the spell's level (hp) is not added"
+    "Split: summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
   ],
   "Boots of Striding and Springing [dmgBootsOfStridi]": [
     "effect: \"Unburdened Movement\": \"Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor\" is by hand"
@@ -678,7 +678,7 @@
     "Swear Oath: one sworn enemy at a time (a new one only after it dies) and Disadvantage with other weapons are by hand"
   ],
   "Ochre Jelly [mmOchreJelly0000]": [
-    "Split: summon: what it gains with the spell's level (hp) is not added"
+    "Split: summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
   ],
   "Octopus [mmOctopus0000000]": [
     "Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand"

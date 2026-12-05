@@ -568,8 +568,11 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // nothing here and keeps its own summonLevel (a copied Giant Insect's), its changes being its rules and system data.
         if (!copied && (spec.bonuses || spec.match?.attacks || spec.match?.saves))
             for (const token of tokens) {
+                // `summon.hp`: the creature's own Hit Points, so a bonus can set them outright (Split: half its caster's, as
+                // "-summon.hp + floor(its caster's / 2)").
                 if (spec.bonuses)
-                    await applySummonBonuses(token, summonBonusesAt(spec.bonuses, level, { actor: caster, actorSystem: caster.system }), level);
+                    await applySummonBonuses(token, summonBonusesAt(spec.bonuses, level, { actor: caster, actorSystem: caster.system,
+                        summon: { hp: Number(token.actor?.system?.resources?.health?.value) || 0 } }), level);
                 // One after the other: an attack with a save is updated by both, the second reading the first's result.
                 // A number is its caster's own, fixed when the spell was stored (a spell gear holds: its storer's).
                 for (const [match, own] of [[spec.match?.attacks && matchedAttacks, spec.match?.attacks], [spec.match?.saves && matchedSaves, spec.match?.saves]]) {

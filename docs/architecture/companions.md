@@ -180,6 +180,11 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
 - **What it gains with the spell's level (2026-10-15).** `summon.bonuses: {hp, ac, attackDamage, saveDamage}` are
   ValueExpressions of `castLevel`, the slot it was cast with (else `summon.spellLevel`).
   - Each summoned Token's own Actor gains the Hit Points and the AC.
+  - The context also carries `summon.hp`, the placed creature's own current Hit Points, and a bonus may read its
+    summoner's current ones (`resource-current` of `health`). The `hp` bonus is added to both its maximum and current Hit
+    Points, so `X - summon.hp` sets them to X (2026-12-05): the SRD Black Pudding's and Ochre Jelly's Split give each copy
+    half the original's current Hit Points, rounded down. When it may split (its trigger), the original staying and the
+    copies' smaller size are by hand.
   - Its damage bonuses become a feature, "Summoned at level N": a Modifier for a number, or an ExtraDamage for dice.
     `attackDamage` is on its attacks (`melee`, `ranged`), `saveDamage` on its other damage.
   - `healing` (2026-11-01) is a Modifier on its healing (`healing` domain): a Find Steed steed's Healing Touch heals the

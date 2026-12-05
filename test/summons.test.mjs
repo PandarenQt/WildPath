@@ -269,6 +269,30 @@ test("a summon's count from its creature's own formula, at the cast level (Anima
   assert.equal((await cast(1, 4)).length, 4, "a plain number (Dancing Lights' four lights)");
 });
 
+test("a summon's Hit Points set from its own and its summoner's (Split: half the original's 51, rounded down)", async () => {
+  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
+  const tokens = new Map();
+  const updates = [];
+  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+    dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0)}},
+    grid: {getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
+      getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})},
+    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `t${tokens.size}-${i}`, parent: scene,
+      actor: {uuid: `Actor.copy${i}`, system: {resources: {health: {base: 68, value: 68}}}, update: async data => updates.push(data)}};
+    tokens.set(token.id, token); return token; }),
+    deleteEmbeddedDocuments: async () => {}};
+  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
+  tokens.set("caster", casterToken);
+  const pudding = {uuid: "Actor.pudding", getTokenDocument: async data => ({toObject: () => ({...data})})};
+  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]}, logger: {warn: () => {}},
+    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.pudding": pudding})[uuid] ?? null});
+  const hp = {type: "subtract", terms: [{type: "divide", numerator: {type: "resource-current", resource: "health"},
+    denominator: {type: "constant", value: 2}, round: "floor"}, {type: "context", path: "summon.hp"}]};
+  await summons.afterResolution({options: {actor: {uuid: "Actor.caster", system: {resources: {health: {value: 51, max: 68}}}}},
+    state: {source: {tokenRef: "Scene.s.Token.caster"}, actionDefinition: {label: "Split", summon: {actorRef: "Actor.pudding", count: 2, bonuses: {hp}}}}});
+  assert.deepEqual(updates, [1, 2].map(() => ({"system.resources.health.base": 25, "system.resources.health.value": 25})), "each copy at 25");
+});
+
 test("an artificer's summon: its bonuses from its summoner, its attacks its summoner's, its creature by level", async () => {
   const {summonBonusesAt, matchedAttacks} = await import("../module/adapters/foundry-v14-summons.mjs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");

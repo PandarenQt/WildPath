@@ -214,7 +214,30 @@
           },
           "summon": {
             "actorRef": "Compendium.wildpath.srd-creatures.Actor.mmOchreJelly0000",
-            "count": 2
+            "count": 2,
+            "bonuses": {
+              "hp": {
+                "type": "subtract",
+                "terms": [
+                  {
+                    "type": "divide",
+                    "numerator": {
+                      "type": "resource-current",
+                      "resource": "health"
+                    },
+                    "denominator": {
+                      "type": "constant",
+                      "value": 2
+                    },
+                    "round": "floor"
+                  },
+                  {
+                    "type": "context",
+                    "path": "summon.hp"
+                  }
+                ]
+              }
+            }
           },
           "label": "Split"
         },
@@ -235,7 +258,7 @@
           },
           "conversion": {
             "notes": [
-              "summon: what it gains with the spell's level (hp) is not added"
+              "summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
             ]
           }
         }
@@ -331,7 +354,7 @@
       },
       "conversion": {
         "notes": [
-          "Split: summon: what it gains with the spell's level (hp) is not added"
+          "Split: summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
         ]
       }
     }

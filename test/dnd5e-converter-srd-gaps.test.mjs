@@ -727,6 +727,27 @@ test("an item's summon adds its wielder's ability (a Dancing Sword's Strength) t
   assert.deepEqual(realGapNotes(sword.notes), []);
 });
 
+test("a summon's Hit Points set from its summoner's current ones (Split: half the original's, rounded down)", () => {
+  const split = (hp, text="") => convertItem(doc("feat", "Split", "split", {description: {value: text}, activities: {a: activity("summon", {name: "Split",
+    profiles: [{uuid: "Compendium.dnd5e.actors24.Actor.mmBlackPudding00", count: "2"}], summon: {mode: ""}, bonuses: {hp}})}}),
+  {creatures: {mmBlackPudding00: "Compendium.wildpath.srd-creatures.Actor.mmBlackPudding00"}});
+  const own = {type: "context", path: "summon.hp"};
+  const current = {type: "resource-current", resource: "health"};
+  assertReads(hp => actions(split(hp))[0].system.definition.summon.bonuses?.hp, {reads: [
+    {name: "Split", text: "-@summon.attributes.hp.value + floor(@attributes.hp.value / 2)", expected: {type: "subtract",
+      terms: [{type: "divide", numerator: current, denominator: {type: "constant", value: 2}, round: "floor"}, own]}},
+    {name: "a copy with its summoner's Hit Points", text: "-@summon.attributes.hp.value + @attributes.hp.value",
+      expected: {type: "subtract", terms: [current, own]}}],
+  misses: [{name: "a lone negative term", text: "-@summon.attributes.hp.value"}, {name: "an unread path", text: "@details.cr"}]});
+  const converted = split("-@summon.attributes.hp.value + floor(@attributes.hp.value / 2)");
+  valid(actions(converted)[0]);
+  assert.deepEqual(realGapNotes(converted.notes), [], "no \"what it gains\" note");
+  // What the bonus leaves undone stays an honest note: the original is not removed nor the copies shrunk.
+  const splitting = split("-@summon.attributes.hp.value + floor(@attributes.hp.value / 2)",
+    "<p>The ooze splits into two new oozes, each a size smaller, sharing its Hit Points.</p>");
+  assert.deepEqual(realGapNotes(splitting.notes), ["summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"]);
+});
+
 test("Fire Opal Flames enchant a weapon and leave the helm's other uses; a Dagger of Venom's coating; an Oathbow's sworn enemy", () => {
   const helm = convertItem(doc("equipment", "Helm of Brilliance", "helm-of-brilliance", {activities: {
     a: activity("enchant", {name: "Fire Opal Flames", effects: [{_id: "flames"}]}),
