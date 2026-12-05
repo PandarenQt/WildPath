@@ -39,7 +39,7 @@
     "effect: \"Carrying Message\" marks its creature (narrative)"
   ],
   "Animal Shapes [phbsplAnimalShap]": [
-    "not automated (utility): using it spends its cost; its description says the rest"
+    "transform: one form for every target (each may have its own), the later Magic action reshaping them, ending it as a Bonus Action and what a creature may do in its form are by hand"
   ],
   "Animate Dead [phbsplAnimateDea]": [
     "activation: 1 minute is not an action-economy cost"
@@ -1009,7 +1009,7 @@
     "Troll Spawn: \"Troll\" is passive or triggered (narrative): not automated"
   ],
   "True Polymorph [phbsplTruePolymo]": [
-    "save: a failure marks its creature only; what it does is by hand"
+    "transform: a creature the caster chooses; an object form, lasting until dispelled after a full hour's Concentration, and what the creature may do in its form are by hand"
   ],
   "True Resurrection [phbsplTrueResurr]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",

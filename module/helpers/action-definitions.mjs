@@ -1293,6 +1293,12 @@ function validateTransform(definition, errors) {
     || transform.copies.some(type => (typeof type !== "string") || !type)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.copies", "A transform's copies is a list of Item types."));
   }
+  // Its Challenge Rating cap: its user's own ("self"), or a fixed one (Animal Shapes' 4).
+  const challenge = transform.limits?.challenge;
+  if ( (challenge !== undefined) && (challenge !== "self") && !((typeof challenge === "number") && (challenge >= 0)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.limits.challenge",
+      "A transform's limits.challenge is \"self\" or a Challenge Rating of 0 or more."));
+  }
   if ( (transform.status !== undefined) && ((typeof transform.status !== "string") || !transform.status) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.status", "A transform's status is a status id."));
   }

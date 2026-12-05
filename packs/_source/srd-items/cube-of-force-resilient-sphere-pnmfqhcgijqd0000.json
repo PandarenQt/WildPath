@@ -46,7 +46,24 @@
         "ability": "agility",
         "dc": {
           "value": 17
-        }
+        },
+        "rollOutcomes": [
+          {
+            "type": "RollOutcome",
+            "data": {
+              "domains": [
+                "save"
+              ],
+              "outcome": "automatic-failure"
+            },
+            "predicate": {
+              "equals": {
+                "path": "save.allied",
+                "value": true
+              }
+            }
+          }
+        ]
       },
       "effects": [
         {

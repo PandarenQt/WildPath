@@ -1352,6 +1352,10 @@ Blight (`srd-items/blight-phbsplBlight0000.json`, Plants) and the Sprite's Heart
 automatically" (the dragons, the Chuul) is another mechanic, and the Net's "Huge or larger" needs a saver-size fact this
 does not add. Like `save.rollModes`, only the first save reads it, not a repeated one; and other outcomes (a
 `minimum-score`) are the saver's statistic's, not read from here.
+The context also carries `save.allied` (2026-12-06, gap cluster fw-transform): the saver's Token is the user's own or of
+its disposition (`alliedTokens`, not a neutral one). The converter writes one read with it, "An unwilling creature can make
+a Wisdom saving throw" (`unwillingSaveOutcomes`: `automatic-failure` while `save.allied`), on any converted save whose
+text says only an unwilling creature makes it (classes-and-spellcasting.md, Transformations).
 
 **A minimum d20 (2026-10-19, Reliable Talent).** `RollOutcome {domains: ["check.proficient"], outcome: "minimum-natural",
 threshold: 10}`: a check with its skill's proficiency reads `check.proficient`, and `resolveActorCheckStatistic` returns the

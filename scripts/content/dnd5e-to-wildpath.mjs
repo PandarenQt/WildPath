@@ -365,11 +365,28 @@ function followingEffects(document) {
  * Spells whose failed save transforms the creature (2024 Polymorph): every statistic of the Beast's stat block (its
  * abilities, AC and Speed), none of its own Items, and the Beast's Hit Points as Temporary Hit Points, until they are
  * gone. Its caster chooses the Beast; the authority refuses one above the creature's Challenge Rating or level.
+ * 2024 True Polymorph's creature into creature is the same over every converted creature (`forms: "any"`), its Temporary
+ * Hit Points vanishing when it ends rather than ending it. Converter-only keys: `forms`, `label` (the choice's).
  */
+const FORM_STATISTICS = Object.freeze(["abilities.might.value", "abilities.agility.value", "abilities.fortitude.value",
+  "abilities.intellect.value", "abilities.wits.value", "abilities.presence.value", "defenses.ac.value", "resources.movement.base"]);
 const TRANSFORM_ON_FAILURE = Object.freeze({
-  polymorph: {takes: ["abilities.might.value", "abilities.agility.value", "abilities.fortitude.value", "abilities.intellect.value",
-    "abilities.wits.value", "abilities.presence.value", "defenses.ac.value", "resources.movement.base"], keepItemTypes: [],
-  temporaryHealth: "form"}
+  polymorph: {takes: FORM_STATISTICS, keepItemTypes: [], temporaryHealth: "form"},
+  "true-polymorph": {forms: "any", label: "Creature", takes: FORM_STATISTICS, keepItemTypes: [], temporaryHealth: "form",
+    untilTemporaryHealthLost: false}
+});
+
+/**
+ * Spells that transform willing creatures, with no save (2024 Animal Shapes): each target takes the form its caster
+ * chooses among the converted creatures `forms` admits (`type`, `maxCr`, `maxSize`), capped again by the authority
+ * (`limits.challenge`) in place of the target's own Challenge Rating, for its duration. Animal Shapes keeps the creature's
+ * Intelligence, Wisdom and Charisma (the default form statistics) and its features, its gear melding.
+ * shortcut: one form for every target (the text lets each have its own) and no later reshaping Magic action; upgrade
+ * with a choice per target.
+ */
+const TARGETS_TRANSFORM = Object.freeze({
+  "animal-shapes": {forms: {type: "beast", maxCr: 4, maxSize: "large"}, transform: {keepItemTypes: ["feature"],
+    temporaryHealth: "form", untilTemporaryHealthLost: false, limits: {challenge: 4}, duration: {value: 24, units: "hours"}}}
 });
 
 /**
@@ -386,8 +403,8 @@ const SELF_TRANSFORM = Object.freeze({
 });
 
 /**
- * The creatures a transformation may choose from, by their dnd5e creature documents: `{uuid, name, cr, type}` (its creature
- * type: Polymorph's and Wild Shape's are the Beasts), weakest first. Not a spell's or an item's own stat block, which has no
+ * The creatures a transformation may choose from, by their dnd5e creature documents: `{uuid, name, cr, type, size?}` (its
+ * creature type: Polymorph's and Wild Shape's are the Beasts; its size, Animal Shapes' "Large or smaller"), weakest first. Not a spell's or an item's own stat block, which has no
  * creature type of its own ("custom": an Arcane Eye, a Carpet of Flying, an illusion) or no Challenge Rating (a summon
  * whose statistics scale with its spell: Draconic Spirit, Find Steed's steeds, Giant Insect, the Animated Objects).
  */
@@ -395,7 +412,8 @@ export function creatureFormsOf(documents, uuidOf) {
   return documents.filter(document => (document.type === "npc") && (document.system?.details?.cr != null)
     && !["", "custom"].includes(document.system?.details?.type?.value ?? ""))
     .map(document => ({uuid: uuidOf(document), name: document.name, cr: number(document.system?.details?.cr) ?? 0,
-      type: document.system?.details?.type?.value ?? ""}))
+      type: document.system?.details?.type?.value ?? "",
+      ...(DND_SIZES[document.system?.traits?.size] ? {size: DND_SIZES[document.system.traits.size]} : {})}))
     .sort((a, b) => (a.cr - b.cr) || a.name.localeCompare(b.name));
 }
 
@@ -839,6 +857,24 @@ function selfTransformDefinition({document, activity, system, spell, level, note
   const definition = manualDefinition({document, activity, system, spell, level, notes, pool});
   return {...definition, range: {type: "self"}, targeting: {type: "self"}, configuration: [...(definition.configuration ?? []), choice],
     transform: {choiceId: choice.id, ...transform}};
+}
+
+/**
+ * A spell that transforms its willing targets (TARGETS_TRANSFORM): any number of them within its range (its "willing
+ * creatures" keep it off hostile ones, WILLING), each into the one form chosen. Null for another, or without forms.
+ */
+function targetsTransformDefinition({document, activity, system, spell, level, notes, pool, forms=[]}) {
+  const entry = TARGETS_TRANSFORM[identifierOf(document)];
+  const {type, maxCr, maxSize} = entry?.forms ?? {};
+  const eligible = entry ? forms.filter(form => (form.type === type) && (form.cr <= maxCr)
+    && (CREATURE_SIZES.indexOf(form.size) >= 0) && (CREATURE_SIZES.indexOf(form.size) <= CREATURE_SIZES.indexOf(maxSize))) : [];
+  if ( !eligible.length ) return null;
+  const choice = {id: "form", type: "select-one", label: "Form", required: true,
+    options: eligible.map(form => ({id: form.uuid, label: `${form.name} (CR ${form.cr})`}))};
+  const definition = manualDefinition({document, activity, system, spell, level, notes, pool});
+  notes.push("transform: one form for every target (each may have its own), the later Magic action reshaping them, ending it as a Bonus Action and what a creature may do in its form are by hand");
+  return {...definition, range: rangeOf({activity, system, document}), targeting: {type: "multiple", required: true, count: 20, ...UP_TO},
+    configuration: [...(definition.configuration ?? []), choice], transform: {choiceId: choice.id, targets: true, ...structuredClone(entry.transform)}};
 }
 
 /**
@@ -3750,11 +3786,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     let definition = ((activity === weaponUsed?.activity)
       ? weaponUseDefinition({document, activity, folds: weaponUsed.folds, system, spell, level, pool, notes}) : null)
       ?? selfTransformDefinition({document, activity, system, spell, level, notes, pool, forms})
+      ?? targetsTransformDefinition({document, activity, system, spell, level, notes, pool, forms})
       ?? ((trades && (activity.type === "utility")) ? {...manualDefinition({document, activity, system, spell, level, notes,
       pool, names, scales}), range: {type: "self"}, targeting: {type: "self"}} : null)
       ?? (ownTeleport ? teleportDefinition({document, activity: ownTeleport, system, spell, level, notes, pool}) : null)
       ?? commonActivity({document, activity, system, spell, level, pool, notes}) ?? (ACTIVITIES.has(activity.type)
-      ? convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC, creature, beasts, names})
+      ? convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC, creature, beasts, forms, names})
       : ((activity.type === "summon") ? summonDefinition({document, activity, system, spell, level, notes, pool, creatures, names, beasts, scales,
         tables})
         : ((activity.type === "teleport") ? teleportDefinition({document, activity, system, spell, level, notes, pool})
@@ -11324,6 +11361,17 @@ const QUOTED = /(?:"|“|&quot;)([^"”&]+)(?:"|”|&quot;)/u;
 
 /** "a willing creature", "up to ten willing creatures": not "unwilling" (no word boundary inside it). */
 const WILLING = /\bwilling creatures?\b/iu;
+/**
+ * A save only an unwilling creature makes: "An unwilling creature can make a Wisdom saving throw" (True Polymorph), "If the
+ * target is an unwilling creature, it can make ..." (Enlarge/Reduce), "An unwilling target can make ..." (Plane Shift), "An
+ * unwilling creature must succeed on ..." (Resilient Sphere), "An unwilling creature that succeeds on ..." (Levitate). Its
+ * user and its allies fail it (`save.allied`), as `save.rollOutcomes`; null for other text.
+ * shortcut: an ally is not asked whether it is willing, as a willing creature's targeting is not (WILLING).
+ */
+export function unwillingSaveOutcomes(text) {
+  return /\b(?:an unwilling (?:creature|target) (?:can make|must succeed on|that succeeds on)|if the target is an unwilling creature, it can make) an? \w+ saving throw\b/iu.test(text) ? [{type: "RollOutcome",
+    data: {domains: ["save"], outcome: "automatic-failure"}, predicate: {equals: {path: "save.allied", value: true}}}] : null;
+}
 
 function administered(definition, document) {
   const drunk = (document.type === "consumable") && (document.system?.type?.value === "potion")
@@ -12376,7 +12424,7 @@ function heatedObject(definition, document, ownText, fixed, notes) {
       {label: "Worn", ids: ["heated-worn"]}], ["heated-held", "heated-worn"], "Heated object")]};
 }
 
-function convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC=null, creature=null, beasts=[],
+function convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC=null, creature=null, beasts=[], forms=[],
   names={}}) {
   const definition = baseDefinition({document, activity, system, spell, notes, pool, names, scales});
   // A numbered result of a roll (a Beholder's "2: Paralyzing Ray") repeats a save only as its own paragraph says.
@@ -12832,6 +12880,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
     definition.save.rollModes = [{schemaVersion: 1, id: "fighting-advantage", type: "RollMode",
       data: {domains: ["save"], mode: "advantage"}, predicate: {equals: {path: "save.fighting", value: true}}}];
   } else if ( advantageIf ) notes.push(`save: its Advantage if ${advantageIf} is by hand`);
+  // A save only an unwilling creature makes (True Polymorph, Enlarge/Reduce): its user and its allies fail it.
+  const unwilling = definition.save ? unwillingSaveOutcomes(plainText(document)) : null;
+  if ( unwilling ) definition.save.rollOutcomes = unwilling;
   // "it can't end the Prone condition on itself" (Hideous Laughter): that condition's row is locked, so its player cannot
   // take it off (refuseLockedEnding); only a row it can't find is left by hand.
   const kept = definition.save ? lockedCondition(plainText(document)) : null;
@@ -12915,13 +12966,17 @@ function convertActivity({document, activity, system, spell, level, scales, note
   effects.push(...intervalDrainEffects(document, effects, notes));
   if ( effects.length ) definition.effects = effects;
   // 2024 Polymorph: a creature that fails takes the form of a Beast its caster chooses (the converted Beasts).
-  const transform = TRANSFORM_ON_FAILURE[identifierOf(document)];
-  if ( transform && definition.save && beasts.length && !effects.length ) {
-    const choice = {id: "form", type: "select-one", label: "Beast", required: true,
-      options: beasts.map(beast => ({id: beast.uuid, label: `${beast.name} (CR ${beast.cr})`}))};
+  // True Polymorph: any converted creature.
+  const {forms: formsOf, label: formLabel, ...transform} = TRANSFORM_ON_FAILURE[identifierOf(document)] ?? {};
+  const eligible = (formsOf === "any") ? forms : beasts;
+  if ( transform.takes && definition.save && eligible.length && !effects.length ) {
+    const choice = {id: "form", type: "select-one", label: formLabel ?? "Beast", required: true,
+      options: eligible.map(form => ({id: form.uuid, label: `${form.name} (CR ${form.cr})`}))};
     definition.configuration = [...(definition.configuration ?? []), choice];
     definition.transform = {choiceId: choice.id, targets: true, ...transform, ...(concentration ? {concentration: true} : {})};
-    notes.push("transform: a Beast the caster chooses; what the creature may do in its form is by hand");
+    notes.push((formsOf === "any")
+      ? "transform: a creature the caster chooses; an object form, lasting until dispelled after a full hour's Concentration, and what the creature may do in its form are by hand"
+      : "transform: a Beast the caster chooses; what the creature may do in its form is by hand");
     return definition;
   }
   // A save with nothing else converted (Grease, Zone of Truth): the conditions its 2024 text gives on a failure, else a

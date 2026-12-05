@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1142 automated, 169 manual, 228 features. Creatures: 383.
+Items: 1143 automated, 168 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -66,7 +66,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ancient White Dragon | actors24 | Ancient White Dragon (9 items) | — |
 | Animal Friendship | spells24 | Animal Friendship (automated) | — |
 | Animal Messenger | spells24 | Animal Messenger (automated) | effect: "Carrying Message" marks its creature (narrative) |
-| Animal Shapes | spells24 | Animal Shapes (manual) | not automated (utility): using it spends its cost; its description says the rest |
+| Animal Shapes | spells24 | Animal Shapes (automated) | transform: one form for every target (each may have its own), the later Magic action reshaping them, ending it as a Bonus Action and what a creature may do in its form are by hand |
 | Animate Dead | spells24 | Animate Dead (automated) | activation: 1 minute is not an action-economy cost |
 | Animate Objects | spells24 | Animate Objects (automated) | — |
 | Animated Armor | actors24 | Animated Armor (3 items) | — |
@@ -1568,7 +1568,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Trident of Fish Command | equipment24 | Trident of Fish Command (attack) (automated), Trident of Fish Command (attack) (Two-Handed) (automated), Trident of Fish Command: Dominate Beast (automated) | — |
 | Troll | actors24 | Troll (6 items) | Charge: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Troll Limb | actors24 | Troll Limb (4 items) | Troll Spawn: "Troll" is passive or triggered (narrative): not automated |
-| True Polymorph | spells24 | True Polymorph (automated) | save: a failure marks its creature only; what it does is by hand |
+| True Polymorph | spells24 | True Polymorph (automated) | transform: a creature the caster chooses; an object form, lasting until dispelled after a full hour's Concentration, and what the creature may do in its form are by hand |
 | True Resurrection | spells24 | True Resurrection (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 hour is not an action-economy cost |
 | True Seeing | spells24 | True Seeing (automated) | — |
 | True Strike | spells24 | True Strike (automated) | — |

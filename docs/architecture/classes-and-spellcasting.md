@@ -581,9 +581,38 @@ the 1×1 Token.
   (rule-elements.md) is offered in Wild Shape and never in Polymorph. Other uses: a homebrew form's own riders or
   Armor Class while it lasts, a "polymorphed" marker on a spell's targets.
 
+- **Willing targets, a fixed cap, True Polymorph (2026-12-06, gap cluster fw-transform).** Three additions to `targets: true`,
+  each optional:
+  - **No save: every target.** The creatures it transforms are `rolledTargets(state, definition, "failure")`: those that
+    failed its save, an attack's those it hit, or with neither every target it resolved. A target left out of the save
+    (`TARGET_SKIPPED`) is not one that failed, which the loop counted before.
+  - **`limits: {challenge: <number>}`** caps the form's Challenge Rating at that number (`formBeyondLimits`, refused before
+    anything is paid, beside `"self"`), and for its targets replaces Polymorph's cap of each creature's own Challenge
+    Rating or level, so a level 1 creature may take a CR 4 form. Validation takes `"self"` or a number of 0 or more.
+  - **`duration` (`{value, units}` or `{class, perLevel}`, its user's class level) and `untilTemporaryHealthLost: false`**
+    reach its targets as they reach its user's own form: the form expires, and its Temporary Hit Points vanish when it
+    ends rather than ending it.
+  - **A willing creature's save.** The save context carries `save.allied`: the saver's Token is the user's own or of its
+    disposition (`alliedTokens`; a neutral one is not). An Action's `save.rollOutcomes` reads it, so "An unwilling creature
+    can make a Wisdom saving throw" is `{type: "RollOutcome", data: {domains: ["save"], outcome: "automatic-failure"},
+    predicate: {equals: {path: "save.allied", value: true}}}` (the converter's `unwillingSaveOutcomes`, on any save whose
+    text says so: True Polymorph, Enlarge/Reduce, Levitate, Resilient Sphere, Plane Shift). shortcut: an ally is not asked
+    whether it is willing, as `targeting.notHostile` does not ask; a neutral creature makes the save (its willingness is
+    unknown), though `notHostile` lets a no-save spell such as Animal Shapes target it.
+  - **As converted.** 2024 True Polymorph is a `TRANSFORM_ON_FAILURE` row over every converted creature (`forms: "any"`,
+    the choice labelled Creature): all six abilities, AC and Speed, none of its Items, the form's Hit Points as Temporary
+    Hit Points that vanish when it ends, its concentration, and the willing save above. 2024 Animal Shapes is a
+    `TARGETS_TRANSFORM` row: any number of willing targets within range (`notHostile`, its "willing creatures"), no save,
+    the Beasts of CR 4 or lower and Large or smaller (`creatureFormsOf` now keeps each form's `size`), `limits:
+    {challenge: 4}`, 24 hours, its Temporary Hit Points not ending it, keeping its Intelligence, Wisdom, Charisma and
+    features. By hand (their notes): True Polymorph's object forms and its lasting until dispelled after a full hour's
+    Concentration (that concentration ending at the hour ends it); Animal Shapes' different form for each target, the
+    later Magic action reshaping them, and ending it as a Bonus Action. Nothing checked in live Foundry.
+
 Not yet:
 
-- True Polymorph (an object, a creature into an object, permanence) and what a creature may do in its form (speech).
+- True Polymorph's object forms (an object into a creature, a creature into an object) and its permanence, a choice of
+  form per target, and what a creature may do in its form (speech).
 
 Live (two browsers, 14.369): Player1 turned their Shifter into a Bear, which gave Might 18 and AC 13, and
 used the copied Bite through the GM's authority. The goblin went from 20 to 15, the Action was spent and a

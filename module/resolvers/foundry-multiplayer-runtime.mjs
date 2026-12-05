@@ -16,7 +16,7 @@ import {
   foundryUserDirectory
 } from "../adapters/foundry-v14-resolution-socket-adapter.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {brokenConcentrationTargets, outcomeTargets, pushable} from "../helpers/forced-movement.mjs";
+import {brokenConcentrationTargets, outcomeTargets, pushable, rolledTargets} from "../helpers/forced-movement.mjs";
 import {createFoundryV14UserQueryTransport} from "../adapters/foundry-v14-user-query-transport.mjs";
 import {createDisclosureRoutedTransport} from "../adapters/disclosure-routed-transport.mjs";
 import {createFoundryV14ChatCardAdapter} from "../adapters/foundry-v14-chat-card-adapter.mjs";
@@ -1817,36 +1817,41 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
     return null;
   }
   const policy = transformationPolicy(spec);
+  // It lasts a share of its user's class level (Wild Shape: half the druid level, in hours, rounded down), or a fixed
+  // duration (Shapechange's hour, Animal Shapes' 24 hours), for its user's own form and its targets' alike.
+  const levels = Number(actor.system?.classes?.find?.(entry => entry.id === spec.duration?.class)?.level) || 0;
+  const value = !spec.duration ? 0 : (spec.duration.class ? Math.floor(levels * (Number(spec.duration.perLevel) || 0))
+    : (Number(spec.duration.value) || 0));
+  const duration = (value > 0) ? {value, units: spec.duration.units ?? "hours"} : null;
   if ( !spec.targets ) {
     // 2014 Wild Shape: the form's Hit Points as Temporary Hit Points, reverting once they are gone (its limits were
     // checked when it was used). 2024 Shapechange (`untilTemporaryHealthLost: false`) goes on without them.
-    // It lasts a share of its class's level (Wild Shape: half the druid level, in hours, rounded down), or a fixed
-    // duration (Shapechange's hour), and with `concentration` ends with its user's concentration too.
-    const levels = Number(actor.system?.classes?.find?.(entry => entry.id === spec.duration?.class)?.level) || 0;
-    const value = !spec.duration ? 0 : (spec.duration.class ? Math.floor(levels * (Number(spec.duration.perLevel) || 0))
-      : (Number(spec.duration.value) || 0));
+    // With `concentration` it ends with its user's concentration too.
     const tokenId = state.source?.tokenId ?? null;
     return actor.transform(form, {...policy, ...((spec.temporaryHealth === "form")
       ? {temporaryHealth: Number(form.system?.resources?.health?.max) || 0, untilTemporaryHealthLost: spec.untilTemporaryHealthLost !== false} : {}),
-    ...(value > 0 ? {duration: {value, units: spec.duration.units ?? "hours"}} : {}),
+    ...(duration ? {duration} : {}),
     ...((spec.concentration && tokenId) ? {concentrationRef: `token:${tokenId}`} : {}),
     ...((spec.inPlace && hostToken) ? {inPlace: await inPlaceRecord(state, hostToken, actor, fromUuid)} : {})});
   }
-  // Polymorph: each creature that failed its save takes the form, unless the form's Challenge Rating is above its own
-  // (or its level). It gains the form's Hit Points as Temporary Hit Points, and reverts when they are gone or when its
-  // caster's concentration ends.
+  // Polymorph: each creature that failed its save (an attack's: each it hit; with neither, each target: Animal Shapes'
+  // willing creatures) takes the form, unless the form's Challenge Rating is above its own (or its level); a fixed cap (`limits.challenge`, a number,
+  // refused before anything is paid) replaces that. It gains the form's Hit Points as Temporary Hit Points, and reverts
+  // when they are gone (not with `untilTemporaryHealthLost: false`), when its caster's concentration ends, or after its
+  // `duration`.
   const source = await fromUuid?.(String(state.source?.tokenRef ?? ""));
   const scene = source?.parent ?? null;
+  const capped = typeof spec.limits?.challenge === "number";
   const transformed = [];
-  for ( const entry of state.results?.saveResolution?.results ?? [] ) {
-    const target = (entry.ok && (entry.success === false)) ? scene?.tokens?.get?.(String(entry.target?.tokenId ?? ""))?.actor : null;
+  for ( const ref of rolledTargets(state, state.actionDefinition, "failure") ) {
+    const target = scene?.tokens?.get?.(String(ref?.tokenId ?? ""))?.actor;
     if ( !target?.transform ) continue;
     // Immutable Form (a golem): a creature that can't shape-shift keeps its shape.
     if ( target.getConditionImmunities?.(source?.actor ?? null, {giving: true})?.includes?.("transformed") ) {
       gmNotice("WILDPATH.NOTICE.CannotShapeShift", {name: target.name ?? ""});
       continue;
     }
-    if ( creatureRank(form) > Math.max(creatureRank(target), 0) ) {
+    if ( !capped && (creatureRank(form) > Math.max(creatureRank(target), 0)) ) {
       gmNotice("WILDPATH.NOTICE.FormTooStrong", {form: form.name ?? "", name: target.name ?? ""});
       globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.TooMighty",
         {form: form.name, target: target.name}) ?? `${form.name} is beyond ${target.name}.`);
@@ -1854,7 +1859,8 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
     }
     transformed.push(await target.transform(form, {...policy,
       temporaryHealth: (spec.temporaryHealth === "form") ? (Number(form.system?.resources?.health?.max) || 0) : 0,
-      untilTemporaryHealthLost: spec.temporaryHealth === "form",
+      untilTemporaryHealthLost: (spec.temporaryHealth === "form") && (spec.untilTemporaryHealthLost !== false),
+      ...(duration ? {duration} : {}),
       concentrationRef: (spec.concentration && source?.id) ? `token:${source.id}` : null}));
   }
   return transformed;
@@ -2318,7 +2324,7 @@ const creatureRank = creature => Number(creature?.system?.details?.level ?? crea
  * Why a form is beyond its creature's limits, or null (2014 Wild Shape: CR 1/4 and no Fly or Swim Speed until druid
  * level 4, CR 1/2 and no Fly Speed until 8, then CR 1). `limits`: `{class, rows: {level: {cr, fly, swim}}}`; the row for
  * its class level. A row without `swim` allows swimming. `{challenge: "self"}` (2024 Shapechange): no Challenge Rating
- * above its creature's level or Challenge Rating.
+ * above its creature's level or Challenge Rating. `{challenge: <number>}` (Animal Shapes' 4): none above that.
  */
 export function formBeyondLimits(limits, actor, form) {
   const name = form?.name ?? "";
@@ -2327,6 +2333,10 @@ export function formBeyondLimits(limits, actor, form) {
     const rank = creatureRank(actor);
     return (challenge > rank) ? (globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.BeyondChallenge", {form: name, challenge, rank})
       ?? `${name} (CR ${challenge}) is beyond level or CR ${rank}.`) : null;
+  }
+  if ( typeof limits?.challenge === "number" ) {
+    return (challenge > limits.challenge) ? (globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.BeyondChallengeCap",
+      {form: name, challenge, cap: limits.challenge}) ?? `${name} (CR ${challenge}) is beyond CR ${limits.challenge}.`) : null;
   }
   if ( !limits?.rows ) return null;
   const level = (actor?.system?.classes ?? []).filter(entry => (entry?.id ?? entry?.identifier) === limits.class)
@@ -3170,6 +3180,8 @@ export function checkContext(actor, {ability=null, skill=null}={}) {
  * `save.fromSource`: the conditions the saver bears from the Action's user (`{eldritch-struck: true}`: Eldritch Strike).
  * `save.fighting`: the saver's Token is a Combatant of a started combat, hostile to the user's Token ("Advantage if
  * you or your allies are fighting it").
+ * `save.allied`: the saver's Token is the user's own or of its disposition (alliedTokens), so an Action's `save.rollOutcomes`
+ * can fail it for a willing creature ("An unwilling creature can make a Wisdom saving throw": True Polymorph).
  */
 export function saveContext(definition, ability, token=null, {saver=null, source=null, sourceToken=null, game=globalThis.game}={}) {
   const tags = definition?.tags ?? [];
@@ -3182,7 +3194,8 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   // `save.sourceType`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
   // `save.saverType` and `save.saverSubtype`: what the saver is, for its Action's `save.rollOutcomes` ("demons succeed
   // automatically"), whose predicates see no saver Actor.
-  return {context: {save: {ability, fighting, fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
+  const allied = Boolean(token && sourceToken && ((token.id === sourceToken.id) || alliedTokens(sourceToken, token)));
+  return {context: {save: {ability, fighting, allied, fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
     sourceType: source?.system?.details?.type || null, saverType: saver?.system?.details?.type || null,
     saverSubtype: saver?.system?.details?.subtype || null},
     tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
