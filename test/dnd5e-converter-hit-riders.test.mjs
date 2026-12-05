@@ -135,35 +135,40 @@ test("W4: what a 20 adds beyond its extra damage, keyed on that damage: an Exhau
   assert.deepEqual(triggers(enchantOf(plain)), []);
 });
 
-test("W5: a 20's slaying save rides its carrier inline from the save it names, whose own Item stays as it was (never free by hand)", () => {
+test("W5: a 20's slaying save rides its carrier inline from the save it names, which makes no Item of its own (never free by hand)", () => {
   const text = "<strong>Life Stealing.</strong> The weapon has [[/r 1d8 + 1]] charges. When you attack a creature that has fewer than 100 Hit "
     + "Points with this weapon and roll a 20 on the d20 for the attack roll, the creature must succeed on a DC 15 Constitution saving throw or "
     + "be slain instantly. Constructs and Undead succeed on the save automatically.";
-  const charge = {targets: [{type: "itemUses", value: "1"}]};
-  const lifeStealing = save(15, "con", {name: "Life Stealing", activation: {type: "action", override: false}, consumption: charge});
+  const charge = {targets: [{type: "activityUses", value: "1"}]};
+  const lifeStealing = save(15, "con", {name: "Life Stealing", activation: {type: "action", override: false}, consumption: charge,
+    uses: {spent: 0, recovery: [], max: "5"}});
   const stealer = convertItem(template("Nine Lives Stealer", text, {bonus: 2, others: {s: lifeStealing}}));
   const [rider] = triggers(enchantOf(stealer));
   assert.deepEqual([rider.id, rider.data.event, rider.data.match, rider.data.policy], ["hit-rider-slain", "attack.hit",
     {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["enchanted:nine-lives-stealer"]}, "always"]);
-  // The save's own Item keeps its Action cost, with no Trigger: using it by hand is what it was.
-  const life = actions(stealer).find(item => item.system.definition.save);
-  assert.deepEqual(triggers(life), []);
-  assert.equal(life.flags.wildpath.reactionPolicy, undefined);
-  assert.ok(life.system.definition.costs.allOf.some(cost => cost.capability === "action"));
-  const charges = life.system.definition.costs.allOf.filter(cost => cost.capability !== "action");
-  // Inline: its other costs (its charge, in the SRD), no Action in the middle of a hit; Dead on a failure.
-  assert.deepEqual(rider.data.action.costs, {allOf: charges});
-  assert.deepEqual(rider.data.action.save, life.system.definition.save);
+  // The save makes no Item of its own (no save-or-die Action to use by hand), and leaves no "what it does" note.
+  assert.deepEqual(actions(stealer).filter(item => item.system.definition.save), []);
+  assert.equal(actions(stealer).length, 1);
+  assert.equal(stealer.notes.some(note => /rolled|passive/u.test(note)), false);
+  // Inline: its charge, which the carrier now grants, and no Action in the middle of a hit; Dead on a failure.
+  const charges = rider.data.action.costs.allOf;
+  assert.deepEqual(charges.map(cost => cost.capability), ["nine-lives-stealer-life-stealing"]);
+  assert.ok(enchantOf(stealer).system.ruleElements.some(rule => (rule.type === "GrantResource")
+    && (rule.data.resourceId === "nine-lives-stealer-life-stealing")), "its charges ride the carrier");
+  assert.equal(new Set(enchantOf(stealer).system.ruleElements.map(rule => rule.id)).size, enchantOf(stealer).system.ruleElements.length, "no rule twice");
+  assert.deepEqual(rider.data.action.save, {ability: "fortitude", dc: {value: 15}});
   assert.deepEqual(rider.data.action.effects, [{id: "effect-1", type: "condition", conditionId: "dead", saveOutcomePolicy: "failure"}]);
-  assert.equal(rider.data.action.id, `${life.system.definition.id}:slain`);
+  assert.match(rider.data.action.id, /:slain$/u);
   valid(rider.data.action);
   const of = (die, value, targetType) => evaluatePredicate(rider.data.triggerPredicate, {targetType, targetHealth: {value},
     event: {data: {attackResults: [{roll: {die}}]}}}).ok;
   assert.deepEqual([of(20, 99, "humanoid"), of(20, 100, "humanoid"), of(19, 10, "humanoid"), of(20, 10, "undead"), of(20, 10, "construct")],
     [true, false, false, false, false]);
   // A save of another DC is not the one it names: no rider.
-  const other = convertItem(template("Nine Lives Stealer", text, {others: {s: save(13, "con", {name: "Life Stealing"})}}));
+  const other = convertItem(template("Nine Lives Stealer", text, {others: {s: save(13, "con", {name: "Life Stealing",
+    activation: {type: "action", override: false}})}}));
   assert.deepEqual(actions(other).flatMap(triggers), []);
+  assert.equal(actions(other).filter(item => item.system.definition.save).length, 1, "its save keeps its Item");
 
   // Giants' Bane: its 1000 damage dropped for Dead, a Giant only, while either paired item is worn attuned; the SRD Hill
   // belt's other spelling counts too, so nothing of the pair is by hand.
@@ -172,8 +177,8 @@ test("W5: a 20's slaying save rides its carrier inline from the save it names, w
     + "<strong>Giants' Bane.</strong> When you roll a 20 on the d20 for an attack roll made with this weapon against a Giant, the creature must "
     + "succeed on a DC 17 Constitution saving throw or die.", {others: {s: save(17, "con", {name: "Giants' Bane (On Crit)",
     activation: {type: "action", override: false}, damage: {parts: [{number: null, denomination: null, bonus: "1000", types: []}]}})}}));
-  const bane = actions(hammer).find(item => item.system.definition.save);
-  assert.deepEqual([triggers(bane), bane.system.definition.costs.allOf], [[], [{capability: "action", amount: 1}]], "as it was");
+  // No free 1000-damage save Action beside it.
+  assert.deepEqual(actions(hammer).filter(item => item.system.definition.save), []);
   const [giants] = triggers(enchantOf(hammer));
   assert.deepEqual([giants.data.action.damage, giants.data.action.costs], [undefined, {allOf: []}]);
   assert.deepEqual(giants.data.whileFeature, ["belt-of-giant-strength", "hil-belt-of-giant-strength", "gauntlets-of-ogre-power"]);
@@ -188,6 +193,15 @@ test("W5: a 20's slaying save rides its carrier inline from the save it names, w
   const [swing] = actions(maul);
   assert.ok(swing.system.definition.tags.includes("hit:test-maul"));
   assert.deepEqual(triggers(swing).map(rule => rule.data.match.tagsAll), [["hit:test-maul"]]);
+  // Gear whose first activity is the save folded into the rider: that save held the document's id, which its gear does not
+  // take (it would otherwise inherit a world copy's old grant of the save's Action).
+  const club = {...weapon("Test Club", "When you roll a 20 on the d20 for an attack roll made with this weapon against a Giant, the "
+    + "creature must succeed on a DC 17 Constitution saving throw or die.", {s: save(17, "con", {activation: {type: "action", override: false}}), a: attack()}),
+  type: "equipment"};
+  const clubbed = convertItem(club);
+  assert.deepEqual(actions(clubbed).filter(item => item.system.definition.save), []);
+  assert.ok(clubbed.items.some(item => item.type === "gear"), "it is gear");
+  assert.equal(clubbed.items.some(item => item._id === club._id), false, "nothing takes the folded save's id");
 });
 
 test("Vorpal Sword: a 20 offers two options sharing one key, cut off a head or the extra damage; no Critical Hit note", () => {

@@ -1154,8 +1154,8 @@ function slainTag(document, activities) {
  * W5: the save activity its "roll a 20 ... or be slain" sentence names (DC and ability), as a Trigger for its carrier Item
  * with that save's Action inline (`definition`, as converted): offered at once (`always`) on a natural 20, costing nothing
  * of the turn's economy but keeping its charge (Nine Lives Stealer's), its damage parts (Giants' Bane's 1000) its
- * effect's (Dead) instead. Inline, so there is no free save-or-die Action Item to use by hand; the activity's own Item
- * stays as it was. shortcut: Nine Lives Stealer's charge is spent whenever it fires, a success too, where its text spends
+ * effect's (Dead) instead. Inline, so there is no free save-or-die Action Item to use by hand; the activity makes no Item
+ * of its own (its charges move to the carrier). shortcut: Nine Lives Stealer's charge is spent whenever it fires, a success too, where its text spends
  * it only on a kill; upgrade with an outcome-gated spend. shortcut: a rider keyed on `enchanted:<key>` (here and Vorpal
  * Sword's) answers every binding of that key, so two copies of one template on a creature each answer either weapon's 20;
  * upgrade to `weapon:{{host}}` inside the binding once the reaction provider finds Triggers on an Item's enchantment
@@ -3195,8 +3195,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const at = typed.findIndex(activity => activity._id === listed._id);
     return restated.filter(activity => (at < 0) || (typed.indexOf(activity) < at)).length;
   };
-  // The first activity held the document's id: left out, no other Item takes it.
-  const idTaken = restated.includes(typed[0]);
+  // The first activity held the document's id: left out (or folded into a slaying rider, below), no other Item takes it.
+  let idTaken = restated.includes(typed[0]);
   const activities = typed.filter(activity => !restated.includes(activity))
     .map((activity, index) => activationByHand(document, poisonUse(laterTurnUse(document, activity, index))))
     // "Action or Bonus Action" (2024 Scimitar of Speed: "one attack with it as a Bonus Action on each of your turns"): an
@@ -4360,7 +4360,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.ownTurn ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
     const slain = slainRider(document, activity, activities, reacting.system.definition);
-    if ( slain ) slainRiders.push(slain);
+    // The save is then its rider's alone (as Mace of Disruption's): no Item of its own, a save-or-die Action to use by hand,
+    // and none of its notes; its charges ride the carrier, which the rider spends.
+    if ( slain && riderCarrier ) {
+      slainRiders.push(slain, ...reacting.system.ruleElements.filter(rule => rule.type === "GrantResource"));
+      idTaken ||= (reacting._id === document._id);
+      continue;
+    }
     if ( listed === riderCarrier ) {
       carrierItem = reacting;
       const riders = textHitRiders(document, activities, definition.id);
@@ -4465,7 +4471,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const definitions = items.map(item => item.system?.definition).filter(Boolean);
   const triggeredSaves = new Set(definitions.flatMap(definition => definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
     .filter(rule => rule.type === "Trigger").map(rule => rule.data?.action?.save?.ability).filter(Boolean));
-  carrierItem?.system.ruleElements.push(...slainRiders);
+  carrierItem?.system.ruleElements.push(...slainRiders.filter(rule => !carrierItem.system.ruleElements.some(own => own.id === rule.id)));
   const drainFormulas = definitions.flatMap(definition => definition.effects ?? [])
     .filter(effect => effect.ruleElements?.some(rule => rule.id === "hit-point-drain")).map(effect => effect.amount?.formula);
   for ( const entry of activities.filter(entry => !pick(entry, system, "activation").type) ) {

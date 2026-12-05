@@ -549,7 +549,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
     type, "<Type>s and <Type>s succeed on the save automatically" as a `not oneOf`, and "wearing either a <Item> or
     <Item> to which you are also attuned" as `whileFeature: [slugs]` (noted: only those identifiers count). The copy
     drops the Action cost, `requires` and damage parts (Hammer of Thunderbolts' Giants' Bane, its 1000 untyped now Dead)
-    and keeps its charge (Nine Lives Stealer's Life Stealing). The save's own Item stays as it was, costing its Action.
+    and keeps its charge (Nine Lives Stealer's Life Stealing). The save makes no Item of its own (no save-or-die Action to use by hand); its GrantResource
+    rules (the charges the rider spends) move to the carrier, and a first activity folded this way leaves the document's
+    id to no other Item.
   - Vorpal Sword: "roll a 20 ... you cut off one of the creature's heads" with "Such a creature instead takes an extra N
     <Type> damage" is two offered options on `enchanted:<key>` sharing an `onceKey`, "(Cut Off a Head)" (Dead) and
     "(Extra N <Type>)" (`rider.damage`); whether it has a head, is too big or immune, and Legendary Resistance stay its

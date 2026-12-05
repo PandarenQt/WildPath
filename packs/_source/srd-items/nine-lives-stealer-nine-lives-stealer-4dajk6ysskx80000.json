@@ -186,6 +186,20 @@
             ]
           }
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "nine-lives-stealer-life-stealing-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "nine-lives-stealer-life-stealing",
+          "label": "Nine Lives Stealer (Life Stealing)",
+          "maximum": {
+            "type": "constant",
+            "value": 5
+          },
+          "recovery": "none"
+        }
       }
     ]
   },
