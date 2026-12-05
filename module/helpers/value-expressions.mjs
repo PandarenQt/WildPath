@@ -6,6 +6,7 @@
  * serialize, validate, and migrate.
  */
 import {deriveClassData} from "./spellcasting.mjs";
+import {relatedContext, relatedCreature} from "./related-creatures.mjs";
 
 export const VALUE_EXPRESSION_CODES = Object.freeze({
   OK: "OK",
@@ -82,6 +83,13 @@ export function evaluateValueExpression(expression, context={}) {
       return evaluateDiceExpression(expression, context);
     case "table":
       return evaluateTable(expression, context);
+    // `{creature, value}`: `value` worked out for a related creature of the rule (predicates.mjs `related`: its giver or
+    // summoner) as its `actor`; none there is an unknown value.
+    case "related": {
+      const actor = relatedCreature(expression.creature, context);
+      return actor ? evaluateValueExpression(expression.value, relatedContext(actor))
+        : fail(VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH, `No ${expression.creature} to read.`);
+    }
     default:
       return fail(VALUE_EXPRESSION_CODES.INVALID_EXPRESSION, `Unknown ValueExpression type: ${expression.type}`);
   }

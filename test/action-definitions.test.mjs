@@ -122,6 +122,12 @@ test("ActionDefinition preserves melee reach, attack, damage, Predicate, and Rul
   assert.equal(result.definition.ruleElements[0].type, "Modifier");
 });
 
+test("ActionDefinition accepts a damage bonus worked out for its creature's summoner (related ValueExpression)", () => {
+  const expression = {type: "related", creature: "summoner", value: {type: "ability-modifier", ability: "intellect"}};
+  const result = validateActionDefinition({...meleeFixture(), damage: [{id: "bonus", expression, damageType: "force"}]});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+});
+
 test("ActionDefinition preserves ranged normal and long range without scene fields", () => {
   const definition = {
     ...meleeFixture(),
@@ -386,6 +392,16 @@ test("ActionDefinition rejects malformed definitions with structured validation"
     },
     {
       definition: {...meleeFixture(), damage: [{id: "bad", expression: {type: "not-real"}, damageType: "fire"}]},
+      code: ACTION_DEFINITION_CODES.INVALID_VALUE_EXPRESSION
+    },
+    {
+      // A related creature's value names a creature it knows (gap framework 10), and a valid value.
+      definition: {...meleeFixture(), damage: [{id: "bad", expression: {type: "related", creature: "cousin", value: 1}, damageType: "fire"}]},
+      code: ACTION_DEFINITION_CODES.INVALID_VALUE_EXPRESSION
+    },
+    {
+      definition: {...meleeFixture(), damage: [{id: "bad", expression: {type: "related", creature: "summoner", value: {type: "not-real"}},
+        damageType: "fire"}]},
       code: ACTION_DEFINITION_CODES.INVALID_VALUE_EXPRESSION
     },
     {

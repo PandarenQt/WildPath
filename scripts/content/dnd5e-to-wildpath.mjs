@@ -715,13 +715,15 @@ const repeatText = text => text.replace(/&amp;Reference\[(\w+)[^\]]*\]/g, "$1")
  * Reactions an effect gives the creatures it is on, by "<feature>/<effect name>" (reaction-provider effectReactionItems).
  * Tasha's Protective Bond: when a creature with Emboldening Bond's effect is about to take damage, another bonded
  * creature within 30 feet of it may use its Reaction to teleport beside it and take all the damage instead; only while
- * the cleric who bonded them has Protective Bond (`giverItem`). shortcut: Expansive Bond's 60 feet and resistance are
- * not applied; upgrade with a range from the giver's features.
+ * the cleric who bonded them has Protective Bond (`giverItem`); within 60 feet once that cleric has Expansive Bond (a
+ * `related` predicate on the giver). shortcut: Expansive Bond's Resistance to the damage taken is not applied; upgrade
+ * with a redirect rider that halves it, gated the same way.
  */
 const EFFECT_REACTIONS = Object.freeze({
   "emboldening-bond/Bonded": [{schemaVersion: 1, id: "protective-bond", type: "Trigger", data: {kind: "reaction",
     event: "damage.applied", match: {phase: "before", notSourceTokenId: "{self}"}, giverItem: "protective-bond",
-    triggerPredicate: {all: [{equals: {path: "targetEffects.bonded", value: true}}, {atMost: {path: "toTarget.{self}.distance", value: 30}},
+    triggerPredicate: {all: [{equals: {path: "targetEffects.bonded", value: true}}, {any: [{atMost: {path: "toTarget.{self}.distance", value: 30}},
+      {all: [{atMost: {path: "toTarget.{self}.distance", value: 60}}, {related: {creature: "giver", predicate: {hasFeature: "expansive-bond"}}}]}]},
       {not: {equals: {path: "toTarget.{self}.self", value: true}}}]},
     action: {schemaVersion: 1, id: "action:protective-bond", label: "Protective Bond", costs: {allOf: [{capability: "reaction", amount: 1}]},
       range: {type: "self"}, targeting: {type: "self"}, rider: {redirectDamage: {to: "self"}, protects: "target", teleportNextTo: true}}}}]

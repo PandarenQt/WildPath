@@ -2,6 +2,7 @@ import {ECONOMY_CAPABILITIES, normalizeActivationCost} from "./action-economy.mj
 import {computeActivationCost} from "./actions.mjs";
 import {evaluatePredicate, PREDICATE_CODES} from "./predicates.mjs";
 import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
+import {RELATED_CREATURES} from "./related-creatures.mjs";
 import {
   DEFAULT_RULE_ELEMENT_REGISTRY,
   RULE_ELEMENT_CODES,
@@ -2627,6 +2628,9 @@ function validateExpressionShape(expression) {
       return validateExpressionShape(expression.value);
     case "dice":
       return validateDiceExpressionShape(expression);
+    case "related":
+      return RELATED_CREATURES.includes(expression.creature) ? validateExpressionShape(expression.value)
+        : {ok: false, reason: `Related ValueExpression requires a creature (${RELATED_CREATURES.join(", ")}).`};
     case "table": {
       const rows = Object.entries(isPlainObject(expression.rows) ? expression.rows : {});
       if ( !rows.length || rows.some(([threshold]) => !Number.isFinite(Number(threshold))) ) {

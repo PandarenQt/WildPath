@@ -281,7 +281,9 @@ export function evaluateRuleElement(definition, context={}, {
   if ( !ruleElement.enabled ) return ruleElementSkipped(ruleElement, RULE_ELEMENT_CODES.DISABLED, RULE_ELEMENT_TRACE_STATUS.DISABLED);
   if ( ruleElement.suppressed ) return ruleElementSkipped(ruleElement, RULE_ELEMENT_CODES.SUPPRESSED, RULE_ELEMENT_TRACE_STATUS.SUPPRESSED);
 
-  const predicate = evaluatePredicate(ruleElement.predicate, {ruleElement, source: ruleElement.source, ...context});
+  // The handler's values see the rule and its source as its predicate does (a `related` giver read through the source).
+  const ruleContext = {ruleElement, source: ruleElement.source, ...context};
+  const predicate = evaluatePredicate(ruleElement.predicate, ruleContext);
   if ( predicate.code === PREDICATE_CODES.INVALID ) {
     return ruleElementFailure(ruleElement, RULE_ELEMENT_CODES.INVALID, predicate.reason, predicate);
   }
@@ -302,7 +304,7 @@ export function evaluateRuleElement(definition, context={}, {
 
   let result;
   try {
-    result = handler(ruleElement, context);
+    result = handler(ruleElement, ruleContext);
   } catch (error) {
     return ruleElementFailure(ruleElement, RULE_ELEMENT_CODES.INVALID, error?.message ?? String(error), predicate);
   }

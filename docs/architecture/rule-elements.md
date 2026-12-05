@@ -237,6 +237,44 @@ bard's) Unarmored Defense, Martial Arts' Monk weapon rules and strikes, and Unar
 Shield; a barbarian's Unarmored Defense, Mage Armor and Draconic Resilience no armor; Fast Movement no Heavy armor. With
 no creature's Items in its context it holds. `requires` sees the creature (`requiresContext`'s `actor`).
 
+**Related creatures (2026-12-05, gap framework 10, first slice).** A rule can depend on another creature tied to it, read
+through one helper (`relatedCreature`, module/helpers/related-creatures.mjs) instead of a lookup per feature:
+- `giver`: the creature that gave the effect carrying the rule (`effectGiverActor`: its `sourceRef`, else `originRef`);
+  none for an Item's rule;
+- `summoner`: the creature that summoned the rule's own creature, named by its Token's summon link
+  (`flags.wildpath.summon.casterUuid`); none for a creature placed by hand.
+
+Two parts read them, in every rule whose context names its creature (`actor`) and its carrier (a Trigger's `owner`, or
+the rule's `source`, the uuid of its Item or effect, as an Actor's rules and Modifiers carry it, or a rule element's
+emitted Modifier through its source's `parent`): Modifiers, roll modes, extra damage, Triggers, a rule element's own
+values (an ArmorClass value, a GrantResource maximum: `evaluateRuleElement` gives its handler the rule's `source` as it
+gives its predicate) and the rest. A caller that knows them better passes `related: {giver?, summoner?}` (an Actor,
+null, or a function giving one when first read).
+- The predicate `{related: {creature: "giver" | "summoner", predicate}}` holds when `predicate` holds for that creature,
+  judged with it as `actor` (its features, `hasFeature`; its pools; `bloodied`; `wearing`; `equals` on
+  `actor.system.*`; its statuses as `hasCondition`). It fails with no such creature; an unknown creature or a malformed
+  inner predicate is invalid. Like `all`, it stands alone in its object.
+- The ValueExpression `{type: "related", creature, value}` works `value` out for that creature (an unknown value, so its
+  rule contributes nothing, with none). Validation refuses an unknown creature.
+- A reaction's trigger predicate is judged on its event, whose context names neither its creature nor its carrier, so
+  the reaction provider replaces its `related` parts as it offers the reaction (`bindRelated`: `{all: []}` holding,
+  `{any: []}` not): an Item's on its creature, an effect's on the effect's giver.
+
+It replaces the reaction provider's own giver lookup: an effect reaction's `giverItem: "<identifier>"` (kept, as packs
+carry it) is read as `{related: {creature: "giver", predicate: {hasFeature: "<identifier>"}}}`, so a Protective Bond's
+giver must hold the feature active and, if it needs attunement, attuned. Uses: Expansive Bond widening Protective
+Bond's 30 feet to 60 while its cleric has it (the converter's `EFFECT_REACTIONS`); a homebrew summon's +2 AC Modifier
+while its summoner has a feature (`{related: {creature: "summoner", predicate: {hasFeature: "improved-defender"}}}`), or
+its damage bonus of its summoner's Intelligence modifier (`{type: "related", creature: "summoner", value: {type:
+"ability-modifier", ability: "intellect"}}`).
+
+Kept beside it: a Trigger's `giver.distance` and `giver.statuses` (below), which also measure Tokens; `around.notSummoner`
+and `shared-healing`'s `from: "summoner"`, which compare Tokens rather than judge a creature. Not built yet (the book rows
+of the framework): the summoner's view of its summons (`summon`), a summon's extra damage gated on its summoner's mark on
+the target (Bestial Fury, Create Thrall), a feature changing the creatures another spell summons (Investment of the Chain
+Master), an after-cast effect on the creature a cast summoned (Planecaller's Codex), the companion command economy
+(Exceptional Training), and an `addDie` kept on a failure by its giver's feature (Unfailing Inspiration).
+
 **Damage profile context (2026-10-31).** A creature's damage profile (`getDamageProfile`) reads its rules with its
 conditions, the light its Token stands in (`inSunlight`, `inBrightLight`) and its place (`environment`, below): a Stars druid's Full of Stars resists
 while it has `starry-form`; a shadow dragon's Living Shadow resists outside Bright Light.

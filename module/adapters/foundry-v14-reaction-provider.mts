@@ -12,8 +12,8 @@ import {type HostileTurn, tokensHostile} from "./foundry-v14-hostility.mjs";
 import {deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {alliedTokens} from "./foundry-v14-auras.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
-import {conditionsFrom, effectActionDefinition, sourceRefDocument} from "../helpers/effect-sources.mjs";
-import {evaluatePredicate} from "../helpers/predicates.mjs";
+import {conditionsFrom, effectActionDefinition, effectGiverActor} from "../helpers/effect-sources.mjs";
+import {bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {replacedCosts} from "../helpers/action-configuration.mjs";
 import {isUnprepared} from "../helpers/spellcasting.mjs";
@@ -233,7 +233,9 @@ const slug = (name: unknown) => String(name ?? "").toLowerCase().replace(/[^a-z0
 /**
  * The reactions an effect on its creature gives it (a Trigger carrying its own Action, `data.action`: Protective Bond on
  * Emboldening Bond's "Bonded"), each as an Item of its own so it is offered like any other. One naming `giverItem` is
- * there only while the creature that gave the effect has that feature (its identifier: "protective-bond").
+ * there only while the creature that gave the effect has that feature (its identifier: "protective-bond"), read as the
+ * predicate `{related: {creature: "giver", predicate: {hasFeature}}}`; a `related` part of its trigger predicate is judged
+ * now, on the effect's giver (bindRelated: Expansive Bond's 60 feet), as the event's context names neither.
  */
 export function effectReactionItems(actor: ActorLike, {fromUuidSync = (globalThis as {fromUuidSync?: (uuid: string) => unknown}).fromUuidSync}:
   {fromUuidSync?: ((uuid: string) => unknown) | undefined} = {}): ItemLike[] {
@@ -241,11 +243,13 @@ export function effectReactionItems(actor: ActorLike, {fromUuidSync = (globalThi
     (effect.system?.ruleElements ?? []).filter(element => (element.type === "Trigger") && (element.data as Data | undefined)?.action)
       .flatMap(element => {
         const {action, giverItem, policy, ...data} = element.data as Data & {action: Data; giverItem?: string; policy?: string};
-        const sourceRef = effect.flags?.wildpath?.conditionEffect?.sourceRef;
-        if ( giverItem ) {
-          const giver = (sourceRef ? sourceRefDocument(sourceRef, {fromUuidSync}) : null) as {actor?: ActorLike; items?: Iterable<ItemLike>} | null;
-          const items = [...((giver?.items ?? giver?.actor?.items) ?? [])] as Array<ItemLike & {flags?: {wildpath?: {source?: {identifier?: string}}}}>;
-          if ( !items.some(item => (item.system?.active !== false) && (item.flags?.wildpath?.source?.identifier === giverItem)) ) return [];
+        // Its giver as every other rule on the effect reads it (its sourceRef, else its originRef).
+        const giver = () => (effectGiverActor as (effect: unknown, fromUuidSync: unknown) => unknown)(effect, fromUuidSync);
+        const related = {actor, related: {giver}};
+        const judge = evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean};
+        if ( giverItem && !judge({related: {creature: "giver", predicate: {hasFeature: giverItem}}}, related).ok ) return [];
+        for ( const key of ["triggerPredicate", "eventPredicate"] ) {
+          if ( data[key] ) data[key] = (bindRelated as (predicate: unknown, context: Data) => unknown)(data[key], related);
         }
         // Its giver's DC worked out now, and its effect's level (effectActionDefinition); none without a giver to read.
         const definition = (effectActionDefinition as (effect: unknown, action: Data, options: Data) => Data | null)(effect, action, {fromUuidSync});
@@ -380,7 +384,9 @@ function tokenReactions(token: TokenLike, {avoidedModes = [], scene}: {avoidedMo
         const spec = pickAround(definition.definition);
         const gate = spec ? {key: `${token.id}-${item.id}-${String(element.id ?? "trigger")}${data.eachAction ? `-${actionItem!.id}` : ""}`
           .replace(/\./g, "_"), spec} : null;
-        const ownPredicate = (data.triggerPredicate ?? data.eventPredicate ?? null) as Data | null;
+        // A `related` part (its creature's summoner) judged now: the event's context does not name its creature.
+        const ownPredicate = (bindRelated as (predicate: unknown, context: Data) => Data | null)(
+          data.triggerPredicate ?? data.eventPredicate ?? null, {actor, owner: item});
         const predicate = opportunity ? (ownPredicate ? {all: [opportunity, ownPredicate]} : opportunity) : ownPredicate;
         const trigger = reactionTrigger({
           id: `reaction:${token.id}:${item.id}:${String(element.id ?? "trigger")}${data.eachAction ? `:${actionItem!.id}` : ""}`,

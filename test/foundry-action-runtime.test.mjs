@@ -9378,7 +9378,7 @@ test("Protective Bond: a reaction an effect gives (Bonded), offered while its gi
     match: {phase: "before", notSourceTokenId: "{self}"}, giverItem: "protective-bond", action,
     triggerPredicate: {all: [{equals: {path: "targetEffects.bonded", value: true}}, {atMost: {path: "toTarget.{self}.distance", value: 30}},
       {not: {equals: {path: "toTarget.{self}.self", value: true}}}]}}};
-  const cleric = {uuid: "Actor.cleric", items: [{system: {active: true}, flags: {wildpath: {source: {identifier: "protective-bond"}}}}]};
+  const cleric = {uuid: "Actor.cleric", documentName: "Actor", items: [{system: {active: true}, flags: {wildpath: {source: {identifier: "protective-bond"}}}}]};
   const previous = globalThis.fromUuidSync;
   globalThis.fromUuidSync = uuid => (uuid === cleric.uuid ? cleric : null);
   t.after(() => { if ( previous === undefined ) delete globalThis.fromUuidSync; else globalThis.fromUuidSync = previous; });

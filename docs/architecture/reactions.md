@@ -721,8 +721,10 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
 
   - **Protective Bond** (Tasha's): Emboldening Bond's "Bonded" effect carries a Trigger with its own Action
     (`data.action`). The provider offers it as an Item of its creature (`effectReactionItems`), only while the cleric
-    who gave the effect has Protective Bond (`giverItem`).
-    - **Offered to:** a bonded creature within 30 ft of another bonded creature that is about to take damage
+    who gave the effect has Protective Bond (`giverItem`, read as a `related` predicate on the giver: rule-elements.md
+    "Related creatures").
+    - **Offered to:** a bonded creature within 30 ft (60 ft while that cleric has Expansive Bond) of another bonded
+      creature that is about to take damage
       (`targetEffects.bonded`: the first damaged creature's effects by name).
     - **What it does:** it takes the damage (`redirectDamage: {to: "self"}`) and teleports to the nearest free space
       beside that creature (`teleportNextTo` → `riderTeleport`, `spaceBeside`).

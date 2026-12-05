@@ -1,10 +1,13 @@
 import {collectionContents} from "./collections.mjs";
-import {ENTITY_REF_KINDS, parseEntityRef} from "./entity-refs.mjs";
 import {RULE_ELEMENT_TYPES, collectRuleElementContributions, normalizeRuleElementType} from "./rule-elements.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
+import {effectGiverActor, sourceRefDocument} from "./related-creatures.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
 // A cycle (action-definitions reaches this module through combat-statistics); read only inside functions.
 import {validateActionDefinition} from "./action-definitions.mjs";
+
+// Moved to related-creatures.mjs (predicates read them there); kept exported here for their readers.
+export {effectGiverActor, sourceRefDocument};
 
 /**
  * Where a creature's effects came from. A condition or custom effect names its source by Actor or Token ref, or by
@@ -32,20 +35,6 @@ export function effectsFrom(holder, source, game=globalThis.game, {disabled=fals
     const ref = String(flag.sourceRef ?? flag.originRef ?? effect?.origin ?? "").replace(/^uuid:/, "");
     return ref && (disabled || !effect.disabled) && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
   });
-}
-
-/**
- * What an effect's source ref names, or null: an Actor for a WildPath creature ref (`actor:<id>`, or `token:<id>` /
- * `token:<scene>.<id>` on any Scene, an unlinked Token's own Actor), else the document its uuid names (`uuid:` optional).
- */
-export function sourceRefDocument(ref, {fromUuidSync=globalThis.fromUuidSync, game=globalThis.game}={}) {
-  const parsed = parseEntityRef(String(ref ?? ""));
-  if ( parsed.kind === ENTITY_REF_KINDS.ACTOR ) return collectionContents(game?.actors).find(actor => actor?.id === parsed.id) ?? null;
-  if ( parsed.kind === ENTITY_REF_KINDS.TOKEN ) return collectionContents(game?.scenes)
-    .filter(scene => !parsed.scope || (scene.id === parsed.scope))
-    .flatMap(scene => collectionContents(scene.tokens)).find(token => token?.id === parsed.id)?.actor ?? null;
-  const uuid = (parsed.kind === ENTITY_REF_KINDS.UUID) ? parsed.key : String(ref ?? "").trim();
-  return uuid ? (fromUuidSync?.(uuid) ?? null) : null;
 }
 
 /**
@@ -141,18 +130,6 @@ export function keptItemRules(item) {
   if ( !drops.length ) return rules;
   return rules.filter(rule => !drops.some(drop => (normalizeRuleElementType(rule?.type) === normalizeRuleElementType(drop?.type))
     && (rule?.data?.domains ?? []).includes(drop?.domain)));
-}
-
-/**
- * The Actor that gave `effect` (its `sourceRef`: an Actor, or a Token or Item of one), or null: what an effect's values
- * are worked out from when they are its giver's (Bardic Inspiration's die by its bard's level). Its `originRef` (the
- * giving Action, an Item of its giver) when the Token its `sourceRef` names is gone.
- */
-export function effectGiverActor(effect, fromUuidSync=globalThis.fromUuidSync, game=globalThis.game) {
-  const flag = effect?.flags?.wildpath?.conditionEffect ?? {};
-  const giver = sourceRefDocument(flag.sourceRef, {fromUuidSync, game})
-    ?? (flag.originRef ? sourceRefDocument(flag.originRef, {fromUuidSync, game}) : null);
-  return (giver?.documentName === "Actor") ? giver : giver?.actor ?? giver?.parent ?? null;
 }
 
 /**

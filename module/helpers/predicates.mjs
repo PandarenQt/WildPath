@@ -5,6 +5,7 @@
  * early target and inventory foundations while keeping future Predicate/RuleElement work aligned
  * around one representation.
  */
+import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
 
 export const PREDICATE_CODES = Object.freeze({
   OK: "OK",
@@ -30,7 +31,8 @@ const PREDICATE_KEYS = new Set([
   "poolLeft",
   "bloodied",
   "wearing",
-  "hasFeature"
+  "hasFeature",
+  "related"
 ]);
 
 /* -------------------------------------------- */
@@ -62,6 +64,7 @@ export function evaluatePredicate(predicate, context={}) {
     if ( result.code === PREDICATE_CODES.INVALID ) return result;
     return result.ok ? fail("negated predicate matched") : pass();
   }
+  if ( "related" in predicate ) return evaluateRelated(predicate.related, context);
 
   const tests = [
     evaluateTags(predicate, context),
@@ -96,6 +99,36 @@ function evaluateAny(predicates, context) {
     failures.push(result.reason);
   }
   return fail(`none matched: ${failures.filter(Boolean).join("; ")}`);
+}
+
+/**
+ * `related: {creature, predicate}`: `predicate` holds for a related creature of the rule (related-creatures.mjs: `giver`, the
+ * creature that gave its effect; `summoner`, the one that summoned its creature), judged with that creature as `actor`
+ * (its features, pools, statistics, and its statuses as conditions). It fails when there is none; an unknown creature or
+ * a malformed inner predicate is invalid either way. Like `all`, `any` and `not`, it stands alone in its object.
+ */
+function evaluateRelated(related, context) {
+  if ( !isPlainObject(related) || !RELATED_CREATURES.includes(related.creature) || !isPredicateObject(related.predicate) ) {
+    return invalid(`Predicate 'related' must name a creature (${RELATED_CREATURES.join(", ")}) and a structured predicate.`);
+  }
+  const actor = relatedCreature(related.creature, context);
+  const result = evaluatePredicate(related.predicate, actor ? relatedContext(actor) : {});
+  return (actor || (result.code === PREDICATE_CODES.INVALID)) ? result : fail(`no ${related.creature}`);
+}
+
+/**
+ * `predicate` with each `related` part replaced by what it gives now in `context` (`{all: []}` holding, `{any: []}` not):
+ * for a predicate judged later where the rule's creature and carrier are not in its context (a reaction's trigger, judged
+ * on the event). An invalid part is kept, so it is still reported invalid.
+ */
+export function bindRelated(predicate, context={}) {
+  if ( Array.isArray(predicate) ) return predicate.map(entry => bindRelated(entry, context));
+  if ( !isPlainObject(predicate) ) return predicate;
+  if ( "related" in predicate ) {
+    const result = evaluateRelated(predicate.related, context);
+    return (result.code === PREDICATE_CODES.INVALID) ? predicate : (result.ok ? {all: []} : {any: []});
+  }
+  return Object.fromEntries(Object.entries(predicate).map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindRelated(value, context) : value]));
 }
 
 function evaluateTags(predicate, context) {
