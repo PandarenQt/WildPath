@@ -17,6 +17,7 @@ import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {resolveActionConfiguration} from "../helpers/action-configuration.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
+import {createEffectGrantedItems} from "../helpers/effect-sources.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
 async function chooseTestSkill(actor, skills, name) {
@@ -149,6 +150,10 @@ export default class WildPathItem extends Item {
     if ( this.actor && Array.isArray(carried) && carried.length ) {
       await this.actor.createEmbeddedDocuments("Item", carried.map(action => foundry.utils.mergeObject(foundry.utils.deepClone(action),
         {"flags.wildpath.grantedBy": this.id})));
+    }
+    // Its bindings' Actions (an infusion's), as it reaches a new holder: V14 runs no _onCreate for effects made with it.
+    if ( this.actor ) for ( const effect of this.effects ?? [] ) {
+      if ( effect.flags?.wildpath?.enchantment?.grantedActions?.length ) await createEffectGrantedItems(effect, this.actor);
     }
     const ids = this.flags?.wildpath?.grants;
     const pack = this.actor && ids?.length ? foundry.utils.parseUuid(this._stats?.compendiumSource ?? "")?.collection : null;

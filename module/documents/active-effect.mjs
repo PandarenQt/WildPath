@@ -1,6 +1,6 @@
 import {WILDPATH} from "../config.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
-import {effectGiverActor, effectGrantedItems, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {createEffectGrantedItems, effectGiverActor, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {refuseBrokenRules, refuseLockedEnding, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
 
 /**
@@ -50,7 +50,8 @@ export default class WildPathActiveEffect extends ActiveEffect {
   /**
    * An effect may grant a resource that needs its pool on the Actor (`GrantResource`), and a condition may bring
    * others with it (2024 Unconscious is also Prone). A custom effect's Actions (`grantedActions`) are its creature's
-   * while it lasts, made here by the creating client; an effect on an Item (an infusion) gives none.
+   * while it lasts, made here by the creating client; an Item binding's (`flags.wildpath.enchantment.grantedActions`) are
+   * its Item's holder's (effectGrantedItems), and come with the Item to a new holder (WildPathItem#_onCreate).
    */
   _onCreate(data, options, userId) {
     super._onCreate(data, options, userId);
@@ -60,14 +61,10 @@ export default class WildPathActiveEffect extends ActiveEffect {
       const present = [...(this.parent?.effects ?? [])].some(effect => effect.system?.type === implied);
       if ( !present ) void this.parent?.toggleCondition?.(implied);
     }
-    if ( (this.parent?.documentName === "Actor") && this.flags?.wildpath?.conditionEffect?.definition?.grantedActions?.length ) {
-      const {items, refused} = effectGrantedItems(this);
-      for ( const {name, reason, reasonKey} of refused ) {
-        globalThis.ui?.notifications?.warn?.(game.i18n.format("WILDPATH.NOTICE.GrantedActionRefused",
-          {effect: this.name, name, reason: reasonKey ? game.i18n.localize(reasonKey) : reason}));
-      }
-      if ( items.length ) void this.parent.createEmbeddedDocuments("Item", items, {keepId: true});
-    }
+    const holder = (this.parent?.documentName === "Item") ? this.parent.actor : this.parent;
+    const granted = (this.parent?.documentName === "Item") ? this.flags?.wildpath?.enchantment?.grantedActions
+      : this.flags?.wildpath?.conditionEffect?.definition?.grantedActions;
+    if ( (holder?.documentName === "Actor") && granted?.length ) void createEffectGrantedItems(this, holder);
   }
 
   /**
@@ -96,9 +93,13 @@ export default class WildPathActiveEffect extends ActiveEffect {
     super._onDelete(options, userId);
     if ( userId !== game.user.id ) return;
     if ( this.flags?.wildpath?.transformation ) void this.parent?.deleteTransformationCopies?.(this.id, this);
-    if ( this.parent?.documentName !== "Actor" ) return;
-    const granted = [...(this.parent.items ?? [])].filter(item => item.flags?.wildpath?.grantedByEffect === this.id).map(item => item.id);
-    if ( granted.length ) void this.parent.deleteEmbeddedDocuments("Item", granted);
+    const holder = (this.parent?.documentName === "Item") ? this.parent.actor : this.parent;
+    if ( holder?.documentName !== "Actor" ) return;
+    // A binding's by its Item too: a copied Item keeps its effects' ids, so two copies' bindings can share one.
+    const fromItem = (this.parent.documentName === "Item") ? this.parent.id : null;
+    const granted = [...(holder.items ?? [])].filter(item => (item.flags?.wildpath?.grantedByEffect === this.id)
+      && (!fromItem || (item.flags.wildpath.grantedBy === fromItem))).map(item => item.id);
+    if ( granted.length ) void holder.deleteEmbeddedDocuments("Item", granted);
   }
 
   /** @inheritDoc */

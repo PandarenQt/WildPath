@@ -173,10 +173,13 @@ debuff with its own rules.
       `flags.wildpath.grantedByEffect: <effect id>` (reserved: `RESERVED_SPELL_FLAGS`). An entry whose bound definition
       is not a valid Action, or whose giver's DC has no giver to read, is left out and named to the creating user
       (`WILDPATH.NOTICE.GrantedActionRefused`).
-    - `WildPathActiveEffect#_onCreate`, on the creating client only and only when its parent is an Actor, creates
-      them (`keepId`); `_onDelete`, on the deleting client and only on an Actor, deletes that Actor's Items flagged
-      with its id, as `WildPathItem#_onDelete` takes an Item's `grantedBy` Actions. An effect on an Item (an infusion)
-      gives none: an Item's own Actions are its `grantedActions`/`grants`. Another value (a recast with another damage
+    - `WildPathActiveEffect#_onCreate`, on the creating client only, creates them (`keepId`, through
+      `createEffectGrantedItems`) on its Actor, or on its Item's holder for an Item binding; `_onDelete`, on the
+      deleting client, deletes that creature's Items flagged with its id, as `WildPathItem#_onDelete` takes an Item's
+      `grantedBy` Actions. A custom effect on an Item gives
+      none (an Item's own Actions are its `grantedActions`/`grants`), but an Item binding's
+      `flags.wildpath.enchantment.grantedActions` go to the Item's holder and follow the Item (2026-12-05,
+      inventory.md "What a binding carries besides rules"). Another value (a recast with another damage
       type) replaces the effect, its new Actions made before the old ones go.
     - `grantedByEffect` is kept apart from `grantedBy`, which about twenty readers take as an Item id.
     - A creature imported or duplicated with the effect does not run the effect's `_onCreate` (V14 calls it only for

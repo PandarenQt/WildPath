@@ -4,7 +4,8 @@
  * equipped (and attuned when it or its binding needs it: itemEffectSuppressed), and `{{host}}` in them is that Item
  * (`hostedRules`: an infused weapon's `weapon:{{host}}` attacks). Each names its creator and key
  * (`flags.wildpath.enchantment`); the same key on that Item is replaced, and past `limit` with that key the creator's
- * oldest ends, wherever its Item now is.
+ * oldest ends, wherever its Item now is. An effect may also give the Item's holder Actions (`grantedActions`: Item data,
+ * effectGrantedItems) and drop rules of the Item's own (`dropsRules`: keptItemRules), both kept on the binding's flag.
  */
 import { sourceTags } from "../helpers/effect-sources.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
@@ -113,7 +114,9 @@ export function createFoundryEnchantments({ game, logger = console }) {
                             tags: [...new Set([...tags, ...sourceTags(options?.action, actor)])],
                             // A magic item needing attunement whose base Item has none (a Luck Blade on a Longsword): the binding is attuned on
                             // its own, and each new one starts unattuned (Q43, Q107 (a)).
-                            ...(spec.attunement ? { attunement: "required" } : {}), ...(gear?.system?.attunement ? { attunedWith: gear.id } : {}) } } } }]);
+                            ...(spec.attunement ? { attunement: "required" } : {}), ...(gear?.system?.attunement ? { attunedWith: gear.id } : {}),
+                            ...(effect.grantedActions?.length ? { grantedActions: effect.grantedActions } : {}),
+                            ...(effect.dropsRules?.length ? { dropsRules: effect.dropsRules } : {}) } } } }]);
         return created ?? null;
     }
     return { afterResolution };

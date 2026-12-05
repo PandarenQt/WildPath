@@ -227,8 +227,8 @@ Live (14.369): a character's Longbow shot spent its one arrow, and the next shot
 An Action with `enchant` puts an effect on one of its creature's Items: an Artificer's infusions, from Tasha's, through
 the local book module.
 - **Choosing the Item.** Its configuration has a `gear` choice (`optionsFrom: {type: "gear", kinds}`). It lists the
-  creature's weapons (gear granting an attack, or a weapon that is its own attack Action, as an SRD Dagger is), armor,
-  Shields, or any of these.
+  creature's weapons (gear granting an attack, or a weapon that is its own attack Action, as an SRD Dagger is), armor
+  (or armor of a category: `light`, `medium`, `heavy`), Shields, or any of these.
 - **The effect.** The active GM creates it on that Item once the Action completes
   (`adapters/foundry-v14-enchantments.mts`).
   - It is `transfer: true`, so whoever holds the Item has its rules. A copy given to another creature keeps them.
@@ -237,6 +237,27 @@ the local book module.
     is made with `flags.wildpath.enchantment.attunement: "required"` and gives nothing until attuned (2026-11-21, Q43).
   - `{{host}}` in its rules becomes that Item's id when they are read (`hostedRules`). A weapon's bonus is therefore
     `weapon:{{host}}`, that weapon's attacks alone.
+- **What a binding carries besides rules (2026-12-05, gap framework 3).** Each `enchant.effects` entry may also have, both
+  validated with the Action and kept on the binding's flag (`flags.wildpath.enchantment`) by the adapter:
+  - `dropsRules: [{type, domain}]`: the Item's own rules of that rule type whose `data.domains` hold that domain count
+    for nothing while the binding works (not disabled, not `itemEffectSuppressed`): `keptItemRules`
+    (helpers/effect-sources.mjs), read through the creature's `itemRules`, so statistics, roll modes and every other
+    grant see the Item without them. Mithral Armor's `[{type: "Modifier", domain: "speed"}, {type: "RollMode", domain:
+    "check.stealth"}]` takes away an armor's Strength speed penalty and Stealth Disadvantage; a homebrew "feather-light"
+    rune can drop the same, or any other rule of its Item's own. shortcut: an Antimagic Field does not give the dropped
+    rules back (the read stays flag-only so it cannot recurse through `Suppress`).
+  - `grantedActions`: Action Item data, as a custom effect's (action-definitions.md, "Actions an effect gives"). They
+    are the Item's holder's: made as the binding lands on a held Item (`WildPathActiveEffect#_onCreate`) and as the Item
+    reaches a new holder (`WildPathItem#_onCreate`, since V14 runs no `_onCreate` for the effects made with it), by
+    `effectGrantedItems`, each flagged `grantedBy` (its Item: they leave with it, as its own Actions do) and
+    `grantedByEffect` (the binding: they leave when it ends or is replaced; matched with `grantedBy` too, as a copied
+    Item keeps its effects' ids), and `requires` a working binding of its key on that Item
+    (`enchantedItems.<item id>.<key>`, beside the creature-wide `enchantments.<key>`), so they grey out while that Item
+    is unequipped or unattuned, though another of its Items has a binding of the same key. A `fromSource` save DC is the
+    binding's creator's (`enchantment.creatorRef`: an infusion's artificer). A homebrew infusion giving its boots a
+    teleport, or its armor an attack, is this data. shortcut: `"{{level}}"` in them is 1 (a binding has no level).
+  - Uses: a binding's `GrantResource` already counts as its holder's while the binding works (its rules are read with
+    the creature's effects), so an infusion's charges are its `ruleElements`.
 - **Level and limit.**
   - Its creature's class level picks the effect: Enhanced Weapon is +1, and +2 from artificer level 10.
   - `flags.wildpath.enchantment {key, creatorRef, at, tags}` names its creator. A new one with the same key replaces the
@@ -278,8 +299,13 @@ the local book module.
     name says: a magic Shield a Shield, a magic armor (or mail) armor, a magic weapon a weapon. shortcut: a weapon's
     category (Vorpal Sword's martial melee weapons) is not narrowed; Ring of Resistance and the Wand of the War Mage
     may pick any Item, so pick the ring or wand itself.
-  - shortcut: other riders (Radiant Weapon's reaction), changes to the Item itself (Mithral Armor's Strength and Stealth)
-    and the new name are by hand. Attunement is read (below).
+  - Its changes that take away an armor's drawbacks (`enchantmentDrops`: `system.strength` brought down or set to 0, and
+    `-stealthDisadvantage` added to `system.properties`) are its effect's `dropsRules` (2026-12-05), so the SRD Mithral
+    Armor binds one armor (limit 1) and drops its Strength speed penalty and Stealth Disadvantage. shortcut: its other
+    riders (Radiant Weapon's reaction) and the new name are by hand. Its "Any Medium or Heavy" is its gear choice's
+    `kinds: ["medium", "heavy"]` (`armorCategories`: an armor category a `gear` choice may name, beside `armor`); its
+    "except Hide Armor" is not narrowed (Hide has no drawback to drop).
+    Attunement is read (below).
   - A magic item made from a base item is a template too (2026-11-14), when dnd5e leaves its enchant no activation and it
     is no restatement of the document (`restatesItself`: Dwarven Plate): one enchant whose `riders.activity` names every
     other activity of the weapon or equipment (Giant Slayer, Luck Blade, Nine Lives Stealer, Sword of Wounding, Hammer of
@@ -352,7 +378,9 @@ the local book module.
     Converted gear's rarity is blank (dnd5e leaves the document's own blank), so nothing changes until a GM sets it.
   - shortcut: what a template carries (Luck Blade's Wish and its charges, its template Action) stays with the creature
     who received the item; handing the bound weapon to another creature makes them unusable there but does not give
-    them to the new holder, which is by hand (the GM gives the Actions). Bindings already in worlds have no attunement
+    them to the new holder, which is by hand (the GM gives the Actions). The engine now hands a binding's own
+    `grantedActions` over with its Item (above); the converter does not yet move a template's other Actions into its
+    binding, so this stays until it does. Bindings already in worlds have no attunement
     flag and count as attuned until bound again (Q107 (c)'s default, no migration). Loot, hoard and store generation
     picking a rarity is not built (CORE_AUTOMATION_FOUNDATION.md's randomizer).
 

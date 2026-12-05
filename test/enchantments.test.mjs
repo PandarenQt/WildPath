@@ -25,6 +25,7 @@ test("an enchantment's Item choice: its creature's own gear of the kinds it suit
   const items = [
     {id: "sword", type: "gear", name: "Longsword", system: {}},
     {id: "plate", type: "gear", name: "Plate", system: {armor: "heavy"}},
+    {id: "padded", type: "gear", name: "Padded", system: {armor: "light"}},
     {id: "board", type: "gear", name: "Shield", system: {armor: "shield"}},
     {id: "rope", type: "gear", name: "Rope", system: {}},
     {id: "slash", type: "action", name: "Longsword", flags: {wildpath: {grantedBy: "sword"}}, system: {definition: {attack: {weapon: {base: "longsword"}}}}},
@@ -35,8 +36,9 @@ test("an enchantment's Item choice: its creature's own gear of the kinds it suit
   const options = kinds => actionDefinitionFromItem({type: "action", actor: {items}, system: {definition: choice(kinds)}})
     .definition.configuration[0].options.map(option => option.value);
   assert.deepEqual(options(["weapon"]), ["sword", "dagger"], "gear granting an attack, and a weapon that is its attack");
-  assert.deepEqual(options(["armor", "shield"]), ["plate", "board"]);
-  assert.deepEqual(options([]), ["sword", "dagger", "plate", "board", "rope"], "any Item");
+  assert.deepEqual(options(["armor", "shield"]), ["plate", "padded", "board"]);
+  assert.deepEqual(options(["medium", "heavy"]), ["plate"], "armor of a category (Mithral's Medium or Heavy): no Light, no Shield");
+  assert.deepEqual(options([]), ["sword", "dagger", "plate", "padded", "board", "rope"], "any Item");
 });
 
 test("a nonmagical weapon only (optionsFrom.magical: false): no magic item's, bound or for a while magic weapon (Q45, Q109)", () => {

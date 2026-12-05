@@ -902,6 +902,39 @@ function enchantmentRules(effect, document) {
 }
 
 /**
+ * The rules of its Item's own an enchantment's dnd5e changes take away (`dropsRules`, keptItemRules): the armor's mundane
+ * drawbacks, which the converter writes as rules of their own. A Strength requirement brought down or set to 0 drops the
+ * armor's Strength speed penalty (a Modifier on `speed`), and `-stealthDisadvantage` added to its properties its Stealth
+ * Disadvantage (a RollMode on `check.stealth`): Mithral Armor. Null when it takes none.
+ */
+export function enchantmentDrops(changes) {
+  const drops = (changes ?? []).filter(change => change?.key).flatMap(change => {
+    const type = change.type ?? CHANGE_MODES[change.mode];
+    if ( (change.key === "system.strength") && ["downgrade", "override"].includes(type) && (String(change.value).trim() === "0") ) {
+      return [{type: "Modifier", domain: "speed"}];
+    }
+    if ( (change.key === "system.properties") && (type === "add") && (String(change.value).trim() === "-stealthDisadvantage") ) {
+      return [{type: "RollMode", domain: "check.stealth"}];
+    }
+    return [];
+  });
+  return drops.length ? drops : null;
+}
+
+/**
+ * The armor categories an armor enchantment suits (gear `kinds`: ownGear), when narrower than any armor: its activity's
+ * `restrictions.categories`, else its subtitle's "Armor (Any Medium or Heavy, ...)" (Mithral and Adamantine Armor).
+ * Null for any armor. shortcut: "Except Hide Armor" is not read (Hide has no Strength or Stealth drawback to drop).
+ */
+export function armorCategories(document, restrictions) {
+  const all = ["light", "medium", "heavy"];
+  const listed = (restrictions?.categories ?? []).filter(category => all.includes(category));
+  const subtitle = /^\s*Armor \(Any ([^)]+)/iu.exec(paragraphsOf(document)[0] ?? "")?.[1] ?? "";
+  const categories = listed.length ? listed : all.filter(category => new RegExp(`\\b${category}\\b`, "iu").test(subtitle));
+  return (categories.length && (categories.length < all.length)) ? categories : null;
+}
+
+/**
  * An enchantment of one of its creature's Items (Tasha's infusions): when used its creature picks one of its own Items of
  * the kinds it suits (`gear` choice), and that Item gets the effect for its creature's level. "The bonus increases to +2
  * when you reach 10th level in this class": its "+2" effect from that level, the other below it. The Item whose uses it
@@ -1226,9 +1259,12 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   // What a rider changes that converts to nothing is noted.
   const riderNotes = [];
   const kept = found.filter(({effect}) => !addOns.includes(effect.name))
-    .map(({ref, effect}) => ({source: effect, effect: {name: effect.name, ...(effect.img ? {img: effect.img} : {}),
-      ruleElements: enchantEffectRules(document, ref, effect, riderNotes)}}))
-    .filter(({effect}) => effect.ruleElements.length);
+    .map(({ref, effect}) => {
+      const dropsRules = enchantmentDrops(effectChanges(effect));
+      return {source: effect, effect: {name: effect.name, ...(effect.img ? {img: effect.img} : {}),
+        ruleElements: enchantEffectRules(document, ref, effect, riderNotes), ...(dropsRules ? {dropsRules} : {})}};
+    })
+    .filter(({effect}) => effect.ruleElements.length || effect.dropsRules);
   const effects = kept.map(({effect}) => effect);
   if ( !effects.length ) return null;
   // What each sets on its Item: attunement, and its tier's rarity (Armor +1 Rare, +2 Very Rare), kept where the options'
@@ -1258,7 +1294,8 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   // Shields when it gives AC (an infusion's Enhanced Defense); else any Item. shortcut: a weapon's category (Vorpal Sword's
   // martial melee) is not narrowed; upgrade when gear choices filter by category.
   const named = (document.type === "equipment") ? (/\bshield\b/iu.test(document.name) ? ["shield"]
-    : (/\b(?:armor|mail)\b/iu.test(document.name) || (activity.restrictions?.type === "equipment")) ? ["armor"] : null) : null;
+    : (/\b(?:armor|mail)\b/iu.test(document.name) || (activity.restrictions?.type === "equipment"))
+      ? (armorCategories(document, activity.restrictions) ?? ["armor"]) : null) : null;
   const kinds = ((activity.restrictions?.type === "weapon") || (document.type === "weapon")) ? ["weapon"]
     : named ?? (effects.some(effect => effect.ruleElements.some(rule => rule.data?.domains?.includes("defense.ac"))) ? ["armor", "shield"] : []);
   // Several with no level between them are a choice of one (+1, +2 or +3; Acid or Fire Resistance), by its index.

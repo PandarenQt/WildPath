@@ -74,6 +74,10 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     // The keys of its Items' bindings that give their benefits now (`enchantments.<key>`: equipped, and attuned when they
     // need it), so what a magic item's binding carries is used only through it (Luck Blade's Wish, Q43 (c)).
     enchantments: Object.fromEntries([...(actor?.items ?? [])].flatMap(item => workingEnchantmentKeys(item)).map(key => [key, true])),
+    // The same by Item (`enchantedItems.<item id>.<key>`), so what one Item's binding carries greys with that Item alone
+    // when another of its creature's Items has a binding of the same key (two infusions of one Infuse Item key).
+    enchantedItems: Object.fromEntries([...(actor?.items ?? [])].map(item => [item.id, workingEnchantmentKeys(item)])
+      .filter(([, keys]) => keys.length).map(([id, keys]) => [id, Object.fromEntries(keys.map(key => [key, true]))])),
     // A vehicle's: the roles (`aboard.crew`) its `controller`, the creature using its Action, holds aboard it; with none
     // named, those any creature aboard holds.
     aboard: Object.fromEntries((actor?.system?.aboard ?? []).filter(entry => !controller || (entry.actorUuid === controller.uuid))

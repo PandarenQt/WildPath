@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1138 automated, 173 manual, 228 features. Creatures: 383.
+Items: 1139 automated, 172 manual, 228 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -1013,7 +1013,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Mislead | spells24 | Mislead (automated) | — |
 | Misty Step | spells24 | Misty Step (automated) | — |
 | Misty Visions | classes24 | Misty Visions (automated) | — |
-| Mithral Armor | equipment24 | Mithral Armor (gear), Mithral Armor (manual) | not automated (enchant): using it spends its cost; its description says the rest |
+| Mithral Armor | equipment24 | Mithral Armor (gear), Mithral Armor (automated) | — |
 | Modify Memory | spells24 | Modify Memory (automated) | — |
 | Monk | classes24 | Monk (class) | grant: phbmnkSelfrestor is not in the source (left out) |
 | Monk's Focus | classes24 | Monk's Focus (Step of the Wind) (automated), Monk's Focus (Flurry of Blows) (automated), Monk's Focus (Patient Defense) (automated), Monk's Focus (Patient Defense (Focus Point)) (automated) | — |

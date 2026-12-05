@@ -11,7 +11,7 @@ import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {pruneActorPools} from "../helpers/migrations.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
-import {carriesSuppress, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {carriesSuppress, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
@@ -1499,10 +1499,11 @@ function brokenRules(actor, source, result) {
 
 /**
  * An Item's own rules as its creature reads them: its recorded choices filled in (`{training:<kind>}`: Elemental Adept's
- * damage type). Statistics and grants read them here; Triggers the reaction and automation adapters read stay raw.
+ * damage type), less those its bindings drop (keptItemRules: Mithral Armor's Strength and Stealth). Statistics and
+ * grants read them here; Triggers the reaction and automation adapters read stay raw.
  */
 function itemRules(item) {
-  return withRecordedChoices(item?.system?.ruleElements ?? [], item?.flags?.wildpath?.training ?? []);
+  return withRecordedChoices(keptItemRules(item), item?.flags?.wildpath?.training ?? []);
 }
 
 /**

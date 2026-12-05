@@ -395,7 +395,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Heavy armor's Strength requirement is a Speed Modifier: -10 feet below that Might score.
   - Armor that gives Disadvantage on Stealth has a `RollMode` on `check.stealth`.
   - Magic armor naming only its base (Dwarven Plate) gets that armor's kind. Armor of any kind ("Armor, +1, +2, or
-    +3", Mithral Armor) is left to the GM.
+    +3", Mithral Armor) is a template Action binding the creature's armor (inventory.md, Item enchantments); Mithral
+    Armor's binding drops the armor's Strength and Stealth rules (`dropsRules`).
 - **Worn magic items** carry their passive effects' rules (a Cloak of Protection's +1 AC and saves). Disabled
   effects, which dnd5e uses for variants, are left out. Features get their passive effects' rules the same way
   (Unarmored Defense, the Defense fighting style).

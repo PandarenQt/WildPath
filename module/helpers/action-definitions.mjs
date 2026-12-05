@@ -662,7 +662,8 @@ function withGrantedRarity(raw, item) {
 /**
  * Its creature's Items of the given kinds, by Item id: what an Item enchantment (an infusion) may pick. `weapon`: each
  * weapon, as its attack names it (`weapon:<id>`: the gear granting the attack, else the attack's own Action, as an SRD
- * Dagger is); `armor`; `shield`; none: any of its gear and weapons.
+ * Dagger is); `armor`, or armor of a category (`light`, `medium`, `heavy`: its `system.armor`); `shield`; none: any of
+ * its gear and weapons.
  */
 function ownGear(items, attacks, kinds=[]) {
   const weapons = new Map();
@@ -672,7 +673,8 @@ function ownGear(items, attacks, kinds=[]) {
   }
   const kindOf = item => (weapons.has(item.id) ? "weapon" : (item.system?.armor === "shield") ? "shield" : item.system?.armor ? "armor" : "other");
   return [...new Set([...weapons.values(), ...items.filter(item => item.type === "gear")])]
-    .filter(item => !kinds?.length || kinds.includes(kindOf(item))).map(item => ({id: item.id, value: item.id, label: item.name}));
+    .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor)))
+    .map(item => ({id: item.id, value: item.id, label: item.name}));
 }
 
 /**
@@ -1306,6 +1308,15 @@ function validateEnchant(enchant, errors) {
   if ( !Array.isArray(enchant.effects) || !enchant.effects.length || enchant.effects.some(effect => !Array.isArray(effect?.ruleElements)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "enchant.effects", "An enchantment has effects, each with its rules."));
   }
+  // What a binding gives its Item's holder (Actions) and takes from its Item (its own rules of a type and domain).
+  (Array.isArray(enchant.effects) ? enchant.effects : []).forEach((effect, index) => {
+    if ( effect?.grantedActions != null ) validateGrantedActions(effect.grantedActions, `enchant.effects.${index}.grantedActions`, errors);
+    if ( (effect?.dropsRules != null) && !(Array.isArray(effect.dropsRules) && effect.dropsRules.every(drop => (typeof drop?.type === "string")
+      && drop.type && (typeof drop.domain === "string") && drop.domain)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `enchant.effects.${index}.dropsRules`,
+        "dropsRules is a list of {type, domain}: the Item's own rules it drops."));
+    }
+  });
 }
 
 function validateSummon(summon, errors) {
