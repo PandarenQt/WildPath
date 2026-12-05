@@ -648,7 +648,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gauntlets of Ogre Power | equipment24 | Gauntlets of Ogre Power (gear) | — |
 | Gaze of Two Minds | classes24 | Gaze of Two Minds (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Geas | spells24 | Geas (automated) | activation: 1 minute is not an action-economy cost |
-| Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Ooze Cube: silent: its text names a rule that is not converted (by hand); Transparent: "check" is passive or triggered (narrative): not automated |
+| Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Transparent: "check" is passive or triggered (narrative): not automated; Ooze Cube: occupancy: how many creatures fit inside it is by hand |
 | Gem | equipment24 | Gem (gear) | "Card Effect: Jewelry" is passive or triggered (narrative): not automated; "Card Effect: Gems" is passive or triggered (narrative): not automated |
 | Gem of Brightness | equipment24 | Gem of Brightness (gear), Gem of Brightness (First Command Word) (automated), Gem of Brightness (Second Command Word) (automated), Gem of Brightness (Third Command Word) (automated) | — |
 | Gem of Seeing | equipment24 | Gem of Seeing (gear), Gem of Seeing (automated) | — |

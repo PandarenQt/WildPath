@@ -65,7 +65,148 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">The gelatinous cube fills its entire space and is transparent. Other creatures can enter that space, but a creature that does so is subjected to the gelatinous cube's Engulf and has Disadvantage on the saving throw.</p><p class=\"feature\">Creatures inside the gelatinous cube have Total Cover, and the gelatinous cube can hold one Large creature or up to four Medium or Small creatures inside itself at a time.</p><p class=\"feature\">As an action, a creature within 5 ft. of the gelatinous cube can pull a creature or an object out of the gelatinous cube by succeeding on a DC 12 Strength (Athletics) check, and the puller takes 10 (3d6) Acid damage.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "ooze-cube-occupancy-share",
+            "type": "Modifier",
+            "data": {
+              "domains": [
+                "occupancy.share"
+              ],
+              "modifierType": "untyped",
+              "value": 1
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "ooze-cube",
+            "type": "CarriedArea",
+            "data": {
+              "label": "Ooze Cube",
+              "area": {
+                "shape": "emanation",
+                "size": {
+                  "value": 0,
+                  "unit": "ft"
+                },
+                "persistence": {
+                  "includesSpace": true,
+                  "triggers": [
+                    {
+                      "on": [
+                        "area.entered"
+                      ],
+                      "mover": "creature",
+                      "action": {
+                        "schemaVersion": 1,
+                        "id": "action:srd-engulf-save",
+                        "label": "Engulf (Save)",
+                        "costs": {
+                          "allOf": []
+                        },
+                        "save": {
+                          "ability": "agility",
+                          "dc": {
+                            "value": 12
+                          },
+                          "rollModes": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "entered-disadvantage",
+                              "type": "RollMode",
+                              "data": {
+                                "domains": [
+                                  "save"
+                                ],
+                                "mode": "disadvantage"
+                              }
+                            }
+                          ]
+                        },
+                        "damage": [
+                          {
+                            "id": "damage-1",
+                            "expression": {
+                              "type": "dice",
+                              "number": 3,
+                              "faces": 6
+                            },
+                            "damageType": "acid",
+                            "provenance": "additional",
+                            "saveOutcomePolicy": {
+                              "success": "none",
+                              "failure": "full"
+                            }
+                          }
+                        ],
+                        "effects": [
+                          {
+                            "id": "effect-1",
+                            "type": "condition",
+                            "conditionId": "coverTotal",
+                            "saveOutcomePolicy": "failure"
+                          },
+                          {
+                            "id": "effect-2",
+                            "type": "condition",
+                            "conditionId": "restrained",
+                            "saveOutcomePolicy": "failure",
+                            "metadata": {
+                              "escapeDC": 12,
+                              "escapeSkills": [
+                                "athletics"
+                              ],
+                              "escapeEndsAll": true,
+                              "escapeByOthers": true,
+                              "escapeAdds": {
+                                "free": {
+                                  "sourceDamage": [
+                                    {
+                                      "id": "puller",
+                                      "expression": {
+                                        "type": "dice",
+                                        "number": 3,
+                                        "faces": 6
+                                      },
+                                      "damageType": "acid"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "id": "effect-3",
+                            "type": "effect",
+                            "name": "Suffocating",
+                            "slug": "suffocating",
+                            "ruleElements": [],
+                            "saveOutcomePolicy": "failure"
+                          }
+                        ],
+                        "targeting": {
+                          "eligible": {
+                            "not": {
+                              "all": [
+                                {
+                                  "hasCondition": "coverTotal"
+                                },
+                                {
+                                  "hasCondition": "restrained"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -82,7 +223,7 @@
           },
           "conversion": {
             "notes": [
-              "silent: its text names a rule that is not converted (by hand)"
+              "occupancy: how many creatures fit inside it is by hand"
             ]
           }
         }
@@ -380,8 +521,8 @@
       },
       "conversion": {
         "notes": [
-          "Ooze Cube: silent: its text names a rule that is not converted (by hand)",
-          "Transparent: \"check\" is passive or triggered (narrative): not automated"
+          "Transparent: \"check\" is passive or triggered (narrative): not automated",
+          "Ooze Cube: occupancy: how many creatures fit inside it is by hand"
         ]
       }
     }

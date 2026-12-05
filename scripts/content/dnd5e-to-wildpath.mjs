@@ -10433,6 +10433,48 @@ function pullers(items) {
   }
 }
 
+/**
+ * "Other creatures can enter that space, but a creature that does so is subjected to the gelatinous cube's Engulf and has
+ * Disadvantage on the saving throw" (Ooze Cube): the Action it names and whether its save is at Disadvantage. Null otherwise.
+ */
+const ENTERED_SPACE = /\bOther creatures can enter (?:that|its) space, but a creature that does so is subjected to the [\w ]+?[’']s ([\w ]+?)( and has Disadvantage on the saving throw)?\./u;
+export function enteredSpaceRead(text) {
+  const read = ENTERED_SPACE.exec(String(text ?? ""));
+  return read ? {action: read[1], disadvantage: !!read[2]} : null;
+}
+
+/**
+ * ENTERED_SPACE on a stat block's Items: the trait shares its creature's space (`occupancy.share`) and carries a 0-foot
+ * emanation over it (`includesSpace`) whose entering by a creature's own step (`mover: "creature"`: the creature moving over
+ * others is its named Action itself) runs that Action's save, damage and effects, the save at Disadvantage when said
+ * (`save.rollModes`), leaving out a creature already under all its conditions (`targeting.eligible`). Its silent note goes;
+ * how many creatures fit inside stays by hand.
+ */
+function enteredSpaces(items, notes) {
+  for ( const item of items ) {
+    const read = enteredSpaceRead(String(item.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+    const named = read && items.find(other => ((other.name === read.action) || other.name.startsWith(`${read.action} (`))
+      && other.system?.definition?.save);
+    if ( !named ) continue;
+    const {definition} = named.system;
+    const save = read.disadvantage ? {...definition.save, rollModes: [...(definition.save.rollModes ?? []),
+      rollModeRule("entered-disadvantage", ["save"], "disadvantage")]} : definition.save;
+    const id = slugify(item.name) || "entered-space";
+    // A creature already under every condition it gives (engulfed, dragged along after the cube) is not engulfed again.
+    const gives = (definition.effects ?? []).filter(effect => effect.type === "condition").map(effect => ({hasCondition: effect.conditionId}));
+    const action = {...triggerActionOf(definition, named.name, save), ...(gives.length ? {targeting: {eligible: {not: {all: gives}}}} : {})};
+    item.system.ruleElements.push({schemaVersion: 1, id: `${id}-occupancy-share`, type: "Modifier",
+      data: {domains: ["occupancy.share"], modifierType: "untyped", value: 1}},
+    {schemaVersion: 1, id, type: "CarriedArea", data: {label: item.name, area: {shape: "emanation", size: {value: 0, unit: "ft"},
+      persistence: {includesSpace: true, triggers: [{on: ["area.entered"], mover: "creature", action}]}}}});
+    const held = "occupancy: how many creatures fit inside it is by hand";
+    const own = item.flags.wildpath.conversion.notes;
+    own.splice(0, own.length, ...own.filter(note => !note.startsWith("silent:")), held);
+    notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(item.name, "silent: its text names a rule that is not converted (by hand)")),
+      itemNote(item.name, held));
+  }
+}
+
 /** Effects named as a common action's own (Step of the Wind's "Disengaged"): that action's effect. */
 const COMMON_EFFECTS = Object.freeze({Disengaged: "disengage", Dashing: "dash", Dodging: "dodge"});
 
@@ -11392,9 +11434,14 @@ function ownCarriedArea(options) {
   notes.push(...its.filter(note => !note.startsWith("area") && !note.startsWith("activation:")));
   // shortcut: a creature stepping into its space never counts (no SRD wording says so); a homebrew one drops `mover` by hand.
   return carried(0, {includesSpace: true, triggers: [{on: ["area.entered"], once: "turn", mover: "anchor",
-    action: {schemaVersion: 1, id: definition.id, label: document.name, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
-      ...(definition.save ? {save: definition.save} : {}), ...(definition.damage?.length ? {damage: definition.damage} : {}),
-      ...(definition.effects?.length ? {effects: definition.effects} : {})}}]});
+    action: triggerActionOf(definition, document.name)}]});
+}
+
+/** An Action's tags, save, damage and effects as a lasting area's trigger runs them, at no cost (ownCarriedArea, enteredSpaces). */
+function triggerActionOf(definition, label, save=definition.save) {
+  return structuredClone({schemaVersion: 1, id: definition.id, label, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
+    ...(save ? {save} : {}), ...(definition.damage?.length ? {damage: definition.damage} : {}),
+    ...(definition.effects?.length ? {effects: definition.effects} : {})});
 }
 
 /** A dnd5e reference's word ("&Reference[Grappled]") as its word. */
@@ -12988,6 +13035,7 @@ export function convertActor(document, options={}) {
   moveThenAttack(items, notes);
   reactionUses(items, notes);
   pullers(items);
+  enteredSpaces(items, notes);
 
   const traits = traitRules(system, notes);
   // Its initiative bonus beyond Agility (2024 stat blocks: proficiency once or twice, "@prof * 2"): an initiative Modifier.

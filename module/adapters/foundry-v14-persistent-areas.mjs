@@ -1403,7 +1403,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * same area this turn. `sourceTurn`: its caster's turn (runSourceTriggers), so only its `turnOf: "source"` triggers
      * answer a turn event, a self-targeted one on its caster and any other on each creature the area covers; on any other
      * turn only the rest do. `creating`: only its `once: "area"` triggers (create). `swept`: its anchor moved it onto (or off)
-     * the creature; a `mover: "anchor"` trigger answers only that, never a creature stepping in or an area appearing.
+     * the creature; a `mover: "anchor"` trigger answers only that, never a creature stepping in or an area appearing, and a
+     * `mover: "creature"` one only the creature stepping in or out (an Ooze Cube's Engulf).
      * `spent`: these runs used up its budget's `springs`, so once they have run it ends (springOut).
      */
     function dueRuns(region, flag, tokens, event, options = {}) {
@@ -1440,6 +1441,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         // A stage of the area's life (`ticks`: a storm's second round); `flag` is read after this turn's tick (tickClock).
         const ticks = areaTicks(flag);
         const staged = ({ ticks: stage }) => !stage || ((ticks >= (stage.from ?? 0)) && (ticks <= (stage.to ?? Infinity)));
+        // Whose step it answers (`mover`): its anchor's only, the creature's own only, or either.
+        const stepped = ({ mover }) => ((mover === "anchor") ? swept : ((mover !== "creature") || !(swept || appearing)));
         for (const token of tokens) {
             if (!key && (event === AREA_EVENTS.EXITED))
                 for (const [slot, value] of Object.entries(flag.applied)) {
@@ -1454,7 +1457,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             const here = (trigger) => !sourceTurn || (self(trigger) ? (token.id === flag.sourceTokenId) : areaCovers(flag, token));
             const triggers = flag.persistence.triggers.map((trigger, index) => ({ trigger, index }))
                 .filter(({ trigger }) => trigger.on.includes(event) && whose(trigger) && (!creating || (trigger.once === "area"))
-                && (self(trigger) || !spares(flag, token)) && reaches(flag, trigger, token) && staged(trigger) && (swept || (trigger.mover !== "anchor"))
+                && (self(trigger) || !spares(flag, token)) && reaches(flag, trigger, token) && staged(trigger) && stepped(trigger)
                 && (times(trigger) > 0) && here(trigger));
             // A dead creature is an object: its area passes it by (an exit still releases it).
             if (!triggers.length || !token.actor || deadCreature(token.actor))

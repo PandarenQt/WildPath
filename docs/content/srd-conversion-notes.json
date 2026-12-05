@@ -395,8 +395,8 @@
     "activation: 1 minute is not an action-economy cost"
   ],
   "Gelatinous Cube [mmGelatinousCube]": [
-    "Ooze Cube: silent: its text names a rule that is not converted (by hand)",
-    "Transparent: \"check\" is passive or triggered (narrative): not automated"
+    "Transparent: \"check\" is passive or triggered (narrative): not automated",
+    "Ooze Cube: occupancy: how many creatures fit inside it is by hand"
   ],
   "Gem [dmgDmtGem0000000]": [
     "\"Card Effect: Jewelry\" is passive or triggered (narrative): not automated",

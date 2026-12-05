@@ -776,7 +776,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     (`foundryAreaFootprint`), so the caster's space is drawn and a creature sharing it is caught by the cast, never the
     caster (`foundryAreaTargetTokens` leaves an emanation's caster out). A lasting emanation of size 0 without it covers
     nobody, which stays valid: it still sheds its light and holds concentration from its creature.
-  - Its anchor's step only (wave E A5). A trigger's `mover: "anchor"` (only that value, only on a trigger whose `on` is
+  - Its anchor's step only (wave E A5). A trigger's `mover: "anchor"` (only on a trigger whose `on` is
     `area.entered` and/or `area.exited`, only on an emanation or an area cast on an object) answers only when its anchor's
     step carries the area onto or off a creature: the movement authority's `resolveAuraSweeps` calls `apply` with
     `{swept: true}`, and `dueRuns` drops such a trigger otherwise. So a creature stepping in or out, or the area appearing
@@ -784,7 +784,11 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     `includesSpace` and `{on: ["area.entered"], once: "turn", mover: "anchor", action}`) burns a creature whose space the
     elemental enters, once a turn, and never one walking into the elemental. Other uses: a Tar Ooze that Restrains what it
     flows over, a homebrew trampling charge whose aura acts only on those it runs over; `includesSpace` without `mover` is a
-    rolling boulder whose space hurts whoever enters it, either way.
+    rolling boulder whose space hurts whoever enters it, either way. `mover: "creature"` (same limits, gap F3) is the
+    reverse: only a creature's own step in or out runs it, never its anchor's sweep nor the area appearing. An Ooze Cube
+    (a size-0 area with `includesSpace` and `{on: ["area.entered"], mover: "creature", action}`, beside `occupancy.share`)
+    engulfs a creature walking into the cube, while the cube moving over creatures stays its own Engulf Action; its
+    action's `targeting.eligible` leaves out a creature already under all of Engulf's conditions (one dragged back in).
     ```js
     area: {shape: "emanation", size: {value: 0, unit: "ft"}, persistence: {includesSpace: true,
       triggers: [{on: ["area.entered"], once: "turn", mover: "anchor", action: /* 1d10 Fire */}]}}

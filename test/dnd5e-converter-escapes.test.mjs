@@ -1,7 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertActor, convertItem, nameIndex} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {convertActor, convertItem, enteredSpaceRead, nameIndex} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
+import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Wave E C7 (escape-any-effect reads 1-4 and 6-10): a hold on any effect, its body, its lockout, its release and its
 // puller, read from wording. Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
@@ -206,6 +208,44 @@ test("reads 1, 3 and 9: an engulfed creature escapes with Athletics, ending all,
   const whelm = creature("Gelatinous Cube", [engulf, ooze(OOZE.replace(/, and the puller takes [^.]*/u, ""))]);
   assert.equal(named(whelm, "Engulf").system.definition.effects[0].metadata.escapeAdds, undefined);
   assert.ok(whelm.notes.some(note => note.includes("Pull Check")));
+});
+
+const ENTERS = "The gelatinous cube fills its entire space and is transparent. Other creatures can enter that space, but a creature that"
+  + " does so is subjected to the gelatinous cube's Engulf and has Disadvantage on the saving throw.";
+
+test("gap F3 read-around: creatures entering an Ooze Cube's space meet its Engulf at Disadvantage, by their own step only", () => {
+  assertReads(enteredSpaceRead, {
+    reads: [{name: "the SRD wording", text: ENTERS, expected: {action: "Engulf", disadvantage: true}},
+      {name: "no Disadvantage said", text: "Other creatures can enter its space, but a creature that does so is subjected to the slime's"
+        + " Smother Strike.", expected: {action: "Smother Strike", disadvantage: false}}],
+    misses: [{name: "a swarm's shared space", text: "The swarm can occupy another creature's space and vice versa."},
+      {name: "entering with nothing done", text: "Other creatures can enter that space."}]});
+  const engulf = piece("feat", "Engulf", ENGULF, {s: activity("actsave000000000", "save", {save: {ability: ["dex"], dc: {calculation: "",
+    formula: "12"}}, effects: [{_id: "effengulfed00000"}]})}, [effect("effengulfed00000", "Restrained", ["restrained"])],
+  {type: {value: "monster"}});
+  const ooze = text => piece("feat", "Ooze Cube", text, {}, [], {type: {value: "monster"}});
+  const cube = creature("Gelatinous Cube", [engulf, ooze(ENTERS)]);
+  const [share, carried] = named(cube, "Ooze Cube").system.ruleElements;
+  assert.deepEqual(share.data, {domains: ["occupancy.share"], modifierType: "untyped", value: 1}, "others may enter and stay in its space");
+  const engulfed = named(cube, "Engulf").system.definition;
+  assert.deepEqual(carried.data.area, {shape: "emanation", size: {value: 0, unit: "ft"}, persistence: {includesSpace: true, triggers: [
+    {on: ["area.entered"], mover: "creature", action: {schemaVersion: 1, id: engulfed.id, label: "Engulf", costs: {allOf: []},
+      save: {...engulfed.save, rollModes: [{schemaVersion: 1, id: "entered-disadvantage", type: "RollMode",
+        data: {domains: ["save"], mode: "disadvantage"}}]}, effects: engulfed.effects,
+      targeting: {eligible: {not: {all: [{hasCondition: "restrained"}]}}}}}]}},
+  "its own cells, entered by a creature's own step, run Engulf's save at Disadvantage");
+  // A creature already engulfed, dragged back into the cube after it, is not engulfed again; a free one is.
+  const eligible = carried.data.area.persistence.triggers[0].action.targeting.eligible;
+  const token = statuses => ({id: "t", actor: {statuses: new Set(statuses)}});
+  assert.deepEqual([ineligibleTarget(eligible, token(["restrained"]), null), ineligibleTarget(eligible, token([]), null)], [true, false]);
+  assert.equal(engulfed.save.rollModes, undefined, "the Engulf Action's own save keeps no Disadvantage");
+  assert.deepEqual(validateCarriedArea(carried), {ok: true, errors: []});
+  assert.deepEqual(named(cube, "Ooze Cube").flags.wildpath.conversion.notes, ["occupancy: how many creatures fit inside it is by hand"]);
+  assert.ok(!cube.notes.some(note => note.startsWith("Ooze Cube: silent:")), "its silent note goes");
+  // Without an Action of that name its text stays silent.
+  const alone = creature("Gelatinous Cube", [ooze(ENTERS)]);
+  assert.deepEqual(named(alone, "Ooze Cube").system.ruleElements, []);
+  assert.ok(alone.notes.some(note => note.startsWith("Ooze Cube: silent:")));
 });
 
 const PHANTASM = "The target can take a Study action to examine the phantasm with an Intelligence (Investigation) check against your"

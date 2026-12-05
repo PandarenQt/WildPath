@@ -1832,7 +1832,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
 
 /**
  * A lasting area: `{duration: {unit: "round", value}, concentration, oncePerTurn, elevation: {bottom, top},
- * triggers: [{on: [...events], once?: "turn" | "area", per?: feet, turnOf?: "source", mover?: "anchor", ticks?: {from?, to?},
+ * triggers: [{on: [...events], once?: "turn" | "area", per?: feet, turnOf?: "source", mover?: "anchor" | "creature", ticks?: {from?, to?},
  * action?: ActionDefinition}], clock?: {at?: "turn.started" | "turn.ended", every?: {value, units}, ends?: ticks,
  * resize?: {size?, top?, min?, max?}, drift?: {distance, carries?}},
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
@@ -1847,7 +1847,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
  * emanation (or an area cast on an object) surrounds inside it; `includesSpace` covers that Token's own cells instead, so a creature
  * sharing its space is in it and the Token itself is not, and a trigger's `mover: "anchor"` answers entering or leaving only when
- * that Token's step carries the area onto or off a creature, not when a creature steps in or out (Fire Form). `blocks` raises walls on a placed area's outline that stop those senses;
+ * that Token's step carries the area onto or off a creature, not when a creature steps in or out (Fire Form), and `mover: "creature"` the reverse (an Ooze Cube). `blocks` raises walls on a placed area's outline that stop those senses;
  * `walls: "open"` hides the walls under a placed area instead, leaving their pieces outside it. Elevation is relative to the floor of the
  * caster's Level; a missing bound is open. `light` is shed from its center (Daylight, Darkness); when the `onObject` choice is chosen, the
  * area surrounds the Token at its center and follows it. `obscures: "heavily"` hides those in it from sight (Fog Cloud);
@@ -2087,10 +2087,12 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     if ( (trigger?.turnOf != null) && (trigger.turnOf !== "source") ) {
       fail(`.triggers.${index}.turnOf`, "A lasting area's trigger answers its caster's turn (\"source\") or the turn of each creature in it.");
     }
-    // "anchor": its entering or leaving answers only its anchor's step onto or off a creature (the areas adapter's swept).
-    if ( (trigger?.mover != null) && ((trigger.mover !== "anchor") || !surrounds
+    // "anchor": its entering or leaving answers only its anchor's step onto or off a creature (the areas adapter's swept);
+    // "creature": only the creature's own step in or out.
+    if ( (trigger?.mover != null) && (!["anchor", "creature"].includes(trigger.mover) || !surrounds
       || !on.every(event => ["area.entered", "area.exited"].includes(event))) ) {
-      fail(`.triggers.${index}.mover`, "A trigger's mover is \"anchor\", only on entering or leaving an emanation or an area cast on an object.");
+      fail(`.triggers.${index}.mover`,
+        "A trigger's mover is \"anchor\" or \"creature\", only on entering or leaving an emanation or an area cast on an object.");
     }
     if ( (trigger?.per != null) && !(Number.isFinite(Number(trigger.per)) && (Number(trigger.per) > 0)) ) {
       fail(`.triggers.${index}.per`, "A trigger repeats once for every positive number of feet.");

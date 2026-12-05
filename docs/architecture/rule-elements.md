@@ -2058,8 +2058,9 @@ counts. `area` is `summon.area`'s shape. It contributes nothing to any rule read
   Terrain never slows its own carrier unless it `includesAnchor`. See
   areas.md, "A creature's own carried area".
 - **Uses.** A gibbering mouther's Aberrant Ground, a Fire Elemental's Fire Form (size 0, `includesSpace`, a trigger with
-  `mover: "anchor"`), a cloak of moving silence (an effect carrying Silence's held effects), a briar golem's Spike Growth
-  ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`).
+  `mover: "anchor"`), a gelatinous cube's Ooze Cube (size 0, `includesSpace`, a trigger with `mover: "creature"` running
+  its Engulf at Disadvantage), a cloak of moving silence (an effect carrying Silence's held effects), a briar golem's Spike
+  Growth ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`).
 
 ## Compel (2026-11-29, gap-analysis framework 8)
 

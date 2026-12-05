@@ -3317,7 +3317,7 @@ test("a lasting area's sourceRules are a list of RuleElements the engine knows",
     [["area.persistence.sourceRules"], ["area.persistence.sourceRules.0"]]);
 });
 
-test("includesSpace is a boolean on an area that surrounds a Token, a size-0 lasting emanation does not need it, and mover is \"anchor\" on its entering or leaving", () => {
+test("includesSpace is a boolean on an area that surrounds a Token, a size-0 lasting emanation does not need it, and mover is \"anchor\" or \"creature\" on its entering or leaving", () => {
   const area = (persistence, shape="emanation", size=5) => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
     targeting: {type: "area"}, area: {shape, size: {value: size, unit: "ft"}, persistence}});
   const reasons = (...args) => validateActionDefinition(area(...args)).errors.map(error => error.path);
@@ -3335,9 +3335,11 @@ test("includesSpace is a boolean on an area that surrounds a Token, a size-0 las
   const trigger = (fields, on=["area.entered"]) => ({includesSpace: true, triggers: [{on, action: BURNING, ...fields}]});
   assert.deepEqual([reasons(trigger({mover: "anchor"})), reasons(trigger({mover: "anchor"}, ["area.exited", "area.entered"])),
     reasons(trigger({mover: "anchor"}, ["area.entered"]), "radial").filter(path => path.endsWith("mover")),
-    reasons(trigger({mover: "anchor"}, ["area.entered", "turn.started"])), reasons(trigger({mover: "creature"}))],
-  [[], [], ["area.persistence.triggers.0.mover"], ["area.persistence.triggers.0.mover"], ["area.persistence.triggers.0.mover"]],
-  "only \"anchor\", only on entering or leaving, only on an area that moves with its Token");
+    reasons(trigger({mover: "anchor"}, ["area.entered", "turn.started"])), reasons(trigger({mover: "other"})),
+    reasons(trigger({mover: "creature"})), reasons(trigger({mover: "creature"}, ["turn.ended"]))],
+  [[], [], ["area.persistence.triggers.0.mover"], ["area.persistence.triggers.0.mover"], ["area.persistence.triggers.0.mover"],
+    [], ["area.persistence.triggers.0.mover"]],
+  "only \"anchor\" or \"creature\", only on entering or leaving, only on an area that moves with its Token");
 });
 
 /**
@@ -5156,8 +5158,8 @@ test("an invalid CarriedArea rule makes nothing, and the GM is told once (ownAre
   assert.equal(warn.mock.calls.filter(call => String(call.arguments[0]).includes("CarriedAreaInvalid")).length, 2, "once for each rule");
 });
 
-test("an area that includesSpace covers its anchor's space, not its anchor, and a mover: \"anchor\" trigger answers only its anchor's step (Fire Form)", async t => {
-  for ( const mover of ["anchor", null] ) {
+test("an area that includesSpace covers its anchor's space, not its anchor, and a mover: \"anchor\" trigger answers only its anchor's step (Fire Form), a \"creature\" one only a creature's own (Ooze Cube)", async t => {
+  for ( const mover of ["anchor", "creature", null] ) {
     const fixture = lastingAreaFixture(t);
     const {scene, sourceToken, targetActor, targetToken, far, farToken, areas} = fixture;
     let at = {i: 2, j: 0};
@@ -5177,14 +5179,16 @@ test("an area that includesSpace covers its anchor's space, not its anchor, and 
     at = {i: 1, j: 0};
     assert.deepEqual([areaCovers(flag, elemental), areaCovers(flag, targetToken)], [false, true], "a creature sharing its space is in it");
     await areas.apply(region, flag, targetToken, "area.entered", {swept: true});
-    assert.equal(targetActor.system.resources.health.value, 25, "burned as the elemental enters its space");
+    const sweeps = mover !== "creature";
+    assert.equal(targetActor.system.resources.health.value, sweeps ? 25 : 30,
+      sweeps ? "burned as the elemental enters its space" : "mover \"creature\": the elemental moving onto it burns nobody");
     await areas.apply(region, flag, targetToken, "area.entered", {swept: true});
-    assert.equal(targetActor.system.resources.health.value, 25, "only the first time on a turn");
+    assert.equal(targetActor.system.resources.health.value, sweeps ? 25 : 30, "only the first time on a turn");
     // Another creature walks into the elemental's space: its own step, not the elemental's.
     farToken.getOccupiedGridSpaceOffsets = () => [{i: 1, j: 0}];
     await areas.apply(region, flag, farToken, "area.entered");
-    assert.equal(far.system.resources.health.value, mover ? 30 : 25,
-      mover ? "mover \"anchor\": walking into it burns nobody" : "without mover, walking into it burns too");
+    assert.equal(far.system.resources.health.value, (mover === "anchor") ? 30 : 25,
+      (mover === "anchor") ? "mover \"anchor\": walking into it burns nobody" : "without mover or with \"creature\", walking into it burns");
   }
 });
 
