@@ -3147,6 +3147,24 @@ export function baseWeapons(documents) {
 }
 
 /**
+ * An activity that does nothing of its own, left out: dnd5e's blank default attack on gear (no name, wording, attack type,
+ * damage or effect, on an item with no damage of its own: a Book of Shadows, a Wand of Fear beside its casts); a nameless
+ * save with no wording beside a cast, on an item whose text names no save (the cast spell's save restated); and an attack
+ * of a "(Self Only)" spell (SELF_ONLY), which has no one to attack (a 2014 Plane Shift's banishing touch).
+ */
+export function restatedActivity(document, activity) {
+  const system = document.system ?? {};
+  const wordless = !activity.name && !activity.description?.chatFlavor && !activity.description?.value;
+  const base = system.damage?.base ?? {};
+  if ( (activity.type === "attack") && (document.type !== "spell") && wordless && !activity.attack?.type?.value
+    && !(activity.damage?.parts ?? []).length && !(activity.effects ?? []).length && !number(base.denomination)
+    && !base.custom?.enabled && !base.bonus ) return true;
+  if ( (activity.type === "save") && wordless && Object.values(system.activities ?? {}).some(entry => entry.type === "cast")
+    && !/\bsav(?:e|ing throw)s?\b/iu.test(plainText(document)) ) return true;
+  return (activity.type === "attack") && (document.type === "spell") && SELF_ONLY.test(document.name ?? "");
+}
+
+/**
  * Convert one dnd5e Item (spell, weapon, feat) to WildPath Action Items, one per activity.
  * `scales` maps `<class>.<scale>` to `{level: value}` rows (from the class's ScaleValue advancements).
  * @returns {{ok: true, items: object[], notes: string[]} | {ok: false, reason: string}}
@@ -3164,9 +3182,18 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     ? weapons[document.system?.type?.baseItem] : null;
   if ( baseWeapon ) document = {...document, system: {...document.system, damage: {...document.system.damage, base: baseWeapon}}};
   const system = document.system ?? {};
-  // An activity with no type is a stale leftover (Tasha's infusions carry one), not something it does.
-  const activities = Object.values(system.activities ?? {}).filter(activity => activity?.type)
-    .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+  // An activity with no type is a stale leftover (Tasha's infusions carry one), not something it does; nor is one that only
+  // restates nothing (restatedActivity). One left out keeps its place in the ids (restatedBefore, idTaken): the Actions and
+  // gear made before it was left out keep theirs, so a world copy's old grants never name another document.
+  const typed = Object.values(system.activities ?? {}).filter(activity => activity?.type).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  const restated = typed.filter(activity => restatedActivity(document, activity));
+  const restatedBefore = listed => {
+    const at = typed.findIndex(activity => activity._id === listed._id);
+    return restated.filter(activity => (at < 0) || (typed.indexOf(activity) < at)).length;
+  };
+  // The first activity held the document's id: left out, no other Item takes it.
+  const idTaken = restated.includes(typed[0]);
+  const activities = typed.filter(activity => !restated.includes(activity))
     .map((activity, index) => activationByHand(document, poisonUse(laterTurnUse(document, activity, index))))
     // "Action or Bonus Action" (2024 Scimitar of Speed: "one attack with it as a Bonus Action on each of your turns"): an
     // attack that costs the Action, and a copy that costs the Bonus Action.
@@ -4162,7 +4189,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( moved ) definition = moved.definition;
     const suffix = usable.length > 1 ? ` (${label})` : "";
     // dnd5e left that energy's slots passive, so its item kept its id: it still does (its gear is not moved to a new one).
-    const id = (index || forEnergy) ? stableId(`${document._id}:${index}`) : document._id;
+    const idIndex = index + restatedBefore(listed);
+    const id = (idIndex || forEnergy) ? stableId(`${document._id}:${idIndex}`) : document._id;
     // A choice it adds to its creature's other Actions: its feature's, kept beside its own Actions (CHOICES_FOR
     // `keepsActions`), or the magic item Actions its text lets it pay for (magicItemChoice).
     const choiceFor = (actionDefinition) => {
@@ -4432,8 +4460,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const triggeredSaves = new Set(definitions.flatMap(definition => definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
     .filter(rule => rule.type === "Trigger").map(rule => rule.data?.action?.save?.ability).filter(Boolean));
   carrierItem?.system.ruleElements.push(...slainRiders);
-  // So is a passive save its carrier's text rider asks (textRiderSave: Mace of Disruption's destroying).
+  const drainFormulas = definitions.flatMap(definition => definition.effects ?? [])
+    .filter(effect => effect.ruleElements?.some(rule => rule.id === "hit-point-drain")).map(effect => effect.amount?.formula);
   for ( const entry of activities.filter(entry => !pick(entry, system, "activation").type) ) {
+    // A passive roll of the dice a converted drain rolls itself (a Demilich's "Roll HP Max Decrease"): that drain's own.
+    if ( drainFormulas.some(formula => rollsDrainDice(entry, formula)) ) folded.add(entry);
+    // So is a passive save its carrier's text rider asks (textRiderSave: Mace of Disruption's destroying).
     const saves = [].concat(entry.save?.ability ?? []).map(ability => ABILITY_MAP[ability]);
     // And a heated object's save (heatedObject: Heat Metal's On Damage Save), which its damage Actions roll.
     if ( ((entry.type === "save") && (saves.some(ability => triggeredSaves.has(ability)) || (carrierItem && textRiderSave(document, entry))
@@ -4486,7 +4518,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // other Actions (Soul Blades' Homing Strikes beside Psychic Teleportation) is its own feature the same way, and so is a
   // roll-mode offer (`rollModeOffer`).
   if ( (testOffer || rollModeOffer) && (GEAR_TYPES.has(document.type) || items.length) ) {
-    const offerId = items.some(item => item._id === document._id) ? stableId(`${document._id}:offer`) : document._id;
+    const offerId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:offer`) : document._id;
     items.push({_id: offerId, _key: `!items!${offerId}`, name: document.name, type: "feature", img,
       system: {active: true, description, ruleElements: [pool?.rule].filter(Boolean)},
       flags: {wildpath: {source, conversion: {notes: []}, ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {})}}});
@@ -4510,7 +4542,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
   if ( GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length) ) {
-    const gearId = items.some(item => item._id === document._id) ? stableId(`${document._id}:gear`) : document._id;
+    // Not onto a left-out first activity's id (idTaken): a world copy's old grant of that Action would grant the gear again.
+    const gearId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:gear`) : document._id;
     // Its training is its flag, no longer a note.
     dropTrainingNotes(document, allNotes);
     items.unshift({_id: gearId, _key: `!items!${gearId}`, name: document.name, type: "gear", img,
@@ -7915,8 +7948,7 @@ function hitPointDrain(document, definition, damage, notes, own=[]) {
   const lasts = /\breduction lasts ([^.]*)/iu.exec(text)?.[1];
   if ( (outcome === undefined) || /\breturn to normal\b/iu.test(sentence) || (lasts && !/\blong rest\b/iu.test(lasts)) ) {
     // One whose dice a utility of its own rolls (a Death Dog's "Max HP Decrease") is noted with that utility.
-    const rolledApart = formula && Object.values(document.system?.activities ?? {})
-      .some(entry => (entry.type === "utility") && (String(entry.roll?.formula ?? "").replace(/\s+/gu, "") === formula));
+    const rolledApart = Object.values(document.system?.activities ?? {}).some(entry => rollsDrainDice(entry, formula));
     if ( !rolledApart ) notes.push(`drain: "${sentence.trim().replace(/\(\(([^()]*)\)\)/gu, "($1)")}" is by hand`);
     return null;
   }
@@ -8054,9 +8086,12 @@ function restSaveEffects(document, effects, options) {
         {id: "effect-2", type: "condition", conditionId: carrier.conditionId, levels: -1, saveOutcomePolicy: "success"}]}}}]);
 }
 
-/** A utility activity rolling its document's interval drain's dice (a Mummy's "HP Max Decrease"): that drain's own. */
-const drainRollOf = (document, activity) => (activity.type === "utility") && Boolean(activity.roll?.formula)
-  && (String(activity.roll.formula).replace(/\s+/gu, "") === intervalDrain(document)?.formula);
+/** A utility activity rolling a drain's dice (`formula`, whitespace-stripped): that drain's own roll, not an Action. */
+const rollsDrainDice = (activity, formula) => (activity.type === "utility") && Boolean(formula)
+  && (String(activity.roll?.formula ?? "").replace(/\s+/gu, "") === formula);
+
+/** A utility activity rolling its document's interval drain's dice (a Mummy's "HP Max Decrease"). */
+const drainRollOf = (document, activity) => rollsDrainDice(activity, intervalDrain(document)?.formula);
 
 /**
  * Its damage at the start of each of its creature's turns (turnStartDamage) as automation Triggers, while `predicate`

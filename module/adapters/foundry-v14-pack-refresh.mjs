@@ -21,7 +21,8 @@ function worldItems(game) {
 const isPackUuid = (uuid) => (typeof uuid === "string") && uuid.startsWith("Compendium.");
 /**
  * Each Item whose compendium copy differs in what a refresh takes, with those changes (`stale`), and each whose
- * compendium copy is gone from a pack still installed (`removed`: a rebuild dropped it, so it can never refresh).
+ * compendium copy is gone from a pack still installed or is now of another type (`removed`: a rebuild dropped or
+ * retyped it, so it can never refresh).
  * An Item with no link of its own (a stat block's: Foundry links only the imported Actor) is matched to the Item of
  * the same converted source id (`flags.wildpath.source.id`) on its Actor's compendium copy, as `fillFeatureShapes` does.
  */
@@ -53,7 +54,13 @@ export async function staleItems(game, fromUuid) {
         }
         if (!source)
             continue;
-        const changes = refreshChanges(item.toObject(), source.toObject());
+        const [own, packSource] = [item.toObject(), source.toObject()];
+        // A rebuild that changed the entry's type (an Action become a feature) can never refresh it either.
+        if (own.type !== packSource.type) {
+            removed.push(item);
+            continue;
+        }
+        const changes = refreshChanges(own, packSource);
         if (changes)
             stale.push({ item, changes: changes });
     }

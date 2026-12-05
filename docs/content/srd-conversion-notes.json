@@ -116,9 +116,6 @@
   "Black Pudding [mmBlackPudding00]": [
     "Split: summon: what it gains with the spell's level (hp) is not added"
   ],
-  "Book of Shadows [phbwlkBookOfShad]": [
-    "rolled (attack); what it does is by hand"
-  ],
   "Boots of Striding and Springing [dmgBootsOfStridi]": [
     "effect: \"Unburdened Movement\": \"Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor\" is by hand"
   ],
@@ -1063,9 +1060,6 @@
   ],
   "Wand of Enemy Detection [dmgWandOfEnemyDe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Wand of Fear [dmgWandOfFear000]": [
-    "rolled (attack); what it does is by hand"
   ],
   "Wand of Secrets [dmgWandOfSecrets]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

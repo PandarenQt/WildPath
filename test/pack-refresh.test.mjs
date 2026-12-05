@@ -106,6 +106,13 @@ test("a stat block's Items, which carry no link of their own, refresh from the I
   assert.deepEqual(updates, [["bandit", ["scimitar"]], ["token", ["scimitar"]]]);
 });
 
+test("an Item whose compendium entry a rebuild changed to another type is reported as removed, not silently skipped", async () => {
+  const retyped = async () => ({toObject: () => ({...packed, type: "feature"})});
+  const {stale, removed} = await staleItems({packs: new Map([["wildpath.srd-items", {}]]), items: [fromPack("book", oldSystem)]}, retyped);
+  assert.deepEqual(stale, []);
+  assert.deepEqual(removed.map(item => item.id), ["book"]);
+});
+
 test("a compendium entry that fails to load is neither stale nor reported as removed", async () => {
   const {stale, removed} = await staleItems({packs: new Map([["wildpath.srd-items", {}]]), items: [fromPack("w", oldSystem)]},
     async () => { throw new Error("socket closed"); });

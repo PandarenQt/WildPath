@@ -384,7 +384,7 @@
       "Refresh": "Refresh {count} items",
       "UpToDate": "Every item matches its compendium.",
       "Done": "Refreshed {count} items.",
-      "RemovedHint": "These items came from a compendium entry that no longer exists, so they can no longer be refreshed. Remove them, or keep them as they are.",
+      "RemovedHint": "These items came from a compendium entry that no longer exists or is now a different kind of item, so they can no longer be refreshed. Remove them (and add the new entry again if you want it), or keep them as they are.",
       "Remove": "Remove {count} items",
       "RemoveConfirm": "Delete these {count} items? This cannot be undone.",
       "RemoveDone": "Removed {count} items."

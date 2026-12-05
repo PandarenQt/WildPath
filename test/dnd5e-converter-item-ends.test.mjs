@@ -209,7 +209,7 @@ const lastCharges = item => (item.system.ruleElements ?? []).filter(rule => rule
 
 test("the SRD's last charges, Retributive Strikes, overfill, Horn, Iron Bands, Fear and Heat Metal carry their reads", () => {
   // The d20 on every pool document of a wand or staff ending on a 1; none on the Staff of the Magi or Staff of Power.
-  for ( const prefix of ["wand-of-fireballs-fireball", "wand-of-fear-attack", "wand-of-fear-fear", "staff-of-healing-attack-dm",
+  for ( const prefix of ["wand-of-fireballs-fireball", "wand-of-fear-command", "wand-of-fear-fear", "staff-of-healing-attack-dm",
     "staff-of-swarming-insects-attack-dm", "rod-of-resurrection-heal"] ) assert.equal(lastCharges(read(prefix))[0]?.data.action.draw.formula, "1d20", prefix);
   for ( const prefix of ["scarab-of-protection-dmg", "talisman-of-ultimate-evil-ultimate-end"] ) {
     assert.deepEqual(lastCharges(read(prefix))[0]?.data.action.effects, [DESTROYED], prefix);

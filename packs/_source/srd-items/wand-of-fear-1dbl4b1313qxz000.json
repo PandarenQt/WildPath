@@ -30,12 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "rolled (attack); what it does is by hand"
-        ]
+        "notes": []
       },
       "grants": [
-        "dmgWandOfFear000",
         "1yrqcb06b034i000",
         "1gn9lzwqtdxtw000"
       ]
