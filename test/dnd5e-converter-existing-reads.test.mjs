@@ -98,6 +98,83 @@ test("a Multiattack's demonstrative replacement, a use before its attacks or aft
     {text: "The beast makes two attacks with its claws or one with its bite."}]});
 });
 
+// Gap G2 read-multiattack: the books' Multiattack wordings, each read onto the existing pools. All wording is our own.
+test("a Multiattack's glued links, bare alternatives, 2014 uses, either-or and only-one groups, and a use instead of an attack", () => {
+  const itemId = name => `m${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
+  const weapon = name => ({_id: itemId(name), name, type: "weapon", system: {source: SRD, properties: [], range: {value: null, units: "ft", reach: 5},
+    damage: {base: {number: 1, denomination: 8, types: ["slashing"]}}, activities: {a: activity("attack", {attack: {ability: "str", bonus: "",
+      type: {value: "melee", classification: "weapon"}}, damage: {includeBase: true, parts: []}})}}});
+  const ability = name => doc("feat", name, name.toLowerCase().replace(/\W+/g, "-"), "", {a: activity("save", {save: {ability: ["wis"],
+    dc: {calculation: "cha"}}, damage: {onSave: "none", parts: []}})});
+  // Each Multiattack Action's restores (pool:amount), and how the Actions it uses or replaces are paid; null when a part is by hand.
+  const read = (attacks, abilities=[]) => text => {
+    const items = creature("Beast", [...attacks.map(weapon), ...abilities.map(ability), doc("feat", "Multiattack", "multiattack", text,
+      {a: activity("utility")})]).actor.items;
+    const multiattacks = items.filter(item => item.name.startsWith("Multiattack"));
+    if ( multiattacks.some(item => item.flags.wildpath.conversion.notes.length) ) return null;
+    const paid = items.filter(item => abilities.includes(item.name)).map(item => [item.name, item.system.definition.costs.anyOf?.[0]
+      ?.map(cost => cost.capability).join("+") ?? null]);
+    return [multiattacks.map(item => item.system.definition.restores.map(entry => `${entry.resourceId}:${entry.amount}`)), paid];
+  };
+  // The books' links glued to the next word, or repeated by their own label.
+  assertReads(read(["Psionic Lance", "Dread Scythe", "Deathly Ray"]), {reads: [
+    {text: "The [[lookup @name lowercase]] makes three [[/item .mPsionicLance000]]attacks.", expected: [[["multiattack-psionic-lance:3"]], []]},
+    {text: "The [[lookup @name lowercase]] makes two attacks, using [[/item .mDreadScythe0000]]Dread Scythe or [[/item .mDeathlyRay00000]] "
+      + "in any combination.", expected: [[["multiattack:2"]], []]}],
+  misses: [{text: "The [[lookup @name lowercase]] makes three [[/item .mPsionicLance000]]strikes."}]});
+  assertReads(read(["Bite"], ["Hiss"]), {reads: [
+    {text: "The [[lookup @name lowercase]]makes two [[/item .mBite00000000000]] attacks, and it can use Hiss.",
+      expected: [[["multiattack-bite:2", "multiattack-hiss:1"]], [["Hiss", "multiattack-hiss"]]]}],
+  misses: [{text: "The [[lookup @name lowercase]]makes two [[/item .mBite00000000000]] attacks, and it can use Shriek."}]});
+  // A bare "or" before another count of attacks, its second attack named one letter short of its Item.
+  assertReads(read(["Slam", "Spikes Launcher"]), {reads: [
+    {text: "The beast makes three Slam attacks or three Spike Launcher attacks.", expected: [[["multiattack-slam:3"],
+      ["multiattack-spikes-launcher:3"]], []]}],
+  misses: [{text: "The beast makes three Slam attacks or three Spike Hurler attacks."}]});
+  // A 2014 use in the sentence before the attacks, and a use worded "instead of its bite".
+  assertReads(read(["Bite", "Claw", "Tail"], ["Awful Presence", "Gulp"]), {reads: [
+    {text: "The beast can use its Awful Presence. It then makes three attacks: one with its bite and two with its claws.",
+      expected: [[["multiattack-bite:1", "multiattack-claw:2", "multiattack-awful-presence:1"]], [["Awful Presence", "multiattack-awful-presence"],
+        ["Gulp", null]]]},
+    {text: "The beast makes three attacks: one with its bite, one with its claws, and one with its tail. It can use its Gulp instead of its bite.",
+      expected: [[["multiattack-bite:1", "multiattack-claw:1", "multiattack-tail:1", "multiattack-replace:1"]], [["Awful Presence", null],
+        ["Gulp", "multiattack-replace+multiattack-bite"]]]}],
+  misses: [{text: "The beast can use its Dread Roar. It then makes three attacks: one with its bite and two with its claws."},
+    {text: "The beast makes two attacks: one with its bite and one with its claws. It can use its Gulp instead of its wings."},
+    // A use behind a condition, and one use for two attacks, stay by hand.
+    {text: "If the beast is in its den, it can use its Awful Presence. It then makes three attacks: one with its bite and two with its claws."},
+    {text: "The beast makes three attacks: one with its bite and two with its claws. It can use its Gulp instead of its two claw attacks."}]});
+  // A bare "or" within an "and" list is not another alternative.
+  assert.deepEqual(multiattackPlans("The beast makes one Bite attack and one Claw or one Tail attack.", ["Bite", "Claw", "Tail"])?.length, 1);
+  // "Alternatively, it can use <an attack> twice" is an alternative of two of those attacks; a use of another Action is not.
+  assertReads(read(["Claw", "Tail", "Fire Bolt"], ["Howl"]), {reads: [
+    {text: "The beast makes three attacks: one with its tail and two with its claws. Alternatively, it can use Fire Bolt twice.",
+      expected: [[["multiattack-tail:1", "multiattack-claw:2"], ["multiattack-fire-bolt:2"]], [["Howl", null]]]}],
+  misses: [{text: "The beast makes three attacks: one with its tail and two with its claws. Alternatively, it can use Howl twice."}]});
+  // "Either with its claws or its glaive" is a count those two share; "only one of which can be a bite", an alternative of
+  // only its other attacks and one of them and the bite, each attack paid from one pool alone.
+  assertReads(read(["Glaive", "Claws (Beast Form Only)"]), {reads: [
+    {text: "The beast makes two attacks, either with its claws or its glaive.", expected: [[["multiattack:2"]], []]}],
+  misses: [{text: "The beast makes two attacks, either with its claws or its horns."}]});
+  assertReads(read(["Bite", "Claws"]), {reads: [
+    {text: "The beast makes two attacks, only one of which can be a bite attack.", expected: [[["multiattack-claws:2"],
+      ["multiattack-claws:1", "multiattack-bite:1"]], []]},
+    {text: "The beast makes three attacks, only one of which can be a bite attack.", expected: [[["multiattack-claws:3"],
+      ["multiattack-claws:2", "multiattack-bite:1"]], []]}],
+  misses: [{text: "The beast makes two attacks, only one of which can be a bite or claws attack."}]});
+  assert.deepEqual(read(["Bite", "Claws", "Tail"])("The beast makes three attacks, only one of which can be a bite attack."),
+    [[["multiattack:3"], ["multiattack:2", "multiattack-bite:1"]], []], "two other attacks share a pool");
+  const costs = creature("Beast", [weapon("Bite"), weapon("Claws"), doc("feat", "Multiattack", "multiattack",
+    "The beast makes two attacks, only one of which can be a bite attack.", {a: activity("utility")})]).actor.items
+    .filter(item => ["Bite", "Claws"].includes(item.name)).map(item => item.system.definition.costs.anyOf.map(option => option[0].capability));
+  assert.deepEqual(costs, [["multiattack-bite", "action"], ["multiattack-claws", "action"]]);
+  // A roll rule on one of its attacks is noted, its plan still read.
+  const boss = creature("Boss", [weapon("Scimitar"), doc("feat", "Multiattack", "multiattack", "The beast makes two attacks with its scimitar. "
+    + "Its second attack has Disadvantage.", {a: activity("utility")})]).actor.items.find(item => item.name === "Multiattack");
+  assert.deepEqual([boss.system.definition.restores, boss.flags.wildpath.conversion.notes], [[{resourceId: "multiattack-scimitar", amount: 2}],
+    ["Multiattack: an attack's Advantage or Disadvantage is applied by hand"]]);
+});
+
 test("an enricher's command in capitals is read as dnd5e reads it", () => {
   const read = text => describe(doc("feat", "Charge", "charge", text), {creature: {name: "Beast", itemNames: {}}})
     .replace(/<[^>]+>/g, "").trim() || null;

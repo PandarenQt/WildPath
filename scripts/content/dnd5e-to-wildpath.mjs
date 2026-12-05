@@ -13866,14 +13866,21 @@ function armorClass(document, modifier, notes) {
 const COUNTS = Object.freeze({one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10});
 
 /**
+ * Where a Multiattack's alternative starts: ", or", or a bare "or" before another count of attacks ("four Slam attacks or
+ * four Gear attacks"), not one within an "and" list ("one Bite attack and one Claw or one Tail attack").
+ */
+const ALTERNATIVE = /,\s*or\s|(?<!\band\s[^.,;]*)\s+or\s+(?=(?:it\s+makes\s+)?(?:one|two|three|four|five|six|seven|eight|\d+)\s+[^.,;]*?\battacks?\b)/i;
+
+/**
  * How many attacks a Multiattack's text makes: each "one/two/... attack(s)" of its first sentence, up to an
- * alternative (", or"). Null when it does not say ("a number of attacks equal to...").
+ * alternative. Null when it does not say ("a number of attacks equal to...").
  */
 export function multiattackCount(description) {
   // The sentence that makes the attacks (2014 text may first use Frightful Presence).
   const sentences = String(description ?? "").replace(/<[^>]+>/g, " ").split(/(?<=\.)\s/);
   const sentence = sentences.find(text => /\bmakes\b/i.test(text)) ?? sentences[0] ?? "";
-  const first = sentence.split(/,\s*or\s/)[0];
+  // "Two attacks, only one of which can be a bite attack" makes two.
+  const first = sentence.split(ALTERNATIVE)[0].split(/,\s*only\s+one\s+of\s+which\b/i)[0];
   let total = 0;
   for ( const [, count] of first.matchAll(/\b(one|two|three|four|five|six|seven|eight|\d+)\s+(?:[^.,;]*?\s)??attacks?\b/gi) ) {
     total += COUNTS[count.toLowerCase()] ?? Number(count);
@@ -13881,10 +13888,10 @@ export function multiattackCount(description) {
   return total > 0 ? total : null;
 }
 
-/** A name as a whole word, its plural too ("Claws" matches "Claw attacks"), ignoring a parenthetical. */
+/** A name as whole words, each its plural too ("Claws" matches "Claw attacks", "Gears Launcher" "Gear Launcher"), ignoring a parenthetical. */
 const nameWord = name => {
-  const base = String(name).replace(/\s*\(.*\)\s*$/, "").trim().replace(/s$/i, "");
-  return new RegExp(`\\b${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i");
+  const words = String(name).replace(/\s*\(.*\)\s*$/, "").trim().split(/\s+/);
+  return new RegExp(`\\b${words.map(word => `${word.replace(/s$/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?`).join("\\s+")}\\b`, "i");
 };
 
 const COUNT = "(one|two|three|four|five|six|seven|eight|\\d+)";
@@ -13905,7 +13912,21 @@ export function multiattackPlans(description, attackNames=[]) {
   const find = words => attackNames.find(entry => nameWord(entry).test(words));
   // "Using Scimitar or Shortbow in any combination": a count shared by those attacks, beside any it names on their own
   // ("one Bite attack and three other attacks, using Claw or Tail in any combination").
-  const any = /\b(one|two|three|four|five|six|seven|eight|\d+)\s+(?:other\s+)?attacks?,?\s+using\s+(.+?)\s*in any combination/i.exec(sentence);
+  // "Two attacks, either with its claws or its glaive" is that count shared too.
+  const any = /\b(one|two|three|four|five|six|seven|eight|\d+)\s+(?:other\s+)?attacks?,?\s+using\s+(.+?)\s*in any combination/i.exec(sentence)
+    ?? /\b(one|two|three|four|five|six|seven|eight|\d+)\s+attacks,\s+either\s+with\s+(?:its|their)\s+([^.;]+?\s+or\s+[^.;]+?)\s*(?=[.;]|$)/i.exec(sentence);
+  // "Two attacks, only one of which can be a bite attack": two alternatives, all its other attacks, or one fewer and the
+  // bite. Not one plan whose shared pool holds the bite too: an attack in two pools pays from either, and the default
+  // payment could spend the shared one first, leaving the bite nothing.
+  const onlyOne = /\b(two|three|four|five|six|seven|eight|\d+)\s+attacks,\s+only\s+one\s+of\s+which\s+can\s+be\s+(?:an?\s+)?(.+?)(?:\s+attacks?)?\s*(?=[.;]|$)/i
+    .exec(sentence);
+  if ( onlyOne ) {
+    const limited = /\b(?:or|and)\b/i.test(onlyOne[2]) ? null : find(onlyOne[2]);
+    const others = attackNames.filter(entry => entry !== limited);
+    if ( !limited || !others.length ) return null;
+    const amount = COUNTS[onlyOne[1].toLowerCase()] ?? Number(onlyOne[1]);
+    return [[{names: others, amount}], [{names: others, amount: amount - 1}, {names: [limited], amount: 1}]];
+  }
   const shared = [];
   if ( any ) {
     const names = any[2].split(/\s*,\s*|\s+or\s+|\s+and\s+/).filter(Boolean).map(find);
@@ -13914,7 +13935,7 @@ export function multiattackPlans(description, attackNames=[]) {
   }
   const rest = any ? sentence.replace(any[0], "") : sentence;
   const plans = [];
-  for ( const text of rest.split(/,\s*or\s/) ) {
+  for ( const text of rest.split(ALTERNATIVE) ) {
     const colon = text.indexOf(":");
     const total = colon >= 0 ? (COUNTS[(new RegExp(`\\b${COUNT}\\s+attacks\\b`, "i").exec(text.slice(0, colon))?.[1] ?? "").toLowerCase()] ?? null) : null;
     const parts = colon >= 0
@@ -13982,12 +14003,20 @@ export function multiattackExtras(description, actionNames=[]) {
   const sentences = text.split(/(?<=\.)\s*/);
   const makes = sentences.find(sentence => /\bmakes\b/i.test(sentence));
   const usesIn = sentence => /\b(?:and\s+)?(?:can\s+use|uses)\s+(?:either\s+)?(.+?)\s*(?:,\s*and\b|\s+and\s+makes\b|\.|$)/i.exec(sentence ?? "");
+  // A 2014 use in the sentence just before its attacks: "The dragon can use its Frightful Presence. It then makes...";
+  // only one that starts with its creature, not a condition ("If it is in its lair, it can use...", by hand).
+  const before = sentences[sentences.indexOf(makes) - 1];
   const uses = usesIn(makes ?? sentences.find(sentence => /\buses\b/i.test(sentence)))
-    ?? (makes ? usesIn(sentences.find(sentence => /^It also uses\b/i.test(sentence))) : null);
+    ?? (makes ? usesIn(sentences.find(sentence => /^It also uses\b/i.test(sentence)))
+      ?? (/^\s*(?:The\s+[\w' -]+?|It)\s+can\s+use\b/i.test(before ?? "") ? usesIn(before) : null) : null);
   const times = uses ? new RegExp(`\\b(?:(twice)|${COUNT} times)\\b`, "i").exec(uses[1]) : null;
   const amount = times ? (times[1] ? 2 : (COUNTS[times[2].toLowerCase()] ?? Number(times[2]))) : 1;
   // "one of these attacks" is "one attack".
-  const replace = /\breplace\s+(one|two|any|the\s+(.+?))(?:\s+of\s+(?:these|those|its|the))?\s+attacks?\s+with\s+(.+?)\s*\.(?:\s|$)/i.exec(text);
+  // "It can use its Swallow instead of its bite" replaces that attack. "Instead of its two claw attacks", one use for
+  // several attacks, is not a replacement's one-for-one and stays by hand.
+  const instead = /\bcan\s+use\s+(?:its\s+)?([^.]+?)\s+instead\s+of\s+(?:its|the)\s+(?!(?:two|three|four|five|six|seven|eight|\d+)\s)([^.]+?)(?:\s+attacks?)?\s*\.(?:\s|$)/i.exec(text);
+  const replace = /\breplace\s+(one|two|any|the\s+(.+?))(?:\s+of\s+(?:these|those|its|the))?\s+attacks?\s+with\s+(.+?)\s*\.(?:\s|$)/i.exec(text)
+    ?? (instead ? [instead[0], `the ${instead[2]}`, instead[2], instead[1]] : null);
   const usesNames = uses ? namesOf(uses[1]) : null;
   const replaceNames = replace ? namesOf(replace[3]) : null;
   const of = replace?.[2] ? actionNames.find(entry => nameWord(entry).test(replace[2])) ?? null : null;
@@ -14020,8 +14049,16 @@ function multiattack(items, notes) {
   const bare = name => name.replace(/\s*\(.*\)\s*$/, "");
   // "Makes three Rend." (2024 Ancient Bronze Dragon): a count before one of its attacks' names is that many of those attacks.
   const attackNames = attacks.map(action => bare(action.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const description = attackNames.length ? String(item.system.description).replace(new RegExp(`\\b${COUNT}\\s+(${attackNames.join("|")})\\b(?!\\s+attacks?\\b)`,
-    "gi"), "$1 $2 attacks") : String(item.system.description);
+  // The books' enrichers glued to the next word: a link its own label repeats ("Dread ScytheDread Scythe"), a link or the
+  // creature's name run into it ("Psionic Lanceattacks", "abominationmakes"). "Alternatively, it can use Hurl Flame
+  // twice", an attack, is another alternative of two of those attacks.
+  const names = attackNames.join("|");
+  const unglued = String(item.system.description).replace(/([a-z])(makes\b)/g, "$1 $2");
+  const description = attackNames.length ? unglued.replace(new RegExp(`\\b(${names})\\1`, "g"), "$1")
+    .replace(new RegExp(`\\b(${names})(?=attacks?\\b)`, "gi"), "$1 ")
+    .replace(new RegExp(`\\b${COUNT}\\s+(${names})\\b(?!\\s+attacks?\\b)`, "gi"), "$1 $2 attacks")
+    .replace(new RegExp(`\\.\\s*Alternatively,\\s*it\\s+(?:can\\s+use|uses)\\s+(?:its\\s+)?(${names})\\s+(?:(twice)|${COUNT}\\s+times)\\s*\\.`, "gi"),
+      (_, name, twice, count) => `, or it makes ${twice ? "two" : count} ${name} attacks.`) : unglued;
   const text = description.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const count = multiattackCount(description);
   // A summoned spirit's: "a number of attacks equal to half this spell's level (round down)", by the level it was
@@ -14076,7 +14113,9 @@ function multiattack(items, notes) {
   // A text that names none of its attacks ("makes a number of attacks equal to half this spell's level") means any of them.
   const mentions = attacks.some(action => nameWord(bare(action.name)).test(text));
   const note = (!named && mentions) ? "Multiattack: any of its attacks may be each of the attacks; other parts of it are used by hand"
-    : (rest ? "Multiattack: its other parts (a replacement, an ability it uses) are used by hand" : null);
+    : (rest ? "Multiattack: its other parts (a replacement, an ability it uses) are used by hand"
+      // "The second attack has Disadvantage": a roll rule on one of its attacks.
+      : (/\b(?:dis)?advantage\b/i.test(text) ? "Multiattack: an attack's Advantage or Disadvantage is applied by hand" : null));
   const multiattacks = plans.map((plan, index) => {
     // Alternatives by what they make: "Multiattack (2 Slam)", "Multiattack (3 Slam)".
     const label = (plans.length > 1)
