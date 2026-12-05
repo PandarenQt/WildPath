@@ -1452,7 +1452,8 @@ Dimension Door's 500).
 - **Bringing creatures along.** With `teleport: {distance, withTargets: true}` the Action's targets go too, each
   Blinked to the free space beside the landing nearest it (`spaceBeside`) that no teleport bar keeps it from. The converter gives Dimension Door and a
   Fey Steed's or Otherworldly Steed's Fey Step one optional, non-hostile target other than itself within 5 feet; with
-  none chosen the creature goes alone. Distant Spell is not offered on a teleport, since its 5-foot range is the reach
+  none chosen the creature goes alone. So does a stat block's teleport "along with one willing creature of its choice
+  within 5 feet of it" (a Dire Worg's Warp Step); one taking more creatures, or from farther, stays by hand. Distant Spell is not offered on a teleport, since its 5-foot range is the reach
   to that creature.
 - shortcut: a target with no free space beside the landing stays where it is; WildPath has no mount model, so a
   steed's rider is whichever willing creature its controller targets; Tree Stride's trees are not checked.

@@ -3518,8 +3518,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // itself (Indomitable's reroll) is its feature's.
     // One whose feature's rules the converter writes itself (a paladin's aura; Martial Arts' Monk weapons, which dnd5e
     // enchants one weapon at a time) is those rules'.
+    // A bare utility on a trait moving through creatures (a Tasha's spirit's Incorporeal Passage, which dnd5e gives an
+    // Action) is that always-on trait (occupancyRules, below), not an Action; one spending a use or lasting a while
+    // (a ghostly form for a minute) keeps its Action and by-hand note.
     if ( trait?.consumes?.includes(activity) || OFFERED_BY_ENGINE.has(identifierOf(document)) || PALADIN_AURAS[identifierOf(document)]
-      || (identifierOf(document) === "martial-arts") ) continue;
+      || (identifierOf(document) === "martial-arts")
+      || ((document.type === "feat") && (activity.type === "utility") && !activity.effects?.length && !activity.consumption?.targets?.length
+        && !system.uses?.max && !activity.duration?.value && occupancyRules(plainText(document)).length) ) continue;
     // Its spell's carried area (madeArea), and a passive use only spending the uses that area's budget replaces.
     if ( carriedBy && ((activity === carriedBy) || (madeArea.budget && (activity.type === "utility") && !activity.activation?.type
       && (activity.consumption?.targets ?? []).every(target => target.type === "itemUses"))) ) continue;
@@ -3947,7 +3952,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const own = manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales});
       definition = coatDefinition({...poison, id: own.id, costs: own.costs}, document, img);
     }
-    definition ??= shedsLightDefinition({document, activity, system, spell, level, pool, names, scales, img})
+    const speedGrant = definition ? null : speedGrantDefinition({document, activity, system, spell, level, notes, pool, names, scales, img});
+    // "unless you expend a Psionic Energy die to take it again": another way to pay for it, which its cost does not offer.
+    if ( speedGrant && /\bunless you (?:expend|spend)\b/iu.test(plainText(document)) ) {
+      notes.push("cost: taking it again by spending what its text names instead of its use is by hand");
+    }
+    definition ??= speedGrant ?? shedsLightDefinition({document, activity, system, spell, level, pool, names, scales, img})
       ?? etherealDefinition({document, activity, system, spell, level, pool, names, scales})
       ?? otherFormDefinition({document, activity, system, spell, level, pool, names, scales, img})
       ?? swallowDefinition({document, activity, system, spell, level, pool, names, scales});
@@ -5308,6 +5318,41 @@ function shedsLightDefinition({document, activity, system, spell, level, pool, n
 }
 
 /**
+ * A use with no effect of its own whose text gives its user a Speed for a while: "you can magically give yourself a
+ * flying speed equal to your walking speed for 1 minute" (Steps of Night), "You gain a flying speed equal to twice your
+ * walking speed until the end of the current turn" (Psi-Powered Leap): a self effect with that `GrantMovement`, for that
+ * long. "when you are in dim light or darkness" before it is its `requires` (not in Bright Light); anything else in
+ * that sentence (another condition, a qualifier after it), or no duration, leaves it unread, and another sentence other
+ * than its uses' bookkeeping is noted by hand. Null for anything else.
+ */
+const SPEED_GRANT = /\b(?:gain|give yourself) an? (swimming|climbing|flying|burrowing|swim|climb|fly|burrow) speed equal to (twice )?your (?:walking )?speed (?:for (\d+) (minute|hour)s?|until the end of (?:the current|this|your) turn)\b/iu;
+function speedGrantDefinition({document, activity, system, spell, level, notes, pool, names, scales, img}) {
+  if ( (activity.type !== "utility") || activity.effects?.length ) return null;
+  const sentence = plainText(document).split(/(?<=[.!?])\s+/u).find(part => SPEED_GRANT.test(part));
+  const grant = sentence ? SPEED_GRANT.exec(sentence) : null;
+  if ( !grant ) return null;
+  const dim = /\bwhen you are in dim light or darkness\b/iu;
+  // Read only a sentence saying nothing but the grant: its use's activation, the dim-light condition and "you can
+  // (magically)" before it, nothing after it.
+  const before = sentence.slice(0, grant.index).replace(/^\s*As an? (?:bonus action|action|magic action)\b/iu, "").replace(dim, "");
+  if ( !/^[\s,]*(?:you (?:can )?(?:magically )?)?$/iu.test(before) || !/^[\s.!]*$/u.test(sentence.slice(grant.index + grant[0].length)) ) {
+    return null;
+  }
+  // Any other sentence besides its uses' bookkeeping is by hand.
+  const others = plainText(document).split(/(?<=[.!?])\s+/u).filter(part => (part !== sentence) && part.trim()
+    && !/\b(?:regain|finish a (?:short|long) rest|number of times equal to)\b/iu.test(part));
+  if ( others.length ) notes.push("speed: the rest of its text is by hand");
+  const mode = MOVEMENT_WORDS[grant[1].toLowerCase()] ?? grant[1].toLowerCase();
+  const speed = movementEqualToSpeed(`${mode}-speed`, mode);
+  const distance = grant[2] ? {type: "multiply", terms: [{type: "constant", value: 2}, speed.data.distance]} : speed.data.distance;
+  const duration = grant[3] ? {value: Number(grant[3]), units: `${grant[4].toLowerCase()}s`} : {value: 0, units: "turns", expiry: "turnEnd"};
+  const manual = manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales});
+  return {...manual, ...(dim.test(sentence) ? withCommonRequires(manual.requires, NOT_IN_BRIGHT_LIGHT, false) : {}), range: {type: "self"},
+    targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: document.name, ...(img ? {img} : {}), duration,
+      ruleElements: [{...speed, data: {...speed.data, distance}}]}]};
+}
+
+/**
  * A use that "teleports from the Material Plane to the Ethereal Plane" (a Phase Spider's Ethereal Jaunt; a Nightmare's
  * Ethereal Stride, "and up to three willing creatures within 5 feet of it"): the Ethereal condition on its user, and on
  * the creatures it takes. Null for anything else.
@@ -5858,6 +5903,8 @@ const SPEED_ZERO_ONLY = /^\s*(?:and )?(?:have|has) its Speed reduced to 0(?: unt
 // "gain a swimming speed equal to your walking speed", "a Climb Speed equal to your Speed" (effectTextRules); its mode word.
 const SPEED_EQUAL = /\bgain an? (swimming|climbing|flying|burrowing|swim|climb|fly|burrow) speed equal to your (?:walking )?speed\b/iu;
 const MOVEMENT_WORDS = Object.freeze({swimming: "swim", climbing: "climb", flying: "fly", burrowing: "burrow"});
+// "a Fly Speed equal to your Speed", "a flying speed equal to your walking speed" (effectRules: an effect that only hovers).
+const FLY_EQUAL_SPEED = /\b(?:Fly|flying) Speed equal to your (?:walking )?Speed\b/iu;
 // A sentence saying only what `pattern` reads after its subject ("The creature sheds ...", "You gain ..."), then `tail`:
 // read whole, so it leaves no by-hand note (effectTextRules).
 const sayingOnly = (pattern, tail="") => new RegExp(String.raw`^\s*[^.,;]*` + pattern.source + tail + String.raw`\.?\s*$`, "iu");
@@ -11114,9 +11161,15 @@ function utilityTeleport(document, activity, system) {
   // "you magically teleport up to 30 feet" (Cloud's Jaunt); "teleports itself or a willing demon within 10 feet of itself
   // up to 60 feet" (a Balor); "teleports, along with its rider, to an unoccupied space ... up to 60 feet away" (a Fey
   // Steed: its rider goes too, teleportDefinition's `withTargets`). shortcut: a Balor's demon is not taken along. "along with
-  // any equipment it is wearing or carrying" (2014) is every teleport's: its token goes as it is.
-  const teleports = /\bteleports?(?:, along with (?:its|their) riders?,|, along with any equipment (?:it is|they are) wearing or carrying,)? (?:\[\[lookup @target[^\]]*\]\] of itself |itself(?: or [^.]*?)? |to [^.]{0,60}?)?up to (?:\[\[lookup @range\.value[^\]]*\]\]|(\d+))/iu
+  // any equipment it is wearing or carrying" (2014) is every teleport's: its token goes as it is. "teleports, along with one
+  // willing creature of its choice within 5 feet of it, up to 30 feet" (a Dire Worg's Warp Step) takes that creature too
+  // (`along`), when it is one within 5 feet; more or farther stays by hand.
+  const target = pick(activity, system, "target")?.affects ?? {};
+  const lookupOne = (Number(target.count || 1) === 1) && /^(?:within )?5 (?:feet|ft\.?)$/iu.test(String(target.special ?? "").trim());
+  const teleports = /\bteleports?(?:, along with (?:its|their) riders?,|, along with any equipment (?:it is|they are) wearing or carrying,|, along with (?:\[\[lookup @target\.affects\.labels[^\]]*\]\]|(?:one|a) willing creature) of (?:its|their) choice within (?:\[\[lookup @target\.affects\.special[^\]]*\]\]|5 feet) of (?:it|itself|them),)? (?:\[\[lookup @target[^\]]*\]\] of itself |itself(?: or [^.]*?)? |to [^.]{0,60}?)?up to (?:\[\[lookup @range\.value[^\]]*\]\]|(\d+))/iu
     .exec(text);
+  const along = Boolean(teleports) && /\bof (?:its|their) choice within\b/iu.test(teleports[0]);
+  if ( along && teleports[0].includes("[[lookup @target") && !lookupOne ) return null;
   // "teleports to an unoccupied space within 5 feet of a second tree that is within 60 feet of the previous tree" (a
   // Dryad's Tree Stride): as far as both (65 feet). shortcut: that a tree is there is not checked.
   const beside = teleports ? null : /\bteleports? to an unoccupied space within (?:\[\[lookup @range\.value[^\]]*\]\]|(\d+)) feet of an? (?:[^.]|\.(?=\w))*?\bwithin (\d+) feet of\b/iu
@@ -11127,7 +11180,7 @@ function utilityTeleport(document, activity, system) {
   if ( !found || /\battack\b/iu.test(text.slice(found.index).split(/(?<=[.!?])\s/u)[0].replace(/\bnext attack roll\b/giu, "")) ) return null;
   const near = number(pick(activity, system, "range").value) ?? number(found[1]);
   const value = beside ? (near ?? 0) + Number(beside[2]) : near;
-  return (value > 0) ? {...activity, teleport: {value, units: "ft"}} : null;
+  return (value > 0) ? {...activity, teleport: {value, units: "ft", ...(along ? {along} : {})}} : null;
 }
 
 /**
@@ -11141,7 +11194,7 @@ export function teleportDefinition({document, activity, system, spell, level, no
   if ( !(distance > 0) || ((activity.teleport?.units ?? "ft") !== "ft") ) return null;
   const manual = manualDefinition({document, activity, system, spell, level, notes, pool});
   // One creature within 5 feet: Dimension Door's "one willing creature ... within 5 feet of you"; a rider is adjacent.
-  if ( /\bwilling creature\b|\balong with (?:its|their) riders?\b/i.test(plainText(document)) ) return {...manual,
+  if ( activity.teleport.along || /\bwilling creature\b|\balong with (?:its|their) riders?\b/i.test(plainText(document)) ) return {...manual,
     range: {type: "ranged", normal: {value: 5, unit: "ft"}},
     targeting: {type: "single", required: false, count: 1, notHostile: true, notSelf: true}, teleport: {distance, withTargets: true}};
   return {...manual, targeting: {type: "self"}, teleport: {distance}};
@@ -14532,6 +14585,9 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
   if ( hover ) {
     const flying = rules.find(entry => (entry.type === "GrantMovement") && (entry.data.mode === "fly"));
     if ( flying ) flying.data.hover = true;
+    // One its item's text gives the fly Speed to ("a Fly Speed equal to your Speed and can hover": an Air Ring of Elemental
+    // Command, whose effect only hovers).
+    else if ( FLY_EQUAL_SPEED.test(text) ) rule("GrantMovement", {...movementEqualToSpeed("", "fly").data, hover: true});
     else notes.push(`effect: "${effect.name}" hovers without a fly Speed of its own, not converted`);
   }
   for ( const [ability, entry] of Object.entries(scores) ) {

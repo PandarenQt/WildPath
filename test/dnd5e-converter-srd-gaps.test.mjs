@@ -890,6 +890,108 @@ test("Tree Stride teleports as far as both of its distances; Fey Step takes its 
   assert.deepEqual(stride.notes, []);
 });
 
+test("a teleport taking one willing creature of its choice within 5 feet along takes it (gap F3, read-movement)", () => {
+  // Synthetic wordings in the Dire Worg's Warp Step's shape (dnd5e lookups, or the words they stand for).
+  const definitionOf = (affects={type: "willing", count: "1", special: "within 5 feet"}) => text => {
+    const result = convertItem(doc("feat", "Warp Step", "warp-step", {description: {value: `<p>${text}</p>`}, activities: {a: activity("utility", {
+      activation: {type: "bonus"}, range: {value: "30", units: "ft"}, target: {override: false, template: {}, affects}})}}));
+    return actions(result)[0]?.system.definition;
+  };
+  const near = affects => text => {
+    const definition = definitionOf(affects)(text);
+    return definition?.teleport?.withTargets ? [definition.teleport, definition.targeting, definition.range] : null;
+  };
+  const taken = [{distance: 30, withTargets: true}, {type: "single", required: false, count: 1, notHostile: true, notSelf: true},
+    {type: "ranged", normal: {value: 5, unit: "ft"}}];
+  assertReads(near(), {
+    reads: [
+      {name: "lookups", text: "The hound teleports, along with [[lookup @target.affects.labels.statblock activity=x]] of its choice within "
+        + "[[lookup @target.affects.special activity=x]] of it, up to [[lookup @range.value activity=x]] feet to a space it can see.", expected: taken},
+      {name: "words", text: "The hound teleports, along with one willing creature of its choice within 5 feet of it, up to 30 feet.", expected: taken}],
+    misses: [
+      {name: "alone", text: "The hound teleports up to 30 feet to an unoccupied space it can see."},
+      {name: "farther", text: "The hound teleports, along with one willing creature of its choice within 10 feet of it, up to 30 feet."}]});
+  // More creatures, or farther ones, stay by hand: no teleport read at all, not one leaving the creature behind.
+  assert.equal(definitionOf()("The hound teleports, along with one willing creature of its choice within 10 feet of it, up to 30 feet.")
+    ?.teleport, undefined, "10 feet in words");
+  const lookups = "The hound teleports, along with [[lookup @target.affects.labels.statblock activity=x]] of its choice within "
+    + "[[lookup @target.affects.special activity=x]] of it, up to [[lookup @range.value activity=x]] feet.";
+  assert.equal(definitionOf({type: "willing", count: "2", special: "within 5 feet"})(lookups)?.teleport, undefined, "two creatures");
+  assert.equal(definitionOf({type: "willing", count: "1", special: "within 10 feet"})(lookups)?.teleport, undefined, "10 feet");
+});
+
+test("a use giving its user a Speed for a while is that Speed's effect, behind a dim-light requirement (gap F3, read-movement)", () => {
+  // Synthetic wordings in the shape of Steps of Night and Psi-Powered Leap (our own words).
+  const convert = (text, effects=[]) => convertItem(doc("feat", "Night Flight", "night-flight", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("utility", {activation: {type: "bonus"}, effects})}}));
+  const read = text => {
+    const definition = actions(convert(text))[0].system.definition;
+    return definition.effects ? [definition.requires ?? null, definition.effects[0].duration, definition.effects[0].ruleElements[0].data] : null;
+  };
+  const speed = {type: "context", path: "actorSystem.resources.movement.max"};
+  assertReads(read, {
+    reads: [
+      {name: "dim light, a minute", text: "As a bonus action when you are in dim light or darkness, you can magically give yourself a flying speed "
+        + "equal to your walking speed for 1 minute.", expected: [{not: {equals: {path: "inBrightLight", value: true}}}, {value: 1, units: "minutes"},
+        {mode: "fly", distance: speed}]},
+      {name: "twice, this turn", text: "You leap with your mind. You gain a flying speed equal to twice your walking speed until the end of the current turn.",
+        expected: [null, {value: 0, units: "turns", expiry: "turnEnd"}, {mode: "fly", distance: {type: "multiply", terms: [{type: "constant", value: 2}, speed]}}]},
+      {name: "2024 casing", text: "You gain a Swim Speed equal to your Speed for 10 minutes.", expected: [null, {value: 10, units: "minutes"},
+        {mode: "swim", distance: speed}]}],
+    misses: [
+      {name: "no duration", text: "You gain a flying speed equal to your walking speed."},
+      {name: "another condition", text: "While you are raging, you gain a climbing speed equal to your walking speed for 1 minute."},
+      {name: "a number", text: "You gain a flying speed of 30 feet for 1 minute."},
+      {name: "a qualifier after it", text: "You gain a climbing speed equal to your walking speed for 1 hour, but only on ice."},
+      {name: "another clause before it", text: "You take 1d10 necrotic damage and gain a flying speed equal to your walking speed for 1 minute."}]});
+  assert.deepEqual(convert("You gain a flying speed equal to your walking speed for 1 minute.").notes, []);
+  assert.deepEqual(convert("You gain a flying speed equal to your walking speed for 1 minute. You can use this trait a number of times equal to "
+    + "your proficiency bonus, and you regain all expended uses when you finish a long rest.").notes, []);
+  // Another rule beside the grant is by hand, not dropped.
+  assert.deepEqual(convert("You gain a flying speed equal to your walking speed for 1 minute. While you fly, you have resistance to radiant damage.")
+    .notes, ["speed: the rest of its text is by hand"]);
+  // Another way to pay for it again stays by hand; a use with an effect of its own is that effect's, not this read's.
+  assert.deepEqual(convert("You gain a flying speed equal to twice your walking speed until the end of the current turn. You can't do so again until "
+    + "you finish a Short Rest, unless you expend a Psionic Energy die to do so.").notes,
+  ["cost: taking it again by spending what its text names instead of its use is by hand"]);
+  const withEffect = actions(convert("You gain a flying speed equal to your walking speed for 1 minute.", [{_id: "nofx0000000000000"}]))[0];
+  assert.notEqual(withEffect.system.definition.effects?.[0]?.ruleElements?.[0]?.type, "GrantMovement");
+});
+
+test("a used utility on a trait moving through creatures is that trait; an effect that only hovers takes its text's fly Speed (gap F3, read-movement)", () => {
+  const passage = activation => convertItem(doc("feat", "Phase Through", "phase-through", {description: {value: "<p>The spirit can move through "
+    + "other creatures and objects as if they were difficult terrain.</p>"}, activities: {a: activity("utility", {activation: {type: activation}})}}));
+  for ( const activation of ["action", ""] ) {
+    const result = passage(activation);
+    assert.deepEqual(actions(result), [], activation || "passive");
+    assert.deepEqual(result.items[0].system.ruleElements.map(rule => rule.data.domains[0]), ["occupancy.pass", "occupancy.difficult"]);
+    assert.deepEqual(result.notes, [], activation || "passive");
+  }
+  // One spending a use or lasting a while is a limited form, not always-on passage: it keeps its Action and by-hand note.
+  const text = {value: "<p>You become ghostly. You can move through other creatures and objects as if they were difficult terrain.</p>"};
+  for ( const [name, system, data] of [["a use", {uses: {max: "1", recovery: [{period: "lr"}]}}, {consumption: {targets: [{type: "itemUses", value: "1"}]}}],
+    ["uses alone", {uses: {max: "1", recovery: [{period: "lr"}]}}, {}], ["a minute", {}, {duration: {value: "1", units: "minute"}}]] ) {
+    const result = convertItem(doc("feat", "Ghost Form", "ghost-form", {description: text, ...system,
+      activities: {a: activity("utility", {activation: {type: "bonus"}, ...data})}}));
+    assert.equal(actions(result).length, 1, name);
+    assert.match(result.notes[0], /^not automated/u, name);
+  }
+  // A utility on a trait saying nothing of creatures' spaces is still its own Action.
+  assert.equal(actions(convertItem(doc("feat", "Phase Out", "phase-out", {description: {value: "<p>The spirit fades from sight.</p>"},
+    activities: {a: activity("utility")}}))).length, 1);
+
+  const ring = text => convertItem(doc("equipment", "Wind Band", "wind-band", {type: {value: "ring"}, description: {value: `<p>${text}</p>`}},
+    [{_id: "windbandhover000", name: "Wind Band", transfer: true, disabled: false, changes: [{key: "system.attributes.movement.hover", value: "1", mode: 5}]}]));
+  assertReads(text => ring(text).items[0].system.ruleElements.find(rule => rule.type === "GrantMovement")?.data, {
+    reads: [
+      {name: "2024", text: "While wearing this ring, you have a Fly Speed equal to your Speed and can hover.",
+        expected: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}, hover: true}},
+      {name: "2014", text: "While wearing this ring, you have a flying speed equal to your walking speed and can hover.",
+        expected: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}, hover: true}}],
+    misses: [{name: "a number", text: "While wearing this ring, you have a Fly Speed of 30 feet and can hover."}]});
+  assert.deepEqual(ring("You can hover.").notes, ["effect: \"Wind Band\" hovers without a fly Speed of its own, not converted"]);
+});
+
 test("a form that loses a Speed, a toggled form effect, a swallow with no save, and Elixir of Health's conditions and contagions", () => {
   const self = {override: false, template: {}, affects: {type: "self"}};
   const succubus = convertItem(doc("feat", "Shape-Shift", "shape-shift", {description: {value: "<p>Its game statistics are the same in each form, except "
