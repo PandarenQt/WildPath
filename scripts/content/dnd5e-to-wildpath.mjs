@@ -130,6 +130,10 @@ const FAILURE_TEXT_COMPLETE = new Set(["crawler-mucus", "ring-of-x-ray-vision", 
   // 2014 "Each creature within 30 feet of it ... or be frightened of the spirit for 1 minute" (a Shadow Spirit's): its
   // emanation (upgradeLegacy), condition, duration and repeat are all read.
   "dreadful-scream",
+  // A summoned spirit's turn-start poison aura that spares its summoner, in the 2014 comma "other than you" form and the
+  // 2024 parenthesised form with a Failure line: its turn.started Emanation (turnAreaTrigger, notSummoner), the Poisoned
+  // condition and its until-the-start-of-its-next-turn duration are all read.
+  "festering-aura",
   // 2014 "become frightened until the end of the mummy's next turn. If the target fails the saving throw by 5 or more, it is
   // also paralyzed for the same duration" (a Mummy's): both, their duration and its success's immunity are read; the
   // target seeing the mummy is its targeting's (SEES_ITS_USER).

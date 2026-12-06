@@ -3020,6 +3020,34 @@ test("a summoned spirit's turn aura and death burst in the books' wording (Whisp
   assert.deepEqual([heard.data.event, heard.data.action.configuration], ["turn.started", undefined], "its own turn's \"can\" is no choice");
 });
 
+test("a summoned spirit's poisoning turn aura sparing its summoner is read whole (Festering Aura, gap read-spirit-aura)", () => {
+  // Synthetic wording in the books' two shapes; `name` picks the FAILURE_TEXT_COMPLETE row (another name keeps its note).
+  const convert = ({name, text}) => convertItem({_id: "testFesterAura09", name, type: "feat", effects: [], system: {source: SRD,
+    description: {value: `<p>${text}</p>`}, activities: {a: activity("save", {activation: {type: "", override: false},
+      range: {units: "", override: false}, target: {template: {type: ""}, affects: {type: "creature"}, override: false},
+      save: {ability: ["con"], dc: {calculation: "spellcasting", formula: ""}}, damage: {parts: []}})}}}).items[0];
+  // What the Trigger does when nothing of it is left by hand: whom it spares, what a failure gives and until when.
+  const read = fixture => {
+    const item = convert(fixture);
+    const rule = item.system.ruleElements?.[0];
+    if ( item.flags.wildpath.conversion.notes.length || !rule?.data.around?.notSummoner ) return null;
+    return [rule.data.event, rule.data.around.radius, rule.data.action.effects.map(({conditionId, duration}) => [conditionId, duration])];
+  };
+  const poisoned = radius => ["turn.started", radius, [["poisoned", {value: 1, units: "rounds", expiry: "turnStart"}]]];
+  assertReads(read, {
+    reads: [
+      {name: "2014 commas", expected: poisoned(10), text: {name: "Festering Aura", text: "Any creature, other than you, that starts its "
+        + "turn within 10 feet of the husk must succeed on a Constitution saving throw or be poisoned until the start of its next turn."}},
+      {name: "2024 parentheses", expected: poisoned(10), text: {name: "Festering Aura", text: "Constitution Saving Throw: any creature "
+        + "(other than you) that starts its turn in a 10-foot Emanation originating from the husk. Failure: The creature has the "
+        + "Poisoned condition until the start of its next turn."}}],
+    misses: [
+      {name: "another name keeps its note", text: {name: "Rotting Aura", text: "Any creature, other than you, that starts its turn within "
+        + "10 feet of the husk must succeed on a Constitution saving throw or be poisoned until the start of its next turn."}},
+      {name: "no summoner spared", text: {name: "Festering Aura", text: "Any creature that starts its turn within 10 feet of the husk "
+        + "must succeed on a Constitution saving throw or be poisoned until the start of its next turn."}}]});
+});
+
 test("a feature's own turn start: on those a grapple binds to it, one around it its controller picks, or itself (around.condition, from: around)", () => {
   // Synthetic, paraphrased wordings in dnd5e's shape.
   const feature = (id, name, text, activities, extra={}) => ({_id: id, name, type: "feat", effects: [], system: {source: SRD, identifier: id,
