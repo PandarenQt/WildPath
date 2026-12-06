@@ -471,7 +471,8 @@ export async function executeStagedActionResolution(options={}) {
     results: {
       ...committing.results,
       actionResult,
-      ...((actionResult.ok && committing.results?.zeroHp) ? {zeroHp: committedZeroHp(committing.results.zeroHp, actionResult.mutationPlans)} : {})
+      ...((actionResult.ok && committing.results?.zeroHp) ? {zeroHp: committedZeroHp(committing.results.zeroHp, actionResult.mutationPlans)} : {}),
+      ...((actionResult.ok && committing.results?.effectResolution) ? {effectResolution: committedEffects(committing.results.effectResolution, actionResult.mutationPlans)} : {})
     },
     errors: actionResult.ok ? committing.errors : [...committing.errors, ...actionResult.errors]
   }), {
@@ -3691,7 +3692,12 @@ function createEffectStage() {
         // Who its damage reached (an effect `whenDamaged` is only theirs).
         damagedTargets: damagedTargetsOf(state),
         amountOf,
-        durationOf
+        durationOf,
+        // Its creatures' statuses, as they were before this Action commits (an effect row's predicate).
+        conditionsOf: target => {
+          const actor = actorForTarget(services.targetActors, target);
+          return actor?.statuses ? [...actor.statuses] : null;
+        }
       });
       let effectResolution = resolve();
       // A duration its creature or cast can't give (a Monk level on a creature with none), or a roll of 0 or less, fails
@@ -4101,6 +4107,19 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
   }
   return {durabilityResolution: {...durabilityResolution, mutationPlans}, plans, records, state: current,
     rolled: Object.keys(rolled).length ? rolled : null};
+}
+
+/**
+ * Its effect plans as the commit left them: one whose drop to 0 no longer held (whenDropped) wrote nothing, so the card
+ * shows none.
+ */
+function committedEffects(effects, mutationPlans) {
+  if ( !normalizeArray(effects.mutationPlans).some(plan => plan?.whenDropped) ) return effects;
+  const key = plan => JSON.stringify([plan?.metadata?.effectDefinitionId ?? null, plan?.conditionId ?? null, rollModeTargetKey(plan?.target)]);
+  const kept = new Set(normalizeArray(mutationPlans).filter(plan => plan?.whenDropped).map(key));
+  const holds = plan => !plan?.whenDropped || kept.has(key(plan));
+  return {...effects, mutationPlans: effects.mutationPlans.filter(holds),
+    conditionPlans: normalizeArray(effects.conditionPlans).filter(entry => holds(entry?.mutationPlan))};
 }
 
 /**

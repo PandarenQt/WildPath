@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {compelRules, convertItem, corpseEscape, elapsedSave, heldDeathHeal, summonDamageTypes, summonMarkDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {compelRules, convertItem, corpseEscape, droppedStable, elapsedSave, heldDeathHeal, summonDamageTypes, summonMarkDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -175,8 +175,12 @@ test("R4: a save repeated every 24 hours while Poisoned (a Death Dog's Bite) is 
   const result = dogBite(DEATH_DOG);
   assert.deepEqual(result.items.map(item => item.name), ["Bite (attack)", "Bite (save)"], "the drain's roll is the repeat's, not an Action");
   const {definition} = result.items[1].system;
-  const [poisoned, companion] = definition.effects;
+  const [poisoned, companion, drain] = definition.effects;
   assert.deepEqual([poisoned.conditionId, poisoned.metadata?.holdsRests], ["poisoned", ["resources.health.max"]]);
+  // "Subsequent Failures": its first failure's rows only on one not Poisoned yet, a drain of its own only on one that is.
+  assert.deepEqual([poisoned.predicate, companion.predicate], [{missingCondition: "poisoned"}, {missingCondition: "poisoned"}]);
+  assert.deepEqual([drain.id, drain.amount, drain.saveOutcomePolicy, drain.restsLeft, drain.stack, drain.predicate],
+    ["effect-3", {formula: "1d10"}, "failure", 1, "separate", {hasCondition: "poisoned"}]);
   const [rule] = companion.ruleElements;
   assert.deepEqual([rule.data.event, rule.data.every, rule.data.predicate], ["time.elapsed", {value: 24, units: "hours"}, {hasCondition: "poisoned"}]);
   const {save, effects} = rule.data.action;
@@ -184,15 +188,53 @@ test("R4: a save repeated every 24 hours while Poisoned (a Death Dog's Bite) is 
   assert.deepEqual([effects[0].amount, effects[0].saveOutcomePolicy, effects[0].restsLeft, effects[0].ruleElements[0].predicate],
     [{formula: "1d10"}, "failure", 1, undefined], "held through Long Rests while Poisoned, ended by the first after");
   assert.deepEqual(effects[1], {id: "effect-2", type: "condition", conditionId: "poisoned", levels: -1, saveOutcomePolicy: "success"});
-  assert.deepEqual(result.notes, ["save: a new failure while already poisoned lowers its Hit Point maximum by hand"],
-    "a second Bite failed while Poisoned keeps its drain by hand, now its utility is no Action");
+  assert.deepEqual(result.notes, [], "a second Bite failed while Poisoned drains by its gated row, nothing by hand");
   valid(definition);
+  // Without "Subsequent Failures" its rows are ungated and the second failure's drain stays by hand.
+  const plain = dogBite(DEATH_DOG.replace("<em>Subsequent Failures</em>: The Poisoned target's Hit Point maximum", "Its Hit Point maximum"));
+  const plainEffects = plain.items[1].system.definition.effects;
+  assert.deepEqual([plainEffects.length, plainEffects[0].predicate], [2, undefined]);
+  assert.deepEqual(plain.notes, ["save: a new failure while already poisoned lowers its Hit Point maximum by hand"]);
   valid(rule.data.action);
   // Without its repeat the save gives Poisoned alone, and its drain roll stays an Action of its own, noted.
   const unread = dogBite(DEATH_DOG.replace(", and it repeats the save every 24 hours that elapse, ending the effect on itself on a success", ""));
   assert.equal(unread.items.find(item => item.name === "Bite (save)").system.definition.effects.length, 1);
   assert.ok(unread.items.some(item => item.name === "Bite (Max HP Decrease)"));
   assert.ok(!unread.notes.some(note => note.includes("new failure while already")));
+});
+
+test("leftover effect-row-gates: damage dropping its target to 0 leaves it Stable, and the conditions named from there land only then", () => {
+  assertReads(droppedStable, {reads: [
+    {name: "Phase Spider", text: "Hit: 8 (1d10 + 3) Piercing plus 9 (2d8) Poison damage. If this damage reduces the target to 0 Hit Points,"
+      + " the target becomes Stable, and it has the &amp;Reference[Poisoned apply=false] condition for 1 hour. While Poisoned, the target"
+      + " also has the &amp;Reference[Paralyzed apply=false] condition.", expected: ["poisoned", "paralyzed"]},
+    {name: "Vampire Familiar", text: "If the target is reduced to 0 Hit Points by this attack, the target becomes Stable but has the Poisoned"
+      + " condition for 1 hour. While it has the Poisoned condition, the target has the Paralyzed condition.",
+    expected: ["poisoned", "poisoned", "paralyzed"]},
+    {name: "a homebrew drop with nothing more", text: "If this damage reduces the target to 0 Hit Points, the target becomes Stable.",
+      expected: []}
+  ], misses: [
+    {name: "an outright kill", text: "If this damage reduces the target to 0 Hit Points, the target dies."},
+    {name: "stable by a check", text: "A creature at 0 Hit Points that succeeds becomes Stable."}
+  ]});
+  const STING = "<p>Hit: 7 (1d8 + 3) Piercing damage. If the target is reduced to 0 Hit Points by this attack, the target becomes Stable"
+    + " but has the Poisoned condition for 1 hour. While it has the Poisoned condition, the target has the Paralyzed condition.</p>";
+  const sting = text => convertItem({_id: id("Sting"), name: "Sting", type: "weapon", img: "icons/svg/item-bag.svg",
+    effects: [effect("effpoisoned00000", "Poisoned", ["poisoned"]), effect("effparalyzed0000", "Paralyzed", ["paralyzed"]),
+      effect("effprone00000000", "Prone", ["prone"])],
+    system: {source: SRD, identifier: "sting", type: {value: "natural"}, description: {value: text},
+      damage: {base: {number: 1, denomination: 8, types: ["piercing"], bonus: ""}}, activities: {
+        a: activity("actattack0000000", "attack", {activation: {type: "action", override: false}, attack: {type: {value: "melee"}},
+          damage: {includeBase: true, parts: []}, effects: [{_id: "effpoisoned00000"}, {_id: "effparalyzed0000"}, {_id: "effprone00000000"}]})}}},
+  {creature: CREATURE}).items[0].system.definition;
+  const definition = sting(STING);
+  assert.equal(definition.stableAtZero, true);
+  assert.deepEqual(definition.effects.map(row => [row.conditionId, row.whenDropped]),
+    [["poisoned", true], ["paralyzed", true], ["prone", undefined]], "a condition its sentence does not name lands on any hit");
+  valid(definition);
+  const unread = sting(STING.replace("the target becomes Stable but has", "the target has"));
+  assert.equal(unread.stableAtZero, undefined);
+  assert.ok(unread.effects.every(row => row.whenDropped === undefined));
 });
 
 // A book row (a Violet Fungus Necrohulk's Absorb Body) in synthetic words: the creature its save holds dying heals it.

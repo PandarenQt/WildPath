@@ -527,7 +527,8 @@ test("a hold's metadata: escapeAdds holds effect rows and damage, holder a body;
     free: {sourceDamage: [{id: "acid", damageType: "acid"}]}}})),
   ["effects.0.metadata.escapeAdds.escape.effects.0.name", "effects.0.metadata.escapeAdds.free.sourceDamage.0.expression"],
   "each row and damage checked as an Action's own, at its path");
-  assert.deepEqual(paths(net({escapeAdds: {escape: {effects: [{...row, predicate: {bogusOperator: [1]}}]}}})),
+  // Not on its user's row, which refuses any predicate (effect-row-gates).
+  assert.deepEqual(paths(net({escapeAdds: {escape: {effects: [{...row, appliesTo: undefined, predicate: {bogusOperator: [1]}}]}}})),
     ["effects.0.metadata.escapeAdds.escape.effects.0.predicate"], "a row's predicate too, as the built Escape would refuse it");
 
   const body = {name: "Net", ac: 10, hp: 5, img: "icons/svg/net.svg",

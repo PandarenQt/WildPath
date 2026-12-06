@@ -4557,6 +4557,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     const kills = definition?.damage?.length ? killedAtZero(plainText(document)) : null;
     if ( kills ) definition = {...definition, killsAtZero: kills};
+    // "If this damage reduces the target to 0 Hit Points, the target becomes Stable" (droppedStable): its creature lies
+    // Stable at 0, and the conditions its text names from there land only on one the damage drops and leaves there.
+    const stable = definition?.damage?.length ? droppedStable(plainText(document)) : null;
+    if ( stable ) definition = {...definition, stableAtZero: true, effects: (definition.effects ?? []).map(effect => ((effect.type === "condition")
+      && stable.includes(effect.conditionId)) ? {...effect, whenDropped: true} : effect)};
     // Healing its passive heal activity gives its user, or one creature it picks, from what it does (sharedHealing).
     const healed = sharedHealing({document, activity, activities, definition, system, spell, level, scales, pool, saveDC, spellDC, creature,
       beasts, names});
@@ -9473,22 +9478,30 @@ function restSaveEffects(document, effects, options, definition, notes) {
   const carrier = effects.find(effect => (effect.type === "condition") && (effect.conditionId === name?.toLowerCase()));
   const save = !carrier ? null : elapsed ? definition.save : convertActivity({...options, document, activity, notes: [], pool: null})?.save;
   if ( !save ) return [];
-  // Its drain follows "Subsequent Failures", which a new failure of this Action while the condition lasts is too; only
-  // the repeat drains (effects have no gate on a condition held before the Action), so that one is by hand.
-  if ( elapsed ) notes.push(`save: a new failure while already ${carrier.conditionId} lowers its Hit Point maximum by hand`);
+  // "Subsequent Failures: The Poisoned target's ..." (SUBSEQUENT_FAILURES): a new failure of this Action on a creature
+  // that has the condition already drains it rather than giving the condition again.
+  const subsequent = SUBSEQUENT_FAILURES.exec(plainText(document))?.[1].toLowerCase() === carrier.conditionId;
+  if ( elapsed && !subsequent ) notes.push(`save: a new failure while already ${carrier.conditionId} lowers its Hit Point maximum by hand`);
   const condition = {hasCondition: carrier.conditionId};
   const slug = `${slugify(document.name)}-${elapsed ? "elapsed" : "rest"}-save`;
   const held = HELD_MAXIMUM.test(plainText(document));
   if ( held ) carrier.metadata = {...(carrier.metadata ?? {}), holdsRests: ["resources.health.max"]};
   const drain = drainEffect(document, {formula}, {saveOutcomePolicy: "failure", ...(held ? {restsLeft: 1} : {})});
+  const drainRow = {...drain, ...(held ? {} : {ruleElements: drain.ruleElements.map(rule => ({...rule, predicate: condition}))})};
   const when = elapsed ? {event: "time.elapsed", every, predicate: condition}
     : {event: "rest.completed", predicate: {all: [{equals: {path: "event.data.restType", value: `${rest.toLowerCase()}Rest`}}, condition]}};
-  return conditionCompanions(effects, carrier, `${document.name} (${elapsed ? `every ${every.value} ${every.units}` : `${rest} Rest`})`,
+  const rows = conditionCompanions(effects, carrier, `${document.name} (${elapsed ? `every ${every.value} ${every.units}` : `${rest} Rest`})`,
     [{schemaVersion: 1, id: slug, type: "Trigger", data: {kind: "automation", ...when, action: {schemaVersion: 1, id: `action:${slug}`,
-      label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}, save, effects: [{id: "effect-1", ...drain,
-        ...(held ? {} : {ruleElements: drain.ruleElements.map(rule => ({...rule, predicate: condition}))})},
+      label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}, save, effects: [{id: "effect-1", ...drainRow},
       {id: "effect-2", type: "condition", conditionId: carrier.conditionId, levels: -1, saveOutcomePolicy: "success"}]}}}]);
+  if ( !subsequent ) return rows;
+  // Its first failure's rows only on a creature without the condition, its drain only on one that has it (each row's predicate).
+  for ( const row of [carrier, ...rows] ) row.predicate = {missingCondition: carrier.conditionId};
+  return [...rows, {id: `effect-${effects.length + rows.length + 1}`, ...drainRow, predicate: condition}];
 }
+
+/** "Subsequent Failures: The Poisoned target's Hit Point maximum decreases ..." (a Death Dog's Bite): the condition named. */
+const SUBSEQUENT_FAILURES = /\bSubsequent Failures?\s*:\s*The (\w+) target['’]s\b/u;
 
 /**
  * A passive heal its creature gets when the creature its save holds dies (dnd5e's activation condition "the target dies
@@ -11123,6 +11136,20 @@ const KILLED_AT_ZERO = /\b(?:If this damage (?:reduces|leaves) (?:it|the target|
 export function killedAtZero(text) {
   const match = KILLED_AT_ZERO.exec(String(text).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"));
   return match ? (match[1] ? {types: [match[1].toLowerCase()]} : true) : null;
+}
+
+/** "If this damage reduces the target to 0 Hit Points, the target becomes Stable" (a Phase Spider's Bite), "If the target
+ * is reduced to 0 Hit Points by this attack, the target becomes Stable" (a Vampire Familiar's Umbral Dagger). */
+const STABLE_AT_ZERO = /\bIf (?:this damage reduces the target to 0 Hit Points|the target is reduced to 0 Hit Points by this (?:attack|damage)), the target becomes Stable\b/iu;
+
+/**
+ * A damaging Action whose creature it drops to 0 Hit Points becomes Stable there (stableAtZero): the conditions its text
+ * names from that sentence on, lowercased (each its `whenDropped` row's), else null.
+ */
+export function droppedStable(text) {
+  const plain = String(text).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\]/gu, "$1");
+  const match = STABLE_AT_ZERO.exec(plain);
+  return match ? [...plain.slice(match.index).matchAll(/\b(\w+) condition\b/giu)].map(found => found[1].toLowerCase()) : null;
 }
 
 /**

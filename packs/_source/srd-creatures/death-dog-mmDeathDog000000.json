@@ -251,6 +251,9 @@
                 "holdsRests": [
                   "resources.health.max"
                 ]
+              },
+              "predicate": {
+                "missingCondition": "poisoned"
               }
             },
             {
@@ -341,7 +344,48 @@
                     }
                   }
                 }
-              ]
+              ],
+              "predicate": {
+                "missingCondition": "poisoned"
+              }
+            },
+            {
+              "id": "effect-3",
+              "type": "effect",
+              "name": "Bite (Hit Point maximum)",
+              "img": "icons/svg/blood.svg",
+              "stack": "separate",
+              "amount": {
+                "formula": "1d10"
+              },
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "hit-point-drain",
+                  "type": "Modifier",
+                  "label": "Bite",
+                  "data": {
+                    "domains": [
+                      "resources.health.max"
+                    ],
+                    "valueExpression": {
+                      "type": "multiply",
+                      "terms": [
+                        {
+                          "type": "context",
+                          "path": "amount"
+                        },
+                        -1
+                      ]
+                    }
+                  }
+                }
+              ],
+              "saveOutcomePolicy": "failure",
+              "restsLeft": 1,
+              "predicate": {
+                "hasCondition": "poisoned"
+              }
             }
           ],
           "label": "Bite (save)"
@@ -362,9 +406,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "save: a new failure while already poisoned lowers its Hit Point maximum by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -412,9 +454,7 @@
         "challenge": 1
       },
       "conversion": {
-        "notes": [
-          "Bite: save: a new failure while already poisoned lowers its Hit Point maximum by hand"
-        ]
+        "notes": []
       }
     }
   }

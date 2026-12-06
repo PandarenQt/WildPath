@@ -48,6 +48,15 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   reduced to 0 Hit Points by this damage dies" (`killedAtZero`). Outside an Action (a condition's damage at turn
   start) and for a possessed body's form it is not read. Disintegrate's gear turning to dust and its revival limit
   are by hand.
+- **Stable at 0 (2026-12-06, leftover effect-row-gates).** An Action with `stableAtZero: true` leaves each creature
+  its damage drops from above 0 to 0 Unconscious and stable there (three successes; it starts waiting 1d4 hours for 1
+  health), any creature, one that makes no death saves too. Its `stableSince` flag records `atZero: true`, and only
+  that spares one that makes no death saves (a Regeneration that puts off death included) as its turn starts; one
+  stable by its own death saves before it stopped making them still dies then. Massive damage still kills, and
+  `killsAtZero` wins over it. A drop only the commit's rebase made (`zeroHpUnchecked`) is not counted, as its
+  `whenDropped` rows do not count it. Its effects that come with the drop are rows with
+  `whenDropped` (action-definitions.md). A Phase Spider's Bite and a Vampire Familiar's Umbral Dagger have it.
+  The converter reads "... the target becomes Stable" (`droppedStable`).
 - **Healing at 0** wakes the creature, and its death saves reset.
 - **Exhaustion 6** is death.
 - **A borrowed body at 0 (2026-11-22, wave D B15).** A creature whose Hit Points are its form's (`transform.hitPoints:

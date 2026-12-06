@@ -143,6 +143,61 @@ test("killsAtZero: an Action's damage leaving a creature at 0 kills it outright,
     "still standing");
 });
 
+test("stableAtZero: a creature its damage drops lies Stable at 0, a monster too; massive damage and killsAtZero still kill", async () => {
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []}, coordinator: {},
+    resolveAction: async () => ({ok: false}), rollHours: async () => 2});
+  const hit = async (actor, extra, plan={type: "damage", from: actor.system.resources.health.value, to: 0, max: 40, amount: 8, overflow: 3}) => {
+    const ref = {actorRef: "Actor.hero", tokenId: "hero-token"};
+    const killed = await dying.afterResolution({options: {targetActors: {"token:hero-token": actor}}, state: {results: {},
+      actionDefinition: {id: "action:test", ...extra}, mutationPlans: [{type: "durabilityDamage", target: ref, plan}]}});
+    return [killed, actor.effects.map(effect => effect.system.type), actor.system.deathSaves];
+  };
+  const STABLE = {successes: 3, failures: 0};
+  assert.deepEqual(await hit(target({type: "npc"}), {}), [["Actor.hero"], ["dead"], {successes: 0, failures: 3}], "without it a monster dies");
+  assert.deepEqual(await hit(target({type: "npc"}), {stableAtZero: true}), [[], ["unconscious"], STABLE], "a monster lies stable");
+  assert.deepEqual(await hit(target(), {stableAtZero: true}), [[], ["unconscious"], STABLE], "a character is stable, not dying");
+  assert.deepEqual((await hit(target(), {stableAtZero: true}, {type: "damage", from: 5, to: 0, max: 40, amount: 50, overflow: 45}))[0],
+    ["Actor.hero"], "massive damage kills");
+  assert.deepEqual((await hit(target(), {stableAtZero: true, killsAtZero: true}))[0], ["Actor.hero"], "killsAtZero wins");
+  // A drop only the commit's rebase made (zeroHpUnchecked) is not counted, as its whenDropped rows do not count it.
+  assert.deepEqual(await hit(target({type: "npc"}), {stableAtZero: true}, {type: "damage", from: 5, to: 0, max: 40, amount: 8,
+    overflow: 3, zeroHpUnchecked: true}), [["Actor.hero"], ["dead"], {successes: 0, failures: 3}], "a rebased drop: it dies");
+  // Its stability records stableAtZero (stableSince.atZero), which alone spares a monster at its turn start.
+  const flagged = target({type: "npc"});
+  flagged.setFlag = async (scope, key, value) => { flagged.flags[scope] = {...flagged.flags[scope], [key]: value}; };
+  await hit(flagged, {stableAtZero: true});
+  assert.deepEqual(flagged.flags.wildpath.stableSince, {worldTime: flagged.flags.wildpath.stableSince.worldTime, hours: 2, atZero: true});
+  const lying = ({atZero=false, regenerates=false}={}) => Object.assign(target({type: "npc", health: 0}),
+    {items: regenerates ? [{system: {active: true, ruleElements: [{type: "Trigger", data: {deferDeath: true}}]}}] : []},
+    {effects: [{system: {type: "unconscious"}}], flags: {wildpath: {stableSince: {worldTime: 0, hours: 2, ...(atZero ? {atZero} : {})}}}},
+    {system: {resources: {health: {value: 0}}, deathSaves: {...STABLE}, details: {type: "humanoid"}}});
+  const dead = actor => actor.effects.some(effect => effect.system.type === "dead");
+  for ( const regenerates of [false, true] ) {
+    const kept = lying({atZero: true, regenerates});
+    await dying.onTurnStart({combatant: {actor: kept}});
+    assert.ok(!dead(kept), `stableAtZero (regenerating ${regenerates}): it lies there`);
+  }
+  // One stable by its death saves while it made them (a swayed swarm its Player no longer controls) still dies.
+  for ( const regenerates of [false, true] ) {
+    const lapsed = lying({regenerates});
+    await dying.onTurnStart({combatant: {actor: lapsed}});
+    assert.ok(dead(lapsed), `stable without stableAtZero (regenerating ${regenerates}): it dies`);
+  }
+});
+
+test("stableAtZero validates as true; an effect row's whenDropped as true on a condition or custom effect, never an item row", () => {
+  const base = {schemaVersion: 1, id: "action:test", costs: {allOf: []}};
+  assert.equal(validateActionDefinition({...base, stableAtZero: true}).ok, true);
+  assert.deepEqual(validateActionDefinition({...base, stableAtZero: "yes"}).errors.map(entry => entry.path), ["stableAtZero"]);
+  const row = extra => ({...base, targeting: {type: "single", required: true, count: 1}, effects: [{id: "effect-1", type: "condition",
+    conditionId: "poisoned", ...extra}]});
+  assert.equal(validateActionDefinition(row({whenDropped: true})).ok, true);
+  assert.deepEqual(validateActionDefinition(row({whenDropped: "dropped"})).errors.map(entry => entry.path), ["effects.0.whenDropped"]);
+  const item = {...base, targeting: {type: "single", required: true, count: 1}, effects: [{id: "effect-1", type: "item", item: "held",
+    outcome: "drop", whenDropped: true}]};
+  assert.ok(validateActionDefinition(item).errors.some(entry => entry.path === "effects.0.whenDropped"), "an item row has no mutation plan");
+});
+
 test("killsAtZero validates as true or a non-empty list of creature types", () => {
   const base = {schemaVersion: 1, id: "action:test", costs: {allOf: []}};
   assert.equal(validateActionDefinition({...base, killsAtZero: true}).ok, true);

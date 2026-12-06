@@ -227,6 +227,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // Its damage kills a creature it leaves at 0 Hit Points outright, no death saves (`true`: Disintegrate), or only one of
     // these creature types (`{types}`: a Shadow Dragon's breath and a Humanoid); the dying adapter reads it.
     ...(raw.killsAtZero != null ? {killsAtZero: normalizePlainComponent(raw.killsAtZero)} : {}),
+    // A creature its damage drops to 0 Hit Points is Stable there, not dying (a Phase Spider's Bite); the dying adapter reads it.
+    ...(raw.stableAtZero != null ? {stableAtZero: raw.stableAtZero} : {}),
     // Its creature and its one target swap places once it resolves (Bait and Switch; adapters/foundry-v14-teleport).
     ...(raw.swap === true ? {swap: true} : {}),
     // A reaction whose target failing its save cancels the Action that triggered it (2024 Counterspell); without a save,
@@ -346,6 +348,9 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( (definition.killsAtZero != null) && (definition.killsAtZero !== true) && !(Array.isArray(definition.killsAtZero?.types)
     && definition.killsAtZero.types.length && definition.killsAtZero.types.every(type => (typeof type === "string") && type)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "killsAtZero", "killsAtZero is true or {types: [creature types]}."));
+  }
+  if ( (definition.stableAtZero != null) && (definition.stableAtZero !== true) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "stableAtZero", "stableAtZero is true."));
   }
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
@@ -1136,6 +1141,9 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
       // Only on a creature no bigger than this (Eldritch Smite's Prone), only on one its Action damaged (a fall's Prone).
       ...(effect.maxSize ? {maxSize: effect.maxSize} : {}),
       ...(effect.whenDamaged ? {whenDamaged: true} : {}),
+      ...(effect.whenDropped === true ? {whenDropped: true} : {}),
+      // Only on a creature for which it holds as the Action found it (its statuses as `conditions`: a second failure's drain).
+      ...(effect.predicate ? {predicate: clonePlain(effect.predicate)} : {}),
       ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}),
       // Its source is the Action's user (the resolver's), never the Item: "until the start of your next turn" and
       // "frightened of you" name a creature. The Item is its origin.
@@ -1153,6 +1161,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
   const items = definition.effects.filter(effect => effect.type === "item").map(effect => ({id: effect.id, item: effect.item,
     outcome: effect.outcome, saveOutcomePolicy: effect.application?.saveOutcomePolicy ?? effect.saveOutcomePolicy ?? null,
     ...(effect.maxSize ? {maxSize: effect.maxSize} : {}), ...(effect.whenDamaged ? {whenDamaged: true} : {}),
+    ...(effect.predicate ? {predicate: clonePlain(effect.predicate)} : {}),
     ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}), ...(effect.withPool === true ? {withPool: true} : {}),
     ...(effect.wear ? {wear: effect.wear} : {}),
     metadata: {...(effect.metadata ?? {}), actionDefinitionId: definition.id, effectDefinitionId: effect.id}}));
@@ -2357,6 +2366,16 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
         "An effect's repeatDamage needs repeatSave."));
       validateDamage(effect.repeatDamage, errors, `${path}.repeatDamage`);
     }
+    // Committed only while its Action's damage drops its creature to 0 (a mutation plan's whenDropped): an item row has none.
+    if ( (effect.whenDropped != null) && ((effect.whenDropped !== true) || (effect.type === "item")) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.whenDropped`, "whenDropped is true, on a condition or custom effect."));
+    }
+    // Both judge the creature its Action reached: its user is never dropped by it, and its statuses are not read.
+    for ( const key of ["whenDropped", "predicate"] ) {
+      if ( (effect.appliesTo === "source") && (effect[key] != null) ) {
+        errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, `An effect on its Action's user has no ${key}.`));
+      }
+    }
     if ( effect.type === "effect" ) return validateCustomEffect(effect, path, errors);
     if ( effect.type === "item" ) return validateItemRow(effect, path, errors);
     if ( effect.type === "condition" ) {
@@ -2963,6 +2982,8 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
     ...(effect.maxSize ? {maxSize: String(effect.maxSize)} : {}),
     // Only on a creature its Action damaged (a fall's Prone: "unless it avoids taking damage from the fall").
     ...(effect.whenDamaged === true ? {whenDamaged: true} : {}),
+    // Only on a creature its Action's damage drops to 0 and leaves there (a Phase Spider's Bite: "If this damage reduces").
+    ...(effect.whenDropped != null ? {whenDropped: effect.whenDropped} : {}),
     // On the creature using the Action, whoever it targets (Resurrection's Taxing Cast: its caster is Spell Taxed).
     ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}),
     predicate: clonePlain(effect.predicate ?? null),

@@ -261,7 +261,8 @@
                 "value": 3600,
                 "units": "seconds",
                 "expiry": "turnStart"
-              }
+              },
+              "whenDropped": true
             },
             {
               "id": "effect-2",
@@ -271,9 +272,11 @@
                 "value": 3600,
                 "units": "seconds",
                 "expiry": "turnStart"
-              }
+              },
+              "whenDropped": true
             }
           ],
+          "stableAtZero": true,
           "label": "Umbral Dagger"
         },
         "ruleElements": []

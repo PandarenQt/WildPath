@@ -85,6 +85,7 @@ ActionDefinition
 |- duration?
 |- configuration[]
 |- killsAtZero?     (true or {types}: its damage kills a creature it leaves at 0 outright; dying-and-death.md)
+|- stableAtZero?    (true: a creature its damage drops to 0 is Stable there, not dying; dying-and-death.md)
 |- transform? / summon? / push? / fall? / opens? / moveArea? / teleport? / swap / stabilize   (applied when the Action completes; push, fall, opens, moveArea, swap: areas.md;
 |                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
 |- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
@@ -309,7 +310,8 @@ debuff with its own rules.
     (a 2014 "must succeed on ... or", "Subsequent Failures", "until removed by greater restoration"). The Otyugh's,
     a save at each Long Rest while Poisoned, is a `rest.completed` Trigger beside that condition (wave E C6a;
     content-packs.md); the Death Dog's, a save repeated every 24 hours while Poisoned, is the same companion on a
-    `time.elapsed` Trigger, its drains held through Long Rests while Poisoned (gap F3).
+    `time.elapsed` Trigger, its drains held through Long Rests while Poisoned (gap F3); a new Bite failure while
+    Poisoned drains as well, by a gated row ("Gated on its creature" below).
     Its "and the vampire regains Hit Points equal to that amount" is a healing entry on its user by the same damage
     (`appliesTo: "source"`, `amount: {damage}`, the drain's outcome: "Healing for its user" under Component Model); a
     drain by dice keeps that by hand. The converter also reads a user's own share ("you regain Hit Points equal to half
@@ -323,6 +325,20 @@ debuff with its own rules.
   targets and whatever their rolls (`conditionEffectTargetsForRequest`). Resurrection's Taxing Cast gives its caster
   "Spell Taxed": `restsLeft: 1`, Disadvantage on D20 Tests, and a `Forbid` on spells (rule-elements.md). With no
   source it fails rather than pick someone.
+- **Gated on its creature (2026-12-06, leftover effect-row-gates).** An effect row's `predicate` (a condition, custom
+  effect or item row) is judged per creature on that creature as the Action found it, before anything commits: its
+  target context as targeting judged it (tags, disposition, size), with its live statuses as `conditions`
+  (`effectEntrySkip`; the pipeline reads them from the target's Actor, else its target context). A row is left out for a creature it fails for. A Death Dog's Bite gives Poisoned and its 24-hour save
+  with `{missingCondition: "poisoned"}`, and its drain with `{hasCondition: "poisoned"}`, so a second failure drains
+  only ("Subsequent Failures"; the converter's `SUBSEQUENT_FAILURES`).
+  `whenDropped: true` (a condition or custom effect row) plans the effect with a mutation plan's `whenDropped:
+  {targets: [its creature], down: true}` (action-resolver.md). It commits only while the Action's damage, as committed,
+  drops that creature from above 0 to 0 and leaves it there: not by massive damage, and not when a rescue keeps it up.
+  One that no longer holds writes nothing and leaves the card's effects (`committedEffects`). A Phase Spider's Bite and
+  a Vampire Familiar's Umbral Dagger have it on their Poisoned and Paralyzed, beside `stableAtZero` (dying-and-death.md).
+  The converter reads "If this damage reduces the target to 0 Hit Points, the target becomes Stable" (`droppedStable`).
+  Validation refuses a value other than `true`, and an item row with it. A row on its user (`appliesTo: "source"`)
+  refuses both `whenDropped` and `predicate`: its Action never drops its user, and its user's statuses are not read.
 - **Ending when attacked (2026-10-15).** `endsWhen: "attacked"` ends it once an attack against its creature has
   resolved, hit or miss, so it counts for that one attack ("the next attack roll against it has Advantage": Help,
   Guiding Bolt). The authority deletes it after the Action completes (`endEffectsWhenAttacked`).

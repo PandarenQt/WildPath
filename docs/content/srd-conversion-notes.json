@@ -233,9 +233,6 @@
   "Dancing Lights [phbsplDancingLig]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Death Dog [mmDeathDog000000]": [
-    "Bite: save: a new failure while already poisoned lowers its Hit Point maximum by hand"
-  ],
   "Decanter of Endless Water [dmgDecanterOfEnd]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "save: a failure gives prone (its text); the rest is by hand"

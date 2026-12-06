@@ -153,7 +153,8 @@ successfully.
   it when what is left no longer pays (a counted spend, movement included, checked again against what is left now),
   and a rollback gives back only its own spend, as durability commits do
 - commits a plan with `whenDropped` only while the Action's damage, as it committed, still drops one of its creatures
-  to 0 (a rescue's payment, Dark One's Blessing's reward); one that no longer holds writes nothing and is left out
+  to 0 (a rescue's payment, Dark One's Blessing's reward, an effect row's `whenDropped`); one that no longer holds
+  writes nothing and is left out
 - passes `{wildpath: {byAction: true}}` on the Action's effect creations and updates, for the hooks that answer them
 - records the payment-committed event and final complete step
 - is the commit step of the staged pipeline

@@ -19,7 +19,8 @@ import {combatTurnKey} from "../helpers/combat.mjs";
 type Data = Record<string, unknown>;
 export interface DeathSaves {successes: number; failures: number}
 export interface DurabilityChange {type?: string; from?: number; to?: number; max?: number; amount?: number; overflow?: number}
-export interface DyingConsequence {die?: boolean; unconscious?: boolean; wake?: boolean; heal?: number; deathSaves?: DeathSaves}
+export interface DyingConsequence {die?: boolean; unconscious?: boolean; wake?: boolean; heal?: number; deathSaves?: DeathSaves;
+  atZero?: boolean}
 
 export const DEATH_SAVE_DC = 10;
 const RESET: DeathSaves = Object.freeze({successes: 0, failures: 0});
@@ -69,7 +70,7 @@ export function dyingAfterChange({change, critical=false, character=true, deathS
 }
 
 /** When a creature became stable and how long it waits to regain 1 health: `hours` (1d4), counting rests' hours. */
-export interface StableSince {worldTime: number; hours: number; restHours?: number}
+export interface StableSince {worldTime: number; hours: number; restHours?: number; atZero?: boolean}
 
 /** 2024: a stable creature regains 1 health after 1d4 hours. World time counts, and so do the hours of its rests. */
 export function stableRecovered(since: StableSince | null | undefined, worldTime: number) {
@@ -177,9 +178,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   const worldTime = () => Number(game.time?.worldTime) || 0;
 
   /** A creature just became stable: it starts waiting 1d4 hours to regain 1 health. */
-  async function markStable(actor: DyingActor) {
+  async function markStable(actor: DyingActor, atZero=false) {
     if ( actor.flags?.wildpath?.stableSince ) return;
-    await actor.setFlag("wildpath", "stableSince", {worldTime: worldTime(), hours: await rollHours()});
+    // `atZero`: an Action's stableAtZero left it so, which spares one that makes no death saves at its turn start.
+    await actor.setFlag("wildpath", "stableSince", {worldTime: worldTime(), hours: await rollHours(), ...(atZero ? {atZero: true} : {})});
   }
 
   async function clearStable(actor: DyingActor) {
@@ -286,7 +288,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     if ( consequence.heal ) update["system.resources.health.value"] = consequence.heal;
     if ( Object.keys(update).length ) await actor.update(update);
     // Stability starts the wait for 1 health; healing, waking or a death save starting over ends it.
-    if ( (consequence.deathSaves?.successes ?? 0) >= 3 ) await markStable(actor);
+    if ( (consequence.deathSaves?.successes ?? 0) >= 3 ) await markStable(actor, consequence.atZero === true);
     else if ( consequence.deathSaves || consequence.heal || consequence.wake ) await clearStable(actor);
     if ( consequence.unconscious && !hasCondition(actor, "unconscious") ) await actor.toggleCondition("unconscious");
     if ( consequence.wake && hasCondition(actor, "unconscious") ) await actor.toggleCondition("unconscious", {levels: -1});
@@ -344,8 +346,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans.
    */
   async function afterPlans(actor: DyingActor | null, plans: readonly Data[] = [], {critical=false, rescue=false, killed=null,
-    dropped=new Set<string>(), kills=false, definition=null}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
-    dropped?: Set<string>; kills?: boolean; definition?: Data | null}={}) {
+    dropped=new Set<string>(), kills=false, stable=false, definition=null}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
+    dropped?: Set<string>; kills?: boolean; stable?: boolean; definition?: Data | null}={}) {
     if ( !actor || !isActiveGM() ) return false;
     let died = false;
     for ( const entry of plans ) {
@@ -365,16 +367,18 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         await dropForm(actor, entry, {...change, type}, critical, killed);
         continue;
       }
-      died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills)) || died;
+      died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills, stable)) || died;
     }
     return died;
   }
 
   /**
    * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
-   * death there, as if it made no death saves, and no Regeneration puts it off.
+   * death there, as if it made no death saves, and no Regeneration puts it off. Damage that leaves it `stable` at 0
+   * (stableAtZero) drops any creature Unconscious and stable instead; massive damage still kills.
    */
-  function consequenceOf(actor: DyingActor, change: DurabilityChange, critical: boolean, kills=false) {
+  function consequenceOf(actor: DyingActor, change: DurabilityChange, critical: boolean, kills=false, stable=false) {
+    if ( stable && !kills && dyingAfterChange({change, critical})?.unconscious ) return {unconscious: true, deathSaves: {...STABLE}, atZero: true};
     const consequence = dyingAfterChange({change, critical, character: !kills && savesForDeath(actor), deathSaves: deathSavesOf(actor)});
     // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
     if ( consequence?.die && !kills && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath) ) {
@@ -497,7 +501,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       if ( await afterPlans(actor, [entry], {critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
         rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, killed, dropped,
         definition: (state?.actionDefinition as Data | undefined) ?? null,
-        kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data)}) && actor ) killed.push(actor.uuid);
+        kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data),
+        // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.
+        stable: ((state?.actionDefinition as {stableAtZero?: boolean} | undefined)?.stableAtZero === true)
+          && ((entry.plan as Data | undefined)?.zeroHpUnchecked !== true)}) && actor ) killed.push(actor.uuid);
     }
     return killed;
   }
@@ -539,17 +546,19 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const actor = combatant?.actor ?? null;
     if ( !actor || !isActiveGM() ) return null;
     const regenerations = regenerationsOf(actor);
+    // One an Action's stableAtZero left stable lies at 0, whatever its own rule.
+    const lies = actor.flags?.wildpath?.stableSince?.atZero === true;
     if ( regenerations.length ) {
       // "It dies only if it starts its turn with 0 Hit Points and doesn't regenerate": its Regeneration has run by now.
-      if ( regenerations.some(rule => rule.data?.deferDeath) && !savesForDeath(actor) && !isDead(actor)
+      if ( regenerations.some(rule => rule.data?.deferDeath) && !savesForDeath(actor) && !isDead(actor) && !lies
         && ((Number(actor.system.resources?.health?.value) || 0) === 0) ) await die(actor);
       // The damage that stopped it counted for this turn only.
       if ( actor.flags?.wildpath?.damageTaken ) await actor.unsetFlag("wildpath", "damageTaken");
     }
     // One lying Unconscious at 0 that no longer makes death saves (a swayed swarm its piper's Player no longer controls)
-    // dies as its turn starts, as it would have dropping to 0 then.
+    // dies as its turn starts, as it would have dropping to 0 then; a stable one (stableAtZero) lies there.
     if ( !savesForDeath(actor) && !isDead(actor) && hasCondition(actor, "unconscious")
-      && ((Number(actor.system.resources?.health?.value) || 0) === 0) ) await die(actor);
+      && ((Number(actor.system.resources?.health?.value) || 0) === 0) && !lies ) await die(actor);
     if ( !savesForDeath(actor) || isDead(actor) ) return null;
     if ( (Number(actor.system.resources?.health?.value) || 0) > 0 || (deathSavesOf(actor).successes >= 3) ) return null;
     const token = combatant?.token ?? null;

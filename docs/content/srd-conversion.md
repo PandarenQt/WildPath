@@ -384,7 +384,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Darkvision | spells24 | Darkvision (automated) | — |
 | Dart | equipment24 | Dart (automated) | — |
 | Daylight | spells24 | Daylight (automated) | — |
-| Death Dog | actors24 | Death Dog (4 items) | Bite: save: a new failure while already poisoned lowers its Hit Point maximum by hand |
+| Death Dog | actors24 | Death Dog (4 items) | — |
 | Death Ward | spells24 | Death Ward (automated) | — |
 | Decanter of Endless Water | equipment24 | Decanter of Endless Water (gear), Decanter of Endless Water (Splash) (manual), Decanter of Endless Water (Fountain) (manual), Decanter of Endless Water (Geyser) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; save: a failure gives prone (its text); the rest is by hand |
 | Deck of Illusions | equipment24 | Deck of Illusions (gear), Deck of Illusions (Draw Card) (automated) | — |
