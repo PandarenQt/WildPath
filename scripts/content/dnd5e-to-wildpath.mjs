@@ -3697,6 +3697,8 @@ function textOnSave(text, onSave) {
   return onSave;
 }
 const SUCCESS_HALF = /\bsuccess(?:ful)?\b[^.]{0,60}?\bhalf\b|\bhalf\b[^.]{0,60}?\bsuccess(?:ful)?\b/iu;
+/** A 2024 "Success:" paragraph halving its damage and going on to do more ("Success: Half damage, and the target moves"). */
+const SUCCESS_HALF_AND_MORE = /(?:^|\s)Success: (?:Half damage|half as much damage),? and\b/iu;
 
 /** Whether `html` links ("[[/item Psychic Blades]]") an Item named `name`, case aside. */
 export function linksOwnItem(name, html) {
@@ -14608,6 +14610,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
     : textOnSave(activityText(document, activity), activity.damage?.onSave);
   if ( definition.save && damage.length && (onSave === "half" || onSave === "none") ) {
     for ( const component of damage ) component.saveOutcomePolicy = {success: onSave, failure: "full"};
+    // "Success: Half damage, and the target moves ..." (a Gelatinous Cube's Engulf): only the halving is automated, unless
+    // the rest is a push on a success (the Bulette's Deadly Leap), which forcedMovement automates.
+    if ( (onSave === "half") && SUCCESS_HALF_AND_MORE.test(activityText(document, activity))
+      && (forcedMovement(document, definition)?.on !== "success") ) {
+      notes.push("save: what a success does besides halving its damage is by hand");
+    }
   }
   // Damage dealt whatever the save, whose dice its text gives only apart from any saving throw (2024 Web: "dealing 2d4
   // Fire damage to any creature that starts its turn in the fire"), is not the save's: by hand, and the save does what

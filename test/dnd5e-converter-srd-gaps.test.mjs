@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {barredComponentsOf, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -1974,6 +1975,23 @@ test("a save's success follows its text: \"Success: Half damage\" halves, \"succ
     {success: "half", failure: "full"}, "its text halves");
   assert.deepEqual(saving("A creature must succeed on a DC 16 Constitution saving throw or take 3 (1d6) Poison damage. A second saving throw ends it.", "half"),
     {success: "half", failure: "full"}, "two saves: dnd5e's word stands");
+});
+
+test("a \"Success: Half damage\" that goes on is halved with a by-hand note for the rest; alone, or a push on a success, it has none", () => {
+  const SUCCESS_MORE = "save: what a success does besides halving its damage is by hand";
+  const engulf = text => convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "12"}}, damage: {onSave: "none", parts: [{number: 3, denomination: 6, types: ["acid"]}]}})}}));
+  const more = engulf("Dexterity Saving Throw: DC 12. Failure: 10 (3d6) Acid damage. Success: Half damage, and the target moves to an unoccupied space within 5 feet.");
+  assert.deepEqual(actions(more)[0].system.definition.damage[0].saveOutcomePolicy, {success: "half", failure: "full"});
+  assert.ok(more.notes.includes(SUCCESS_MORE));
+  assert.ok(!engulf("Dexterity Saving Throw: DC 12. Failure: 10 (3d6) Acid damage. Success: Half damage.").notes.includes(SUCCESS_MORE), "nothing more");
+  assert.ok(!engulf("Dexterity Saving Throw: DC 12. Failure: 10 (3d6) Acid damage. Success: Half damage, and the target is pushed 5 feet straight away from it.")
+    .notes.includes(SUCCESS_MORE), "the push is automated");
+  // The SRD Gelatinous Cube's Engulf keeps the note.
+  const cube = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/gelatinous-cube-mmGelatinousCube.json", import.meta.url), "utf8"));
+  const save = cube.items.find(item => item.name === "Engulf (Save)");
+  assert.deepEqual(save.system.definition.damage[0].saveOutcomePolicy, {success: "half", failure: "full"});
+  assert.deepEqual(save.flags.wildpath.conversion.notes, [SUCCESS_MORE]);
 });
 
 test("an engulfed target's damage on its holder's turns is the holder's Trigger on each creature it restrains; with no hold row it stays by hand", () => {
