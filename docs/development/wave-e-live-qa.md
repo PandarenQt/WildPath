@@ -192,3 +192,40 @@ documents and chat cards; nothing was filed. Cases 13 to 18 were added during th
     the roll: 2d20kh, points 4 to 3. Reckless Attack, then Brutal Strike: Lucky not offered, 1d20, Hamstring Blow 1d10.
 18. Hunter's Lore known defenses: PASS. Once Zombie18 was marked, the Longbow tooltip read "Zombie18: immune to Poison, Exhaustion, Poisoned". The
     Hidden Zombie stayed invisible to the Player and appears nowhere in the Player's DOM.
+
+### Round 1 recheck
+
+2026-12-06, SHA 1b58de126 (branch live/qa1, the six round 1 fix commits after 20ddec6aa), agent-automated two-browser run
+(GM and Player clients, headless Foundry 14.369 restarted on the new build, scene "qa1"). Setup: build and build:packs
+succeeded, the systems/wildpath link points at the worktree, and the pack refresh updated 5 world Items (among them
+Detect Magic on QA13 Sorcerer and Force-Empowered Rend on Steel Defender). Neither client logged a console error,
+only expected refusal warnings.
+
+- live-16-ownership (Steel Defender): PASS. The Player summoned a fresh defender as QA16 Artificer. The Player rotated
+  it (0 to 90 to 45) and moved it twice through `TokenDocument#move`, with no permission error. The server's stored
+  Token (read with `DatabaseBackend.get`) kept delta ownership {Player1: 3}, system.companion and the 5 embedded
+  Items. In combat on the Artificer's turn the Player commanded Force-Empowered Rend at Bandit16: it hit (10) for 12
+  force, spent the defender's Action and the Artificer's Bonus Action, and the Artificer's Action stayed 1.
+- live-ranged-adjacent: PASS. Bandit17's Light Crossbow at QA17 Barbarian (adjacent and hostile) rolled
+  `2d20kl + 3` (3, with 8 dropped). An earlier try rolled 1d20 because the Barbarian was still Reckless (Advantage
+  against it cancels the Disadvantage), which is correct. The Reckless status was then removed for the clean roll.
+- live-magic-missile-darts: PASS. QA13 Sorcerer cast Magic Missile at a level 1 slot at Bandit5a alone. There was no
+  share prompt. The card shows "x3" with the hint "Targeted 3 times" on both clients, and HP went from 118 to 109
+  (one 1d4+1 roll of 3, times three darts).
+- live-detect-magic-effect: PASS. With a hostile bandit 5 ft away and QA14/QA6 Wizards within 30 ft, the free
+  ritual Detect Magic put its effect on QA13 Sorcerer only. No other Token on the scene got it. The effects left
+  from round 1 were deleted first.
+- live-area-placement-offset: PASS. A click on vertex (1500,1100) placed Forcecage on columns 13-16 and rows 9-12,
+  which is x 1300-1700 and y 900-1300, centered on the click. Dragon's Breath (Exhale) from QA10 Ally, started at
+  the edge vertex (1400,2300) and aimed 9 east and 1 south, previewed an east cone (1, 3 and 5 fields across
+  columns 14-16). Bandit10 failed its save and took 12 fire.
+- live-small-ui: PASS. Arcane Vigor's Hit Point Dice input renders `type="number" min="1" value="1"` with no max.
+  The authority still refused 3 dice at slot 2 ("That can't be done right now. The GM can see why."), and nothing
+  was spent. After the Player moved QA4 Druid's Antilife Shell onto a bandit, the Player got the AreaPressed notice
+  once ("Antilife Shell ended: a move carried its edge across a creature it keeps out or in."). The GM also got it
+  once, the region was removed and concentration ended.
+
+Notes: a real mouse click on the board landed on an overlay section, so canvas clicks were sent as pointer events
+to the board instead. Several setup resets were made by hand on the GM client: Actions spent outside combat, a level 7
+slot for Forcecage and a level 5 slot for Antilife Shell. The test Tokens BanditDM and BanditAS were made for this run
+and then deleted.
