@@ -165,3 +165,39 @@ test("a use whose only rule is giving back another feature's uses is a narrative
     ]
   });
 });
+
+test("a starting count dnd5e rolls with a use of its own is its pool's rolled start (gap read-starting)", () => {
+  // The start its pool's GrantResource carries, and whether the count roll stayed a use or a note of its own.
+  const startOf = document => {
+    const result = converted(document);
+    const counted = result.items.some(item => item.name.includes("Count")) || result.notes.some(note => note.includes("Count"));
+    return counted ? null : (result.items.flatMap(item => item.system.ruleElements ?? [])
+      .find(rule => rule.type === "GrantResource")?.data.current ?? null);
+  };
+  const count = (value, data={}) => activity("utility", {name: "Count Them", uses: {max: "1", spent: 0, recovery: []},
+    consumption: {targets: [{type: "itemUses", value, target: ""}, {type: "activityUses", value: "1"}]}, ...data});
+  const use = activity("utility", {name: "Use One", activation: {type: "action"}, effects: [{_id: "e"}]});
+  const pouch = (value, uses, data) => documentOf("Seed Pouch", "A pouch of seeds; how many it holds is rolled when found.",
+    [count(value, data), use], {type: "equipment", uses});
+  const dice = (number, faces) => ({type: "dice", number, faces});
+  const less = (max, spent) => ({type: "subtract", terms: [{type: "constant", value: max}, spent]});
+  const minusOne = faces => ({type: "subtract", terms: [dice(1, faces), {type: "constant", value: 1}]});
+  const emptied = {max: "12", spent: 12, recovery: []};
+  const fresh = max => ({max, spent: 0, recovery: []});
+  assertReads(startOf, {
+    reads: [
+      // Bag of Beans' shape: its uses start spent and a one-use passive count gives back 3d4.
+      {name: "dice given back into an emptied pool", text: pouch("-3d4", emptied), expected: dice(3, 4)},
+      // Dust of Dryness' and Keoghtom's Ointment's shape: fresh uses never regained, a bare count spending dice of them.
+      {name: "1d6 - 1 spent of ten fresh uses", text: pouch("1d6 - 1", fresh("10")), expected: less(10, minusOne(6))},
+      {name: "1d4 - 1 spent of five fresh uses", text: pouch("1d4 - 1", fresh("5")), expected: less(5, minusOne(4))}
+    ],
+    misses: [
+      {name: "a flat give-back", text: pouch("-3", emptied)},
+      {name: "dice spent from an emptied pool", text: pouch("3d4", emptied)},
+      {name: "regained uses", text: pouch("1d6 - 1", {max: "10", spent: 0, recovery: [{period: "dawn", type: "recoverAll"}]})},
+      {name: "a count doing more", text: pouch("1d6 - 1", fresh("10"), {effects: [{_id: "e"}]})},
+      {name: "an activated give-back", text: pouch("-3d4", emptied, {activation: {type: "action"}})}
+    ]
+  });
+});
