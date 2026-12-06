@@ -18,6 +18,9 @@ import type {CoverDegree} from "./foundry-v14-cover.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
+import {actionTags} from "../helpers/rule-elements.mjs";
+import {deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
 interface DetectionModeData {enabled?: boolean; range?: number | null}
@@ -164,6 +167,46 @@ export function coverFromFoes(token: (FoeToken & {parent?: {id?: string; tokens?
     if ( least === "none" ) break;
   }
   return least;
+}
+
+interface NearToken extends SightToken {hidden?: boolean; actor?: {uuid?: string; statuses?: Iterable<string>; getStatistic?(domain: string,
+  options: Data): {totalModifier?: number} | null} | null}
+
+/**
+ * 2024 Ranged Attacks in Close Combat ("within 5 feet of an enemy who can see you and who doesn't have the Incapacitated
+ * condition"): whether a creature hostile to `token` (tokensHostile), on its plane, not Incapacitated nor dead, stands within
+ * 5 feet of it and sees it (tokenSees), what `attack.enemyNear` reads (documents/actor.mjs gives a ranged attack roll its
+ * Disadvantage). A GM-hidden foe is left out, as coverFromFoes leaves it.
+ */
+export function enemyNear(token: NearToken | null | undefined) {
+  const scene = (token as {parent?: {tokens?: Iterable<NearToken>; grid?: {distance?: number}} | null} | null)?.parent;
+  if ( !token?.actor || !scene ) return false;
+  const conditions = (WILDPATH as {CONDITIONS?: Record<string, {endsConcentration?: boolean} | undefined>}).CONDITIONS ?? {};
+  const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
+  const footprintOf = (each: NearToken) => { const result = grid.tokenToFootprint(each); return result.ok ? result.footprint : null; };
+  const at = footprintOf(token);
+  if ( !at ) return false;
+  return [...(scene.tokens ?? [])].some(foe => {
+    if ( !foe.actor || (foe.id === token.id) || (foe.hidden === true) || deadCreature(foe.actor) || !tokensHostile(token as never, foe as never) ) return false;
+    if ( [...(foe.actor.statuses ?? [])].some(status => conditions[status]?.endsConcentration) || (planeOf(foe.actor) !== planeOf(token.actor)) ) return false;
+    const there = footprintOf(foe);
+    const distance = there ? (footprintDistance as unknown as (a: unknown, b: unknown) => number)(there, at) * (Number(scene.grid?.distance) || 5) : NaN;
+    return (distance <= 5) && tokenSees(scene, foe, token, {distance});
+  });
+}
+
+/**
+ * What a ranged attack's rules see of close combat, for both its own and a reaction's attack: `attack.enemyNear` (enemyNear)
+ * and `attack.enemyNearIgnored`, whether its creature's rules lift close combat's Disadvantage for it (`enemyNear.ignored`
+ * Modifiers above 0, by its Action's tags with its attack's type and statistic and its `item`'s own, as `cover.ignored` is
+ * read). Nothing for another attack.
+ */
+export function closeCombatContext(token: NearToken | null | undefined, {item = null, definition}: {item?: unknown;
+  definition: {attack?: {type?: string | null; statistic?: string | null} | null} | null | undefined}) {
+  if ( definition?.attack?.type !== "ranged" ) return {};
+  const tags = [...(actionTags as unknown as (definition: unknown) => string[])(definition), definition.attack.type, definition.attack.statistic]
+    .filter(Boolean);
+  return {enemyNear: enemyNear(token), enemyNearIgnored: Number(token?.actor?.getStatistic?.("enemyNear.ignored", {item, tags})?.totalModifier) > 0};
 }
 
 /**

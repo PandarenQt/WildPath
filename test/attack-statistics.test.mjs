@@ -850,3 +850,20 @@ test("an effect's extra damage worked out from its giver (Inspiring Help's dice 
     "without fromSource it stays its holder's, worked out when rolled");
   delete globalThis.fromUuidSync;
 });
+
+test("2024 Ranged Attacks in Close Combat: every creature's ranged attack roll has Disadvantage beside an enemy (attack.enemyNear)", () => {
+  const creature = (rules=[]) => Object.assign(Object.create(WildPathActor.prototype), {id: "archer", uuid: "Actor.archer", effects: [],
+    statuses: new Set(), flags: {}, system: {}, items: [{id: "feat", uuid: "Actor.archer.Item.feat", type: "feature",
+      system: {active: true, modifiers: [], ruleElements: rules}}], allApplicableEffects: () => []});
+  const modes = (actor, domains, enemyNear, enemyNearIgnored) => actor.getRollModes(domains, {context: {attack: {enemyNear, enemyNearIgnored}}})
+    .map(entry => entry.mode);
+  assert.deepEqual(modes(creature(), ["attack", "attack.ranged"], true), ["disadvantage"]);
+  assert.deepEqual(modes(creature(), ["attack", "attack.ranged"], false), [], "no enemy beside it");
+  assert.deepEqual(modes(creature(), ["attack", "attack.melee"], true), [], "a melee attack");
+  assert.deepEqual(modes(creature(), ["attack", "attack.ranged"], true, true), [], "its rules lift it for this attack (attack.enemyNearIgnored)");
+  // A feat's lift (2024 Sharpshooter): an `enemyNear.ignored` Modifier, read by the attack's tags.
+  const sharpshooter = creature([{schemaVersion: 1, id: "sharpshooter-close-combat", type: "Modifier", predicate: {tagsAll: ["weapon", "ranged"]},
+    data: {domains: ["enemyNear.ignored"], modifierType: "untyped", value: 1}}]);
+  assert.equal(sharpshooter.getStatistic("enemyNear.ignored", {tags: ["weapon", "ranged"]}).totalModifier, 1);
+  assert.equal(sharpshooter.getStatistic("enemyNear.ignored", {tags: ["spell", "attack", "ranged"]}).totalModifier, 0, "not a spell attack");
+});

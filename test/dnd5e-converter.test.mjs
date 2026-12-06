@@ -5936,6 +5936,20 @@ test("the books' silent features, second batch: third-person saves, Fey Ancestry
     [["cover.ignored", 2, ["weapon", "ranged"]]]);
   assert.deepEqual(rules(feat("spell-sniper", "Spell Sniper")).map(rule => [rule.data.domains[0], rule.data.value]),
     [["cover.ignored", 2], ["range.spell", 60]]);
+  // The 2024 feats' "within 5 feet of an enemy doesn't impose Disadvantage" (synthetic wording) lifts close combat's for their attacks.
+  const melee = "<p>Close Quarters. Being within 5 feet of an enemy doesn't impose Disadvantage on these attack rolls.</p>";
+  const lift = rule => rule.data.domains[0] === "enemyNear.ignored";
+  assert.deepEqual(rules(feat("sharpshooter", "Sharpshooter", melee)).filter(lift).map(rule => [rule.id, rule.data.value, rule.predicate.tagsAll]),
+    [["sharpshooter-close-combat", 1, ["weapon", "ranged"]]]);
+  assert.deepEqual(rules(feat("spell-sniper", "Spell Sniper", melee)).filter(lift).map(rule => rule.predicate.tagsAll), [["spell", "attack"]]);
+  // Crossbow Expert (synthetic wording): 2014's lifts it for every ranged attack roll; 2024's, for crossbows only, is by hand.
+  const crossbows = text => convertItem(feat("crossbow-expert", "Crossbow Expert", text)).items[0];
+  const of2014 = crossbows("<p>Being within 5 feet of a hostile creature doesn't impose disadvantage on your ranged attack rolls.</p>");
+  assert.deepEqual(of2014.system.ruleElements.map(rule => [rule.id, rule.data.domains[0], rule.predicate.tagsAll]),
+    [["crossbow-expert-close-combat", "enemyNear.ignored", ["ranged"]]]);
+  const of2024 = crossbows("<p>Being within 5 feet of an enemy doesn't impose Disadvantage on your attack rolls with Crossbows.</p>");
+  assert.deepEqual(of2024.system.ruleElements, []);
+  assert.match(of2024.flags.wildpath.conversion.notes.join(" "), /crossbow attacks only is by hand/u);
   // A save that ignores partial cover by its own words: its own Action's `cover.ignored` 2; not a conditional one, nor an attack.
   const described = (document, text) => ({...document, system: {...document.system, description: {value: text}}});
   const ownCover = document => convertItem(document).items.find(item => item.type === "action").system.ruleElements

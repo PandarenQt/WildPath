@@ -54,17 +54,17 @@ function token(id, actor, scene, x, y, size="medium") {
   scene.tokens.set(id, result);
   return result;
 }
-function reactionDefinition({stop=false, targetChoice=null, weapon=null}={}) {
+function reactionDefinition({stop=false, targetChoice=null, weapon=null, ranged=false}={}) {
   return {schemaVersion: 1, id: "reaction:leave", label: "Movement reaction",
     costs: {allOf: [{capability: "reaction", amount: 1}]}, targeting: {type: "single", required: true, count: 1},
     range: {type: "reach", distance: {value: 5, unit: "ft"}},
-    attack: {type: "melee", statistic: "weapon", defenseKey: "ac", ...(weapon ? {weapon} : {})},
+    attack: {type: ranged ? "ranged" : "melee", statistic: "weapon", defenseKey: "ac", ...(weapon ? {weapon} : {})},
     damage: [{id: "weapon", expression: {type: "constant", value: 6}, damageType: "slashing", provenance: "weapon-base"}],
     ...(targetChoice ? {targetChoice} : {}),
     ...(stop ? {effects: [{id: "test-stop", type: "condition", conditionId: "prone", metadata: {testMovementStop: true}}]} : {})};
 }
 function fixture({reaction=true, decision="decline", roll=10, stop=false, auto=true, size="medium", failOn=null, fields=false, count=1, hex=false,
-  observerId=i => `observer${i}`, targetChoice=null, weapon=null, moverRoll=null}={}) {
+  observerId=i => `observer${i}`, targetChoice=null, weapon=null, moverRoll=null, ranged=false}={}) {
   const mover = actor("mover", "mover-user"), reactors = Array.from({length: count}, (_,i) => actor(`reactor${i}`, "reactor-user"));
   const scene = {id: "scene", uuid: "Scene.scene", grid: squareGrid(), tokens: new Map(),
     dimensions: {sceneX: 0, sceneY: 0, sceneWidth: 1000, sceneHeight: 1000, columns: 20, rows: 20}};
@@ -79,7 +79,7 @@ function fixture({reaction=true, decision="decline", roll=10, stop=false, auto=t
   }
   const reactorTokens = reactors.map((a,i) => token(`reactor-token${i}`, a, scene, 0, 0));
   const gameUsers = new Map(users.map(u => [u.id, {...u}])); gameUsers.activeGM = gameUsers.get("gm");
-  const definition = reactionDefinition({stop, targetChoice, weapon});
+  const definition = reactionDefinition({stop, targetChoice, weapon, ranged});
   const game = {user: gameUsers.get("gm"), users: gameUsers, scenes: new Map([[scene.id, scene]]),
     settings: {get() {return fields ? "fields" : "distance";}}, wildpath: {reactionServices: () => ({
       movement: {observers: reactorTokens.map((token,i) => ({id: observerId(i), token, reachFields: 1, context: {hostile: true}})),
@@ -223,6 +223,45 @@ test("an Opportunity Attack carries its creature's d20 floor (Trance of Order), 
   await f.start();
   assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
   assert.deepEqual([request?.expected?.naturalMinimum, request?.definition?.dice?.[0]?.modifiers], [10, ["min10"]]);
+});
+
+test("a ranged reaction attack beside a hostile creature that sees its reactor has close combat's Disadvantage, as an Action's own does", async () => {
+  // Every creature's own close-combat rule (documents/actor.mjs), loaded with only the globals importing it needs.
+  const saved = {Actor: globalThis.Actor, foundry: globalThis.foundry};
+  globalThis.Actor = class {};
+  globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
+  const {CLOSE_COMBAT} = await import("../module/documents/actor.mjs").finally(() => Object.assign(globalThis, saved));
+  const rollMode = async ({hostile=true, lifted=false}={}) => {
+    const f = fixture({decision: "use", auto: false, ranged: true});
+    const reactor = f.reactors[0];
+    // Its Scene's Tokens as a Foundry collection iterates them, lit (no Token vision); the mover beside the reactor as it
+    // starts to move.
+    const scene = Object.assign(f.movingToken.parent, {tokenVision: false});
+    scene.tokens = Object.assign(new Map(scene.tokens), {[Symbol.iterator]() { return this.values(); }});
+    if ( hostile ) f.movingToken.disposition = -1;
+    reactor.getRollModes = (domains, {context={}}={}) => rollModesFromRuleElements([{ruleElements: [CLOSE_COMBAT], source: {uuid: "Item.rule"}}],
+      {domains, context: {actor: reactor, conditions: [], ...context}});
+    // 2024 Sharpshooter's lift for a ranged weapon attack, by the attack's tags.
+    const own = reactor.getStatistic;
+    reactor.getStatistic = (domain, options={}) => ((domain === "enemyNear.ignored")
+      ? {totalModifier: (lifted && (options.tags ?? []).includes("ranged")) ? 1 : 0} : own.call(reactor, domain, options));
+    let attack;
+    const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
+    const execute = rolls.execute.bind(rolls);
+    rolls.execute = async request => {
+      attack ??= f.record()?.state.metadata.activeChildResolution?.input?.attack;
+      return execute(request);
+    };
+    createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
+      promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
+      rollProviders: [rolls]}).register();
+    await f.start();
+    assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
+    return attack?.rollMode;
+  };
+  assert.equal(await rollMode(), "disadvantage", "its hostile mover beside it");
+  assert.equal(await rollMode({hostile: false}), "normal", "a mover of its own side");
+  assert.equal(await rollMode({lifted: true}), "normal", "its rules lift it for this attack");
 });
 
 test("an Opportunity Attack sees its mover as its target (related) and the combat's round and turns, as a declared attack does", async () => {

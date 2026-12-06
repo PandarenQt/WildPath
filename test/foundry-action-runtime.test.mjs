@@ -62,7 +62,7 @@ import {
 
 // The real Actor class, for what the authority asks of its Actor (its rules' Forbids). Only the globals importing it
 // needs, restored once it is loaded so the rest of this file runs without them.
-const {default: WildPathActor} = await (async () => {
+const {default: WildPathActor, CLOSE_COMBAT} = await (async () => {
   const saved = {Actor: globalThis.Actor, foundry: globalThis.foundry};
   globalThis.Actor = class {};
   globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
@@ -457,7 +457,7 @@ async function firstRollRequest(definition, options={}) {
 
 /** The planned resolution of an Action between two conditioned creatures (`attackRoll` answers the attack). */
 async function plannedWithConditions(definition, {attacker=[], target=[], offset={i: 1, j: 0}, targetStatistics={}, attackRoll=null,
-  allies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null, configuration=null,
+  allies=[], enemies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null, configuration=null,
   sourceTokenFlags=null, combat=null}={}) {
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-roll-modes"});
   if ( sunlit ) scene.flags = {wildpath: {sunlight: true}};
@@ -476,10 +476,13 @@ async function plannedWithConditions(definition, {attacker=[], target=[], offset
   // The attacker's allies (its disposition), each at an offset and under its own conditions.
   const allyTokens = allies.map(({offset: at, conditions=[]}, index) => fakeTokenDocument({id: `ally-${index}`, scene, offset: at,
     actor: Object.assign(fakeActor(`roll-ally-${index}`, {system: actorSystem()}), {statuses: new Set(conditions)})}));
+  // Creatures hostile to the attacker (the other disposition), each at an offset and under its own conditions.
+  const enemyTokens = enemies.map(({offset: at, conditions=[]}, index) => fakeTokenDocument({id: `foe-${index}`, scene, offset: at, disposition: 1,
+    actor: Object.assign(fakeActor(`roll-foe-${index}`, {system: actorSystem()}), {statuses: new Set(conditions)})}));
   // Others at the table: each has a Token on the Scene, out of the way.
   const extraTokens = extraActors.map((actor, index) => fakeTokenDocument({id: `extra-${index}`, actor, scene, offset: {i: 6 + index, j: 6}}));
   for ( const [index, actor] of extraActors.entries() ) if ( !actor.tokens?.length ) actor.tokens = [extraTokens[index]];
-  scene.tokens = [sourceToken, targetToken, ...allyTokens, ...extraTokens];
+  scene.tokens = [sourceToken, targetToken, ...allyTokens, ...enemyTokens, ...extraTokens];
   scene.tokens.get = id => scene.tokens.find(token => token.id === id);
   const action = actionItem(definition, sourceActor);
   if ( actionFlags ) action.flags = actionFlags;
@@ -524,6 +527,25 @@ test("2024 advantage: an attack on a Prone creature within 5 ft has advantage, c
     range: {type: "ranged", normal: {value: 60, unit: "ft"}}};
   assert.equal((await firstRollRequest(ranged, {target: ["prone"], offset: {i: 3, j: 0}})).rollMode, "disadvantage",
     "a Prone creature farther than 5 ft is harder to hit");
+});
+
+test("2024 Ranged Attacks in Close Combat: a ranged attack beside a hostile creature that sees the attacker has Disadvantage (live QA round 1)", async () => {
+  // Every creature's own close-combat rule (documents/actor.mjs) on the fake attacker; its target 15 ft off.
+  const shot = {...meleeStrikeDefinition(), id: "action:runtime-shot", attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
+    range: {type: "ranged", normal: {value: 80, unit: "ft"}}, tags: ["weapon"]};
+  const mode = async (enemies, {definition=shot, attacker=[[CLOSE_COMBAT]], offset={i: 3, j: 0}}={}) => (await firstRollRequest(definition,
+    {attacker, offset, enemies})).rollMode;
+  assert.equal(await mode([]), "normal", "no enemy beside it");
+  assert.equal(await mode([{offset: {i: 0, j: 1}}]), "disadvantage", "a hostile creature beside it");
+  assert.equal(await mode([{offset: {i: 0, j: 2}}]), "normal", "one 10 ft away");
+  assert.equal(await mode([{offset: {i: 0, j: 1}, conditions: ["unconscious"]}]), "normal", "an Incapacitated one");
+  assert.equal(await mode([{offset: {i: 0, j: 1}}], {definition: meleeStrikeDefinition(), offset: {i: 1, j: 0}}), "normal",
+    "a melee attack on its target within reach");
+  // 2024 Sharpshooter's lift for its ranged weapon attacks (enemyNear.ignored), as the attacker's statistic gives it.
+  const sharpshooter = await plannedWithConditions(shot, {attacker: [[CLOSE_COMBAT]], offset: {i: 3, j: 0}, enemies: [{offset: {i: 0, j: 1}}],
+    prepareSource: actor => { const own = actor.getStatistic; actor.getStatistic = (domain, options={}) => ((domain === "enemyNear.ignored")
+      ? {totalModifier: (options.tags ?? []).includes("ranged") ? 1 : 0} : own?.call(actor, domain, options)); }});
+  assert.equal(sharpshooter.state.rollRequests[0].rollMode, "normal", "lifted for this attack");
 });
 
 test("rays (repeatable attacks): each creature's roll-mode sources by its Token, one an attack uses up marked so one ray has it", async () => {

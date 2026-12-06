@@ -43,7 +43,7 @@ import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
 import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
-import {attackSight, ineligibleTarget, placeContext} from "../adapters/foundry-v14-senses.mjs";
+import {attackSight, closeCombatContext, ineligibleTarget, placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
 import {COVER_BONUS, COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "../adapters/foundry-v14-cover.mjs";
 
@@ -2539,8 +2539,10 @@ function foundryAttackRollModeSources({actor, action, definition, targetEntries,
   const type = definition.attack.type ?? null;
   const target = targetEntries[0] ?? null;
   // Its rules see the Action's tags (Innate Sorcery: Advantage on spell attacks).
-  return attackRollModeSources(actor, target?.actor, {type, item: action, ability: attackAbility(actor, definition.attack),
-    context: {...attackContext(type, spatial, target, game, sourceToken, actor), tags: definition.tags ?? []}});
+  const context = {...attackContext(type, spatial, target, game, sourceToken, actor), tags: definition.tags ?? []};
+  // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack.
+  Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition}));
+  return attackRollModeSources(actor, target?.actor, {type, item: action, ability: attackAbility(actor, definition.attack), context});
 }
 
 /**

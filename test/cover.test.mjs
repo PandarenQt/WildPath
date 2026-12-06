@@ -182,3 +182,44 @@ test("a hold's body lying on its creature (holds) gives no cover, and its creatu
   delete net.flags;
   assert.equal(coverBetween({source: attacker, target: netted, collides: collidesIn(s)}), "half", "an unflagged Token on it covers it");
 });
+
+test("2024 Ranged Attacks in Close Combat: an enemy within 5 ft who sees the attacker and isn't Incapacitated (enemyNear), lifted by enemyNear.ignored", async () => {
+  const {closeCombatContext, enemyNear} = await import("../module/adapters/foundry-v14-senses.mjs");
+  const {FOUNDRY_GRID_TYPES} = await import("../module/adapters/foundry-v14-tactical-grid-adapter.mjs");
+  // The archer at (0,4) on a square grid of 5 ft (row i, column j); each other creature at its own space and disposition.
+  const world = (others, {walls=[], ignored=0}={}) => {
+    const s = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, isSquare: true, isHexagonal: false, isGridless: false, size: 100, sizeX: 100,
+      sizeY: 100, distance: 5, units: "ft", getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}),
+      getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: j * 100 + 100, y: i * 100},
+        {x: j * 100 + 100, y: i * 100 + 100}, {x: j * 100, y: i * 100 + 100}]}, tokenVision: false, walls, tokens: []};
+    s.dimensions = {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 2000, sceneHeight: 2000, columns: 20, rows: 20};
+    const placed = (id, i, j, disposition, extra={}) => ({id, parent: s, x: j * 100, y: i * 100, width: 1, height: 1, disposition,
+      actor: {uuid: `Actor.${id}`, statuses: new Set(extra.statuses ?? [])}, hidden: extra.hidden ?? false,
+      getOccupiedGridSpaceOffsets: () => [{i, j}]});
+    const archer = placed("archer", 0, 4, 1);
+    // Its rules' lift, read by the attack's tags.
+    archer.actor.getStatistic = (domain, {tags}) => ({totalModifier: ((domain === "enemyNear.ignored") && tags.includes("ranged")) ? ignored : 0});
+    s.tokens.push(archer, ...others.map(([id, i, j, disposition, extra]) => placed(id, i, j, disposition, extra)));
+    return archer;
+  };
+  const near = (others, options) => enemyNear(world(others, options));
+  assert.equal(near([["foe", 0, 3, -1]]), true, "a hostile creature beside it");
+  assert.equal(near([["foe", 1, 5, -1]]), true, "diagonally beside it");
+  assert.equal(near([["ally", 0, 3, 1]]), false, "an ally");
+  assert.equal(near([["bystander", 0, 3, 0]]), false, "a neutral creature that has not turned hostile");
+  assert.equal(near([["foe", 0, 2, -1]]), false, "10 ft away");
+  assert.equal(near([["foe", 0, 3, -1, {statuses: ["stunned"]}]]), false, "an Incapacitated foe");
+  assert.equal(near([["foe", 0, 3, -1, {statuses: ["dead"]}]]), false, "a dead foe");
+  assert.equal(near([["foe", 0, 3, -1, {hidden: true}]]), false, "a GM-hidden foe");
+  assert.equal(near([["foe", 0, 3, -1, {statuses: ["blinded"]}]]), false, "a foe that can't see it");
+  assert.equal(near([["foe", 0, 3, -1]], {walls: [{c: [400, -500, 400, 600], sight: 20}]}), false, "a wall blocking sight between them");
+  assert.equal(near([["foe", 0, 3, -1, {statuses: ["stunned"]}], ["other", 1, 4, -1]]), true, "any one foe that qualifies");
+  // The fact stays a fact; the lift is its own (closeCombatContext), read by a ranged attack's tags.
+  const shot = {attack: {type: "ranged", statistic: "weapon"}, tags: ["weapon"]};
+  assert.deepEqual(closeCombatContext(world([["foe", 0, 3, -1]], {ignored: 1}), {definition: shot}), {enemyNear: true, enemyNearIgnored: true},
+    "its rules lift it for this attack");
+  assert.deepEqual(closeCombatContext(world([["foe", 0, 3, -1]]), {definition: shot}), {enemyNear: true, enemyNearIgnored: false});
+  assert.deepEqual(closeCombatContext(world([["foe", 0, 3, -1]], {ignored: 1}), {definition: {attack: {type: "melee", statistic: "weapon"}}}), {},
+    "nothing for a melee attack");
+  assert.equal(enemyNear(null), false, "no Token");
+});

@@ -1604,8 +1604,18 @@ function grantOwners(actor) {
     // What its own data gives it (a vehicle's immunities).
     ...(actor.system?.ownRules?.length ? [{ruleElements: actor.system.ownRules, source: {type: "rule", uuid: null, id: "own", name: actor.name}}] : []),
     ...(actor.summonOwners?.() ?? []),
-    {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}}];
+    {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}},
+    {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}}];
 }
+
+/**
+ * 2024 Ranged Attacks in Close Combat: Disadvantage on a ranged attack roll within 5 feet of an enemy who can see the
+ * attacker and isn't Incapacitated (`attack.enemyNear`: adapters/foundry-v14-senses.mts), unless its rules lift it for
+ * this attack (`attack.enemyNearIgnored`, from `enemyNear.ignored` Modifiers).
+ */
+export const CLOSE_COMBAT = Object.freeze({schemaVersion: 1, id: "close-combat", type: "RollMode", data: {mode: "disadvantage",
+  domains: ["attack.ranged"]}, predicate: {all: [{equals: {path: "attack.enemyNear", value: true}},
+  {not: {equals: {path: "attack.enemyNearIgnored", value: true}}}]}});
 
 /**
  * 2024 Unseen Attackers and Targets, where light hides a creature (darkness, magical Darkness: `attack.targetHidden`,

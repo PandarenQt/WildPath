@@ -5678,11 +5678,22 @@ const MAGICAL_INSPIRATION = Object.freeze({related: {creature: "giver", predicat
  * on a self-targeted Search, with no creature to read a rule from), rock it tunnels through (Tunneler), an object's own
  * stat block (Magic Rope, Soul Bag), a revival a day later (Undead Restoration), an object a fiend keeps its soul in (Soul
  * Tome, Soul Gem), a warding of a place against travel (Forbiddance). Two feats lift penalties WildPath doesn't impose:
- * Crossbow Expert (Loading, firing with an enemy beside it, the Light attack's modifier) and Mounted Combatant (there
- * are no mounts). Move them out when those rules come.
+ * Crossbow Expert (Loading, the Light attack's modifier) and Mounted Combatant (there are no mounts). Move them out when
+ * those rules come. Crossbow Expert's firing with an enemy beside it is read first (TRAITS["crossbow-expert"]).
  */
 const NARRATIVE_FEATURES = new Set(["ephemeral", "shielded-mind", "inscrutable", "tunneler", "magic-rope", "soul-bag",
   "undead-restoration", "soul-tome", "soul-gem", "forbiddance", "crossbow-expert", "mounted-combatant"]);
+
+/**
+ * A feat whose text says being within 5 feet of an enemy (2014: a hostile creature) doesn't impose Disadvantage: an
+ * `enemyNear.ignored` Modifier for the attacks `tagsAll` names, which lifts close combat's Disadvantage
+ * (adapters/foundry-v14-senses.mts enemyNear). None without those words (2014 Sharpshooter and Spell Sniper).
+ */
+function closeCombatLift(document, id, tagsAll) {
+  return /within 5 feet of an? (?:enemy|hostile creature) doesn[’']t impose Disadvantage/iu.test(plainText(document))
+    ? [{schemaVersion: 1, id: `${id}-close-combat`, type: "Modifier", predicate: {tagsAll},
+      data: {domains: ["enemyNear.ignored"], modifierType: "untyped", value: 1}}] : [];
+}
 
 // Hunter's Mark's die, dnd5e's @scale.ranger.mark: a d10 from ranger level 20 (Foe Slayer), read from its caster; a d6 for
 // anyone else (a table's default when its key can't be read). Superior Hunter's Prey deals the same.
@@ -7168,13 +7179,25 @@ const TRAITS = Object.freeze({
   "indomitable-might": () => ({rules: [{schemaVersion: 1, id: "indomitable-might", type: "RollOutcome",
     data: {domains: ["check.might", "save.might"], outcome: "minimum-score"}}], notes: []}),
   // A feat's weapon or spell attacks ignore Half and Three-Quarters Cover (`cover.ignored` 2): Sharpshooter's ranged weapon
-  // attacks; Spell Sniper's spell attacks, which also reach 60 feet farther (`range.spell`). Their other parts lift
-  // penalties WildPath doesn't impose (long range, attacking beside an enemy).
-  sharpshooter: () => ({rules: [{schemaVersion: 1, id: "sharpshooter-cover", type: "Modifier", predicate: {tagsAll: ["weapon", "ranged"]},
-    data: {domains: ["cover.ignored"], modifierType: "untyped", value: 2}}], notes: []}),
-  "spell-sniper": () => ({rules: ["cover.ignored", "range.spell"].map(domain => ({schemaVersion: 1, id: `spell-sniper-${domain.split(".")[0]}`,
+  // attacks; Spell Sniper's spell attacks, which also reach 60 feet farther (`range.spell`). The 2024 feats' "within 5 feet
+  // of an enemy doesn't impose Disadvantage" lifts close combat's for the same attacks (closeCombatLift). Their long range
+  // part lifts a penalty WildPath doesn't impose.
+  sharpshooter: document => ({rules: [{schemaVersion: 1, id: "sharpshooter-cover", type: "Modifier", predicate: {tagsAll: ["weapon", "ranged"]},
+    data: {domains: ["cover.ignored"], modifierType: "untyped", value: 2}}, ...closeCombatLift(document, "sharpshooter", ["weapon", "ranged"])],
+  notes: []}),
+  "spell-sniper": document => ({rules: [...["cover.ignored", "range.spell"].map(domain => ({schemaVersion: 1, id: `spell-sniper-${domain.split(".")[0]}`,
     type: "Modifier", predicate: {tagsAll: ["spell", "attack"]}, data: {domains: [domain], modifierType: "untyped",
-      value: (domain === "range.spell") ? 60 : 2}})), notes: []}),
+      value: (domain === "range.spell") ? 60 : 2}})), ...closeCombatLift(document, "spell-sniper", ["spell", "attack"])], notes: []}),
+  // 2014 Crossbow Expert lifts close combat for every ranged attack roll ("on your ranged attack rolls"). shortcut: 2024's
+  // lifts it for crossbow attacks only, which no tag names, so it is by hand; upgrade when a predicate reads an attack's base
+  // weapon. Without either sentence it is a narrative feature (NARRATIVE_FEATURES).
+  "crossbow-expert": document => {
+    const lift = closeCombatLift(document, "crossbow-expert", ["ranged"]);
+    if ( !lift.length ) return {rules: [], notes: []};
+    return /disadvantage on your ranged attack rolls/iu.test(plainText(document))
+      ? {rules: lift, notes: ["a Bonus Action attack after the Attack action is by hand"]}
+      : {rules: [], notes: ["close combat: a lift for crossbow attacks only is by hand"]};
+  },
   // 2024 Improved Elemental Fury: with Potent Spellcasting, a cantrip with a range of 10 feet or more reaches 300 feet farther
   // (withRangeBonus reads only those). Like Potent Spellcasting it reads any cantrip: spells carry no class. Primal Strike's
   // 2d8 is already its damage table's row at druid level 15.

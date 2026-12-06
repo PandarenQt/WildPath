@@ -12,7 +12,7 @@ import {turnKey} from "./foundry-v14-persistent-areas.mjs";
 import {alliesOf, allyNearTarget, helpedByAlly} from "./foundry-v14-auras.mjs";
 import {sunlightContext} from "./foundry-v14-sunlight.mjs";
 import {environmentContext} from "./foundry-v14-environment.mjs";
-import {attackSight} from "./foundry-v14-senses.mjs";
+import {attackSight, closeCombatContext} from "./foundry-v14-senses.mjs";
 import {fearContext} from "./foundry-v14-fear.mjs";
 import {economyResourcesFromActorResources} from "../helpers/action-economy.mjs";
 import {createAutomationEvent} from "../helpers/automation-events.mjs";
@@ -115,6 +115,8 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   const distance = Number.isFinite(fields) ? fields * sceneContext.grid.distance : null;
   const context = {attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance! <= 5, distance} : {}),
     ...attackSight({attacker: reactor.actor as never, target: actor as never, attackerToken: reactor as never, targetToken: target as never, distance}),
+    // A ranged one beside an enemy, as the runtime's own attacks see it.
+    ...closeCombatContext(reactor as never, {item: reactionItem, definition}),
     fromTarget: (conditionsFrom as unknown as (holder: unknown, source: unknown) => Data)(reactor.actor, actor),
     fromAttacker: (conditionsFrom as unknown as (holder: unknown, source: unknown) => Data)(actor, reactor.actor),
     allyNearTarget: allyNearTarget(reactor as never, target as never, (targetFootprint as {footprint?: Data}).footprint ?? null),

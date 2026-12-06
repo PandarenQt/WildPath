@@ -1040,6 +1040,15 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
 (`{atMost: {path: "attack.distance", value: 15}}`). It also sees:
 - `attack.allyNearTarget`: one of the attacker's allies (its disposition, not Incapacitated, on the target's plane)
   stands within 5 ft of the target. Pack Tactics is `{equals: {path: "attack.allyNearTarget", value: true}}` on `attack`.
+- `attack.enemyNear` (2026-12-06, on a ranged attack): a creature hostile to the attacker, on its plane, not
+  Incapacitated nor dead and not GM-hidden, stands within 5 ft of it and sees it (`enemyNear`, adapters/foundry-v14-senses.mts).
+  `attack.enemyNearIgnored`: a Modifier on `enemyNear.ignored` (above 0) lifts close combat for the attacks its predicate
+  admits, read by the Action's tags as `cover.ignored` is (`closeCombatContext`, which an Action's own and a reaction's
+  attack both read): 2024 Sharpshooter's `{tagsAll: ["weapon", "ranged"]}`, Spell Sniper's `{tagsAll: ["spell", "attack"]}`
+  and 2014 Crossbow Expert's `{tagsAll: ["ranged"]}`, which the converter reads from "within 5 feet of an enemy (a hostile
+  creature) doesn't impose Disadvantage". Every creature has 2024 Ranged Attacks in Close Combat as a rule of its own
+  (`close-combat`, documents/actor.mjs): a Disadvantage on `attack.ranged` while `attack.enemyNear` holds and
+  `attack.enemyNearIgnored` does not.
 - `attack.attackerAllies` (2026-11-21): the Token ids of the attacker's allies on its Scene, by disposition, never the
   attacker itself (`alliesOf`). A rule an aura grants sees its bearer's Token as `source.bearerTokenId`, so `{oneOf:
   {path: "source.bearerTokenId", valuesPath: "attack.attackerAllies"}}` on `attacked`, in an aura on enemies, grants
