@@ -445,6 +445,62 @@ test("a rolling hazard others can only check against is still a hazard: its radi
     .some(item => item.system.definition.area?.persistence), false);
 });
 
+test("a hazard touched or waded into is set like one entered, takes no damage on a success unless halved, and forbids spells as its words say", () => {
+  // Synthetic wording in the shape of the DMG hazards' (a thorn hedge, a cursed pool), dnd5e's onSave "half" as its data has.
+  const hazard = (text, effects=[], extra={}) => convertItem(doc("feat", "Test Hazard", "test-hazard", {description: {value: text}, activities: {
+    a: passive("save", {_id: "actthorns", save: {ability: ["int"], dc: {calculation: "", formula: "14"}},
+      damage: {onSave: "half", parts: [{number: 2, denomination: 8, types: ["psychic"]}]}, effects: effects.map(effect => ({_id: effect._id, onSave: false}))}),
+    ...extra}}, effects));
+  const area = text => actions(hazard(text))[0]?.system.definition.area?.persistence?.triggers[0].on;
+  const HEDGE = "<p>Whenever a creature comes into contact with the hedge for the first time on a turn, it must succeed on a DC 14 Intelligence "
+    + "saving throw or take 9 (2d8) Psychic damage.</p>";
+  const POOL = "<p>A creature that enters the pool or starts its turn in the pool makes a DC 14 Intelligence saving throw, taking 9 (2d8) Psychic "
+    + "damage on a failure.</p>";
+  assertReads(area, {
+    reads: [{name: "contact on a turn", text: HEDGE, expected: ["area.entered"]},
+      {name: "in contact, not into it", text: HEDGE.replace("comes into contact", "comes in contact"), expected: ["area.entered"]},
+      {name: "entering or starting a turn in it", text: POOL, expected: ["area.entered", "turn.started"]},
+      {name: "the first-time wording still", text: POOL.replace("enters the pool or starts its turn in the pool", "enters the pool for the first time on a turn"),
+        expected: ["area.entered"]}],
+    // Contact without a turn's first time, and entering without a turn starting there, say neither.
+    misses: [{name: "contact at any time", text: HEDGE.replace(" for the first time on a turn", "")},
+      {name: "entering alone", text: POOL.replace(" or starts its turn in the pool", "")}]});
+  const hedge = hazard(HEDGE, [], {b: passive("utility", {_id: "actplace", name: "Place Hedge", target: {template: {type: "line", size: "10", width: "5"}, affects: {}}})});
+  const [set] = actions(hedge);
+  valid(set);
+  assert.deepEqual([set.system.definition.area.shape, set.system.definition.area.size.value, set.system.definition.area.width?.value],
+    ["line", 10, 5], "its placing line is its area");
+  const success = text => actions(hazard(text))[0]?.system.definition.area.persistence.triggers[0].action.damage[0].saveOutcomePolicy.success;
+  assertReads(success, {
+    // "must succeed ... or take" is no damage on a success, whatever dnd5e's onSave.
+    reads: [{name: "or take", text: HEDGE, expected: "none"}, {name: "on a failure only", text: POOL, expected: "none"},
+      {name: "halved", text: POOL.replace("on a failure", "on a failure or half as much damage on a success"), expected: "half"},
+      {name: "half the damage", text: POOL.replace("on a failure", "on a failure or half the damage on a success"), expected: "half"},
+      {name: "Success: Half damage", text: POOL.replace("</p>", " Success: Half damage.</p>"), expected: "half"}],
+    misses: [{name: "not a hazard", text: HEDGE.replace(" for the first time on a turn", "")}]});
+  // Its failure's "can't cast spells or take the Magic action": Befuddled's Forbid on the effect it gives.
+  const blank = {_id: "effpool000000000", name: "Test Pool Curse", type: "base", transfer: false, statuses: [], changes: [],
+    duration: {seconds: 864000}, description: ""};
+  const curse = text => actions(hazard(text, [blank]))[0]?.system.definition.area.persistence.triggers[0].action.effects?.[0]?.ruleElements;
+  const CURSED = POOL.replace("on a failure.", "on a failed save. On a failed save, the creature also can't cast spells or take the Magic action for 10 days.");
+  assertReads(curse, {
+    reads: [{name: "no spells or Magic action", text: CURSED, expected: [{schemaVersion: 1, id: "no-spells-or-magic", type: "Forbid",
+      data: {actions: {tagsAny: ["spell", "magical"]}}}]}],
+    misses: [{name: "only spells", text: CURSED.replace(" or take the Magic action", "")},
+      {name: "a ward saying it can", text: CURSED.replace("also can't cast spells", "can still cast spells")}],
+    none: []});
+  // "An affected creature can ... without suffering any additional effects": its effect marks it, and the trigger leaves a
+  // marked creature out, so one already cursed is not saved, damaged or cursed again as each turn starts in it.
+  const SPARED = CURSED.replace("</p>", " An affected creature can wade in the pool without suffering any additional effects.</p>");
+  const sprung = text => actions(hazard(text, [blank]))[0]?.system.definition.area.persistence.triggers[0].action;
+  assertReads(text => sprung(text)?.targeting?.eligible, {
+    reads: [{name: "an affected creature spared", text: SPARED, expected: {missingCondition: "test-hazard-affected"}}],
+    misses: [{name: "no such words", text: CURSED}, {name: "an unaffected one", text: SPARED.replace("An affected creature", "A creature")}]});
+  assert.deepEqual([sprung(SPARED).effects[0].statuses, sprung(CURSED).effects[0].statuses], [["test-hazard-affected"], undefined],
+    "its effect carries the mark only when spared");
+  valid(actions(hazard(SPARED, [blank]))[0]);
+});
+
 test("any damaging save whose sentence gives a condition with its damage gets it, not another activity's", () => {
   const SENTENCE = "<p>A creature that drinks it must succeed on a DC 13 Constitution saving throw or take 2 (1d4) Poison damage and have the Poisoned condition.</p>";
   const tonic = (text, extra={}) => convertItem(doc("consumable", "Test Tonic", "test-tonic", {description: {value: text}, activities: {

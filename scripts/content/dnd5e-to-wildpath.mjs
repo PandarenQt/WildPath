@@ -4292,7 +4292,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       if ( effects?.length ) definition = {...definition, effects};
       notes.push(...effectNotes.filter(note => note.startsWith("effect:")));
     }
-    if ( definition && trapTier ) definition = trapDefinition(definition, itemName, hazard?.at);
+    // A hazard whose text never halves its damage ("must succeed ... or take") deals none on a success, whatever dnd5e's
+    // onSave says (Razorvine's and the River Styx's "half").
+    if ( definition?.save && hazard?.own.includes(listed) && !hazard.halves ) definition = {...definition,
+      damage: (definition.damage ?? []).map(part => (part.saveOutcomePolicy ? {...part, saveOutcomePolicy: {success: "none", failure: "full"}} : part))};
+    // A creature it already affects suffers nothing more (`spares`: River Styx): its effects mark it, and a marked creature is
+    // left out of the sprung trigger.
+    const marked = (definition && trapTier && hazard?.spares && definition.effects?.some(effect => effect.type === "effect"))
+      ? `${slugify(document.name)}-affected` : null;
+    if ( marked ) definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect")
+      ? {...effect, statuses: [...(effect.statuses ?? []), marked]} : effect))};
+    if ( definition && trapTier ) definition = trapDefinition(definition, itemName, {...hazard?.at, ...(marked ? {eligible: {missingCondition: marked}} : {})});
     // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
     // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
     if ( definition && setTrap ) {
@@ -6542,6 +6552,7 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
     ...rule(SPEED_ZERO, {id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}),
     ...rule(NO_REACTION, {id: "no-reaction", type: "ResourceCap",
       data: {resources: ["reaction"], maximum: 0}}),
+    ...rule(NO_SPELLS_OR_MAGIC, {id: "no-spells-or-magic", type: "Forbid", data: {actions: structuredClone(SPELLS_OR_MAGIC)}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
       predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : []),
     // "it has disadvantage on attack rolls against you" (Glimmering): only on the creature that gave it (the slug's source).
@@ -6708,6 +6719,10 @@ const OTHERS_THAN_SOURCE = /\bdisadvantage on attack rolls against (?:targets|cr
 // effect's duration, which textBoundExpiry takes from the same words).
 const NO_REACTION = /\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu;
 const NO_REACTION_ONLY = sayingOnly(NO_REACTION, String.raw`(?: until the (?:start|end) of its next turn)?`);
+// "can't cast spells or take the Magic action" (effectTextRules: the River Styx's failure), Befuddled's Forbid.
+const NO_SPELLS_OR_MAGIC = /\bcan(?:not|[’']t) cast spells or take the Magic action\b/iu;
+// The Actions those words forbid, one filter for both (a magic item's Actions are tagged `magical`).
+const SPELLS_OR_MAGIC = Object.freeze({tagsAny: Object.freeze(["spell", "magical"])});
 // Daze in a spell's words (effectTextRules), and a sentence saying only that ("Moreover, on its next turn, ...").
 const DAZED_PHRASE = "must choose whether it gets a move, an action, or a bonus action; it gets only one of the three";
 const DAZED_WORDS = new RegExp(String.raw`\b${DAZED_PHRASE}\b`, "iu");
@@ -10575,8 +10590,9 @@ function coatDefinition(definition, document, img, choices=null) {
  * that hold their DCs.
  */
 function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cube", size: {value: 5, unit: "ft"}}, terrain=null,
-  costs={allOf: []}, range={type: "special"}, once=null}={}) {
+  costs={allOf: []}, range={type: "special"}, once=null, eligible=null}={}) {
   const sprung = {schemaVersion: 1, id: `${definition.id}:sprung`, label: name, costs: {allOf: []},
+    ...(eligible ? {targeting: {type: "single", eligible}} : {}),
     ...Object.fromEntries(["tags", "save", "attack", "damage", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])
       && !definition[key].length)).map(key => [key, definition[key]]))};
   return {schemaVersion: 1, id: definition.id, ...(definition.label ? {label: definition.label} : {}), costs,
@@ -10748,8 +10764,14 @@ function heldSpellStore({capacity, maxLevel}) {
     storeSpell: {choiceId: "held-spell", capacity}};
 }
 
-/** "enters ... for the first time on a turn": what befalls a creature in a hazard (2024 DMG Brown Mold, Webs). */
-const HAZARD_WORDING = /\benters?\b[^.]*\bfor the first time on a turn\b/iu;
+/**
+ * What befalls a creature in a hazard: "enters ... for the first time on a turn" (2024 DMG Brown Mold, Webs), "comes into
+ * contact with ... for the first time on a turn" (Razorvine: touching it is entering its space), or "enters the river, or
+ * starts its turn in the river" (River Styx: a lasting area answers a creature once a turn already).
+ */
+const HAZARD_WORDING = /\b(?:enters?|comes? in(?:to)? contact with)\b[^.]*\bfor the first time on a turn\b|\benters?\b[^.]*\bor starts (?:its|their) turn (?:in|there)\b/iu;
+/** "An affected creature can ... without suffering any additional effects" (River Styx): it is not answered again. */
+const SPARES_AFFECTED = /\baffected creature\b[^.]*\bwithout suffering (?:any )?(?:additional|further) effects\b/iu;
 
 /**
  * A hazard (2024 DMG Brown Mold, Poisonous Gas, Inferno, Webs, Rolling Stone): a document none of whose activities but a
@@ -10759,7 +10781,9 @@ const HAZARD_WORDING = /\benters?\b[^.]*\bfor the first time on a turn\b/iu;
  * Poisonous Gas's "Level 5-10 Save"). The GM sets it as a trap's tier is set (trapDefinition): `on` those events, its
  * area the template of the utility that places it (`placer`: Brown Mold's 10-Foot Square), else the "10-foot Cube" its
  * text names, else its "5-foot-radius" (radial), else 5 feet, widened by the "within 5 feet of" its sentence reaches;
- * Difficult Terrain where its text says so (Webs). Null for anything else (a Vicious Vine's sentence names neither its
+ * Difficult Terrain where its text says so (Webs); `halves` when its text halves damage anywhere (LEGACY_HALF), else its
+ * saves deal no damage on a success; `spares` when a creature it already affects suffers nothing more (SPARES_AFFECTED).
+ * Null for anything else (a Vicious Vine's sentence names neither its
  * save nor its damage). shortcut: the GM
  * reshapes its Region to the hazard's extent (Poisonous Gas's ten Cubes); upgrade when a hazard can be drawn cell by cell.
  */
@@ -10777,7 +10801,7 @@ function hazardOf(document, activities, system) {
   const area = placed ?? (radius ? {shape: "radial", size: {value: radius, unit: "ft"}} : {shape: "cube", size: {value: written, unit: "ft"}});
   // A Cube's size is its side, which the reach widens on both sides; a sphere's or an emanation's is its radius.
   const reach = (Number(/\bwithin (\d+) feet of\b/iu.exec(sentence)?.[1]) || 0) * ((area.shape === "cube") ? 2 : 1);
-  return {own, placer, at: {on: ["area.entered", ...(/\bstarts (?:its|their) turn\b/iu.test(sentence) ? ["turn.started"] : [])],
+  return {own, placer, halves: LEGACY_HALF.test(plainText(document)), spares: SPARES_AFFECTED.test(plainText(document)), at: {on: ["area.entered", ...(/\bstarts (?:its|their) turn\b/iu.test(sentence) ? ["turn.started"] : [])],
     area: {...area, size: {...area.size, value: area.size.value + reach}}, terrain: difficultTerrainOf(document, null)}};
 }
 
@@ -12120,7 +12144,7 @@ const EFFECTS_BY_NAME = Object.freeze({
     data: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}}}]},
   // Befuddlement: "can't cast spells or take the Magic action" (a magic item's Actions are tagged `magical`). shortcut:
   // its repeat save every 30 days, and its end by Greater Restoration or Heal, are by hand.
-  "Befuddled": {ruleElements: [{schemaVersion: 1, id: "befuddled", type: "Forbid", data: {actions: {tagsAny: ["spell", "magical"]}}}]},
+  "Befuddled": {ruleElements: [{schemaVersion: 1, id: "befuddled", type: "Forbid", data: {actions: structuredClone(SPELLS_OR_MAGIC)}}]},
   // A lit Candle of Invocation: Dim Light in a 30-foot radius and "Advantage on D20 Tests" within it. shortcut: on its
   // bearer, not those in its light; a Cleric's or Druid's slotless level 1 spells in it are by hand.
   "Lit Candle of Invocation": {ruleElements: [rollModeRule("d20-tests", ["attack", "check", "save"], "advantage"),
