@@ -806,6 +806,16 @@ function damagedTargetsOf(state) {
   return damagePlans(state).filter(entry => planTaken(entry.plan) > 0).map(entry => entry.target).filter(Boolean);
 }
 
+/**
+ * The creatures the Action's own planned healing reaches (a divided total's: each given a share), as an effect's
+ * `whenHealed` reads: the healing stage's plans, not a feature's reward planned beside them (Blessed Healer, Life Bond,
+ * Dark One's Blessing), which is that feature's healing, not this Action's.
+ */
+function healedTargetsOf(state) {
+  return (state.results?.healingDurabilityResolution?.mutationPlans ?? []).filter(entry => entry?.plan?.ok !== false)
+    .map(entry => entry.target).filter(Boolean);
+}
+
 /** The damage an Action dealt in all, as damagedTargetsOf counts it (a lasting area's `budget`). */
 export function damageTaken(state) {
   return damagePlans(state).reduce((sum, entry) => sum + planTaken(entry.plan), 0);
@@ -3312,15 +3322,19 @@ function withSourceDamage(damageResolution, input, actionContext) {
  * chooses among the creatures it heals: its rolled or fixed total asked of its source's controller once rolled, a whole
  * number for each creature (an even split among its source's side offered), adding up to no more than the total; each
  * share becomes that creature's own component (`metadata.targetRefs`), its healing bonus added, and a creature given none
- * is not healed. One creature takes it all
- * unasked. `{healing}`, or `{stop}` while asked or when the answer is not a split of the total.
+ * is not healed. One creature takes it all unasked. A component's `cap` (a ValueExpression read on each creature as it
+ * is now: Preserve Life's half its Hit Point maximum less its Hit Points) clips that creature's share, bonus included, and
+ * one clipped to none is not healed; a cap that can't be read fails the Action rather than heal past it.
+ * `{healing}`, or `{stop}` while asked or when the answer is not a split of the total.
  */
 function dividedHealing(state, input) {
   const components = normalizeArray(input.healing?.components);
   if ( !components.some(component => component?.divided) ) return {healing: input.healing};
   const contexts = normalizeArray(input.healing?.targetContexts ?? state.results?.targetResolution?.targetContexts)
     .filter(context => (context?.selected !== false) && !context?.excluded && (context?.resolutionState !== "excluded"));
-  if ( contexts.length < 2 ) return {healing: input.healing};
+  // One creature takes it all, unasked: as written, unless a cap clips it.
+  const capped = components.some(component => component?.divided && (component.cap != null));
+  if ( !contexts.length || ((contexts.length < 2) && !capped) ) return {healing: input.healing};
   const targets = contexts.map(context => context.target ?? context);
   const options = targets.map(target => ({value: rollModeTargetKey(target), label: target?.name ?? target?.target?.name ?? null}));
   // A creature with no public name (a GM-hidden Token) would be given away to a player's prompt: the GM divides it then.
@@ -3341,7 +3355,8 @@ function dividedHealing(state, input) {
     const total = Math.max(Math.trunc((Number(component.amount) || 0) - bonus), 0);
     const id = `healing-shares:${component.id}`;
     const requestId = requestIdFor(state, id);
-    const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    const answer = (targets.length < 2) ? {response: {value: {[options[0].value]: total}}}
+      : getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
     if ( !answer ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
       id: requestId, resolutionId: state.id, stageId: ACTION_PIPELINE_STAGE_IDS.HEALING, type: RESOLUTION_REQUEST_TYPES.CHOICE,
       expectedResponseType: "choice", chooser, authority: {kind: chooser},
@@ -3356,9 +3371,19 @@ function dividedHealing(state, input) {
       return {stop: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
         reason: `The shares must be whole numbers adding up to no more than ${total}.`, errors: [{requestId, value: clonePlain(given ?? null)}]})};
     }
-    const {divided: _divided, ...own} = component;
-    split.push(...targets.flatMap((target, index) => (shares[index] > 0) ? [{...own, amount: Math.max(shares[index] + bonus, 0),
-      metadata: {...(own.metadata ?? {}), targetRefs: targetLookupRefs(target)}}] : []));
+    const {divided: _divided, cap: _cap, ...own} = component;
+    for ( const [index, target] of targets.entries() ) {
+      if ( !(shares[index] > 0) ) continue;
+      let amount = Math.max(shares[index] + bonus, 0);
+      if ( component.cap != null ) {
+        const system = resolveTargetLookupValue(input.durability?.targetSystems, target);
+        const cap = system ? evaluateValueExpression(component.cap, {actorSystem: system}) : null;
+        if ( !cap?.ok ) return {stop: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+          reason: `The healing cap of ${component.id} can't be read for ${target?.name ?? rollModeTargetKey(target)}.`})};
+        amount = Math.min(amount, Math.max(Math.floor(cap.value), 0));
+      }
+      if ( amount > 0 ) split.push({...own, amount, metadata: {...(own.metadata ?? {}), targetRefs: targetLookupRefs(target)}});
+    }
   }
   // Every share none: nothing for its targets to resolve.
   return {healing: split.length ? {...input.healing, components: split} : null};
@@ -3691,6 +3716,7 @@ function createEffectStage() {
         actionContext,
         // Who its damage reached (an effect `whenDamaged` is only theirs).
         damagedTargets: damagedTargetsOf(state),
+        healedTargets: healedTargetsOf(state),
         amountOf,
         durationOf,
         // Its creatures' statuses, as they were before this Action commits (an effect row's predicate).

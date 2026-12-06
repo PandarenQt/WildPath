@@ -26,7 +26,10 @@
         "type": "self"
       },
       "targeting": {
-        "type": "area"
+        "type": "area",
+        "eligible": {
+          "bloodied": true
+        }
       },
       "area": {
         "shape": "emanation",
@@ -52,7 +55,28 @@
             ]
           },
           "healingType": "healing",
-          "divided": true
+          "divided": true,
+          "cap": {
+            "type": "subtract",
+            "terms": [
+              {
+                "type": "divide",
+                "numerator": {
+                  "type": "resource-max",
+                  "resource": "health"
+                },
+                "denominator": {
+                  "type": "constant",
+                  "value": 2
+                },
+                "round": "floor"
+              },
+              {
+                "type": "resource-current",
+                "resource": "health"
+              }
+            ]
+          }
         }
       ],
       "label": "Preserve Life"

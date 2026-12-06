@@ -339,6 +339,12 @@ debuff with its own rules.
   The converter reads "If this damage reduces the target to 0 Hit Points, the target becomes Stable" (`droppedStable`).
   Validation refuses a value other than `true`, and an item row with it. A row on its user (`appliesTo: "source"`)
   refuses both `whenDropped` and `predicate`: its Action never drops its user, and its user's statuses are not read.
+  `whenHealed: true` (2026-12-06, any effect row) lands only on a creature its Action's healing reached, a healing plan
+  of its own (`healedTargetsOf`): with divided healing, a creature given a share, as `whenDamaged` is a creature its
+  damage reached. A feature's reward planned beside it (Blessed Healer's `onHeal`, Life Bond, `onReduce`) is not the
+  Action's healing, so a caster or steed given no share keeps its condition. Mass Heal's "Creatures healed by this spell also have the Blinded, Deafened, and Poisoned conditions
+  removed" is its three removal rows with it (the converter's `listedRemoval`, which also reads "also ends the X, Y, and
+  Z conditions on"). Validation refuses a value other than `true`, and a row on its user.
 - **Ending when attacked (2026-10-15).** `endsWhen: "attacked"` ends it once an attack against its creature has
   resolved, hit or miss, so it counts for that one attack ("the next attack roll against it has Advantage": Help,
   Guiding Bolt). The authority deletes it after the Action completes (`endEffectsWhenAttacked`).
@@ -1430,9 +1436,17 @@ Healing components preserve:
   Points shared among your allies within 20 feet" is an area Action with that healing and `divided: true`.
   The converter sets it on a heal activity whose text has one sentence dividing Hit Points among creatures
   (`dividesHealing`); a target count dnd5e leaves out (Mass Heal) becomes any number, at least one.
-  Shortcuts: an area's every creature is offered a share, foes too (offered 0); no cap on what one creature
-  may get (Preserve Life's "no more than half its Hit Point maximum" and its Bloodied-only creatures are not read: its
-  user's shares keep to them).
+  `cap: <ValueExpression>` (2026-12-06, additive, only beside `divided`) is the most each creature may get, read on it
+  as it is now (`actorSystem`, as an effect amount's `cap`): a share, its bonus included, is clipped to it as the
+  healing stage splits the total, one clipped to 0 or less is not healed, and a cap that can't be read fails the Action
+  rather than heal past it; one creature alone takes the total clipped, unasked. Preserve Life's "can restore a creature
+  to no more than half its Hit Point maximum" is `{type: "subtract", terms: [{type: "divide", numerator: {type:
+  "resource-max", resource: "health"}, denominator: {type: "constant", value: 2}, round: "floor"}, {type: "resource-current", resource: "health"}]}`
+  and its "Choose Bloodied creatures" `targeting.eligible: {bloodied: true}` (targeting.md), both read by
+  `dividedHealingLimits`. A dnd5e utility whose text divides a fixed number of (Temporary) Hit Points among creatures
+  (Power Word Fortify's refilled pool of uses) is that healing, divided (`dividedPool`), with its own range and targets.
+  Shortcuts: an area's every creature is offered a share, foes too (offered 0), unless its `targeting.eligible` leaves
+  them out; a share a cap clips is not given to anyone else; `cap` is divided healing's alone.
 
 Expressions use the shared `ValueExpression` contract. Predicates use the shared `Predicate`
 contract. Rule contributions use the shared `RuleElement` contract. No duplicate expression,

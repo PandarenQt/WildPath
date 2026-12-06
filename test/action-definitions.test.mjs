@@ -308,6 +308,22 @@ test("divided healing (divided) is validated, kept when stored and carried to it
     "absent stays absent");
   const input = actionDefinitionToResolverInput({...base, healing: [pool]}, {actorSystem: ACTOR_SYSTEM});
   assert.deepEqual([input.healing.components[0].amount, input.healing.components[0].divided], [700, true]);
+
+  // Its cap: a ValueExpression read on each creature, only beside divided; kept when stored and carried.
+  const cap = {type: "subtract", terms: [{type: "resource-max", resource: "health"}, {type: "resource-current", resource: "health"}]};
+  const {divided: _divided, ...undivided} = pool;
+  assert.deepEqual([paths([{...pool, cap}]), paths([{...undivided, cap}]), paths([{...pool, cap: {type: "nonsense"}}])],
+    [[], ["healing.0.cap"], ["healing.0.cap"]], "beside divided, a ValueExpression");
+  assert.deepEqual(serializeActionDefinition({...base, healing: [{...pool, cap}]}).definition.healing[0].cap, cap);
+  assert.deepEqual(actionDefinitionToResolverInput({...base, healing: [{...pool, cap}]}, {actorSystem: ACTOR_SYSTEM}).healing.components[0].cap, cap);
+  assert.equal("cap" in input.healing.components[0], false, "absent stays absent");
+  // An effect row's whenHealed: true, never on its user's own row; kept for its resolver.
+  const effectPaths = effect => validateActionDefinition({...base, healing: [pool], effects: [{id: "cure", type: "condition",
+    conditionId: "blinded", levels: -1, ...effect}]}).errors.map(entry => entry.path);
+  assert.deepEqual([effectPaths({whenHealed: true}), effectPaths({whenHealed: "yes"}), effectPaths({whenHealed: true, appliesTo: "source"})],
+    [[], ["effects.0.whenHealed"], ["effects.0.whenHealed"]]);
+  assert.equal(actionDefinitionToResolverInput({...base, healing: [pool], effects: [{id: "cure", type: "condition", conditionId: "blinded",
+    levels: -1, whenHealed: true}]}, {actorSystem: ACTOR_SYSTEM}).effects.conditions[0].whenHealed, true);
 });
 
 test("a rider's healing (rider.healing) is healing entries for the user of the Action it rides, validated as healing is", () => {

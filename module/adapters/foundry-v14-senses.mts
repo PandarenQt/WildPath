@@ -254,7 +254,9 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
   if ( !predicate ) return false;
   const scene = token?.parent ?? sourceToken?.parent;
   const facts = {conditions: [...(token?.actor?.statuses ?? [])], actor: {name: token?.actor?.name ?? "",
-    system: {details: token?.actor?.system?.details ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]}}},
+    system: {details: token?.actor?.system?.details ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]},
+      // Its Hit Points, so `{bloodied: true}` reads (Preserve Life's Bloodied creatures).
+      resources: {health: token?.actor?.system?.resources?.health ?? {}}}},
     summon: {castLevel: token?.flags?.wildpath?.summon?.castLevel ?? null},
     get size() { return (foundryTokenCreatureSize as (token: unknown) => string)(token); },
     get seesSource() { return tokenSees(scene, token, sourceToken); },
@@ -263,7 +265,7 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
   return !(evaluatePredicate as (predicate: unknown, context: unknown) => {ok: boolean})(predicate, facts).ok;
 }
 interface EligibleToken {id: string; parent?: unknown; flags?: {wildpath?: {summon?: {castLevel?: number}}}; actor?: {name?: string; statuses?: Iterable<string>; system?: {details?: unknown;
-  companion?: {controllers?: readonly string[]}}} | null}
+  companion?: {controllers?: readonly string[]}; resources?: {health?: unknown}}} | null}
 
 /** A key that changes when its creature's senses do (its Token's vision is then prepared again). */
 export function sensesKey(token: SensingToken) {

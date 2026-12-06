@@ -237,7 +237,9 @@ export function ineligibleTarget(predicate, token, sourceToken) {
         return false;
     const scene = token?.parent ?? sourceToken?.parent;
     const facts = { conditions: [...(token?.actor?.statuses ?? [])], actor: { name: token?.actor?.name ?? "",
-            system: { details: token?.actor?.system?.details ?? {}, companion: { controllers: [...(token?.actor?.system?.companion?.controllers ?? [])] } } },
+            system: { details: token?.actor?.system?.details ?? {}, companion: { controllers: [...(token?.actor?.system?.companion?.controllers ?? [])] },
+                // Its Hit Points, so `{bloodied: true}` reads (Preserve Life's Bloodied creatures).
+                resources: { health: token?.actor?.system?.resources?.health ?? {} } } },
         summon: { castLevel: token?.flags?.wildpath?.summon?.castLevel ?? null },
         get size() { return foundryTokenCreatureSize(token); },
         get seesSource() { return tokenSees(scene, token, sourceToken); },

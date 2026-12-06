@@ -50,6 +50,29 @@
           "divided": true
         }
       ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "blinded",
+          "levels": -1,
+          "whenHealed": true
+        },
+        {
+          "id": "effect-2",
+          "type": "condition",
+          "conditionId": "deafened",
+          "levels": -1,
+          "whenHealed": true
+        },
+        {
+          "id": "effect-3",
+          "type": "condition",
+          "conditionId": "poisoned",
+          "levels": -1,
+          "whenHealed": true
+        }
+      ],
       "configuration": [
         {
           "id": "spell-slot",

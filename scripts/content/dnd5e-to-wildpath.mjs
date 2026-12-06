@@ -4578,7 +4578,16 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       folded.add(healed.activity);
     }
     if ( (activity.type === "heal") && definition?.healing?.length && dividesHealing(activityText(document, activity)) ) {
-      definition = dividedHealing(definition);
+      definition = dividedHealing(definition, activityText(document, activity));
+    }
+    // A utility whose fixed pool its text divides (dnd5e's uses refilled for it: Power Word Fortify) heals that total, divided.
+    const divides = ((activity.type === "utility") && definition && !definition.healing?.length) ? dividedPool(activityText(document, activity)) : null;
+    if ( divides ) {
+      definition = dividedHealing({...definition, range: definition.range ?? rangeOf({activity, system, document, attack: null}),
+        targeting: definition.targeting ?? targetingOf({activity, system, notes: [], level, scales}).targeting,
+        healing: [{id: "healing-1", expression: {type: "constant", value: divides.amount}, healingType: divides.healingType}]},
+      activityText(document, activity));
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
     }
     // Healing with its user's Hit Point Dice (hitDiceHealing): its heal activities fold into this Action, which then does more
     // than spend its cost.
@@ -9864,11 +9873,19 @@ const REMOVALS = Object.freeze({
  * one. Null when there is no such list, or one of its conditions is not WildPath's.
  */
 export function listedRemoval(text) {
-  const list = /\bend one of the following conditions\b[^:.]{0,80}:\s*([^.]+)/iu
-    .exec(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"))?.[1];
+  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const list = /\bend one of the following conditions\b[^:.]{0,80}:\s*([^.]+)/iu.exec(plain)?.[1];
   const conditions = list ? list.split(/,\s*(?:or\s+)?|\s+or\s+/u).map(word => CONDITION_MAP[word.trim().toLowerCase()]) : [];
-  return (conditions.length && conditions.every(Boolean)) ? {conditions, chooseOne: "Condition"} : null;
+  if ( conditions.length && conditions.every(Boolean) ) return {conditions, chooseOne: "Condition"};
+  // Every one it names ends: "also ends the Blinded, Deafened, and Poisoned conditions on the target", "have the ... conditions
+  // removed"; "Creatures healed by" it, only on a creature its healing reached (whenHealed).
+  const all = ALL_CONDITIONS_END.exec(plain);
+  const named = all ? (all[1] ?? all[2]).split(/,\s*(?:and\s+)?|\s+and\s+/u).map(word => CONDITION_MAP[word.trim().toLowerCase()]) : [];
+  if ( !named.length || !named.every(Boolean) ) return null;
+  const sentence = plain.slice(plain.lastIndexOf(".", all.index) + 1, all.index);
+  return {conditions: named, ...(/\bhealed by\b/iu.test(sentence) ? {whenHealed: true} : {})};
 }
+const ALL_CONDITIONS_END = /\balso ends the (\w+(?:(?:,\s*|\s+)(?:and\s+)?\w+)*?) conditions? on\b|\b(?:have|has) the (\w+(?:(?:,\s*|\s+)(?:and\s+)?\w+)*?) conditions? removed\b/u;
 
 /** A dnd5e document's identifier, else its name as a slug. */
 const identifierOf = document => document?.system?.identifier || slugify(String(document?.name ?? ""));
@@ -11171,14 +11188,45 @@ export function dividesHealing(text) {
 }
 
 /**
- * Its targets' healing as one total its user divides among them (`divided`, action-definitions.md "Divided healing"),
- * not its own user's (`appliesTo`). One target of no count of its own (Mass Heal's "any number of creatures", which dnd5e
- * leaves without a count) becomes any number, at least one.
+ * What limits the creatures a divided healing total heals, from its text: "Bloodied creatures" in its dividing sentence
+ * makes only a Bloodied creature eligible (`targeting.eligible`), and "restore a creature to no more than half its Hit
+ * Point maximum" caps each creature's share at half its Hit Point maximum, rounded down, less its Hit Points (`cap`).
+ * Those found, else null.
  */
-function dividedHealing(definition) {
+export function dividedHealingLimits(text) {
+  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\]/gu, "$1");
+  const dividing = plain.split(".").find(sentence => /\bHit Points\b/iu.test(sentence) && /\bdivid(?:e|ed)\b[^.]*?\bamong\b/iu.test(sentence));
+  const bloodied = Boolean(dividing && /\bBloodied creatures\b/u.test(dividing));
+  const half = /\brestore a creature to no more than half (?:of )?its Hit Point maximum\b/iu.test(plain);
+  return (bloodied || half) ? {...(bloodied ? {eligible: {bloodied: true}} : {}), ...(half ? {cap: structuredClone(HALF_MAXIMUM_LEFT)} : {})} : null;
+}
+const HALF_MAXIMUM_LEFT = Object.freeze({type: "subtract", terms: [{type: "divide", numerator: {type: "resource-max", resource: "health"},
+  denominator: {type: "constant", value: 2}, round: "floor"}, {type: "resource-current", resource: "health"}]});
+
+/**
+ * A utility's fixed pool its text divides among creatures (dnd5e's pool of uses for one: "grants 80 Temporary Hit Points,
+ * divided as you choose among"): `{amount, healingType}` from its dividing sentence, Temporary Hit Points when it names
+ * them, else null.
+ */
+export function dividedPool(text) {
+  const sentence = String(text ?? "").split(".").find(part => /\bdivid(?:e|ed)\b[^.]*?\bamong\b/iu.test(part));
+  const match = sentence && /\b(\d[\d,]*) (Temporary )?Hit Points\b/iu.exec(sentence);
+  return match ? {amount: Number(match[1].replaceAll(",", "")), healingType: match[2] ? "temporary" : "healing"} : null;
+}
+
+/**
+ * Its targets' healing as one total its user divides among them (`divided`, action-definitions.md "Divided healing"),
+ * not its own user's (`appliesTo`), with the limits its text gives (dividedHealingLimits). One target of no count of its
+ * own (Mass Heal's "any number of creatures", which dnd5e leaves without a count) becomes any number, at least one.
+ */
+function dividedHealing(definition, text) {
   const single = (definition.targeting?.type === "single") && (definition.targeting.count === 1);
-  return {...definition, healing: definition.healing.map(entry => (entry.appliesTo ? entry : {...entry, divided: true})),
-    ...(single ? {targeting: {type: "multiple", required: true, ...UP_TO}} : {})};
+  const limits = dividedHealingLimits(text);
+  const targeting = single ? {type: "multiple", required: true, ...UP_TO} : definition.targeting;
+  return {...definition, healing: definition.healing.map(entry => (entry.appliesTo ? entry
+    : {...entry, divided: true, ...(limits?.cap ? {cap: limits.cap} : {})})),
+    ...((single || limits?.eligible) ? {targeting: {...targeting, ...(limits?.eligible ? {eligible: targeting?.eligible
+      ? {all: [targeting.eligible, limits.eligible]} : limits.eligible} : {})}} : {})};
 }
 
 /**
@@ -14461,7 +14509,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const removal = REMOVALS[identifierOf(document)] ?? listedRemoval(activityText(document, activity));
   if ( removal && (!removal.activity || (removal.activity === activity.name)) ) {
     for ( const conditionId of removal.conditions ) {
-      effects.push({id: `effect-${effects.length + 1}`, type: "condition", conditionId, levels: -1});
+      effects.push({id: `effect-${effects.length + 1}`, type: "condition", conditionId, levels: -1, ...(removal.whenHealed ? {whenHealed: true} : {})});
       if ( removal.chooseOne ) groups.push({label: conditionId.charAt(0).toUpperCase() + conditionId.slice(1), ids: [effects.at(-1).id]});
     }
   }

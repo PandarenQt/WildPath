@@ -1142,6 +1142,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
       ...(effect.maxSize ? {maxSize: effect.maxSize} : {}),
       ...(effect.whenDamaged ? {whenDamaged: true} : {}),
       ...(effect.whenDropped === true ? {whenDropped: true} : {}),
+      ...(effect.whenHealed === true ? {whenHealed: true} : {}),
       // Only on a creature for which it holds as the Action found it (its statuses as `conditions`: a second failure's drain).
       ...(effect.predicate ? {predicate: clonePlain(effect.predicate)} : {}),
       ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}),
@@ -1161,6 +1162,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
   const items = definition.effects.filter(effect => effect.type === "item").map(effect => ({id: effect.id, item: effect.item,
     outcome: effect.outcome, saveOutcomePolicy: effect.application?.saveOutcomePolicy ?? effect.saveOutcomePolicy ?? null,
     ...(effect.maxSize ? {maxSize: effect.maxSize} : {}), ...(effect.whenDamaged ? {whenDamaged: true} : {}),
+    ...(effect.whenHealed === true ? {whenHealed: true} : {}),
     ...(effect.predicate ? {predicate: clonePlain(effect.predicate)} : {}),
     ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}), ...(effect.withPool === true ? {withPool: true} : {}),
     ...(effect.wear ? {wear: effect.wear} : {}),
@@ -1226,6 +1228,7 @@ function healingComponentForResolver({component, index, runtimeComponents, evalu
     ...((amount == null) ? {bonus: rolledBonus(expression, evaluationContext), ...(dice ? {} : {expression: clonePlain(expression)})} : {}),
     healingType: component.healingType,
     ...(component.divided ? {divided: true} : {}),
+    ...((component.cap != null) ? {cap: clonePlain(component.cap)} : {}),
     source: component.source,
     tags: component.tags,
     metadata: {
@@ -2313,6 +2316,9 @@ function validateHealing(components, errors, prefix="healing") {
     if ( (component.divided != null) && ((typeof component.divided !== "boolean") || own) ) {
       fail("divided", "A healing component's divided is true or false, and never beside an appliesTo.");
     }
+    // At most this for each creature its divided total heals (Preserve Life's half Hit Point maximum).
+    if ( (component.cap != null) && (component.divided !== true) ) fail("cap", "A healing cap is only beside divided: true.");
+    validateValueExpressionShape(component.cap, `${path}.cap`, errors);
   });
   // shortcut: one pick ("healing-choice") per Action; upgrade with a prompt id per entry when one Action needs two.
   if ( components.filter(component => component.appliesTo?.from).length > 1 ) {
@@ -2370,8 +2376,11 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     if ( (effect.whenDropped != null) && ((effect.whenDropped !== true) || (effect.type === "item")) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.whenDropped`, "whenDropped is true, on a condition or custom effect."));
     }
-    // Both judge the creature its Action reached: its user is never dropped by it, and its statuses are not read.
-    for ( const key of ["whenDropped", "predicate"] ) {
+    if ( (effect.whenHealed != null) && (effect.whenHealed !== true) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.whenHealed`, "whenHealed is true."));
+    }
+    // Each judges the creature its Action reached: its user is never dropped or healed by it, and its statuses are not read.
+    for ( const key of ["whenDropped", "whenHealed", "predicate"] ) {
       if ( (effect.appliesTo === "source") && (effect[key] != null) ) {
         errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, `An effect on its Action's user has no ${key}.`));
       }
@@ -2923,6 +2932,8 @@ function normalizeHealingDefinition(component={}, index=0) {
     ...((component.saveOutcomePolicy != null) ? {saveOutcomePolicy: component.saveOutcomePolicy} : {}),
     // One total its user divides among the creatures it heals (Mass Heal), absent on ordinary healing.
     ...((component.divided != null) ? {divided: component.divided} : {}),
+    // At most this for each creature its divided total heals, read on that creature (a ValueExpression).
+    ...((component.cap != null) ? {cap: clonePlain(component.cap)} : {}),
     id: stringOrDefault(component.id ?? component.slug, `healing:${index}`),
     expression: clonePlain(expression),
     healingType: stringOrDefault(component.healingType ?? component.type, "healing"),
@@ -2984,6 +2995,8 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
     ...(effect.whenDamaged === true ? {whenDamaged: true} : {}),
     // Only on a creature its Action's damage drops to 0 and leaves there (a Phase Spider's Bite: "If this damage reduces").
     ...(effect.whenDropped != null ? {whenDropped: effect.whenDropped} : {}),
+    // Only on a creature its Action's healing reached (Mass Heal's "Creatures healed by this spell": one given a share).
+    ...(effect.whenHealed != null ? {whenHealed: effect.whenHealed} : {}),
     // On the creature using the Action, whoever it targets (Resurrection's Taxing Cast: its caster is Spell Taxed).
     ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}),
     predicate: clonePlain(effect.predicate ?? null),

@@ -1035,18 +1035,22 @@ export function sameEffectTarget(left, right) {
 
 /**
  * Why `entry` (a creature an effect row reached) is left out, else null: bigger than its `maxSize` (Prone on one Huge or
- * smaller; an unknown size is not), not damaged by its Action (`whenDamaged`), not one its part was drawn for
+ * smaller; an unknown size is not), not damaged by its Action (`whenDamaged`), not healed by it (`whenHealed`, `healedTargets`:
+ * a divided total's creature given no share), not one its part was drawn for
  * (`metadata.targetRefs`: the ray each creature drew, as damage reads it), or one its `predicate` fails for, judged on the
  * creature as the Action found it, its statuses as `conditions` (`conditionsOf`, else its target context's: a Death Dog's
  * drain only on one Poisoned already). One check for condition and item rows alike.
  */
-export function effectEntrySkip(request, entry, damagedTargets=null, conditionsOf=null) {
+export function effectEntrySkip(request, entry, damagedTargets=null, conditionsOf=null, healedTargets=null) {
   const size = entry.targetContext?.size ?? entry.target?.size ?? null;
   if ( request.maxSize && size && (CREATURE_SIZE_ORDER.indexOf(size) > CREATURE_SIZE_ORDER.indexOf(request.maxSize)) ) {
     return {reason: `larger than ${request.maxSize}`, target: entry.target};
   }
   if ( request.whenDamaged && damagedTargets && !damagedTargets.some(target => sameEffectTarget(target, entry.target)) ) {
     return {reason: "took no damage", target: entry.target};
+  }
+  if ( request.whenHealed && healedTargets && !healedTargets.some(target => sameEffectTarget(target, entry.target)) ) {
+    return {reason: "not healed", target: entry.target};
   }
   const refs = request.metadata?.targetRefs;
   if ( Array.isArray(refs) && !sameTargetRefs(targetLookupRefs(entry.target), refs) ) return {reason: "not drawn for it", target: entry.target};
@@ -1060,7 +1064,7 @@ export function effectEntrySkip(request, entry, damagedTargets=null, conditionsO
 }
 
 export function resolveActionEffects({effects, targetResolution, attackResolution, saveResolution, actionContext, damagedTargets=null,
-  amountOf=null, durationOf=null, conditionsOf=null}) {
+  amountOf=null, durationOf=null, conditionsOf=null, healedTargets=null}) {
   const requests = normalizeActionConditionEffectRequests({effects, actionContext});
   const conditionPlans = [];
   const mutationPlans = [];
@@ -1078,7 +1082,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     }
     skipped.push(...selection.skipped);
     for ( const entry of selection.entries ) {
-      const skip = effectEntrySkip(request, entry, damagedTargets, conditionsOf);
+      const skip = effectEntrySkip(request, entry, damagedTargets, conditionsOf, healedTargets);
       if ( skip ) skipped.push(skip);
       else itemOutcomes.push({rowId: request.id, item: request.item, outcome: request.outcome, target: entry.target,
         ...((request.appliesTo === "source") ? {source: true} : {}), ...(request.withPool ? {withPool: true} : {}),
@@ -1105,7 +1109,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     skipped.push(...targetSelection.skipped);
 
     for ( const entry of targetSelection.entries ) {
-      const skip = effectEntrySkip(request, entry, damagedTargets, conditionsOf);
+      const skip = effectEntrySkip(request, entry, damagedTargets, conditionsOf, healedTargets);
       if ( skip ) {
         skipped.push(skip);
         continue;

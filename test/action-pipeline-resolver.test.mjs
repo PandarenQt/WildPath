@@ -2549,3 +2549,58 @@ test("a part one creature gets keeps its critical dice for the creature picked, 
   assert.deepEqual(run("a"), {asked: ["one-target:held-die:inspired"], parts: {a: ["blade", "held-die:inspired"],
     b: ["blade", "blade:critical"]}}, "A, no critical: the die alone, its critical copy nowhere");
 });
+
+test("divided healing's cap clips each creature's share, and an effect whenHealed lands only on a creature given some", () => {
+  // Preserve Life's: half its Hit Point maximum, rounded down, less its Hit Points.
+  const halfLeft = {type: "subtract", terms: [{type: "divide", numerator: {type: "resource-max", resource: "health"},
+    denominator: {type: "constant", value: 2}, round: "floor"}, {type: "resource-current", resource: "health"}]};
+  const systems = {"token-ally": targetActorSystem(4, 30), "token-friend": targetActorSystem(14, 31), "token-elf": targetActorSystem(2, 30),
+    "token-high": targetActorSystem(20, 30)};
+  const plan = (id, names) => planStagedActionResolution({id, actorSystem: userAt(10), source: {...ownHealingSource, disposition: "friendly"},
+    targets: names.map(name => target(name, {name, disposition: "friendly"})),
+    action: definitionAction({schemaVersion: 1, id: "action:preserve", label: "Preserve", costs: {allOf: []},
+      targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
+      healing: [{id: "pool", healingType: "healing", expression: {type: "constant", value: 30}, divided: true, cap: halfLeft}],
+      effects: [{id: "mark", type: "condition", conditionId: "blinded", whenHealed: true}]}),
+    durability: {targetSystems: systems}}).state;
+  const marked = state => state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target?.target?.tokenId);
+  const asked = plan("resolution:preserve", ["ally", "friend", "elf"]);
+  assert.equal(asked.pendingRequests[0].payload.max, 30, "the whole pool is offered; the cap clips what each takes");
+  const done = answerFirst(asked, {choices: {"healing-shares:pool": {"token-ally": 20, "token-friend": 5, "token-elf": 0}}}).state;
+  assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
+  assert.deepEqual(["token-ally", "token-friend", "token-elf"].map(id => healingPlansOn(done, id)), [[[4, 15]], [[14, 15]], []],
+    "20 clipped to 11 (to 15 of 30), 5 to 1 (to 15 of 31), none for the elf");
+  assert.deepEqual(marked(done), ["token-ally", "token-friend"], "the elf, given no share, is not healed and gets no whenHealed effect");
+  const alone = plan("resolution:preserve-alone", ["friend"]);
+  assert.equal(alone.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "one creature takes it all unasked, clipped");
+  assert.deepEqual(healingPlansOn(alone, "token-friend"), [[14, 15]]);
+  const above = answerFirst(plan("resolution:preserve-above", ["ally", "high"]), {choices: {"healing-shares:pool": {"token-ally": 0, "token-high": 9}}}).state;
+  assert.deepEqual([healingPlansOn(above, "token-high"), marked(above)], [[], []], "above half already: clipped to none, so not healed");
+  // A cap it can't read on a creature (no Hit Points known) fails rather than heal past it.
+  const unknown = answerFirst(plan("resolution:preserve-unknown", ["ally", "orc"]), {choices: {"healing-shares:pool": {"token-ally": 5, "token-orc": 5}}}).state;
+  assert.equal(unknown.status, RESOLUTION_STATE_STATUS.FAILED);
+});
+
+test("whenHealed reads only the Action's own healing: a caster's Blessed Healer reward or a steed's Life Bond given a share of 0 is not it", () => {
+  const self = {...target("source", {disposition: "friendly"}), tokenId: "token-source"};
+  const steed = target("steed", {disposition: "friendly"});
+  const health = value => ({resources: {health: {value, max: 30, temp: 0}}});
+  const asked = planStagedActionResolution({id: "resolution:mass-heal-reward", actorSystem: actorSystem(1, health(10)),
+    source: {...ownHealingSource, disposition: "friendly"}, targets: [self, target("ally", {disposition: "friendly"}), steed],
+    action: definitionAction({schemaVersion: 1, id: "action:mass", label: "Mass", costs: {allOf: []}, tags: ["spell"],
+      targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
+      healing: [{id: "pool", healingType: "healing", expression: {type: "constant", value: 30}, divided: true}],
+      effects: [{id: "unblind", type: "condition", conditionId: "blinded", whenHealed: true}]}),
+    durability: {targetSystems: {"token-source": health(10), "token-ally": health(3), "token-steed": health(5)},
+      onHeal: {name: "Blessed Healer", hitPoints: 5, sourceRef: "Actor.source"},
+      lifeBonds: [{casterTokenId: "token-source", sourceRef: "Actor.steed", target: steed, actorSystem: health(5)}]}}).state;
+  const done = answerFirst(asked, {choices: {"healing-shares:pool": {"token-source": 4, "token-ally": 26, "token-steed": 0}}}).state;
+  assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
+  const marked = done.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target?.target?.tokenId);
+  assert.deepEqual(healingPlansOn(done, "token-steed"), [[5, 9]], "the steed regains its rider's 4 through Life Bond");
+  assert.deepEqual(marked, ["token-source", "token-ally"], "the steed, given none, keeps its condition despite its Life Bond healing");
+  const unshared = answerFirst(asked, {choices: {"healing-shares:pool": {"token-source": 0, "token-ally": 30, "token-steed": 0}}}).state;
+  assert.deepEqual(healingPlansOn(unshared, "token-source"), [[10, 15]], "the caster regains only its Blessed Healer reward");
+  assert.deepEqual(unshared.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target?.target?.tokenId),
+    ["token-ally"], "the caster, given none, keeps its condition despite the reward");
+});
