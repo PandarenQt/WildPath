@@ -4691,6 +4691,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // A strong wind, which disperses a cloud that names it (areaEndings): "The gust disperses gas or vapor" (Gust of Wind).
       ...(WIND_SOURCE.test(plainText(document)) ? ["wind"] : []),
       ...(definition.damage ?? []).map(component => component.damageType).filter(Boolean).map(type => `damage:${type}`)])]};
+    // An ability reading a creature's thoughts that is not a spell (a spell is its school's: Divination), which a mind
+    // shielded from such reading ignores (Telepathic Shroud's Unaffected). Read from its activity's own paragraph, so an
+    // item's other Actions are not tagged (as `possession`).
+    if ( !spell && definition && readsThoughts(activityText(document, activity)) ) {
+      definition = {...definition, tags: [...new Set([...(definition.tags ?? []), "mind-reading"])]};
+    }
     // A feature that casts a spell with a slot is that spell's cast (Boon of Spell Recall's d4, Counterspell): its spell's
     // tags. Its use paid otherwise (Wild Companion's Wild Shape) has no slot level, so it would sit among cantrips; it stays a feature's.
     const castsWithSlot = SLOT_CASTS[identifierOf(document)];
@@ -7006,10 +7012,10 @@ const TRAITS = Object.freeze({
     return spells.length ? {rules: [{schemaVersion: 1, id: "spell-immunity", type: "Unaffected", data: {actions: {tagsAny: spells}}}],
       notes: []} : null;
   },
-  // Immune to Divination spells; its Bonus Action suppressing or restoring that is its feature's active toggle.
+  // Immune to Divination spells and to other abilities reading its thoughts (`mind-reading`, readsThoughts); its Bonus
+  // Action suppressing or restoring that is its feature's active toggle.
   "telepathic-shroud": () => ({rules: [{schemaVersion: 1, id: "telepathic-shroud", type: "Unaffected",
-    data: {actions: {tagsAll: ["school:divination"]}}}],
-  notes: ["Telepathic Shroud: immunity to mind-reading effects other than spells is by hand"]}),
+    data: {actions: {tagsAny: ["school:divination", "mind-reading"]}}}], notes: []}),
   // A Tarrasque's Reflective Carapace: Magic Missile and spells with a ranged attack roll targeting it leave it
   // unaffected, whatever its d6 shows (`attack:ranged`, actionTags), and its d6's 6 turns the spell on its caster
   // (`reflect`, reflectChanceOf); a text without that roll keeps the reflection by hand.
@@ -8439,6 +8445,14 @@ export function lastingArea({document, system, definition, activity=null, repeat
 
 /** "The gust disperses gas or vapor": an Action that is a strong wind, tagged `wind`. */
 const WIND_SOURCE = /\bdisperses gas\b/iu;
+
+/**
+ * "magically reads the surface thoughts of one creature", "learns what is most on the target's mind": an ability reading
+ * a creature's thoughts, tagged `mind-reading`; never "doesn't read the thoughts", "unable to read" nor a ward against
+ * what "would sense its emotions or read its thoughts" (Telepathic Shroud's own text: any "would" earlier in its sentence).
+ */
+export const readsThoughts = text => ((/(?<!(?:n['’]t|\bnot|\bcannot) )(?<!\b(?:would|unable to)\b[^.]*)\b(?:reads?|reading) (?:the |its |their |that creature['’]s |the target['’]s )?(?:surface )?thoughts\b/iu
+  .test(text) || /\blearns? what is most on (?:the|its|that) (?:target['’]s |creature['’]s )?mind\b/iu.test(text)) ? true : null);
 /** "until a strong wind (such as one created by Gust of Wind) disperses it": a lasting area a `wind` Action's area ends. */
 const WIND_DISPERSES = /\buntil (?:a )?strong wind\b[^.]*?\bdisperses (?:it|the \w+)\b/iu;
 /**

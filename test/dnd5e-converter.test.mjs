@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -6144,8 +6144,42 @@ test("Unaffected (plan 7.10): a spell is tagged by itself; immunity to named spe
     [["Unaffected", {tagsAny: ["spell:spell-a", "spell:spell-c-two", "spell:zeds-spell-d"]}]],
     "by each linked spell's identity (an apostrophe dropped, as dnd5e's identifiers drop it), from any spell pack; other links are not spells");
   assert.deepEqual(rules(feat("spell-immunity", "Spell Immunity", "<p>Immune to three spells.</p>")), [], "none linked: by hand");
-  assert.deepEqual(rules(feat("telepathic-shroud", "Telepathic Shroud", "<p>Rule text.</p>")).map(rule => [rule.type, rule.data.actions]),
-    [["Unaffected", {tagsAll: ["school:divination"]}]]);
+  const shroud = convertItem(feat("telepathic-shroud", "Telepathic Shroud", "<p>Rule text.</p>")).items[0];
+  assert.deepEqual(shroud.system.ruleElements.map(rule => [rule.type, rule.data.actions]),
+    [["Unaffected", {tagsAny: ["school:divination", "mind-reading"]}]], "Divination spells and other thought reading");
+  assert.ok(!shroud.flags.wildpath.conversion.notes.some(note => /mind-reading/u.test(note)), "nothing of it is by hand");
+  // Thought reading (synthetic wording): a non-spell Action reading a creature's thoughts is tagged `mind-reading`.
+  assertReads(readsThoughts, {
+    reads: [{text: "The creature magically reads the surface thoughts of one creature it can see within 60 feet of it.", expected: true},
+      {text: "It reads the target's thoughts until the end of its next turn.", expected: true},
+      {text: "The ooze can read the thoughts of a creature touching it.", expected: true},
+      {text: "Choose a creature within 30 feet. You learn what is most on the target's mind right now.", expected: true}],
+    misses: [{name: "a sense that does not read", text: "You sense thinking creatures nearby, though you don't read the thoughts."},
+      {name: "the ward's own text", text: "It is immune to any effect that would read its thoughts or sense its emotions."},
+      {name: "the ward with another verb first", text: "The flumph is immune to any effect that would sense its emotions or read its thoughts."},
+      {name: "unable to read", text: "It is unable to read the thoughts of constructs."},
+      {name: "cannot read", text: "Its thoughts cannot be read; others cannot read its thoughts."},
+      {name: "thoughts without reading", text: "It speaks its thoughts telepathically to a creature within 120 feet."}]});
+  const reader = (identifier, name, activities, text) => {
+    const document = feat(identifier, name, `<p>${text}</p>`);
+    return convertItem({...document, system: {...document.system, activities}}).items[0];
+  };
+  const glance = reader("mind-glance", "Mind Glance", {glance: {_id: "glance", type: "utility", activation: {type: "action"}}},
+    "The creature magically reads the surface thoughts of one creature within 60 feet of it.");
+  assert.ok(glance.system.definition.tags.includes("mind-reading"), "its Action is tagged");
+  assert.equal(unaffectingRule([{ruleElements: shroud.system.ruleElements}], glance.system.definition)?.id, "telepathic-shroud",
+    "the shroud leaves its bearer unaffected by it");
+  const speak = reader("mind-speech", "Mind Speech", {speak: {_id: "speak", type: "utility", activation: {type: "action"}}},
+    "It speaks telepathically to one creature within 60 feet of it.");
+  assert.ok(!(speak.system.definition.tags ?? []).includes("mind-reading"), "other telepathy is not tagged");
+  // Only the activity whose own paragraph reads thoughts is tagged, not the item's other Action.
+  const tricks = feat("mind-tricks", "Mind Tricks", "<p>Mind Push. The creature shoves one creature within 5 feet of it.</p>"
+    + "<p>Mind Glance. The creature magically reads the surface thoughts of one creature within 60 feet of it.</p>");
+  const tagsOf = convertItem({...tricks, system: {...tricks.system, activities: {
+    push: {_id: "push", name: "Mind Push", type: "utility", activation: {type: "action"}},
+    glance: {_id: "glance", name: "Mind Glance", type: "utility", activation: {type: "bonus"}}}}})
+    .items.map(item => [item.name, (item.system.definition.tags ?? []).includes("mind-reading")]);
+  assert.deepEqual(tagsOf, [["Mind Tricks (Mind Push)", false], ["Mind Tricks (Mind Glance)", true]]);
   // Beast Spells: an Allow lifting the transformed Forbid, but for a costly Material component (2024) or any (2014).
   const beast = text => convertItem(feat("beast-spells", "Beast Spells", `<p>${text}</p>`)).items[0];
   const costly = beast("Cast in form, except a spell that has a Material component with a cost specified.");
