@@ -30,7 +30,7 @@ interface SummonToken {
   id: string; uuid: string; x: number; y: number; width?: number; height?: number; disposition?: number; hidden?: boolean;
   actorId?: string | null; name?: string; texture?: {src?: string | null};
   parent?: SummonScene | null;
-  actor?: {uuid: string; statuses?: Iterable<string>; update?(data: Data): Promise<unknown>; createEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown>;
+  actor?: {uuid: string; statuses?: Iterable<string>; update?(data: Data, options?: Data): Promise<unknown>; createEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown>;
     setFlag?(scope: string, key: string, value: unknown): Promise<unknown>; syncItemRecords?(): Promise<unknown>;
     system?: {resources?: {health?: {base?: number; value?: number}}; defenses?: {ac?: {value?: number}}; details?: {type?: string}}} | null;
   flags?: {wildpath?: {summon?: SummonFlag}};
@@ -740,7 +740,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     // shortcut: a summon whose AC is worked out (not typed) does not gain the bonus; converted creatures' AC is typed.
     const typedAc = actor.system?.defenses?.ac?.value;
     if ( bonuses.ac && (typedAc != null) ) updates["system.defenses.ac.value"] = Number(typedAc) + bonuses.ac;
-    if ( Object.keys(updates).length ) await actor.update(updates);
+    // Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
+    if ( Object.keys(updates).length ) await actor.update(updates, {wildpath: {notHealing: true}});
     if ( bonuses.rules.length ) await actor.createEmbeddedDocuments?.("Item", [{type: "feature", img: "icons/svg/upgrade.svg",
       name: game.i18n?.format("WILDPATH.SUMMON.Level", {level: String(level)}) ?? `Level ${level}`,
       system: {active: true, ruleElements: bonuses.rules}}]);

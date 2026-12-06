@@ -6,7 +6,7 @@
  *   expr   := term (("+" | "-") term)*
  *   term   := unary (("*" | "/") unary)*
  *   unary  := "-" NUMBER | factor
- *   factor := NUMBER | [INT] "d" INT | "(" expr ")" | prof | level | level(class) | mod(ability) | spellmod
+ *   factor := NUMBER | [INT] "d" INT ["r" ["<="] INT] | "(" expr ")" | prof | level | level(class) | mod(ability) | spellmod
  *           | resource(id) | resourcemax(id) | floor(expr) | ceil(expr) | min(expr, ...) | max(expr, ...) | variable
  */
 class FormulaFailure extends Error {
@@ -22,7 +22,8 @@ class FormulaFailure extends Error {
 }
 function tokenize(text) {
     const tokens = [];
-    const pattern = /\s*(?:(\d*)d(\d+)|(\d+(?:\.\d+)?)|([a-z][a-z0-9-]*)|([+\-*/])|(\()|(\))|(,))/giy;
+    // Dice may reroll a low die once ("1d6r1", "1d10r<=2"): `reroll`, that number or lower. A bare "r2" (Foundry: exactly 2) is refused.
+    const pattern = /\s*(?:(\d*)d(\d+)(?:r(<=)?(\d+))?|(\d+(?:\.\d+)?)|([a-z][a-z0-9-]*)|([+\-*/])|(\()|(\))|(,))/giy;
     let match;
     let index = 0;
     while (index < text.length) {
@@ -34,17 +35,23 @@ function tokenize(text) {
             throw new FormulaFailure("Unexpected", { token: text.slice(index).trim().slice(0, 12) }, index);
         }
         const at = index + (match[0].length - match[0].trimStart().length);
-        if (match[2] !== undefined)
-            tokens.push({ kind: "dice", text: match[0].trim(), at, number: match[1] ? Number(match[1]) : 1, faces: Number(match[2]) });
-        else if (match[3] !== undefined)
-            tokens.push({ kind: "number", text: match[3], at, value: Number(match[3]) });
-        else if (match[4] !== undefined)
-            tokens.push({ kind: "word", text: match[4].toLowerCase(), at });
+        if (match[2] !== undefined) {
+            const reroll = (match[4] !== undefined) ? Number(match[4]) : null;
+            if ((reroll !== null) && (((match[3] === undefined) && (reroll !== 1)) || (reroll < 1) || (reroll >= Number(match[2])))) {
+                throw new FormulaFailure("Unexpected", { token: match[0].trim() }, at);
+            }
+            tokens.push({ kind: "dice", text: match[0].trim(), at, number: match[1] ? Number(match[1]) : 1, faces: Number(match[2]),
+                ...((reroll !== null) ? { reroll } : {}) });
+        }
         else if (match[5] !== undefined)
-            tokens.push({ kind: "op", text: match[5], at });
+            tokens.push({ kind: "number", text: match[5], at, value: Number(match[5]) });
         else if (match[6] !== undefined)
-            tokens.push({ kind: "open", text: "(", at });
+            tokens.push({ kind: "word", text: match[6].toLowerCase(), at });
         else if (match[7] !== undefined)
+            tokens.push({ kind: "op", text: match[7], at });
+        else if (match[8] !== undefined)
+            tokens.push({ kind: "open", text: "(", at });
+        else if (match[9] !== undefined)
             tokens.push({ kind: "close", text: ")", at });
         else
             tokens.push({ kind: "comma", text: ",", at });
@@ -88,7 +95,7 @@ export function parseFormula(text, { dice = true, abilities = null, variables = 
             if (token.kind === "dice") {
                 if (!dice)
                     throw new FormulaFailure("DiceNotAllowed", { token: token.text }, token.at);
-                return { type: "dice", number: token.number, faces: token.faces };
+                return { type: "dice", number: token.number, faces: token.faces, ...(token.reroll ? { reroll: token.reroll } : {}) };
             }
             if (token.kind === "open") {
                 const inner = expression();
@@ -184,6 +191,8 @@ export function parseFormula(text, { dice = true, abilities = null, variables = 
         throw error;
     }
 }
+// A dice term's reroll as text, as rolls.mjs rolls it: "r1", or "r<=2".
+const rerollText = (reroll) => (Number(reroll) >= 1 ? (Number(reroll) === 1 ? "r1" : `r<=${Number(reroll)}`) : "");
 /** The builder text of a ValueExpression, or null when it is outside the grammar (shown read-only, edited as JSON). */
 export function formatFormula(expression) {
     try {
@@ -204,7 +213,7 @@ function format(expression, parent) {
     switch (e.type) {
         case "constant": return String(e.value);
         case "dice": {
-            const dice = `${e.number ?? 1}d${e.faces}`;
+            const dice = `${e.number ?? 1}d${e.faces}${rerollText(e.reroll)}`;
             return Number(e.bonus) ? wrap(`${dice} ${Number(e.bonus) < 0 ? "-" : "+"} ${Math.abs(Number(e.bonus))}`, 1) : dice;
         }
         case "proficiency-bonus": return "prof";

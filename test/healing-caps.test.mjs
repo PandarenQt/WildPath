@@ -86,3 +86,68 @@ test("a rolled-back damage commit restores Hit Points a creature can't regain: a
   assert.equal(healed.system.resources.health.value, 10);
   told.splice(0);
 });
+
+/** A creature whose `healing.received` Modifiers are `applied` (WildPathActor#receiveHealing), with one pool. */
+function receiving(applied, {value=10, pool=1}={}) {
+  const actor = creature({});
+  actor.system.resources.health.value = value;
+  actor.getStatistic = domain => ({applied: (domain === "healing.received") ? applied : []});
+  actor.toObject = () => ({system: {pools: [{id: "boon", value: pool, max: 1}, {id: "other", value: 2, max: 2}]}});
+  actor.getDependentTokens = () => [{id: "boon-token", parent: {id: "scene"}}];
+  return actor;
+}
+/** A started combat in `round` at `turn`, its creature's Combatant at `at` in the turn order (none at -1). */
+const fighting = (at, {round=1, turn=0}={}) => {
+  const turns = [{id: "first"}, {id: "second"}];
+  const combatants = at < 0 ? [] : [{id: turns[at].id, tokenId: "boon-token", sceneId: "scene"}];
+  game.combats = [{id: "combat", started: true, round, turn, combatants, turns}];
+};
+const boon = (value, fromPool="boon") => ({value, metadata: fromPool ? {fromPool} : {}});
+const heal = async (actor, to, options={}) => {
+  const changes = {system: {resources: {health: {value: to}}}};
+  await actor._preUpdate(changes, options, {});
+  return changes;
+};
+
+test("healing a creature receives adds its healing.received Modifiers, within its maximum, spending a pool only once it has had a turn in combat", async () => {
+  fighting(0);
+  try {
+    const healed = await heal(receiving([boon(3)]), 15);
+    assert.equal(healed.system.resources.health.value, 18, "Fortitude +3 on top");
+    assert.deepEqual(healed.system.pools, [{id: "boon", value: 0, max: 1}, {id: "other", value: 2, max: 2}], "its use is spent");
+    // Its pool spent this turn: nothing more until it refills.
+    const spent = await heal(receiving([boon(3)], {pool: 0}), 15);
+    assert.deepEqual(spent, {system: {resources: {health: {value: 15}}}});
+    // Within the maximum; at the maximum already, nothing is added and nothing spent.
+    assert.equal((await heal(receiving([boon(3)]), 23)).system.resources.health.value, 24);
+    assert.deepEqual(await heal(receiving([boon(3)]), 24), {system: {resources: {health: {value: 24}}}});
+    // One without a pool always counts; a penalty never takes back more than was healed; a dice Modifier adds nothing.
+    assert.deepEqual(await heal(receiving([boon(2, null)]), 15), {system: {resources: {health: {value: 17}}}});
+    assert.equal((await heal(receiving([boon(-9, null)]), 15)).system.resources.health.value, 10);
+    assert.deepEqual(await heal(receiving([{value: 0, dice: {number: 1, faces: 8}, metadata: {}}]), 15),
+      {system: {resources: {health: {value: 15}}}});
+    // Damage, a write that is no healing and a rollback get nothing.
+    assert.deepEqual(await heal(receiving([boon(3)]), 6), {system: {resources: {health: {value: 6}}}});
+    assert.deepEqual(await heal(receiving([boon(3)]), 15, {wildpath: {notHealing: true}}), {system: {resources: {health: {value: 15}}}});
+    assert.deepEqual(await heal(receiving([boon(3)]), 15, {wildpath: {rollback: true}}), {system: {resources: {health: {value: 15}}}});
+    // Before its first turn in a combat its pool, maybe still spent from the last one, is never used up; nor in a
+    // combat it has no Combatant in. From round 2 it has had its turn.
+    const stale = {system: {resources: {health: {value: 18}}}};
+    fighting(1);
+    assert.deepEqual(await heal(receiving([boon(3)], {pool: 0}), 15), stale, "round 1, its turn still to come");
+    assert.deepEqual(await heal(receiving([boon(3)]), 15), stale, "nothing spent before its turn");
+    fighting(-1);
+    assert.deepEqual(await heal(receiving([boon(3)], {pool: 0}), 15), stale, "no Combatant");
+    fighting(1, {round: 2});
+    assert.deepEqual(await heal(receiving([boon(3)], {pool: 0}), 15), {system: {resources: {health: {value: 15}}}}, "round 2");
+  } finally {
+    delete game.combats;
+  }
+  // Outside combat its pool is never used up.
+  assert.deepEqual(await heal(receiving([boon(3)], {pool: 0}), 15), {system: {resources: {health: {value: 18}}}});
+  // A creature that can't regain Hit Points gains none of it.
+  const chilled = receiving([boon(3)]);
+  chilled.system.resourceCaps = {healing: 0};
+  assert.equal((await heal(chilled, 15)).system.resources.health.value, 10);
+  told.splice(0);
+});

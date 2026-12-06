@@ -3422,6 +3422,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // only by a larger creature; 2014 Mask of the Wild, Skulker: Lightly Obscured). shortcut: no part relaxes the common
   // Hide's `requires` from a feature its creature has; upgrade when one is wanted.
   if ( HIDES_ELSEWHERE.test(plainText(document)) ) allNotes.push("common action: Hide where its text allows it, beyond Hide's own place requirement, is by hand");
+  // A die rerolled on a 1 beyond its own formulas (rerollsAOne: Healer, Tavern Brawler).
+  if ( rerollsAOne(plainText(document)) ) allNotes.push("reroll: a die rerolled on a 1 beyond this item's own formulas is by hand");
   // A spell without activities is still cast: it spends its slot like any other.
   // A summon's second roll its creature carries (carriedArea: Flaming Sphere's save) is the summon's area, not a second cast.
   const carriedRoll = carriedArea(document, activities);
@@ -3592,6 +3594,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const unacted = unactedTargetDamage(document, activity, scales);
     if ( unacted ) {
       initiativeRules.push(unacted);
+      continue;
+    }
+    // And the more its creature regains whenever it regains Hit Points (receivedHealingRules: Boon of Fortitude).
+    const received = receivedHealingRules(document, activity);
+    if ( received ) {
+      initiativeRules.push(...received);
       continue;
     }
     // dnd5e's enchantment adding that type to its creature's attack is that rule's (summonDamageTypes).
@@ -5623,6 +5631,41 @@ export function unactedTargetDamage(document, activity, scales={}) {
 }
 // The whole sentence, so a qualifier ("with a weapon attack", "once per turn") leaves it by hand.
 const UNACTED_TARGET_DAMAGE = new RegExp(String.raw`${SENTENCE_START}When you (?:hit|damage) (?:a|any) (?:target|creature) that hasn[’']t taken a turn (?:in )?this combat, (?:it|the target|that target|the creature) takes an extra [^.]+? damage\s*\.`, "iu");
+
+/**
+ * Whether its text lets its creature reroll a die that rolls a 1 whenever it rolls one for something (Healer's healing
+ * dice from spells, Tavern Brawler's every Unarmed Strike), or null. Only a formula of its own carries `reroll` (dnd5e's
+ * `1d4r1`), so the rest is by hand. shortcut: no part gives a creature's dice a reroll by domain, as DamageDieMinimum
+ * gives a floor; upgrade when one is built.
+ */
+export const rerollsAOne = text => /\bWhenever you roll (?:a|the) (?:damage )?(?:die|dice)\b[^.]*?, you can reroll (?:the|that) die if it rolls a 1\b/iu
+  .test(String(text ?? "")) || null;
+
+/** Whether a heal's text has the creature it heals spend one of its own Hit Point Dice (Battle Medic), or null. */
+export const targetSpendsHitDie = text => /\b(?:That|The) (?:creature|target) (?:can|must) (?:expend|spend) one of its Hit (?:Point )?Dice\b/u
+  .test(String(text ?? "")) || null;
+
+/**
+ * A creature that regains Hit Points "can regain additional Hit Points equal to your <Ability> modifier" (Boon of
+ * Fortitude): a `healing.received` Modifier of that modifier, on a passive heal on its user. "Once you've regained these
+ * additional Hit Points, you can't do so again until the start of your next turn" spends a pool refilled each turn.
+ * Null for anything else (a qualifier after the modifier, another subject, a heal used on its turn).
+ */
+export function receivedHealingRules(document, activity) {
+  if ( (activity?.type !== "heal") || !["", "none", "special"].includes(activity.activation?.type ?? "") ) return null;
+  const match = RECEIVED_HEALING.exec(lookupsRead(plainText(document)));
+  const ability = ABILITY_NAMES[match?.[1]?.toLowerCase()];
+  if ( !ability ) return null;
+  const base = slugify(document.name);
+  const pool = RECEIVED_ONCE.test(match.input.slice(match.index + match[0].length)) ? `${base}-received-healing` : null;
+  return [...(pool ? [{schemaVersion: 1, id: `${pool}-uses`, type: "GrantResource", data: {resourceId: pool,
+    label: activity.name || document.name, maximum: 1, recovery: "turn"}}] : []),
+  {schemaVersion: 1, id: `${base}-received-healing`, type: "Modifier", data: {domains: ["healing.received"], modifierType: "untyped",
+    valueExpression: {type: "ability-modifier", ability}, ...(pool ? {pool} : {})}}];
+}
+// The whole sentence, so "... modifier if you are Bloodied" or "Whenever an ally regains" leaves it by hand.
+const RECEIVED_HEALING = new RegExp(String.raw`${SENTENCE_START}(?:In addition, )?Whenever you regain Hit Points, you (?:can )?regain additional Hit Points equal to your (\w+) modifier(?: \([^)]*\))?\s*\.`, "iu");
+const RECEIVED_ONCE = /^\s*Once you[’']ve regained these additional Hit Points, you can[’']t do so again until the start of your next turn\s*\./u;
 
 /**
  * A creature's own trait that says it "can't regain Hit Points" caps its healing at 0, and "or gain Temporary Hit Points"
@@ -12727,7 +12770,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   }
 
   const healing = [];
-  if ( activity.type === "heal" && activity.healing ) {
+  // Healing paid with the healed creature's own Hit Point Die (Battle Medic) would be free without that payment: by hand.
+  const targetPays = (activity.type === "heal") && targetSpendsHitDie(plainText(document));
+  if ( targetPays ) notes.push("healing: the creature healed spending one of its own Hit Point Dice is by hand");
+  if ( activity.type === "heal" && activity.healing && !targetPays ) {
     const faces = perUse(activity.healing)?.[1];
     if ( faces ) spent = {id: "healing-1", faces: Number(faces), collection: "healing"};
     const expression = faces ? dice(1, Number(faces)) : partExpression(activity.healing, {spell, ability: null, scales, notes, label: "healing"});

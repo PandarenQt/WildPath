@@ -683,8 +683,9 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         const typedAc = actor.system?.defenses?.ac?.value;
         if (bonuses.ac && (typedAc != null))
             updates["system.defenses.ac.value"] = Number(typedAc) + bonuses.ac;
+        // Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
         if (Object.keys(updates).length)
-            await actor.update(updates);
+            await actor.update(updates, { wildpath: { notHealing: true } });
         if (bonuses.rules.length)
             await actor.createEmbeddedDocuments?.("Item", [{ type: "feature", img: "icons/svg/upgrade.svg",
                     name: game.i18n?.format("WILDPATH.SUMMON.Level", { level: String(level) }) ?? `Level ${level}`,

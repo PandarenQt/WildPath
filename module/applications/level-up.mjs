@@ -387,7 +387,8 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
             updates["system.pools"] = pools;
         }
     }
-    await actor.update(updates);
+    // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
+    await actor.update(updates, { wildpath: { notHealing: true } });
     if (footprint)
         await Promise.all(actor.getActiveTokens(false, true).map(token => token.update({ width: footprint, height: footprint })));
     const added = [...await addItems(actor, uuids, item)];

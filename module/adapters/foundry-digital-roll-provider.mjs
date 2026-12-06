@@ -6,6 +6,7 @@ import {
   cloneRollData,
   createRollRequest,
   createRollResult,
+  diceRerollModifiers,
   rollFormulaForRequest,
   validateRollRequest
 } from "../helpers/rolls.mjs";
@@ -150,7 +151,7 @@ export async function rollAmount(expression, context, title, {game=globalThis.ga
   const roll = async node => {
     if ( !node || (typeof node !== "object") ) return node;
     if ( node.type === "dice" ) {
-      const shown = closed ? null : await requestShownDice(`${node.number ?? 1}d${node.faces}`, {title, game});
+      const shown = closed ? null : await requestShownDice(`${node.number ?? 1}d${node.faces}${diceRerollModifiers(node).join("")}`, {title, game});
       if ( !shown ) closed = true;
       else rolls.push(shown.roll);
       return {...node, total: (shown?.result.total ?? 0) + (Number(node.bonus) || 0)};

@@ -55,7 +55,13 @@ ValueExpressions are serializable rules data. They can represent:
 - spellcasting modifier
 - resource current and max values
 - addition, subtraction, multiplication, division, min, max, floor, and ceil
-- dice expressions when a numeric total is supplied or an explicit average policy is requested
+- dice expressions when a numeric total is supplied or an explicit average policy is requested. A dice
+  expression's optional `reroll` (a whole number below its faces) rolls each die showing that number or lower
+  once more and keeps the new roll (Healer's and Tavern Brawler's "reroll the die if it rolls a 1":
+  `{type: "dice", number: 1, faces: 4, reroll: 1}`). It is rolled as Foundry's `r` modifier (`1d4r1`,
+  `1d10r<=2`; rolls.mjs `diceRerollModifiers`), so physical dice see it in the formula. The formula grammar
+  reads `1d6r1` and `1d10r<=2` (a bare `r2`, which Foundry reads as exactly 2, is refused), and so does the
+  converter's dnd5e formula read. shortcut: an average (a preview) ignores it.
 - step tables: `{type: "table", key, rows: {threshold: value}, default}`. The result is the row with the
   highest threshold at or below `key`, for level-scaled values such as slot counts or extra dice. Rows
   may be expressions. Below every threshold the table yields `default`, or fails without one.

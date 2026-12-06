@@ -11,7 +11,7 @@ import {
   validateRuleElementDefinition
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
-import {simpleFormulaBounds} from "./rolls.mjs";
+import {diceRerollModifiers, simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {endsOn} from "./effect-sources.mjs";
@@ -2690,6 +2690,11 @@ function validateDiceExpressionShape(expression) {
   if ( number == null || faces == null || number < 0 || faces <= 0 ) {
     return {ok: false, reason: "Dice ValueExpression requires non-negative dice count and positive faces."};
   }
+  // `reroll`: a die showing that number or lower is rolled once more (rolls.mjs diceRerollModifiers); one every face would
+  // reroll is meaningless.
+  if ( (expression.reroll != null) && !(Number.isInteger(expression.reroll) && (expression.reroll >= 1) && (expression.reroll < faces)) ) {
+    return {ok: false, reason: "Dice ValueExpression reroll must be a whole number from 1 to one less than its faces."};
+  }
   return validateExpressionShape(expression.bonus ?? 0);
 }
 
@@ -2996,6 +3001,7 @@ function diceFromExpression(expression) {
   return {
     number: Math.max(Math.floor(finiteNumber(expression.number ?? expression.count) ?? 0), 0),
     faces: Math.max(Math.floor(finiteNumber(expression.faces ?? expression.sides) ?? 0), 0),
+    ...(diceRerollModifiers(expression).length ? {modifiers: diceRerollModifiers(expression)} : {}),
     formula: expression.formula ?? null,
     metadata: clonePlain(expression.metadata ?? {}) ?? {}
   };

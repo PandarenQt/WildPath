@@ -4,6 +4,7 @@ import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {requestShownDice, requestShownRoll, rollAmount} from "../adapters/foundry-digital-roll-provider.mjs";
 import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
 import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {combatTurnContext, creatureToken} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf} from "../helpers/related-creatures.mjs";
@@ -121,6 +122,7 @@ export default class WildPathActor extends Actor {
       foundry.utils.setProperty(changes, "system.resources.health.value", health.value);
       ui.notifications?.info(game.i18n.format("WILDPATH.NOTIFY.NoHealing", {name: this.name}));
     }
+    if ( !options?.wildpath?.notHealing && !undo ) this.receiveHealing(changes);
     // Nor gain Temporary Hit Points (`ResourceCap` on `temporaryHealth` at 0: a swarm).
     const gained = foundry.utils.getProperty(changes, "system.resources.health.temp");
     if ( Number.isFinite(gained) && (gained > (Number(health?.temp) || 0)) && (this.system.resourceCaps?.temporaryHealth === 0) && !undo ) {
@@ -134,6 +136,33 @@ export default class WildPathActor extends Actor {
     const change = ((Number.isFinite(next) && Number.isFinite(health?.value)) ? next - health.value : 0) + lost;
     if ( change ) foundry.utils.setProperty(options, "wildpath.healthChange", change);
     return allowed;
+  }
+
+  /**
+   * Hit Points it regains in `changes` gain its `healing.received` Modifiers (Boon of Fortitude: its Fortitude modifier),
+   * within its maximum and never below what it had. One with a `pool` (`metadata.fromPool`) counts only while that pool
+   * has a use and spends one, once it has had a turn in a started combat it fights in: a pool refilled each turn is "until
+   * the start of your next turn". Outside combat, and before its first turn in one (its pool may still be spent from the
+   * last), it is never used up, as a once-a-turn rule. Nothing is spent when nothing is added (healed to full).
+   * shortcut: a dice Modifier (Chef's 1d8) adds nothing, a rolled-back heal keeps its pool spent, and before its first turn
+   * in a combat it is not limited; upgrade when content needs them.
+   */
+  receiveHealing(changes) {
+    const health = this.system?.resources?.health;
+    const raised = foundry.utils.getProperty(changes, "system.resources.health.value");
+    if ( !(Number.isFinite(raised) && Number.isFinite(health?.value) && (raised > health.value) && (raised < health.max)) ) return;
+    const pools = foundry.utils.getProperty(changes, "system.pools") ?? this.toObject(true).system?.pools ?? [];
+    const token = creatureToken(this);
+    const combat = combatTurnContext(token, token).targetActed === true;
+    const left = id => Number(pools.find(pool => pool?.id === id)?.value) > 0;
+    const counted = (this.getStatistic("healing.received").applied ?? [])
+      .filter(modifier => Number.isFinite(modifier.value) && !(combat && modifier.metadata?.fromPool && !left(modifier.metadata.fromPool)));
+    const healed = Math.clamp(raised + counted.reduce((sum, modifier) => sum + modifier.value, 0), health.value, health.max);
+    if ( healed === raised ) return;
+    foundry.utils.setProperty(changes, "system.resources.health.value", healed);
+    const spent = new Set(combat ? counted.map(modifier => modifier.metadata?.fromPool).filter(Boolean) : []);
+    if ( spent.size ) foundry.utils.setProperty(changes, "system.pools", pools.map(pool => (spent.has(pool.id)
+      ? {...pool, value: Number(pool.value) - 1} : pool)));
   }
 
   /** Every client raises the change in health over the creature's visible Tokens. */

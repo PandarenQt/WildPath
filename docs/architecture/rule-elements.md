@@ -1036,6 +1036,25 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
 (Chill Touch); on `temporaryHealth` at 0, its Temporary Hit Points (`WildPathActor#_preUpdate`, with a notice). The
 converter reads a creature's own trait, "can't regain Hit Points or gain Temporary Hit Points" (2024 swarms), into both
 (`bearerHealingRules`); a sentence about a target, or one starting "While" or "Until", belongs to an effect instead.
+
+**Healing a creature receives (2026-12-06, gap cluster heal-mod).** Modifiers on `healing.received` are the healed
+creature's own, where `healing` and `healing.spell` are the healer's: whenever its Hit Points rise, from any source (an
+Action, a Hit Point Die on a rest, a regeneration Trigger), it regains their total more, within its maximum and never
+less than it had (`WildPathActor#receiveHealing`, from `_preUpdate`, after the cap above). A write that raises Hit Points
+without healing passes `{wildpath: {notHealing: true}}` (a transformation, a level gained, a summon's Hit Point bonus), as
+does a rollback. A Modifier on `healing.received` (and only there, its one reader) may name a `pool` (a pool id;
+`metadata.fromPool`): once its creature has had a turn in a started combat it fights in, it counts only while that pool
+has a use and spends one each time it adds something, so a pool `GrantResource` with `maximum: 1, recovery: "turn"` is
+"until the start of your next turn"; outside combat, and before its first turn in one (when its pool may still be spent
+from the last combat), it is never used up, as a once-a-turn rule. Boon of
+Fortitude: `{type: "Modifier", data: {domains: ["healing.received"], valueExpression: {type: "ability-modifier", ability:
+"fortitude"}, pool: "boon-of-fortitude-received-healing"}}` beside that pool. The converter reads "Whenever you regain Hit
+Points, you can regain additional Hit Points equal to your <Ability> modifier", with the pool when "Once you've regained
+these additional Hit Points, you can't do so again until the start of your next turn" follows (`receivedHealingRules`).
+Other uses: a homebrew blessing healing 2 more, a curse with a negative value (healing never goes below nothing).
+shortcut: a dice Modifier here adds nothing, so Chef's Replenishing Meal 1d8 stays by hand; Beacon of Hope's maximum
+healing is not built; the chat card shows the healing rolled, the floating text what was regained; a rolled-back heal
+keeps its pool spent; a Hit Point edit on the sheet counts as healing, as the cap above already does.
 - `inSunlight` (2026-10-15): the rolling creature stands in sunlight. It is set on its own attacks, checks (initiative
   included), saves, and its automatic triggers. Sunlight Sensitivity is `{equals: {path: "inSunlight", value: true}}` on
   `attack` and `check`.

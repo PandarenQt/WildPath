@@ -569,6 +569,11 @@ function modifierRuleElement(ruleElement) {
   if ( !domains.length ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Modifier RuleElement requires a selector or domain.");
   }
+  // `pool`: a use of that pool of its creature it spends each time it counts (`metadata.fromPool`; read by the healing a
+  // creature receives, WildPathActor#_preUpdate, the only reader, so another domain is refused rather than never spent).
+  if ( (data.pool != null) && ((typeof data.pool !== "string") || !data.pool || domains.some(domain => domain !== "healing.received")) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Modifier RuleElement pool must be a pool id, on healing.received only.");
+  }
   const selector = data.selector ?? domains[0] ?? null;
   return success({
     modifiers: [{
@@ -583,7 +588,7 @@ function modifierRuleElement(ruleElement) {
       predicate: clonePlain(data.modifierPredicate ?? data.appliesIf ?? ruleElement.predicate),
       priority: finiteNumber(data.priority ?? ruleElement.priority) ?? 100,
       source: ruleElementSource(ruleElement),
-      metadata: contributionMetadata(ruleElement, data.metadata),
+      metadata: {...contributionMetadata(ruleElement, data.metadata), ...(data.pool ? {fromPool: data.pool} : {})},
       enabled: data.enabled !== false,
       suppressed: data.suppressed === true
     }]
