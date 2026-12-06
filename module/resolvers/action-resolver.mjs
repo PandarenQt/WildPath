@@ -51,7 +51,7 @@ import {
   actionDefinitionToResolverInput,
   CREATURE_SIZE_ORDER
 } from "../helpers/action-definitions.mjs";
-import {sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
+import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {normalizeEntityRef} from "../helpers/entity-refs.mjs";
 import {ROLL_MODES} from "../helpers/rolls.mjs";
 import {
@@ -981,8 +981,15 @@ export function resolveActionHealing({healing, targetResolution, actionContext})
   return resolveHealingTargets({
     components: healing.components ?? [],
     // A component meant for some creatures only (`metadata.targetRefs`: the Healing Light each picked) heals only them.
-    componentsForTarget: (targetContext, components) => components.filter(component => !Array.isArray(component.metadata?.targetRefs)
-      || sameTargetRefs(component.metadata.targetRefs, targetLookupRefs(targetContext.target ?? targetContext))),
+    // A creature that regains the most any healing gives (`maximumByTarget`: Beacon of Hope) takes each rolled one's
+    // `metadata.maximum` where the others take the roll.
+    componentsForTarget: (targetContext, components) => {
+      const target = targetContext.target ?? targetContext;
+      const most = resolveTargetLookupValue(healing.maximumByTarget, target) === true;
+      return components.filter(component => !Array.isArray(component.metadata?.targetRefs)
+        || sameTargetRefs(component.metadata.targetRefs, targetLookupRefs(target)))
+        .map(component => ((most && Number.isFinite(component.metadata?.maximum)) ? {...component, amount: component.metadata.maximum} : component));
+    },
     targetContexts,
     targets: healing.targets ?? (targetContexts.length ? [] : actionContext.targets),
     context: {

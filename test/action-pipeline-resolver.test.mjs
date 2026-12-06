@@ -2550,6 +2550,36 @@ test("a part one creature gets keeps its critical dice for the creature picked, 
     b: ["blade", "blade:critical"]}}, "A, no critical: the die alone, its critical copy nowhere");
 });
 
+test("one roll, two creatures: one that regains the most any healing gives (Beacon of Hope) takes its maximum, the other the roll", () => {
+  const plan = (id, {healing={maximumByTarget: {"token-ally": true}}, component={}}={}) => planStagedActionResolution({id, actorSystem: userAt(10),
+    source: {...ownHealingSource, disposition: "friendly"}, targets: ["ally", "friend"].map(name => target(name, {name, disposition: "friendly"})),
+    ...(healing ? {healing} : {}),
+    action: definitionAction({schemaVersion: 1, id: "action:cure", label: "Cure", costs: {allOf: []}, tags: ["spell"],
+      targeting: {type: "multiple", required: true, count: 2},
+      healing: [{id: "cure", healingType: "healing", expression: {type: "add", terms: [{type: "dice", number: 2, faces: 8},
+        {type: "constant", value: 3}]}, ...component}]}),
+    durability: {targetSystems: Object.fromEntries(["ally", "friend"].map(name => [`token-${name}`, {...targetActorSystem(2, 30),
+      resources: {health: {value: 2, max: 30, temp: 0}}}]))}}).state;
+  const done = answerFirst(plan("resolution:beacon"), {total: 8}).state;
+  assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
+  assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(done, id)), [[[2, 21]], [[2, 10]]],
+    "2d8 + 3 at its highest, 19, for the hopeful creature; the rolled 8 for the other");
+  // Its healing bonus (Disciple of Life's +2) is in both.
+  const bonused = answerFirst(plan("resolution:beacon-bonus", {healing: {modifierTotal: 2, maximumByTarget: {"token-ally": true}}}), {total: 10}).state;
+  assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(bonused, id)), [[[2, 23]], [[2, 12]]]);
+  // Nobody's rules maximize it: no maximum is kept, each takes the roll.
+  const plain = answerFirst(plan("resolution:beacon-none", {healing: null}), {total: 8}).state;
+  assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(plain, id)), [[[2, 10]], [[2, 10]]]);
+  assert.equal(plain.input.healing.components[0].metadata.maximum, undefined);
+  // A share of a divided total is its user's pick, not a roll for it: never maximized.
+  const shares = answerFirst(plan("resolution:beacon-divided", {component: {divided: true}}), {total: 10}).state;
+  const divided = answerFirst(shares, {choices: {"healing-shares:cure": {"token-ally": 7, "token-friend": 3}}}).state;
+  assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(divided, id)), [[[2, 9]], [[2, 5]]]);
+  // Temporary Hit Points are not healing: the hopeful creature keeps the roll.
+  const temporary = answerFirst(plan("resolution:beacon-temporary", {component: {healingType: "temporary"}}), {total: 8}).state;
+  assert.equal(temporary.input.healing.components[0].metadata.maximum, undefined);
+});
+
 test("divided healing's cap clips each creature's share, and an effect whenHealed lands only on a creature given some", () => {
   // Preserve Life's: half its Hit Point maximum, rounded down, less its Hit Points.
   const halfLeft = {type: "subtract", terms: [{type: "divide", numerator: {type: "resource-max", resource: "health"},

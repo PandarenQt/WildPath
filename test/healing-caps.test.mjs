@@ -121,11 +121,9 @@ test("healing a creature receives adds its healing.received Modifiers, within it
     // Within the maximum; at the maximum already, nothing is added and nothing spent.
     assert.equal((await heal(receiving([boon(3)]), 23)).system.resources.health.value, 24);
     assert.deepEqual(await heal(receiving([boon(3)]), 24), {system: {resources: {health: {value: 24}}}});
-    // One without a pool always counts; a penalty never takes back more than was healed; a dice Modifier adds nothing.
+    // One without a pool always counts; a penalty never takes back more than was healed.
     assert.deepEqual(await heal(receiving([boon(2, null)]), 15), {system: {resources: {health: {value: 17}}}});
     assert.equal((await heal(receiving([boon(-9, null)]), 15)).system.resources.health.value, 10);
-    assert.deepEqual(await heal(receiving([{value: 0, dice: {number: 1, faces: 8}, metadata: {}}]), 15),
-      {system: {resources: {health: {value: 15}}}});
     // Damage, a write that is no healing and a rollback get nothing.
     assert.deepEqual(await heal(receiving([boon(3)]), 6), {system: {resources: {health: {value: 6}}}});
     assert.deepEqual(await heal(receiving([boon(3)]), 15, {wildpath: {notHealing: true}}), {system: {resources: {health: {value: 15}}}});
@@ -150,4 +148,30 @@ test("healing a creature receives adds its healing.received Modifiers, within it
   chilled.system.resourceCaps = {healing: 0};
   assert.equal((await heal(chilled, 15)).system.resources.health.value, 10);
   told.splice(0);
+});
+
+test("a dice healing.received Modifier is rolled and added, at its highest under Beacon of Hope, and a rest's Hit Dice read healing.received.hitDie", async () => {
+  const asked = [];
+  const posted = [];
+  globalThis.foundry.utils.randomID = () => "id";
+  globalThis.ChatMessage = {getSpeaker: () => ({})};
+  globalThis.Roll = class { static fromData(data) { return {...data, toMessage: async message => { posted.push(message.flavor); }}; } };
+  game.wildpath = {requestRoll: async request => { asked.push(request.formula); return {total: 5, raw: {foundryRoll: {formula: request.formula}}}; }};
+  const meal = {value: 0, label: "Meal", dice: {number: 1, faces: 8, sign: 1}, valueExpression: {type: "dice", number: 1, faces: 8}, metadata: {}};
+  const fed = (outcomes=[]) => Object.assign(receiving([]), {getRollOutcomes: () => outcomes,
+    // Its meal counts only on a rest's Hit Dice: `healing.received.hitDie`.
+    getStatistic: domain => ({applied: [domain].flat().includes("healing.received.hitDie") ? [meal] : []})});
+  try {
+    assert.equal((await heal(fed(), 15, {wildpath: {hitDice: true}})).system.resources.health.value, 20, "15 + a rolled 5");
+    assert.deepEqual([asked, posted], [["1d8"], ["WILDPATH.ROLL.Whose"]], "rolled by the dice policy and shown");
+    assert.equal((await heal(fed(), 15)).system.resources.health.value, 15, "any other healing reads healing.received alone");
+    assert.equal((await heal(fed([{outcome: "maximum"}]), 15, {wildpath: {hitDice: true}})).system.resources.health.value, 23,
+      "at its highest under maximum, unrolled");
+    assert.equal(asked.length, 1);
+    // Closed unrolled, it adds nothing.
+    game.wildpath.requestRoll = async () => null;
+    assert.equal((await heal(fed(), 15, {wildpath: {hitDice: true}})).system.resources.health.value, 15);
+  } finally {
+    delete game.wildpath;
+  }
 });

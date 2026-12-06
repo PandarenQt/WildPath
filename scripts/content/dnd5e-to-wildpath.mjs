@@ -3899,8 +3899,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // only by a larger creature; 2014 Mask of the Wild, Skulker: Lightly Obscured). shortcut: no part relaxes the common
   // Hide's `requires` from a feature its creature has; upgrade when one is wanted.
   if ( HIDES_ELSEWHERE.test(plainText(document)) ) allNotes.push("common action: Hide where its text allows it, beyond Hide's own place requirement, is by hand");
-  // A die rerolled on a 1 beyond its own formulas (rerollsAOne: Healer, Tavern Brawler).
-  if ( rerollsAOne(plainText(document)) ) allNotes.push("reroll: a die rerolled on a 1 beyond this item's own formulas is by hand");
+  // A die rerolled on a 1 beyond its own formulas (rerollsAOne: Tavern Brawler), unless it is its spells' healing dice
+  // (healingRerollRule: Healer), a passive rule.
+  if ( rerollsAOne(plainText(document)) && !healingRerollRule(plainText(document)) ) allNotes.push("reroll: a die rerolled on a 1 beyond this item's own formulas is by hand");
   // A spell without activities is still cast: it spends its slot like any other.
   // A summon's second roll its creature carries (carriedArea: Flaming Sphere's save) is the summon's area, not a second cast.
   const carriedRoll = carriedArea(document, activities);
@@ -5405,6 +5406,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   for ( const rule of hitDieOutcomeRules(plainText(document), identifierOf(document)) ) {
     if ( !effectRuleIds.has(rule.id) && !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
   }
+  const healingReroll = healingRerollRule(plainText(document));
+  if ( healingReroll && !passive.some(entry => entry.id === healingReroll.id) ) passive.push(healingReroll);
   if ( /\bDeath Saving Throw, you can change a roll\b/u.test(plainText(document)) ) allNotes.push("death save: changing its roll is by hand");
   // A trait that moves through or shares other creatures' spaces (a swarm's, Incorporeal Movement).
   if ( document.type === "feat" ) {
@@ -6433,11 +6436,22 @@ const UNACTED_TARGET_DAMAGE = new RegExp(String.raw`${SENTENCE_START}When you (?
 /**
  * Whether its text lets its creature reroll a die that rolls a 1 whenever it rolls one for something (Healer's healing
  * dice from spells, Tavern Brawler's every Unarmed Strike), or null. Only a formula of its own carries `reroll` (dnd5e's
- * `1d4r1`), so the rest is by hand. shortcut: no part gives a creature's dice a reroll by domain, as DamageDieMinimum
- * gives a floor; upgrade when one is built.
+ * `1d4r1`), so the rest is by hand, but for healing dice (healingRerollRule). shortcut: no part gives a creature's damage
+ * dice a reroll by domain, as DamageDieMinimum gives a floor; upgrade when one is built.
  */
 export const rerollsAOne = text => /\bWhenever you roll (?:a|the) (?:damage )?(?:die|dice)\b[^.]*?, you can reroll (?:the|that) die if it rolls a 1\b/iu
   .test(String(text ?? "")) || null;
+
+/**
+ * That reroll on the dice of the Hit Points its creature's spells restore (Healer's Healing Rerolls): a RollOutcome
+ * `reroll` with threshold 1 on `healing.spell`, or null (Tavern Brawler's damage die stays rerollsAOne's by-hand note).
+ * A heal of its own the sentence also names (Battle Medic) is by hand already (targetSpendsHitDie).
+ */
+export function healingRerollRule(text) {
+  return /\bWhenever you roll (?:a|the) (?:die|dice) to (?:determine|work out) the (?:number of )?Hit Points\b[^.]*?\bspells?\b[^.]*?, you can reroll (?:the|that) die if it rolls a 1\b/iu
+    .test(String(text ?? "")) ? {schemaVersion: 1, id: "healing-reroll", type: "RollOutcome",
+      data: {domains: ["healing.spell"], outcome: "reroll", threshold: 1}} : null;
+}
 
 /**
  * A feature giving a d20 roll Advantage or Disadvantage before it is rolled (`rollModeOffer` with `add`), one spec per
@@ -6931,7 +6945,7 @@ function rollsOf(sentence) {
  */
 function textEffect(document, told) {
   const rules = [...savesAgainstRules(plainText(document), identifierOf(document)), ...hitDieOutcomeRules(plainText(document), identifierOf(document)),
-    ...magicalSaveRules(plainText(document), identifierOf(document)), ...told.ruleElements,
+    ...hitDieHealingBonusRules(plainText(document), identifierOf(document)), ...magicalSaveRules(plainText(document), identifierOf(document)), ...told.ruleElements,
     ...(told.nextAttack ? [told.nextAttack] : [])];
   const alone = !rules.length && !told.slug && told.attackedNext;
   return (rules.length || told.slug || alone) ? {...(told.slug ? {slug: told.slug} : {}), ruleElements: alone || rules,
@@ -11336,6 +11350,28 @@ function hitDieOutcomeRules(text, base) {
 }
 
 /**
+ * "Regains the maximum number of Hit Points possible from any healing" (Beacon of Hope): a RollOutcome `maximum` on
+ * `healing.received`, on the creature its effect lands on. Null for anything else (Hit Point Dice only: hitDieOutcomeRules).
+ */
+export function maximumHealingRule(text) {
+  return /\bregains? the maximum number of Hit Points possible from any healing\b/iu.test(String(text ?? ""))
+    ? {schemaVersion: 1, id: "maximum-healing", type: "RollOutcome", data: {domains: ["healing.received"], outcome: "maximum"}} : null;
+}
+
+/**
+ * More Hit Points for each rest's spend of Hit Point Dice, by its text: "spends one or more Hit Point Dice to regain Hit
+ * Points regains an extra 1d8 Hit Points" (Chef's Replenishing Meal) is a dice Modifier on `healing.received.hitDie`,
+ * which only a rest's spend reads (WildPathActor#receiveHealing). Only on an effect nothing else converts (textEffect), so
+ * it lands on the creature fed, not on the cook carrying the feat.
+ */
+export function hitDieHealingBonusRules(text, base) {
+  const match = /\bspends? (?:one or more|any) Hit (?:Point )?Dice to regain Hit Points\b[^.]*?\bregains? an extra (\d+)d(\d+) Hit Points\s*\./iu
+    .exec(String(text ?? ""));
+  return match ? [{schemaVersion: 1, id: `${base || "rule"}-hit-die-bonus`, type: "Modifier", data: {domains: ["healing.received.hitDie"],
+    modifierType: "untyped", valueExpression: {type: "dice", number: Number(match[1]), faces: Number(match[2])}}}] : [];
+}
+
+/**
  * What an effect's item text says of its creature's saves against magic (gap cluster p-success-none, Circle of Power):
  * "Advantage on saving throws against spells and other magical effects" is a RollMode on `save`, and "a saving throw
  * ... to take only half damage, it instead takes no damage if it succeeds" a `none-on-success` RollOutcome, its ability's
@@ -14421,6 +14457,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
       && !rules.some(rule => (rule.type === "RollMode") && rule.data?.domains?.includes("attacked")) ) {
       rules.push(rollModeRule("attacked-disadvantage", ["attacked"], "disadvantage"));
     }
+    // Beacon of Hope: "regains the maximum number of Hit Points possible from any healing" (maximumHealingRule).
+    const most = (effect && !definition.save) ? maximumHealingRule(plainText(document)) : null;
+    if ( most && !rules.some(rule => rule.id === most.id) ) rules.push(most);
     // A ward whose words say "The target also can't be possessed by ... them" (Protection from Evil and Good): Unaffected by
     // a possession (an Action tagged `possession`: Magic Jar's, a Ghost's). shortcut: by any creature, not only the kinds it
     // names (Magic Jar's own text wards against every caster, and the SRD's other possessor is Undead); upgrade when an

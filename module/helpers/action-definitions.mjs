@@ -1073,8 +1073,15 @@ function resolverRequestFromHealingDefinition(definition, runtimeHealing, evalua
   const healing = definition.healing.filter(component => !component.appliesTo);
   if ( !healing.length ) return null;
   const runtimeComponents = normalizeArray(runtimeHealing?.components);
+  // Its creature's reroll of low healing dice (`reroll`: Healer's Healing Rerolls), each die term's own `reroll`, never lower
+  // than one it has and only below its faces.
+  const reroll = Number(runtimeHealing?.reroll) || 0;
+  const rerolled = node => (Array.isArray(node) ? node.map(rerolled) : ((node && (typeof node === "object"))
+    ? (((node.type === "dice") && (Number(node.faces) > reroll)) ? {...node, reroll: Math.max(Number(node.reroll) || 0, reroll)}
+      : Object.fromEntries(Object.entries(node).map(([key, value]) => [key, rerolled(value)]))) : node));
   const components = healing.map((component, index) => healingComponentForResolver({
-    component,
+    // Temporary Hit Points restore none, so their dice keep theirs.
+    component: (reroll && (component.healingType !== "temporary")) ? {...component, expression: rerolled(component.expression)} : component,
     index,
     runtimeComponents,
     evaluationContext

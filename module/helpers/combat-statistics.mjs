@@ -349,8 +349,12 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // (`castLevel`: Disciple of Life). Healing that gives Temporary Hit Points is tagged `healing:temporary`, so a bonus to
   // Hit Points restored can leave it out.
   const temporary = (definition?.healing ?? []).some(entry => entry?.healingType === "temporary") ? ["healing:temporary"] : [];
-  const healing = (definition?.healing ?? []).length ? (resolveActorStatisticModifier(actor,
-    [tags.includes("spell") ? "healing.spell" : null, "healing"].filter(Boolean), {item, tags: [...tags, ...temporary], context}).value ?? 0) : 0;
+  const healingDomains = [tags.includes("spell") ? "healing.spell" : null, "healing"].filter(Boolean);
+  const healing = (definition?.healing ?? []).length ? (resolveActorStatisticModifier(actor, healingDomains,
+    {item, tags: [...tags, ...temporary], context}).value ?? 0) : 0;
+  // Its healing dice showing that or lower rolled once more (`reroll`: Healer's Healing Rerolls), the highest that applies.
+  const healingReroll = (definition?.healing ?? []).length ? Math.max(0, ...(actor?.getRollOutcomes?.(healingDomains, {item, context: {...context, tags}})
+    ?? []).filter(outcome => outcome.outcome === "reroll").map(outcome => outcome.threshold)) : 0;
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
@@ -360,7 +364,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
         ...(dieMinimums.length ? {dieMinimums} : {}), ...((bestOfTwo && !maximumDice) ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
         ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
         ...(damageTypeOptions.length ? {damageTypeOptions} : {})} : null,
-    ...(healing ? {healing: {modifierTotal: healing}} : {}),
+    ...((healing || healingReroll) ? {healing: {modifierTotal: healing, ...(healingReroll ? {reroll: healingReroll} : {})}} : {}),
     attack: statistic ? {
       statistic,
       modifierTotal: statistic.totalModifier,

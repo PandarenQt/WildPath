@@ -65,6 +65,17 @@
                 ],
                 "mode": "advantage"
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "maximum-healing",
+              "type": "RollOutcome",
+              "data": {
+                "domains": [
+                  "healing.received"
+                ],
+                "outcome": "maximum"
+              }
             }
           ],
           "duration": {

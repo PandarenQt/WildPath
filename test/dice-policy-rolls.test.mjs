@@ -113,6 +113,15 @@ test("Hit Die outcomes on a rest: maximum heals unrolled with a chat line, doubl
     {getRollOutcomes: outcomes(["double", "double"])});
   assert.equal(await periapt.spendHitDice({8: 1}), 14, "(5 + 2) x 2, two doubles once");
   assert.deepEqual([twice.asked[0].formula, twice.created.length], ["1d8", 0]);
+
+  // Beacon of Hope's `maximum` on `healing.received` maximizes them too; its write says it is a rest's Hit Dice.
+  const hopeful = table({policy: "physical", typed: [{total: 2}]});
+  const beacon = Object.assign(creature({fortitude: 14, pools: [{id: "hit-die.d8", value: 3, max: 3}]}),
+    {getRollOutcomes: domains => (domains.includes("healing.received") ? [{outcome: "maximum"}] : [])});
+  let operation = null;
+  beacon.update = async function(updates, options) { this.updates.push(structuredClone(updates)); operation = options; };
+  assert.equal(await beacon.spendHitDice({8: 1}), 10, "8 + 2, nothing asked");
+  assert.deepEqual([hopeful.asked.length, operation], [0, {wildpath: {hitDice: true}}]);
 });
 
 test("Recharge is rolled by the GM with the table's dice: a typed d6 recharges; closed unrolled it stays spent", async () => {

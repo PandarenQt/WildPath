@@ -1076,6 +1076,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // What keeps each target up at 0 Hit Points, and which are hostile to this creature (Dark One's Blessing).
   const zeroHpByTarget = {};
   const hostileKeys = [];
+  const maximumByTarget = {};
   // Player characters who may pay for a monster's reroll (Heroic Inspiration), found once when first asked.
   let inspirationPayers = null;
   const payers = () => (inspirationPayers ??= monsterRerollPayers(game, sourceToken?.parent ?? null));
@@ -1190,6 +1191,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       const targetToken = targetTokenFor(targetActor, hint, game);
       if ( tokensHostile(sourceToken, targetToken, game, definition.attack ? hostileTurns(sourceToken, [targetToken], game) : []) ) hostileKeys.push(key);
     }
+    // One that regains the most any healing gives (Beacon of Hope) takes its healing's maximum, the others its roll.
+    if ( definition?.healing?.length && targetActor.healingMaximized?.() ) maximumByTarget[target.tokenId ?? target.id] = true;
     targets.push(target);
     if ( unaffecting ) unaffected.push({...target});
     // A reflecting creature (`reflect`, a Tarrasque's Reflective Carapace): the Action's user is its target too, prepared
@@ -1488,7 +1491,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...hitDieContext(actor?.hitDieOutcomes?.())
       },
       ...(statistics.damage ? {damage: statistics.damage} : {}),
-      ...(healingStatistic ? {healing: healingStatistic} : {}),
+      ...((healingStatistic || Object.keys(maximumByTarget).length) ? {healing: {...healingStatistic,
+        ...(Object.keys(maximumByTarget).length ? {maximumByTarget} : {})}} : {}),
       ...((statistics.attack || attackRollMode) ? {attack: {...(statistics.attack ?? {}),
         ...(attackRollMode ? {rollMode: attackRollMode, rollModeSources: attackRollModeSourceList} : {}),
         ...(attackRollModeSourcesByTarget ? {rollModeSourcesByTarget: attackRollModeSourcesByTarget} : {}),

@@ -1,10 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {formatFormula, parseFormula} from "../module/helpers/formula.mjs";
 import {createDamageRollRequest, rollFormulaForRequest, simpleFormulaBounds} from "../module/helpers/rolls.mjs";
 import {actionDefinitionToResolverInput, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {collectRuleElementContributions} from "../module/helpers/rule-elements.mjs";
-import {convertItem, formulaExpression, receivedHealingRules, rerollsAOne, targetSpendsHitDie} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, formulaExpression, healingRerollRule, hitDieHealingBonusRules, maximumHealingRule, receivedHealingRules, rerollsAOne,
+  targetSpendsHitDie} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {rollAmount} from "../module/adapters/foundry-digital-roll-provider.mjs";
 
@@ -143,8 +145,101 @@ test("converted: the received-healing feature carries its rules, a Battle Medic 
     {number: null, denomination: "", bonus: "", types: ["healing"], custom: {enabled: true, formula: "1d8r1 + @prof"}})}));
   assert.deepEqual(mender.items[0].system.definition.healing[0].expression, {type: "add", terms: [rerolled(8), {type: "proficiency-bonus"}]});
   assert.ok(!mender.notes.some(note => note.startsWith("reroll:")));
-  // A reroll its text gives beyond its own formula is noted by hand.
+  // A reroll of its spells' healing dice is a passive rule (healingRerollRule); one of another die is noted by hand.
   const rerolls = convertItem(document("Steady Hands", "<p>Whenever you roll a die to work out the Hit Points a spell of yours restores,"
     + " you can reroll the die if it rolls a 1.</p>", {h: heal()}));
-  assert.ok(rerolls.notes.includes("reroll: a die rerolled on a 1 beyond this item's own formulas is by hand"));
+  assert.ok(!rerolls.notes.some(note => note.startsWith("reroll:")));
+  assert.ok(rerolls.items[0].system.ruleElements.some(rule => (rule.type === "RollOutcome") && (rule.data.outcome === "reroll")));
+  const brawler = convertItem(document("Bar Fighter", "<p>Whenever you roll a damage die for your Unarmed Strike, you can reroll the die if"
+    + " it rolls a 1.</p>", {h: heal()}));
+  assert.ok(brawler.notes.includes("reroll: a die rerolled on a 1 beyond this item's own formulas is by hand"));
+});
+
+const spell = (name, text, effects) => convertItem({_id: id(name), name, type: "spell", img: "systems/dnd5e/icons/spell.webp", effects,
+  system: {source: BOOK, identifier: name.toLowerCase().replace(/\W+/g, "-"), level: 3, school: "abj", preparation: {mode: "prepared"},
+    properties: ["vocal", "somatic", "concentration"], activation: {type: "action"}, range: {value: "30", units: "ft"},
+    duration: {value: "1", units: "minute"}, target: {template: {}, affects: {type: "creature", count: ""}}, description: {value: text},
+    activities: {a: activity("actutil000000000", "utility", {activation: {type: "action", override: false, condition: ""},
+      effects: effects.map(effect => ({_id: effect._id}))})}}});
+const steady = {_id: "steadyeffect0000", name: "Steady", statuses: [], description: "",
+  changes: [{key: "system.attributes.death.roll.mode", mode: 2, value: "1"}]};
+
+test("maximumHealingRule: a creature that regains the most any healing gives", () => {
+  const rule = {schemaVersion: 1, id: "maximum-healing", type: "RollOutcome", data: {domains: ["healing.received"], outcome: "maximum"}};
+  assertReads(maximumHealingRule, {reads: [
+    {text: "While it lasts, each chosen creature regains the maximum number of Hit Points possible from any healing.", expected: rule},
+    {text: "A blessed target regains the maximum number of Hit Points possible from any healing it receives.", expected: rule}
+  ], misses: [
+    {name: "Hit Point Dice only", text: "You regain the maximum number of Hit Points for any Hit Point Die you spend."},
+    {name: "plain healing", text: "Each target regains Hit Points equal to 2d8 plus your spellcasting ability modifier."}
+  ]});
+  // On the effect its spell gives, beside the effect's own changes, and nowhere without the sentence.
+  const hope = spell("Hope Light", "<p>Each target has Advantage on Death Saving Throws and regains the maximum number of Hit Points possible"
+    + " from any healing.</p>", [steady]);
+  const [effect] = hope.items[0].system.definition.effects;
+  assert.deepEqual(effect.ruleElements.map(entry => [entry.type, entry.data.domains, entry.data.outcome ?? entry.data.mode]),
+    [["RollMode", ["save.death"], "advantage"], ["RollOutcome", ["healing.received"], "maximum"]]);
+  assert.deepEqual(validateActionDefinition(hope.items[0].system.definition).errors, []);
+  const plain = spell("Brave Light", "<p>Each target has Advantage on Death Saving Throws.</p>", [steady]);
+  assert.deepEqual(plain.items[0].system.definition.effects[0].ruleElements.map(entry => entry.type), ["RollMode"]);
+  // The SRD Beacon of Hope's Hopeful carries it beside its Advantage.
+  const beacon = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/beacon-of-hope-phbsplBeaconofHo.json", import.meta.url), "utf8"));
+  assert.deepEqual(beacon.system.definition.effects[0].ruleElements.map(entry => entry.type), ["RollMode", "RollMode", "RollOutcome"]);
+  assert.deepEqual(beacon.system.definition.effects[0].ruleElements[2].data, rule.data);
+});
+
+test("hitDieHealingBonusRules: more Hit Points on a rest's spend of Hit Point Dice, on the creature fed", () => {
+  const rule = (number, faces) => [{schemaVersion: 1, id: "stew-hit-die-bonus", type: "Modifier", data: {domains: ["healing.received.hitDie"],
+    modifierType: "untyped", valueExpression: {type: "dice", number, faces}}}];
+  assertReads(text => hitDieHealingBonusRules(text, "stew"), {none: [], reads: [
+    {text: "A creature that eats the stew and spends one or more Hit Point Dice to regain Hit Points regains an extra 1d6 Hit Points.",
+      expected: rule(1, 6)},
+    {text: "Whoever shares the meal and then spends any Hit Dice to regain Hit Points during a Short Rest regains an extra 2d4 Hit Points.",
+      expected: rule(2, 4)}
+  ], misses: [
+    {name: "a qualifier", text: "A creature that spends one or more Hit Point Dice to regain Hit Points regains an extra 1d6 Hit Points if Bloodied."},
+    {name: "any healing", text: "A creature that eats the stew regains an extra 1d6 Hit Points whenever it regains Hit Points."}
+  ]});
+  // An effect with no changes of its own takes it from its item's words: the eater carries it, not the cook.
+  const meal = {_id: "fedeffect0000000", name: "Fed", statuses: [], description: "", changes: []};
+  const stew = convertItem({...document("Hearty Stew", "<p>A creature that eats the stew and spends one or more Hit Point Dice to regain"
+    + " Hit Points regains an extra 1d6 Hit Points.</p>", {a: activity("actutil000000000", "utility", {activation: {type: "action",
+    override: false, condition: ""}, target: {override: false, prompt: true, template: {}, affects: {type: "creature", count: "4"}},
+    effects: [{_id: meal._id}]})}), effects: [meal]});
+  const action = stew.items.find(item => item.type === "action");
+  assert.deepEqual(action.system.definition.effects[0].ruleElements.map(entry => [entry.type, entry.data.domains]),
+    [["Modifier", ["healing.received.hitDie"]]]);
+  assert.ok(!(stew.items[0].system.ruleElements ?? []).some(entry => entry.data?.domains?.includes("healing.received.hitDie")), "not the cook's");
+});
+
+test("healingRerollRule: its spells' healing dice rerolled on a 1, reaching each die term of its healing", () => {
+  const rule = {schemaVersion: 1, id: "healing-reroll", type: "RollOutcome", data: {domains: ["healing.spell"], outcome: "reroll", threshold: 1}};
+  assertReads(healingRerollRule, {reads: [
+    {text: "Whenever you roll a die to determine the number of Hit Points you restore with a spell or with your field kit, you can reroll"
+      + " the die if it rolls a 1, and you must use the new roll.", expected: rule},
+    {text: "Whenever you roll a die to work out the Hit Points a spell of yours restores, you can reroll the die if it rolls a 1.", expected: rule}
+  ], misses: [
+    {name: "damage", text: "Whenever you roll a damage die for your Unarmed Strike, you can reroll the die if it rolls a 1."},
+    {name: "no spell", text: "Whenever you roll a die to determine the Hit Points your field kit restores, you can reroll the die if it rolls a 1."}
+  ]});
+  for ( const threshold of [0, 20, 1.5, undefined] ) {
+    assert.equal(collectRuleElementContributions({ruleElements: [{schemaVersion: 1, id: "r", type: "RollOutcome",
+      data: {domains: ["healing.spell"], outcome: "reroll", threshold}}]}).ok, false, String(threshold));
+  }
+  // Only healing reads it: on damage dice it would never fire, so it is refused.
+  const onDomains = domains => collectRuleElementContributions({ruleElements: [{schemaVersion: 1, id: "r", type: "RollOutcome",
+    data: {domains, outcome: "reroll", threshold: 1}}]}).ok;
+  assert.deepEqual([["healing"], ["healing.spell"], ["damage.unarmed"], ["healing", "damage"]].map(onDomains), [true, true, false, false]);
+  // The healer's runtime `reroll` (combat statistics) on each die term, keeping a higher one it has and never on every face.
+  const definition = {schemaVersion: 1, id: "action:mend", targeting: {type: "self"}, healing: [
+    {id: "healing-1", healingType: "healing", expression: {type: "add", terms: [{type: "dice", number: 2, faces: 8}, {type: "constant", value: 3}]}},
+    {id: "healing-2", healingType: "healing", expression: rerolled(10, 2)},
+    {id: "healing-3", healingType: "healing", expression: {type: "dice", number: 1, faces: 1}},
+    {id: "healing-4", healingType: "temporary", expression: {type: "dice", number: 1, faces: 8}}]};
+  const [sum, high, single, temporary] = actionDefinitionToResolverInput(definition, {actorSystem: {}, healing: {modifierTotal: 0, reroll: 1}}).healing.components;
+  assert.deepEqual(sum.expression.terms[0], {type: "dice", number: 2, faces: 8, reroll: 1});
+  assert.deepEqual([high.dice.modifiers, single.dice.modifiers], [["r<=2"], undefined]);
+  assert.equal(temporary.dice.modifiers, undefined, "Temporary Hit Points restore none: their die is not rerolled");
+  assert.equal(actionDefinitionToResolverInput(definition, {actorSystem: {}}).healing.components[0].expression.terms[0].reroll, undefined,
+    "no reroll without the rule");
 });

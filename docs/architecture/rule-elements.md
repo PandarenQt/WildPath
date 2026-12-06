@@ -1092,9 +1092,31 @@ Fortitude: `{type: "Modifier", data: {domains: ["healing.received"], valueExpres
 Points, you can regain additional Hit Points equal to your <Ability> modifier", with the pool when "Once you've regained
 these additional Hit Points, you can't do so again until the start of your next turn" follows (`receivedHealingRules`).
 Other uses: a homebrew blessing healing 2 more, a curse with a negative value (healing never goes below nothing).
-shortcut: a dice Modifier here adds nothing, so Chef's Replenishing Meal 1d8 stays by hand; Beacon of Hope's maximum
-healing is not built; the chat card shows the healing rolled, the floating text what was regained; a rolled-back heal
-keeps its pool spent; a Hit Point edit on the sheet counts as healing, as the cap above already does.
+A dice Modifier (2026-12-06, leftover healing-received-max-dice) is rolled as the write is made, by the dice policy
+(`rollAmount`), and shown in chat; closed unrolled it adds nothing. A rest's Hit Point Dice spend (`spendHitDice`, its
+write passing `{wildpath: {hitDice: true}}`) reads `healing.received.hitDie` beside `healing.received`, so Chef's
+Replenishing Meal is `{type: "Modifier", data: {domains: ["healing.received.hitDie"], valueExpression: {type: "dice",
+number: 1, faces: 8}}}` on the effect the creature fed carries (the converter's `hitDieHealingBonusRules`, read on an
+effect with no changes of its own, from "spends one or more Hit Point Dice to regain Hit Points regains an extra 1d8 Hit
+Points"). shortcut: a dice Modifier's prompt holds the write until answered; the chat card shows the healing rolled, the
+floating text what was regained; a rolled-back heal keeps its pool spent; a Hit Point edit on the sheet counts as
+healing, as the cap above already does; Hit Point Dice an Action spends (spend-amount) do not read
+`healing.received.hitDie`.
+
+**Regaining the most any healing gives (2026-12-06, leftover healing-received-max-dice).** A `RollOutcome` `maximum` on
+`healing.received`, with no other fields, belongs to the healed creature (`WildPathActor#healingMaximized`): Beacon of
+Hope, `{"type": "RollOutcome", "data": {"domains": ["healing.received"], "outcome": "maximum"}}` on its Hopeful effect
+(the converter's `maximumHealingRule`, from "regains the maximum number of Hit Points possible from any healing").
+- An Action's healing: its authority marks each such target (`healing.maximumByTarget`, by Token), `rollEachComponent`
+  keeps each rolled healing component's highest total (`metadata.maximum`: every die at its largest face, its flat part
+  and healing bonus, through `hitDiceSpend` for Hit Point Dice), and `resolveActionHealing` gives that creature the
+  maximum where the others take the roll. A divided share (Mass Heal's) is its user's pick, not a roll, so it is kept.
+  Temporary Hit Points (`healingType` "temporary": False Life) are not healing and keep their roll.
+- A dice `healing.received` Modifier counts at its highest, unrolled (a bonus; a penalty's dice are still rolled).
+- A rest's Hit Point Dice heal at their largest face, as `maximum` on `healing.hitDie` does.
+Other uses: a homebrew shrine's blessing, a curse-breaker's aura. shortcut: healing an Action gives its own user
+or one creature it picks (`ownHealing`, its own user's or `appliesTo.from` "target" or "area": Vampiric Touch's, Land's
+Aid's) is not maximized; a reaction child's targets are not marked.
 - `inSunlight` (2026-10-15): the rolling creature stands in sunlight. It is set on its own attacks, checks (initiative
   included), saves, and its automatic triggers. Sunlight Sensitivity is `{equals: {path: "inSunlight", value: true}}` on
   `attack` and `check`.
@@ -1367,6 +1389,14 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   Critical and Savage Attacks fit the same shape. shortcut: with several components of that type, only the first gains it.
 - Both are read only when the Action's damage has one of `damageTypes` (`actionCombatStatistics`: `criticalDice`,
   `rerollDice`).
+- `reroll` (2026-12-06, leftover healing-received-max-dice) on `healing.spell` or `healing` (the healer's), `{threshold:
+  1-19}`: its healing dice showing `threshold` or lower are rolled once more, the dice term's own `reroll` (`1d8r1`,
+  `1d10r<=2`). `actionCombatStatistics` gives the highest that applies as the healing statistic's `reroll`, and the
+  definition's healing expressions take it on each dice term with more faces, keeping a higher one they have. Healer's
+  Healing Rerolls: `{domains: ["healing.spell"], outcome: "reroll", threshold: 1}` (the converter's `healingRerollRule`).
+  Validation refuses it on any other domain (nothing else reads it); Temporary Hit Points' dice are not rerolled.
+  Other uses: a homebrew healer rerolling 1s and 2s on every heal (`healing`, threshold 2). shortcut: a creature's damage
+  dice have no such reroll (Tavern Brawler's stays by hand).
 - `maximum` (2026-11-29, gap-analysis fw-objects) on `damage.*`, with no other fields: the attack's own damage dice (its
   definition's components, not extra damage such as Sneak Attack or a 20's extra) are at their highest, unrolled
   (`actionCombatStatistics`: `maximumDice`; each own component's `metadata.maximized`, which `rollEachComponent` reads as

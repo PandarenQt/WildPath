@@ -10499,6 +10499,15 @@ test("shared healing (a Trigger of kind shared-healing: Life Bond, homebrew): a 
   assert.deepEqual(await bonds(), [], "Life Bond's own defaults: a cantrip-level cast (0) is not level 1+");
 });
 
+test("a healed target that regains the most any healing gives (Beacon of Hope) is marked by its Token for the healing stage", async t => {
+  const f = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "healing:cure", label: "Cure", tags: ["spell"],
+    targeting: {type: "single", required: true, count: 1}, healing: [{id: "cure", expression: {type: "dice", number: 2, faces: 8}}]});
+  const healing = async () => (await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: f.intent, game: f.game})).options.healing;
+  assert.equal((await healing())?.maximumByTarget, undefined, "no rule: nobody marked");
+  f.targetActor.healingMaximized = () => true;
+  assert.deepEqual((await healing()).maximumByTarget, {[f.targetToken.id]: true});
+});
+
 test("healing its own creature by the damage dealt (appliesTo: \"source\") commits on it; a spell's is shared with its bonded steed, another's not", async t => {
   const touch = tags => ({schemaVersion: 1, id: "action:touch", label: "Touch", ...(tags ? {tags} : {}),
     costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}, range: {type: "touch"},

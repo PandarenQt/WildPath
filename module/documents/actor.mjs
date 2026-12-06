@@ -122,7 +122,7 @@ export default class WildPathActor extends Actor {
       foundry.utils.setProperty(changes, "system.resources.health.value", health.value);
       ui.notifications?.info(game.i18n.format("WILDPATH.NOTIFY.NoHealing", {name: this.name}));
     }
-    if ( !options?.wildpath?.notHealing && !undo ) this.receiveHealing(changes);
+    if ( !options?.wildpath?.notHealing && !undo ) await this.receiveHealing(changes, {hitDice: options?.wildpath?.hitDice === true});
     // Nor gain Temporary Hit Points (`ResourceCap` on `temporaryHealth` at 0: a swarm).
     const gained = foundry.utils.getProperty(changes, "system.resources.health.temp");
     if ( Number.isFinite(gained) && (gained > (Number(health?.temp) || 0)) && (this.system.resourceCaps?.temporaryHealth === 0) && !undo ) {
@@ -144,10 +144,13 @@ export default class WildPathActor extends Actor {
    * has a use and spends one, once it has had a turn in a started combat it fights in: a pool refilled each turn is "until
    * the start of your next turn". Outside combat, and before its first turn in one (its pool may still be spent from the
    * last), it is never used up, as a once-a-turn rule. Nothing is spent when nothing is added (healed to full).
-   * shortcut: a dice Modifier (Chef's 1d8) adds nothing, a rolled-back heal keeps its pool spent, and before its first turn
-   * in a combat it is not limited; upgrade when content needs them.
+   * A dice Modifier is rolled by the dice policy and shown in chat (closed unrolled, it adds nothing), or at its highest
+   * while the creature regains the most any healing gives (healingMaximized). A rest's Hit Point Dice (`hitDice`) read
+   * `healing.received.hitDie` too (Chef's Replenishing Meal: 1d8 more).
+   * shortcut: a dice Modifier's prompt holds the write until answered, a rolled-back heal keeps its pool spent, and before
+   * its first turn in a combat it is not limited; upgrade when content needs them.
    */
-  receiveHealing(changes) {
+  async receiveHealing(changes, {hitDice=false}={}) {
     const health = this.system?.resources?.health;
     const raised = foundry.utils.getProperty(changes, "system.resources.health.value");
     if ( !(Number.isFinite(raised) && Number.isFinite(health?.value) && (raised > health.value) && (raised < health.max)) ) return;
@@ -155,14 +158,31 @@ export default class WildPathActor extends Actor {
     const token = creatureToken(this);
     const combat = combatTurnContext(token, token).targetActed === true;
     const left = id => Number(pools.find(pool => pool?.id === id)?.value) > 0;
-    const counted = (this.getStatistic("healing.received").applied ?? [])
+    const counted = (this.getStatistic(hitDice ? ["healing.received", "healing.received.hitDie"] : "healing.received").applied ?? [])
       .filter(modifier => Number.isFinite(modifier.value) && !(combat && modifier.metadata?.fromPool && !left(modifier.metadata.fromPool)));
-    const healed = Math.clamp(raised + counted.reduce((sum, modifier) => sum + modifier.value, 0), health.value, health.max);
+    let added = 0;
+    for ( const modifier of counted ) added += modifier.dice ? await this.receivedDice(modifier) : modifier.value;
+    const healed = Math.clamp(raised + added, health.value, health.max);
     if ( healed === raised ) return;
     foundry.utils.setProperty(changes, "system.resources.health.value", healed);
     const spent = new Set(combat ? counted.map(modifier => modifier.metadata?.fromPool).filter(Boolean) : []);
     if ( spent.size ) foundry.utils.setProperty(changes, "system.pools", pools.map(pool => (spent.has(pool.id)
       ? {...pool, value: Number(pool.value) - 1} : pool)));
+  }
+
+  /** A received-healing dice Modifier's amount: its dice at their highest under healingMaximized (a bonus only), else rolled. */
+  async receivedDice(modifier) {
+    const {number, faces, sign} = modifier.dice;
+    if ( (sign > 0) && this.healingMaximized() ) return number * faces;
+    const title = game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: modifier.label ?? ""});
+    const result = await rollAmount(modifier.valueExpression, {actor: this, actorSystem: this.system}, title);
+    if ( result?.rolls.length ) await result.rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}), flavor: title});
+    return result?.total ?? 0;
+  }
+
+  /** Whether it regains the most any healing can give (`RollOutcome` `maximum` on `healing.received`: Beacon of Hope). */
+  healingMaximized() {
+    return this.getRollOutcomes(["healing.received"]).some(outcome => outcome.outcome === "maximum");
   }
 
   /** Every client raises the change in health over the creature's visible Tokens. */
@@ -670,14 +690,15 @@ export default class WildPathActor extends Actor {
    * Never call it from inside a record sync (it would wait on itself).
    * @param {Record<string, number>} [values]
    * @param {object} [updates]
+   * @param {object} [operation]  The update's options (`{wildpath: {hitDice: true}}`: a rest's Hit Point Dice).
    * @returns {Promise<object>} what was written ({} when nothing)
    */
-  updatePools(values={}, updates={}) {
+  updatePools(values={}, updates={}, operation={}) {
     const write = this.#recordSync.then(async () => {
       const written = {...updates};
       if ( !foundry.utils.isEmpty(values) ) written["system.pools"] = this.toObject(true).system.pools
         .map(pool => (Object.hasOwn(values, pool.id) ? {...pool, value: values[pool.id]} : pool));
-      if ( !foundry.utils.isEmpty(written) ) await this.update(written);
+      if ( !foundry.utils.isEmpty(written) ) await this.update(written, operation);
       return written;
     });
     this.#recordSync = write.catch(() => {}); // its caller has the error; later syncs still run
@@ -1252,12 +1273,15 @@ export default class WildPathActor extends Actor {
   /**
    * Spend Hit Dice on a short rest (2024): `{faces: count}`, each healing its roll plus the Fortitude modifier, at
    * least 1 (0 under the 2014 rules), rolled in chat. Its Hit Die outcomes apply: under `maximum` nothing is rolled
-   * (each die heals its largest face), and `factor` multiplies the healing. Returns the hit points regained.
+   * (each die heals its largest face), and `factor` multiplies the healing; so does `maximum` on `healing.received`
+   * (healingMaximized: Beacon of Hope). Its write reads `healing.received.hitDie` (receiveHealing). Returns the hit points
+   * regained before those.
    */
   async spendHitDice(dice) {
     const fortitude = actorAbilityModifier(this, "fortitude") ?? 0;
     const minimum = game.settings.get("wildpath", "rulesVersion") === "2014" ? 0 : 1;
     const outcomes = this.hitDieOutcomes();
+    if ( this.healingMaximized() ) outcomes.maximum = true;
     let healed = 0;
     const values = {};
     for ( const [faces, wanted] of Object.entries(dice ?? {}) ) {
@@ -1287,7 +1311,8 @@ export default class WildPathActor extends Actor {
     }
     if ( foundry.utils.isEmpty(values) ) return 0;
     const health = this.system.resources.health;
-    await this.updatePools(values, {"system.resources.health.value": Math.min(health.max, health.value + healed)});
+    await this.updatePools(values, {"system.resources.health.value": Math.min(health.max, health.value + healed)},
+      {wildpath: {hitDice: true}});
     return healed;
   }
 

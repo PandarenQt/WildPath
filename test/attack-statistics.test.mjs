@@ -405,6 +405,11 @@ test("spell riders (SRD): Potent Spellcasting on a cantrip, Empowered Evocation,
   const cure = pack("cure-wounds-").system.definition;
   assert.deepEqual(actionCombatStatistics(life, cure, {context: {castLevel: 2}}).healing, {modifierTotal: 4}, "2 + level 2");
   assert.equal(actionCombatStatistics(life, cure, {context: {castLevel: null}}).healing, undefined, "no slot: nothing");
+  // Healer's Healing Rerolls: a reroll of 1s on its spells' healing dice, the highest threshold that applies; not on other healing.
+  const rerolls = caster([1, 2].map(threshold => ({schemaVersion: 1, id: `reroll-${threshold}`, type: "RollOutcome",
+    data: {domains: ["healing.spell"], outcome: "reroll", threshold}})));
+  assert.deepEqual(actionCombatStatistics(rerolls, cure).healing, {modifierTotal: 0, reroll: 2});
+  assert.equal(actionCombatStatistics(rerolls, {...cure, tags: []}).healing, undefined, "a heal that is no spell");
 });
 
 test("cantrip invocations (SRD, house rule): Agonizing Blast adds Charisma to every cantrip; Repelling Blast answers a cantrip's hit", async () => {

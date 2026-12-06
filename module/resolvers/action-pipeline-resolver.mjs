@@ -3121,8 +3121,14 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
       data: {requestId, rollRequest, validation: normalized.validation}})};
     let [rolled] = rollResultToDamageComponents({result: normalized.result, components: [components[index]]});
     // Set once with its amount, so a resumed state never floors or doubles it again. Its flat part is in the total already.
-    if ( hitDie ) rolled = {...rolled, amount: hitDiceSpend(Number(hitDie.count) || 0, 0, 0,
-      {minimum: Number(hitDie.minimum) || 0, factor: Number(outcomes.factor) || 1}).healing(rolled.amount)};
+    const spent = total => (hitDie ? hitDiceSpend(Number(hitDie.count) || 0, 0, 0,
+      {minimum: Number(hitDie.minimum) || 0, factor: Number(outcomes.factor) || 1}).healing(total) : total);
+    if ( hitDie ) rolled = {...rolled, amount: spent(rolled.amount)};
+    // The most it can heal (`metadata.maximum`), for a creature its rules give that (`healing.maximumByTarget`: Beacon of Hope).
+    // Temporary Hit Points are not healing, so they keep their roll.
+    if ( (kind === "healing") && (rolled.healingType !== "temporary") && Object.keys(values?.maximumByTarget ?? {}).length ) {
+      rolled = {...rolled, metadata: {...(rolled.metadata ?? {}), maximum: spent(highestRoll(rollRequest))}};
+    }
     // The damage modifier rolled with this component's dice; it must not be added again to its amount.
     const modifierRolled = (kind !== "sourceDamage") && (index === modifierComponentIndex(values));
     values = {...values, components: components.map((component, i) => (i === index ? rolled : component)),
@@ -3372,6 +3378,9 @@ function dividedHealing(state, input) {
         reason: `The shares must be whole numbers adding up to no more than ${total}.`, errors: [{requestId, value: clonePlain(given ?? null)}]})};
     }
     const {divided: _divided, cap: _cap, ...own} = component;
+    // A share is its user's pick, not a roll for its creature: no maximum of the roll (Beacon of Hope's) stands in for it.
+    const {maximum: _maximum, ...metadata} = own.metadata ?? {};
+    own.metadata = metadata;
     for ( const [index, target] of targets.entries() ) {
       if ( !(shares[index] > 0) ) continue;
       let amount = Math.max(shares[index] + bonus, 0);

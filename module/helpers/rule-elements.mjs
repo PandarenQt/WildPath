@@ -1191,12 +1191,16 @@ function rollOutcomeRuleElement(ruleElement) {
   // `attack.targetType` "object"). `damage-types` on `damage.*`: its attack's own damage parts may each deal one of
   // `damageTypes` instead of their own, picked for each creature hit as an ExtraDamage's `damageTypes` are (Exceptional
   // Training's Force on a Primal Companion beast's hits).
+  // `maximum` on `healing.received`: its creature regains the most any healing gives it, each rolled healing's dice at their
+  // highest for it alone, a dice `healing.received` Modifier too, and its Hit Point Dice on a rest (Beacon of Hope).
+  // `reroll` on `healing` or `healing.spell`: its creature's healing dice showing `threshold` or lower are rolled once more,
+  // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double",
-    "damage-types"].includes(data.outcome) ) {
+    "damage-types", "reroll"].includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, minimum-score, half-on-success, ignore-resistance, "
-      + "reroll-damage-die, critical-dice, maximum, double or damage-types.");
+      + "reroll-damage-die, critical-dice, maximum, double, damage-types or reroll.");
   }
   const count = (data.count == null) ? 1 : Number(data.count);
   if ( (data.outcome === "reroll-damage-die") && !(Number.isInteger(count) && (count >= 1) && (count <= 10)) ) {
@@ -1223,7 +1227,15 @@ function rollOutcomeRuleElement(ruleElement) {
   if ( (data.outcome === "minimum-natural") && !(Number.isInteger(threshold) && (threshold >= 1) && (threshold <= 20)) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A minimum-natural RollOutcome needs a threshold from 1 to 20.");
   }
-  const thresholded = ["critical-range", "minimum-natural"].includes(data.outcome) && !widens;
+  // A die is never rerolled on every face, so the reader keeps it below each die's faces.
+  if ( (data.outcome === "reroll") && !(Number.isInteger(threshold) && (threshold >= 1) && (threshold <= 19)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A reroll RollOutcome needs a threshold from 1 to 19.");
+  }
+  // Only healing reads it (actionCombatStatistics); on any other domain it would never fire.
+  if ( (data.outcome === "reroll") && domains.some(domain => !["healing", "healing.spell"].includes(domain)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A reroll RollOutcome applies to healing or healing.spell only.");
+  }
+  const thresholded = ["critical-range", "minimum-natural", "reroll"].includes(data.outcome) && !widens;
   return success({
     rollOutcomes: [{id: data.id ?? ruleElement.id, outcome: data.outcome, domains, ...(thresholded ? {threshold} : {}), ...(widens ? {widen} : {}),
       ...(["ignore-resistance", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) ? {damageTypes} : {}),
