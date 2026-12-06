@@ -2753,13 +2753,15 @@ export function formulaExpression(formula, {spell=false, ability=null, scales={}
     })
     // A creature's spell save DC is its number; a character's is 8 + proficiency + spellcasting modifier.
     .replace(/@attributes\.spell\.dc/g, spellDC == null ? "(8 + prof + spellmod)" : String(spellDC))
+    .replace(/@attributes\.spell\.mod\b/g, "spellmod")
     // "(@abilities.wis.mod)d8": dice as many as an ability modifier (Sear Undead).
     .replace(/\(@abilities\.(str|dex|con|int|wis|cha)\.mod\)\s*d\s*(\d+)/gi, (_, key, faces) => variable({type: "dice",
       number: {type: "ability-modifier", ability: ABILITY_MAP[key.toLowerCase()]}, faces: Number(faces)}))
     .replace(/@abilities\.(str|dex|con|int|wis|cha)\.mod/gi, (_, key) => `mod(${ABILITY_MAP[key.toLowerCase()]})`)
     .replace(/@mod\b/g, (spell || !ability) ? "spellmod" : `mod(${ability})`)
     .replace(/@(?:attributes\.)?prof\b/g, "prof")
-    .replace(/@classes\.([a-z0-9-]+)\.levels/gi, (_, id) => `level(${id.toLowerCase()})`)
+    // Older data spells it "@classes.warrior.system.levels" (a sidekick's Second Wind).
+    .replace(/@classes\.([a-z0-9-]+)(?:\.system)?\.levels/gi, (_, id) => `level(${id.toLowerCase()})`)
     .replace(/@details\.level/g, "level")
     .replace(/@item\.level/g, castLevel == null ? "@item.level" : ((typeof castLevel === "object") ? variable(castLevel) : String(castLevel)))
     .replace(/@details\.cr/g, challenge == null ? "@details.cr" : String(challenge))
@@ -12824,17 +12826,24 @@ function convertActivity({document, activity, system, spell, level, scales, note
   for ( const [index, part] of (activity.damage?.parts ?? []).entries() ) {
     const faces = perUse(part)?.[1];
     if ( faces ) spent = {id: `damage-${index + 1}`, faces: Number(faces), collection: "damage"};
-    const expression = faces ? dice(1, Number(faces))
-      : partExpression(part, {spell, ability: attackAbility ?? saveAbility, scales, notes, label: `damage ${index + 1}`, pool: pool?.id});
+    const cantrip = spell && !level && (part.scaling?.mode === "whole");
+    // A cantrip part with no dice at first ("0d8 + modifier", gaining 1d8 at 5th level) is the rider a weapon hit sets off
+    // (it leaps to another creature, or follows the target's move); as its own Action it would never miss, so by hand.
+    if ( cantrip && !part.custom?.enabled && (number(part.number) === 0) && number(part.denomination) ) {
+      notes.push(`damage ${index + 1}: a cantrip's damage after a weapon hit (0d${part.denomination}${part.bonus ? ` + ${part.bonus}` : ""}) is by hand`);
+      continue;
+    }
+    const leveled = faces ? null : castLevelDice(part, {spell, level, scales});
+    const expression = faces ? dice(1, Number(faces)) : (leveled?.expression
+      ?? partExpression(part, {spell, ability: attackAbility ?? saveAbility, scales, notes, label: `damage ${index + 1}`, pool: pool?.id}));
     if ( !expression ) continue;
     const types = (part.types ?? []).filter(type => DAMAGE_TYPES.includes(type));
     if ( types.length > 1 ) typeChoices.push({id: `damage-type-${index + 1}`, type: "damage-type", label: "Damage type", required: true,
       allowedDamageTypes: types, effects: [{type: "replaceDamageType", componentIds: [`damage-${index + 1}`],
         damageTypeChoiceId: `damage-type-${index + 1}`}]});
     else if ( (part.types ?? []).length > 1 ) notes.push(`damage ${index + 1}: a choice of ${part.types.join("/")} uses ${part.types[0]}`);
-    const scale = slotScaling(part, {spell, level});
+    const scale = leveled ? (leveled.dice ? {dice: leveled.dice} : null) : slotScaling(part, {spell, level});
     if ( scale?.byHand ) notes.push(`upcast: damage ${index + 1} ${scale.byHand} (by hand)`);
-    const cantrip = spell && !level && (part.scaling?.mode === "whole");
     damage.push({id: `damage-${index + 1}`, expression: cantrip ? cantripTable(expression) : expression, damageType: part.types?.[0] ?? "untyped",
       provenance: spell ? "spell-base" : "additional", ...(scale?.dice ? {scaleDice: scale.dice} : {}), ...(scale?.bonus ? {scaleBonus: scale.bonus} : {})});
   }
@@ -13413,6 +13422,25 @@ function slotScaling(part, {spell, level}) {
   return (dice || bonus) ? {...(dice ? {dice} : {}), ...(bonus ? {bonus} : {})} : null;
 }
 
+/**
+ * A spell's damage part whose dice its cast level counts ("(@item.level - 3)d10": Jallarzi's Storm of Radiance): its
+ * dice at the spell's own level (`expression`) and the same dice more for each slot level above (`dice`, none for a 9th-level
+ * spell). Null for anything else, dice that grow unevenly ("(floor(@item.level - 1)/2)d8": every other level) among them.
+ */
+function castLevelDice(part, {spell, level, scales}) {
+  const formula = part?.custom?.enabled ? String(part.custom.formula ?? "") : "";
+  if ( !spell || !level || !formula.includes("@item.level") ) return null;
+  const counts = Array.from({length: 10 - level}, (_, offset) => {
+    const expression = formulaExpression(formula, {spell, scales, castLevel: level + offset});
+    const count = (expression?.type === "dice") ? evaluateValueExpression(expression.number ?? 1, {}) : null;
+    return (count?.ok && Number.isInteger(count.value) && (count.value > 0)) ? {count: count.value, faces: expression.faces} : null;
+  });
+  if ( !counts.every(entry => entry && (entry.faces === counts[0].faces)) ) return null;
+  const step = (counts.length > 1) ? counts[1].count - counts[0].count : 0;
+  if ( (counts.length > 1) && !((step > 0) && counts.every((entry, offset) => entry.count === counts[0].count + (step * offset))) ) return null;
+  return {expression: dice(counts[0].count, counts[0].faces), ...(step ? {dice: {number: step, faces: counts[0].faces}} : {})};
+}
+
 const SLOT_TOKEN = "{{spell-slot}}";
 
 /**
@@ -13460,7 +13488,10 @@ export function scaleTables(documents=[]) {
     for ( const advancement of Object.values(document.system?.advancement ?? {}) ) {
       const kind = advancement.configuration?.type;
       // A distance scale (Unarmored Movement's +10 to +30 feet) is its numbers, in feet.
-      if ( (advancement.type !== "ScaleValue") || !["number", "dice", "distance"].includes(kind) ) continue;
+      // A string scale holding only numbers (Tasha's Alchemist's "1", "2", "3" elixirs) is a number scale; one holding
+      // words (a Rune Knight's "Large") is not read.
+      const numeric = (kind === "string") && Object.values(advancement.configuration.scale ?? {}).every(entry => number(entry?.value) != null);
+      if ( (advancement.type !== "ScaleValue") || !(["number", "dice", "distance"].includes(kind) || numeric) ) continue;
       const id = advancement.configuration.identifier || slugify(advancement.title);
       // A number scale is its numbers; a dice scale is {number, faces} (Sneak Attack 1d6 ... 10d6; Martial Arts d6 ... d12).
       const rows = Object.fromEntries(Object.entries(advancement.configuration.scale ?? {})
