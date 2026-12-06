@@ -3032,6 +3032,10 @@ function createComponentRollStage({id, kind, rollType, request}) {
       const empowered = (kind === "damage") ? empoweredReroll(current, input, values, id) : null;
       if ( empowered?.wait || empowered?.fail ) return empowered.wait ?? empowered.fail;
       if ( empowered?.values ) ({values, state: current} = empowered);
+      // Sorcerous Burst: each die showing its `explode.on` face rolls one more, once every reroll is done.
+      const exploded = (kind === "damage") ? explodedDice(current, input, values, id) : null;
+      if ( exploded?.wait || exploded?.fail ) return exploded.wait ?? exploded.fail;
+      if ( exploded ) ({values, state: current} = exploded);
       if ( kind === "damage" ) values = lessPenaltyDamage(values);
       // Each further hit of a repeatable attack rolls its own damage (Scorching Ray's second and third rays).
       const more = (kind === "damage") ? instanceHitRolls(current, input, values, {id, rollType}) : null;
@@ -3398,6 +3402,71 @@ function rolledDamageDice(state, component) {
     const shown = dice.map((_, index) => Number((answer.choices?.[id] ?? answer)[`die-${index}`]));
     if ( shown.every((value, index) => Number.isInteger(value) && (value >= 1) && (value <= dice[index].faces)) && (sum(shown) === total) ) return summary(shown);
   }
+}
+
+/**
+ * Exploding damage dice (a component's `explode: {on, max}`, max worked out to a number: Sorcerous Burst's 8s, up to its
+ * spellcasting modifier): each of its dice showing `on` rolls one more of its size, as its own RollRequest so physical dice
+ * answer it too, and each extra die showing `on` rolls another, up to `max` extra dice in all; their total is added to the
+ * component, which records how many (`metadata.exploded`). Without each die's face (a total typed in), its dice show `on`
+ * only when the total says every one does (one die, or all at their highest).
+ * shortcut: a repeatable attack's further hits and its source's damage do not explode; upgrade when content needs it.
+ * `{wait}` while one rolls, `{values, state}` once done, null with nothing to explode.
+ */
+function explodedDice(state, input, values, stageId) {
+  const due = component => component?.explode && (component.amount != null) && (component.metadata?.exploded == null);
+  if ( !normalizeArray(values?.components).some(due) ) return null;
+  let current = state;
+  const components = [...values.components];
+  for ( const [i, component] of components.entries() ) {
+    if ( !due(component) ) continue;
+    const {on, max} = component.explode;
+    const asked = current.rollResults.find(entry => entry.rollRequest?.id === component.metadata?.rollRequestId)?.rollRequest;
+    const dice = normalizeArray(asked?.definition?.dice);
+    const faces = Number(dice[0]?.faces) || Number(component.dice?.faces) || 0;
+    // How many of `count` dice show `on`: their faces, else what their dice total (`total`) can only be.
+    const shown = (results, count, total) => (results.length === count ? results.filter(face => face === on).length
+      : (((count === 1) || (on === faces)) && (total === count * on) ? count : 0));
+    const number = dice.reduce((sum, die) => sum + (Number(die.number) || 0), 0);
+    const ownFaces = normalizeArray(component.dice?.results).map(Number);
+    // Its amount, not `rolled`: the input rebuilt from the definition after a wait keeps only the amount.
+    let owed = Math.min(shown(ownFaces, number, (Number(component.amount) || 0) - (Number(asked?.definition?.modifierTotal) || 0)), max);
+    let extra = 0;
+    let added = 0;
+    for ( let round = 1; (owed > 0) && faces; round++ ) {
+      const requestId = requestIdFor(current, `damage-roll:explode:${i}:${round}`);
+      const rollRequest = createDamageRollRequest({id: requestId, resolutionId: current.id, type: ROLL_TYPES.CUSTOM, formula: `${owed}d${faces}`,
+        definition: {dice: [{number: owed, faces}]}, visibility: values.visibility ?? input.context?.messageMode, source: current.source ?? input.source ?? null, chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER,
+        authority: {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER}, metadata: {rollKind: "damage-explode", componentId: component.id ?? null}});
+      // A round kept by a wait for a later one is read again, not accepted twice (a completed request is refused).
+      const kept = current.rollResults.find(entry => entry.requestId === requestId)?.rollResult;
+      const accepted = kept ? null : getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
+      if ( !kept && !accepted ) return {wait: waitResolutionStage({
+        state: updateResolutionState(current, {input: {...input, damage: {...values, components}},
+          rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
+        request: createResolutionRequest({id: requestId, resolutionId: current.id, stageId, type: RESOLUTION_REQUEST_TYPES.ROLL,
+          expectedResponseType: "roll-result", chooser: rollRequest.chooser, authority: rollRequest.authority,
+          validation: {rollRequestId: requestId, semanticType: rollRequest.type, requireNatural: false, formula: rollRequest.formula},
+          payload: {actionDefinitionId: current.actionDefinition?.id ?? null, rollKind: "damage-explode", rollRequest, targets: input.targets ?? []}}),
+        reason: "A damage die showed its exploding face: one more die is rolled."})};
+      const request = kept ? null : rollRequestFromAcceptedResponse(accepted, () => rollRequest);
+      const normalized = kept ? {ok: true, result: kept}
+        : normalizeRollResponseValue(accepted.response.value, {request, completedRequestIds: completedRollRequestIds(current)});
+      if ( !normalized.ok ) return {fail: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
+        errors: [{code: normalized.code, reason: normalized.reason, requestId}], data: {requestId}})};
+      const total = Number(normalized.result.total) || 0;
+      const results = normalizeArray(normalized.result.dice?.[0]?.results).map(result => Number(result?.result ?? result)).filter(Number.isFinite);
+      added += total;
+      extra += owed;
+      owed = Math.min(shown(results, owed, total), max - extra);
+      if ( !kept ) current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, request),
+        rollResults: [...current.rollResults, {requestId, type: "damage-roll", semanticType: normalized.result.type, rollRequest: request,
+          rollResult: normalized.result, roll: {total}}]});
+    }
+    components[i] = {...component, amount: (Number(component.amount) || 0) + added, rolled: (Number(component.rolled) || 0) + added,
+      metadata: {...(component.metadata ?? {}), exploded: extra}};
+  }
+  return {values: {...values, components}, state: current};
 }
 
 function createDamageStage() {

@@ -3270,12 +3270,23 @@ function withoutAddedMod(part) {
     ...(part.bonus ? {bonus: strip(String(part.bonus)).replace(/^0$/, "")} : {})};
 }
 
+/**
+ * A custom formula's exploding dice ("1d8x@mod=8", 2024 Sorcerous Burst: each 8 rolls another d8, at most its modifier
+ * more) as a damage part's `explode: {on, max}`, its most a ValueExpression; null for any other formula or one with no most.
+ */
+export function explodeOf(formula, {spell=false, ability=null}={}) {
+  const read = /^\s*\d+d\d+x([^=<>\s]+)=(\d+)\s*$/iu.exec(String(formula ?? ""));
+  const max = read ? formulaExpression(read[1], {spell, ability}) : null;
+  return max == null ? null : {on: Number(read[2]), max};
+}
+
 /** A dnd5e damage or healing part as a ValueExpression; notes what it leaves out. */
-function partExpression(part, {spell, ability, scales, notes, label, pool=null}) {
-  // Exploding dice (2024 Sorcerous Burst's "1d8x@mod=8"): its dice. shortcut: an 8 rolls no extra die; upgrade when dice explode.
+function partExpression(part, {spell, ability, scales, notes, label, pool=null, explodes=false}) {
+  // Exploding dice (2024 Sorcerous Burst's "1d8x@mod=8"): its dice, their explosion its part's `explode` where the caller
+  // reads it (explodeOf), else a note.
   const exploding = /^\s*(\d+)d(\d+)x/iu.exec(String(part?.custom?.formula ?? ""));
   if ( part?.custom?.enabled && exploding ) {
-    notes.push(`${label}: its dice don't explode ("${part.custom.formula}")`);
+    if ( !explodes ) notes.push(`${label}: its dice don't explode ("${part.custom.formula}")`);
     return dice(Number(exploding[1]), Number(exploding[2]));
   }
   if ( part?.custom?.enabled ) {
@@ -14679,8 +14690,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
       continue;
     }
     const leveled = faces ? null : castLevelDice(part, {spell, level, scales});
+    const explode = (part.custom?.enabled && !faces && !leveled) ? explodeOf(part.custom.formula, {spell, ability: attackAbility ?? saveAbility}) : null;
     const expression = faces ? dice(1, Number(faces)) : (leveled?.expression
-      ?? partExpression(part, {spell, ability: attackAbility ?? saveAbility, scales, notes, label: `damage ${index + 1}`, pool: pool?.id}));
+      ?? partExpression(part, {spell, ability: attackAbility ?? saveAbility, scales, notes, label: `damage ${index + 1}`, pool: pool?.id,
+        explodes: Boolean(explode)}));
     if ( !expression ) continue;
     const types = (part.types ?? []).filter(type => DAMAGE_TYPES.includes(type));
     if ( types.length > 1 ) typeChoices.push({id: `damage-type-${index + 1}`, type: "damage-type", label: "Damage type", required: true,
@@ -14690,7 +14703,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const scale = leveled ? (leveled.dice ? {dice: leveled.dice} : null) : slotScaling(part, {spell, level});
     if ( scale?.byHand ) notes.push(`upcast: damage ${index + 1} ${scale.byHand} (by hand)`);
     damage.push({id: `damage-${index + 1}`, expression: cantrip ? cantripTable(expression) : expression, damageType: part.types?.[0] ?? "untyped",
-      provenance: spell ? "spell-base" : "additional", ...(scale?.dice ? {scaleDice: scale.dice} : {}), ...(scale?.bonus ? {scaleBonus: scale.bonus} : {})});
+      provenance: spell ? "spell-base" : "additional", ...(scale?.dice ? {scaleDice: scale.dice} : {}), ...(scale?.bonus ? {scaleBonus: scale.bonus} : {}),
+      ...(explode ? {explode} : {})});
   }
   // "takes 2d6 Cold damage and must succeed on a Strength saving throw or be pushed" (a Water Essence Shard's): its damage
   // is dealt whatever the save, though dnd5e may say none on a success.

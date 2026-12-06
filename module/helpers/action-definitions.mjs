@@ -1386,6 +1386,9 @@ function damageComponentForResolver({component, index, runtimeComponents, evalua
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
     ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
+    // Its most extra dice worked out for this creature (a spellcasting modifier), as the damage roll stage reads it.
+    ...(component.explode ? {explode: {on: component.explode.on,
+      max: Math.max(Math.floor(evaluateComponentExpression(component.explode.max, evaluationContext) ?? 0), 0)}} : {}),
     metadata: {
       ...(component.metadata ?? {}),
       ...(overlay.metadata ?? {}),
@@ -2550,6 +2553,12 @@ function validateDamage(components, errors, prefix="damage") {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.missOutcomePolicy`,
         "missOutcomePolicy is \"half\", \"none\", \"full\" or a multiplier of 0 or more."));
     }
+    if ( (component.explode != null) && !(Number.isInteger(component.explode?.on) && (component.explode.on >= 1)
+      && (component.explode.max != null)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.explode`,
+        "explode is {on: a die face of 1 or more, max: a ValueExpression}."));
+    }
+    validateValueExpressionShape(component.explode?.max, `${path}.explode.max`, errors);
   });
 }
 
@@ -3269,7 +3278,9 @@ function normalizeDamageDefinition(component={}, index=0) {
     ...(component.ignoreResistance === true ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity === true ? {ignoreImmunity: true} : {}),
     // What a creature its attack missed takes of it ("half": Acid Arrow's splash); kept only when written.
-    ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {})
+    ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
+    // Each die showing `on` rolls one more, up to `max` more (Sorcerous Burst's 8s); kept only when written.
+    ...((component.explode != null) ? {explode: clonePlain(component.explode)} : {})
   };
 }
 

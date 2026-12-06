@@ -1069,6 +1069,8 @@ export interface DamageDefinition {
   readonly damageTypeFrom?: "event";
   /** What a creature its attack missed takes of it, rounded down (Acid Arrow's splash: "half"); absent, nothing. */
   readonly missOutcomePolicy?: "half" | "none" | "full" | number;
+  /** Each of its dice showing `on` rolls one more, up to `max` extra dice in all (Sorcerous Burst's 8s, up to its spellcasting modifier). */
+  readonly explode?: {readonly on: number; readonly max: ValueExpression | number};
 }
 
 export interface HealingDefinition {

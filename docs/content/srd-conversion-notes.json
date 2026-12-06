@@ -847,9 +847,6 @@
     "activation: 12 hour is not an action-economy cost",
     "Simulacrum: its repair as its caster takes a Long Rest (100 GP of components per Hit Point restored, its rules turned off meanwhile) is by hand"
   ],
-  "Sorcerous Burst [phbsplSorcerousB]": [
-    "damage 1: its dice don't explode (\"1d8x@mod=8\")"
-  ],
   "Sovereign Glue [dmgSovereignGlue]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],

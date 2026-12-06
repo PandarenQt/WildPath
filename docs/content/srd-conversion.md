@@ -1393,7 +1393,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Solar | actors24 | Solar (22 items) | Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 1 hour is not an action-economy cost |
 | Soldier | origins24 | Soldier (background) | — |
 | Sorcerer | classes24 | Sorcerer (class) | — |
-| Sorcerous Burst | spells24 | Sorcerous Burst (automated) | damage 1: its dice don't explode ("1d8x@mod=8") |
+| Sorcerous Burst | spells24 | Sorcerous Burst (automated) | — |
 | Sorcerous Restoration | classes24 | Sorcerous Restoration (automated) | — |
 | Sorcery Incarnate | classes24 | Sorcery Incarnate (automated) | — |
 | Sovereign Glue | equipment24 | Sovereign Glue (gear), Sovereign Glue (Apply Glue) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |

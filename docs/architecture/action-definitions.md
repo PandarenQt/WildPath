@@ -1486,6 +1486,14 @@ Damage components preserve:
 - `missOutcomePolicy`, optional and kept only when written (2026-11-29): what a creature its attack missed takes of it,
   `"half"`, `"none"`, `"full"` or a multiplier of 0 or more, rounded down; absent or `"none"`, nothing (validated;
   rule-elements.md `half-on-success`)
+- `explode: {on, max}`, optional and kept only when written (2026-12-06): exploding dice. Once the part is rolled (after
+  any reroll of its dice), each of its dice showing face `on` rolls one more die of its size as its own RollRequest
+  (`damage-roll:explode:<index>:<round>`, so physical dice answer it too), and each extra die showing `on` rolls another,
+  up to `max` extra dice in all (a ValueExpression worked out for the creature, floored at 0: Sorcerous Burst's 8s up to
+  its spellcasting modifier); their total is added to the part, which records how many (`metadata.exploded`). Per part,
+  so a cantrip's later dice in the same part explode too. A typed total without each die's face shows `on` only when it
+  can only be that (one die, or every die at its highest). A repeatable attack's further hits and an Action's damage to
+  its own source do not explode. The converter reads dnd5e's `NdFx<max>=<face>` formula into it (validated)
 - provenance/category
 - weapon-size scaling metadata
 - predicates

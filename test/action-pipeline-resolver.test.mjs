@@ -1439,6 +1439,62 @@ test("Piercer: a critical piercing hit rolls one more die; a hit's lowest die be
   assert.deepEqual(used(missed.state), [], "a miss rolls nothing");
 });
 
+test("explode (a damage component's: Sorcerous Burst): each die showing its face rolls one more, up to max extra dice", async () => {
+  const burst = (id, explode, number=1) => planStagedActionResolution({id, actorSystem: actorSystem(1), source: {actorId: "actor-source"},
+    action: definitionAction({schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      damage: [{id: "burst", expression: {type: "dice", number, faces: 8}, damageType: "acid", provenance: "spell-base", ...(explode ? {explode} : {})}]}),
+    targets: [target("orc")]}).state;
+  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
+    requestId: state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}).state;
+  const formula = state => rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula;
+  const dice = results => ({total: results.reduce((sum, value) => sum + value, 0),
+    dice: [{number: results.length, faces: 8, results: results.map(result => ({result, active: true}))}]});
+  const amount = state => {
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return [state.input.damage.components[0].amount, state.input.damage.components[0].metadata.exploded];
+  };
+  let state = answer(burst("resolution:burst-8-8-3", {on: 8, max: 2}), dice([8]));
+  assert.equal(formula(state), "1d8", "the 8 rolls another d8");
+  state = answer(state, dice([8]));
+  assert.equal(formula(state), "1d8", "and that 8 another");
+  assert.deepEqual(amount(answer(state, dice([3]))), [19, 2], "8 + 8 + 3: two extra dice");
+  state = answer(answer(answer(burst("resolution:burst-max", {on: 8, max: 2}), dice([8])), dice([8])), dice([8]));
+  assert.deepEqual(amount(state), [24, 2], "the max reached: the third 8 rolls nothing more");
+  assert.deepEqual(amount(answer(burst("resolution:burst-none", {on: 8, max: 2}), dice([7]))), [7, 0], "no 8: no extra die");
+  assert.deepEqual(amount(answer(burst("resolution:burst-zero", {on: 8, max: 0}), dice([8]))), [8, 0], "max 0 adds none");
+  assert.deepEqual(amount(answer(burst("resolution:burst-off", null), dice([8]))), [8, undefined], "without explode an 8 is just 8");
+  // The extra die keeps the damage roll's visibility: a GM's private damage roll does not show its 8 publicly.
+  const hidden = planStagedActionResolution({id: "resolution:burst-gm", actorSystem: actorSystem(1), source: {actorId: "actor-source"},
+    context: {messageMode: "gm"}, action: definitionAction({schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []},
+      targeting: {type: "single", required: true, count: 1}, damage: [{id: "burst", expression: {type: "dice", number: 1, faces: 8},
+        damageType: "acid", provenance: "spell-base", explode: {on: 8, max: 2}}]}), targets: [target("orc")]}).state;
+  const firstVisibility = hidden.pendingRequests[0].payload.rollRequest.visibility;
+  assert.notEqual(firstVisibility, "public");
+  assert.equal(answer(hidden, dice([8])).pendingRequests[0].payload.rollRequest.visibility, firstVisibility);
+  // Two 8s on 2d8 (a cantrip's later dice): two extra dice at once, capped at max.
+  state = answer(burst("resolution:burst-two", {on: 8, max: 3}, 2), dice([8, 8]));
+  assert.equal(formula(state), "2d8");
+  state = answer(state, dice([8, 1]));
+  assert.equal(formula(state), "1d8", "the extra 8 owes one more");
+  assert.deepEqual(amount(answer(state, dice([8]))), [16 + 9 + 8, 3], "and the max of 3 stops the next");
+
+  // Physical dice: a typed total is the die's face for one die, and the extra die is asked of the physical roller too.
+  const physical = async (state, total) => {
+    const rollRequest = state.pendingRequests[0].payload.rollRequest;
+    const provided = await executeRollRequest({request: rollRequest, providers: [createPhysicalDiceProvider()],
+      context: {physicalRolls: {[rollRequest.id]: {requestId: rollRequest.id, resolutionId: rollRequest.resolutionId, type: rollRequest.type, total}}}});
+    assert.equal(provided.ok, true, JSON.stringify(provided));
+    return answer(state, provided.result);
+  };
+  state = await physical(burst("resolution:burst-physical", {on: 8, max: 2}), 8);
+  assert.equal(formula(state), "1d8", "a typed 8 on one d8 asks the extra die");
+  state = await physical(state, 5);
+  assert.deepEqual(amount(state), [13, 1]);
+  assert.equal(state.rollResults.at(-1).rollResult.provenance.type, "physical");
+  assert.deepEqual(amount(await physical(burst("resolution:burst-physical-2d8", {on: 8, max: 2}, 2), 9)), [9, 0],
+    "a typed 9 on 2d8 shows no face for sure");
+});
+
 test("maximumDice (a RollOutcome maximum on damage: Sword of Sharpness against an object): its own dice unrolled at their highest, its extras rolled", () => {
   const definition = {schemaVersion: 1, id: "action:sword", label: "Sword", costs: {allOf: []}, tags: ["weapon"],
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},

@@ -77,7 +77,13 @@
             }
           },
           "damageType": "acid",
-          "provenance": "spell-base"
+          "provenance": "spell-base",
+          "explode": {
+            "on": 8,
+            "max": {
+              "type": "spellcasting-modifier"
+            }
+          }
         }
       ],
       "configuration": [
@@ -130,9 +136,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "damage 1: its dice don't explode (\"1d8x@mod=8\")"
-        ]
+        "notes": []
       }
     }
   }
