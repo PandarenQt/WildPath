@@ -952,8 +952,6 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   catch (error) {
     return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, reason: error.message};
   }
-  const combatStatistics = actionCombatStatistics(actor, actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null})
-    .definition ?? null, {item: action, turn: game.combat?.started ? turnKey(game.combat) : null});
   const definitionResult = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
   const definition = definitionResult.ok ? definitionResult.definition : null;
   // A follow-up of a spell already cast is at the level it was cast at, from its caster's record (never the sender's).
@@ -961,6 +959,14 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const fromCast = castLevelChoices(definition, action, actor, item);
   if ( fromCast ) intent = {...intent, configuration: {...(intent.configuration ?? {}),
     choices: {...(intent.configuration?.choices ?? {}), ...fromCast}}};
+  // Its configuration as chosen, resolved once: its cast level, and the tags its chosen options add.
+  const configured = (definition && intent.configuration?.choices)
+    ? resolveActionConfiguration({definition, actorSystem, choices: intent.configuration.choices}).configuration ?? null : null;
+  // Its rules see the tags its chosen options add (a focus cast option's `focus:<tool>`), as its completion does.
+  const chosenTags = configured?.effectiveDefinition?.tags;
+  const statisticsDefinition = chosenTags ? {...definition, tags: chosenTags} : definition;
+  const combatStatistics = actionCombatStatistics(actor, statisticsDefinition, {item: action,
+    turn: game.combat?.started ? turnKey(game.combat) : null});
   // An Action the authority runs (a lasting area it already cast, a Trigger) skips its user's checks; one its creature uses
   // itself through it (`ownUse`: a drawn ray) is checked for Forbid, its gear, ammunition and Charmed as for a click.
   const unchecked = Boolean(authorityAction) && !ownUse;
@@ -1072,8 +1078,6 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const spellDcBonus = spellSaveDcBonus(actor, definition, action);
   // The level it is cast at (its slot's): an Unaffected rule or an area's bars test it (actionFacts, a spell's only), and
   // healing bonuses read it (Disciple of Life: 2 + that level).
-  const configured = (definition && intent.configuration?.choices)
-    ? resolveActionConfiguration({definition, actorSystem, choices: intent.configuration.choices}).configuration ?? null : null;
   const castLevel = configured?.castingLevel ?? null;
   // Its targeting as its choices configure it (a scaleTargets level reaching willing creatures from a self spell:
   // Etherealness at 8th level, Twinned Spell).
@@ -1330,8 +1334,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // configured definition and choices: Subtle Spell's dropped components, its Metamagic).
   // shortcut: no `slot` tag (its payment is not resolved yet); add it when a ray ending filters on a paid slot.
   const rays = Boolean(definition?.attack && definition.targeting?.repeatable);
-  const spentTags = rays ? actionCompletedEvent({state: {actionDefinition: definition, configuration: intent.configuration?.choices
-    ? resolveActionConfiguration({definition, actorSystem, choices: intent.configuration.choices}).configuration : null}}).tags : [];
+  const spentTags = rays ? actionCompletedEvent({state: {actionDefinition: definition, configuration: configured}}).tags : [];
   const attackRollModeSourcesByTarget = rays
     ? Object.fromEntries(targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
       foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken})
@@ -1346,12 +1349,12 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
   const firstAttack = definition?.attack ? attackContext(definition.attack.type ?? null, spatial, targetEntries[0], game, sourceToken, actor) : null;
   const ownAttackContext = firstAttack ? {attack: {...firstAttack.attack, rollMode: attackRollMode}, related: firstAttack.related} : {};
-  const statistics = definition?.attack ? actionCombatStatistics(actor, definition, {item: action,
+  const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     turn: game.combat?.started ? turnKey(game.combat) : null, context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
     : combatStatistics;
-  const healingStatistic = definition?.healing?.length ? actionCombatStatistics(actor, definition, {item: action,
+  const healingStatistic = definition?.healing?.length ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     context: {castLevel}}).healing ?? null : null;
   // Damage it may deal its own creature (`sourceDamage`, or a choice adding it: Overchannel's backlash) is planned and
   // committed on it like a target's, and checks its Concentration.

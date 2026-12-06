@@ -844,6 +844,11 @@ equipped. Equipping it (`system.active`) turns its rules on.
     RollOutcome (that ability's save if one is named; against magic only when the sentence says "a spell or magical
     effect"). Evasion's "... and only half damage if you fail" is not read. Circle of Power's ward; book-only, no SRD
     document changes. The aura's own shape is the converter's existing emanation Action.
+  - `focusSpellBonus` (gap cluster p-focus-tag): a feat's "cast a spell using your <tool> as the spellcasting focus"
+    with "one roll of the spell" that restores Hit Points or "deals <types> damage", the bonus "your <Ability> modifier
+    (minimum of +1)", is a focus cast option (`hasFeature` the tool, adding the tag `focus:<tool>`) and the healing and
+    one-roll damage Modifiers that tag gates (classes-and-spellcasting.md, "Cast options"). Tasha's Alchemical Savant;
+    book-only, no SRD document changes.
   - `consumedRemovals`: a consumable's "removes any Exhaustion levels" ends all six levels and "ends the <Condition>
     condition on you" one (a `condition` effect with negative `levels`), only where `REMOVALS` has no entry, and only on
     a consumable (a feature's "ends the Charmed condition on you" may mean something else).

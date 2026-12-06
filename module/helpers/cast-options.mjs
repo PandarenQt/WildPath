@@ -62,7 +62,7 @@ export function castOptionOf(item, actor) {
 /**
  * What a cast option's `when` sees: actionFacts' `tags` and `castLevel` (its bound level, else its own: options are
  * offered before its slot is picked); `lastsSeconds`, its longest effect or concentration; `inCombat`; and
- * `slotSpellThisTurn`, a spell slot spent by its creature this combat turn.
+ * `slotSpellThisTurn`, a spell slot spent by its creature this combat turn. withCastOptions adds its creature (`actor`).
  */
 export function castFacts(raw, actor) {
     const turn = combatTurnKey();
@@ -82,7 +82,8 @@ export function withCastOptions(raw, actor) {
             .map(item => ({ option: castOptionOf(item, actor), id: String(item?.id ?? item?._id ?? "cast-option") })).filter(entry => entry.option)]
         .filter(({ option }) => !option.slot || (!option.cost && !option.effects?.length))
         .filter(({ option }) => !option.cost || ((pools.get(option.cost.capability) ?? 0) >= Number(option.cost.amount ?? 1)))
-        .filter(({ option }) => evaluatePredicate(option.when ?? null, facts).ok)
+        // Its creature too, so `hasFeature` can name an Item it holds (a focus option's tool).
+        .filter(({ option }) => evaluatePredicate(option.when ?? null, { ...facts, actor }).ok)
         .sort((a, b) => (Number(a.option.order) || 0) - (Number(b.option.order) || 0));
     let definition = offered.some(({ option }) => option.slot) ? withFreeSlot(raw, spellBaseLevel(raw)) : raw;
     const groups = new Map();

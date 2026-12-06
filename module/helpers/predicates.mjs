@@ -227,13 +227,18 @@ function evaluateWearing(predicate, context) {
 
 /**
  * Whether its creature has an active feature by its source identifier (`hasFeature: "infiltration-expertise"`: an
- * Assassin's Steady Aim leaves its Speed alone). An Item that needs attunement counts only when attuned, as its own rules
- * do. With no creature's Items to read, it fails.
+ * Assassin's Steady Aim leaves its Speed alone), or any active Item by it, such as gear it holds (a focus cast option's
+ * tool). An Item that needs attunement counts only when attuned, as its own rules do; one an Item brought (`grantedBy`:
+ * a tool's Action, which shares its identifier) only while that Item does, so carried gear left unequipped does not.
+ * With no creature's Items to read, it fails.
  */
 function evaluateHasFeature(predicate, context) {
   if ( predicate.hasFeature == null ) return pass();
-  const found = [...(context.actor?.items ?? [])].some(item => (item?.system?.active !== false)
-    && (item?.system?.attunement !== "required") && (item?.flags?.wildpath?.source?.identifier === predicate.hasFeature));
+  const items = [...(context.actor?.items ?? [])];
+  const counts = item => (item?.system?.active !== false) && (item?.system?.attunement !== "required");
+  const granter = item => (item?.flags?.wildpath?.grantedBy ? items.find(other => other?.id === item.flags.wildpath.grantedBy) : null);
+  const found = items.some(item => counts(item) && (!granter(item) || counts(granter(item)))
+    && (item?.flags?.wildpath?.source?.identifier === predicate.hasFeature));
   return found ? pass() : fail(`lacks feature ${predicate.hasFeature}`);
 }
 

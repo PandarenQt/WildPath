@@ -1262,7 +1262,8 @@ option or a pool. An Item counts while its rules do (`itemCounts`: active, gear 
      cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
 
 - **Offered when** `when` holds on the spell's cast facts (`castFacts`: actionFacts' `tags` and `castLevel`, the level
-  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`), its creature has `cost.amount`
+  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`; and its creature as `actor`, so
+  `hasFeature` can name an Item it holds), its creature has `cost.amount`
   in the `cost.capability` pool, and each effect can change the spell: `replace-cost` needs its `from` cost, `set-save` a
   save, `empower-damage` damage dice, `set-duration` something sustained by Concentration, `scale-targets` without
   `perLevel` the spell's own `scale-targets` (Twinned Spell takes its `perLevel`).
@@ -1296,6 +1297,22 @@ option or a pool. An Item counts while its rules do (`itemCounts`: active, gear 
   cost: `{name, label: "WILDPATH.CASTOPTION.NoConcentration", when: {tagsAny: ["spell:summon-dragon"]}, effects:
   [{type: "set-duration", duration: {value: 1, units: "minutes"}, concentration: false}]}`. Its free cast stays its
   `freeCast`. Its "without a Material component" is not built: a by-hand note says so.
+- **A spell cast through a chosen focus (2026-12-06, gap cluster p-focus-tag).** The focus is a cast option, no new
+  part: `{choice: {id: "focus", label: "WILDPATH.CASTOPTION.Focus"}, value: "focus:<tool>", name, when: {hasFeature:
+  "<tool identifier>"}, effects: [{type: "add-tags", tags: ["focus:<tool>"]}]}`, offered while its creature holds that
+  tool (an active Item with that source identifier: equipped gear; the Action a tool brings shares its identifier, so
+  `hasFeature` counts an Item another brought, `grantedBy`, only while that one counts), each tool once however many
+  features name it. A bonus "when you cast a spell through it" is an ordinary Modifier gated on `{tagsAll:
+  ["focus:<tool>"]}`. The runtime reads its creature's attack, damage and healing statistics with the tags its chosen
+  options add (the configured definition's tags, resolved once with its cast level), as its completion already did, so a
+  cast option's tag reaches a Modifier. Healing that gives Temporary Hit Points is read with the tag `healing:temporary`
+  (combat statistics), so a bonus to Hit Points restored leaves it out with `{not: {tagsAny: ["healing:temporary"]}}`.
+  The converter's `focusSpellBonus` reads "cast a spell using your <tool> as the spellcasting focus ... one roll of the
+  spell ... restore Hit Points or ... deals <types> damage ... your <Ability> modifier (minimum of +1)" (Tasha's
+  Alchemical Savant) into that option and a `healing.spell` Modifier (not on Temporary Hit Points) and a one-roll
+  (`metadata.oneRoll`) `damage.spell` Modifier gated on the tag and the listed types. shortcut: a spell both healing and dealing a listed type gets both bonuses, and the damage
+  bonus lands on its first damage roll whatever that roll's type; no class limit (an Artificer's spells only). Arcane
+  Firearm (a focus chosen by an enchantment, not a tool) is not built. Not checked in live Foundry.
 - **Not built yet** (framework 4's book rows): an option on an Action that is no spell (Amulet of the Devout's charge for
   Channel Divinity), a slot option paid from a pool scaled by level (Psionic Sorcery), a slot option with effects
   (Tome of the Stilled Tongue), the Disadvantage riders of Duplicitous Manuscript and Heart Weaver's Primer, and Ritual

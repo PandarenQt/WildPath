@@ -793,6 +793,36 @@ export function knowsDefenses(text) {
 }
 
 /**
+ * A bonus to a spell cast through a chosen focus (gap cluster p-focus-tag, Tasha's Alchemical Savant): "cast a spell
+ * using your <tool> as the spellcasting focus" with "one roll of the spell" that "restores Hit Points" or "deals <types>
+ * damage", the bonus "your <Ability> modifier (minimum of +1)". `castOption` is the focus choice, offered while its
+ * creature holds the tool (`hasFeature`, its identifier) and tagging the use `focus:<tool>`; `rules` are the healing and
+ * one-roll damage Modifiers that tag gates. Null without all of it. shortcut: a spell that both heals and deals a listed
+ * type gets the bonus on each, and on its first damage roll whatever that roll's type; upgrade if content needs it.
+ */
+export function focusSpellBonus(text, base) {
+  const words = String(text ?? "");
+  const tool = /\bcasts? a spell (?:using|with|through) (?:your|its) ([a-z'’ ]+?) as (?:the|a|your|its) spellcasting focus\b/iu.exec(words)?.[1];
+  const bonus = /\bbonus (?:equals|equal to) (?:your|its) (\w+) modifier( \(minimum of \+1\))?/iu.exec(words);
+  const ability = ABILITY_NAMES[bonus?.[1]?.toLowerCase()];
+  const types = (/\bdeals? ((?:\w+,? )*?\w+) damage\b/iu.exec(words)?.[1] ?? "").split(/,? (?:or|and) |, /u).filter(type => DAMAGE_TYPES.includes(type));
+  const heals = /\brestores? Hit Points\b/iu.test(words);
+  if ( !tool || !ability || !/\bone roll of (?:the|that) spell\b/iu.test(words) || (!heals && !types.length) ) return null;
+  const id = slugify(tool.replace(/['’]/gu, ""));
+  const tag = `focus:${id}`;
+  const value = bonus[2] ? {type: "max", terms: [{type: "constant", value: 1}, {type: "ability-modifier", ability}]}
+    : {type: "ability-modifier", ability};
+  const modifier = (kind, predicate, more={}) => ({schemaVersion: 1, id: `${base || "focus"}-focus-${kind}`, type: "Modifier", predicate,
+    data: {domains: [`${kind}.spell`], modifierType: "untyped", valueExpression: structuredClone(value), ...more}});
+  return {castOption: {choice: {id: "focus", label: "WILDPATH.CASTOPTION.Focus"}, value: tag,
+    name: tool.replace(/(^|\s)(\w)/gu, (_, space, letter) => `${space}${letter.toUpperCase()}`), when: {hasFeature: id},
+    effects: [{type: "add-tags", tags: [tag]}]},
+  // Hit Points restored, not Temporary Hit Points given (combat statistics' `healing:temporary`).
+  rules: [...(heals ? [modifier("healing", {all: [{tagsAll: [tag]}, {not: {tagsAny: ["healing:temporary"]}}]})] : []),
+    ...(types.length ? [modifier("damage", {tagsAll: [tag], tagsAny: types.map(type => `damage:${type}`)}, {metadata: {oneRoll: true}})] : [])]};
+}
+
+/**
  * The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels, damage it reduces or a
  * creature entering its reach).
  */
@@ -1895,7 +1925,7 @@ export function concentrationFreeCast(text) {
 
 /**
  * A feature's cast option (cast-options.mts): a Metamagic option's (LEGACY_METAMAGIC), or casting the spells its text
- * links without Concentration for a set duration (concentrationFreeCast). Null for any other.
+ * links without Concentration for a set duration (concentrationFreeCast), or a feat's focus (focusSpellBonus). Null for any other.
  */
 function castOptionOf(document, metamagic) {
   if ( LEGACY_METAMAGIC[metamagic] ) return structuredClone(LEGACY_METAMAGIC[metamagic]);
@@ -1904,7 +1934,8 @@ function castOptionOf(document, metamagic) {
     .matchAll(/@UUID\[Compendium\.[\w-]+\.[\w-]*spells[\w-]*\.Item\.[\w-]+\]\{([^}]+)\}/g)]
     .map(([, name]) => `spell:${slugify(name.replace(/['’]/g, ""))}`);
   return (duration && spells.length) ? {name: document.name, label: "WILDPATH.CASTOPTION.NoConcentration", when: {tagsAny: [...new Set(spells)]},
-    effects: [{type: "set-duration", duration, concentration: false}]} : null;
+    effects: [{type: "set-duration", duration, concentration: false}]}
+    : ((document.type === "feat") ? focusSpellBonus(plainText(document), identifierOf(document))?.castOption ?? null : null);
 }
 
 /**
@@ -5149,6 +5180,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const marked = activities.length ? null : knowsDefenses(plainText(document))?.marked;
     if ( marked ) passive.push({schemaVersion: 1, id: `${identifierOf(document) || "trait"}-reveal`, type: "Reveal",
       predicate: {equals: {path: `reveal.fromBearer.${marked}`, value: true}}, data: {details: ["damage"], toBearer: true}});
+    // A bonus to a spell cast through a chosen focus (focusSpellBonus: Alchemical Savant), gated on its cast option's tag.
+    passive.push(...(focusSpellBonus(plainText(document), identifierOf(document))?.rules ?? []));
   }
   // A mode its text adds while a state its own Action opens lasts (rollModeAdds `gated`: Storm Rune's prophetic state): the
   // marker that self-targeted Action gives carries the status the offer waits for (`whileStatus`), no longer by hand.

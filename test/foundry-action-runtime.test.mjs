@@ -6763,6 +6763,42 @@ test("a weapon attack adds the attacker's Might to the attack and its damage; a 
   assert.equal(cast.options.damage, undefined);
 });
 
+test("a spell's rules see the tags its chosen cast option adds: a focus's healing bonus (gap cluster p-focus-tag)", async t => {
+  const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:mend", label: "Mend", tags: ["spell"], costs: {allOf: []},
+    range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "mend", expression: {type: "constant", value: 4}}]});
+  const tag = "focus:herbalism-kit";
+  const savant = {id: "savant", type: "feature", name: "Kit Savant", system: {active: true},
+    flags: {wildpath: {castOption: {choice: "focus", value: tag, when: {hasFeature: "herbalism-kit"}, effects: [{type: "add-tags", tags: [tag]}]}}}};
+  const kit = {id: "kit", type: "gear", name: "Herbalism Kit", system: {active: true}, flags: {wildpath: {source: {identifier: "herbalism-kit"}}}};
+  fixture.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...fixture.sourceActor.items.entries(),
+    ["savant", savant], ["kit", kit]]);
+  // Its rules, as a Modifier on healing.spell gated on the tag would give them (the fake Actor has no rule engine).
+  fixture.sourceActor.getStatistic = (domains, {tags=[]}={}) => ((domains.includes("healing.spell") && tags.includes(tag))
+    ? runtimeStatistic("healing.spell", 3) : null);
+  const healing = async choices => (await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game,
+    intent: {...fixture.intent, configuration: {choices}}})).options.healing;
+  assert.deepEqual(await healing({focus: tag}), {modifierTotal: 3});
+  assert.equal(await healing({focus: "none"}), undefined, "None: no tag, no bonus");
+});
+
+test("a spell attack's damage rules see the tags its chosen cast option adds: a focus's damage bonus (gap cluster p-focus-tag)", async t => {
+  const fixture = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), tags: ["spell", "damage:fire"]});
+  const tag = "focus:herbalism-kit";
+  const savant = {id: "savant", type: "feature", name: "Kit Savant", system: {active: true},
+    flags: {wildpath: {castOption: {choice: "focus", value: tag, when: {hasFeature: "herbalism-kit"}, effects: [{type: "add-tags", tags: [tag]}]}}}};
+  const kit = {id: "kit", type: "gear", name: "Herbalism Kit", system: {active: true}, flags: {wildpath: {source: {identifier: "herbalism-kit"}}}};
+  fixture.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...fixture.sourceActor.items.entries(),
+    ["savant", savant], ["kit", kit]]);
+  // Its rules, as a damage Modifier gated on the tag would give them (the fake Actor has no rule engine).
+  const own = fixture.sourceActor.getStatistic;
+  fixture.sourceActor.getStatistic = (domains, options={}) => ((domains.includes("damage") && (options.tags ?? []).includes(tag))
+    ? runtimeStatistic("damage.spell", 3) : own?.call(fixture.sourceActor, domains, options) ?? null);
+  const damage = async choices => (await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game,
+    intent: {...fixture.intent, configuration: {choices}}})).options.damage;
+  assert.equal((await damage({focus: tag}))?.modifierTotal, 3);
+  assert.equal(await damage({focus: "none"}), undefined, "None: no tag, no bonus");
+});
+
 test("a self-targeted Action targets its own creature whatever the Player has targeted; a no-target Action targets nobody", async t => {
   const self = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), attack: null, damage: [], targeting: {type: "self"}});
   const built = await foundryActionIntentToStagedOptions({intent: self.intent, senderUserId: "player-a", game: self.game});

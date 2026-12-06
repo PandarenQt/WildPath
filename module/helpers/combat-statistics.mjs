@@ -346,9 +346,11 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // The types its own damage may deal instead (`damage-types`: Exceptional Training's Force).
   const damageTypeOptions = [...new Set(outcomes.filter(outcome => outcome.outcome === "damage-types").flatMap(outcome => outcome.damageTypes))];
   // Healing bonuses (`healing.spell`, `healing`), added once to its first component; their values see `context`
-  // (`castLevel`: Disciple of Life).
+  // (`castLevel`: Disciple of Life). Healing that gives Temporary Hit Points is tagged `healing:temporary`, so a bonus to
+  // Hit Points restored can leave it out.
+  const temporary = (definition?.healing ?? []).some(entry => entry?.healingType === "temporary") ? ["healing:temporary"] : [];
   const healing = (definition?.healing ?? []).length ? (resolveActorStatisticModifier(actor,
-    [tags.includes("spell") ? "healing.spell" : null, "healing"].filter(Boolean), {item, tags, context}).value ?? 0) : 0;
+    [tags.includes("spell") ? "healing.spell" : null, "healing"].filter(Boolean), {item, tags: [...tags, ...temporary], context}).value ?? 0) : 0;
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo

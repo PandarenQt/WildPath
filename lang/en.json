@@ -539,7 +539,8 @@
       "Cost": "{name} (costs {cost})",
       "CostOne": "{name} (costs 1)",
       "Free": "{name}",
-      "NoConcentration": "{name}: no Concentration"
+      "NoConcentration": "{name}: no Concentration",
+      "Focus": "Spellcasting focus"
     },
     "METAMAGIC": {
       "heightened": "Heightened Spell: which creature has Disadvantage on its save?",
