@@ -5424,7 +5424,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   const healingReroll = healingRerollRule(plainText(document));
   if ( healingReroll && !passive.some(entry => entry.id === healingReroll.id) ) passive.push(healingReroll);
-  if ( /\bDeath Saving Throw, you can change a roll\b/u.test(plainText(document)) ) allNotes.push("death save: changing its roll is by hand");
+  const deathFloor = deathSaveFloorRule(plainText(document), identifierOf(document));
+  if ( deathFloor && !passive.some(entry => entry.id === deathFloor.id) ) passive.push(deathFloor);
+  else if ( !deathFloor && /\bDeath Saving Throw, you can change a roll\b/u.test(plainText(document)) ) {
+    allNotes.push("death save: changing its roll is by hand");
+  }
   // A trait that moves through or shares other creatures' spaces (a swarm's, Incorporeal Movement).
   if ( document.type === "feat" ) {
     for ( const rule of occupancyRules(plainText(document), identifierOf(document)) ) {
@@ -11449,6 +11453,19 @@ export function hitDieHealingBonusRules(text, base) {
     .exec(String(text ?? ""));
   return match ? [{schemaVersion: 1, id: `${base || "rule"}-hit-die-bonus`, type: "Modifier", data: {domains: ["healing.received.hitDie"],
     modifierType: "untyped", valueExpression: {type: "dice", number: Number(match[1]), faces: Number(match[2])}}}] : [];
+}
+
+/**
+ * A floor on its creature's death saves, by its text: "Whenever you make a Death Saving Throw, you can change a roll of 9
+ * or lower to a 10" (Periapt of Wound Closure) is a RollOutcome `minimum-natural` 10 on `save.death`. Always to its
+ * holder's benefit, so it applies without asking. Null for any other wording.
+ */
+export function deathSaveFloorRule(text, base) {
+  const floor = /\bDeath Saving Throw, you can change a roll of (\d+) or lower to an? (\d+)\b/u.exec(String(text ?? ""));
+  const threshold = Number(floor?.[2]);
+  if ( !floor || (threshold !== Number(floor[1]) + 1) || (threshold > 20) ) return null;
+  return {schemaVersion: 1, id: `${base || "rule"}-death-save-floor`, type: "RollOutcome",
+    data: {domains: ["save.death"], outcome: "minimum-natural", threshold}};
 }
 
 /**

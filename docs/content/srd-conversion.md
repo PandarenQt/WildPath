@@ -1103,7 +1103,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Perfume | equipment24 | Perfume (gear) | — |
 | Periapt of Health | equipment24 | Periapt of Health (gear), Periapt of Health (automated) | — |
 | Periapt of Proof against Poison | equipment24 | Periapt of Proof against Poison (gear) | — |
-| Periapt of Wound Closure | equipment24 | Periapt of Wound Closure (gear) | death save: changing its roll is by hand |
+| Periapt of Wound Closure | equipment24 | Periapt of Wound Closure (gear) | — |
 | Persistent Rage | classes24 | Persistent Rage (feature) | — |
 | Phantasmal Force | spells24 | Phantasmal Force (Cast) (automated), Phantasmal Force (Phantasm Damage) (automated) | effect: "Seeing Illusions" marks its creature only; its rules are by hand; follow-up: where its target must be ("if it is in the phantasm's area or within 5 feet of the phantasm") is by hand |
 | Phantasmal Killer | spells24 | Phantasmal Killer (automated) | — |

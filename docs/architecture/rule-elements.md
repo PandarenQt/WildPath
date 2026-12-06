@@ -1556,6 +1556,10 @@ an ability's or skill's check or an ability's save is one such rule per threshol
   can treat a roll of 9 or lower on the d20 as a 10" (Starry Form's Dragon): `check.<ability>` and `save.<ability>` for
   each ability it names, `concentration` for the save to maintain it. Beside its document's Actions (the 2024 Starry
   Form) it is a feature of its own, as a test offer is, since an Action Item grants no rules.
+- **A death save (2026-12-06, gap periapt-death-save-floor)** is a save of the ability `death`, so it reads `save.death`
+  and `save`. The converter's `deathSaveFloorRule` reads "Whenever you make a Death Saving Throw, you can change a roll
+  of 9 or lower to a 10" (Periapt of Wound Closure) as `{domains: ["save.death"], threshold: 10}`. It is always to its
+  holder's benefit, so it applies without a prompt.
 - **Judged as counted:** a RollResult keeps its request's `naturalMinimum` (a trust boundary, as `totalMinimum`), and
   the attack and save resolvers judge a natural 20 or 1 on the counted d20, so a floored natural 1 is no miss and a
   death save's is no double failure; a Portent or Stroke of Luck setting the die counts the new die at the floor too.

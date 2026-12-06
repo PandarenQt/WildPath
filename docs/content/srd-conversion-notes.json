@@ -678,9 +678,6 @@
   "Passwall [phbsplPasswall00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Periapt of Wound Closure [dmgPeriaptOfWoun]": [
-    "death save: changing its roll is by hand"
-  ],
   "Phantasmal Force [phbPhantasmalFor]": [
     "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
     "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand"

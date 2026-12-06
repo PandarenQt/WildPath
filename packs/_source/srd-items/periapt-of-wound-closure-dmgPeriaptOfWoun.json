@@ -21,6 +21,18 @@
           ],
           "outcome": "double"
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "periapt-of-wound-closure-death-save-floor",
+        "type": "RollOutcome",
+        "data": {
+          "domains": [
+            "save.death"
+          ],
+          "outcome": "minimum-natural",
+          "threshold": 10
+        }
       }
     ],
     "attunement": "required",
@@ -42,9 +54,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "death save: changing its roll is by hand"
-        ]
+        "notes": []
       }
     }
   }

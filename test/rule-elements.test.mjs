@@ -484,7 +484,10 @@ test("a d20 floor (Trance of Order): minimum-natural on attack, check and save f
   assert.equal(resolveActorCheckStatistic(sorcerer, {ability: "wits"}).naturalMinimum, 10, "every check, with no skill");
   const stubborn = actor([floor(["save.might"])]);
   assert.deepEqual([resolveActorSaveStatistic(stubborn, "might").naturalMinimum, resolveActorSaveStatistic(stubborn, "agility").naturalMinimum,
-    actionCombatStatistics(stubborn, sword).attack.naturalMinimum], [10, undefined, undefined]);
+    actionCombatStatistics(stubborn, sword).attack.naturalMinimum], [10, undefined, undefined]);  // A death save's "death" is no score, yet its floor on save.death (Periapt of Wound Closure) still reaches it.
+  const periapt = actor([floor(["save.death"])]);
+  assert.deepEqual([resolveActorSaveStatistic(periapt, "death").naturalMinimum, resolveActorSaveStatistic(periapt, "agility").naturalMinimum,
+    resolveActorSaveStatistic(stubborn, "death").naturalMinimum], [10, undefined, undefined]);
 });
 
 test("RollOutcome half-on-success and ignore-resistance validate; ignore-resistance needs damage types, its predicate sees the tags", async () => {

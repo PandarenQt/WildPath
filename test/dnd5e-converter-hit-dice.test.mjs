@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, deathSaveFloorRule} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 
@@ -136,7 +137,7 @@ test("Potion of Vitality: its effect maximizes spent Hit Point Dice, and drinkin
   assert.equal(worn.effects.some(effect => effect.type === "condition"), false);
 });
 
-test("Periapt of Wound Closure doubles what its wearer's Hit Point Dice heal; its death-save change is noted", () => {
+test("Periapt of Wound Closure doubles what its wearer's Hit Point Dice heal and floors its death saves at 10", () => {
   const text = "<p>While wearing this pendant, you gain the following benefits.</p><p><em><strong>Life Preservation.</strong></em>"
     + " Whenever you make a Death Saving Throw, you can change a roll of 9 or lower to a 10, turning a failed save into a successful one.</p>"
     + "<p><em><strong>Natural Healing Boost.</strong></em> Whenever you roll a Hit Point Die to regain Hit Points, double the number of"
@@ -145,8 +146,24 @@ test("Periapt of Wound Closure doubles what its wearer's Hit Point Dice heal; it
     effects: [], system: {source: SRD, identifier: "periapt-of-wound-closure", description: {value: text}, attunement: "required",
       type: {value: "trinket"}, activities: {}}});
   assert.deepEqual(result.items[0].system.ruleElements, [{schemaVersion: 1, id: "periapt-of-wound-closure-hit-die-double",
-    type: "RollOutcome", data: {domains: ["healing.hitDie"], outcome: "double"}}]);
-  assert.deepEqual(result.notes, ["death save: changing its roll is by hand"]);
+    type: "RollOutcome", data: {domains: ["healing.hitDie"], outcome: "double"}}, {schemaVersion: 1,
+    id: "periapt-of-wound-closure-death-save-floor", type: "RollOutcome", data: {domains: ["save.death"], outcome: "minimum-natural", threshold: 10}}]);
+  assert.deepEqual(result.notes, []);
+});
+
+test("a death-save floor is read from its change-a-roll wording only; other wording keeps the by-hand note", () => {
+  const floor = threshold => ({schemaVersion: 1, id: "kit-death-save-floor", type: "RollOutcome",
+    data: {domains: ["save.death"], outcome: "minimum-natural", threshold}});
+  assertReads(text => deathSaveFloorRule(text, "kit"), {reads: [
+    {text: "Whenever you make a Death Saving Throw, you can change a roll of 9 or lower to a 10.", expected: floor(10)},
+    {text: "When you make a Death Saving Throw, you can change a roll of 4 or lower to a 5.", expected: floor(5)}], misses: [
+    {name: "numbers that do not follow", text: "Whenever you make a Death Saving Throw, you can change a roll of 9 or lower to a 12."},
+    {name: "a roll changed otherwise", text: "Whenever you make a Death Saving Throw, you can change a roll of 1 into a 20."},
+    {name: "another save", text: "Whenever you make a Constitution Saving Throw, you can change a roll of 9 or lower to a 10."}]});
+  const other = convertItem({_id: id("Charm"), name: "Charm", type: "equipment", img: "icons/svg/item-bag.svg", effects: [],
+    system: {source: SRD, identifier: "charm", description: {value: "<p>Whenever you make a Death Saving Throw, you can change a roll of 1 into a 20.</p>"},
+      type: {value: "trinket"}, activities: {}}});
+  assert.deepEqual([other.items[0].system.ruleElements, other.notes], [[], ["death save: changing its roll is by hand"]]);
 });
 
 test("the reconverted SRD packs: Arcane Vigor's dice up to its slot level, Lifedrinker's one die, the Potion and the Periapt", () => {
@@ -177,5 +194,6 @@ test("the reconverted SRD packs: Arcane Vigor's dice up to its slot level, Lifed
     ["maximum", "exhaustion", "poisoned"]);
   assert.deepEqual(vitality.flags.wildpath.conversion.notes, []);
   const periapt = read("periapt-of-wound-closure-dmgPeriaptOfWoun");
-  assert.deepEqual(periapt.system.ruleElements.map(rule => rule.data.outcome), ["double"]);
+  assert.deepEqual(periapt.system.ruleElements.map(rule => rule.data.outcome), ["double", "minimum-natural"]);
+  assert.deepEqual(periapt.flags.wildpath.conversion.notes, []);
 });
