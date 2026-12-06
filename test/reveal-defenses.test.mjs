@@ -80,6 +80,12 @@ test("the known defenses of each target: the GM always, a player only through a 
   const format = (key, data) => `${key.split(".").pop()}(${Object.values(data).join("|")})`;
   assert.deepEqual(knownDefensesLines(known({isGM: true}), {damage: type => type.toUpperCase(), condition: id => `[${id}]`, format}), [
     "Line(Goblin|Immune(POISON, [poisoned], [charmed]); Resistant(FIRE, COLD, All()))", "None(Wolf|)"]);
+  // A target the GM hid, or one out of the player's sight, stays targeted in Foundry: the player is told nothing of it.
+  for ( const unseen of [{hidden: true}, {object: {visible: false}}] ) {
+    const only = foundryKnownDefenses({actor: viewer, targetTokens: [{...tokens[0], ...unseen}], user: {isGM: false}, game});
+    assert.deepEqual(only, [], JSON.stringify(unseen));
+    assert.equal(foundryKnownDefenses({actor: viewer, targetTokens: [{...tokens[0], ...unseen}], user: {isGM: true}, game}).length, 1);
+  }
 });
 
 test("knowsDefenses: knowing a creature's Immunities, Resistances and Vulnerabilities, and the mark it must bear", () => {

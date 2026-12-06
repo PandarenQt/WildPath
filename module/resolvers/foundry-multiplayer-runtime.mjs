@@ -3338,10 +3338,12 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
  * The Immunities, Resistances and Vulnerabilities of each of `targetTokens` that `user` may know: the GM always, a player
  * when the target reveals `damage` to `actor` (a `Reveal` rule: Know Your Enemy's effect on it, Hunter's Lore on its own
  * mark). Each damage entry is its damage types (none: all damage); `conditions` are the conditions it is immune to
- * when `actor` gives them (those limited to some givers counted for `actor`).
+ * when `actor` gives them (those limited to some givers counted for `actor`). A player is told nothing of a target the GM
+ * hid or its canvas no longer shows: Foundry keeps a target targeted after it is hidden or leaves sight.
  */
 export function foundryKnownDefenses({actor, targetTokens=[], user=null, game=globalThis.game}) {
-  return targetTokens.filter(token => token?.actor && (user?.isGM || revealedTo(token.actor, actor, "damage", game))).map(token => {
+  const seen = token => user?.isGM || (!token.hidden && (token.object?.visible !== false));
+  return targetTokens.filter(token => token?.actor && seen(token) && (user?.isGM || revealedTo(token.actor, actor, "damage", game))).map(token => {
     const profile = token.actor.getDamageProfile?.({token}) ?? null;
     // shortcut: an entry's damage types only, not its tags (no converted creature limits one by tags yet).
     const types = kind => (profile?.[kind] ?? []).map(entry => [...(entry.damageTypes ?? [])]);
