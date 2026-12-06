@@ -6,7 +6,7 @@ import {relatedContext} from "../helpers/related-creatures.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
 import {hitDiceSpend} from "../helpers/spellcasting.mjs";
-import {pushable, pushedTargets} from "../helpers/forced-movement.mjs";
+import {pushDistance, pushable, pushedTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
   actionDefinitionFromAction,
@@ -784,8 +784,9 @@ function createBeforePushReactionStage() {
 function pushComingReactionEvent(state) {
   const input = preparedResolverInput(state);
   const spec = state.actionDefinition?.push ?? input.riderPush;
+  const distance = pushDistance(spec, {actorSystem: input.actorSystem ?? null, castLevel: castLevelOf(state)});
   // A throw flies over the ground (Q42): nothing along it shortens it. A push of its own user (`self`) moves no target.
-  if ( !(Number(spec?.distance) > 0) || spec.thrown || spec.self ) return null;
+  if ( !(distance > 0) || spec.thrown || spec.self ) return null;
   const source = state.actionContext?.source ?? input.source ?? state.source ?? null;
   const candidates = pushedTargets(state, state.actionDefinition ?? {})
     .filter(target => target && !(source?.tokenId && (target.tokenId === source.tokenId)));
@@ -801,7 +802,7 @@ function pushComingReactionEvent(state) {
     tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), spec.toward ? "pull" : "push"]),
     data: {
       action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
-      distance: Number(spec.distance),
+      distance,
       ...targetRelations(input, pushed),
       timing: REACTION_WINDOW_TIMINGS.BEFORE_PUSH
     }

@@ -186,13 +186,40 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "maxSize": "huge"
           },
           "save": {
             "ability": "might",
             "dc": {
               "value": 5
             }
+          },
+          "push": {
+            "distance": 5,
+            "distanceExpression": {
+              "type": "add",
+              "terms": [
+                {
+                  "type": "constant",
+                  "value": 5
+                },
+                {
+                  "type": "multiply",
+                  "terms": [
+                    {
+                      "type": "constant",
+                      "value": 5
+                    },
+                    {
+                      "type": "context",
+                      "path": "summon.mod"
+                    }
+                  ]
+                }
+              ]
+            },
+            "maxSize": "huge"
           },
           "label": "Forceful Hand"
         },
@@ -213,7 +240,7 @@
           },
           "conversion": {
             "notes": [
-              "rolled (save); what it does is by hand"
+              "follow-up: \"The hand moves with the target, remaining within 5 feet of it\" is by hand"
             ]
           }
         }
@@ -552,7 +579,7 @@
       },
       "conversion": {
         "notes": [
-          "Forceful Hand: rolled (save); what it does is by hand",
+          "Forceful Hand: follow-up: \"The hand moves with the target, remaining within 5 feet of it\" is by hand",
           "Interposing Hand: effect: \"Interposed\" marks its creature (narrative)"
         ]
       }

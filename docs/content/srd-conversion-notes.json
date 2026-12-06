@@ -57,7 +57,7 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Arcane Hand [phbsplBigbysHand]": [
-    "Forceful Hand: rolled (save); what it does is by hand",
+    "Forceful Hand: follow-up: \"The hand moves with the target, remaining within 5 feet of it\" is by hand",
     "Interposing Hand: effect: \"Interposed\" marks its creature (narrative)"
   ],
   "Arcane Lock [phbsplArcaneLock]": [

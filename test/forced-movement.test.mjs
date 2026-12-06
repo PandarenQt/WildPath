@@ -620,3 +620,37 @@ test("a throw with on: only who failed is set down, on a free space near its use
   assert.deepEqual([struckBy({value: 13}), struckBy(13), struckBy({})], [[], [], ["push.impact.struck"]]);
   assert.deepEqual(struckBy({valueExpression: {type: "nope"}}), ["push.impact.struck.save.dc.valueExpression"]);
 });
+
+test("push.distanceExpression: the feet worked out for its user (5 feet plus five times its spellcasting modifier), distance when unreadable", async () => {
+  const {pushDistance} = await import("../module/helpers/forced-movement.mjs");
+  const {fillContextPaths} = await import("../module/helpers/value-expressions.mjs");
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  const fivePlus = mod => ({type: "add", terms: [{type: "constant", value: 5}, {type: "multiply", terms: [{type: "constant", value: 5}, mod]}]});
+  const push = async (spec, input={}) => {
+    const world = scene([["caster", 1000, 1000], ["failed", 1100, 1000]]);
+    await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({state: {
+      source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "might"}, push: spec}, input,
+      results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "failed"}}]}}}});
+    return world.tokens.get("failed").x;
+  };
+  assert.equal(await push({distance: 5, distanceExpression: fivePlus({type: "spellcasting-modifier"})},
+    {actorSystem: {spellcasting: {modifier: 4}}}), 1600, "a modifier of 4: 25 feet, five fields");
+  // A summon's: its summoner's modifier written in as it appears (withSummonNumbers fills summon.mod).
+  const summoned = {distance: 5, distanceExpression: fivePlus({type: "context", path: "summon.mod"})};
+  assert.equal(await push(fillContextPaths(summoned, {"summon.mod": 4})), 1600);
+  assert.equal(await push(summoned), 1200, "not written in: its distance, 5 feet");
+  assert.equal(pushDistance({distance: 5, distanceExpression: fivePlus({type: "constant", value: -2})}), 0, "never below 0");
+  assert.equal(pushDistance({distance: 10}), 10, "without one, its distance");
+});
+
+test("push.distanceExpression is a ValueExpression on a straight push only", async () => {
+  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const definition = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []}, targeting: {type: "single", count: 1},
+    save: {ability: "might", dc: {value: 15}}};
+  const expression = {type: "add", terms: [{type: "constant", value: 5}, {type: "spellcasting-modifier"}]};
+  assert.equal(validateActionDefinition({...definition, push: {distance: 5, distanceExpression: expression}}).ok, true);
+  const paths = push => validateActionDefinition({...definition, push}).errors.map(error => error.path);
+  assert.deepEqual(paths({distance: 5, distanceExpression: {type: "nonsense"}}), ["push.distanceExpression"]);
+  assert.deepEqual(paths({distance: 5, distanceExpression: expression, choose: "space"}), ["push.distanceExpression"]);
+  assert.deepEqual(paths({distanceExpression: expression}), ["push.distance"], "its distance stays the fallback");
+});

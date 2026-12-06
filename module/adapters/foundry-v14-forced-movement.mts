@@ -1,6 +1,7 @@
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
-import {outcomeTargets, pushable, pushedTargets, type PushImpact, type PushSpec} from "../helpers/forced-movement.mjs";
+import {outcomeTargets, pushDistance, pushable, pushedTargets, type PushImpact, type PushSpec} from "../helpers/forced-movement.mjs";
+import {castLevelOf} from "../helpers/action-definitions.mjs";
 import {foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./foundry-v14-teleport.mjs";
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
@@ -295,6 +296,9 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       return [];
     }
     const gridDistance = Number(scene.grid.distance) || 5;
+    // Worked out for its user as the before-push window worked it out (pushDistance).
+    const feet = pushDistance(spec, {actorSystem: (state.input as {actorSystem?: unknown} | undefined)?.actorSystem ?? null,
+      castLevel: castLevelOf(state)});
     const reduction = (state.input as {pushReduction?: Record<string, number>} | undefined)?.pushReduction ?? {};
     const own = source.getCenterPoint();
     const reached = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")));
@@ -356,7 +360,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         moved.push(token);
         continue;
       }
-      const fields = Math.floor(Math.max(((Number(spec.distance) || 0) / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
+      const fields = Math.floor(Math.max((feet / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
       if ( !fields ) continue;
       const stops = forcedStepBlocker(scene, token, {collides});
       // The step something stopped, for its `impact`.

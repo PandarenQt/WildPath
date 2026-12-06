@@ -188,7 +188,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // ends it; unset, a lasting spell's) and `variantChoiceId` (the choice naming its stat block's kind: variants.mjs).
     summon: normalizePlainComponent(raw.summon),
     // Forced movement (areas.md): each creature it hits, or that fails its save, is pushed `distance` feet away from
-    // its source, or pulled toward it (`toward`); only one no bigger than `maxSize` when it has one. `on: "success"`
+    // its source, or pulled toward it (`toward`), or `distanceExpression` feet (a ValueExpression worked out for its user,
+    // `distance` when unreadable); only one no bigger than `maxSize` when it has one. `on: "success"`
     // pushes the creatures that succeed on its save instead. `choose`: its user picks where its one target lands
     // ("space", "line"), within the Action's range too with `inRange` (its user's own, on a self-targeted Action);
     // `thrown` flies it there from its source whatever it rolls, the creatures on the landing targets too, and `seen`
@@ -1933,6 +1934,13 @@ function validatePush(push, errors, targeting, targetChoice) {
   // Its offer aims the creature it acts on before it is used; one it picks later from creatures nearby cannot be aimed.
   if ( push.choose && (["creatures", "around"].includes(targetChoice?.from)) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "push.choose", "An aimed push moves a creature known when it is offered."));
+  // The feet worked out for its user (pushDistance), in place of `distance` (kept as the fallback when it can't be read).
+  // An aimed push's landing is judged on its client by `distance` alone, so only a straight push has one.
+  if ( push.distanceExpression != null ) {
+    validateValueExpressionShape(push.distanceExpression, "push.distanceExpression", errors);
+    if ( push.choose || push.out ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distanceExpression",
+      "Only a straight push works out its distance."));
+  }
 }
 
 // What a push's `impact` deals: `{expression, damageType, per?, struck?}`, only where the push goes straight on (away, or

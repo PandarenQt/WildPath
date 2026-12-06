@@ -5090,11 +5090,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         restores: [...(definition.restores ?? []), structuredClone(MAGICAL_CUNNING_RESTORE)]};
       notes.splice(0, notes.length, ...notes.filter(note => !/^not automated|^consumption: attribute|^activation: 1 minute/.test(note)));
     }
-    const push = forcedMovement(document, definition);
+    const push = forcedMovement(document, definition, {creature});
     if ( push ) definition = {...definition, push};
-    // "You can try to move a Huge or smaller creature" refuses a larger target (Q41); "if the target is Large or smaller"
+    // Its user following the creature it pushed ("The hand moves with the target") is not moved with it.
+    const follows = push && /\b[^.]*\bmoves with the target\b[^.]*/iu.exec(plainText(document))?.[0].trim();
+    if ( follows ) notes.push(`follow-up: "${follows}" is by hand`);
+    // "You can try to move (push) a Huge or smaller creature" refuses a larger target (Q41); "if the target is Large or smaller"
     // (Chain, Harpoon) keeps it a target that is only not moved.
-    const tries = push && /\bmove an? (tiny|small|medium|large|huge|gargantuan) or smaller creature\b/i.exec(plainText(document));
+    const tries = push && /\b(?:move|push) an? (tiny|small|medium|large|huge|gargantuan) or smaller creature\b/i.exec(plainText(document));
     if ( tries ) definition = {...definition, targeting: {...definition.targeting, maxSize: tries[1].toLowerCase()}};
     // A Reel's pull of the creatures its user holds, with no roll.
     const reel = (!push && !definition.attack && !definition.save) ? heldPull(document, activity, system) : null;
@@ -9206,7 +9209,7 @@ function namesRules(document, activity) {
  * anywhere within reach ("space", `inRange`). A push with no roll is only a
  * held creature's (heldPull), so a converted push never moves a foe unasked.
  */
-function forcedMovement(document, definition) {
+function forcedMovement(document, definition, {creature=null}={}) {
   if ( !definition.attack && !definition.save ) return null;
   const text = plainText(document);
   // A verb with its creature: "the sphere moves 10 feet away from you" (Cloudkill) moves no creature.
@@ -9215,20 +9218,28 @@ function forcedMovement(document, definition) {
   // ... or "be moved (by the swarm) up to 15 feet horizontally in a direction of your choice" (Gathered Swarm, Q56).
   const aimed = [...text.matchAll(/\bmoves? (?:it|the target) up to (\d+) feet in any direction( within the spell(?:'|’|&#39;|&rsquo;)s range)?|\bbe moved (?:by [^.,]{1,30}? )?up to (\d+) feet horizontally in a direction of (?:your|its) choice\b/gi)]
     .map(match => ({index: match.index, feet: match[1] ?? match[3], way: "space", inRange: Boolean(match[2])}));
-  const found = [...straight, ...aimed].sort((a, b) => a.index - b.index);
-  if ( new Set(found.map(({feet, way, inRange}) => `${feet}:${way}:${Boolean(inRange)}`)).size !== 1 ) return null;
-  const {feet, way, inRange} = found[0];
+  // ... or "pushes the target up to 5 feet plus a number of feet equal to five times your spellcasting ability modifier"
+  // (Arcane Hand's Forceful Hand): away, its feet worked out for its user (`distanceExpression`); a creature's "your" is its
+  // summoner's, written in as it is summoned (`summon.mod`).
+  const plus = [...text.matchAll(/\bpush(?:es)? (?:the target|it|the creature) up to (\d+) feet plus a number of feet equal to (one|two|three|four|five|six|seven|eight|nine|ten) times your spellcasting ability modifier\b/gi)]
+    .map(match => ({index: match.index, feet: match[1], way: "away", times: COUNTS[match[2].toLowerCase()]}));
+  const found = [...straight, ...aimed, ...plus].sort((a, b) => a.index - b.index);
+  if ( new Set(found.map(({feet, way, inRange, times}) => `${feet}:${way}:${Boolean(inRange)}:${times ?? 0}`)).size !== 1 ) return null;
+  const {feet, way, inRange, times} = found[0];
   const choose = ["line", "space"].includes(way) ? way : null;
   // Aimed at one creature only: its user picks one landing.
   if ( choose && !((definition.targeting?.type === "single") && ([1, null, undefined].includes(definition.targeting.count))) ) return null;
-  const size = text.match(/\bif (?:the target|it) is (?:an? )?(tiny|small|medium|large|huge|gargantuan) or smaller\b|\bmove an? (tiny|small|medium|large|huge|gargantuan) or smaller creature\b/i)
+  const size = text.match(/\bif (?:the target|it) is (?:an? )?(tiny|small|medium|large|huge|gargantuan) or smaller\b|\b(?:move|push) an? (tiny|small|medium|large|huge|gargantuan) or smaller creature\b/i)
     ?.slice(1).find(Boolean).toLowerCase();
   const outcome = [...text.slice(0, found[0].index).matchAll(/\b(Failure or Success|Failure|Success|On a failed save|On a successful save)\b/gi)]
     .at(-1)?.[1].toLowerCase();
   // "On a failed save, you can move the target": a save's push, never an attack's own (Elemental Attunement's Elemental
   // Strike leaves it to its Elemental Save).
   if ( outcome && !definition.save ) return null;
-  return {distance: Number(feet), ...((way === "toward") ? {toward: true} : {}), ...(choose ? {choose} : {}), ...(inRange ? {inRange: true} : {}),
+  const mod = creature ? {type: "context", path: "summon.mod"} : {type: "spellcasting-modifier"};
+  return {distance: Number(feet), ...(times ? {distanceExpression: {type: "add", terms: [{type: "constant", value: Number(feet)},
+    {type: "multiply", terms: [{type: "constant", value: times}, mod]}]}} : {}),
+    ...((way === "toward") ? {toward: true} : {}), ...(choose ? {choose} : {}), ...(inRange ? {inRange: true} : {}),
     ...(size ? {maxSize: size} : {}), ...((definition.save && ["success", "on a successful save"].includes(outcome)) ? {on: "success"} : {})};
 }
 

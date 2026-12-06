@@ -5,6 +5,20 @@
  */
 import { CREATURE_SIZE_ORDER } from "./grid-footprints.mjs";
 import { completedTargetRefs } from "./target-actor-refs.mjs";
+import { evaluateValueExpression } from "./value-expressions.mjs";
+/**
+ * The feet a push moves its creature: its `distanceExpression` (a ValueExpression) worked out for its user when it has
+ * one it can read ("5 feet plus five times your spellcasting ability modifier", a summon's with its summoner's written in),
+ * never below 0; else its `distance`.
+ */
+export function pushDistance(push, context = {}) {
+    if (push?.distanceExpression != null) {
+        const worked = evaluateValueExpression(push.distanceExpression, context);
+        if (worked.ok)
+            return Math.max(Number(worked.value) || 0, 0);
+    }
+    return Number(push?.distance) || 0;
+}
 /**
  * Whether a creature of `size` (its TokenGridFootprint's size name) is small enough for `maxSize` ("a Large or smaller
  * creature"). An unknown size is.

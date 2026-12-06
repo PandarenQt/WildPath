@@ -558,6 +558,10 @@ test("Dwarven Plate: a creature an Action pushes may spend its Reaction to take 
   assert.ok(noWindow(pushed({push: null}).waiting), "no push");
   assert.ok(noWindow(pushed({attackTotal: 2}).waiting), "a miss pushes nobody");
   assert.ok(noWindow(pushed({push: {distance: 10, maxSize: "large"}, size: "huge"}).waiting), "too big to be pushed: not asked");
+  // Its worked-out feet (pushDistance), not its fallback distance: 0 feet pushes nobody, so nobody is asked.
+  assert.ok(noWindow(pushed({push: {distance: 10, distanceExpression: {type: "constant", value: 0}}}).waiting), "a 0-foot push");
+  assert.equal(pushed({push: {distance: 10, distanceExpression: {type: "constant", value: 25}}}).waiting.state.currentStageId,
+    ACTION_PIPELINE_STAGE_IDS.REACTION_BEFORE_PUSH);
   // Forceful Blow: a reaction's push on its hit (`riderPush`), set before this window, opens it too.
   assert.equal(pushed({push: null, riderPush: {distance: 15}}).waiting.state.currentStageId, ACTION_PIPELINE_STAGE_IDS.REACTION_BEFORE_PUSH);
 });

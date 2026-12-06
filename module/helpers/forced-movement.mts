@@ -6,6 +6,7 @@
 
 import {CREATURE_SIZE_ORDER} from "./grid-footprints.mjs";
 import {completedTargetRefs} from "./target-actor-refs.mjs";
+import {evaluateValueExpression} from "./value-expressions.mjs";
 
 type Data = Record<string, unknown>;
 /**
@@ -19,9 +20,9 @@ type Data = Record<string, unknown>;
  * as far. `from: "nearest"`: from the part of that area nearest the creature (a wall, a line). `random`: a direction rolled
  * for each creature, a d8 on squares and a d6 on hexes. `impact`: what stops it short hurts it (PushImpact).
  */
-export interface PushSpec {distance?: number; toward?: boolean; maxSize?: string; on?: string; choose?: "space" | "line"; inRange?: boolean;
-  thrown?: boolean; seen?: boolean; out?: boolean; from?: "area" | "nearest"; half?: boolean; self?: boolean;
-  random?: boolean; impact?: PushImpact}
+export interface PushSpec {distance?: number; distanceExpression?: unknown; toward?: boolean; maxSize?: string; on?: string;
+  choose?: "space" | "line"; inRange?: boolean; thrown?: boolean; seen?: boolean; out?: boolean; from?: "area" | "nearest";
+  half?: boolean; self?: boolean; random?: boolean; impact?: PushImpact}
 
 /**
  * What a pushed creature takes when a wall or another creature stops it: `expression` of `damageType` for each `per` feet
@@ -29,6 +30,19 @@ export interface PushSpec {distance?: number; toward?: boolean; maxSize?: string
  * succeeds on that save.
  */
 export interface PushImpact {expression: unknown; damageType: string; per?: number; struck?: true | {save: {ability: string; dc: unknown}}}
+
+/**
+ * The feet a push moves its creature: its `distanceExpression` (a ValueExpression) worked out for its user when it has
+ * one it can read ("5 feet plus five times your spellcasting ability modifier", a summon's with its summoner's written in),
+ * never below 0; else its `distance`.
+ */
+export function pushDistance(push: PushSpec | null | undefined, context: Data = {}): number {
+  if ( push?.distanceExpression != null ) {
+    const worked = evaluateValueExpression(push.distanceExpression, context) as {ok: boolean; value: number};
+    if ( worked.ok ) return Math.max(Number(worked.value) || 0, 0);
+  }
+  return Number(push?.distance) || 0;
+}
 
 /**
  * Whether a creature of `size` (its TokenGridFootprint's size name) is small enough for `maxSize` ("a Large or smaller

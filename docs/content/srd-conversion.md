@@ -87,7 +87,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Arcane Eye | actors24 | Arcane Eye (2 items) | — |
 | Arcane Focus (Varies) | equipment24 | Arcane Focus (Varies) (gear) | — |
 | Arcane Hand | spells24 | Arcane Hand (automated) | — |
-| Arcane Hand | actors24 | Arcane Hand (5 items) | Forceful Hand: rolled (save); what it does is by hand; Interposing Hand: effect: "Interposed" marks its creature (narrative) |
+| Arcane Hand | actors24 | Arcane Hand (5 items) | Forceful Hand: follow-up: "The hand moves with the target, remaining within 5 feet of it" is by hand; Interposing Hand: effect: "Interposed" marks its creature (narrative) |
 | Arcane Lock | spells24 | Arcane Lock (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Arcane Recovery | classes24 | Arcane Recovery (feature) | — |
 | Arcane Sword | spells24 | Arcane Sword (automated) | — |
