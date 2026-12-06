@@ -596,7 +596,7 @@
               "conditionId": "charmed",
               "saveOutcomePolicy": "failure",
               "duration": {
-                "value": 3600,
+                "value": 86400,
                 "units": "seconds",
                 "expiry": "turnStart"
               }
@@ -640,9 +640,7 @@
             "castBy": "Charm"
           },
           "conversion": {
-            "notes": [
-              "cast: its 24 hours (its activity) is by hand; it lasts as the spell does"
-            ]
+            "notes": []
           }
         }
       }
@@ -1307,8 +1305,7 @@
       "conversion": {
         "notes": [
           "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
-          "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "Charm: cast: its 24 hours (its activity) is by hand; it lasts as the spell does"
+          "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }
     }

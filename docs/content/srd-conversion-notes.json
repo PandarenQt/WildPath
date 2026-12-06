@@ -661,8 +661,7 @@
     "damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand"
   ],
   "Oil of Slipperiness [dmgOilOfSlipperi]": [
-    "activation: 10 minute is not an action-economy cost",
-    "cast: its 8 hours (its text) is by hand; it lasts as the spell does"
+    "activation: 10 minute is not an action-economy cost"
   ],
   "Oni [mmOni00000000000]": [
     "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -713,9 +712,6 @@
   ],
   "Potion of Longevity [dmgPotionOfLonge]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Potion of Mind Reading [dmgPotionOfMindR]": [
-    "cast: its 10 minutes (its text) is by hand; it lasts as the spell does"
   ],
   "Potion of Water Breathing [dmgPotionOfWater]": [
     "effect: \"Water Breather\" marks its creature (narrative)"
@@ -840,8 +836,7 @@
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
   ],
   "Sea Hag [mmSeaHag00000000]": [
-    "Vile Appearance: trigger: \"true form\" is by hand",
-    "Illusory Appearance: cast: its 24 hours (its activity) is by hand; it lasts as the spell does"
+    "Vile Appearance: trigger: \"true form\" is by hand"
   ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -991,8 +986,7 @@
   ],
   "Vampire [mmVampire0000000]": [
     "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
-    "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "Charm: cast: its 24 hours (its activity) is by hand; it lasts as the spell does"
+    "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Vampiric Touch [phbsplVampiricTo]": [
     "concentration: its caster concentrates; what it sustains is by hand"

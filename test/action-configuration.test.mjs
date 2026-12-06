@@ -6,7 +6,8 @@ import {
   createResolvedActionPreview,
   discoverActionConfigurationChoices,
   resolveActionConfiguration,
-  validateResolvedActionConfiguration
+  validateResolvedActionConfiguration,
+  withDuration
 } from "../module/helpers/action-configuration.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -1237,4 +1238,32 @@ test("a choiceFor or spells predicate reads the Action's spell level and targeti
   assert.equal(offered(spell(3, {type: "single"})), false, "above 2nd level");
   assert.equal(offered(spell(1, "single")), true, "a targeting written as its type alone is read as one");
   assert.equal(offered(spell(1, {type: "self"})), false, "not a single target");
+});
+
+test("withDuration gives what a definition sustains another length, and only what lasts", () => {
+  const definition = () => ({id: "test-hold", effects: [
+    {id: "timed", duration: {value: 60, units: "seconds", expiry: "turnStart"}},
+    {id: "held", concentration: true},
+    {id: "instant"}],
+  area: {shape: "sphere", persistence: {duration: {unit: "round", value: 10}, concentration: true}},
+  summon: {rounds: 10, concentration: true}, transform: {duration: {value: 1, units: "hours"}},
+  concentration: {duration: {value: 1, units: "minutes"}}});
+  const hours = withDuration(definition(), {value: 28800, units: "seconds"});
+  assert.deepEqual(hours.effects, [{id: "timed", duration: {value: 28800, units: "seconds", expiry: "turnStart"}},
+    {id: "held", concentration: true, duration: {value: 28800, units: "seconds"}}, {id: "instant"}], "its expiry stays; an instant effect is left");
+  assert.deepEqual(hours.area.persistence, {duration: {value: 4800, unit: "round"}, concentration: true});
+  assert.equal(hours.summon.rounds, 4800);
+  assert.deepEqual(hours.transform.duration, {value: 28800, units: "seconds"});
+  assert.deepEqual(hours.concentration, {duration: {value: 28800, units: "seconds"}});
+
+  const free = withDuration(definition(), {value: 60, units: "seconds"}, {concentration: false});
+  assert.equal(free.concentration, undefined);
+  assert.deepEqual([free.effects[1].concentration, free.area.persistence.concentration, free.summon.concentration], [false, false, false]);
+
+  const rolled = {type: "dice", number: 1, faces: 4};
+  const dice = withDuration(definition(), {value: rolled, units: "hours"});
+  assert.deepEqual(dice.effects[0].duration, {value: rolled, units: "hours", expiry: "turnStart"});
+  assert.deepEqual([dice.area.persistence.duration, dice.summon.rounds, dice.concentration.duration],
+    [{unit: "round", value: 10}, 10, {value: 1, units: "minutes"}], "a rolled length reaches no rounds nor its caster's marker");
+  assert.equal("effects" in withDuration({id: "bare"}, {value: 60, units: "seconds"}), false, "no effects are added");
 });

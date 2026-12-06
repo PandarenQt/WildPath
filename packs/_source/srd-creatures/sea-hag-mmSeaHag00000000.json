@@ -1980,7 +1980,7 @@
               "img": "icons/magic/control/silhouette-aura-energy.webp",
               "ruleElements": [],
               "duration": {
-                "value": 3600,
+                "value": 86400,
                 "units": "seconds",
                 "expiry": "turnStart"
               }
@@ -2009,7 +2009,6 @@
           },
           "conversion": {
             "notes": [
-              "cast: its 24 hours (its activity) is by hand; it lasts as the spell does",
               "effect: \"Disguised\" marks its creature (narrative)"
             ]
           }
@@ -2077,7 +2076,6 @@
           "Coven Magic: save: a failure marks its creature (narrative)",
           "Coven Magic: \"Create Sensor\" is passive or triggered (narrative): not automated",
           "Vile Appearance: trigger: \"true form\" is by hand",
-          "Illusory Appearance: cast: its 24 hours (its activity) is by hand; it lasts as the spell does",
           "Illusory Appearance: effect: \"Disguised\" marks its creature (narrative)"
         ]
       }

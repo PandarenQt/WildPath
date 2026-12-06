@@ -1363,17 +1363,31 @@ function applyScaleDurationEffect({definition, effect, selection}) {
  */
 function applySetDurationEffect({definition, effect, selection}) {
   const duration = isPlainObject(effect.duration) ? clonePlain(effect.duration) : null;
+  withDuration(definition, duration, {concentration: effect.concentration});
+  return {ok: true, trace: [appliedTrace(selection, "set-duration", {duration, concentration: effect.concentration !== false})], errors: []};
+}
+
+/**
+ * `definition` (changed in place, and returned) lasting `duration` (`{value, units}`; a ValueExpression value reaches its
+ * effects and form only) on its effects that last, its summon, its lasting area, its form and its own concentration; with
+ * `concentration: false` none of it is concentrated on. The `set-duration` cast option's, and an item's or a stat block's
+ * cast of a spell for another length than the spell's (the converter's castSpell).
+ */
+export function withDuration(definition, duration, {concentration}={}) {
   const rounds = Math.ceil(durationSeconds(duration) / 6) || null;
-  const free = effect.concentration === false ? {concentration: false} : {};
-  definition.effects = normalizeArray(definition.effects).map(entry => ((entry?.duration || entry?.concentration)
-    ? {...entry, ...(duration ? {duration: clonePlain(duration)} : {}), ...free} : entry));
+  const free = concentration === false ? {concentration: false} : {};
+  // Its length replaces theirs; the rest of their duration (its `expiry`) stays.
+  const lasting = entry => (duration ? {duration: {...entry.duration, ...clonePlain(duration)}} : {});
+  if ( definition.effects ) definition.effects = normalizeArray(definition.effects).map(entry => ((entry?.duration || entry?.concentration)
+    ? {...entry, ...lasting(entry), ...free} : entry));
   if ( definition.summon ) definition.summon = {...definition.summon, ...(rounds ? {rounds} : {}), ...free};
-  if ( definition.transform ) definition.transform = {...definition.transform, ...(duration ? {duration: clonePlain(duration)} : {}), ...free};
+  if ( definition.transform ) definition.transform = {...definition.transform, ...lasting(definition.transform), ...free};
   if ( definition.area?.persistence ) definition.area = {...definition.area, persistence: {...definition.area.persistence,
     ...(rounds ? {duration: {value: rounds, unit: "round"}} : {}), ...free}};
   if ( free.concentration === false ) delete definition.concentration;
-  else if ( duration && definition.concentration ) definition.concentration = {...definition.concentration, duration};
-  return {ok: true, trace: [appliedTrace(selection, "set-duration", {duration, concentration: effect.concentration !== false})], errors: []};
+  // A rolled length is not its caster's marker's (an ActiveEffect duration is a number).
+  else if ( Number.isFinite(duration?.value) && definition.concentration ) definition.concentration = {...definition.concentration, duration: clonePlain(duration)};
+  return definition;
 }
 
 /** Its tags without their Verbal, Somatic and Material components (remove-components); `component:none` when none is left. */

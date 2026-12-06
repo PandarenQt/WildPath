@@ -129,3 +129,62 @@ test("a lasting spell's length its cast activity gives instead is noted; an inst
   assert.equal(convertItem(gear({a: {...castLink("phbsplInstant000"), duration: {value: "1", units: "round", override: true}}}),
     {...options, spells: {...spells, phbsplInstant000: instant}}).notes.some(note => note.includes("(its activity)")), false);
 });
+
+test("a cast lasting another length than its spell's, by its text or its activity, gives what the spell sustains that length", () => {
+  const spellOf = (id, name, extra, effects=[]) => ({_id: id, name, type: "spell", effects, system: {source: SRD, level: 1,
+    preparation: {mode: "prepared"}, activation: {type: "action"}, range: {value: "60", units: "ft"}, duration: {value: "1", units: "minute"},
+    properties: ["vocal"], description: {value: "<p>A test spell.</p>"}, ...extra}});
+  const own = {
+    testSlickArea000: spellOf("testSlickArea000", "Slick Patch", {target: {affects: {type: "creature"}, template: {type: "circle", size: "10", units: "ft"}},
+      description: {value: "<p>Each creature in the area must succeed on a Dexterity saving throw or have the Prone condition. The area is "
+        + "Difficult Terrain for the duration.</p>"},
+      activities: {a: activity("save", {save: {ability: ["dex"], dc: {calculation: "spellcasting"}}, damage: {parts: []}})}}),
+    // Its effect lasts only by its caster's concentration (no duration of its own).
+    testMindPeek0000: spellOf("testMindPeek0000", "Mind Peek", {properties: ["vocal", "concentration"], range: {units: "self"},
+      target: {affects: {type: "self"}, template: {}}, activities: {a: activity("utility", {effects: [{_id: "peeking"}]})}},
+    [{_id: "peeking", name: "Peeking", statuses: []}]),
+    testCharmOne0000: spellOf("testCharmOne0000", "Charm One", {duration: {value: "1", units: "hour"},
+      target: {affects: {type: "creature", count: "1"}, template: {}},
+      activities: {a: activity("save", {save: {ability: ["wis"], dc: {calculation: "spellcasting"}}, damage: {parts: []},
+        effects: [{_id: "charm", onSave: false}]})}}, [{_id: "charm", name: "Charmed", statuses: ["charmed"], duration: {value: 3600, units: "seconds"}}])};
+  const link = id => `@UUID[Compendium.dnd5e.spells24.Item.${id}]{${own[id].name}}`;
+  const flask = (id, text) => ({_id: "testFlask0000001", name: "Test Flask", type: "consumable", effects: [], system: {source: SRD,
+    type: {value: "potion"}, properties: ["mgc"], uses: {max: "1", spent: 0, recovery: []}, description: {value: `<p>${text}</p>`},
+    activities: {c: activity("cast", {consumption: {targets: [{type: "itemUses", value: "1", target: ""}]},
+      spell: {uuid: `Compendium.dnd5e.spells24.Item.${id}`, level: "1", ability: ""}})}}});
+  const cast = document => convertItem(document, {spells: own, creature: document.type === "feat" ? {} : null});
+  const definitionOf = result => result.items.find(item => item.type === "action").system.definition;
+
+  // An area spell its text duplicates for 8 hours: its lasting area's rounds; its own length is left as it is.
+  const rounds = text => definitionOf(cast(flask("testSlickArea000", `You pour it out, duplicating the effect of the ${link("testSlickArea000")} `
+    + `spell there ${text}.`))).area.persistence.duration.value;
+  assertReads(text => { const value = rounds(text); return (value === 10) ? null : value; }, {
+    reads: [{text: "for 8 hours", expected: 4800}, {text: "for 10 minutes", expected: 100}],
+    misses: [{name: "the spell's own length", text: "for 1 minute"}, {name: "no length", text: "until it dries"}]});
+  assert.deepEqual(cast(flask("testSlickArea000", `It duplicates the effect of the ${link("testSlickArea000")} spell for 8 hours.`)).notes
+    .filter(note => note.startsWith("cast:")), [], "no by-hand note");
+  // A rolled length gives an area no rounds, so its own length stays and the note says so.
+  const rolledArea = cast(flask("testSlickArea000", `It duplicates the effect of the ${link("testSlickArea000")} spell for 1d4 hours.`));
+  assert.equal(definitionOf(rolledArea).area.persistence.duration.value, 10);
+  assert.deepEqual(rolledArea.notes.filter(note => note.startsWith("cast:")),
+    ["cast: its 1d4 hours (its text) is by hand; it lasts as the spell does"]);
+
+  // A gained concentration-only spell "for 10 minutes (no Concentration required)": its effect lasts that, held by nothing.
+  const peek = cast(flask("testMindPeek0000", `When you drink this potion, you gain the effect of the ${link("testMindPeek0000")} spell for 10 minutes `
+    + "(no Concentration required)."));
+  const peeking = definitionOf(peek);
+  assert.deepEqual([peeking.effects[0].duration, peeking.effects[0].concentration, peeking.concentration],
+    [{value: 600, units: "seconds"}, undefined, undefined]);
+  valid(peeking);
+  assert.equal(peek.notes.some(note => note.startsWith("cast:")), false);
+
+  // A stat block's cast its activity gives 24 hours: its condition lasts 24 hours; the spell's own hour is left as it is.
+  const casting = duration => ({_id: "testCasting00001", name: "Charm", type: "feat", effects: [], system: {source: SRD,
+    description: {value: "<p>It casts a charm.</p>"}, activities: {a: activity("cast", {duration: {...duration, override: true},
+      spell: {uuid: "Compendium.dnd5e.spells24.Item.testCharmOne0000", level: 1, ability: "cha"}})}}});
+  const charm = cast(casting({value: "24", units: "hour"}));
+  assert.deepEqual(definitionOf(charm).effects.map(effect => [effect.conditionId, effect.duration.value]), [["charmed", 86400]]);
+  valid(definitionOf(charm));
+  assert.deepEqual(charm.notes, []);
+  assert.equal(definitionOf(cast(casting({value: "1", units: "hour"}))).effects[0].duration.value, 3600, "its own length");
+});

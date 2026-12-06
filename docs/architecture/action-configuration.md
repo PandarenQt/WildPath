@@ -448,7 +448,12 @@ cast offers levels 1 to 3. An option without a numeric value is always offered.
 - **`{type: "set-duration", duration: {value, units}, concentration?: false}` (2026-12-05)** makes what the Action
   sustains last `duration`: its effects that last, its summon (`rounds`), its lasting area (whole rounds), its form and
   its own concentration. With `concentration: false` none of them needs Concentration and its `concentration` goes, so
-  it starts none (Dragon Companion's cast option, classes-and-spellcasting.md "Cast options").
+  it starts none (Dragon Companion's cast option, classes-and-spellcasting.md "Cast options"). Its body is the exported
+  `withDuration(definition, duration, {concentration})`, which keeps an effect's other duration keys (`expiry`) and gives
+  a rolled (ValueExpression) length to effects and forms only. The converter uses it for an item's or a stat block's cast
+  lasting another length than the spell's (2026-12-06): the length its text gives ("duplicating the effect of the ...
+  spell there for 8 hours", a rolled "for 1d4 hours") or else its cast activity's duration override (a 24-hour Charm
+  Person); a spell with nothing that lasts keeps the by-hand note.
 - **`{type: "add-tags", tags}` (2026-12-05)** puts `tags` on the use, which action.completed Triggers and turn records
   read (a Metamagic option's `metamagic`, `metamagic:<option>`; Quickened's `no-leveled-spell-after`).
 - **`{type: "set-check", check}` (2026-11-21)** sets the Action's check to the one its choice decides: Escape and Free

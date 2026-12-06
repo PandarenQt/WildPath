@@ -48,8 +48,8 @@
         },
         "persistence": {
           "duration": {
-            "unit": "round",
-            "value": 10
+            "value": 4800,
+            "unit": "round"
           },
           "concentration": false,
           "difficultTerrain": {
@@ -217,9 +217,7 @@
         "castBy": "Oil of Slipperiness"
       },
       "conversion": {
-        "notes": [
-          "cast: its 8 hours (its text) is by hand; it lasts as the spell does"
-        ]
+        "notes": []
       },
       "price": 200,
       "rarity": "uncommon"

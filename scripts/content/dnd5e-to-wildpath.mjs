@@ -16,7 +16,7 @@ import {evaluateValueExpression} from "../../module/helpers/value-expressions.mj
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {assistedEffect, commonAction} from "../../module/helpers/common-actions.mjs";
 import {isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
-import {applyKeepEffectEffect} from "../../module/helpers/action-configuration.mjs";
+import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 import {ATTUNEMENT_SLOTS} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
@@ -10178,7 +10178,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     && (number(document.system?.uses?.max) > 0);
   const spends = charge?.[1] ?? (used ? "1" : null);
   const paying = spends ? {...activity, consumption: {...activity.consumption, targets: [{type: "itemUses", value: spends}]}} : activity;
-  // "duplicating the effect of the Grease spell in that area for 8 hours": a length its text gives other than the spell's is by hand.
+  // "duplicating the effect of the Grease spell in that area for 8 hours": a length its text gives other than the spell's.
   const spellName = spellDocument.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const lasts = new RegExp(`\\b${spellName}\\}? spell\\b[^.]*?\\bfor (\\d+(?:d\\d+)?) (minute|hour)s?\\b`, "i").exec(plainText(document));
   const spellRounds = (Number(spellDocument.system?.duration?.value) || 0) * (ROUNDS[spellDocument.system?.duration?.units] ?? 0);
@@ -10195,19 +10195,26 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     // oil's Grease): what it gains asks it no save and lasts as long as its text says ("for 10 minutes", Potion of Growth).
     const gains = gained && new RegExp(`\\bgains? the (?:${QUOTED.source} )?effect of the (?:@UUID\\[[^\\]]*\\]\\{)?${spellName}\\}? spell\\b`, "i")
       .test(plainText(document));
-    const timed = gains && (Number.isFinite(textRounds) || Boolean(rolledLength))
-      && (spellAction.system.definition.effects ?? []).some(effect => effect.duration);
-    return {gained, gains, timed};
+    return {gained, gains};
   };
-  const {timed} = gainOf(action);
-  if ( lasts && (textRounds !== spellRounds) && !timed ) {
-    notes.push(`cast: its ${lasts[1]} ${lasts[2].toLowerCase()}${(lasts[1] === "1") ? "" : "s"} (its text) is by hand; it lasts as the spell does`);
-  }
-  // One its cast activity gives a lasting spell instead (the Human Molar's Sanctuary, a Vampire's Charm Person, for 24 hours)
-  // is by hand too; an instant spell's (a Cape of the Mountebank's 1 round of smoke) is not the spell's.
+  // One its cast activity gives a lasting spell instead (the Human Molar's Sanctuary, a Vampire's Charm Person, for 24 hours);
+  // an instant spell's (a Cape of the Mountebank's 1 round of smoke) is not the spell's.
   const length = activity.duration?.override ? {value: number(activity.duration.value) ?? 0, units: activity.duration.units} : null;
-  if ( !lasts && spellRounds && length?.value && ROUNDS[length.units] && ((length.value * ROUNDS[length.units]) !== spellRounds) ) {
-    notes.push(`cast: its ${length.value} ${length.units}${(length.value === 1) ? "" : "s"} (its activity) is by hand; it lasts as the spell does`);
+  const lengthRounds = (length?.value && ROUNDS[length.units]) ? length.value * ROUNDS[length.units] : null;
+  // What the cast lasts instead of the spell's length (withDuration in castOf): the text's (a rolled one is its dice, rolled
+  // as its effect lands), else its activity's.
+  const castLength = (lasts && (textRounds !== spellRounds))
+    ? (rolledLength ? {value: rolledLength, units: `${lasts[2].toLowerCase()}s`} : {value: textRounds * 6, units: "seconds"})
+    : ((!lasts && spellRounds && lengthRounds && (lengthRounds !== spellRounds)) ? {value: lengthRounds * 6, units: "seconds"} : null);
+  // A spell with nothing that lasts (no effect, area, summon, form or concentration) has no length to give: by hand. A rolled
+  // length reaches only its effects and form (withDuration gives no rounds or concentration duration from dice).
+  const rolled = !Number.isFinite(castLength?.value);
+  const sustained = ({effects, summon, transform, area, concentration}) => Boolean(transform
+    || (!rolled && (summon || area?.persistence || concentration))
+    || (effects ?? []).some(effect => effect?.duration || effect?.concentration));
+  if ( castLength && !sustained(action.system.definition) ) {
+    notes.push(lasts ? `cast: its ${lasts[1]} ${lasts[2].toLowerCase()}${(lasts[1] === "1") ? "" : "s"} (its text) is by hand; it lasts as the spell does`
+      : `cast: its ${length.value} ${length.units}${(length.value === 1) ? "" : "s"} (its activity) is by hand; it lasts as the spell does`);
   }
   const base = baseDefinition({document, activity: paying, system, spell: false, notes, pool: itemPool, names: options.names ?? {},
     scales: options.scales ?? {}});
@@ -10230,7 +10237,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     : new RegExp(`@UUID\\[[^\\]]*\\.Item\\.${linked}\\]\\{[^}]*\\}(?:</em>)?\\s*\\(([^)]+)\\)`).exec(String(document.system?.description?.value ?? ""))?.[1];
   // One of the spell's Actions as this cast's: its cost, uses, DC and level are the cast's. `sink` takes its notes.
   const castOf = (spellAction, id, label, sink) => {
-    const {gained, gains, timed} = gainOf(spellAction);
+    const {gained, gains} = gainOf(spellAction);
     // A reaction spell (a ring's Feather Fall) is still cast with its Reaction, whatever the item's cast activity says.
     const ECONOMY = ["action", "bonus-action", "reaction"];
     const reacts = (spellAction.system.definition.costs?.allOf ?? []).some(cost => cost.capability === "reaction");
@@ -10251,6 +10258,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
       definition.effects = definition.effects.map(effect => ({...effect, ruleElements: (effect.ruleElements ?? [])
         .filter(rule => !((rule.type === "Trigger") && (rule.data?.event === "effect.ended")))}));
     }
+    // Before `unheld` drops its concentration, so an effect lasting only by it (Detect Thoughts' marker) is given the length.
+    if ( castLength ) withDuration(definition, castLength);
     if ( unheld ) {
       delete definition.concentration;
       if ( definition.effects ) definition.effects = definition.effects.map(({concentration: _held, ...effect}) => effect);
@@ -10266,9 +10275,6 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
       delete definition.save;
       if ( definition.effects ) definition.effects = definition.effects.map(({saveOutcomePolicy: _policy, ...effect}) => effect);
     }
-    if ( timed ) definition.effects = definition.effects.map(effect => (effect.duration
-      ? {...effect, duration: {...effect.duration, ...(rolledLength ? {value: rolledLength, units: `${lasts[2].toLowerCase()}s`}
-        : {value: textRounds * 6, units: "seconds"})}} : effect));
     // "the "reduce" effect of the Enlarge/Reduce spell" (Potion of Diminution): only that option's effects, nothing asked.
     const quoted = gains && new RegExp(`${QUOTED.source} effect of the (?:@UUID\\[[^\\]]*\\]\\{)?${spellName}\\b`, "i")
       .exec(plainText(document))?.[1]?.toLowerCase();

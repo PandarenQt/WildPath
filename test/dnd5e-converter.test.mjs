@@ -6403,10 +6403,16 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
   assert.equal(fs.readdirSync("packs/_source/srd-items").some(file => file.startsWith("ice-knife")), false);
   assert.ok(actions("dryad").Multiattack.system.definition.restores.some(entry => entry.resourceId === "multiattack-charm-monster"),
     "\"to cast\" a linked activity: its spell, not any spell");
-  // A consumable's cast that dnd5e leaves spending nothing uses the item up; the length its text gives is by hand.
+  // A consumable's cast that dnd5e leaves spending nothing uses the item up; its area lasts the 8 hours its text gives.
   const oil = read("srd-items", "oil-of-slipperiness-grease");
   assert.ok(oil.system.definition.costs.allOf.some(cost => cost.capability === "oil-of-slipperiness"));
-  assert.deepEqual(oil.flags.wildpath.conversion.notes, ["cast: its 8 hours (its text) is by hand; it lasts as the spell does"]);
+  assert.deepEqual(oil.system.definition.area.persistence.duration, {value: 4800, unit: "round"});
+  assert.deepEqual(oil.flags.wildpath.conversion.notes, []);
+  // A cast's length its text or activity gives is the cast's: Potion of Mind Reading's 10 minutes, a Vampire's Charm 24 hours.
+  assert.deepEqual(read("srd-items", "potion-of-mind-reading-detect-thoughts").system.definition.effects[0].duration,
+    {value: 600, units: "seconds"});
+  assert.equal(actions("vampire-mmVampire")["Charm Person"].system.definition.effects[0].duration.value, 86400);
+  assert.equal(actions("sea-hag-mm")["Disguise Self"].system.definition.effects[0].duration.value, 86400);
   // Web's burning (2d4 Fire to a creature starting its turn in the fire) is not its save's: a failure Restrains.
   const web = read("srd-items", "web-phbsplWeb").system.definition.area.persistence.triggers[0].action;
   assert.deepEqual([web.damage, web.effects.map(effect => effect.conditionId)], [undefined, ["restrained"]]);
