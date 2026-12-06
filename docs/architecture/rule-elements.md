@@ -2043,6 +2043,7 @@ the authority's separate refusals:
 | --- | --- | --- |
 | Spell Taxed (Resurrection) | `{tagsAny: ["spell"]}` | the effect, by name in the converter |
 | Silenced | `{tagsAny: ["component:verbal"]}` | the `silenced` condition (config.mjs) |
+| A held creature's barred spells (Gelatinous Cube's Engulf, Invisible Stalker's Vortex: "can't cast spells with a Verbal component") | `{tagsAny: ["component:verbal"]}`, the rule's `predicate: {hasCondition: <the hold's condition>}` | an effect beside the save's Grappled or Restrained row, same outcome and duration |
 | Gaseous Form, Wind Walk's cloud | `{tagsAny: ["spell", "attack"]}` | the `gaseous` status |
 | Command's Flee | `{all: [{tagsAny: ["cost:action", "cost:bonus-action"]}, {notTagsAny: ["id:common:dash", "id:common:disengage"]}]}` | the `commanded-flee` status |
 | A transformed creature (Wild Shape, Polymorph) | `{tagsAny: ["spell"]}` | `actor.transformation` |
@@ -2050,6 +2051,11 @@ the authority's separate refusals:
 | A Quickened spell this turn (2024) | `{tagsAny: ["spell:leveled"]}` | `flags.wildpath.quickenedTurn`, this combat turn |
 | Mythic actions before the mythic phase | `{tagsAny: ["mythic"]}` | no `flags.wildpath.mythicPhase` (a `Phase` rule sets it) |
 
+- A held creature's bar (2026-12-06) is plain data: a Forbid whose own `predicate` names the hold's condition, so it
+  bars only while its creature has that condition (an escape lifts it); any component tag works (`component:somatic`,
+  `component:material`). The converter writes it (barredComponentsOf) from a save's "can't cast spells with a ...
+  component"; a save with no Grappled or Restrained row to carry it keeps a by-hand note. shortcut: any copy of that condition keeps
+  the bar, as the no-healing cap's. The authority applies the effect with the save and refuses the cast (`forbiddingRule`).
 - The last six are state, not stored data: `grantOwners` (actor.mjs) adds their rules while the state holds, as it
   does for untrained armor's Disadvantage; a status's are in `STATUS_FORBIDS`. Existing worlds need no migration.
 - `actionTags` adds `spell:leveled` to a spell of level 1 or higher (`metadata.spellLevel`), `attack:<type>` beside

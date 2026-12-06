@@ -6527,6 +6527,15 @@ export function healingBlockedWhile(text) {
 }
 
 /**
+ * The component tags a text says its target can't cast spells with ("can't cast spells with a Verbal component": an
+ * engulfed or whelmed creature), as a Forbid's `tagsAny` reads them.
+ */
+export function barredComponentsOf(text) {
+  return [...new Set([...String(text ?? "").matchAll(/\bcan[’']t cast spells with an? (Verbal|Somatic|Material) component\b/giu)]
+    .map(match => `component:${match[1].toLowerCase()}`))];
+}
+
+/**
  * What an effect's words say it does that its changes may not (Stony Lethargy: "the target can't make Opportunity
  * Attacks, and its Speed is halved"; 2014: "can't use reactions"): the engine's `no-opportunity-attacks` slug, a 0.5
  * `speed.multiplier`, "Speed reduced to 0" a movement cap of 0 (timed by its own "until the start of its next turn") and
@@ -14537,13 +14546,21 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const healsOnlyIf = (activity.type === "save") ? /\bcan[’']t regain Hit Points unless\b[^.]*/u.exec(plainText(document))?.[0] : null;
   if ( healsOnlyIf ) notes.push(`save: "${healsOnlyIf}" is by hand`);
   // What an engulfed target suffers while held: damage on its holder's turns that neither holderTurnDamage nor a damage
-  // activity of its own carries (a Purple Worm's swallowed damage does), and a bar on Verbal spells, which nothing models yet.
+  // activity of its own carries (a Purple Worm's swallowed damage does).
   const heldText = (activity.type === "save") ? lookupsRead(plainText(document)) : "";
   if ( !holderDamage && HOLDER_TURN_DAMAGE.test(heldText)
     && !Object.values(document.system?.activities ?? {}).some(entry => entry?.type === "damage") ) {
     notes.push("save: the damage the target takes at the start of each of its creature's turns is by hand");
   }
-  if ( /\bcan't cast spells with a Verbal component\b/iu.test(heldText) ) notes.push("save: \"can't cast spells with a Verbal component\" is by hand");
+  // And spells it can't cast while held (an engulfed target's Verbal ones): a Forbid beside its hold's condition, as
+  // Silenced's. shortcut: any copy of that condition keeps the bar, as the no-healing cap's; upgrade with that cap's.
+  const barred = barredComponentsOf(heldText);
+  const barCarrier = effects.find(effect => (effect.type === "condition") && ["grappled", "restrained"].includes(effect.conditionId));
+  if ( barred.length && barCarrier ) {
+    effects.push(...conditionCompanions(effects, barCarrier, `${document.name} (can't cast)`, [{schemaVersion: 1,
+      id: `${slugify(document.name)}-barred-components`, type: "Forbid", predicate: {hasCondition: barCarrier.conditionId},
+      data: {actions: {tagsAny: barred}}}]).map(effect => ({...effect, img: "icons/svg/silenced.svg"})));
+  } else if ( barred.length ) notes.push("save: the spells the target can't cast are by hand");
   if ( (groups.length > 1) && !settled ) definition.configuration = [...(definition.configuration ?? []),
     effectChoice(groups, effects.map(entry => entry.id), removal?.chooseOne ?? byHand?.chooseOne ?? choices?.chooseOne ?? "Effect")];
   // Its Hit Point maximum lowered as it lands (a Wraith's Life Drain, Harm), or every so often while its condition lasts

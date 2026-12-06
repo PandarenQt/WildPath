@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {barredComponentsOf, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {conditionImmunitiesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {conditionImmunitiesFromRuleElements, forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {noteReason, realGapNotes} from "../module/helpers/conversion-notes.mjs";
 
@@ -1971,9 +1971,22 @@ test("an engulfed target's damage on its holder's turns is the holder's Trigger 
     around: {condition: "restrained", from: "it"}, action: {schemaVersion: 1, id: "action:test-engulf-held-damage", label: "Test Engulf",
       costs: {allOf: []}, damage: [{id: "turn-1", expression: {type: "dice", number: 3, faces: 6}, damageType: "acid", provenance: "additional"}]}});
   assert.ok(!engulf.notes.some(note => note.includes("start of each of its creature's turns")), "no longer by hand");
-  assert.ok(engulf.notes.includes("save: \"can't cast spells with a Verbal component\" is by hand"));
+  assert.ok(!engulf.notes.some(note => note.includes("can't cast")), "its Verbal bar is no longer by hand");
+  // The bar: a Forbid beside the hold's Restrained row, refusing a Verbal spell only while its creature is Restrained.
+  const bar = action.system.definition.effects.find(effect => effect.slug === "test-engulf-barred-components");
+  assert.deepEqual([bar?.saveOutcomePolicy, bar?.ruleElements], ["failure", [{schemaVersion: 1, id: "test-engulf-barred-components", type: "Forbid",
+    predicate: {hasCondition: "restrained"}, data: {actions: {tagsAny: ["component:verbal"]}}}]]);
+  const forbids = (tags, conditions) => forbiddingRule([{ruleElements: bar.ruleElements, source: {name: bar.name}}], {tags}, {conditions})?.name ?? null;
+  assert.equal(forbids(["spell", "component:verbal"], ["restrained"]), "Test Engulf (can't cast)");
+  assert.equal(forbids(["spell", "component:somatic"], ["restrained"]), null, "a silent spell is cast");
+  assert.equal(forbids(["spell", "component:verbal"], []), null, "escaped: no bar");
   const unheld = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save()}}));
   assert.ok(unheld.notes.includes("save: the damage the target takes at the start of each of its creature's turns is by hand"), "no hold to reach it by");
+  assert.ok(unheld.notes.includes("save: the spells the target can't cast are by hand"), "no condition to carry the bar");
+  const blinded = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save([{_id: "held", onSave: false}])}},
+    [{_id: "held", name: "Blinded", statuses: ["blinded"]}]));
+  assert.ok(blinded.notes.includes("save: the spells the target can't cast are by hand"), "a condition that is no hold does not carry the bar");
+  assert.ok(!JSON.stringify(blinded.items).includes("barred-components"));
   assert.ok(!JSON.stringify(unheld.items).includes("held-damage"));
   const mixed = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text.replace("10 (3d6) Acid damage at", "10 (3d6) Acid plus 7 (2d6) Fire damage at")},
     activities: {a: save([{_id: "held", onSave: false}])}}, restrained));
@@ -1984,6 +1997,16 @@ test("an engulfed target's damage on its holder's turns is the holder's Trigger 
   restrained));
   assert.ok(!carried.notes.some(note => note.includes("start of each of its creature's turns")), "its own damage activity carries it");
   assert.ok(!JSON.stringify(carried.items).includes("held-damage"), "a swallower's damage activity is its own Trigger, not doubled");
+});
+
+test("the spell components a held target can't cast with are read from its words", () => {
+  assertReads(barredComponentsOf, {none: [], reads: [
+    {name: "verbal", text: "An engulfed creature can't cast spells with a Verbal component and is Restrained.", expected: ["component:verbal"]},
+    {name: "curly apostrophe, two", text: "It can’t cast spells with a Somatic component, and it can't cast spells with a Material component.",
+      expected: ["component:somatic", "component:material"]}],
+  misses: [
+    {name: "no bar", text: "A held creature is Restrained and can't speak."},
+    {name: "a spell's own components", text: "Casting a spell that includes a Verbal component is impossible there."}]});
 });
 
 test("a held creature's damage at the start of each of its holder's turns is read from its words, never its own turns", () => {

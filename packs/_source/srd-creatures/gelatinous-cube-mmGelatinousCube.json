@@ -183,6 +183,31 @@
                             "slug": "suffocating",
                             "ruleElements": [],
                             "saveOutcomePolicy": "failure"
+                          },
+                          {
+                            "id": "effect-4",
+                            "type": "effect",
+                            "name": "Engulf (can't cast)",
+                            "slug": "engulf-barred-components",
+                            "img": "icons/svg/silenced.svg",
+                            "saveOutcomePolicy": "failure",
+                            "ruleElements": [
+                              {
+                                "schemaVersion": 1,
+                                "id": "engulf-barred-components",
+                                "type": "Forbid",
+                                "predicate": {
+                                  "hasCondition": "restrained"
+                                },
+                                "data": {
+                                  "actions": {
+                                    "tagsAny": [
+                                      "component:verbal"
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
                           }
                         ],
                         "targeting": {
@@ -427,6 +452,31 @@
               "slug": "suffocating",
               "ruleElements": [],
               "saveOutcomePolicy": "failure"
+            },
+            {
+              "id": "effect-4",
+              "type": "effect",
+              "name": "Engulf (can't cast)",
+              "slug": "engulf-barred-components",
+              "img": "icons/svg/silenced.svg",
+              "saveOutcomePolicy": "failure",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "engulf-barred-components",
+                  "type": "Forbid",
+                  "predicate": {
+                    "hasCondition": "restrained"
+                  },
+                  "data": {
+                    "actions": {
+                      "tagsAny": [
+                        "component:verbal"
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ],
           "label": "Engulf (Save)"
@@ -481,9 +531,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "save: \"can't cast spells with a Verbal component\" is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -558,7 +606,6 @@
       "conversion": {
         "notes": [
           "Transparent: \"check\" is passive or triggered (narrative): not automated",
-          "Engulf: save: \"can't cast spells with a Verbal component\" is by hand",
           "Ooze Cube: occupancy: how many creatures fit inside it is by hand"
         ]
       }

@@ -387,6 +387,31 @@
               "metadata": {
                 "escapeDC": 13
               }
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Vortex (can't cast)",
+              "slug": "vortex-barred-components",
+              "img": "icons/svg/silenced.svg",
+              "saveOutcomePolicy": "failure",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "vortex-barred-components",
+                  "type": "Forbid",
+                  "predicate": {
+                    "hasCondition": "grappled"
+                  },
+                  "data": {
+                    "actions": {
+                      "tagsAny": [
+                        "component:verbal"
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ],
           "label": "Vortex (Save)"
@@ -441,9 +466,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "save: \"can't cast spells with a Verbal component\" is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -554,9 +577,7 @@
         "challenge": 6
       },
       "conversion": {
-        "notes": [
-          "Vortex: save: \"can't cast spells with a Verbal component\" is by hand"
-        ]
+        "notes": []
       }
     }
   }

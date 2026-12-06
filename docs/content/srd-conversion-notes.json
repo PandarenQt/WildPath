@@ -392,7 +392,6 @@
   ],
   "Gelatinous Cube [mmGelatinousCube]": [
     "Transparent: \"check\" is passive or triggered (narrative): not automated",
-    "Engulf: save: \"can't cast spells with a Verbal component\" is by hand",
     "Ooze Cube: occupancy: how many creatures fit inside it is by hand"
   ],
   "Gem [dmgDmtGem0000000]": [
@@ -512,9 +511,6 @@
   ],
   "Investment of the Chain Master [phbinvInvestment]": [
     "activation: 1 hour is not an action-economy cost"
-  ],
-  "Invisible Stalker [mmInvisibleStalk]": [
-    "Vortex: save: \"can't cast spells with a Verbal component\" is by hand"
   ],
   "Ioun Stone of Reserve [dmgReserveIounSt]": [
     "held spells: storing one spends an Action whatever its casting time and is not a cast (Counterspell, its components and \"when you cast\" effects are by hand); a creature other than its bearer casting a spell into it, and the spells it holds when found, are by hand"
