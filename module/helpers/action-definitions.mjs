@@ -1207,6 +1207,7 @@ function healingComponentForResolver({component, index, runtimeComponents, evalu
     // A rolled sum ("1d8 + 3", "2d8 + mod(wits)") keeps its expression for the dice and its flat part as a bonus.
     ...((amount == null) ? {bonus: rolledBonus(expression, evaluationContext), ...(dice ? {} : {expression: clonePlain(expression)})} : {}),
     healingType: component.healingType,
+    ...(component.divided ? {divided: true} : {}),
     source: component.source,
     tags: component.tags,
     metadata: {
@@ -2282,6 +2283,10 @@ function validateHealing(components, errors, prefix="healing") {
     if ( (component.saveOutcomePolicy != null) && (!own || !["failure", "success"].includes(component.saveOutcomePolicy)) ) {
       fail("saveOutcomePolicy", "A healing saveOutcomePolicy is \"failure\" or \"success\", beside an appliesTo.");
     }
+    // Divided among its targets, so never one creature's own healing.
+    if ( (component.divided != null) && ((typeof component.divided !== "boolean") || own) ) {
+      fail("divided", "A healing component's divided is true or false, and never beside an appliesTo.");
+    }
   });
   // shortcut: one pick ("healing-choice") per Action; upgrade with a prompt id per entry when one Action needs two.
   if ( components.filter(component => component.appliesTo?.from).length > 1 ) {
@@ -2880,6 +2885,8 @@ function normalizeHealingDefinition(component={}, index=0) {
     ...((component.appliesTo != null) ? {appliesTo: clonePlain(component.appliesTo)} : {}),
     ...(share ? {amount: share} : {}),
     ...((component.saveOutcomePolicy != null) ? {saveOutcomePolicy: component.saveOutcomePolicy} : {}),
+    // One total its user divides among the creatures it heals (Mass Heal), absent on ordinary healing.
+    ...((component.divided != null) ? {divided: component.divided} : {}),
     id: stringOrDefault(component.id ?? component.slug, `healing:${index}`),
     expression: clonePlain(expression),
     healingType: stringOrDefault(component.healingType ?? component.type, "healing"),

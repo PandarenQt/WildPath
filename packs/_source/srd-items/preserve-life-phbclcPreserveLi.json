@@ -51,7 +51,8 @@
               }
             ]
           },
-          "healingType": "healing"
+          "healingType": "healing",
+          "divided": true
         }
       ],
       "label": "Preserve Life"

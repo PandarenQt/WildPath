@@ -1075,6 +1075,8 @@ export interface HealingDefinition {
   readonly id: string;
   readonly expression: ValueExpression | null;
   readonly healingType: string;
+  /** Its total is divided among the creatures it heals as its user chooses (Mass Heal); absent, each gets all of it. */
+  readonly divided?: boolean;
   readonly targetPolicy: string;
   readonly predicate?: Predicate | null;
   readonly scaling?: Readonly<Record<string, unknown>>;

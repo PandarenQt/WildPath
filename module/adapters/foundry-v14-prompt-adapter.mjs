@@ -575,6 +575,11 @@ function targetRefinementValueFromForm(viewModel, response) {
 
 function genericValueFromForm(viewModel, response) {
   const control = viewModel.controls[0] ?? {};
+  // Shares of a total (divided healing): each creature's number, 0 for none.
+  if ( control.choiceId && (control.instances != null) ) return {
+    choices: {[control.choiceId]: Object.fromEntries(control.options.map(option => [option.id,
+      Number(formValue(response, `share:${option.id}`) ?? option.share ?? 0) || 0]))}
+  };
   // Several picks (Careful Spell's creatures): every ticked one.
   if ( control.choiceId && (control.type === PROMPT_CONTROL_TYPES.SELECT_MANY) ) return {
     choices: {[control.choiceId]: formValues(response, `choice:${control.choiceId}`)}

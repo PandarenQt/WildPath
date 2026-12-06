@@ -306,6 +306,7 @@
       "TargetRefinement": "Keep these targets",
       "TargetShares": "Share {count} among these targets: at least 1 each, {count} in all (0 leaves one out)",
       "TargetNumber": "Target {number}",
+      "HealingShares": "Divide {total} among these creatures: {total} at most in all (0 leaves one out)",
       "Batch": {
         "Title": "Saving throws",
         "Hint": "Type the dice you rolled. Rows left empty are rolled for you.",

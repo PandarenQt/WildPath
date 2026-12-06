@@ -4012,6 +4012,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...definition, healing: [...(definition.healing ?? []), {...healed.entry, id: `healing-${(definition.healing?.length ?? 0) + 1}`}]};
       folded.add(healed.activity);
     }
+    if ( (activity.type === "heal") && definition?.healing?.length && dividesHealing(activityText(document, activity)) ) {
+      definition = dividedHealing(definition);
+    }
     // Healing with its user's Hit Point Dice (hitDiceHealing): its heal activities fold into this Action, which then does more
     // than spend its cost.
     const hitDice = hitDiceHealing({document, activity, activities, definition, system, spell, level, scales});
@@ -9939,6 +9942,27 @@ const KILLED_AT_ZERO = /\b(?:If this damage (?:reduces|leaves) (?:it|the target|
 export function killedAtZero(text) {
   const match = KILLED_AT_ZERO.exec(String(text).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"));
   return match ? (match[1] ? {types: [match[1].toLowerCase()]} : true) : null;
+}
+
+/**
+ * Whether a heal activity's text has its user divide its Hit Points among creatures ("restore up to 700 Hit Points,
+ * divided as you choose among any number of creatures", "divide those Hit Points among them"): one sentence naming Hit
+ * Points (Temporary ones too) and dividing them among creatures. True, else null.
+ */
+export function dividesHealing(text) {
+  return String(text ?? "").split(".").some(sentence => /\bHit Points\b/iu.test(sentence) && /\bdivid(?:e|ed)\b[^.]*?\bamong\b/iu.test(sentence))
+    || null;
+}
+
+/**
+ * Its targets' healing as one total its user divides among them (`divided`, action-definitions.md "Divided healing"),
+ * not its own user's (`appliesTo`). One target of no count of its own (Mass Heal's "any number of creatures", which dnd5e
+ * leaves without a count) becomes any number, at least one.
+ */
+function dividedHealing(definition) {
+  const single = (definition.targeting?.type === "single") && (definition.targeting.count === 1);
+  return {...definition, healing: definition.healing.map(entry => (entry.appliesTo ? entry : {...entry, divided: true})),
+    ...(single ? {targeting: {type: "multiple", required: true, ...UP_TO}} : {})};
 }
 
 /**

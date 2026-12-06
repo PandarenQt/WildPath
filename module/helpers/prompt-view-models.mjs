@@ -205,6 +205,26 @@ function targetListControl(payload, requestType) {
 function genericControls(payload) {
   const choices = payload.requests ?? payload.choices;
   if ( choices ) return actionConfigurationControls(choices);
+  // A total its user divides among creatures (divided healing): a number for each, as a target refinement's shares.
+  if ( payload.type === "shares" ) return [{
+    id: String(payload.id ?? "choice"),
+    choiceId: String(payload.id ?? "choice"),
+    type: PROMPT_CONTROL_TYPES.TARGET_LIST,
+    label: stringOrDefault(payload.label, labelFromId(payload.id ?? "choice")),
+    ...(payload.labelData ? {labelData: clonePromptData(payload.labelData, "payload.labelData")} : {}),
+    instances: finiteNumber(payload.max) ?? 0,
+    description: null,
+    required: payload.required === true,
+    options: normalizeArray(payload.options).map((option, index) => ({
+      id: String(option?.value ?? `option:${index}`),
+      label: stringOrDefault(option?.label, "WILDPATH.PROMPT.TargetNumber"),
+      labelData: {number: index + 1},
+      value: clonePromptData(option?.value ?? null, "option.value"),
+      share: finiteNumber(payload.defaultValue?.[option?.value]) ?? 0,
+      selectable: true
+    })),
+    metadata: clonePromptData(payload.metadata ?? {}, "payload.metadata") ?? {}
+  }];
   if ( payload.options ) return [{
     id: String(payload.id ?? "choice"),
     choiceId: String(payload.id ?? "choice"),

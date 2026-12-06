@@ -297,6 +297,19 @@ test("healing for its own user (appliesTo) is validated, kept when stored, and k
     "nothing healing its targets: no target healing, a runtime healing bonus or not");
 });
 
+test("divided healing (divided) is validated, kept when stored and carried to its targets' resolver component", () => {
+  const base = {schemaVersion: 1, id: "action:mass", label: "Mass", targeting: {type: "multiple", required: true}};
+  const pool = {id: "pool", healingType: "healing", expression: {type: "constant", value: 700}, divided: true};
+  const paths = healing => validateActionDefinition({...base, healing}).errors.map(entry => entry.path);
+  assert.deepEqual([paths([pool]), paths([{...pool, divided: "yes"}]), paths([{...pool, appliesTo: "source"}])],
+    [[], ["healing.0.divided"], ["healing.0.divided"]], "true or false, never beside an appliesTo");
+  assert.equal(serializeActionDefinition({...base, healing: [pool]}).definition.healing[0].divided, true);
+  assert.equal("divided" in serializeActionDefinition({...base, healing: [{...pool, divided: undefined}]}).definition.healing[0], false,
+    "absent stays absent");
+  const input = actionDefinitionToResolverInput({...base, healing: [pool]}, {actorSystem: ACTOR_SYSTEM});
+  assert.deepEqual([input.healing.components[0].amount, input.healing.components[0].divided], [700, true]);
+});
+
 test("a rider's healing (rider.healing) is healing entries for the user of the Action it rides, validated as healing is", () => {
   const base = {schemaVersion: 1, id: "action:drain", label: "Drain", targeting: {type: "self"}};
   const paths = healing => validateActionDefinition({...base, rider: {healing}}).errors.map(entry => entry.path);

@@ -3268,6 +3268,63 @@ function withSourceDamage(damageResolution, input, actionContext) {
   return {...damageResolution, ok: damageResolution.ok && own.ok, results: [...normalizeArray(damageResolution.results), ...own.results], totals};
 }
 
+/**
+ * Its targets' healing with each `divided` component (Mass Heal's 700 Hit Points, Preserve Life's pool) split as its user
+ * chooses among the creatures it heals: its rolled or fixed total asked of its source's controller once rolled, a whole
+ * number for each creature (an even split among its source's side offered), adding up to no more than the total; each
+ * share becomes that creature's own component (`metadata.targetRefs`), its healing bonus added, and a creature given none
+ * is not healed. One creature takes it all
+ * unasked. `{healing}`, or `{stop}` while asked or when the answer is not a split of the total.
+ */
+function dividedHealing(state, input) {
+  const components = normalizeArray(input.healing?.components);
+  if ( !components.some(component => component?.divided) ) return {healing: input.healing};
+  const contexts = normalizeArray(input.healing?.targetContexts ?? state.results?.targetResolution?.targetContexts)
+    .filter(context => (context?.selected !== false) && !context?.excluded && (context?.resolutionState !== "excluded"));
+  if ( contexts.length < 2 ) return {healing: input.healing};
+  const targets = contexts.map(context => context.target ?? context);
+  const options = targets.map(target => ({value: rollModeTargetKey(target), label: target?.name ?? target?.target?.name ?? null}));
+  // A creature with no public name (a GM-hidden Token) would be given away to a player's prompt: the GM divides it then.
+  const chooser = options.some(option => !option.label) ? ROLL_AUTHORITY.GM : ROLL_AUTHORITY.SOURCE_CONTROLLER;
+  // The even split offered goes to those on its source's side (as Careful Spell's ticks), so a foe in its area gets none.
+  const side = input.source?.disposition ?? state.source?.disposition ?? "friendly";
+  const allies = options.filter((option, index) => (targets[index]?.disposition ?? targets[index]?.target?.disposition) === side);
+  // A healing bonus (Disciple of Life's, already in its component's amount) goes to each creature healed, not into the pool.
+  const bonusAt = (input.healing?.modifierApplied && Number.isFinite(input.healing?.modifierTotal))
+    ? modifierComponentIndex(input.healing) : -1;
+  const split = [];
+  for ( const [at, component] of components.entries() ) {
+    if ( !component?.divided ) {
+      split.push(component);
+      continue;
+    }
+    const bonus = (at === bonusAt) ? input.healing.modifierTotal : 0;
+    const total = Math.max(Math.trunc((Number(component.amount) || 0) - bonus), 0);
+    const id = `healing-shares:${component.id}`;
+    const requestId = requestIdFor(state, id);
+    const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    if ( !answer ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
+      id: requestId, resolutionId: state.id, stageId: ACTION_PIPELINE_STAGE_IDS.HEALING, type: RESOLUTION_REQUEST_TYPES.CHOICE,
+      expectedResponseType: "choice", chooser, authority: {kind: chooser},
+      payload: {id, type: "shares", label: "WILDPATH.PROMPT.HealingShares", labelData: {total}, max: total, required: true, options,
+        defaultValue: Object.fromEntries(options.map(option => [option.value, allies.includes(option)
+          ? Math.floor(total / allies.length) + ((allies.indexOf(option) < (total % allies.length)) ? 1 : 0) : 0]))},
+      metadata: {title: "WILDPATH.PROMPT.Title.Default"}}), reason: "Its user divides its healing among its targets."})};
+    const given = answer.response?.value?.choices?.[id] ?? answer.response?.value;
+    const shares = options.map(option => Number(given?.[option.value] ?? 0));
+    if ( !given || (typeof given !== "object") || Object.keys(given).some(key => !options.some(option => option.value === key))
+      || shares.some(share => !Number.isInteger(share) || (share < 0)) || (shares.reduce((sum, share) => sum + share, 0) > total) ) {
+      return {stop: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+        reason: `The shares must be whole numbers adding up to no more than ${total}.`, errors: [{requestId, value: clonePlain(given ?? null)}]})};
+    }
+    const {divided: _divided, ...own} = component;
+    split.push(...targets.flatMap((target, index) => (shares[index] > 0) ? [{...own, amount: Math.max(shares[index] + bonus, 0),
+      metadata: {...(own.metadata ?? {}), targetRefs: targetLookupRefs(target)}}] : []));
+  }
+  // Every share none: nothing for its targets to resolve.
+  return {healing: split.length ? {...input.healing, components: split} : null};
+}
+
 function createHealingStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.HEALING,
@@ -3281,13 +3338,16 @@ function createHealingStage() {
       if ( !shouldResolveHealing(input.healing) && !own.results.length ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
+      // Worked out again from its user's answer on each run, so `input` keeps the undivided total.
+      const divided = dividedHealing(state, input);
+      if ( divided.stop ) return divided.stop;
       const planning = ensureActionPlanningResult(state, input);
       if ( planning.failed ) return planning.failed;
       const {actionContext} = planning;
       let {actionResult} = planning;
 
-      const targetHealing = shouldResolveHealing(input.healing) ? resolveActionHealing({
-        healing: input.healing,
+      const targetHealing = shouldResolveHealing(divided.healing) ? resolveActionHealing({
+        healing: divided.healing,
         targetResolution: state.results?.targetResolution ?? null,
         actionContext
       }) : null;
@@ -3304,7 +3364,7 @@ function createHealingStage() {
       }
 
       const targetDurability = targetHealing ? resolveHealingDurability({
-        healing: input.healing,
+        healing: divided.healing,
         durability: input.durability,
         healingResolution: targetHealing,
         actionContext

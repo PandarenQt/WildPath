@@ -1391,6 +1391,24 @@ Healing components preserve:
   Homebrew: "a leeching blade: on a hit you regain half the damage" is `{appliesTo: "source", amount: {damage: "all"},
   expression: floor(amount / 2)}`. Tested in an Action used by its creature and in its reaction (the Rod of Lordly Might's Drain Life); not yet in an
   automatic Trigger or a lasting area's tick (action-resolution.md "Healing for its user").
+- **Divided healing (2026-12-06)**, `divided: true` (additive, absent on ordinary healing, never beside `appliesTo`):
+  the component's total, rolled once or fixed, is divided among the creatures the Action heals as its user chooses,
+  instead of each getting all of it (Mass Heal's 700 Hit Points among any number of creatures, Preserve Life's pool among
+  the creatures in its Emanation; Temporary Hit Points divide the same way). With two or more creatures to heal, the
+  healing stage asks its source's controller once the total is known (a `choice` request, `healing-shares:<component
+  id>`, payload `type: "shares"`, `max` the total, an even split among the creatures on its source's side as `defaultValue`, 0 for the
+  rest): a whole number per creature, adding up to no more than the total ("up to"), each creature's share becoming its
+  own component for it alone (`metadata.targetRefs`), one given 0 not healed. A creature with no public name (a GM-hidden
+  Token) among them has the GM divide it instead, so a player's prompt never names it. A healing bonus (Disciple of
+  Life's `modifierTotal`) is kept out of the total and added to each creature given a share. An answer that is not such a split fails the Action. One creature
+  takes it all unasked. The undivided total stays in the resolver input, so a resumed stage divides it again from the
+  answer. The prompt is the target-refinement share prompt's number per creature. Homebrew: "a healing burst: 4d8 Hit
+  Points shared among your allies within 20 feet" is an area Action with that healing and `divided: true`.
+  The converter sets it on a heal activity whose text has one sentence dividing Hit Points among creatures
+  (`dividesHealing`); a target count dnd5e leaves out (Mass Heal) becomes any number, at least one.
+  Shortcuts: an area's every creature is offered a share, foes too (offered 0); no cap on what one creature
+  may get (Preserve Life's "no more than half its Hit Point maximum" and its Bloodied-only creatures are not read: its
+  user's shares keep to them).
 
 Expressions use the shared `ValueExpression` contract. Predicates use the shared `Predicate`
 contract. Rule contributions use the shared `RuleElement` contract. No duplicate expression,

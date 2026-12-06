@@ -148,6 +148,16 @@ action-configuration.md).
   (`actionDefinitionField`).
 - shortcut: an area that caught nobody skips its damage stages, so no backlash either; upgrade if a feature needs it.
 
+## Divided healing (2026-12-06)
+
+A target-healing component with `divided: true` (action-definitions.md "Component Model") is split in the healing stage,
+after its roll and before the healing resolver (`dividedHealing`): with two or more selected target contexts its source's
+controller answers a `healing-shares:<component id>` choice (a whole number per creature, at most the total in all), and
+each share becomes a component for that creature alone (`metadata.targetRefs`, read by `resolveActionHealing`). The
+undivided total stays in `input.healing`; the split is worked out from the stored answer on every run. The GM answers
+when a creature without a public name is among them; a healing bonus already in the amount is taken out of the pool and
+added to each share.
+
 ## Healing for its user, or one creature its user picks (2026-11-16)
 
 A healing entry with `appliesTo` (action-definitions.md "Component Model") is healing the Action gives its own user or

@@ -2225,3 +2225,69 @@ test("healing one creature its user picks: within range of the creature it hit (
     .map(entry => [entry.type, entry.plan.from, entry.plan.to]), [["durabilityDamage", 4, 0], ["durabilityHealing", 4, 9]],
   "its own plan after the damage's, each from the same snapshot: the commit rebases the healing on what the damage left");
 });
+
+test("divided healing: its rolled total is split as its user chooses among the creatures it heals, after the roll", async () => {
+  const plan = (id, targets, healingType="healing", extra={}) => planStagedActionResolution({id, actorSystem: userAt(10),
+    source: {...ownHealingSource, disposition: "friendly"},
+    targets: targets.map(name => target(name, {name, disposition: (name === "orc") ? "enemy" : "friendly", ...extra.targets?.[name]})),
+    ...(extra.healing ? {healing: extra.healing} : {}),
+    action: definitionAction({schemaVersion: 1, id: "action:share", label: "Share", costs: {allOf: []},
+      targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
+      healing: [{id: "pool", healingType, expression: {type: "dice", number: 2, faces: 8}, divided: true}]}),
+    durability: {targetSystems: Object.fromEntries(targets.map(name => [`token-${name}`, {...targetActorSystem(2, 30),
+      resources: {health: {value: 2, max: 30, temp: 0}}}]))}}).state;
+  const rolled = answerFirst(plan("resolution:share", ["ally", "friend", "orc"]), {total: 10}).state;
+  const [ask] = rolled.pendingRequests;
+  assert.deepEqual([ask.type, ask.chooser, ask.payload.id, ask.payload.type, ask.payload.max, ask.payload.options.map(option => option.value),
+    ask.payload.defaultValue], [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller", "healing-shares:pool", "shares", 10,
+    ["token-ally", "token-friend", "token-orc"], {"token-ally": 5, "token-friend": 5, "token-orc": 0}],
+  "asked once rolled, an even split among its allies offered, none to the foe");
+  // Its chooser's prompt: a number for each creature, read back as the shares.
+  let rendered = "";
+  const {createFoundryV14PromptAdapter} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
+  const prompt = createFoundryV14PromptAdapter({DialogV2: {input: async ({content}) => {
+    rendered = content;
+    return {"share:token-ally": "7", "share:token-friend": "3", "share:token-orc": "0"};
+  }}});
+  const answer = await prompt.request({...ask, payload: projectPendingRequestPayloadForChooser(ask.type, ask.payload)}, {isGM: true});
+  assert.equal((rendered.match(/type="number"/g) ?? []).length, 3);
+  assert.ok(rendered.includes("value=\"5\""), "the even split filled in");
+  assert.deepEqual(answer.value, {choices: {"healing-shares:pool": {"token-ally": 7, "token-friend": 3, "token-orc": 0}}});
+  const done = answerFirst(rolled, answer.value).state;
+  assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
+  assert.deepEqual(["token-ally", "token-friend", "token-orc"].map(id => healingPlansOn(done, id)), [[[2, 9]], [[2, 5]], []],
+    "each its share; one given none is not healed");
+  assert.equal(done.input.healing.components[0].amount, 10, "the undivided total is kept, so a resume divides it again");
+
+  const less = answerFirst(rolled, {choices: {"healing-shares:pool": {"token-ally": 4}}}).state;
+  assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(less, id)), [[[2, 6]], []], "up to the total, not all of it");
+  const none = answerFirst(rolled, {choices: {"healing-shares:pool": {}}}).state;
+  assert.equal(none.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(none.errors));
+  assert.deepEqual(none.mutationPlans.filter(entry => entry.type === "durabilityHealing"), [], "nothing given, nobody healed");
+  for ( const bad of [{"token-ally": 11}, {"token-ally": 6, "token-orc": 5}, {"token-ally": -1}, {"token-ally": 2.5}, {"token-elf": 1}] ) {
+    assert.equal(answerFirst(rolled, {choices: {"healing-shares:pool": bad}}).state.status, RESOLUTION_STATE_STATUS.FAILED, JSON.stringify(bad));
+  }
+
+  const alone = answerFirst(plan("resolution:share-alone", ["ally"]), {total: 10}).state;
+  assert.equal(alone.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "one creature takes it all, unasked");
+  assert.deepEqual(healingPlansOn(alone, "token-ally"), [[2, 12]]);
+  const temporary = answerFirst(answerFirst(plan("resolution:share-temp", ["ally", "friend"], "temporary"), {total: 9}).state,
+    {choices: {"healing-shares:pool": {"token-ally": 5, "token-friend": 4}}}).state;
+  assert.deepEqual(temporary.mutationPlans.filter(entry => entry.type === "durabilityHealing").map(entry => [entry.target.tokenId,
+    entry.plan.updates]), [["token-ally", {"system.resources.health.temp": 5}], ["token-friend", {"system.resources.health.temp": 4}]],
+  "Temporary Hit Points divide the same way");
+
+  // A creature with no public name (GM-hidden) in it: the GM divides, so a player's prompt never lists it.
+  const hidden = answerFirst(plan("resolution:share-hidden", ["ally", "orc"], "healing", {targets: {orc: {name: null}}}), {total: 10}).state;
+  assert.equal(hidden.pendingRequests[0].chooser, "gm");
+  // A healing bonus (Disciple of Life's +3, in its roll's 13) goes to each creature given a share, not into the pool.
+  const bonused = answerFirst(plan("resolution:share-bonus", ["ally", "friend", "orc"], "healing", {healing: {modifierTotal: 3}}),
+    {total: 13}).state;
+  assert.deepEqual([bonused.pendingRequests[0].payload.max, bonused.pendingRequests[0].payload.labelData],
+    [10, {total: 10}], "the pool is its roll alone, the bonus kept out");
+  const each = answerFirst(bonused, {choices: {"healing-shares:pool": {"token-ally": 6, "token-friend": 4}}}).state;
+  assert.deepEqual(["token-ally", "token-friend", "token-orc"].map(id => healingPlansOn(each, id)), [[[2, 11]], [[2, 9]], []],
+    "6 and 4, each with its +3; none for one given none");
+  const bonusedAlone = answerFirst(plan("resolution:share-bonus-alone", ["ally"], "healing", {healing: {modifierTotal: 3}}), {total: 13}).state;
+  assert.deepEqual(healingPlansOn(bonusedAlone, "token-ally"), [[2, 15]], "one creature alone: its roll and its bonus");
+});
