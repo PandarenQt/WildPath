@@ -829,9 +829,6 @@
     "save: a failure marks its creature (narrative)",
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
   ],
-  "Sea Hag [mmSeaHag00000000]": [
-    "Vile Appearance: trigger: \"true form\" is by hand"
-  ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],

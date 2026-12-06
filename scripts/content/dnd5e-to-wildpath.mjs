@@ -12364,6 +12364,38 @@ function enteredSpaces(items, notes) {
 }
 
 /**
+ * A Trigger that reaches only a creature seeing its creature's "true form" (a Sea Hag's Vile Appearance), on a stat
+ * block that also casts an illusion disguising itself (its self-targeted illusion whose marker effect makes it "look
+ * different" or "disguised": Disguise Self): the marker gets its spell's identifier as its status (`slug`) and the
+ * Trigger holds only while its creature lacks it (`missingCondition`). Its by-hand note goes. Without such a cast, kept.
+ * shortcut: a creature that sees through the disguise (Truesight, a won Study check) is still spared while it lasts.
+ */
+const TRUE_FORM_NOTE = /^trigger: "true form" is by hand$/iu;
+function trueForms(items, notes) {
+  const disguise = items.map(item => {
+    const definition = item.system?.definition;
+    const tags = definition?.tags ?? [];
+    if ( !tags.includes("school:illusion") || (definition.targeting?.type !== "self")
+      || !/\b(?:disguised?|look different)\b/iu.test(String(item.system?.description ?? "")) ) return null;
+    const marker = (definition.effects ?? []).find(effect => (effect.type === "effect") && !effect.appliesTo && !effect.ruleElements?.length);
+    return marker ? {marker, slug: tags.find(tag => tag.startsWith("spell:"))?.slice(6) || slugify(definition.label ?? item.name)} : null;
+  }).find(Boolean);
+  if ( !disguise ) return;
+  for ( const item of items ) {
+    const own = item.flags?.wildpath?.conversion?.notes ?? [];
+    const note = own.find(entry => TRUE_FORM_NOTE.test(entry));
+    if ( !note ) continue;
+    disguise.marker.slug ??= disguise.slug;
+    for ( const rule of item.system.ruleElements.filter(entry => (entry.type === "Trigger") && entry.data?.around) ) {
+      const lacks = {missingCondition: disguise.marker.slug};
+      rule.data.predicate = rule.data.predicate ? {all: [rule.data.predicate, lacks]} : lacks;
+    }
+    own.splice(own.indexOf(note), 1);
+    notes.splice(0, notes.length, ...notes.filter(entry => entry !== itemNote(item.name, note)));
+  }
+}
+
+/**
  * Gap cluster p-variant: the kinds of creature a stat block's row is limited to by its name ("Web Bolt (Spider Only)",
  * "(Hunter or Sage Only)"), lowercase; null for none, for its caster alone ("Self Only") or for a form it shifts into
  * ("Bat or Vampire Form Only": a transformation, not a kind).
@@ -13279,7 +13311,7 @@ function turnAreaTrigger(options) {
   const parts = [sight && structuredClone(sight), kind, hears].filter(Boolean);
   const eligible = (parts.length > 1) ? {all: parts} : parts[0];
   // What it says of whom or when that the Trigger does not check: a sight it did not read, a hag's "true form" (seeing
-  // her while her illusion hides it still counts).
+  // her while her illusion hides it still counts; trueForms closes it on a stat block that casts the disguise).
   // A burst as it dies "or the spell ends" is its caller's twin on `creature.dismissed` (spellEndsToo), so no note.
   for ( const qualifier of [...(sight ? [/\btrue form\b/iu] : [/\bcan see(?: it\b)?/iu]),
     ...((dies && spellEndsToo(lookupsRead(plainText(document)))) ? [] : [/\bor the spell ends\b/iu])] ) {
@@ -15412,6 +15444,7 @@ export function convertActor(document, options={}) {
   pullers(items);
   enteredSpaces(items, notes);
   variantRows(items, notes);
+  trueForms(items, notes);
 
   const traits = traitRules(system, notes);
   lairActions(document, items, traits, notes);

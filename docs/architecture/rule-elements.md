@@ -927,8 +927,12 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   see it" or "a creature the spirit can see" `seenBySource` (Stony Lethargy), both when a gaze says both, and "any Beast or Humanoid that starts its
   turn" (or its lookup of the activity's `affects.special`) their creature types; 2014 "and can hear the gibbering" is
   `missingCondition: "deafened"` (Q126 default), and its creature's own "while it can see any creature" no target's sight
-  (noted by hand). shortcut: seeing a disguised Sea Hag
-  counts as seeing her "true form" (a note says so); a sight its summoner has ("you can see") stays by hand.
+  (noted by hand). Its `predicate` is read on its own
+  creature (the bearer's statuses). "True form" (2026-12-06): on a stat block that also casts a self-targeted illusion
+  whose marker makes it "look different" or "disguised" (a Sea Hag's Disguise Self), the marker's status is its spell's
+  identifier (`slug: "disguise-self"`) and the Trigger gets `predicate: {missingCondition: "disguise-self"}`, so no one
+  is reached while she is disguised. shortcut: one seeing through the disguise (Truesight, a won Study) is spared too;
+  with no such cast, seeing her disguised counts (a note says so). A sight its summoner has ("you can see") stays by hand.
 - Its event decides cover (2026-11-20, Q37, Q103 defaults): on `turn.started` or `turn.ended` (its own or another's
   turn) it is a lasting aura and gives no cover (`noCover`, senses-and-cover.md), unless it picks one creature
   (`targetChoice: {from: "around"}`, the Faithful Hound's bite); on any other event (`creature.died`'s Death Burst,

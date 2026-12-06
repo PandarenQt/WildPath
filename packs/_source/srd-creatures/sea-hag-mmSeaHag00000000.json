@@ -1737,6 +1737,9 @@
                     ]
                   }
                 ]
+              },
+              "predicate": {
+                "missingCondition": "disguise-self"
               }
             }
           }
@@ -1756,9 +1759,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "trigger: \"true form\" is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -1983,7 +1984,8 @@
                 "value": 86400,
                 "units": "seconds",
                 "expiry": "turnStart"
-              }
+              },
+              "slug": "disguise-self"
             }
           ],
           "metadata": {
@@ -2075,7 +2077,6 @@
           "Coven Magic: activation: 10 minute is not an action-economy cost",
           "Coven Magic: save: a failure marks its creature (narrative)",
           "Coven Magic: \"Create Sensor\" is passive or triggered (narrative): not automated",
-          "Vile Appearance: trigger: \"true form\" is by hand",
           "Illusory Appearance: effect: \"Disguised\" marks its creature (narrative)"
         ]
       }

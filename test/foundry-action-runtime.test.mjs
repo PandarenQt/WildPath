@@ -5686,6 +5686,19 @@ test("an aura skips a creature immune to its Action: an Unaffected effect, or th
   assert.equal(targetActor.system.resources.health.value, 26, "without it the aura reaches it");
 });
 
+test("another's aura with a predicate holds on its bearer's statuses: none while it is disguised (a Sea Hag's true form)", async t => {
+  const {sourceActor, targetActor, targetToken, automation} = lastingAreaFixture(t);
+  sourceActor.items = [triggerFeature("vile-appearance", {event: "turn.started", predicate: {missingCondition: "disguise-self"},
+    around: {radius: 5, affects: "others", on: "others"}})];
+  sourceActor.statuses = new Set(["disguise-self"]);
+  assert.deepEqual(await automation.dispatch("turn.started", {actor: targetActor, token: targetToken}), []);
+  assert.equal(targetActor.system.resources.health.value, 30, "its disguise hides its true form");
+  targetActor.statuses = new Set(["disguise-self"]);
+  sourceActor.statuses = new Set();
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(targetActor.system.resources.health.value, 26, "undisguised it reaches the creature, whatever that one's own statuses");
+});
+
 test("an effect's automatic trigger sees its giver through related, and the legacy giver path: how far its nearest Token stands and its statuses (Pipes of the Sewers' Swayed, Q18.6)", async t => {
   const {sourceActor, sourceToken, targetActor, targetToken, scene, automation} = lastingAreaFixture(t);
   const previous = globalThis.fromUuidSync;

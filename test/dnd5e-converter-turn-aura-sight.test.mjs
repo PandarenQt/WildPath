@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, turnAuraSight} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertActor, convertItem, turnAuraSight} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis F3 (read-sees-source): a turn aura reaching only a creature that sees its creature, or one its creature
@@ -82,4 +82,37 @@ test("a turn aura's sight and named kinds are its Action's targeting.eligible, a
   // A sight it cannot place (its summoner's) stays by hand, reaching every creature there.
   assert.deepEqual(read("Wisdom Saving Throw: DC 12, any creature you can see that starts its turn within 20 feet of the gorgon."),
     {eligible: null, notes: ['trigger: "can see" is by hand']});
+});
+
+// Gap item true-form-trigger-gate: a "true form" aura on a stat block that also casts an illusion disguising itself holds
+// only while its creature lacks that illusion's marker (its spell identifier as slug); without the cast, the note stays.
+test("a true-form aura holds while its creature lacks its own disguise's status, read on the stat block (trueForms)", () => {
+  const veil = (text, school="ill") => ({_id: "testVeilSpell001", name: "Test Veil", type: "spell", effects: [{_id: "veiled0000000000",
+    name: "Veiled", changes: [], statuses: []}], system: {source: SRD, identifier: "test-veil", level: 1, school, properties: ["vocal"],
+    preparation: {mode: "prepared"}, activation: {type: "action"}, range: {units: "self"}, duration: {value: "1", units: "hour"},
+    target: {template: {}, affects: {type: "self"}}, description: {value: `<p>${text}</p>`}, activities: {a: {_id: "actutility00000",
+      type: "utility", sort: 0, activation: {type: "action", override: false}, range: {override: false}, target: {override: false,
+        template: {}, affects: {}}, duration: {override: false}, effects: [{_id: "veiled0000000000"}], consumption: {targets: []}}}}});
+  const AURA = "Wisdom Saving Throw: DC 12, any creature that starts its turn within 20 feet of the gorgon and can see the gorgon's true form.";
+  const actorWith = items => convertActor({_id: "testTrueForm0001", name: "Gorgon", type: "npc", items, system: {source: SRD,
+    details: {cr: 2}, abilities: {}, attributes: {hp: {max: 30}, movement: {walk: "30"}, ac: {calc: "natural", flat: 12}},
+    traits: {size: "med"}}}, {licensed: () => true});
+  // What the aura's Trigger and the cast's marker become, and the notes left of "true form".
+  const read = spellText => {
+    const {actor, notes} = actorWith([aura(AURA), ...(spellText ? [veil(spellText)] : [])]);
+    const rule = actor.items.find(item => item.name === "Gaze Aura").system.ruleElements[0];
+    const marker = actor.items.find(item => item.name === "Test Veil")?.system.definition.effects[0];
+    const kept = notes.filter(note => note.includes("true form"));
+    return (rule.data.predicate || marker?.slug) ? {predicate: rule.data.predicate ?? null, slug: marker?.slug ?? null, kept} : null;
+  };
+  assertReads(read, {
+    reads: [{name: "a disguise", text: "You look different until the spell ends.",
+      expected: {predicate: {missingCondition: "test-veil"}, slug: "test-veil", kept: []}},
+    {name: "disguised", text: "A creature can tell you are disguised with a Study action.",
+      expected: {predicate: {missingCondition: "test-veil"}, slug: "test-veil", kept: []}}],
+    misses: [{name: "no cast", text: ""}, {name: "an illusion that disguises nothing", text: "A shimmer surrounds you until the spell ends."}]});
+  assert.deepEqual(actorWith([aura(AURA)]).notes.filter(note => note.includes("true form")), ['Gaze Aura: trigger: "true form" is by hand']);
+  // Not an illusion: no gate either.
+  const notIllusion = actorWith([aura(AURA), veil("You look different until the spell ends.", "trs")]).actor;
+  assert.equal(notIllusion.items.find(item => item.name === "Gaze Aura").system.ruleElements[0].data.predicate, undefined);
 });
