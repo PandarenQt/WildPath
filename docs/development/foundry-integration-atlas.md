@@ -5,6 +5,17 @@ which holds the *policy* for using reference systems; this document holds the *f
 
 Last compiled: 2026-09-16.
 
+## Core build 369 supplement — 2026-11-10
+
+The [local Foundry 14.369 reference](foundry-v14.369-reference/README.md) adds a source-backed hook catalogue,
+dynamic hook families, capability maps, configuration/class inventories and evidence boundaries. The
+[WildPath usage guide](foundry-v14.369-reference/WILDPATH-USAGE.md) explains how to use those findings through
+the current models, adapters, rules pipeline and UI, including capabilities beyond hooks.
+
+The original build 367/reference-system findings below remain historical evidence. Their WildPath absence
+claims are not a current audit: the present checkout already has chat-card publication and targeted user-query
+transport. The supplement is static research and usage guidance, not a new implementation or live-QA pass.
+
 ## Sources actually read
 
 All sources were read locally at the versions below. Nothing here is from recollection; anything

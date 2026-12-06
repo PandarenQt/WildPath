@@ -17,3 +17,8 @@ records its source and license in `flags.wildpath.source`, and the conversion re
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
 available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+## Developer references
+
+The [Foundry 14.369 local-source reference](docs/development/foundry-v14.369-reference/README.md) catalogs core hooks and system capabilities.
+Start with [Using the findings in WildPath](docs/development/foundry-v14.369-reference/WILDPATH-USAGE.md) for existing integration points, adoption recipes, and verification guidance.

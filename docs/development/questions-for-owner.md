@@ -1069,33 +1069,39 @@ a batch builds until you answer. Q77-Q86 come from run 13's design packets; Q87 
 - Recommendation: keep; it is the text.
 - Built meanwhile (2026-11-21, with Q105 (b)): a creature the druid left out of the damage may still be healed, and
   the healing comes when no creature was chosen for the damage.
+- **Answered 2026-11-26: Land’s Aid may be used on any creature within the area of effect, including the druid and any creature that just took damage from the effect. The healing is applied after any damage is resolved.**
 
 ### Q78. Celestial and Defender Spirit: Temporary Hit Points to the creature just hit? (2026-11-16)
 The spirit's Radiant Mace gives Temporary Hit Points to "itself or another creature it can see within 10 feet".
 - (a) May the creature it just hit be chosen? (b) May the spirit give none ("can choose")?
 - Default until answered: the target is never offered; the Temporary Hit Points are always given (they never hurt).
 - Recommendation: keep both.
+- **Answered 2026-11-26: The spirit can choose to give Temporary Hit Points to either itself or another creature it can see within 10 feet, including the creature it just hit.**
 
 ### Q79. Several targets earning one share of healing (2026-11-16)
 A homebrew area drain ("regain Hit Points equal to the damage dealt") hits three creatures.
 - Default until answered: an amount share is the sum over every target that earned it; a dice share is rolled once,
   however many earned it.
 - Recommendation: keep.
+- **Answered 2026-11-26: The amount share is the sum over every target that earned it; a dice share is rolled once, however many earned it.**
 
 ### Q80. Will-o'-Wisp's Consume Life when the target does not die (2026-11-16)
 The target fails its save, but something keeps it alive.
 - Default until answered: the wisp regains its Hit Points on the failed save, whatever happens to the target.
 - Recommendation: regain only when the target dies. That needs a death check after the commit; build it if you agree.
+- **Answered 2026-11-26: regain only when the target dies. That needs a death check after the commit; build it.**
 
 ### Q81. Rod of Absorption: a slot regained, or a slot beyond the maximum? (2026-11-16)
 - Default until answered: an expended slot of level 1-5 that the user has is regained, costing that many stored levels.
   It is refused while that level is full.
 - Other reading: the stored energy pays a spell's slot cost directly, like Pact slots. That is a larger change.
 - Recommendation: keep.
+- **Answered 2026-11-26: keep.**
 
 ### Q82. A cancelled or absorbed cantrip costs 0 levels? (2026-11-16)
 - Default until answered: yes. A cantrip is level 0, so an Ioun Stone cancels it for free and the Rod stores nothing.
 - Recommendation: keep.
+- **Answered 2026-11-26: keep.**
 
 ### Q83. The Rod of Absorption's "typically 1d10 levels" when found (2026-11-16)
 - Default until answered: the energy pool starts empty and the GM sets it on the sheet. Spells cast by allies at the
