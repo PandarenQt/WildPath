@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  blindBeyondRange, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -993,6 +993,46 @@ test("a creature its damage kills rises as its user's: the passive summon folds 
   assert.equal(killed.items[0].system.definition.killsAtZero, undefined, "killed by it, not at 0: no outright kill");
   // "slain by this attack rises 24 hours later" (a Wight's Life Drain) is not this.
   assert.equal(killing("<p>A Humanoid slain by this attack rises 24 hours later as a Zombie.</p>").items[0].system.definition.summon, undefined);
+});
+
+test("corpses lying in a utility area rise as its user's: the area becomes the Action, its passive summon fromKilled.inArea", () => {
+  // Synthetic wording in our own words, shaped like a book creature's corpse-raising area.
+  assertReads(corpseRisesType, {reads: [
+    {name: "an intact corpse there", text: "An intact Humanoid corpse there rises at once as a Zombie under its control.", expected: "humanoid"},
+    {name: "a corpse in that area", text: "Each round, a Beast corpse in that area rises as a Skeleton.", expected: "beast"}
+  ], misses: [
+    {name: "killed by it (fromKilled's own read)", text: "A Humanoid killed by this spell rises as a Zombie."},
+    {name: "a corpse that does not rise", text: "An intact Humanoid corpse there crumbles to dust."},
+    {name: "no type", text: "A corpse there rises as a Zombie."}
+  ]});
+  const zombie = "Compendium.wildpath.srd-creatures.Actor.mmZombie00000000";
+  const cone = (text, summon=true) => convertItem({_id: "testGraveCone001", name: "Grave Cone", type: "feat", system: {source: SRD,
+    description: {value: text}, activities: {
+      a: activity("utility", {_id: "actcone", activation: {type: "bonus", override: false}, range: {units: "self", override: false},
+        target: {override: false, prompt: true, template: {type: "cone", size: "60", units: "ft"}, affects: {type: "creature"}}}),
+      ...(summon ? {b: activity("summon", {_id: "actsummon2", name: "Raise Zombie", activation: {type: "", override: false}, sort: 1, bonuses: {},
+        summon: {mode: ""}, profiles: [{_id: "p1", uuid: "Compendium.dnd5e.actors24.Actor.mmZombie00000000", count: "1", level: {min: null, max: null}}]})} : {})}}},
+  {creatures: {mmZombie00000000: zombie}});
+  const words = "<p>Grave energy fills a 60-foot Cone. Creatures in that area can't regain Hit Points until the start of the gazer's next turn."
+    + " An intact Humanoid corpse there rises at once as a @UUID[Compendium.dnd5e.actors24.Actor.mmZombie00000000]{Zombie} under the gazer's control and takes its turn immediately after the gazer.</p>";
+  const raised = cone(words);
+  assert.equal(raised.items.length, 1);
+  valid(raised.items[0]);
+  const definition = raised.items[0].system.definition;
+  assert.deepEqual([definition.range, definition.targeting, definition.area], [{type: "self"}, {type: "area"}, {shape: "cone", size: {value: 60, unit: "ft"}}]);
+  assert.deepEqual(definition.summon, {actorRef: zombie, fromKilled: {types: ["humanoid"], inArea: true}, initiative: "summoner"});
+  assert.equal(cone(words.replace(" and takes its turn immediately after the gazer", "")).items[0].system.definition.summon.initiative, undefined,
+    "its own Initiative when its text does not put it after its creature");
+  assert.deepEqual([definition.effects[0].duration, definition.effects[0].ruleElements[0].data],
+    [{value: 1, units: "rounds", expiry: "sourceTurnStart"}, {resources: ["healing"], maximum: 0}], "kept from healing until the gazer's next turn");
+  assert.deepEqual(raised.notes, [], "nothing of it by hand");
+  assert.equal(cone(words.replace("Creatures in that area can't regain Hit Points until the start of the gazer's next turn. ", ""))
+    .items[0].system.definition.effects, undefined, "no healing cap its text does not give");
+  // Without the summon activity, or without the wording, it stays a use its description explains.
+  for ( const plain of [cone(words, false), cone("<p>Grave energy fills a 60-foot Cone.</p>")] ) {
+    assert.equal(plain.items[0].system.definition.summon, undefined);
+    assert.ok(plain.notes.some(note => note.startsWith("not automated (utility")));
+  }
 });
 
 test("the monster toolkit (G4): Multiattack's attacks, a Spellcasting's spells at their own uses, and Recharge", async () => {

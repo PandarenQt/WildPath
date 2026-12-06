@@ -163,16 +163,19 @@ function wallFootprint({ definition, adapter, source, points, topology, size, gr
     const footprint = createWall({ topology, start, end, length: Math.max(1, Math.round(size / gridDistance)), thickness });
     return footprint ? { ok: true, footprint } : { ok: false, code: "UnsupportedShape", reason: "Walls need a square grid.", needs: "origin" };
 }
+/** Every Token on the caster's Scene and Level that any field of `footprint` touches, dead ones and the caster included. */
+export function foundryAreaTokens({ sourceToken, footprint }) {
+    const scene = sourceToken.parent;
+    const candidates = createFoundryV14TacticalGridAdapter({ scene }).resolveAreaTargetCandidates({ footprint, sourceToken });
+    return candidates.candidates.map(candidate => scene.tokens.get(String(candidate.metadata?.foundry?.tokenId))).filter(Boolean);
+}
 /**
  * Every Token on the caster's Scene and Level that any covered field touches, the caster included (not an emanation's), and
  * (given its `definition`) within the heights the area reaches (areaHeights). Not a dead creature: it is an object (deadCreature).
  */
 export function foundryAreaTargetTokens({ sourceToken, footprint, definition = null }) {
     const scene = sourceToken.parent;
-    const tokensOn = (covered) => {
-        const candidates = createFoundryV14TacticalGridAdapter({ scene }).resolveAreaTargetCandidates({ footprint: covered, sourceToken });
-        return candidates.candidates.map(candidate => scene.tokens.get(String(candidate.metadata?.foundry?.tokenId))).filter(Boolean);
-    };
+    const tokensOn = (covered) => foundryAreaTokens({ sourceToken, footprint: covered });
     // Its `includesSpace` covers the caster's own cells for those sharing them, never for the caster itself (areaCovers).
     const tokens = tokensOn(footprint).filter(token => !deadCreature(token.actor)
         && !((definition?.area?.shape === AREA_SHAPES.EMANATION) && (token.id === sourceToken.id)));

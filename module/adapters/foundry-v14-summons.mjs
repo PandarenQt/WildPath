@@ -1,6 +1,6 @@
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
-import { foundryPointInRange } from "./foundry-v14-area-placement.mjs";
+import { foundryAreaTokens, foundryPointInRange } from "./foundry-v14-area-placement.mjs";
 import { evaluateValueExpression, fillContextPaths } from "../helpers/value-expressions.mjs";
 import { resolveActorAttackStatistic } from "../helpers/combat-statistics.mjs";
 import { controllerPaid, withGrantedCastingAbility } from "../helpers/action-definitions.mjs";
@@ -473,10 +473,17 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // `fromKilled` (Finger of Death's Zombie): each target of a listed creature type this Action killed (`killed`, the
         // dying adapter's: a corpse hit again, even one healed since, is not killed twice) rises as the summon, in its corpse's space.
         // shortcut: it rises at once, not "at the start of your next turn", upgrade with a turn-start trigger if the delay matters.
-        const killed = !spec.fromKilled ? null : [...new Set((state?.mutationPlans ?? [])
+        const typed = (token) => Boolean(token?.actor
+            && (spec.fromKilled?.types ?? []).includes(String(token.actor.system?.details?.type ?? "")));
+        const slain = !spec.fromKilled ? null : [...new Set((state?.mutationPlans ?? [])
                 .map(entry => String(entry.target?.tokenId ?? "")))].map(id => scene.tokens.get(id))
-            .filter((token) => Boolean(token?.actor && killedRefs.includes(String(token.actor.uuid))
-            && (spec.fromKilled?.types ?? []).includes(String(token.actor.system?.details?.type ?? ""))));
+            .filter(token => typed(token) && killedRefs.includes(String(token.actor.uuid)));
+        // `inArea` (a Death Tyrant's cone): every corpse of those types its area covers rises too, dead before it or by it.
+        // A corpse risen once by any fromKilled (`risen` on its Token, set below; its Token stays) never rises again.
+        const reached = (spec.fromKilled?.inArea && (options?.areaFootprints?.sceneId === scene.id)) ? options.areaFootprints.footprints
+            .flatMap(footprint => foundryAreaTokens({ sourceToken: casterToken, footprint }))
+            .filter(token => typed(token) && deadCreature(token.actor)) : [];
+        const killed = slain && [...new Set([...slain, ...reached])].filter(token => !token.flags?.wildpath?.risen);
         if (killed && !killed.length)
             return [];
         // `copyTarget` (a Simulacrum): its target's creature, on its caster's Scene, copied into a world Actor of its own as it is placed.
@@ -642,6 +649,9 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                     name: game.i18n?.format("WILDPATH.AREA.Concentrating", { area: definition?.label ?? base.name ?? "" }) ?? "",
                     flags: { wildpath: { summonTokens: { sceneId: scene.id, tokenIds: tokens.map(token => token.id) },
                             conditionEffect: { concentration: { sourceRef: `token:${casterToken.id}` } } } } }]);
+        if (killed)
+            for (const corpse of killed.slice(0, count))
+                await corpse.update({ "flags.wildpath.risen": true });
         await joinCombat(combat, casterToken, tokens, summonInitiative(spec, base));
         return tokens;
     }

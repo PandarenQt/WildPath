@@ -330,8 +330,25 @@ by Player1.
 - The converter folds a summon activity with no activation into its document's damaging Action when its text says
   "<Type> killed by this ... rises" or "<Type> reduced to 0 Hit Points by this ... dies ... rises": Finger of Death and
   its casts (a Lich's), a Shadow Dragon's Shadow Breath.
+- `fromKilled.inArea: true` (additive, gap cluster corpses): every corpse of those types its area covers rises too, not
+  only those it killed. The summons adapter reads the Action's `areaFootprints` (each placement's fields, the runtime's)
+  through `foundryAreaTokens`, the same grid geometry an area's targets come from, and keeps the dead ones
+  (`deadCreature`) of the listed types, its own kills among them once. A corpse any `fromKilled` raises (with
+  or without `inArea`) is marked `flags.wildpath.risen` on its Token, which stays, and never rises again; a corpse the GM clears that flag from can. Shape:
+
+  ```js
+  {targeting: {type: "area"}, area: {shape: "cone", size: {value: 150, unit: "ft"}},
+    summon: {actorRef: "<Zombie>", fromKilled: {types: ["humanoid"], inArea: true}, initiative: "summoner"},
+    effects: [{id: "effect-1", type: "effect", name: "Can't Regain Hit Points", duration: {value: 1, units: "rounds", expiry: "sourceTurnStart"},
+      ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", data: {resources: ["healing"], maximum: 0}}]}]}
+  ```
+
+  The converter (`corpsesRise`) builds this from a utility activity with an area whose text says "<Type> corpse there
+  (or in that area) ... rises" and a summon activity with no activation (a Death Tyrant's Negative Energy Cone), with
+  "in that area can't regain Hit Points until the start of <its> next turn" as the healing cap beside it, and "takes its turn immediately after" its creature as `initiative: "summoner"` (Q32).
 - shortcut: it rises at once, not "at the start of your next turn" (Finger of Death); a character "reduced to 0 Hit Points dies" (Shadow Breath) is dying, so none rises from one (noted
-  by hand). A Death Tyrant's Negative Energy Cone (any corpse in the cone) and a Wight's "24 hours later" stay by hand.
+  by hand). `inArea` raises the corpses there when the Action resolves, not one dying in the area later before its effect
+  ends; its height band is not compared. A Wight's "24 hours later" stays by hand.
 
 ## A copy of its target (2026-11-22, wave D B9)
 

@@ -344,6 +344,7 @@ test("a creature the Action killed rises as its summon in its own space, its cas
     deleteEmbeddedDocuments: async () => {}};
   const cell = token => () => [{i: token.y / 100, j: token.x / 100}];
   const place = (id, x, y, actor) => { const token = {id, x, y, parent: scene, actor}; token.getOccupiedGridSpaceOffsets = cell(token);
+    token.update = async data => { token.flags = {wildpath: {risen: data["flags.wildpath.risen"]}}; };
     tokens.set(id, token); return token; };
   place("caster", 0, 0, {});
   const creature = (id, type) => ({uuid: `Scene.s.Token.${id}.Actor.x`, system: {details: {type}}});
@@ -373,10 +374,66 @@ test("a creature the Action killed rises as its summon in its own space, its cas
   assert.deepEqual(created.map(entry => [entry.tokenId, entry.initiative]), [[risen[0].id, null]]);
   assert.deepEqual(rolled, ["z0"], "with an Initiative of its own (Q32)");
   assert.ok(tokens.has("guard"), "the corpse stays");
+  assert.equal(tokens.get("guard").flags.wildpath.risen, true, "marked risen, as an inArea raise would mark it");
   assert.deepEqual(await resolve([hit("wolf", 20), hit("knight", 30), hit("corpse", 10)], ["wolf"]), [],
     "none from a dead Beast, a living Humanoid, or a corpse (healed since) it did not kill");
   const finished = await resolve([hit("knight", 0)], ["knight"]);
   assert.deepEqual(finished.map(token => [token.x, token.y]), [[700, 0]], "a dying Humanoid it finished off at 0 rises");
+});
+
+test("fromKilled.inArea: every corpse of its types lying in its area rises, its own kills once, and a risen corpse never again", async () => {
+  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
+  const {FOUNDRY_GRID_TYPES} = await import("../module/adapters/foundry-v14-tactical-grid-adapter.mjs");
+  const {foundryAreaFootprint} = await import("../module/adapters/foundry-v14-area-placement.mjs");
+  const tokens = [];
+  // A 100-px, 5-ft square Scene, its grid enough for the area's own geometry (foundryAreaTokens).
+  const scene = {id: "s", grid: {isSquare: true, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft", type: FOUNDRY_GRID_TYPES.SQUARE,
+    isHexagonal: false, isGridless: false, getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}),
+    getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100}), getCenterPoint: ({i, j}) => ({x: (j * 100) + 50, y: (i * 100) + 50}),
+    getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100}, {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}],
+    getAdjacentOffsets: square},
+  dimensions: {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30},
+  tokens: Object.assign(tokens, {get: id => tokens.find(token => token.id === id)}),
+  createEmbeddedDocuments: async (type, data) => data.map((entry, i) => ({...entry, id: `z${i}`, parent: scene, actor: {}})),
+  deleteEmbeddedDocuments: async () => {}};
+  const updates = [];
+  const place = (id, x, y, type, dead) => { const token = {id, x, y, width: 1, height: 1, elevation: 0, parent: scene, flags: {},
+    actor: {uuid: `Scene.s.Token.${id}.Actor.x`, statuses: new Set(dead ? ["dead"] : []), system: {details: {type}}},
+    getCenterPoint: (p=token) => ({x: p.x + 50, y: p.y + 50}), getOccupiedGridSpaceOffsets: (p=token) => [{i: p.y / 100, j: p.x / 100}],
+    update: async data => { updates.push([id, data]); token.flags = {wildpath: {risen: data["flags.wildpath.risen"]}}; }};
+    tokens.push(token); return token; };
+  const caster = place("caster", 0, 0, "aberration", false);
+  // A 10-ft radius around the field at (400, 100): fields 2 to 6 across, 0 to 3 down.
+  place("corpse", 300, 0, "humanoid", true);
+  place("guard", 500, 200, "humanoid", true);
+  place("wolf", 400, 100, "beast", true);
+  place("living", 600, 100, "humanoid", false);
+  place("far", 1500, 1500, "humanoid", true);
+  const footprint = foundryAreaFootprint({definition: {targeting: {type: "area"}, area: {shape: "radial", size: {value: 10}},
+    range: {normal: {value: 60}}}, sourceToken: caster, points: [{x: 400, y: 100}]}).footprint;
+  const zombie = {uuid: "Actor.zombie", items: [], getTokenDocument: async data => ({toObject: () => ({...data})})};
+  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene], combats: []},
+    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": caster, "Actor.zombie": zombie})[uuid] ?? null});
+  const resolve = (fromKilled, {killed=[], sceneId="s"}={}) => summons.afterResolution({killed: killed.map(id => scene.tokens.get(id).actor.uuid),
+    options: {actor: {uuid: "Actor.caster"}, areaFootprints: {sceneId, footprints: [footprint]}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
+      mutationPlans: [{type: "durabilityDamage", target: {tokenId: "guard"}, plan: {from: 10, to: 0}}],
+      actionDefinition: {label: "Grave Cone", summon: {actorRef: "Actor.zombie", fromKilled}}}});
+  assert.deepEqual(await resolve({types: ["humanoid"]}), [], "without inArea, a corpse it did not kill stays down");
+  assert.deepEqual(await resolve({types: ["humanoid"], inArea: true}, {sceneId: "other"}), [], "an area on another Scene reaches none here");
+  const risen = await resolve({types: ["humanoid"], inArea: true}, {killed: ["guard"]});
+  assert.deepEqual(risen.map(token => [token.x, token.y]).sort(), [[300, 0], [500, 200]],
+    "the Humanoid corpse there and the one it killed, once; not the Beast, the living nor the corpse outside");
+  assert.deepEqual(updates, [["guard", {"flags.wildpath.risen": true}], ["corpse", {"flags.wildpath.risen": true}]], "its kills first");
+  assert.deepEqual(await resolve({types: ["humanoid"], inArea: true}), [], "a corpse risen once does not rise again");
+  // A corpse a plain fromKilled raised (Finger of Death) is marked too, so a later cone over it does not raise it again.
+  for ( const token of tokens ) token.flags = {};
+  updates.length = 0;
+  assert.equal((await resolve({types: ["humanoid"]}, {killed: ["guard"]})).length, 1);
+  assert.deepEqual(updates, [["guard", {"flags.wildpath.risen": true}]]);
+  assert.deepEqual((await resolve({types: ["humanoid"], inArea: true})).map(token => [token.x, token.y]), [[300, 0]], "only the corpse not risen yet");
+  const definition = fromKilled => ({schemaVersion: 1, id: "action:s", label: "S", costs: {allOf: []}, summon: {actorRef: "Actor.zombie", fromKilled}});
+  assert.equal(validateActionDefinition(definition({types: ["humanoid"], inArea: true})).ok, true);
+  assert.equal(validateActionDefinition(definition({types: ["humanoid"], inArea: "yes"})).ok, false);
 });
 
 test("match.saves: a summon's save and escape DCs, its Actions' and its Triggers', become its caster's spell save DC", async () => {

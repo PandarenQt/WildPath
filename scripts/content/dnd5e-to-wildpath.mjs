@@ -4135,6 +4135,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...definition, summon: raised.summon};
       folded.add(raised.activity);
     }
+    // A utility area raising the corpses lying in it (corpsesRise) is that area's Action, its passive summon folded in.
+    const rising = ((activity.type === "utility") && !definition.targeting) ? corpsesRise({document, activity, activities, creatures, system,
+      level, scales}) : null;
+    if ( rising && !folded.has(rising.activity) ) {
+      definition = {...definition, ...rising.definition};
+      folded.add(rising.activity);
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
+    }
     const kills = definition?.damage?.length ? killedAtZero(plainText(document)) : null;
     if ( kills ) definition = {...definition, killsAtZero: kills};
     // Healing its passive heal activity gives its user, or one creature it picks, from what it does (sharedHealing).
@@ -10312,6 +10320,36 @@ function raisedFromKilled(document, activities, creatures, system) {
   const actorRef = activity ? creatureRef(creatures, activity.profiles[0].uuid) : null;
   // "reduced to 0 Hit Points by this damage dies": its Action's killsAtZero (killedAtZero) kills a character it drops too.
   return actorRef ? {activity, summon: {actorRef, fromKilled: {types: [match[1].toLowerCase()]}}} : null;
+}
+
+/** "An intact Humanoid corpse there rises as a Zombie": the creature type whose corpses lying in its area rise, lower case. */
+const CORPSE_RISES = /\bAn? (?:intact )?(Aberration|Beast|Celestial|Construct|Dragon|Elemental|Fey|Fiend|Giant|Humanoid|Monstrosity|Ooze|Plant|Undead) corpses? (?:there|in (?:that|the) area)\b[^.]*\brises\b/iu;
+export function corpseRisesType(text) {
+  return CORPSE_RISES.exec(text)?.[1].toLowerCase() ?? null;
+}
+
+/**
+ * A utility area whose text raises the corpses lying in it (a Death Tyrant's Negative Energy Cone): that area, with dnd5e's
+ * summon activity with no activation as `summon: {actorRef, fromKilled: {types, inArea: true}}`, and "Creatures in that
+ * area can't regain Hit Points until the start of <its> next turn" as a healing cap of 0 on those in it, that long; one
+ * that "takes its turn immediately after" its creature takes its summoner's turn (`initiative: "summoner"`).
+ * `{activity, definition}` (the summon activity it folds, the keys it adds), or null.
+ */
+function corpsesRise({document, activity, activities, creatures, system, level, scales}) {
+  const text = plainText(document).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1");
+  const type = corpseRisesType(text);
+  const summon = type ? activities.find(entry => (entry.type === "summon") && ["", "none"].includes(pick(entry, system, "activation").type ?? "")
+    && ((entry.profiles ?? []).length === 1)) : null;
+  const actorRef = summon ? creatureRef(creatures, summon.profiles[0].uuid) : null;
+  const {targeting, ...area} = actorRef ? targetingOf({activity, system, notes: [], level, scales}) : {};
+  if ( targeting?.type !== "area" ) return null;
+  const blocked = /\bin that area can[’']t regain Hit Points\b[^.]*/iu.exec(text)?.[0];
+  const duration = blocked ? nextTurnDuration(blocked) : null;
+  return {activity: summon, definition: {range: rangeOf({activity, system, document, attack: null}) ?? {type: "self"}, targeting, ...area,
+    // "takes its turn immediately after the <creature> on the same initiative count": its summoner's turn (Q32).
+    summon: {actorRef, fromKilled: {types: [type], inArea: true}, ...(/\btakes its turn immediately after\b/iu.test(text) ? {initiative: "summoner"} : {})},
+    ...(blocked ? {effects: [{id: "effect-1", type: "effect", name: "Can't Regain Hit Points", img: "icons/svg/blood.svg", ...(duration ? {duration} : {}),
+      ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", data: {resources: ["healing"], maximum: 0}}]}]} : {})}};
 }
 
 /** "If this damage reduces it to 0 Hit Points, it ... disintegrated", "A Humanoid reduced to 0 Hit Points by this damage dies". */

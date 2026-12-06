@@ -1364,6 +1364,10 @@ function validateSummon(summon, errors) {
     || summon.fromKilled.types.some(type => (typeof type !== "string") || !type)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.fromKilled", "A summon's fromKilled is {types: [creature types]}."));
   }
+  // Every corpse of those types its area covers rises too, not only those it killed (a Death Tyrant's cone).
+  if ( (summon.fromKilled?.inArea != null) && (typeof summon.fromKilled.inArea !== "boolean") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.fromKilled.inArea", "A summon's fromKilled.inArea is true or false."));
+  }
   // Whose combat turn it takes (Q32): its own Initiative, its summoner's (a controlled mount), or none; unset, by whether it acts.
   if ( (summon.initiative != null) && !["own", "summoner", "none"].includes(summon.initiative) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.initiative", "A summon's initiative is own, summoner or none."));
