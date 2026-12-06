@@ -463,6 +463,34 @@ test("each reactor's distance to where an event's Action placed its area (toArea
   assert.deepEqual([relationsToArea(scene, {data: {}}), relationsToArea(scene, undefined)], [{}, {}], "no area: nothing to read");
 });
 
+test("a Robe of Eyes blinds its wearer when it places its own Daylight within 5 feet (sourceTokenId {self} beside toArea)", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const {matchAutomationEvent} = await import("../module/helpers/automation-events.mjs");
+  const near = {triggerPredicate: {atMost: {path: "toArea.{self}.distance", value: 5}}};
+  const blinds = (id, match) => ({schemaVersion: 1, id, type: "Trigger", data: {kind: "reaction", event: "action.declared",
+    match: {phase: "interrupt", ...match, tagsAll: ["spell:daylight"]}, ...near, policy: "always",
+    action: {schemaVersion: 1, id: "action:robe", label: "Robe of Eyes", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      effects: [{id: "effect-1", type: "condition", conditionId: "blinded", duration: {value: 1, units: "minutes"},
+        metadata: {repeatSave: {timing: "turnEnd", ability: "fortitude", dc: 15}}}]}}});
+  const robe = {id: "robe", name: "Robe of Eyes", type: "equipment", system: {active: true,
+    ruleElements: [blinds("robe-of-eyes-daylight", {}), blinds("robe-of-eyes-daylight-own", {sourceTokenId: "{self}"})]}};
+  const at = (id, x, items) => ({...token(id, 1, items), x, y: 0, width: 1, height: 1, elevation: 0});
+  const scene = {grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [at("robed", 0, [robe])]};
+  for ( const entry of scene.tokens ) entry.parent = scene;
+  const services = createFoundryReactionProvider({resolve: () => null})({scene, token: scene.tokens[0]});
+  // Only its own-Action Trigger answers its own cast; the other answers someone else's Daylight.
+  const [trigger] = services.reactions.triggers;
+  assert.deepEqual([services.reactions.triggers.length, trigger.id], [1, "reaction:robed:robe:robe-of-eyes-daylight-own"]);
+  assert.deepEqual(trigger.reaction.action.effects[0].metadata.repeatSave, {timing: "turnEnd", ability: "fortitude", dc: 15});
+  const cast = points => ({type: "action.declared", phase: "interrupt", source: {tokenId: "robed"}, tags: ["spell:daylight"],
+    data: {areaPoints: points}});
+  const offered = event => matchAutomationEvent(trigger.event, event).ok
+    && evaluatePredicate(trigger.predicate, services.reactions.context({event})).ok;
+  assert.equal(offered(cast([{x: 100, y: 0}])), true, "placed touching its space");
+  assert.equal(offered(cast([{x: 250, y: 50}])), false, "placed 10 feet away");
+  assert.equal(offered({...cast([{x: 100, y: 0}]), source: {tokenId: "other"}}), false, "not another creature's cast");
+});
+
 test("Grappler's Punch and Grab: its own Unarmed Strike's hit offers the common Grapple, free, once a turn", () => {
   const grappler = {id: "grappler", name: "Grappler", type: "feature", system: {active: true, ruleElements: [{schemaVersion: 1, id: "punch-and-grab",
     type: "Trigger", data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["unarmed"]},

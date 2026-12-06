@@ -323,5 +323,6 @@ Limits (first slice): a `targeting.within` target's cover is the least from any 
 (the first is chosen only at the range stage); the other anchors the gap analysis names (a trigger's source, the damaged
 set, a summon, a teleport's departure point, a random creature) and the consumers still measuring from their own
 creature (`targetChoice`, `uses.target: "pick"`, area origins, `teleport`) are not built; granted movement
-(framework 2) will read the anchor words for teleport landings. A Robe of Eyes does not answer its own wearer's Daylight
-(noted on the document).
+(framework 2) will read the anchor words for teleport landings. A Robe of Eyes answers its own wearer's Daylight through a
+second Trigger matched `sourceTokenId: "{self}"` with the same `toArea` predicate (a creature reacts to its own Action
+only through that binding).

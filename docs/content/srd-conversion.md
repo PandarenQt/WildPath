@@ -1277,7 +1277,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ritual Adept | classes24 | Ritual Adept (feature) | — |
 | Robe | equipment24 | Robe (gear) | — |
 | Robe | equipment24 | Robe (gear) | — |
-| Robe of Eyes | equipment24 | Robe of Eyes (gear) | trigger: a Daylight its wearer casts within 5 feet of it is by hand |
+| Robe of Eyes | equipment24 | Robe of Eyes (gear) | — |
 | Robe of Scintillating Colors | equipment24 | Robe of Scintillating Colors (gear), Robe of Scintillating Colors (Display Dazzling Hues) (automated) | — |
 | Robe of Stars | equipment24 | Robe of Stars (gear), Robe of Stars: Magic Missile (automated), Robe of Stars (Enter/Exit Astral Plane) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Robe of the Archmagi | equipment24 | Robe of the Archmagi (gear) | — |

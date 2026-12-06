@@ -103,4 +103,6 @@ test("the SRD packs: the silver dragons' Ice Knife bursts at their cast level, C
   const robe = pack("srd-items", "robe-of-eyes-").system.ruleElements.find(rule => rule.id === "robe-of-eyes-daylight");
   assert.deepEqual([robe.data.match, robe.data.triggerPredicate, robe.data.action.effects[0].metadata.repeatSave.dc],
     [{phase: "interrupt", tagsAll: ["spell:daylight"]}, {atMost: {path: "toArea.{self}.distance", value: 5}}, 15]);
+  const own = pack("srd-items", "robe-of-eyes-").system.ruleElements.find(rule => rule.id === "robe-of-eyes-daylight-own");
+  assert.deepEqual(own.data.match, {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["spell:daylight"]}, "its wearer's own Daylight");
 });

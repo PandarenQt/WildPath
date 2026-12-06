@@ -7286,23 +7286,24 @@ const TRAITS = Object.freeze({
   // 2024 Robe of Eyes: "A Light spell cast on the robe ... gives you the Blinded condition for 1 minute. At the end of each
   // of your turns, you make a Constitution saving throw (DC 11 for Light ...), ending the condition on yourself on a
   // success": Light cast on its wearer (free, always), and Daylight "cast within 5 feet of the robe" (DC 15): its area's
-  // origin within 5 feet of its wearer (`toArea`, wave E B14). shortcut: it blinds as the spell is declared, even if it is
-  // countered; a Daylight cast on an object is measured from where its area was placed; its wearer's own Daylight is not
-  // answered (a creature reacts to its own Action only through `{self}` bindings).
+  // origin within 5 feet of its wearer (`toArea`, wave E B14), and the same for its wearer's own Daylight (a creature
+  // reacts to its own Action only through `sourceTokenId: "{self}"`). shortcut: it blinds as the spell is declared, even
+  // if it is countered; a Daylight cast on an object is measured from where its area was placed.
   "robe-of-eyes": (document, {activities}) => {
     const light = activities.find(entry => entry.name === "Light Save");
     const daylight = activities.find(entry => entry.name === "Daylight Save");
-    const blinds = (spell, dc, extra) => ({schemaVersion: 1, id: `robe-of-eyes-${spell}`, type: "Trigger", data: {kind: "reaction",
+    const near = {triggerPredicate: {atMost: {path: "toArea.{self}.distance", value: 5}}};
+    const blinds = (spell, dc, extra, suffix="") => ({schemaVersion: 1, id: `robe-of-eyes-${spell}${suffix}`, type: "Trigger", data: {kind: "reaction",
       event: "action.declared", match: {phase: "interrupt", ...extra.match, tagsAll: [`spell:${spell}`]}, ...extra.predicate, policy: "always",
       action: {schemaVersion: 1, id: `action:srd-robe-of-eyes-${spell}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
         targeting: {type: "self"}, effects: [{id: "effect-1", type: "condition", conditionId: "blinded", duration: {value: 1, units: "minutes"},
           metadata: {repeatSave: {timing: "turnEnd", ability: "fortitude", dc}}}]}}});
     const consumed = [light, daylight].filter(Boolean);
     return light ? {rules: [blinds("light", 11, {match: {targetTokenId: "{self}"}}),
-      ...(daylight ? [blinds("daylight", 15, {predicate: {triggerPredicate: {atMost: {path: "toArea.{self}.distance", value: 5}}}})] : [])],
+      ...(daylight ? [blinds("daylight", 15, {predicate: near}),
+        blinds("daylight", 15, {match: {sourceTokenId: "{self}"}, predicate: near}, "-own")] : [])],
     consumes: consumed,
-    notes: [...activities.filter(entry => !consumed.includes(entry)).map(entry => `"${entry.name || entry.type}" is passive or triggered: not automated`),
-      ...(daylight ? ["trigger: a Daylight its wearer casts within 5 feet of it is by hand"] : [])]} : null;
+    notes: activities.filter(entry => !consumed.includes(entry)).map(entry => `"${entry.name || entry.type}" is passive or triggered: not automated`)} : null;
   },
   // Human Resourceful: a point of Heroic Inspiration on each Long Rest, kept in the character's pool of 4 (BG3, G8).
   "resourceful": () => ({rules: [{schemaVersion: 1, id: "resourceful", type: "GrantResource",

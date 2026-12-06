@@ -776,9 +776,6 @@
   "Ring of X-ray Vision [dmgRingOfXrayVis]": [
     "effect: \"X-Ray Vision\" marks its creature (narrative)"
   ],
-  "Robe of Eyes [dmgRobeOfEyes000]": [
-    "trigger: a Daylight its wearer casts within 5 feet of it is by hand"
-  ],
   "Robe of Stars [dmgRobeOfStars00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
