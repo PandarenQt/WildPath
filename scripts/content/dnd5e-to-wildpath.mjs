@@ -5726,6 +5726,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   withTextPools(document, items);
   withAimedPool(document, items, allNotes);
+  // A move-then-attack read alone (an MM option document); a creature's own reads it with its attacks (convertActor).
+  // Alone, "[[lookup @name]]{monster}" renders as its label ("The monster"), so each label names the creature too.
+  if ( !creature ) moveThenAttack(items, allNotes, {self: [document.name, ...[...String(document.system?.description?.value ?? "")
+    .matchAll(/\[\[lookup @name[^\]]*\]\]\{([^}]+)\}/giu)].map(match => match[1])]});
   return {ok: true, items, notes: [...new Set(allNotes)], castNotes: [...new Set(castNotes)]};
 }
 
@@ -15913,16 +15917,32 @@ function multiattack(items, notes) {
  * One whose whole text is "makes one Tentacle attack" (an Aboleth's Lash, a dragon's Tail Swipe) fills the pool alone.
  * "one Claw or Tail attack" (a Tarrasque's Onslaught): either may be paid from it. "without provoking Opportunity Attacks"
  * (a Unicorn's Charging Horn): Disengaged too, until its turn ends. "can teleport up to 30 feet ..., and it makes one Claw
- * attack" (a Sphinx's Arcane Prowl): that teleport (`teleport.distance`) in place of the movement.
+ * attack" (a Sphinx's Arcane Prowl): that teleport (`teleport.distance`) in place of the movement. 2014 "teleports ... up
+ * to 40 feet ... Before or after teleporting, the dog can make one bite attack" (a Blink Dog's Teleport): the same, its
+ * attack before the teleport noted by hand.
+ *
+ * `self` (convertItem's, for a document read alone: an MM option document such as Pounce, a feature): its own name and its `@name` lookups' labels. Then
+ * only its by-hand utility Action is read, only when the one moving is itself ("The <self>", "It", a feature's "You"),
+ * and the named attack, not in the document, pays from the pool by its id tag (GrantResource `pays`/`actions`).
  */
-function moveThenAttack(items, notes) {
+function moveThenAttack(items, notes, {self=null}={}) {
   const attacks = items.filter(action => action.system?.definition?.attack);
   const bare = name => name.replace(/\s*\(.*\)\s*$/, "").toLowerCase();
+  const subject = self ? new RegExp(`(?:^|[.,;!?]\\s+)(?:the (?:${self.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})|it|you)\\s+(?:can\\s+)?$`, "iu") : null;
   for ( const action of items.filter(entry => entry.type === "action") ) {
-    const text = String(action.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    if ( self && !(action.flags.wildpath.conversion.notes ?? []).some(note => note.startsWith("not automated (utility")) ) continue;
+    const text = String(action.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     // The describer leaves "Opportunity" of "&Reference[Opportunity Attacks]" (and "OpportunityAttacks" unspaced).
-    const moving = /moves? (?:up to )?(?<half>half )?(?:its|their) Speed(?: or less)?(?<free> without provoking Opportunity(?: ?Attacks)?)?,? (?:and|then) (?:it )?(?:can )?makes? one (?<names>[\w' -]+?) attack/i.exec(text);
-    const jumping = moving ? null : /\bcan teleport up to (?<feet>\d+) feet\b[^.]*?, (?:and|then) (?:it )?(?:can )?makes? one (?<names>[\w' -]+?) attack/i.exec(text);
+    const moving = /moves? (?:up to )?(?<half>half )?(?:its|their|your) Speed(?: or less)?(?<free> without provoking Opportunity(?: ?Attacks)?)?,? (?:and|then) (?:it |you )?(?:can )?makes? one (?<names>[\w' -]+?) attack/i.exec(text);
+    const jumping = moving ? null : (/\bcan teleport up to (?<feet>\d+) feet\b[^.]*?, (?:and|then) (?:it |you )?(?:can )?makes? one (?<names>[\w' -]+?) attack/i.exec(text)
+      ?? /\b(?:magically )?teleports\b[^.]*? up to (?<feet>\d+) feet\b[^.]*\. Before or after teleporting, (?:the [\w' -]+?|it|you) can make one (?<names>[\w' -]+?) attack/i.exec(text));
+    const before = /Before or after teleporting/i.test(jumping?.[0] ?? "");
+    if ( self && !(moving ?? jumping) ) continue;
+    // Standalone: the one moving is itself, not an ally, a target or another creature, and it names an attack, not a kind
+    // of one ("one weapon attack").
+    const read = moving ?? jumping;
+    if ( self && (!subject.test(text.slice(0, read.index))
+      || read.groups.names.trim().split(/ or /iu).some(name => /^(?:(?:melee|ranged) )?(?:weapon|spell)$|^(?:melee|ranged|unarmed(?: strike)?)$/iu.test(name))) ) continue;
     // Or one whose whole text uses another of its Actions by its exact name (a Beholder's Glare: "The beholder uses Eye
     // Rays."), not one only named like it (Eye Rays' own rays).
     const attacking = (moving ?? jumping ?? /^\s*(?:The [\w' -]+?|It) makes one (?<names>[\w' -]+?) attack\.?\s*$/i.exec(text))?.groups;
@@ -15933,9 +15953,10 @@ function moveThenAttack(items, notes) {
     if ( !groups ) continue;
     const teleport = Number(groups.feet) || null;
     const named = groups.names.trim().toLowerCase().split(/ or /u);
-    // One Action of each name (a weapon's Two-Handed or Thrown is another Action of it).
-    const struck = using ? items.filter(entry => (entry !== action) && (entry.type === "action") && (entry.name.toLowerCase() === using)).slice(0, 1)
-      : named.map(name => attacks.find(entry => (entry !== action) && (bare(entry.name) === name))).filter(Boolean);
+    // One Action of each name (a weapon's Two-Handed or Thrown is another Action of it); standalone, each name as written.
+    const struck = self ? groups.names.trim().split(/ or /iu).map(name => ({name}))
+      : using ? items.filter(entry => (entry !== action) && (entry.type === "action") && (entry.name.toLowerCase() === using)).slice(0, 1)
+        : named.map(name => attacks.find(entry => (entry !== action) && (bare(entry.name) === name))).filter(Boolean);
     if ( !struck.length || (struck.length < named.length) ) continue;
     const pool = `${using ? "use" : "move-attack"}-${slugify(struck[0].name.replace(/\s*\(.*\)\s*$/, ""))}`;
     const movement = {type: "floor", value: {type: "multiply", terms: [{type: "resource-max", id: "movement"}, {type: "constant",
@@ -15947,9 +15968,23 @@ function moveThenAttack(items, notes) {
       ...(disengages ? {effects: [...(definition.effects ?? []), {...commonRules("disengage").effects[0], id: `effect-${(definition.effects?.length ?? 0) + 1}`}]} : {}),
       restores: [...(definition.restores ?? []), ...(moving ? [{resourceId: "movement", amount: 1, amountExpression: movement}] : []),
         {resourceId: pool, amount: 1}]};
+    // shortcut: standalone, the pool pays an attack whose id is action:srd-<its name> only (no tag carries an attack's
+    // name, and an activity-suffixed id such as action:srd-gore-attack misses), else its creature pays its own Action and
+    // gets no free attack; upgrade with a name tag on converted attacks.
     action.system.ruleElements = [...(action.system.ruleElements ?? []), {schemaVersion: 1, id: `${pool}-uses`, type: "GrantResource",
       data: {resourceId: pool, label: `${action.name} (${struck.map(entry => entry.name).join(" or ")})`, maximum: 1, current: 0, recovery: "none",
-        emptiesAtTurnStart: true}}];
+        emptiesAtTurnStart: true, ...(self ? {pays: ["action"], actions: {tagsAny: struck.map(entry => `id:action:srd-${slugify(entry.name)}`)}} : {})}}];
+    const held = action.flags.wildpath.conversion.notes ?? [];
+    const dropped = held.filter(note => note.startsWith("not automated"));
+    action.flags.wildpath.conversion.notes = [...held.filter(note => !dropped.includes(note)), ...(before ? ["its attack before the teleport is by hand"] : [])];
+    if ( self ) {
+      // Only its own notes, and only those no other Item of the document still carries.
+      const kept = new Set(items.flatMap(entry => entry.flags?.wildpath?.conversion?.notes ?? []));
+      notes.splice(0, notes.length, ...notes.filter(note => !dropped.includes(note) || kept.has(note)), ...(before ? ["its attack before the teleport is by hand"] : []));
+      continue;
+    }
+    notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith(`${action.name}: not automated`)),
+      ...(before ? [`${action.name}: its attack before the teleport is by hand`] : []));
     for ( const each of struck ) {
       const costs = each.system.definition.costs;
       const options = costs.anyOf ?? [costs.allOf ?? []];
@@ -15958,8 +15993,6 @@ function moveThenAttack(items, notes) {
       const rest = own.filter(cost => cost.capability !== "action");
       each.system.definition.costs = {anyOf: [[{capability: pool, amount: 1}, ...rest], ...options]};
     }
-    action.flags.wildpath.conversion.notes = (action.flags.wildpath.conversion.notes ?? []).filter(note => !note.startsWith("not automated"));
-    notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith(`${action.name}: not automated`)));
   }
 }
 
