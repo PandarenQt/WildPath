@@ -391,10 +391,10 @@ the local book module.
     attunement records the gear (`flags.wildpath.enchantment.attunedWith`, its id), so it counts only while that gear is
     attuned on the binding's creature (a base Plate bound with Armor of Resistance stops resisting once the armor's gear
     is unattuned, or the Plate is handed to a creature without it). "On your person" reads as equipped. The template's
-    other Actions (Luck Blade's Wish, Hammer of Thunderbolts' Hurl), and those of a weapon whose binding needs attunement
-    (an Oathbow's Swear Oath, an Energy Bow's Energy Ladder), require a working binding of its key (requiresContext's
-    `enchantments`, action-definitions.md "Requires"), so they follow the bound weapon: a creature without it cannot use
-    them (Q107 (b)'s default; the Actions themselves are not handed over, see below). shortcut: the Energy Bow's own
+    other Actions (Luck Blade's Wish, Hammer of Thunderbolts' Hurl) are its binding's `grantedActions` (below), and those
+    of a weapon whose binding needs attunement (an Oathbow's Swear Oath, an Energy Bow's Energy Ladder) and a template's
+    reaction (Sword of Wounding's save) require a working binding of its key (requiresContext's `enchantments`,
+    action-definitions.md "Requires"): a creature without the bound weapon cannot use them (Q107 (b)'s default). shortcut: the Energy Bow's own
     attack, which carries its +1, is gated too, so an unattuned Energy Bow is not shot as a plain longbow. An item
     needing attunement whose attunement sits on an enchantment restating the item itself (Flame Tongue's template,
     beside Engulf in Flames) has its other enchantment's binding carry it, as that binding stands for the item
@@ -411,11 +411,18 @@ the local book module.
     grants them. The GM sets a gear Item's rarity on its
     sheet (GM only, Rarity); only a GM may change it (`system.rarity` is a guarded mechanics field, Q108 (c)'s default).
     Converted gear's rarity is blank (dnd5e leaves the document's own blank), so nothing changes until a GM sets it.
-  - shortcut: what a template carries (Luck Blade's Wish and its charges, its template Action) stays with the creature
-    who received the item; handing the bound weapon to another creature makes them unusable there but does not give
-    them to the new holder, which is by hand (the GM gives the Actions). The engine now hands a binding's own
-    `grantedActions` over with its Item (above); the converter does not yet move a template's other Actions into its
-    binding, so this stays until it does. Bindings already in worlds have no attunement
+  - A template's other Actions follow the bound weapon (2026-12-06): the converter writes each Action of a made-from
+    weapon's template document that is not its enchant Action nor a reaction (a Trigger on its Item) into every
+    `enchant.effects` entry's `grantedActions` (name, img, description, definition, its own rules with the pools its costs
+    spend, flags), dropping its Item and id, so the binding makes it on whoever holds the weapon (Luck Blade's Wish with
+    its charge and once-a-dawn pools, Hammer of Thunderbolts' Hurl). A world copy of the old standalone Item is reported
+    removed by the item refresh; one bound before the change has no `grantedActions`, so nothing doubles, but removing
+    the old Item there takes the Action away until the weapon is bound again (the GM keeps it on such an actor).
+    shortcut: the template Action, Luck Blade's Luck (its feature's test offer) and a template's reaction stay with the
+    creature who received the item, unusable once the weapon leaves it. A pool is its creature's, as a wand's charges
+    are: a new holder's charges start full, and a holder other than the receiver gets them full again each time the
+    weapon leaves and returns (its pool is pruned with the granted Action; the receiver's template Action keeps naming
+    the pools, so its count stays). Upgrade when Items carry their pools (a persisted-shape change, not built). Bindings already in worlds have no attunement
     flag and count as attuned until bound again (Q107 (c)'s default, no migration). Loot, hoard and store generation
     picking a rarity is not built (CORE_AUTOMATION_FOUNDATION.md's randomizer).
 

@@ -5663,10 +5663,22 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       items[0].flags.wildpath.grants = [...(items[0].flags.wildpath.grants ?? []), id];
     }
   }
-  // What a magic item made from a base item carries (Luck Blade's Wish, a Hammer of Thunderbolts' Hurl) is used only
-  // while its binding gives its benefits: requiresContext's `enchantments.<key>` (Q43 (c)), as is what a weapon whose binding
-  // needs attunement carries (an Oathbow's Swear Oath). Gear's own Item gates its granted Actions already.
+  // What a magic item made from a base item carries (Luck Blade's Wish, a Hammer of Thunderbolts' Hurl) is its template's
+  // binding's (`enchant.effects[].grantedActions`): it goes to whoever holds the bound weapon and leaves with it, keeping its
+  // costs and the pool rules they spend (each Action Item carries its own: `pool.rule` above); its own Item and id are
+  // dropped, taken by nothing else. A reaction (a Trigger on its Item: Sword of Wounding's save) stays gated below.
   const bindingEnchant = items.find(item => item.system?.definition?.enchant)?.system.definition.enchant;
+  if ( !GEAR_TYPES.has(document.type) && bindingEnchant && templateEnchant(document, activities) ) {
+    const moved = items.filter(item => (item.type === "action") && !item.system.definition?.enchant
+      && !item.system.ruleElements.some(rule => rule.type === "Trigger"));
+    const granted = moved.map(({name, img, system: {description, definition, ruleElements}, flags}) =>
+      ({name, img, system: {description, definition, ruleElements}, flags}));
+    if ( granted.length ) for ( const effect of bindingEnchant.effects ) effect.grantedActions = [...(effect.grantedActions ?? []), ...structuredClone(granted)];
+    items.splice(0, items.length, ...items.filter(item => !moved.includes(item)));
+  }
+  // What it carries otherwise is used only while its binding gives its benefits: requiresContext's `enchantments.<key>`
+  // (Q43 (c)), as is what a weapon whose binding needs attunement carries (an Oathbow's Swear Oath). Gear's own Item gates
+  // its granted Actions already.
   const binding = (!GEAR_TYPES.has(document.type) && bindingEnchant && (bindingEnchant.attunement || templateEnchant(document, activities)))
     ? bindingEnchant.key : null;
   const bound = binding ? {equals: {path: `enchantments.${binding}`, value: true}} : null;

@@ -449,8 +449,11 @@ cast (Q104's default). A cast copy (a Ring of Telekinesis, a Cloud Giant's Spell
 It also sees its Items' bindings (2026-11-21, `enchantments`): `{<key>: true}` for each item enchantment
 (`flags.wildpath.enchantment.key`) on any of its Items that is not disabled and gives its benefits now (its Item
 equipped, and attuned when it or the binding needs it: `itemEffectSuppressed`). `{equals: {path: "enchantments.<key>",
-value: true}}` makes an Action usable only through a working binding of that key. The converter gives it to every other
-Action of a magic weapon made from a base weapon (Luck Blade's Wish, Hammer of Thunderbolts' Hurl), so they need the bound weapon equipped and attuned (Q43 (c)); a homebrew Action riding any
+value: true}}` makes an Action usable only through a working binding of that key. The converter gives it to what a
+weapon whose binding needs attunement carries (an Oathbow's Swear Oath) and a template's reaction (Sword of Wounding's
+save), so they need the bound weapon equipped and attuned (Q43 (c)); a template's other Actions (Luck Blade's Wish,
+Hammer of Thunderbolts' Hurl) are its binding's `grantedActions` instead, gated on that weapon's own binding
+(`enchantedItems.<item id>.<key>`, inventory.md); a homebrew Action riding any
 binding (a bonded weapon's special attack) can require it the same way. It also sees `form.distance` (2026-11-22, wave D
 B18; `WildPathActor#formDistance`): the feet between the footprints of the Token a possession rides with and its body's
 Token, both named by the transformation's `inPlace` record (`tokenUuid`, `formTokenUuid`: classes-and-spellcasting.md),

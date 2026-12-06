@@ -1433,6 +1433,12 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - Built meanwhile (2026-11-21): (a) a new binding starts unattuned, and an Item or binding dropped onto another creature
   arrives unattuned (gear too); (b) the template's other Actions need a working binding of its key, so only the bound
   weapon's holder can use them; handing them to the new holder is by hand (the Actions are not moved); (c) no migration.
+- Built meanwhile (2026-12-06): (b) for a template's other Actions: the converter writes them into its binding's
+  `grantedActions` (Luck Blade's Wish with its charge and once-a-dawn pools, Hammer of Thunderbolts' Hurl), so they go to
+  whoever holds the bound weapon and leave with it. Still not: the template Action itself (it binds, then stays with its
+  receiver), Luck Blade's Luck (a test offer on its feature), a template's reaction (Sword of Wounding's save), and the
+  count left in a pool (a pool is its creature's, as a wand's is, so a new holder starts full, and a holder other than
+  the receiver starts full again each time the weapon comes back).
 
 ### Q108. Rarity fixes the tier: details (Q44 follow-up) (2026-11-16)
 - (a) Apply it to every gear-granted template with tiers (Wand of the War Mage, Armor and Shield +1/+2/+3), not only the

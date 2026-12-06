@@ -168,7 +168,9 @@ test("W5: a 20's slaying save rides its carrier inline from the save it names, w
   const other = convertItem(template("Nine Lives Stealer", text, {others: {s: save(13, "con", {name: "Life Stealing",
     activation: {type: "action", override: false}})}}));
   assert.deepEqual(actions(other).flatMap(triggers), []);
-  assert.equal(actions(other).filter(item => item.system.definition.save).length, 1, "its save keeps its Item");
+  // Its save stays an Action, its template's binding's (grantedActions) as a template's other Actions are.
+  assert.equal(enchantOf(other).system.definition.enchant.effects[0].grantedActions.filter(entry => entry.system.definition.save).length, 1,
+    "its save keeps its Action");
 
   // Giants' Bane: its 1000 damage dropped for Dead, a Giant only, while either paired item is worn attuned; the SRD Hill
   // belt's other spelling counts too, so nothing of the pair is by hand.

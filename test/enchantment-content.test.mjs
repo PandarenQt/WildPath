@@ -202,6 +202,46 @@ test("an Item reaching a new holder brings its bindings' Actions (WildPathItem#_
   }
 });
 
+test("the SRD Luck Blade's binding hands Wish, with its charges, to whoever the bound weapon is handed to", async () => {
+  const template = srd("luck-blade-luck-blade-dmgLuckBlade0000.json");
+  assert.equal(fs.existsSync("packs/_source/srd-items/luck-blade-wish-kfkr2s16vqne6000.json"), false, "no Wish Item of its own");
+  // A template's reaction (a Trigger on its Item) is not moved: Sword of Wounding's save stays its own, gated creature-wide.
+  assert.deepEqual(srd("sword-of-wounding-sword-of-wounding-save-lycuamth6bi40000.json").system.definition.requires,
+    {equals: {path: "enchantments.sword-of-wounding", value: true}});
+  // The receiving creature binds its Longsword.
+  const created = [];
+  const sword = {id: "sword", effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
+  const receiver = {uuid: "Actor.receiver", system: {details: {level: 1}}, items: {get: id => (id === "sword" ? sword : null)}};
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [], scenes: []};
+  await createFoundryEnchantments({game}).afterResolution({options: {actor: receiver},
+    state: {actionDefinition: template.system.definition, configuration: {choices: [{id: "item", value: "sword"}]}}});
+  const binding = {id: "luck", name: "Luck Blade", flags: created[0].flags};
+  // The Longsword, with its binding, reaches another creature.
+  const previous = {Item: globalThis.Item, game: globalThis.game, foundry: globalThis.foundry};
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } _onCreate() {} };
+  globalThis.game = {user: {id: "gm"}, i18n: {format: key => key, localize: key => key}};
+  globalThis.foundry = {...previous.foundry, utils: {...previous.foundry?.utils, randomID: () => "wish", parseUuid: () => null}};
+  try {
+    const {default: WildPathItem} = await import("../module/documents/item.mjs");
+    const holder = holderActor();
+    const blade = new WildPathItem({id: "blade", documentName: "Item", name: "Longsword", flags: {}, actor: holder, effects: [binding]});
+    binding.parent = blade;
+    blade._onCreate({}, {}, "gm");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const [[, [wish]]] = holder.created;
+    assert.equal(wish.name, "Luck Blade: Wish");
+    assert.deepEqual(wish.system.definition.costs.allOf.map(cost => cost.capability), ["action", "luck-blade", "luck-blade-phbsplwish000000"],
+      "its Action, a charge and its once-a-dawn use: never free");
+    assert.deepEqual(wish.system.ruleElements.map(rule => [rule.data.resourceId, rule.data.maximum.value, rule.data.recovery]),
+      [["luck-blade", 3, "none"], ["luck-blade-phbsplwish000000", 1, "longRest"]], "the pools it spends come with it");
+    assert.deepEqual(wish.system.definition.requires, {equals: {path: "enchantedItems.blade.luck-blade", value: true}},
+      "usable through the bound weapon's own binding (attuned, on its person)");
+    assert.deepEqual([wish.flags.wildpath.grantedBy, wish.flags.wildpath.grantedByEffect], ["blade", "luck"], "it leaves with the weapon");
+  } finally {
+    Object.assign(globalThis, previous);
+  }
+});
+
 test("armorCategories reads an armor enchantment's narrower categories, and nothing for any armor", () => {
   const item = subtitle => ({system: {description: {value: `<p><em>${subtitle}</em></p><p>Text.</p>`}}});
   assertReads(text => armorCategories(item(text)), {reads: [

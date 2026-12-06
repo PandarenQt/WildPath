@@ -118,10 +118,11 @@ test("a magic item's Action is unavailable while its item is unequipped or not a
   assert.equal(entry().enabled, true);
 });
 
-test("what a magic item's binding carries is ready only while a binding of its key gives its benefits (Luck Blade's Wish, Q43)", async () => {
+test("what a magic item's binding carries is ready only while a binding of its key gives its benefits (an Oathbow's Swear Oath, Q43)", async () => {
+  // A template's own (Luck Blade's Wish) are its binding's grantedActions instead (enchantment-content.test.mjs).
   const {readFileSync} = await import("node:fs");
-  const packed = JSON.parse(readFileSync("packs/_source/srd-items/luck-blade-wish-kfkr2s16vqne6000.json", "utf8")).system.definition;
-  const binding = {flags: {wildpath: {enchantment: {key: "luck-blade"}}}, disabled: false, isSuppressed: true};
+  const packed = JSON.parse(readFileSync("packs/_source/srd-items/oathbow-swear-oath-hewrl9312fht0000.json", "utf8")).system.definition;
+  const binding = {flags: {wildpath: {enchantment: {key: "oathbow"}}}, disabled: false, isSuppressed: true};
   const longsword = {id: "longsword", type: "action", name: "Longsword", effects: [],
     system: {active: true, definition: {schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []}}}};
   const wish = {id: "wish", type: "action", name: "Luck Blade: Wish", system: {active: true, definition: {schemaVersion: 1,

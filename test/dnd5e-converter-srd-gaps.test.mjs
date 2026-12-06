@@ -1241,11 +1241,17 @@ test("a magic item made from a base item is its enchantment's template, with wha
   assert.deepEqual(enchant.enchant.effects[0].ruleElements.map(rule => [rule.data.domains[0], rule.data.value, rule.predicate.tagsAny[0]]),
     [["attack", 2, "weapon:{{host}}"], ["damage", 2, "weapon:{{host}}"]]);
   assert.equal(blade.notes.includes("\"Test Blade\" is passive or triggered: not automated"), false);
-  // A base weapon has no attunement of its own: its binding is attuned (Q43 (b)), and what it carries is used only through
-  // that binding (Q43 (c)).
+  // A base weapon has no attunement of its own: its binding is attuned (Q43 (b)), and what it carries is its binding's, so
+  // it goes to whoever holds the bound weapon (grantedActions, gated by the engine on that weapon's binding), with no
+  // standalone Item of its own.
   assert.equal(enchant.enchant.attunement, true);
-  assert.deepEqual(actions(blade).find(item => item.name.includes("Wish")).system.definition.requires,
-    {equals: {path: "enchantments.test-blade", value: true}});
+  assert.equal(actions(blade).some(item => item.name.includes("Wish")), false, "no standalone Wish");
+  const [carried] = enchant.enchant.effects[0].grantedActions;
+  assert.equal(carried.name.includes("Wish"), true);
+  assert.deepEqual(carried.system.definition.costs.allOf[0], {capability: "action", amount: 1}, "it keeps its cost");
+  assert.equal(carried.system.definition.requires, undefined, "not the creature-wide gate");
+  assert.equal("_id" in carried, false, "its old id goes with its Item");
+  valid(carried);
   assert.ok(blade.notes.includes("\"Luck\" is passive or triggered: not automated"), "its other activities stay its own");
   valid(actions(blade).find(item => item.system.definition.enchant));
   // Not one with an activation of its own (an Oathbow's), nor one whose riders leave an activity out.
@@ -1425,6 +1431,10 @@ test("a template's later enchantment that only adds to its name is an add-on by 
   assert.equal(enchant.configuration.some(choice => choice.id === "enchantment"), false, "one enchantment, no choice");
   assert.deepEqual(enchant.enchant.effects.map(effect => effect.ruleElements.map(rule => rule.type)), [["Modifier", "Modifier"]]);
   assert.ok(hammer.notes.includes("enchant: \"Test Bane\" (an add-on its text conditions) is by hand"));
+  // Its Hurl is its binding's, handed over with the bound hammer, not an Item of its own.
+  assert.deepEqual(enchant.enchant.effects[0].grantedActions.map(entry => [entry.name, entry.system.definition.attack?.type]),
+    [["Test Hammer (Hurl)", "ranged"]]);
+  assert.equal(actions(hammer).some(item => item.name.includes("Hurl")), false);
   // Not on an enchantment that is no template (a feat's activated choice of two: Poisoner's).
   const choice = convertItem(doc("feat", "Test Coating", "test-coating", {activities: {e: activity("enchant", {activation: {type: "bonus", override: false},
     effects: [{_id: "coatingdex000000"}, {_id: "coatingint000000"}]})}}, [
@@ -1924,6 +1934,10 @@ test("a made-from weapon's once-a-dawn reroll and a gear's set natural are test 
   assert.deepEqual(offering.system.ruleElements.map(rule => [rule.data.resourceId, rule.data.maximum.value, rule.data.recovery]),
     [["luck-blade-luck", 1, "longRest"]], "its own pool, once per dawn");
   assert.equal(blade.notes.some(note => note.includes("\"Luck\"")), false, "no longer by hand");
+  // Its Wish, now its binding's, keeps the blade's charges it spends.
+  const carried = enchantOf(blade).enchant.effects[0].grantedActions[0];
+  assert.ok(carried.system.definition.costs.allOf.some(cost => cost.capability === "luck-blade"));
+  assert.deepEqual(carried.system.ruleElements.find(rule => rule.data.resourceId === "luck-blade")?.data.maximum, {type: "constant", value: 3});
   assert.equal(evaluatePredicate(offering.flags.wildpath.testOffer.requires, {enchantments: {"luck-blade": true}}).ok, true);
   assert.equal(evaluatePredicate(offering.flags.wildpath.testOffer.requires, {enchantments: {}}).ok, false, "not without its binding");
   // Another made-from weapon's Luck is not read.
