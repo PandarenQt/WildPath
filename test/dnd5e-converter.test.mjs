@@ -4234,6 +4234,18 @@ test("class features' dnd5e changes: a critical range, Advantage on Initiative a
   assert.deepEqual(rules([{key: "system.attributes.init.roll.mode", mode: 2, value: "1"}]), [["RollMode", {domains: ["initiative"], mode: "advantage"}]]);
   assert.deepEqual(rules([{key: "system.attributes.concentration.roll.mode", mode: 2, value: "1"}]),
     [["RollMode", {domains: ["concentration"], mode: "advantage"}]], "Eldritch Mind");
+  // A bonus or penalty on Concentration saves alone (Bladesong, Synaptic Static), not a ruleless note.
+  // Each fixture's text is the change's value, added (mode 2) unless it says otherwise.
+  const concentrationBonus = value => rules([{key: "system.attributes.concentration.bonuses.save", mode: 2, value}]);
+  assertReads(concentrationBonus, {none: [], reads: [
+    {name: "Bladesong", text: "@abilities.int.mod", expected: [["Modifier", {domains: ["concentration"], modifierType: "untyped",
+      valueExpression: {type: "ability-modifier", ability: "intellect"}}]]},
+    {name: "Synaptic Static", text: "-1d4", expected: [["Modifier", {domains: ["concentration"], modifierType: "untyped",
+      valueExpression: {type: "subtract", left: {type: "constant", value: 0}, right: {type: "dice", number: 1, faces: 4}}}]]}
+  ], misses: [{name: "a blank value", text: ""}]});
+  const notes = [];
+  assert.deepEqual(effectRules({name: "Feature", changes: [{key: "system.attributes.concentration.bonuses.save", mode: 5, value: "3"}]}, notes), []);
+  assert.match(notes[0] ?? "", /not converted/u, "an override is not a bonus: noted");
   assert.deepEqual(rules([{key: "system.attributes.hp.bonuses.overall", mode: 2, value: "@classes.sorcerer.levels"}])[0][1].domains,
     ["resources.health.max"], "Draconic Resilience");
   assert.deepEqual(rules([{key: "system.attributes.hp.bonuses.level", mode: 2, value: "2"}])[0][1].valueExpression,
@@ -4984,6 +4996,17 @@ test("succeed instead on a failed save is a test offer: Ring of Evasion and Scar
   assert.ok(converted.some(item => item.type === "action"), "its other activity is an Action");
   assert.deepEqual([offering?.type, new Set(converted.map(item => item._id)).size, gear.flags.wildpath.grants.includes(offering?._id)],
     ["feature", converted.length, true]);
+
+  // Tasha's Mind Sharpener (synthetic data): a failed Concentration save succeeds instead, for its Reaction and a charge.
+  const {items: sharpener} = convertItem({_id: "testMindSharpen1", name: "Mind Sharpener", type: "equipment", img: "icons/svg/item-bag.svg",
+    effects: [], system: {source: SRD, identifier: "mind-sharpener",
+      description: {value: "<p>A charged trinket that steadies its wearer's focus.</p>"},
+      uses: {max: "4", spent: 0, recovery: [{period: "dawn", type: "formula", formula: "1d4"}]},
+      activities: {a: activity("utility", {name: "Steady", activation: {type: "reaction"}, consumption: {targets: [{type: "itemUses", value: "1"}]}})}}});
+  const sharpenerOffer = sharpener.find(item => item.flags.wildpath.testOffer);
+  assert.deepEqual([sharpener.some(item => item.type === "action"), sharpenerOffer?.type, sharpenerOffer?.flags.wildpath.testOffer],
+    [false, "feature", {tests: ["save"], succeed: true, reaction: true, unlessStatus: "unconscious",
+      predicate: {equals: {path: "save.concentration", value: true}}, pool: "mind-sharpener"}], "no free Action: only the offer");
 });
 
 test("dice, a bonus or a reroll on a failed d20 test as test-offer rows: by activity name, beside other Actions, a scale's .die", () => {

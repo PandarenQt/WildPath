@@ -747,6 +747,8 @@ function normalizeConcentrationState(state, target) {
     ability: state.ability ?? concentration.ability ?? null,
     saveKey: state.saveKey ?? concentration.saveKey ?? null,
     saveBonus: finiteNumber(state.saveBonus ?? concentration.saveBonus),
+    // Its bonus dice (Bless, Synaptic Static's 1d4 off), rolled with the d20.
+    saveDice: clonePlain(state.saveDice ?? concentration.saveDice ?? []) ?? [],
     rollMode: state.rollMode ?? concentration.rollMode ?? null,
     metadata: clonePlain(state.metadata ?? concentration.metadata ?? {}) ?? {}
   };
@@ -770,6 +772,7 @@ function createConcentrationCheckRequest({index, target, state, damageResult, da
     saveKey: state.saveKey ?? policy.saveKey,
     ability: state.ability ?? policy.ability,
     saveBonus: state.saveBonus ?? null,
+    saveDice: clonePlain(state.saveDice ?? []) ?? [],
     rollMode: state.rollMode ?? null,
     damageResult: clonePlain(damageResult),
     metadata: {

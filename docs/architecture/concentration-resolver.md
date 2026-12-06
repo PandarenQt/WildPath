@@ -69,8 +69,28 @@ on every damaging Action:
   2014 worlds (`WILDPATH.CONCENTRATION_2014`) have no cap.
 - Each check is a save rolled by the damaged creature's controller, one request after another
   (`concentration:1`, …). The DC stays on the authority; the roller sees a plain save. The roll adds the
-  creature's Fortitude save bonus: its Fortitude modifier plus Modifiers on `save.fortitude` and `save`. The
-  runtime puts this in the concentration state as `saveBonus`.
+  creature's Fortitude save bonus: its Fortitude modifier plus Modifiers on `save.fortitude`, `save` and
+  `concentration`. The runtime puts this in the concentration state as `saveBonus`, and the Modifiers' dice
+  as `saveDice`, rolled with the d20 as a save's bonus dice are (`bonusDiceRequest`). So a bonus or penalty on
+  Concentration saves alone is a Modifier on `concentration` (2026-12-06; Bladesong's Intelligence modifier,
+  Synaptic Static's 1d4 off; the converter reads dnd5e's `system.attributes.concentration.bonuses.save`), and
+  Bless's and Bane's d4 now count on it too. Its Advantage and Disadvantage were already a RollMode on
+  `concentration` (Eldritch Mind, War Caster).
+- **Offers (2026-12-06).** A failed check gets the offers any save gets: the creature's Heroic Inspiration, its
+  effects' added dice (Bardic Inspiration), its own test offers on `save`, and its allies' and foes' (`range`,
+  `side`). The runtime builds each concentrating creature's (`concentrationOffer`) and passes it keyed by its
+  source ref (`concentration.offersBySource`). The stage asks it through the save stage's `inspirationReroll`, after
+  the d20 and before the roll is recorded, so a resumed stage records it once. A reroll or an added die is
+  judged on the new roll; `succeed` keeps the concentration outright (`maintained`). Each check's payment is kept
+  with its roll (`concentration.rolled[<check>].payment`) and committed with the stage's effects. One payer
+  spends a pool, Reaction or added die once in the Action: what it already paid on its save, attack or a
+  cancelled mode (the Action's payment plans) is not offered again, as the offers share one snapshot. The runtime
+  builds them with the save targets' own chain (`saveOffers`). A test offer's predicate sees `save.ability` "fortitude" and
+  `save.concentration: true`, and no Action's tags, so only an offer whose predicate allows it is offered (Tasha's
+  Mind Sharpener: `{equals: {path: "save.concentration", value: true}}`; Ring of Evasion's Agility save is not).
+  - shortcut: Portent and roll-mode offers (Restore Balance) are not asked on a Concentration save, and a
+    reaction's child (an Opportunity Attack's damage) asks none. Upgrade when the stage takes them as the save stage
+    does.
 - `resolveConcentrationCheckResults()` turns a failed check into `concentration.broken`.
 - `planEffectLifecycle()` ends every dependent effect in the same transaction as the damage.
 

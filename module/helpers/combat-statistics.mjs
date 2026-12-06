@@ -426,10 +426,11 @@ export function actorProficiencyBonus(actor) {
 
 /**
  * A creature's save bonus: its ability modifier, every Modifier on `save.<ability>` and `save`, and its proficiency
- * bonus when it is proficient in that save (`abilities.<ability>.saveProficient`).
+ * bonus when it is proficient in that save (`abilities.<ability>.saveProficient`). `domains`: further domains that save
+ * reads too (a Concentration save's `concentration`: Bladesong's bonus, Synaptic Static's 1d4 penalty).
  */
-export function resolveActorSaveStatistic(actor, ability=null) {
-  const save = withAbilityModifier(resolveActorStatisticModifier(actor, [ability ? `save.${ability}` : null, "save"].filter(Boolean),
+export function resolveActorSaveStatistic(actor, ability=null, domains=[]) {
+  const save = withAbilityModifier(resolveActorStatisticModifier(actor, [ability ? `save.${ability}` : null, "save", ...domains].filter(Boolean),
     {tags: ability ? [ability] : []}), actor, ability);
   if ( !save ) return save;
   const minimum = scoreMinimum(actor, [ability ? `save.${ability}` : null, "save"], ability);

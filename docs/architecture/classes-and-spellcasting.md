@@ -945,11 +945,13 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
     - Scarab of Protection: `{any: [{tagsAll: ["school:necromancy"]}, {equals: {path: "save.sourceType", value:
       "undead"}}]}`, a charge and its Reaction. Its crumbling at the last charge is by hand (noted).
     - Mage Slayer's Guarded Mind: Intellect, Wits or Presence, once per Short Rest.
+    - Tasha's Mind Sharpener (2026-12-06): a failed Concentration save (`save.concentration`), a charge and its Reaction.
   - A magic item's offer is a feature the gear grants (`grantedBy`), carrying the offer and the charges it spends, as a
     wand's Actions do. A pool on the gear would empty while the gear is unequipped.
   - Every own or ally test offer now counts only while its Item is active and attuned when it needs it, and while the gear
     that granted it is equipped and attuned, as reactions and Actions are.
-  - shortcut: a Concentration save has no offers, so Tasha's Mind Sharpener stays by hand.
+  - A Concentration save gets these offers too (2026-12-06, concentration-resolver.md). Its context has
+    `save.ability` "fortitude" and `save.concentration: true`, and no Action's tags.
 - **A Psychic Blade's miss, a proficient check, help at a Reaction's cost (2026-11-14):**
   - An own attack or check Action's offer `predicate` also reads `identifier`, the source identifier of the Item the
     Action came from (`flags.wildpath.source.identifier`), and, on a check, `check: {ability, skill, proficient}`.

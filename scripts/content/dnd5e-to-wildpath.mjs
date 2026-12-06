@@ -1819,6 +1819,9 @@ const TEST_OFFERS = Object.freeze({
   // 2024 Mage Slayer's Guarded Mind: a failed Intelligence, Wisdom or Charisma save, once per Short or Long Rest (its uses).
   "mage-slayer": {tests: ["save"], succeed: true, unlessStatus: "unconscious",
     predicate: {oneOf: {path: "save.ability", values: ["intellect", "wits", "presence"]}}},
+  // Tasha's Mind Sharpener: a failed save to keep Concentration (`save.concentration`), for its Reaction and a charge.
+  "mind-sharpener": {tests: ["save"], succeed: true, reaction: true, unlessStatus: "unconscious",
+    predicate: {equals: {path: "save.concentration", value: true}}},
   // 2024 Precision Attack: a missed attack roll adds a Superiority Die (its activity's die and pool). shortcut: Combat
   // Superiority's one Maneuver per attack is not enforced (a hit maneuver may follow it), each still paying its die.
   "precision-attack": {tests: ["attack"]},
@@ -6450,7 +6453,7 @@ const TRAITS = Object.freeze({
   // (TEST_OFFERS); the scarab crumbling at its last charge is its pool's last-charge Trigger (withItemEnds).
   "scarab-of-protection": () => ({rules: [{schemaVersion: 1, id: "scarab-of-protection-spell-resistance", type: "RollMode",
     predicate: {tagsAny: ["spell"]}, data: {domains: ["save"], mode: "advantage"}}], notes: []}),
-  // 2024 Mage Slayer: Guarded Mind is a test offer (TEST_OFFERS); a Concentration save has no offers or imposed roll modes.
+  // 2024 Mage Slayer: Guarded Mind is a test offer (TEST_OFFERS); a Concentration save has no imposed roll modes.
   "mage-slayer": () => ({rules: [], notes: ["Concentration Breaker: Disadvantage on the Concentration save of a creature it damages is by hand"]}),
   // Attacks against it have Disadvantage unless it is Incapacitated (a displacer beast's Displacement).
   displacement: () => ({rules: [{schemaVersion: 1, id: "displacement", type: "RollMode", predicate: NOT_INCAPACITATED,
@@ -14368,6 +14371,9 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
     } else if ( (key === "system.attributes.concentration.roll.mode") && number ) {
       // Eldritch Mind: Advantage on saves to keep Concentration.
       rule("RollMode", {domains: ["concentration"], mode: number > 0 ? "advantage" : "disadvantage"});
+    } else if ( (key === "system.attributes.concentration.bonuses.save") && (type === "add") && value ) {
+      // Bladesong's Intelligence modifier, Synaptic Static's 1d4 off: on saves to keep Concentration only.
+      modifier(["concentration"], value);
     } else if ( key === "flags.dnd5e.jackOfAllTrades" ) {
       // 2024 Jack of All Trades: half the Proficiency Bonus (round down) on a skill check without that skill's proficiency.
       modifier(["check.unproficient"], {type: "floor", value: {type: "divide", numerator: {type: "proficiency-bonus"},

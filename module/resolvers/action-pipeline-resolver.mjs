@@ -2387,9 +2387,15 @@ function withoutSpentEffect(input, payment) {
     ...(Array.isArray(input.damage.extraComponents) ? {extraComponents: kept(input.damage.extraComponents)} : {})}};
 }
 
-/** What a payment (or an option's) spends, per payer: `${payerRef}:${path}` for each path its plan updates. */
-function spentPaths({payerRef=null, plan=null}={}) {
-  return Object.keys(plan?.updates ?? {}).map(path => `${payerRef}:${path}`);
+/**
+ * What a payment (or an option's) spends, per payer: `${payerRef}:${path}` for each path its plan updates, and
+ * `effect:${id}` for an effect it deletes (an added die's `payment`: Bardic Inspiration is spent once).
+ */
+function spentPaths(entry={}) {
+  const {payerRef=null, plan=null} = entry;
+  const deleted = entry.payment ?? entry;
+  const effectId = ((deleted?.type === "conditionEffect") && (deleted.action === "delete")) ? deleted.existingEffectId : null;
+  return [...Object.keys(plan?.updates ?? {}).map(path => `${payerRef}:${path}`), ...(effectId ? [`effect:${effectId}`] : [])];
 }
 
 function inspirationReroll(state, input, {offer: offered, failed, key, stageId, rollKind, makeRollRequest, targets=[], roll: original=null,
@@ -3685,6 +3691,11 @@ function createConcentrationStage() {
 
       let current = state;
       const rolled = {...(concentration.rolled ?? {})};
+      // What a payer already spent in this Action (a save's reroll, an attack's, a mode cancelled) counts too: every
+      // offer was planned from one snapshot, so one Heroic Inspiration, Reaction or added die pays once per Action.
+      const paid = new Set([...normalizeArray(current.results?.actionResult?.mutationPlans)
+        .filter(plan => ["resourcePayment", "conditionEffect"].includes(plan?.type)), ...rollModeCancelPayments(input),
+      ...Object.values(rolled).map(entry => entry.payment ?? {})].flatMap(spentPaths));
       for ( const [index, check] of planningChecks.checkRequests.entries() ) {
         if ( rolled[check.id] ) continue;
         const requestId = requestIdFor(current, `concentration:${index + 1}`);
@@ -3721,18 +3732,36 @@ function createConcentrationStage() {
           errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
           data: {requestId, rollRequest, validation: normalized.validation}
         });
-        rolled[check.id] = {total: normalized.result.total, natural: normalized.result.natural};
+        // Its offers, as on any save (inspirationReroll): asked before its roll is recorded, so a resumed stage records
+        // it once. Each payer spends one pool or Reaction once in this stage, as the save stage's do.
+        const roll = rollResultToResolverRoll(normalized.result);
+        const offer = concentration.offersBySource?.[check.sourceRef];
+        const reroll = offer ? inspirationReroll(current, {...input, concentration: {...concentration, rolled}}, {offer,
+          failed: concentrationBroken(check, roll), key: `concentration:${index + 1}`, roll, paid,
+          stageId: ACTION_PIPELINE_STAGE_IDS.CONCENTRATION, rollKind: "concentration", targets: [check.target],
+          makeRollRequest: (suffix, extra=0, rollMode=null) => concentrationRollRequest(current, check, requestIdFor(current, suffix),
+            {extra, rollMode})}) : {};
+        if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
+        for ( const path of spentPaths(reroll.payment ?? {}) ) paid.add(path);
+        // The failed save succeeds instead (`succeed`: Mind Sharpener), else it is judged on the new roll.
+        // Its payment is kept with it, so a later check's wait keeps it; its point is kept when the save still fails
+        // (`refundOnFail`), as on a save.
+        const final = reroll.roll ?? roll;
+        const pays = reroll.payment && !(reroll.refundOnFail && !reroll.succeed && concentrationBroken(check, final));
+        rolled[check.id] = {total: final.total, natural: final.natural, ...(reroll.succeed ? {maintained: true} : {}),
+          ...(pays ? {payment: reroll.payment} : {})};
         current = updateResolutionState(current, {
           rollRequests: appendRollRequest(current.rollRequests, rollRequest),
           rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "concentration-roll",
             semanticType: normalized.result.type, rollRequest, rollResult: normalized.result,
-            roll: rollResultToResolverRoll(normalized.result), targetKey: check.targetRef}]
+            roll, targetKey: check.targetRef}]
         });
+        if ( reroll.rollResult ) current = withRerolls(current, [{...reroll, rollResult: {...reroll.rollResult, targetKey: check.targetRef}}]);
       }
 
       const checks = resolveConcentrationCheckResults({
         checkRequests: planningChecks.checkRequests,
-        results: planningChecks.checkRequests.map(check => ({requestId: check.id, ...rolled[check.id]}))
+        results: planningChecks.checkRequests.map(check => concentrationResult(check, rolled[check.id]))
       });
       const lifecycle = normalizeArray(concentration.dependents).map(dependent => planEffectLifecycle({
         target: dependent.target,
@@ -3747,10 +3776,12 @@ function createConcentrationStage() {
       // Its own concentration effects, planned by the effects stage, are never created.
       const kept = startedLost ? {...planning.actionResult, mutationPlans: planning.actionResult.mutationPlans.filter(plan => !plan?.concentration)}
         : planning.actionResult;
+      // What its offers cost, each paid by its payer in the Action's transaction.
+      const payments = Object.values(rolled).map(entry => entry.payment).filter(Boolean);
       const actionResult = addResolutionStep(kept, {
         stage: ACTION_RESOLUTION_STAGES.EFFECTS,
         consequences: [{type: "concentrationResolved", checks}],
-        mutationPlans,
+        mutationPlans: [...mutationPlans, ...payments],
         data: {concentration: checks}
       });
       return continueResolutionStage({
@@ -3763,6 +3794,17 @@ function createConcentrationStage() {
       });
     }
   });
+}
+
+/** A Concentration check's result as ConcentrationResolver reads it: its roll, or kept outright (`maintained`). */
+function concentrationResult(check, entry) {
+  return {requestId: check.id, total: entry?.total, natural: entry?.natural, ...(entry?.maintained ? {maintained: true} : {})};
+}
+
+/** Whether `roll` loses the concentration `check` tests, as ConcentrationResolver judges it. */
+function concentrationBroken(check, roll) {
+  return resolveConcentrationCheckResults({checkRequests: [check], results: [concentrationResult(check, roll)]})
+    .decisions[0]?.outcome === CONCENTRATION_OUTCOMES.BROKEN;
 }
 
 /**
@@ -3982,21 +4024,28 @@ function zeroHpRollRequest(state, target, rule, requestId) {
   });
 }
 
-function concentrationRollRequest(state, check, requestId) {
+/**
+ * A Concentration save's roll: its bonus and its bonus dice (Bless, Synaptic Static's 1d4 off: `check.saveDice`). A
+ * reroll an offer gives may add its own `extra` bonus or `rollMode` (Countercharm's Advantage, a source beside its own).
+ */
+function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=null}={}) {
   // The DC stays on the authority (the chooser projection never sends it); the roller sees a plain save.
-  const bonus = Number.isFinite(check.saveBonus) ? check.saveBonus : null;
+  const bonus = Number.isFinite(check.saveBonus) ? check.saveBonus + extra : (extra || null);
+  const dice = bonusDiceRequest(check.saveDice, {known: bonus != null, value: bonus});
+  const mode = rollMode ? combineRollModes([check.rollMode, rollMode].filter(Boolean)) : check.rollMode;
   return createD20RollRequest({
     id: requestId,
     resolutionId: state.id,
     type: ROLL_TYPES.SAVING_THROW,
     modifier: bonus ?? 0,
     modifiers: bonus == null ? [] : [{id: "save-modifier", value: bonus}],
-    ...(check.rollMode ? {rollMode: check.rollMode} : {}),
+    ...(mode ? {rollMode: mode} : {}),
     source: check.target,
     target: state.source ?? null,
     chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
     authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
-    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus},
+    ...(dice.definition ? {definition: dice.definition} : {}),
+    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...(dice.expected ?? {})},
     // Rolled as a save (its save modes apply), named on the card as what it is.
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "concentration", ability: check.ability,
       labelKey: "WILDPATH.CHAT.Roll.Concentration"}

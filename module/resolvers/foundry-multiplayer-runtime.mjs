@@ -1155,11 +1155,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         saverToken, cover, actor, actorSystem, sourceToken, game});
       if ( covered ) coverCounted = true;
       const saving = saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game});
-      const inspiration = withAllyTestOffers(withTestOffers(withAddedDice(inspirationOffer(targetActor,
-        systemSnapshots.get(targetActor), game, {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, payers}), targetActor, game, {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, target, test: "save"}), targetActor,
-        systemSnapshots.get(targetActor), game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, tags: definition.tags ?? [],
-          context: saving.context, register: payer => { allyPayers.push(payer); }}), saverToken, definition, game, "save",
-        {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register: payer => { allyPayers.push(payer); }, context: saving.context});
+      const inspiration = saveOffers(targetActor, systemSnapshots.get(targetActor), saverToken, game, {payers, target,
+        context: saving.context, definition, register: payer => { allyPayers.push(payer); }});
       if ( inspiration ) inspirationByTarget[key] = inspiration;
       // Portent: a Diviner who sees it may replace its d20.
       const portent = portentOffer(saverToken, game, {register: payer => { allyPayers.push(payer); }});
@@ -1365,7 +1362,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     }
   }
   const concentration = foundryConcentrationContext({targetEntries: ownEntry ? [...targetEntries, ownEntry] : targetEntries, game,
-    scene: sourceToken?.parent ?? null, sourceToken, starting: (damagesSource(definition) && startsConcentration(definition)) ? actor : null});
+    scene: sourceToken?.parent ?? null, sourceToken, starting: (damagesSource(definition) && startsConcentration(definition)) ? actor : null,
+    offers: (saver, saverToken) => concentrationOffer(saver, saverToken, game, {payers,
+      register: payer => { allyPayers.push(payer); }})});
   addConcentrationHolders(targetActors, concentration);
   if ( controller.actor ) targetActors[controller.actor.uuid] = controller.actor;
   const ownOffer = (definition?.attack || definition?.check)
@@ -3726,14 +3725,48 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
 }
 
 /**
+ * The offers on a creature's Concentration save, as on any save it makes (its Heroic Inspiration, its effects' added dice,
+ * its own and its allies' test offers), each paying creature registered (`register`) so its payment is committed on it. A
+ * test offer's predicate sees `save.ability` "fortitude" and `save.concentration: true` (Mind Sharpener: only a
+ * Concentration save), and no Action's tags. shortcut: Portent and roll-mode offers (Restore Balance) are not asked on it;
+ * upgrade when the concentration stage takes them as the save stage does. Null without any.
+ */
+export function concentrationOffer(saver, saverToken, game, {payers=() => [], register=() => {}}={}) {
+  let system;
+  try { system = foundryActorSystemSnapshot(saver); } catch { return null; }
+  const base = saveContext(null, "fortitude", saverToken, {saver, game}).context;
+  const context = {...base, save: {...base.save, concentration: true}};
+  const target = {id: saver.id ?? null, actorId: saver.id ?? null, actorRef: saver.uuid ?? null, uuid: saver.uuid ?? null,
+    tokenId: saverToken?.id ?? null};
+  const offer = saveOffers(saver, system, saverToken, game, {payers, target, context, register});
+  // Its own options are paid by it, which a creature another's reaction moved the damage to may not be a target for.
+  if ( offer ) register(saver);
+  return offer ?? null;
+}
+
+/**
+ * The offers on a creature's save, one chain for an Action's save targets and a Concentration save alike: its Heroic
+ * Inspiration, its effects' added dice, its own test offers, then its allies'. Each sees the save's `context`.
+ */
+function saveOffers(saver, system, saverToken, game, {payers, target, context, definition={}, register}) {
+  const chooser = ROLL_AUTHORITY.TARGET_CONTROLLER;
+  const own = withTestOffers(withAddedDice(inspirationOffer(saver, system, game, {chooser, payers}), saver, game,
+    {chooser, target, test: "save", context}), saver, system, game, "save", {chooser, tags: definition.tags ?? [], context, register});
+  return withAllyTestOffers(own, saverToken, definition, game, "save", {chooser, register, context});
+}
+
+/**
  * Concentration is derived, not stored: a creature concentrates while some effect names it as its
  * concentration source (`flags.wildpath.conditionEffect.concentration.sourceRef`, a `token:<id>` or uuid
  * ref). Scans the Scene's Token Actors and the world's Actors for those effects and returns, for the
  * targeted creatures that sustain any, the pipeline's `concentration` input plus the holders to commit on. `starting`, a
  * source the Action damages that starts a concentration with it, gets a state either way: its check keeps that one.
- * A reaction's child builds its own the same way (foundry-v14-reaction-services).
+ * A reaction's child builds its own the same way (foundry-v14-reaction-services). `offers(actor, token)`, the runtime's
+ * concentrationOffer, gives each checking creature's offers (`offersBySource`, by its source ref).
  */
-export function foundryConcentrationContext({targetEntries=[], game=globalThis.game, scene=null, sourceToken=null, starting=null}={}) {
+export function foundryConcentrationContext({targetEntries=[], game=globalThis.game, scene=null, sourceToken=null, starting=null,
+  offers=null}={}) {
+  const offersBySource = {};
   const holders = [...new Set([
     ...collectionContents(scene?.tokens).map(token => token?.actor).filter(Boolean),
     ...collectionContents(game?.actors)
@@ -3765,11 +3798,16 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
     const sustains = Object.fromEntries((sustained.get(sourceRef) ?? []).flatMap(({effect}) => [...(effect.statuses ?? [])]).map(id => [id, true]));
     if ( (actor.getRollOutcomes?.(["concentration"], {context: {concentration: {sustains}}}) ?? [])
       .some(entry => entry.outcome === "automatic-success") ) continue;
-    // Its concentration save adds its Fortitude save bonus (ability modifier and Modifiers).
+    // Its concentration save adds its Fortitude save bonus (ability modifier and Modifiers) and its Modifiers on
+    // `concentration` (Bladesong), their dice rolled with the d20 (Bless, Synaptic Static's 1d4 off).
     // Its Advantage or Disadvantage on it too: on Fortitude saves, and on Concentration (War Caster, Eldritch Mind).
+    const statistic = resolveActorSaveStatistic(actor, "fortitude", ["concentration"]);
     const state = {concentrating: true, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, sourceRef,
-      saveBonus: resolveActorSaveStatistic(actor, "fortitude")?.totalModifier ?? null,
+      saveBonus: statistic?.totalModifier ?? null, ...(statistic?.dice?.length ? {saveDice: statistic.dice} : {}),
       rollMode: combineRollModes(actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? [])};
+    // Its own and its allies' test offers on a save (Mind Sharpener, Heroic Inspiration), from the runtime (`offers`).
+    const offer = offers?.(actor, token);
+    if ( offer ) offersBySource[sourceRef] = offer;
     for ( const key of refs ) states[key] = state;
     for ( const {holder, effect} of sustained.get(sourceRef) ?? [] ) {
       usedHolders.add(holder);
@@ -3781,8 +3819,8 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
   }
   if ( !Object.keys(states).length ) return null;
   // WildPath's concentration save is Fortitude; the DC policy is ConcentrationResolver's default, with the ruleset's cap.
-  return {input: {states, dependents, policy: {ability: "fortitude", saveKey: "concentration", ...WILDPATH.CONCENTRATION}},
-    holders: [...usedHolders]};
+  return {input: {states, dependents, policy: {ability: "fortitude", saveKey: "concentration", ...WILDPATH.CONCENTRATION},
+    ...(Object.keys(offersBySource).length ? {offersBySource} : {})}, holders: [...usedHolders]};
 }
 
 /**
