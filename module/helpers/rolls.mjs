@@ -515,6 +515,7 @@ export function rollResultToResolverRoll(result) {
     total: data.total,
     // What its total counts as at least when judged (Indomitable Might), whatever changes it later.
     ...(data.totalMinimum ? {totalMinimum: data.totalMinimum} : {}),
+    ...(data.naturalMinimum ? {naturalMinimum: data.naturalMinimum} : {}),
     die: data.natural,
     natural: data.natural,
     d20: data.natural,
@@ -640,6 +641,8 @@ function normalizeRollResult(raw={}, {skipSerializableClone=false}={}) {
       : null);
   // The request's floor when there is one: a roller's answer can't set its own (a trust boundary).
   const totalMinimum = finiteInteger(request ? request.expected?.totalMinimum : source.totalMinimum);
+  // Its d20's floor, from the request too (Trance of Order: an attack's natural 1 counts as 10, so it is no miss).
+  const naturalMinimum = finiteInteger(request ? request.expected?.naturalMinimum : source.naturalMinimum);
 
   return {
     schemaVersion: finiteInteger(source.schemaVersion) ?? ROLL_SCHEMA_VERSION,
@@ -648,6 +651,7 @@ function normalizeRollResult(raw={}, {skipSerializableClone=false}={}) {
     type: normalizeRollType(source.type ?? source.semanticType ?? request?.type ?? ROLL_TYPES.CUSTOM),
     total,
     ...((totalMinimum > 1) ? {totalMinimum} : {}),
+    ...((naturalMinimum > 1) ? {naturalMinimum} : {}),
     natural,
     dice,
     formula: stringOrNull(source.formula ?? resultData.formula) ?? rollFormulaForRequestOrNull(request),

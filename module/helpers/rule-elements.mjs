@@ -1153,7 +1153,8 @@ function rollOutcomeRuleElement(ruleElement) {
   const domains = normalizeStrings(data.domains ?? data.domain);
   // `critical-range`: its attacks score a Critical Hit on a d20 of `threshold` or more, or its range grows by `widen`
   // (Improved Critical: 1); widenings add up (with Superior Critical, 18-20: owner's ruling, 2026-10-31).
-  // `minimum-natural`: a d20 below `threshold` counts as it (Reliable Talent: 10, on checks with a proficiency).
+  // `minimum-natural`: a d20 below `threshold` counts as it (Reliable Talent: 10, on checks with a proficiency; Trance of
+  // Order: on `attack`, `check` and `save`).
   // `automatic-success`: on `save`, the save succeeds unrolled (Trance against sleep magic); on `concentration`, damage
   // calls for no check (Relentless Hunter). `no-advantage`: on `attacked`, no attack roll against it has Advantage (Elusive).
   // `minimum-score`: a check's or save's total counts as at least the score of its ability (Indomitable Might: Might).

@@ -54,11 +54,14 @@ export function zeroHpFor(actor: Data | null | undefined, actorSystem: Data | nu
       const value = (expression: unknown) => ((expression && (typeof expression === "object")) ? Number(evaluateValueExpression(expression, {actor, actorSystem}).value)
         : Number(expression));
       const ability = spec.ability ?? null;
-      const rollMode = ability ? combineRollModes(actor.getRollModes?.(["save", `save.${ability}`], {}) ?? []) : null;
+      const save = ability ? resolveActorSaveStatistic(actor, ability) : null;
+      const rollMode = ability ?combineRollModes(actor.getRollModes?.(["save", `save.${ability}`], {}) ?? []) : null;
       return {name: item.name ?? "", mode: (spec.mode === "save") ? "save" : "set", hitPoints: Math.max(Math.trunc(value(spec.hitPoints ?? 1) || 1), 1),
         ...((effect?.uuid && (rule.type === "Trigger") && (spec.endsEffect !== false)) ? {effectUuid: effect.uuid} : {}),
         ...(spec.flag ? {flag: spec.flag, actorUuid: actor.uuid ?? null} : {}),
-        ...(ability ? {ability, saveBonus: resolveActorSaveStatistic(actor, ability)?.totalModifier ?? 0,
+        ...(ability ? {ability, saveBonus: save?.totalModifier ?? 0,
+          // Its d20's floor (Trance of Order), as on any save.
+          ...(save?.naturalMinimum ? {naturalMinimum: save.naturalMinimum} : {}),
           ...((rollMode && (rollMode !== "normal")) ? {rollMode} : {})} : {}),
         ...((spec.dc?.base != null) ? {dc: Number(spec.dc.base)
           + ((Number(spec.dc.perUse) || 0) * Math.max((Number(pool?.max) || 0) - (Number(pool?.value) || 0), 0))} : {}),

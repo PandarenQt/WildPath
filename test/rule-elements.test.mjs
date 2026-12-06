@@ -470,6 +470,23 @@ test("a critical range (Improved Critical): a RollOutcome with a threshold, read
   assert.equal(actionCombatStatistics(actor, {...sword, attack: {...sword.attack, statistic: "spell"}}).attack?.policy, undefined, "weapons only");
 });
 
+test("a d20 floor (Trance of Order): minimum-natural on attack, check and save floors each roll's d20; one on save.might only that save", async () => {
+  const {rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const {actionCombatStatistics, resolveActorCheckStatistic, resolveActorSaveStatistic} = await import("../module/helpers/combat-statistics.mjs");
+  const floor = domains => ({schemaVersion: 1, id: "d20-floor", type: "RollOutcome", data: {domains, outcome: "minimum-natural", threshold: 10}});
+  const actor = rules => ({system: {abilities: {might: {value: 16}, agility: {value: 12}, wits: {value: 10}}}, getStatistic: () => ({totalModifier: 0}),
+    getRollOutcomes: (domains, options) => rollOutcomesFromRuleElements([{ruleElements: rules}], {domains, ...options})});
+  const sorcerer = actor([floor(["attack", "check", "save"])]);
+  const sword = {attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}, damage: []};
+  assert.equal(actionCombatStatistics(sorcerer, sword).attack.naturalMinimum, 10);
+  assert.equal(actionCombatStatistics(sorcerer, {...sword, attack: {...sword.attack, statistic: "spell"}}).attack.naturalMinimum, 10, "a spell attack too");
+  assert.equal(resolveActorSaveStatistic(sorcerer, "agility").naturalMinimum, 10);
+  assert.equal(resolveActorCheckStatistic(sorcerer, {ability: "wits"}).naturalMinimum, 10, "every check, with no skill");
+  const stubborn = actor([floor(["save.might"])]);
+  assert.deepEqual([resolveActorSaveStatistic(stubborn, "might").naturalMinimum, resolveActorSaveStatistic(stubborn, "agility").naturalMinimum,
+    actionCombatStatistics(stubborn, sword).attack.naturalMinimum], [10, undefined, undefined]);
+});
+
 test("RollOutcome half-on-success and ignore-resistance validate; ignore-resistance needs damage types, its predicate sees the tags", async () => {
   const {rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const outcome = data => ({schemaVersion: 1, id: "x", type: "RollOutcome", data});

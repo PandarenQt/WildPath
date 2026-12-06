@@ -364,6 +364,8 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       modifierTotal: statistic.totalModifier,
       // Its own critical range (Improved Critical: 19-20), the lowest that applies.
       ...criticalRange(actor, attackDefinition, extraTags),
+      // Its d20's floor (Trance of Order: a 9 or lower counts as 10), on the domains its critical range reads.
+      ...naturalMinimum(actor, ["attack", `attack.${attackDefinition?.statistic ?? "weapon"}`], {context: {tags: extraTags}}),
       ...(statistic.dice?.length ? {dice: statistic.dice} : {}),
       // Its weapon and that weapon's working binding keys, which its attack events carry as `weapon:<id>` and
       // `enchanted:<key>` (attackEventTags), so a binding's hit rider answers `weapon:{{host}}` for its own weapon.
@@ -433,10 +435,21 @@ export function resolveActorSaveStatistic(actor, ability=null, domains=[]) {
   const save = withAbilityModifier(resolveActorStatisticModifier(actor, [ability ? `save.${ability}` : null, "save", ...domains].filter(Boolean),
     {tags: ability ? [ability] : []}), actor, ability);
   if ( !save ) return save;
-  const minimum = scoreMinimum(actor, [ability ? `save.${ability}` : null, "save"], ability);
+  const own = [ability ? `save.${ability}` : null, "save"];
+  const minimum = {...naturalMinimum(actor, own), ...scoreMinimum(actor, own, ability)};
   if ( actor?.system?.abilities?.[ability]?.saveProficient !== true ) return {...save, ...minimum};
   const proficiency = actorProficiencyBonus(actor);
   return {...save, totalModifier: save.totalModifier + proficiency, proficiency, ...minimum};
+}
+
+/**
+ * `{naturalMinimum}`: the highest `minimum-natural` threshold on `domains`, when over 1 (Reliable Talent's 10 on
+ * `check.proficient`, Trance of Order's on `attack`, `check` and `save`): its d20 counts as at least that.
+ */
+function naturalMinimum(actor, domains, options={}) {
+  const floor = Math.max(0, ...(actor?.getRollOutcomes?.(domains.filter(Boolean), options) ?? [])
+    .filter(outcome => outcome.outcome === "minimum-natural").map(outcome => Number(outcome.threshold) || 0));
+  return (floor > 1) ? {naturalMinimum: floor} : {};
 }
 
 /** `{totalMinimum}`: its ability's score, when a `minimum-score` RollOutcome is on `domains` (Indomitable Might). */
@@ -504,12 +517,10 @@ export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={})
     used ? `check.${used}` : null, (skill && !level) ? "check.unproficient" : null, "check"].filter(Boolean),
   {tags: [used, skill].filter(Boolean)}), actor, used);
   if ( !check ) return check;
-  // Its d20's minimums: on its ability or skill (Glibness: a Charisma check's d20 of 14 or lower counts as 15), and with
-  // its proficiency on `check.proficient` (Reliable Talent: a d20 of 9 or lower counts as 10).
-  const naturalMinimum = Math.max(0, ...(actor?.getRollOutcomes?.([used ? `check.${used}` : null, skill ? `check.${skill}` : null,
-    level ? "check.proficient" : null].filter(Boolean)) ?? [])
-    .filter(outcome => outcome.outcome === "minimum-natural").map(outcome => Number(outcome.threshold) || 0));
-  const minimum = {...(naturalMinimum > 1 ? {naturalMinimum} : {}),
+  // Its d20's minimums: on every check (Trance of Order), its ability or skill (Glibness: a Charisma check's d20 of 14 or
+  // lower counts as 15), and with its proficiency on `check.proficient` (Reliable Talent: a d20 of 9 or lower counts as 10).
+  const minimum = {...naturalMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null,
+    level ? "check.proficient" : null]),
     ...scoreMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null], used)};
   if ( !level ) return {...check, ...minimum};
   const proficiency = actorProficiencyBonus(actor) * level;

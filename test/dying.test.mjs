@@ -537,6 +537,22 @@ test("an Action's deaths settle when settleDeaths runs; a turn start's last, onc
   assert.deepEqual(hurt.calls, [], "no death, nothing settled");
 });
 
+test("a death save's floored natural 1 (Trance of Order: counted as 10) is a success, not two failures", async () => {
+  const rolled = roll => ({status: "completed", results: {saveResolution: {results: [{roll}]}}});
+  const save = roll => {
+    const saving = settling({type: "character", resolveAction: async () => ({ok: true}),
+      coordinator: {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: rolled(roll)}); return {ok: true}; }}});
+    saving.dead.system.deathSaves = {successes: 0, failures: 2};
+    return saving;
+  };
+  const floored = save({die: 1, total: 10, naturalMinimum: 10});
+  const consequence = await floored.dying.onTurnStart({combatant: {actor: floored.dead}});
+  assert.deepEqual([consequence?.deathSaves, floored.calls], [{successes: 1, failures: 2}, []]);
+  const plain = save({die: 1, total: 10});
+  await plain.dying.onTurnStart({combatant: {actor: plain.dead}});
+  assert.deepEqual(plain.calls, SETTLED, "without the floor its natural 1 is still two failures");
+});
+
 test("a creature its Regeneration did not save settles after its turn start's last write to it, not before", async () => {
   const troll = settling();
   troll.dead.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "turn.started", deferDeath: true}}]}}];

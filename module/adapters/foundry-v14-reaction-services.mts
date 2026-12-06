@@ -175,6 +175,8 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     attack: (statistics.attack || rollMode) ? {
       ...(statistics.attack ? {statistic: statistics.attack.statistic, modifierTotal: statistics.attack.modifierTotal,
         ...(statistics.attack.dice ? {dice: statistics.attack.dice} : {}),
+        // Its d20's floor (Trance of Order), as on a declared attack.
+        ...(statistics.attack.naturalMinimum ? {naturalMinimum: statistics.attack.naturalMinimum} : {}),
         // Its weapon and its working bindings, which its attack events carry (`weapon:<id>`, `enchanted:<key>`): an
         // Opportunity Attack's too.
         ...(statistics.attack.weaponId ? {weaponId: statistics.attack.weaponId} : {}),

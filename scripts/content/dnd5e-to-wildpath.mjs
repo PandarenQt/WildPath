@@ -6186,6 +6186,30 @@ export function compelRules(words) {
     ...(outside ? [compel("compel-outside", {move: "outside", feet: Number(outside)})] : []),
     ...(COMPEL_NEAREST.test(text) ? [compel("compel-nearest", {attack: "nearest"})] : [])];
 }
+/**
+ * What a state's words say of its own creature's d20 (RollOutcome rules, rule-elements.md): "attack rolls against you
+ * can't benefit from Advantage" (`no-advantage` on `attacked`), and "whenever you make a D20 Test" or "an attack roll, an
+ * ability check, or a saving throw" "you can treat a roll of 9 or lower on the d20 as a 10" (`minimum-natural` 10 on
+ * those rolls). A floor qualified otherwise ("that uses one of your skill proficiencies", "to maintain concentration")
+ * is not this sentence and is not read.
+ */
+export function d20FloorRules(text) {
+  // The 2024 books link their rules ("&Reference[advantage]{Advantage}"): their words.
+  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{([^}]*)\})?/gu, (_, key, label) => label ?? key);
+  const floor = D20_FLOOR.exec(plain);
+  const threshold = Number(floor?.[3]);
+  const domains = !floor ? [] : /D20 Test/iu.test(floor[1]) ? ["attack", "check", "save"]
+    : [...floor[1].matchAll(/attack roll|ability check|saving throw/giu)]
+      .map(([kind]) => ({"attack roll": "attack", "ability check": "check", "saving throw": "save"})[kind.toLowerCase()]);
+  return [...(NO_ADVANTAGE_AGAINST.test(plain) ? [{schemaVersion: 1, id: "no-advantage-against", type: "RollOutcome",
+    data: {domains: ["attacked"], outcome: "no-advantage"}}] : []),
+  ...((domains.length && (threshold === Number(floor[2]) + 1) && (threshold <= 20)) ? [{schemaVersion: 1, id: "d20-floor",
+    type: "RollOutcome", data: {domains, outcome: "minimum-natural", threshold}}] : [])];
+}
+const NO_ADVANTAGE_AGAINST = /\battack rolls against you can(?:not|[’']t) (?:benefit from|have) advantage\b/iu;
+const D20_ROLL_KIND = String.raw`an? (?:attack roll|ability check|saving throw)`;
+const D20_FLOOR = new RegExp(String.raw`\bwhenever you make (a D20 Test|${D20_ROLL_KIND}(?:(?:,|,? or|,? and) ${D20_ROLL_KIND})*), `
+  + String.raw`you can treat a roll of (\d+) or lower on the d20 as an? (\d+)\b`, "iu");
 // "have its Speed reduced to 0" (a Hunting Trap's failure, effectTextRules); and a sentence saying only that, read whole.
 const SPEED_ZERO = /\bSpeed (?:is )?reduced to 0\b/iu;
 const SPEED_ZERO_ONLY = /^\s*(?:and )?(?:have|has) its Speed reduced to 0(?: until the (?:start|end) of its next turn)?\.?\s*$/iu;
@@ -13350,6 +13374,16 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( effect && !definition.save && WARDS_POSSESSION.test(String(effect.description ?? "")) ) {
       rules.push({schemaVersion: 1, id: "unpossessed", type: "Unaffected", data: {actions: {tagsAny: ["possession"]}}});
     }
+    // A state whose words floor its creature's d20 and bar Advantage against it (d20FloorRules: Trance of Order). Its
+    // changes' floors (dnd5e's roll.min, which has none for attack rolls) on rolls the words name are left out as the same.
+    // Only on its user, whom its words' "you" names.
+    const floors = (effect && !definition.save && (definition.targeting?.type === "self")) ? d20FloorRules(plainText(document)) : [];
+    if ( floors.length ) {
+      const covered = new Set(floors.flatMap(rule => ((rule.data.outcome === "minimum-natural") ? rule.data.domains : [])));
+      rules.splice(0, rules.length, ...rules.filter(rule => !((rule.type === "RollOutcome") && (rule.data?.outcome === "minimum-natural")
+        && floors.some(floor => floor.data.threshold >= rule.data.threshold)
+        && rule.data.domains.every(domain => covered.has(domain.split(".")[0])))), ...floors);
+    }
     if ( rules.length || named?.slug || named?.restsLeft || byHand?.slug ) {
       // "before the end of your next turn": a round, from its caster's turn (V14 starts it on the source's Combatant).
       const untilNextTurnEnd = nextAttack && /before the end of your next turn/i.test(plainText(document))
@@ -14866,10 +14900,10 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       rule("RollMode", {domains: [`${match[2]}.${ABILITY_MAP[match[1]]}`], mode: number > 0 ? "advantage" : "disadvantage"});
     } else if ( (match = /^system\.skills\.(\w+)\.roll\.mode$/.exec(key)) && DND_SKILLS[match[1]] && number ) {
       rule("RollMode", {domains: [`check.${slugify(DND_SKILLS[match[1]])}`], mode: number > 0 ? "advantage" : "disadvantage"});
-    } else if ( (match = /^system\.(?:abilities\.(\w+)\.check|skills\.(\w+))\.roll\.min$/.exec(key)) && (ABILITY_MAP[match[1]] || DND_SKILLS[match[2]])
+    } else if ( (match = /^system\.(?:abilities\.(\w+)\.(check|save)|skills\.(\w+))\.roll\.min$/.exec(key)) && (ABILITY_MAP[match[1]] || DND_SKILLS[match[3]])
       && ["upgrade", "override"].includes(type) && Number.isInteger(number) && (number > 1) && (number <= 20) ) {
-      // Trance of Order: a d20 of 9 or lower on a check counts as 10, on each ability's and skill's checks it names.
-      (minimums[number] ??= []).push(`check.${match[1] ? ABILITY_MAP[match[1]] : slugify(DND_SKILLS[match[2]])}`);
+      // Trance of Order: a d20 of 9 or lower on a check or save counts as 10, on each ability's and skill's it names.
+      (minimums[number] ??= []).push(match[1] ? `${match[2]}.${ABILITY_MAP[match[1]]}` : `check.${slugify(DND_SKILLS[match[3]])}`);
     } else if ( (key === "system.attributes.attunement.max") && (type === "add") && Number.isInteger(number) && number ) {
       // Use Magic Device: one more magic item attuned at once (the sheet's limit reads `attunement.max`).
       modifier(["attunement.max"], {type: "constant", value: number});

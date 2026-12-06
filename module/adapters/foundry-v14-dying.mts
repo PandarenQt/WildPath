@@ -548,9 +548,11 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       definition: {schemaVersion: 1, id: "action:death-saving-throw", label, costs: {allOf: []}, tags: ["death-save"],
         save: {ability: "death", dc: {value: DEATH_SAVE_DC}}}}) as Data | null;
     const roll = (((state?.results as Data | undefined)?.saveResolution as {results?: Array<{roll?: {die?: number; natural?: number;
-      total?: number}}>} | undefined)?.results?.[0]?.roll) ?? null;
+      total?: number; naturalMinimum?: number}}>} | undefined)?.results?.[0]?.roll) ?? null;
     if ( !roll || !Number.isFinite(Number(roll.total)) ) return null;
-    const consequence = deathSaveResult({natural: Number(roll.die ?? roll.natural), total: Number(roll.total), deathSaves: deathSavesOf(actor)});
+    // Its d20 as it counts (Trance of Order: a floored natural 1 is no double failure).
+    const natural = Math.max(Number(roll.die ?? roll.natural), Number(roll.naturalMinimum) || 0);
+    const consequence = deathSaveResult({natural, total: Number(roll.total), deathSaves: deathSavesOf(actor)});
     await apply(actor, consequence);
     return consequence;
   }

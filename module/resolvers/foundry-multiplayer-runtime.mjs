@@ -3129,6 +3129,7 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
   save.modifiersByTarget ??= {};
   if ( bonus || covered ) save.modifiersByTarget[key] = (bonus?.totalModifier ?? 0) + covered;
   if ( bonus?.dice?.length ) (save.diceByTarget ??= {})[key] = bonus.dice;
+  if ( bonus?.naturalMinimum ) (save.naturalMinimumByTarget ??= {})[key] = bonus.naturalMinimum;
   if ( bonus?.totalMinimum ) (save.totalMinimumByTarget ??= {})[key] = bonus.totalMinimum;
   const forced = saveRollOutcomesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game});
   save.outcomesByTarget ??= {};

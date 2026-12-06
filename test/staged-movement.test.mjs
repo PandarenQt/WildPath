@@ -210,6 +210,21 @@ test("an Opportunity Attack with a bound weapon carries its binding's key, as a 
   }
 });
 
+test("an Opportunity Attack carries its creature's d20 floor (Trance of Order), as a declared attack does", async () => {
+  const f = fixture({decision: "use", auto: false});
+  f.reactors[0].getRollOutcomes = domains => (domains.includes("attack") ? [{outcome: "minimum-natural", threshold: 10}] : []);
+  let request;
+  const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
+  const execute = rolls.execute.bind(rolls);
+  rolls.execute = async entry => { request ??= entry; return execute(entry); };
+  createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
+    promptPorts: [createTestPromptAdapter({queue: [entry => ({decision: "use", candidateId: entry.payload.candidates[0].id})]})],
+    rollProviders: [rolls]}).register();
+  await f.start();
+  assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
+  assert.deepEqual([request?.expected?.naturalMinimum, request?.definition?.dice?.[0]?.modifiers], [10, ["min10"]]);
+});
+
 test("an Opportunity Attack sees its mover as its target (related) and the combat's round and turns, as a declared attack does", async () => {
   // The reactor's rules: Advantage against a Frightened target, and in round 1 against one that hasn't acted (each alone).
   const advantage = predicate => [{schemaVersion: 1, id: "rule", type: "RollMode", predicate, data: {domains: ["attack"], mode: "advantage"}}];

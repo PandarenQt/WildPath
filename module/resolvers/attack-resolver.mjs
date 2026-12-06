@@ -82,10 +82,12 @@ export function resolveAttackAgainstDefense({
 
   const activePolicy = normalizePolicy(policy);
   const margin = normalizedRoll.total - normalizedDefense.value;
-  const naturalCritical = isNaturalCriticalHit(normalizedRoll.die, activePolicy);
+  // The d20 as it counts (Trance of Order: a 9 or lower counts as 10, so a natural 1 is no miss); `die` stays as rolled.
+  const counted = (normalizedRoll.die == null) ? null : Math.max(normalizedRoll.die, normalizedRoll.naturalMinimum ?? 0);
+  const naturalCritical = isNaturalCriticalHit(counted, activePolicy);
   // A critical hit a feature made a normal one (Guardian Emblem's `notCritical`) still hits.
   const criticalHit = naturalCritical && !normalizedRoll.metadata?.notCritical;
-  const criticalMiss = isNaturalCriticalMiss(normalizedRoll.die, activePolicy);
+  const criticalMiss = isNaturalCriticalMiss(counted, activePolicy);
   // A roll a feature turned into a hit (Peerless Aim's `forcedHit`) hits, even on a natural 1; a critical stays one.
   const outcome = ((normalizedRoll.metadata?.forcedHit || naturalCritical) && !criticalHit) ? ATTACK_OUTCOMES.HIT
     : attackOutcome({criticalHit, criticalMiss, margin, policy: activePolicy});
@@ -256,6 +258,7 @@ function normalizeAttackRoll(roll={}) {
   return {
     total: finiteNumber(roll?.total),
     die: finiteNumber(roll?.die ?? roll?.natural ?? roll?.d20),
+    ...(finiteNumber(roll?.naturalMinimum) > 1 ? {naturalMinimum: finiteNumber(roll.naturalMinimum)} : {}),
     formula: roll?.formula ?? null,
     mode: roll?.mode ?? null,
     statistic: roll?.statistic ? clonePlain(roll.statistic) : null,

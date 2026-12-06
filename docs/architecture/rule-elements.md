@@ -1420,8 +1420,22 @@ text says only an unwilling creature makes it (classes-and-spellcasting.md, Tran
 threshold: 10}`: a check with its skill's proficiency reads `check.proficient`, and `resolveActorCheckStatistic` returns the
 highest such threshold as `naturalMinimum`. Every check also reads `check.<ability>` and `check.<skill>`, proficient or
 not (2026-10-24): Glibness's "Glib" is `{domains: ["check.presence"], threshold: 15}`, and a dnd5e `roll.min` change on
-an ability's or skill's check (Trance of Order) is one such rule per threshold over the domains it names. Saves do not read it.
-- **The roll:** an Action's check request puts `min10` on its d20 (kept with Advantage: `2d20min10kh`) and
+an ability's or skill's check or an ability's save is one such rule per threshold over the domains it names.
+- **Every d20 roll (2026-12-06, gap cluster min-natural):** checks also read bare `check`; saves read `save.<ability>` and
+  `save` (`resolveActorSaveStatistic`, carried per Token as the save input's `naturalMinimumByTarget`); attacks read
+  `attack` and `attack.<statistic>` with the attack's tags (`actionCombatStatistics`' `attack.naturalMinimum`), as a
+  critical range does. Trance of Order is `{domains: ["attack", "check", "save"], threshold: 10}` beside
+  `{domains: ["attacked"], outcome: "no-advantage"}` (Elusive's part). The converter's `d20FloorRules` reads a state's
+  "attack rolls against you can't benefit from Advantage" and "whenever you make a D20 Test" (or "an attack roll, an
+  ability check, or a saving throw") "you can treat a roll of 9 or lower on the d20 as a 10", and drops its changes'
+  per-ability floors those domains cover. A floor qualified otherwise (Reliable Talent's proficiency, Starry Form's
+  Concentration) is not that sentence. A reaction's attack (an Opportunity Attack) and a zero-HP save (Undead
+  Fortitude) carry it too; a Concentration save does not read it yet (its state carries no floor).
+- **Judged as counted:** a RollResult keeps its request's `naturalMinimum` (a trust boundary, as `totalMinimum`), and
+  the attack and save resolvers judge a natural 20 or 1 on the counted d20, so a floored natural 1 is no miss and a
+  death save's is no double failure; a Portent or Stroke of Luck setting the die counts the new die at the floor too.
+  `natural` stays the die as rolled.
+- **The roll:** an Action's check, save or attack request puts `min10` on its d20 (kept with Advantage: `2d20min10kh`) and
   `expected.naturalMinimum`. The sheet's roll uses the same formula (`d20FormulaWith`).
 - **Typed dice:** a typed natural below the minimum counts as it, so its total is `max(natural, 10) + modifier`. The
   natural stays the die as rolled. The formula's bounds know `min`.

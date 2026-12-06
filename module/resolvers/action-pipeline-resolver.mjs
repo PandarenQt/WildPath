@@ -2473,9 +2473,12 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
   if ( Number(option.setNatural) > 0 ) {
     const natural = Number(option.setNatural);
-    const before = Number(original?.natural ?? original?.die) || 0;
-    const roll = {...(original ?? {}), natural, die: natural, d20: natural, total: (Number(original?.total) || 0) - before + natural,
-      modifiers: [...(original?.modifiers ?? []), {id: "set-natural", value: natural - before, label: option.label ?? null}]};
+    // Its total counted the d20 at its floor (Trance of Order), and counts the new one at it too.
+    const floor = Number(original?.naturalMinimum) || 0;
+    const before = Math.max(Number(original?.natural ?? original?.die) || 0, floor);
+    const change = Math.max(natural, floor) - before;
+    const roll = {...(original ?? {}), natural, die: natural, d20: natural, total: (Number(original?.total) || 0) + change,
+      modifiers: [...(original?.modifiers ?? []), {id: "set-natural", value: change, label: option.label ?? null}]};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key,
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
@@ -4097,6 +4100,7 @@ function sameCreature(left, right) {
 /** The save a creature makes to stay up at 0 Hit Points (Relentless Rage, Undead Fortitude), asked of its controller. */
 function zeroHpRollRequest(state, target, rule, requestId) {
   const bonus = Number.isFinite(rule.saveBonus) ? rule.saveBonus : null;
+  const floor = naturalMinimumRequest(rule.naturalMinimum);
   return createD20RollRequest({
     id: requestId,
     resolutionId: state.id,
@@ -4108,7 +4112,8 @@ function zeroHpRollRequest(state, target, rule, requestId) {
     target: state.source ?? null,
     chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
     authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
-    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus},
+    ...(floor.definition ? {definition: floor.definition} : {}),
+    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...floor.expected},
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "zero-hp", ability: rule.ability}
   });
 }
@@ -5844,6 +5849,7 @@ function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: r
   const attack = input.attack ?? {};
   const modifier = withRerollBonus(rollModifierInfo(attack, ["attackBonus", "modifierTotal", "totalModifier", "modifier", "bonus"]), rerollBonus);
   const bonus = bonusDiceRequest(attack.dice, modifier);
+  const floor = naturalMinimumRequest(attack.naturalMinimum, bonus.definition);
   return createD20RollRequest({
     id: requestIdFor(state, suffix),
     resolutionId: state.id,
@@ -5863,6 +5869,8 @@ function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: r
       modifierTotal: modifier.known ? modifier.value : null
     },
     ...bonus,
+    ...(floor.definition ? {definition: floor.definition,
+      expected: {...(bonus.expected ?? {validateTotalFromNatural: modifier.known, modifierTotal: modifier.known ? modifier.value : null}), ...floor.expected}} : {}),
     metadata: {
       actionDefinitionId: state.actionDefinition?.id ?? null,
       rollKind: "attack",
@@ -5873,14 +5881,24 @@ function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: r
   });
 }
 
+/**
+ * A d20 counted as at least `minimum` (Reliable Talent, Trance of Order): `min<N>` on the d20 of `definition` (its bonus
+ * dice kept), and `expected.naturalMinimum`, so a typed natural is raised to it and an attack's natural 1 is not a miss.
+ * Empty without a minimum over 1.
+ */
+function naturalMinimumRequest(minimum, definition=null) {
+  const floor = (Number(minimum) > 1) ? Math.trunc(minimum) : null;
+  if ( !floor ) return {};
+  const dice = (definition?.dice ?? [{id: "d20", number: 1, faces: 20, purpose: "d20"}])
+    .map(die => ((die.purpose === "d20") ? {...die, modifiers: [`min${floor}`]} : die));
+  return {definition: {...(definition ?? {}), dice}, expected: {naturalMinimum: floor}};
+}
+
 function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rerollBonus=0, rollMode=null, mode=null}={}) {
   const check = input.check ?? {};
   const modifier = withRerollBonus(rollModifierInfo(check, ["checkBonus", "modifierTotal", "totalModifier", "modifier", "bonus"]), rerollBonus);
   const bonus = bonusDiceRequest(check.dice, modifier);
-  // Reliable Talent: the d20 counts as at least its minimum (`min10` on the die; a typed natural is raised to it).
-  const minimum = (Number(check.naturalMinimum) > 1) ? Math.trunc(check.naturalMinimum) : null;
-  const dice = minimum ? (bonus.definition?.dice ?? [{id: "d20", number: 1, faces: 20, purpose: "d20"}])
-    .map(die => ((die.purpose === "d20") ? {...die, modifiers: [`min${minimum}`]} : die)) : null;
+  const floor = naturalMinimumRequest(check.naturalMinimum, bonus.definition);
   return createD20RollRequest({
     id: requestIdFor(state, suffix),
     resolutionId: state.id,
@@ -5894,9 +5912,9 @@ function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rer
     chooser: check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
     authority: check.authority ?? {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
     modifiers: modifier.known ? [{id: "check-modifier", value: modifier.value}] : [],
-    ...(bonus.definition || dice ? {definition: {dice: dice ?? bonus.definition.dice}} : {}),
+    ...((floor.definition ?? bonus.definition) ? {definition: {dice: (floor.definition ?? bonus.definition).dice}} : {}),
     expected: {validateTotalFromNatural: modifier.known, modifierTotal: modifier.known ? modifier.value : null, ...(bonus.expected ?? {}),
-      ...(minimum ? {naturalMinimum: minimum} : {}), ...((Number(check.totalMinimum) > 1) ? {totalMinimum: Math.trunc(check.totalMinimum)} : {})},
+      ...floor.expected, ...((Number(check.totalMinimum) > 1) ? {totalMinimum: Math.trunc(check.totalMinimum)} : {})},
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "check", ability: check.ability ?? null,
       skill: check.skill ?? null}
   });
@@ -5918,6 +5936,7 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
   const modifier = bonus ? {known: known.known, value: (Number(known.value) || 0) + bonus} : known;
   const dice = bonusDiceRequest(save.diceByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.dice, modifier);
   const totalMinimum = save.totalMinimumByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))];
+  const floor = naturalMinimumRequest(save.naturalMinimumByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))], dice.definition);
   return createD20RollRequest({
     id: requestIdFor(state, suffix),
     resolutionId: state.id,
@@ -5935,12 +5954,14 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
     chooser: save.chooser ?? ROLL_AUTHORITY.TARGET_CONTROLLER,
     authority: save.authority ?? {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
     modifiers: save.modifiers ?? (modifier.known ? [{id: "save-modifier", value: modifier.value}] : []),
-    // Each target's own bonus dice (Bless) and total floor (Indomitable Might), keyed by Token like its bonus.
-    ...(dice.definition ? {definition: dice.definition} : {}),
+    // Each target's own bonus dice (Bless), d20 floor (Trance of Order) and total floor (Indomitable Might), keyed by
+    // Token like its bonus.
+    ...((floor.definition ?? dice.definition) ? {definition: floor.definition ?? dice.definition} : {}),
     expected: {
       validateTotalFromNatural: modifier.known,
       modifierTotal: modifier.known ? modifier.value : null,
       ...(dice.expected ?? {}),
+      ...floor.expected,
       ...((Number(totalMinimum) > 1) ? {totalMinimum: Math.trunc(totalMinimum)} : {})
     },
     metadata: {

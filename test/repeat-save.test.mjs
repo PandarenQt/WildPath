@@ -419,6 +419,11 @@ test("zeroHpFor (SRD Relentless Rage): while raging, DC 10 + 5 a use spent, 2x i
   const first = zeroHpFor(barbarian(["raging"]), system(20));
   assert.deepEqual([first.mode, first.dc, first.hitPoints, first.payment.payerRef], ["save", 10, 22, "Actor.barb"]);
   assert.equal(zeroHpFor(barbarian(["raging"]), system(18)).dc, 20, "two uses spent");
+  assert.equal(first.naturalMinimum, undefined);
+  // A d20 floor on its saves (Trance of Order) rides its save too.
+  const tranced = {...barbarian(["raging"]), getStatistic: () => ({totalModifier: 2}), getRollOutcomes: domains => (domains.includes("save")
+    ? [{outcome: "minimum-natural", threshold: 10}] : [])};
+  assert.equal(zeroHpFor(tranced, system(20)).naturalMinimum, 10);
 });
 
 test("Stroke of Luck (SRD): a missed attack becomes a natural 20, a critical hit, for its use", async () => {

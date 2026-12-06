@@ -518,7 +518,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const roll = (state?.results?.saveResolution?.results?.[0]?.roll) ?? null;
         if (!roll || !Number.isFinite(Number(roll.total)))
             return null;
-        const consequence = deathSaveResult({ natural: Number(roll.die ?? roll.natural), total: Number(roll.total), deathSaves: deathSavesOf(actor) });
+        // Its d20 as it counts (Trance of Order: a floored natural 1 is no double failure).
+        const natural = Math.max(Number(roll.die ?? roll.natural), Number(roll.naturalMinimum) || 0);
+        const consequence = deathSaveResult({ natural, total: Number(roll.total), deathSaves: deathSavesOf(actor) });
         await apply(actor, consequence);
         return consequence;
     }

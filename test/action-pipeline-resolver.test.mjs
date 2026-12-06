@@ -1860,6 +1860,66 @@ test("a target's save floor (Indomitable Might) rides its save request: a typed 
     JSON.stringify(rolled.state.results.saveResolution));
 });
 
+test("a target's d20 floor (Trance of Order) rides its save request: min10, and a typed 1 at +2 counts as 12 against DC 12", () => {
+  const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 12}}};
+  const saving = (id, key) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(shove),
+    source: {actorId: "actor-source"}, targets: [target("sorcerer")],
+    save: {modifiersByTarget: {"token-sorcerer": 2}, naturalMinimumByTarget: {[key]: 10}}});
+  const plan = saving("resolution:floored-save", "token-sorcerer");
+  const floored = plan.state.pendingRequests[0];
+  assert.deepEqual([floored.payload.rollRequest.definition.dice[0].modifiers, floored.payload.rollRequest.expected.naturalMinimum],
+    [["min10"], 10]);
+  const plain = saving("resolution:unfloored-save", "token-orc").state.pendingRequests[0];
+  assert.deepEqual([plain.payload.rollRequest.definition.dice[0].modifiers, plain.payload.rollRequest.expected.naturalMinimum],
+    [[], undefined], "only the creature with the floor");
+  assert.equal(rollFormulaForRequest(floored.payload.rollRequest).formula, "1d20min10 + 2");
+  const rolled = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: floored.id,
+    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {die: 1}}});
+  assert.equal(rolled.state.rollResults[0].rollResult.total, 12, "1 counts as 10");
+  assert.equal(rolled.state.rollResults[0].rollResult.natural, 1, "the die stays as rolled");
+  assert.equal(rolled.state.results.saveResolution.results[0].roll.naturalMinimum, 10, "its judged roll keeps the floor");
+});
+
+test("a Portent on a floored save (Trance of Order) counts its die at the floor too: a 3 at +2 (12) set to 15 is 17, set to 4 is 12", () => {
+  const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 20}}};
+  const total = (setNatural, id) => {
+    const offer = {own: true, chooser: "target-controller", label: "x", options: [{value: "use:0", setNatural, label: "Portent"}]};
+    let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(shove),
+      source: {actorId: "actor-source"}, targets: [target("sorcerer")], save: {modifiersByTarget: {"token-sorcerer": 2},
+        naturalMinimumByTarget: {"token-sorcerer": 10}, inspirationByTarget: {"token-sorcerer": offer}}}).state;
+    const answer = value => {
+      const request = state.pendingRequests[0];
+      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type, value}}).state;
+    };
+    answer({die: 3});
+    answer("use:0");
+    return state.results.saveResolution.results[0].total;
+  };
+  assert.equal(total(15, "resolution:portent-high"), 17, "not 12 - 3 + 15 = 24");
+  assert.equal(total(4, "resolution:portent-low"), 12, "a 4 counts as 10");
+});
+
+test("an attack's d20 floor (Trance of Order) rolls min10, and a typed natural 1 at +5 counts as 15: a hit on AC 14, no miss", () => {
+  const strike = (attack, id) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(attackDefinition()),
+    source: {actorId: "actor-source"}, attack, targeting: {required: true, candidates: [{id: "orc",
+      target: target("orc", {defenses: {ac: {value: 14}}}), actor: {id: "actor-orc", name: "Orc"}, disposition: "enemy", kind: "creature"}]}});
+  const floored = strike({modifierTotal: 5, naturalMinimum: 10}, "resolution:floored-attack");
+  const request = floored.state.pendingRequests[0];
+  assert.equal(rollFormulaForRequest(request.payload.rollRequest).formula, "1d20min10 + 5");
+  assert.equal(request.payload.rollRequest.expected.naturalMinimum, 10);
+  const roll = (plan, die) => resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id,
+    requestId: plan.state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {die}}})
+    .state.results.actionResult.consequences.find(entry => entry.type === "attackResolved").attackResolution;
+  const hit = roll(floored, 1);
+  assert.deepEqual([hit.hits.length, hit.results[0].outcome, hit.results[0].roll.die], [1, "hit", 1]);
+  assert.equal(roll(strike({modifierTotal: 5, naturalMinimum: 10}, "resolution:floored-twenty"), 20).results[0].outcome, "criticalHit",
+    "a natural 20 still a Critical Hit");
+  const plain = roll(strike({modifierTotal: 5}, "resolution:unfloored-attack"), 1);
+  assert.deepEqual([plain.hits.length, plain.results[0].outcome], [0, "criticalMiss"], "without one, a natural 1 misses");
+});
+
 test("an Action its creature cannot pay for is refused before anything is rolled (Command's Halt, Incapacitated)", () => {
   const strike = {schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
@@ -1911,6 +1971,9 @@ test("drop to 0: Relentless Endurance keeps 1 HP for a use; a save keeps it up (
     requestId: asked.state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total, die: total - 3}}});
   assert.equal(health(answer(15).state), 1, "15 against DC 5 + 10");
   assert.equal(health(answer(14).state), 0);
+  // Its d20's floor (Trance of Order) rides the request as on any save: a typed 1 at +3 counts as 13.
+  const floored = run(blast("slashing", 10), {...fortitude, naturalMinimum: 10}).state.pendingRequests[0].payload.rollRequest;
+  assert.deepEqual([rollFormulaForRequest(floored).formula, floored.expected.naturalMinimum], ["1d20min10 + 3", 10]);
   const radiant = run(blast("radiant", 10), fortitude);
   assert.deepEqual([radiant.state.pendingRequests.length, health(radiant.state)], [0, 0], "radiant damage bars it");
 });

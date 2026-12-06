@@ -52,7 +52,8 @@ import {
   usedDefinitionActions,
   answeredMissed,
   useDrawnActions,
-  monsterRerollPayers
+  monsterRerollPayers,
+  prepareTargetSave
 } from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {
   FOUNDRY_GRID_TYPES,
@@ -10699,4 +10700,18 @@ test("a giver-paid zero-HP rule (Gift of the Protectors) registers its giver to 
   assert.equal(killing.ok, true, killing.reason);
   assert.equal(killing.options.durability.zeroHpByTarget, undefined, "killed outright: not kept up");
   assert.equal(killing.options.targetActors[warlock.uuid], undefined);
+});
+
+test("a saver's d20 floor (Trance of Order: minimum-natural on save) rides its save input by Token, beside its bonus", () => {
+  const floor = domains => ({schemaVersion: 1, id: "d20-floor", type: "RollOutcome", data: {domains, outcome: "minimum-natural", threshold: 10}});
+  const prepared = rules => {
+    const targetActor = {system: {abilities: {agility: {value: 14}}}, getStatistic: () => ({totalModifier: 0}), getRollModes: () => [],
+      getRollOutcomes: (domains, options) => rollOutcomesFromRuleElements([{ruleElements: rules}], {domains, ...options})};
+    const save = {};
+    prepareTargetSave(save, "token-sorcerer", {definition: {save: {ability: "agility"}}, targetActor, targetSystem: targetActor.system, game: {}});
+    return save;
+  };
+  const floored = prepared([floor(["save"])]);
+  assert.deepEqual([floored.naturalMinimumByTarget, floored.modifiersByTarget], [{"token-sorcerer": 10}, {"token-sorcerer": 2}]);
+  assert.equal(prepared([floor(["save.might"])]).naturalMinimumByTarget, undefined, "another ability's save");
 });
