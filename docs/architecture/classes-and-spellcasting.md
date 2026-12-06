@@ -239,6 +239,13 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
   every unnamed spellcasting modifier and every `ability: "spellcasting"`, such as a used weapon attack's: True Strike). Its level 1 spell is cast once per Long Rest from `free-cast.magic-initiate`
   (`freeCast.granted`), each copy of the feat its own (`free-cast.magic-initiate.{item}`: a GrantResource id may name its
   Item). shortcut: the same-list rule is not enforced.
+- **Other free casts (FREE_CASTS, 2026-12-06):** Misty Wanderer, Telepathic and Star Map cast their spells from a pool of
+  their own (`maximum` a value expression: Wisdom modifier, proficiency bonus; a row's `maximum2014` for a document not
+  marked 2024, Tasha's Star Map's proficiency bonus); Shadow Arts and War God's Blessing from a
+  pool their class has (`freeCast.resourceId` `monk-s-focus`, `channel-divinity`, no pool of their own); Fey Touched and
+  Shadow Touched cast their named spell from one pool and the level 1 spell of two schools their creature marks from
+  another (`spellChoice` with `tagsAny`, `free-cast.<feat>.chosen`). dnd5e's utility or enchant uses tracking these are
+  dropped. shortcut: components, Concentration dropped, a creature brought along and the feat's ability are by hand.
 - **Resilient and Elemental Adept (2024, 2026-10-31):** a trait choice at level 0. Resilient's is a saving throw
   proficiency (`saves:<ability>`). Elemental Adept's is its Energy Mastery type, recorded as `adept:<type>`, a plain
   recorded choice its own rules read (`{training:adept}`, rule-elements.md "Recorded choices in rules"): its spells' dice
@@ -283,9 +290,10 @@ needing Warlock levels was offered. Armor of Shadows was added.
   - **Magical Cunning** restores `spell-slot.pact` by half its maximum rounded up, all of it at Warlock level 20
     (Eldritch Master); it is refused while none is spent. shortcut: its 1-minute rite is not timed.
   - **Spell choices (`flags.wildpath.spellChoice`, 2026-10-31).** A feature that lets its creature mark spells carries
-    `{flag, levels, count?, costs?, resourceId?}` (spellcasting.mts `spellChoiceOf`). A spell is marked by its own
+    `{flag, levels, count?, costs?, tagsAny?, resourceId?}` (spellcasting.mts `spellChoiceOf`). A spell is marked by its own
     `flags.wildpath.<flag>`: `true` with `count` 1 (the default; one spell a level), or its number 1 to `count`. It fits
-    when its level is in `levels` and it costs every capability in `costs`. A marked spell that fits gains a branch on its
+    when its level is in `levels`, it costs every capability in `costs` and, with `tagsAny`, has one of those tags (its
+    school: Fey Touched's `school:divination` or `school:enchantment`). A marked spell that fits gains a branch on its
     slot choice at its own level (`withSpellChoices`, as the authority builds its definition): paid from `resourceId`
     (`{n}` the mark's number, `{level}` the spell's level) while its creature has that pool, or, without a `resourceId`,
     free (`metadata.freeCastLevel`). While its feature is active a marked spell is never counted as prepared

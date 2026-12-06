@@ -1687,8 +1687,43 @@ const FREE_CASTS = Object.freeze({"faithful-steed": {spells: ["find-steed"], rec
   "favored-enemy": {spells: ["hunters-mark"], recovery: "longRest",
     maximum: {type: "table", key: {type: "class-level", class: "ranger"}, rows: {1: 2, 5: 3, 9: 4, 13: 5, 17: 6}}},
   // 2024 Natural Recovery: one of the level 1+ spells its Circle of the Land Spells gave, once per Long Rest.
-  "natural-recovery": {spells: [], fromFeatures: ["circle-of-the-land-spells"], recovery: "longRest"}});
-const freeCastResource = identifier => `free-cast.${identifier}${FREE_CASTS[identifier]?.perItem ? ".{item}" : ""}`;
+  "natural-recovery": {spells: [], fromFeatures: ["circle-of-the-land-spells"], recovery: "longRest"},
+  // Misty Wanderer (2024 ranger, Tasha's Fey Wanderer): Misty Step, Wisdom modifier (minimum 1) times a Long Rest.
+  "misty-wanderer": {spells: ["misty-step"], recovery: "longRest",
+    maximum: {type: "max", terms: [{type: "constant", value: 1}, {type: "ability-modifier", ability: "wits"}]},
+    note: "free cast: bringing a willing creature along with Misty Step is by hand"},
+  // A pool its class already has (`resourceId`, no pool of its own): Shadow Arts' Darkness for a Focus Point, War God's
+  // Blessing's two spells for a Channel Divinity.
+  "shadow-arts": {spells: ["darkness"], resourceId: "monk-s-focus",
+    note: "free cast: Darkness without components, seeing within it and moving it each turn are by hand"},
+  "war-gods-blessing": {spells: ["shield-of-faith", "spiritual-weapon"], resourceId: "channel-divinity",
+    note: "free cast: the spell lasting 1 minute without Concentration is by hand"},
+  // Fey Touched, Shadow Touched: a named spell and a level 1 spell of two schools its creature marks (`chosen`: its
+  // spellChoice, cast from a pool of its own, `.chosen`), each once per Long Rest.
+  "fey-touched": {spells: ["misty-step"], recovery: "longRest", chosen: {flag: "feyTouched", levels: [1],
+    tagsAny: ["school:divination", "school:enchantment"]}, note: "free cast: the ability this feat increased as its spells' ability is by hand"},
+  "shadow-touched": {spells: ["invisibility"], recovery: "longRest", chosen: {flag: "shadowTouched", levels: [1],
+    tagsAny: ["school:illusion", "school:necromancy"]}, note: "free cast: the ability this feat increased as its spells' ability is by hand"},
+  telepathic: {spells: ["detect-thoughts"], recovery: "longRest",
+    note: "free cast: Detect Thoughts without components, with the ability this feat increased, is by hand"},
+  // Circle of the Stars: Guiding Bolt, Wisdom modifier (minimum 1) times a Long Rest; Tasha's (`maximum2014`, a document
+  // not marked 2024) proficiency bonus times.
+  "star-map": {spells: ["guiding-bolt"], recovery: "longRest",
+    maximum: {type: "max", terms: [{type: "constant", value: 1}, {type: "ability-modifier", ability: "wits"}]},
+    maximum2014: {type: "proficiency-bonus"},
+    note: "free cast: holding the map to use it is by hand"}});
+const freeCastResource = identifier => FREE_CASTS[identifier]?.resourceId
+  ?? `free-cast.${identifier}${FREE_CASTS[identifier]?.perItem ? ".{item}" : ""}`;
+/**
+ * A free cast's dnd5e uses (a utility spending them, an enchantment adding them to a spell) are its free cast. A cast
+ * activity is kept: as its spell's Action at its own uses (castSpell) it already is one (the SRD's Favored Enemy).
+ */
+const FREE_CAST_USES = new Set(["utility", "enchant"]);
+/** "You can speak telepathically to any creature ... within N feet" (Telepathic): its Telepathy with that range. */
+function telepathicSpeech(text) {
+  const feet = /\bspeak telepathically to any creature\b[^.]*?\bwithin (\d+) feet\b/iu.exec(text)?.[1];
+  return feet ? [{schemaVersion: 1, id: "telepathy", type: "GrantLanguage", data: {language: "telepathy", range: Number(feet)}}] : [];
+}
 
 /**
  * The duration a feature lets its creature cast a spell for without Concentration (2024 Dragon Companion: "you can modify
@@ -3462,7 +3497,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     && entry.effects?.length && entry.effects.every(ref => effectStatuses((document.effects ?? []).find(each => each._id === ref._id)).join() === "prone"))
     : [];
   const merged = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
-    .filter(entry => !corpseExit.includes(entry))
+    .filter(entry => !corpseExit.includes(entry) && !(FREE_CASTS[identifierOf(document)] && FREE_CAST_USES.has(entry.type)))
     .filter(entry => (entry !== summonArea?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
       && (pick(entry, system, "activation").type === "bonus"))), activities);
   // A use rolling the table it embeds (tableDraw: a Wand of Wonder): that roll is an Action of its own, last, so no result
@@ -4869,10 +4904,16 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...((identifierOf(document) === "paladins-smite") ? [PALADINS_SMITE.pool] : []),
         ...((identifierOf(document) === "mystic-arcanum") ? structuredClone(MYSTIC_ARCANUM_POOLS) : []),
         ...((identifierOf(document) === "signature-spells") ? structuredClone(SIGNATURE_SPELL_POOLS) : []),
-        ...(FREE_CASTS[identifierOf(document)] ? [{schemaVersion: 1, id: `${identifierOf(document)}-free-cast`, type: "GrantResource",
+        ...((FREE_CASTS[identifierOf(document)] && !FREE_CASTS[identifierOf(document)].resourceId) ? [{schemaVersion: 1,
+          id: `${identifierOf(document)}-free-cast`, type: "GrantResource",
           data: {resourceId: freeCastResource(identifierOf(document)), label: document.name,
-            maximum: structuredClone(FREE_CASTS[identifierOf(document)].maximum ?? 1),
+            maximum: structuredClone(((document.system?.source?.rules !== "2024") && FREE_CASTS[identifierOf(document)].maximum2014)
+              || (FREE_CASTS[identifierOf(document)].maximum ?? 1)),
             recovery: FREE_CASTS[identifierOf(document)].recovery}}] : []),
+        ...(FREE_CASTS[identifierOf(document)]?.chosen ? [{schemaVersion: 1, id: `${identifierOf(document)}-chosen-free-cast`, type: "GrantResource",
+          data: {resourceId: `${freeCastResource(identifierOf(document))}.chosen`, label: `${document.name} (chosen spell)`, maximum: 1,
+            recovery: FREE_CASTS[identifierOf(document)].recovery}}] : []),
+        ...telepathicSpeech(plainText(document)),
         ...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.rules ?? [])].filter(Boolean),
         ...(FEAT_ADVANCEMENT[identifierOf(document)] ? {advancement: structuredClone(FEAT_ADVANCEMENT[identifierOf(document)].advancement)} : {})},
       flags: {wildpath: {source, conversion: {notes: [...new Set(allNotes)]}, ...(metamagic ? {metamagic} : {}),
@@ -4883,6 +4924,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...((identifierOf(document) === "savage-attacker") ? {damageTwice: true} : {}),
         ...((identifierOf(document) === "boon-of-spell-recall") ? {slotRecall: structuredClone(SLOT_RECALL)} : {}),
         ...(SPELL_CHOICES[identifierOf(document)] ? {spellChoice: structuredClone(SPELL_CHOICES[identifierOf(document)])} : {}),
+        ...(FREE_CASTS[identifierOf(document)]?.chosen ? {spellChoice: {...structuredClone(FREE_CASTS[identifierOf(document)].chosen),
+          resourceId: `${freeCastResource(identifierOf(document))}.chosen`}} : {}),
         ...(CHOICES_FOR[identifierOf(document)] ? {choiceFor: structuredClone(CHOICES_FOR[identifierOf(document)])} : {}),
         ...(FREE_CASTS[identifierOf(document)] ? {freeCast: {spells: [...FREE_CASTS[identifierOf(document)].spells],
           ...(FREE_CASTS[identifierOf(document)].granted ? {granted: true} : {}),

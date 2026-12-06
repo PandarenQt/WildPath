@@ -201,7 +201,8 @@ function readSpellChoice(feature) {
     if (!Number.isInteger(count) || (count < 1))
         return fail("count must be a whole number of 1 or more.");
     return { id: feature?.id ?? "", name: feature?.name ?? "", flag, levels, count,
-        costs: Array.isArray(raw.costs) ? raw.costs.map(String) : [], resourceId: (typeof raw.resourceId === "string") ? raw.resourceId : null };
+        costs: Array.isArray(raw.costs) ? raw.costs.map(String) : [], tagsAny: Array.isArray(raw.tagsAny) ? raw.tagsAny.map(String) : [],
+        resourceId: (typeof raw.resourceId === "string") ? raw.resourceId : null };
 }
 /** A feature's spell choice, or null without one. A malformed one, or one marking a reserved flag, fails explicitly. */
 export function spellChoiceOf(feature) {
@@ -231,11 +232,15 @@ export function spellChoiceMark(choice, spell) {
         return (value === true) ? true : null;
     return ((typeof value === "number") && Number.isInteger(value) && (value >= 1) && (value <= choice.count)) ? value : null;
 }
-/** Whether a choice may mark a spell of this definition: its level is one of the choice's, and it has every one of its costs. */
+/**
+ * Whether a choice may mark a spell of this definition: its level is one of the choice's, it has every one of its costs, and
+ * one of its `tagsAny` when it has some.
+ */
 export function fitsSpellChoice(choice, definition) {
     const level = spellBaseLevel(definition);
     return (level !== null) && choice.levels.includes(level)
-        && choice.costs.every(capability => (definition?.costs?.allOf ?? []).some(cost => cost?.capability === capability));
+        && choice.costs.every(capability => (definition?.costs?.allOf ?? []).some(cost => cost?.capability === capability))
+        && (!choice.tagsAny.length || choice.tagsAny.some(tag => definition?.tags?.includes(tag)));
 }
 /** The pool a marked spell spends (`resourceId` with `{n}` and `{level}` filled in), or null when it is cast free. */
 export function spellChoicePool(choice, mark, level) {

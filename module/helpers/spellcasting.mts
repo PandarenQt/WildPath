@@ -216,9 +216,11 @@ export const RESERVED_SPELL_FLAGS: readonly string[] = Object.freeze(["grantedBy
  * `flags.wildpath.<flag>`. `levels`: the spell levels it may mark. `count` 1 (the default): one spell a level, its mark
  * `true`; higher: up to `count` spells, each marked with its number. `costs`: capabilities the spell must cost (an
  * Action). `resourceId`: the pool a marked spell spends to be cast at its own level (`{n}`: the mark's number, `{level}`:
- * the spell's level); without one it is cast free. 2024 Mystic Arcanum, Spell Mastery, Signature Spells.
+ * the spell's level); without one it is cast free. `tagsAny`: tags the spell must have one of (its school: Fey Touched's
+ * `school:divination` or `school:enchantment`). 2024 Mystic Arcanum, Spell Mastery, Signature Spells.
  */
-export interface SpellChoice {id: string; name: string; flag: string; levels: number[]; count: number; costs: string[]; resourceId: string | null}
+export interface SpellChoice {id: string; name: string; flag: string; levels: number[]; count: number; costs: string[]; tagsAny: string[];
+  resourceId: string | null}
 
 interface ChoosingFeature {id?: string; name?: string; system?: {active?: boolean}; flags?: {wildpath?: {spellChoice?: unknown}}}
 
@@ -235,7 +237,8 @@ function readSpellChoice(feature: ChoosingFeature | null | undefined): SpellChoi
   const count = (raw.count === undefined) ? 1 : Number(raw.count);
   if ( !Number.isInteger(count) || (count < 1) ) return fail("count must be a whole number of 1 or more.");
   return {id: feature?.id ?? "", name: feature?.name ?? "", flag, levels, count,
-    costs: Array.isArray(raw.costs) ? raw.costs.map(String) : [], resourceId: (typeof raw.resourceId === "string") ? raw.resourceId : null};
+    costs: Array.isArray(raw.costs) ? raw.costs.map(String) : [], tagsAny: Array.isArray(raw.tagsAny) ? raw.tagsAny.map(String) : [],
+    resourceId: (typeof raw.resourceId === "string") ? raw.resourceId : null};
 }
 
 /** A feature's spell choice, or null without one. A malformed one, or one marking a reserved flag, fails explicitly. */
@@ -261,7 +264,8 @@ export function spellChoices(actor: {items?: Iterable<ChoosingFeature>} | null |
     .filter((choice): choice is SpellChoice => (choice !== null) && (typeof choice !== "string"));
 }
 
-type SpellDefinition = {configuration?: Array<{id?: string; levelByResourceId?: Record<string, unknown>}>; costs?: {allOf?: Array<{capability?: string}>}};
+type SpellDefinition = {configuration?: Array<{id?: string; levelByResourceId?: Record<string, unknown>}>; costs?: {allOf?: Array<{capability?: string}>};
+  tags?: string[]};
 interface MarkableSpell {id?: string; flags?: {wildpath?: Record<string, unknown>}; system?: {definition?: SpellDefinition}}
 
 /** A spell's mark for a choice: `true` (count 1) or its number, 1 to count; null when unmarked. */
@@ -271,11 +275,15 @@ export function spellChoiceMark(choice: SpellChoice, spell: MarkableSpell | null
   return ((typeof value === "number") && Number.isInteger(value) && (value >= 1) && (value <= choice.count)) ? value : null;
 }
 
-/** Whether a choice may mark a spell of this definition: its level is one of the choice's, and it has every one of its costs. */
+/**
+ * Whether a choice may mark a spell of this definition: its level is one of the choice's, it has every one of its costs, and
+ * one of its `tagsAny` when it has some.
+ */
 export function fitsSpellChoice(choice: SpellChoice, definition: SpellDefinition | null | undefined) {
   const level = spellBaseLevel(definition);
   return (level !== null) && choice.levels.includes(level)
-    && choice.costs.every(capability => (definition?.costs?.allOf ?? []).some(cost => cost?.capability === capability));
+    && choice.costs.every(capability => (definition?.costs?.allOf ?? []).some(cost => cost?.capability === capability))
+    && (!choice.tagsAny.length || choice.tagsAny.some(tag => definition?.tags?.includes(tag)));
 }
 
 /** The pool a marked spell spends (`resourceId` with `{n}` and `{level}` filled in), or null when it is cast free. */
