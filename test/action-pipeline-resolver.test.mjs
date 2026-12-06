@@ -1306,6 +1306,81 @@ test("a roll-mode offer taken on an Action's attack is not asked again on its sa
     ["action.attack-roll", "attack:advantage", "action.save-roll", "saving-throw:disadvantage"]);
 });
 
+test("a roll-mode offer that adds a mode (Lucky, Storm Rune): asked on any roll it would change, one more source on that d20 only", () => {
+  const definition = {schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}};
+  const plan = {ok: true, updates: {"system.pools.0.value": 0}, payments: []};
+  const lucky = {value: "roll-mode-offer:Actor.orc:lucky:0:advantage", name: "Lucky", payerRef: "Actor.orc", plan, add: "advantage", label: "Advantage"};
+  const hinder = {value: "roll-mode-offer:Actor.knight:rune:disadvantage", name: "Storm Rune", payerRef: "Actor.knight", add: "disadvantage",
+    plan: {ok: true, updates: {"system.resources.reaction.value": 0}, payments: []}, authority: {kind: "gm"}, label: "Disadvantage"};
+  const inspiration = {own: true, chooser: "source-controller", label: "x", options: [{value: "heroic", payerRef: "Actor.orc",
+    plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}, label: "Reroll"}]};
+  let state = null;
+  const answer = value => {
+    const request = state.pendingRequests[0];
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: typeof value === "function" ? value(request) : value}}).state;
+    return request;
+  };
+  const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
+    natural: total, total});
+  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
+      {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
+  const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
+
+  // A normal roll: asked, in the plain question; taken, this d20 has Advantage and Lucky's point is paid. A reroll of it
+  // keeps the attack's own (normal) mode.
+  state = strike("resolution:lucky", {rollMode: "normal", rollModeOffer: offer([lucky]), inspiration});
+  const asked = answer(lucky.value);
+  assert.deepEqual([asked.payload.label, asked.payload.options.map(option => option.value)],
+    ["WILDPATH.ROLLMODEOFFER.Normal", [lucky.value, "keep"]]);
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "advantage");
+  answer(roll(9));
+  answer("heroic");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal", "the reroll");
+  answer(roll(18));
+  assert.equal(state.mutationPlans.filter(entry => entry.plan?.updates?.["system.pools.0.value"] === 0).length, 1, "its point, once");
+  // Already with Advantage, adding it changes nothing: not asked. Disadvantage added to it is (the roll is then normal).
+  state = strike("resolution:lucky-moot", {rollMode: "advantage", rollModeOffer: offer([lucky])});
+  assert.equal(state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL);
+  state = strike("resolution:rune", {rollMode: "advantage", rollModeOffer: offer([lucky, hinder])});
+  const ruled = answer(hinder.value);
+  assert.deepEqual([ruled.payload.label, ruled.payload.options.map(option => option.value)],
+    ["WILDPATH.ROLLMODEOFFER.Advantage", [hinder.value, "keep"]], "only the option that would change it");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
+  // Source for source: one Advantage against two Disadvantages leaves Disadvantage, so it is not asked.
+  state = strike("resolution:lucky-outweighed", {rollMode: "disadvantage", rollModeSources: ["disadvantage", "disadvantage"],
+    rollModeOffer: offer([lucky])});
+  assert.equal(state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL);
+  state = strike("resolution:lucky-even", {rollMode: "disadvantage", rollModeSources: ["disadvantage"], rollModeOffer: offer([lucky])});
+  answer(lucky.value);
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal", "one against one");
+  // Two deciders who both add: the attacker's own Lucky taken, the target's Disadvantage is still asked about the roll as
+  // it now stands, and both are paid; declined, the target is asked about the normal roll.
+  state = strike("resolution:lucky-both", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});
+  answer(lucky.value);
+  assert.deepEqual(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Advantage", "the target asked after the attacker");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
+  answer(roll(12));
+  for ( const path of ["system.pools.0.value", "system.resources.reaction.value"] ) {
+    assert.equal(state.mutationPlans.filter(entry => entry.plan?.updates?.[path] === 0).length, 1, path);
+  }
+  state = strike("resolution:lucky-declined", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});
+  answer("keep");
+  assert.equal(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Normal");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "disadvantage");
+
+  // A saver's: Storm Rune gives a foe's save Disadvantage before its d20.
+  const blast = {schemaVersion: 1, id: "action:blast", label: "Blast", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "agility", dc: {value: 13}}};
+  state = planStagedActionResolution({id: "resolution:rune-save", actorSystem: actorSystem(1), action: definitionAction(blast),
+    source: {actorId: "actor-source"}, targets: [target("orc", {disposition: "hostile"})],
+    save: {rollModeOfferByTarget: {"token-orc": {chooser: "target-controller", rollerName: "Orc", options: [hinder]}}}}).state;
+  assert.equal(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Normal");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "disadvantage");
+});
+
 test("Savage Attacker: a hit's weapon dice are rolled twice, the higher kept, doubled on a critical; the hit records its use", () => {
   const definition = {schemaVersion: 1, id: "action:axe", label: "Axe", costs: {allOf: []}, tags: ["weapon"],
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},

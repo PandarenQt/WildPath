@@ -7754,6 +7754,62 @@ test("a roll-mode offer's bearers (Restore Balance, Q72): within 60 ft and in si
   targetActor.items = [];
 });
 
+test("a roll-mode offer that adds a mode (Lucky, Storm Rune): one option per mode, its own roll or others', an attack on its bearer, a list", async t => {
+  const {withRollModeOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {scene, targetActor, targetSource, targetToken} = syntheticRuntimeFixture(t);
+  const RUNE = {tests: ["attack", "check", "save"], range: 60, reaction: true, side: "both", others: true, add: ["advantage", "disadvantage"],
+    whileStatus: "storm-rune"};
+  const bearers = [];
+  const bearerAt = (id, j, {offer=RUNE, disposition=-targetToken.disposition, statuses=["storm-rune"]}={}) => {
+    const actor = withFoundryActorSystem(fakeActor(id, {system: {...targetActorSystem(), resources: {reaction: {value: 1, max: 1}},
+      pools: [{id: "lucky", value: 1, max: 3}]}}));
+    actor.statuses = new Set(statuses);
+    actor.items = [{id: "rune", name: "Storm Rune", system: {active: true}, flags: {wildpath: {rollModeOffer: offer}}}];
+    const token = fakeTokenDocument({id: `${id}-token`, actor, scene, offset: {i: 1, j}, disposition});
+    scene.tokens.push(token);
+    bearers.push(token);
+    return token;
+  };
+  const clear = () => { scene.tokens = scene.tokens.filter(token => !bearers.includes(token)); };
+  const game = {i18n: {format: (key, data) => `${key}:${data.name}`}};
+  const roll = (test, against) => withRollModeOffers(targetToken, game, test, {chooser: "target-controller", targetToken: against});
+
+  // A foe's roll within 60 ft, while its state lasts: Advantage or Disadvantage, each its own option, for its Reaction.
+  bearerAt("knight", 12);
+  assert.deepEqual(roll("save").options.map(option => [option.value, option.add, option.label, Object.keys(option.plan.updates)]), [
+    ["roll-mode-offer:Actor.knight:rune:advantage", "advantage", "WILDPATH.ROLLMODEOFFER.UseAdvantage:knight", ["system.resources.reaction.value"]],
+    ["roll-mode-offer:Actor.knight:rune:disadvantage", "disadvantage", "WILDPATH.ROLLMODEOFFER.UseDisadvantage:knight", ["system.resources.reaction.value"]]]);
+  clear();
+  bearerAt("knight", 12, {statuses: []});
+  assert.equal(roll("attack"), null, "its state has ended");
+  clear();
+  bearerAt("knight", 6, {disposition: targetToken.disposition});
+  assert.equal(roll("check").options.length, 2, "an ally's roll too (`others`)");
+  clear();
+  // `others` never answers its own roll; `self` only its own.
+  targetActor.statuses = new Set(["storm-rune"]);
+  for ( const system of [targetSource, targetActor.system] ) {
+    system.resources.reaction = {value: 1, max: 1};
+    system.pools = [{id: "lucky", value: 1, max: 3}];
+  }
+  targetActor.items = [{id: "rune", name: "Storm Rune", system: {active: true}, flags: {wildpath: {rollModeOffer: RUNE}}}];
+  assert.equal(roll("check"), null, "its own roll");
+  // Lucky: Advantage on its own roll, Disadvantage on an attack against it, from one pool, the flag a list.
+  const LUCKY = [{tests: ["attack", "check", "save"], side: "self", add: "advantage", pool: "lucky"},
+    {tests: ["attack"], side: "both", targeted: true, add: "disadvantage", pool: "lucky"}];
+  targetActor.items = [{id: "lucky", name: "Lucky", system: {active: true}, flags: {wildpath: {rollModeOffer: LUCKY}}}];
+  assert.deepEqual(roll("save").options.map(option => [option.value, option.authority, Object.keys(option.plan.updates)]),
+    [[`roll-mode-offer:${targetActor.uuid}:lucky:0:advantage`, undefined, ["system.pools.0.value"]]], "its own save, no Reaction");
+  bearerAt("lucky-ally", 6, {offer: LUCKY, disposition: targetToken.disposition, statuses: []});
+  const foeLucky = bearerAt("lucky-foe", 8, {offer: LUCKY, statuses: []});
+  assert.deepEqual(roll("attack", foeLucky).options.map(option => [option.value, option.add]),
+    [[`roll-mode-offer:${targetActor.uuid}:lucky:0:advantage`, "advantage"], ["roll-mode-offer:Actor.lucky-foe:rune:1:disadvantage", "disadvantage"]],
+    "its own Advantage and the attacked foe's Disadvantage; an ally that is not its target gets none");
+  assert.deepEqual(roll("save", foeLucky).options.map(option => option.payerRef), [targetActor.uuid], "targeted: an attack roll only");
+  targetActor.items = [];
+  targetActor.statuses = new Set();
+});
+
 test("Restore Balance end to end (Q72): an ally's attack and save with Disadvantage roll normally once its bearer takes it, paid by the bearer", async () => {
   const sorcerer = Object.assign(fakeActor("balance-sorcerer", {system: {...actorSystem(), pools: [{id: "restore-balance",
     label: "Restore Balance", value: 2, max: 2}]}}), {documentName: "Actor"});
@@ -7790,6 +7846,32 @@ test("Restore Balance end to end (Q72): an ally's attack and save with Disadvant
   const saving = await plannedWithConditions(fortitudeBlast("agility"), {target: ["restrained"], extraActors: [sorcerer]});
   assert.deepEqual(saving.state.pendingRequests.map(request => [request.type, request.payload.labelData?.name]), [["choice", "roll-target"]]);
   assert.equal(take(saving.state, value).pendingRequests[0].payload.rollRequest.rollMode, "normal");
+});
+
+test("Lucky end to end: an attack on its creature is asked before the d20, which then has Disadvantage, its point paid by the target", async () => {
+  const LUCKY = [{tests: ["attack", "check", "save"], side: "self", add: "advantage", pool: "lucky"},
+    {tests: ["attack"], side: "both", targeted: true, add: "disadvantage", pool: "lucky"}];
+  const prepareTarget = actor => {
+    actor.system.pools = [{id: "lucky", label: "Lucky", value: 2, max: 3}];
+    actor.items = [{id: "lucky", name: "Lucky", system: {active: true}, flags: {wildpath: {rollModeOffer: LUCKY}}}];
+  };
+  const attacking = await plannedWithConditions(meleeStrikeDefinition(), {prepareTarget});
+  const [asked] = attacking.state.pendingRequests;
+  const value = asked.payload.options[0]?.value;
+  assert.deepEqual([asked.type, asked.payload.label, asked.payload.options.map(option => option.value)],
+    ["choice", "WILDPATH.ROLLMODEOFFER.Normal", ["roll-mode-offer:Actor.roll-target:lucky:1:disadvantage", "keep"]],
+    "the target's Disadvantage only (its Advantage is for its own rolls)");
+  const [request] = attacking.state.pendingRequests;
+  let done = resumeStagedActionResolution({state: attacking.state, response: {resolutionId: attacking.state.id, requestId: request.id,
+    type: request.type, value: {choices: {[request.payload.id]: value}}}}).state;
+  assert.equal(done.pendingRequests[0].payload.rollRequest.rollMode, "disadvantage");
+  while ( done.pendingRequests.length ) {
+    const [next] = done.pendingRequests;
+    done = resumeStagedActionResolution({state: done, response: {resolutionId: done.id, requestId: next.id, type: next.type,
+      value: {requestId: next.payload.rollRequest.id, resolutionId: done.id, type: next.payload.rollRequest.type, natural: 3,
+        total: 3 + (next.payload.rollRequest.expected?.modifierTotal ?? 0)}}}).state;
+  }
+  assert.deepEqual(done.mutationPlans.find(plan => plan.payerRef === "Actor.roll-target")?.plan.updates, {"system.pools.0.value": 1}, "its point");
 });
 
 test("a test offer's side may need its own status (`whileStatus: {allies, foes}`): Cosmic Omen's Weal or Woe, from its Long Rest roll (Q69)", async t => {

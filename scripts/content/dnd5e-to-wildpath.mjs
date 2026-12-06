@@ -3659,6 +3659,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       rollModeOffer = {...structuredClone(ROLL_MODE_OFFERS[identifierOf(document)]), pool: modePool};
       continue;
     }
+    // A mode its text adds before the d20, paid from a pool (rollModeAdds: Lucky's Advantage and Disadvantage): each passive
+    // use spending that pool is the offer, its specs read once.
+    const paidAdds = (rollModeAdds(plainText(document)) ?? []).filter(spec => spec.spends && !spec.gated);
+    const addPool = (paidAdds.length && ["", "none", "special"].includes(pick(activity, system, "activation").type ?? ""))
+      ? targetPoolId(activity.consumption?.targets?.[0] ?? {}, pool, names) : null;
+    if ( addPool ) {
+      rollModeOffer ??= rollModeAddOffer(paidAdds, {pool: addPool});
+      continue;
+    }
     // A passive or triggered ability is not something a creature uses on its turn; its feature carries its text.
     const activation = pick(activity, system, "activation").type ?? "";
     // A feature used when its creature hits (Stunning Strike): offered on that hit, though dnd5e leaves it passive.
@@ -4888,6 +4897,22 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( light ) passive.push({schemaVersion: 1, id: `${identifierOf(document) || "trait"}-light`, type: "GrantLight",
       data: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}});
   }
+  // A mode its text adds while a state its own Action opens lasts (rollModeAdds `gated`: Storm Rune's prophetic state): the
+  // marker that self-targeted Action gives carries the status the offer waits for (`whileStatus`), no longer by hand.
+  // Without such a marker it stays by hand.
+  const gatedAdds = rollModeOffer ? [] : (rollModeAdds(plainText(document)) ?? []).filter(spec => spec.gated && !spec.spends);
+  const marker = gatedAdds.length ? items.flatMap(item => ((item.system?.definition?.targeting?.type === "self") ? item.system.definition.effects ?? [] : []))
+    .find(effect => (effect.type === "effect") && !effect.slug && !effect.ruleElements?.length) : null;
+  if ( marker ) {
+    marker.slug = slugify(document.name);
+    const byHand = `effect: "${marker.name}" marks its creature only; its rules are by hand`;
+    allNotes.splice(0, allNotes.length, ...allNotes.filter(note => note !== byHand));
+    for ( const item of items ) {
+      const notes = item.flags?.wildpath?.conversion?.notes;
+      if ( notes ) item.flags.wildpath.conversion.notes = notes.filter(note => note !== byHand);
+    }
+    rollModeOffer = rollModeAddOffer(gatedAdds, {whileStatus: marker.slug});
+  }
   // A magic item's test offer (Ring of Evasion's) is a feature it brings with the charges the offer spends, as a wand brings
   // its Actions: a pool on the gear itself would empty while it is unequipped. withTestOffers offers it only while the gear
   // is equipped and attuned. It keeps the document's id unless an Action of the gear has it. A feature's offer beside its
@@ -5846,6 +5871,43 @@ const UNACTED_TARGET_DAMAGE = new RegExp(String.raw`${SENTENCE_START}When you (?
  */
 export const rerollsAOne = text => /\bWhenever you roll (?:a|the) (?:damage )?(?:die|dice)\b[^.]*?, you can reroll (?:the|that) die if it rolls a 1\b/iu
   .test(String(text ?? "")) || null;
+
+/**
+ * A feature giving a d20 roll Advantage or Disadvantage before it is rolled (`rollModeOffer` with `add`), one spec per
+ * whole sentence: its own roll ("When you roll a d20 for a D20 Test, you can spend 1 Luck Point to give yourself
+ * Advantage on the roll": 2024 Lucky, `side: "self"`), an attack on it ("When a creature rolls a d20 for an attack roll
+ * against you, ... impose Disadvantage on that roll": `targeted`), or another creature's roll within a range for its
+ * Reaction ("... you can use your reaction to cause the roll to have advantage or disadvantage": Tasha's Storm Rune, both
+ * modes). `spends`: paid from the pool its activity spends; `gated`: only while a state its text opens lasts ("Until the
+ * state ends, when ..."). shortcut: its bearer must see the roller, as for every roll-mode offer, though not every text
+ * says "you can see"; upgrade with a sight key when a document needs it. Null when no sentence reads.
+ */
+export function rollModeAdds(text) {
+  const specs = [...String(text ?? "").matchAll(ROLL_MODE_ADD)].map(([, gate, subject, range, tested, cost, outcome]) => {
+    const against = /\bagainst you\b/iu.test(tested);
+    const tests = /\bD20 Test\b/iu.test(tested) ? ["attack", "check", "save"]
+      : [["attack", /\battack roll\b/iu], ["check", /\bability check\b/iu], ["save", /\bsaving throw\b/iu]]
+        .filter(([, words]) => words.test(tested)).map(([test]) => test);
+    const add = /\badvantage or disadvantage\b/iu.test(outcome) ? ["advantage", "disadvantage"]
+      : (/\bdisadvantage\b/iu.test(outcome) ? "disadvantage" : "advantage");
+    return {tests, ...(range ? {range: Number(range)} : {}), ...(/\breaction\b/iu.test(cost) ? {reaction: true} : {spends: true}),
+      side: /^you$/iu.test(subject) ? "self" : "both", ...(/^another\b/iu.test(subject) ? {others: true} : {}),
+      ...(against ? {targeted: true} : {}), add, ...(gate ? {gated: true} : {})};
+  });
+  return specs.length ? specs : null;
+}
+// The whole sentence, so a qualifier after it ("... on the roll if you are Bloodied") or another subject leaves it by hand.
+const D20_TESTS = String.raw`(?:an attack roll|a saving throw|an ability check)`;
+const ROLL_MODE_ADD = new RegExp(String.raw`${SENTENCE_START}(Until [^,.]+ ends, )?When (you|another creature|a creature)(?: (?:that )?you can see)?`
+  + String.raw`(?: within (\d+) feet of you)? (?:rolls?|makes?) (?:a d20 for )?(an? D20 Test|${D20_TESTS}(?:,? (?:or )?${D20_TESTS})*(?: against you)?),`
+  + String.raw` you can (spend (?:1|one) [\w’' ]+?|use your reaction) to (give yourself Advantage on the roll|impose Disadvantage on (?:that|the) roll`
+  + String.raw`|cause the roll to have advantage or disadvantage)(?=\s*\.)`, "giu");
+
+/** A roll-mode offer's flag from rollModeAdds' specs, each with `extra` (its pool, or the status it waits for): one or a list. */
+function rollModeAddOffer(specs, extra) {
+  const offers = specs.map(({spends: _spends, gated: _gated, ...spec}) => ({...spec, ...extra}));
+  return (offers.length === 1) ? offers[0] : offers;
+}
 
 /** Whether a heal's text has the creature it heals spend one of its own Hit Point Dice (Battle Medic), or null. */
 export const targetSpendsHitDie = text => /\b(?:That|The) (?:creature|target) (?:can|must) (?:expend|spend) one of its Hit (?:Point )?Dice\b/u

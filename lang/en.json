@@ -666,7 +666,10 @@
       "Title": "Before the roll",
       "Advantage": "{name} is about to roll a d20 with Advantage.",
       "Disadvantage": "{name} is about to roll a d20 with Disadvantage.",
+      "Normal": "{name} is about to roll a d20.",
       "Use": "{name}'s {feature}: it rolls normally",
+      "UseAdvantage": "{name}'s {feature}: give the roll Advantage",
+      "UseDisadvantage": "{name}'s {feature}: give the roll Disadvantage",
       "Keep": "Let it roll"
     },
     "TELEPORT": {

@@ -1572,7 +1572,7 @@ function createCheckRollStage() {
       const accepted = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
       if ( accepted ) {
         const rollRequest = rollRequestFromAcceptedResponse(accepted, () => checkRollRequestForState(state, input,
-          {mode: input.check?.rollModeCancelled ? ROLL_MODES.NORMAL : null}));
+          {mode: firstRollMode(input.check?.rollModeCancelled)}));
         const normalized = normalizeRollResponseValue(accepted.response.value, {request: rollRequest,
           completedRequestIds: completedRollRequestIds(state)});
         if ( !normalized.ok ) return failResolutionStage({state, code: normalized.code, reason: normalized.reason,
@@ -1590,11 +1590,11 @@ function createCheckRollStage() {
         });
       }
       if ( !input.check || hasRollTotal(input.check.roll) ) return continueResolutionStage({state: updateResolutionState(state, {input})});
-      const before = rollModeCancel(state, input, {offer: input.check.rollModeOffer, mode: input.check.rollMode, key: "check",
-        stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
+      const before = rollModeCancel(state, input, {offer: input.check.rollModeOffer, mode: input.check.rollMode,
+        sources: input.check.rollModeSources, key: "check", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
       if ( before.wait ) return before.wait;
       const checked = before.cancelled ? {...input, check: {...input.check, rollModeCancelled: before.cancelled}} : input;
-      const rollRequest = checkRollRequestForState(state, checked, {mode: before.cancelled ? ROLL_MODES.NORMAL : null});
+      const rollRequest = checkRollRequestForState(state, checked, {mode: firstRollMode(before.cancelled)});
       return waitResolutionStage({
         state: updateResolutionState(state, {...(before.cancelled ? {input: checked} : {}),
           rollRequests: appendRollRequest(state.rollRequests, rollRequest)}),
@@ -1689,7 +1689,7 @@ function createAttackRollStage() {
       });
       if ( accepted ) {
         const rollRequest = rollRequestFromAcceptedResponse(accepted, () => attackRollRequestForState(state, input,
-          {mode: input.attack?.rollModeCancelled ? ROLL_MODES.NORMAL : null}));
+          {mode: firstRollMode(input.attack?.rollModeCancelled)}));
         const normalized = normalizeRollResponseValue(accepted.response.value, {
           request: rollRequest,
           completedRequestIds: completedRollRequestIds(state)
@@ -1747,14 +1747,14 @@ function createAttackRollStage() {
 
       const attack = input.attack;
       const before = rollModeCancel(state, input, {offer: attack.rollModeOffer, mode: attack.rollMode ?? attack.advantageState ?? attack.roll?.mode,
-        key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, targets: input.targets ?? [],
+        sources: attack.rollModeSources, key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, targets: input.targets ?? [],
         paid: new Set(rollModeCancelPayments({check: input.check}).flatMap(spentPaths))});
       // Extra damage gated on the mode (Sneak Attack, `metadata.rollModes`) is judged on the mode its hit is rolled with
       // (gateShown), so this cancel, as a rider's added or forgone mode, decides it for this d20; a reroll keeps the attack's
       // own mode (Q72: the cancel is for that roll only), and the gate then follows the reroll's mode.
       if ( before.wait ) return before.wait;
       const attacking = before.cancelled ? {...input, attack: {...attack, rollModeCancelled: before.cancelled}} : input;
-      const rollRequest = attackRollRequestForState(state, attacking, {mode: before.cancelled ? ROLL_MODES.NORMAL : null});
+      const rollRequest = attackRollRequestForState(state, attacking, {mode: firstRollMode(before.cancelled)});
       return waitResolutionStage({
         state: updateResolutionState(state, {
           ...(before.cancelled ? {input: attacking} : {}),
@@ -2018,7 +2018,7 @@ function createSaveRollStage() {
       });
       if ( accepted ) {
         const rollRequest = rollRequestFromAcceptedResponse(accepted, () => saveRollRequestForState(state, input,
-          {mode: input.save?.rollModeCancelledByTarget?.[rollModeTargetKey(firstRollTarget(input))] ? ROLL_MODES.NORMAL : null}));
+          {mode: firstRollMode(input.save?.rollModeCancelledByTarget?.[rollModeTargetKey(firstRollTarget(input))])}));
         const normalized = normalizeRollResponseValue(accepted.response.value, {
           request: rollRequest,
           completedRequestIds: completedRollRequestIds(state)
@@ -2077,7 +2077,7 @@ function createSaveRollStage() {
       const before = saveRollModeCancels(state, input, [firstRollTarget(input)]);
       if ( before.wait ) return before.wait;
       const cancelled = before.input.save.rollModeCancelledByTarget?.[rollModeTargetKey(firstRollTarget(input))];
-      const rollRequest = saveRollRequestForState(state, before.input, {mode: cancelled ? ROLL_MODES.NORMAL : null});
+      const rollRequest = saveRollRequestForState(state, before.input, {mode: firstRollMode(cancelled)});
       return waitResolutionStage({
         state: updateResolutionState(state, {
           ...(cancelled ? {input: before.input} : {}),
@@ -2132,7 +2132,7 @@ function requestPerTargetSaves(state, input, targets) {
     const suffix = index === 0 ? "save-roll" : `save-roll:${index + 1}`;
     const requestId = requestIdFor(current, suffix);
     const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-    const mode = save.rollModeCancelledByTarget?.[rollModeTargetKey(target)] ? ROLL_MODES.NORMAL : null;
+    const mode = firstRollMode(save.rollModeCancelledByTarget?.[rollModeTargetKey(target)]);
     const rollRequest = accepted
       ? rollRequestFromAcceptedResponse(accepted, () => saveRollRequestForState(current, input, {target, suffix, mode}))
       : saveRollRequestForState(current, input, {target, suffix, mode});
@@ -2540,25 +2540,40 @@ function offerDeciders(offer) {
  * Before the d20 (Q72): a roll's roll-mode offer (`offer`, the runtime's withRollModeOffers: 2024 Restore Balance), asked
  * only when the roll's `mode` is Advantage or Disadvantage (the owner's answer: either, whoever rolls), each decider in
  * turn (offerDeciders), never for what its payer already spent (`paid`, an earlier stage's cancel included: one Reaction
- * cancels once per Action). The first option taken makes this d20 roll normally; a reroll of it keeps the roll's own mode
+ * cancels once per Action). A cancel taken makes this d20 roll normally; a reroll of it keeps the roll's own mode
  * (its caller passes the normal mode to the first request only). Its record (`{mode, name, payment}`) goes on the roll's
  * input, so the payment stage pays it. Returns `{wait}` while asked, `{cancelled}` once one is taken, else `{}`. The
  * answers are read again on each run, in the same order.
+ * An option that adds a mode (`add`: Lucky, Storm Rune) is one more source beside the roll's own `sources` (combined
+ * source for source), offered on any roll whose mode it would change; its record's `rolled` is the mode this d20 is
+ * requested with (firstRollMode). Each later decider is still asked while one of its options would change the mode as
+ * the earlier answers left it (a foe's Lucky after its attacker's own), each one taken after the first kept in `more`.
  */
-function rollModeCancel(state, input, {offer, mode, key, stageId, targets=[], paid=new Set()}) {
+function rollModeCancel(state, input, {offer, mode, sources=null, key, stageId, targets=[], paid=new Set()}) {
   const cancels = normalizeRollMode(mode);
-  if ( (cancels !== ROLL_MODES.ADVANTAGE) && (cancels !== ROLL_MODES.DISADVANTAGE) ) return {};
-  const options = normalizeArray(offer?.options).filter(option => !spentPaths(option).some(path => paid.has(path)));
+  // What the d20 would roll with now (`now`, from `base`'s sources): each option taken changes it for the deciders after.
+  let now = cancels;
+  let base = normalizeArray(sources ?? [mode].filter(Boolean));
+  const spent = new Set(paid);
+  const rolledWith = option => (option.add ? combineRollModes([...base, option.add]) : ROLL_MODES.NORMAL);
+  const open = option => (option.add ? (rolledWith(option) !== now) : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
+    && !spentPaths(option).some(path => spent.has(path));
+  const options = normalizeArray(offer?.options).filter(open);
   if ( !options.length ) return {};
   const id = "roll-mode-offer";
-  for ( const [round, decider] of offerDeciders({...offer, options}).entries() ) {
+  const taken = [];
+  for ( const [round, entry] of offerDeciders({...offer, options}).entries() ) {
+    // A later decider (a foe's Lucky after its attacker's) is asked about the roll as the earlier answers left it.
+    const decider = {...entry, options: entry.options.filter(open)};
+    if ( !decider.options.length ) continue;
+    const modal = (now === ROLL_MODES.ADVANTAGE) || (now === ROLL_MODES.DISADVANTAGE);
     const choiceId = requestIdFor(state, round ? `${id}:${key}:${round}` : `${id}:${key}`);
     const chosen = getResolutionResponse(state, {requestId: choiceId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
     if ( !chosen ) return {wait: waitResolutionStage({
       state: updateResolutionState(state, {input}),
       request: createResolutionRequest({id: choiceId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE,
         expectedResponseType: "choice", chooser: decider.chooser, authority: decider.authority ?? {kind: decider.chooser},
-        payload: {id, label: `WILDPATH.ROLLMODEOFFER.${(cancels === ROLL_MODES.ADVANTAGE) ? "Advantage" : "Disadvantage"}`,
+        payload: {id, label: `WILDPATH.ROLLMODEOFFER.${modal ? ((now === ROLL_MODES.ADVANTAGE) ? "Advantage" : "Disadvantage") : "Normal"}`,
           labelData: {name: offer.rollerName ?? ""},
           options: [...decider.options.map(entry => ({value: entry.value, label: entry.label})),
             {value: "keep", label: "WILDPATH.ROLLMODEOFFER.Keep"}],
@@ -2568,10 +2583,24 @@ function rollModeCancel(state, input, {offer, mode, key, stageId, targets=[], pa
     })};
     const value = chosen.response?.value;
     const option = decider.options.find(entry => entry.value === (value?.choices?.[id] ?? value));
-    if ( option ) return {cancelled: {mode: cancels, name: option.name ?? null,
-      payment: option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null}};
+    if ( !option ) continue;
+    const payment = option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null;
+    taken.push({name: option.name ?? null, ...(option.add ? {add: option.add} : {}), payment});
+    for ( const path of spentPaths(payment ?? {}) ) spent.add(path);
+    now = rolledWith(option);
+    // A cancel leaves no source behind; an added mode is one more.
+    base = option.add ? [...base, option.add] : [];
   }
-  return {};
+  if ( !taken.length ) return {};
+  // The first taken is the record; any after it (`more`) are paid beside it (rollModeCancelPayments).
+  const [first, ...more] = taken;
+  return {cancelled: {mode: cancels, ...first, ...(taken.some(entry => entry.add) ? {rolled: now} : {}),
+    ...(more.length ? {more} : {})}};
+}
+
+/** The mode a d20 is first requested with after its roll-mode offer (rollModeCancel): normal, or an added mode's. */
+function firstRollMode(record) {
+  return record ? (record.rolled ?? ROLL_MODES.NORMAL) : null;
 }
 
 /**
@@ -2585,11 +2614,11 @@ function saveRollModeCancels(state, input, targets) {
   for ( const target of targets ) {
     const key = rollModeTargetKey(target);
     const before = rollModeCancel(state, input, {offer: save.rollModeOfferByTarget?.[key], mode: saveRollMode(save, key),
-      key: `save:${key}`, stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, targets: [target], paid});
+      sources: save.rollModeSourcesByTarget?.[key], key: `save:${key}`, stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, targets: [target], paid});
     if ( before.wait ) return before;
     if ( !before.cancelled ) continue;
     save = {...save, rollModeCancelledByTarget: {...(save.rollModeCancelledByTarget ?? {}), [key]: before.cancelled}};
-    for ( const path of spentPaths(before.cancelled.payment ?? {}) ) paid.add(path);
+    for ( const path of rollModeCancelPayments({check: {rollModeCancelled: before.cancelled}}).flatMap(spentPaths) ) paid.add(path);
   }
   return {input: (save === input.save) ? input : {...input, save}};
 }
@@ -2597,7 +2626,7 @@ function saveRollModeCancels(state, input, targets) {
 /** What its roll-mode offers taken cost (rollModeCancel), each its payer's: on its check, its attack and each saver's. */
 function rollModeCancelPayments(input) {
   return [input.check?.rollModeCancelled, input.attack?.rollModeCancelled, ...Object.values(input.save?.rollModeCancelledByTarget ?? {})]
-    .map(entry => entry?.payment).filter(Boolean);
+    .flatMap(entry => [entry, ...(entry?.more ?? [])]).map(entry => entry?.payment).filter(Boolean);
 }
 
 /**

@@ -1080,7 +1080,8 @@ A test offer comes after the roll, its outcome known. 2024 Restore Balance ("a c
 is about to roll a d20 with Advantage or Disadvantage") acts before it, so it is its own part, asked as a step of each d20
 roll stage before the d20 is requested (architecture approved, Q72):
 
-- **Data:** `flags.wildpath.rollModeOffer: {tests, range?, pool?, amount?, reaction?, side?, whileStatus?, unlessStatus?}`
+- **Data:** `flags.wildpath.rollModeOffer: {tests, range?, pool?, amount?, reaction?, side?, whileStatus?, unlessStatus?,
+  add?, others?, targeted?}` (or a list of them; `add`, `others` and `targeted` below)
   on a feature, a key of its own so the test-offer scans never see it. `tests` lists `attack`, `check`, `save`; `range` in
   feet (none: any distance); `pool`/`amount`/`reaction` are paid as a test offer's (`reaction: "others"` only on another
   creature's roll); `side` reads as a test offer's: unset
@@ -1105,6 +1106,33 @@ roll stage before the d20 is requested (architecture approved, Q72):
 - **Converter:** `ROLL_MODE_OFFERS["restore-balance"]` (2024 Clockwork Sorcery, Tasha's Clockwork Soul): attacks, checks
   and saves, 60 feet, its Reaction, `side: "both"` (any creature it sees), paid from its own uses (Proficiency Bonus per Long Rest); it is no
   longer an Action with a by-hand note.
+- **A mode added before the d20 (gap cluster pre-d20, 2026-12-06):** the same flag with `add` (`"advantage"`,
+  `"disadvantage"`, or both in a list) gives the roll that mode instead of cancelling, one option per mode
+  (`roll-mode-offer:<bearer>:<item>[:<index>]:<mode>`, `WILDPATH.ROLLMODEOFFER.UseAdvantage`/`UseDisadvantage`). It is
+  one more source beside the roll's own (`rollModeSources`, combined source for source), offered on any roll whose mode it
+  would change, so a normal roll is asked too (`WILDPATH.ROLLMODEOFFER.Normal`), Advantage is never added to a roll that
+  has it, and one Advantage against two Disadvantages is not offered. Taken, that d20 is requested with the combined
+  mode (the record's `rolled`, firstRollMode); a reroll keeps the roll's own mode, as a cancel's does (Q72's "that roll
+  only", read for the whole part). Each later decider is still asked while one of its options would change the mode as
+  the earlier answers left it, so a foe's Lucky answers its attacker's own Lucky (the roll then normal) and both are paid
+  (the record's `more`). `side: "self"` answers its own roll only; `others: true` only another creature's, as on a test
+  offer (with `side: "both"` a foe's too); `targeted: true` only an attack roll whose one target is its bearer. The flag may be a list of specs, each its own option (old single-object
+  flags read as before).
+  - Converter (`rollModeAdds`, whole sentences, synthetic fixtures in `dnd5e-converter-roll-mode-adds.test.mjs`): "When
+    you roll a d20 for a D20 Test, you can spend 1 <point> to give yourself Advantage on the roll" (`side: "self"`) and
+    "When a creature rolls a d20 for an attack roll against you, ... impose Disadvantage on that roll" (`targeted`) on a
+    passive use spending a pool become one feature's flag from that pool (2024 Lucky, both its uses: `side: "both",
+    targeted: true` for the second); "Until the state
+    ends, when another creature you can see within 60 feet of you makes an attack roll, a saving throw, or an ability
+    check, you can use your reaction to cause the roll to have advantage or disadvantage" gives the marker its own
+    self-targeted Action applies the document's slug, and the flag `whileStatus` on it (`side: "both", others: true`), so
+    the offer lasts as that state does (Tasha's Storm Rune). Without such a marker it stays by hand.
+  - Limits: the bearer must see the roller, as for every roll-mode offer, though Lucky's Disadvantage does not say so;
+    `targeted` reads an attack with one target only; each decider is asked once, in order, so the roller's own decider
+    does not answer a mode a later one added (a Lucky attacker whose target imposed Disadvantage after it declined); an own Advantage offer (Lucky) is asked before every d20 its creature
+    rolls through an Action while it has points; a pool spent once in an Action is not offered again in it; an ungated
+    reaction-cost sentence and a gated one paid from a pool are not read; Storm Rune's "or until you're incapacitated"
+    end is by hand; the premium books are not reconverted.
 - **Limits:** sheet rolls (`Actor#rollTest`) get no offer yet, though the owner includes them: they need a hook before the
   sheet roll's d20 (Q35's card offers come after it); Initiative is excluded (the owner's answer); an attack whose hits each roll their own d20 (Scorching Ray's
   rays) gets none; a concentration save and a death save get none; the payment commits with the Action, so a reaction

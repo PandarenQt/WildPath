@@ -1396,9 +1396,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Portent: a Diviner who sees the acting creature may replace its attack's or check's d20.
   const ownPortent = (definition?.attack || definition?.check) ? portentOffer(sourceToken, game,
     {register: payer => { allyPayers.push(payer); }}) : null;
-  // Restore Balance: a creature that sees it may cancel its attack's or check's mode before the d20, each its own test.
+  // Restore Balance: a creature that sees it may cancel its attack's or check's mode before the d20, each its own test;
+  // Lucky's Disadvantage answers an attack on its bearer (`targeted`, its one target, as rangeTo above).
   const ownModeOffer = test => withRollModeOffers(sourceToken, game, test, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, turns,
-    register: payer => { allyPayers.push(payer); }});
+    register: payer => { allyPayers.push(payer); },
+    targetToken: ((test === "attack") && (targetEntries.length === 1)) ? targetTokenFor(targetEntries[0].actor, targetEntries[0].hint, game) : null});
   const attackModeOffer = definition?.attack ? ownModeOffer("attack") : null;
   const checkModeOffer = definition?.check ? ownModeOffer("check") : null;
   // A character paying for a reroll is committed on like a target, its uuid its key: the acting creature for its own
@@ -3041,8 +3043,12 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
  * GM-hidden roller's to a player's creature. Its bearer decides (its controller, else the GM); each paying creature is
  * registered. The pipeline asks when the roll has Advantage or Disadvantage, either (rollModeCancel). Null when none
  * qualifies.
+ * Added modes (Lucky, Storm Rune): `add` ("advantage", "disadvantage" or both in a list) gives the roll that mode
+ * instead of cancelling, one option per mode, asked whenever it would change the roll's mode. `side: "self"` answers
+ * only its own roll; `others: true` only another creature's, as on a test offer; `targeted: true` only an attack roll
+ * whose one target (`targetToken`) is its bearer. The flag may be a list of these, each its own option.
  */
-export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[]}={}) {
+export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null}={}) {
   if ( !rollerToken?.parent ) return null;
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
@@ -3050,10 +3056,12 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
   for ( const token of rollerToken.parent.tokens ?? [] ) {
     const bearer = token.actor;
     const items = [...(bearer?.items ?? [])];
-    for ( const item of items ) {
-      const spec = item?.flags?.wildpath?.rollModeOffer;
+    // One option per spec, the flag a spec or a list of them.
+    for ( const item of items ) for ( const [index, spec] of [item?.flags?.wildpath?.rollModeOffer ?? []].flat().entries() ) {
       if ( !spec?.tests?.includes(test) || !offerItemCounts(item, items, bearer) ) continue;
       const own = token.id === rollerToken.id;
+      if ( own ? spec.others : (spec.side === "self") ) continue;
+      if ( spec.targeted && (targetToken?.id !== token.id) ) continue;
       const foe = !own && tokensHostile(token, rollerToken, game, turns);
       if ( foe ? !["both", "foes"].includes(spec.side) : (spec.side === "foes") ) continue;
       if ( statusBarsOffer(spec, bearer, foe) ) continue;
@@ -3070,10 +3078,15 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       if ( !payment.ok ) continue;
       register(bearer);
       const deciders = own ? null : controllerAuthority(bearer, game);
-      options.push({value: `roll-mode-offer:${bearer.uuid}:${item.id}`, name: item.name ?? "", payerRef: bearer.uuid,
-        ...(payment.mutationPlan ? {plan: payment.mutationPlan} : {}),
-        ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
-        label: format("WILDPATH.ROLLMODEOFFER.Use", {name: bearer.name ?? "", feature: item.name ?? ""})});
+      for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
+        const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
+        const listed = Array.isArray(item.flags.wildpath.rollModeOffer) ? `:${index}` : "";
+        options.push({value: `roll-mode-offer:${bearer.uuid}:${item.id}${listed}${add ? `:${add}` : ""}`,
+          name: item.name ?? "", payerRef: bearer.uuid, ...(add ? {add} : {}),
+          ...(payment.mutationPlan ? {plan: payment.mutationPlan} : {}),
+          ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
+          label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: item.name ?? ""})});
+      }
     }
   }
   // Its Token's name, which the GM may have given a disguise, before its Actor's (as a foe's test offer names it).
