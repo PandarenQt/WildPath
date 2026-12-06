@@ -29,9 +29,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "save: a failure gives restrained (its text); the rest is by hand"
-        ]
+        "notes": []
       },
       "grants": [
         "phbagNet00000000"

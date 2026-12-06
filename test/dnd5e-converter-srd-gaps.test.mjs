@@ -607,8 +607,8 @@ test("a failed save's conditions from its text: 'or the target has', its size li
     + "must take an action to make a [[/skill ath 10]] check, freeing the Restrained creature on a success.</p>"}, activities: {a: save("dex", "12")}}));
   assert.deepEqual(actions(net)[0].system.definition.effects[0], {id: "effect-1", type: "condition", conditionId: "restrained",
     saveOutcomePolicy: "failure", maxSize: "large", metadata: {escapeDC: 10, escapeSkills: ["athletics"]}}, "its check is Athletics only");
-  // Its own AC and Hit Points (destroying it frees its creature) are by hand.
-  assert.deepEqual(net.notes, ["save: a failure gives restrained (its text); the rest is by hand"]);
+  // Its body, when its text gives one, is its hold's holder (dnd5e-converter-escapes): nothing of its failure is by hand.
+  assert.deepEqual(net.notes, []);
   const mucus = convertItem(doc("consumable", "Crawler Mucus", "crawler-mucus", {type: {value: "poison"}, description: {value: "<p>A creature must "
     + "succeed on a DC 13 Constitution saving throw or have the &amp;Reference[Poisoned apply=false] condition for 1 minute. The creature also has "
     + "the &amp;Reference[Paralyzed apply=false] condition while Poisoned in this way. The creature repeats the save at the end of each of its "

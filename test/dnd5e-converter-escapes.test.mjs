@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {convertActor, convertItem, enteredSpaceRead, nameIndex} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
@@ -140,6 +141,41 @@ test("reads 4 and 6: a tiered trap's triggers take their own tier's escape DC an
   assert.ok(trap({}).notes.includes("escape: destroying what holds it is by hand"));
   // "Destroy the Stone" with no "frees" (Rolling Stone) is no body.
   assert.equal(nameIndex([piece("equipment", "Stone", "Destroying the Stone (AC 15; 20 HP) stops it.", {})])["holder:stone"], undefined);
+});
+
+test("the Net's failure is read whole: Restrained up to Large, its escape and its body, and no by-hand note (FAILURE_TEXT_COMPLETE)", () => {
+  const THROW = "Target a creature you can see within 15 feet of yourself. The target must succeed on a Dexterity saving throw (DC 8"
+    + " plus your Dexterity modifier and Proficiency Bonus) or have the Restrained condition until it escapes. The target succeeds"
+    + " automatically if it is Huge or larger.</p><p>To escape, the target or a creature within 5 feet of it must take an action to make"
+    + " a DC 10 Strength (Athletics) check, freeing the Restrained creature on a success. ";
+  // The converted Action's hold when its note is gone: what of the failure is automated.
+  const read = ({name, text}) => {
+    const item = convertItem(piece("equipment", name, text, {a: activity("actthrownet00000", "save", {range: {units: "ft", value: "15",
+      override: false}, target: {override: false, template: {}, affects: {type: "creature", count: "1"}},
+      save: {ability: ["dex"], dc: {calculation: "", formula: "8 + @abilities.dex.mod + @prof"}}})})).items.find(entry => entry.type === "action");
+    if ( item.flags.wildpath.conversion.notes.length ) return null;
+    valid(item);
+    const [hold] = item.system.definition.effects;
+    return [hold.conditionId, hold.saveOutcomePolicy, hold.maxSize, hold.metadata.escapeDC, hold.metadata.escapeByOthers, hold.metadata.holder];
+  };
+  const body = {name: "Net", ac: 10, hp: 5, ruleElements: [{schemaVersion: 1, id: "holder-immunity", type: "GrantImmunity",
+    data: {damageTypes: ["bludgeoning", "poison", "psychic"]}}]};
+  assertReads(read, {
+    reads: [{name: "the Net", expected: ["restrained", "failure", "large", 10, true, body], text: {name: "Net", text: THROW + NET_STATS}}],
+    misses: [
+      // Another document's like failure keeps its note: the set names what was checked whole.
+      {name: "another name keeps its note", text: {name: "Snare Net", text: THROW + NET_STATS}},
+      // Its body's statistics unread: destroying it stays by hand, and so its note.
+      {name: "a body with no statistics keeps its note", text: {name: "Net", text: THROW + "Destroying the Net also frees the target."}}]});
+});
+
+test("the reconverted SRD Net: its hold carries its size limit, escape and body, and neither copy keeps a by-hand note", () => {
+  const read = name => JSON.parse(readFileSync(`packs/_source/srd-items/${name}.json`, "utf8"));
+  const net = read("net-phbagNet00000000");
+  const [hold] = net.system.definition.effects;
+  assert.deepEqual([hold.conditionId, hold.maxSize, hold.metadata.escapeDC, hold.metadata.escapeByOthers, hold.metadata.holder.ac,
+    hold.metadata.holder.hp], ["restrained", "large", 10, true, 10, 5]);
+  assert.deepEqual([net, read("net-16as9mdk67yfn000")].map(item => item.flags.wildpath.conversion.notes), [[], []]);
 });
 
 const BANDS = "On a hit, the target has the Restrained condition until you take a Bonus Action to issue a command that releases it."

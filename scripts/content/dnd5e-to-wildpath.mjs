@@ -118,10 +118,12 @@ const NARRATIVE_SAVES = new Set(["scrying", "detect-thoughts", "seeming", "light
 
 /**
  * Saves whose failure the conditions its text gives (failedSaveOutcome) are all of, with their duration, size limit,
- * escape DC, repeated save and Exhaustion levels: nothing of them is by hand. Not a Net: its own AC and Hit Points
- * (destroying it frees its creature) are by hand, so its note stays until objects are modelled.
+ * escape DC, repeated save and Exhaustion levels: nothing of them is by hand.
  */
 const FAILURE_TEXT_COMPLETE = new Set(["crawler-mucus", "ring-of-x-ray-vision", "grasping-hand",
+  // Restrained, "Huge or larger" (maxSize), its escape by itself or a creature beside it, and its body (holderOf's
+  // metadata.holder: AC, HP, immunities), whose destruction frees its creature (foundry-v14-holders).
+  "net",
   // Prone and broken Concentration (`ends.concentration`); Earthquake's fissures and structures are its own Actions, its
   // collapse noted on its own; Sleet Storm's Difficult Terrain and heavy obscurement are its lasting area's.
   "earthquake", "sleet-storm",
