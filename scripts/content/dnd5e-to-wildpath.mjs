@@ -4778,6 +4778,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     for ( const rule of occupancyRules(plainText(document), identifierOf(document)) ) {
       if ( !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
     }
+    // Its own sentence naming a common rule (Keen Senses, Sure-Footed), unless it is a common trait read already (TRAITS).
+    const told = trait ? {rules: [], notes: []} : creatureTraitRules(plainText(document), identifierOf(document));
+    passive.push(...told.rules.filter(rule => !passive.some(entry => entry.id === rule.id)));
+    allNotes.push(...told.notes);
     // A trait that sheds light (a Fire Elemental's Illumination) lights its creature's Tokens, and a creature transformed
     // into it, which its token's own light (convertActor's tokenLight) does not reach. One with an Action is that Action's.
     const light = activities.length ? null : SHEDS_LIGHT_TEXT.exec(plainText(document));
@@ -5764,6 +5768,75 @@ function occupancyRules(text, base) {
   return domains.map(domain => ({schemaVersion: 1, id: `${base || "rule"}-${domain.replaceAll(".", "-")}`, type: "Modifier",
     data: {domains: [domain], modifierType: "untyped", value: 1}}));
 }
+
+/**
+ * A creature's own trait sentence about itself (2014 stat blocks, whose traits carry no effects) onto existing parts:
+ * "has advantage on Wisdom (Perception) checks that rely on hearing or smell" (Keen Senses; shortcut: any Perception
+ * check, the sense it relies on unchecked, as Sunlight Sensitivity's sight; upgrade if a check ever says what sense it
+ * uses), "on Dexterity (Stealth) checks made while underwater" (on its place's environment tag), "on Strength and
+ * Dexterity saving throws made against effects that would knock it prone" (saves against that condition: Sure-Footed),
+ * "on saving throws against spells and other magical effects" (Magic Resistance) ", and spell attack rolls against it have
+ * disadvantage" (Magic Resistant Construction: `attacked` Disadvantage on spells), "immune to any spell or effect that
+ * would alter its form" (Immutable Form) "or send it to another plane" (Banished), "immune to features that turn undead"
+ * and "advantage on saving throws against any effect that turns undead" (an Action tagged `turn`: TURNS), "incapacitated
+ * while in the area of an antimagic field" (no Actions while it holds the field's Antimagic). Its rules and notes.
+ */
+function creatureTraitRules(text, base) {
+  const plain = lookupsRead(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\]/gu, "$1"));
+  const id = suffix => `${base || "rule"}-${suffix}`;
+  const rules = [];
+  const notes = [];
+  for ( const [, mode, skill, place] of plain.matchAll(OWN_SKILL_CHECKS) ) {
+    const key = skill.toLowerCase().replace(/ /gu, "-");
+    if ( !Object.values(SKILL_MAP).includes(key) ) continue;
+    const predicate = place ? environmentPredicate(place) : null;
+    rules.push({schemaVersion: 1, id: id(key), type: "RollMode", ...(predicate ? {predicate} : {}),
+      data: {domains: [`check.${key}`], mode: mode.toLowerCase()}});
+  }
+  for ( const [, abilities, conditions] of plain.matchAll(SAVES_AGAINST_BEING) ) {
+    // "charmed or frightened": each one, or none when the engine lacks one (its by-hand note then stays).
+    const conditionIds = conditions.split(/,? (?:and|or) |, /u).map(condition => CONDITION_MAP[condition.toLowerCase()]);
+    if ( !conditionIds.every(Boolean) ) continue;
+    const domains = (abilities.match(/\b(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\b/giu) ?? [])
+      .map(ability => `save.${ABILITY_NAMES[ability.toLowerCase()]}`);
+    for ( const conditionId of conditionIds ) rules.push({schemaVersion: 1, id: id(`against-${conditionId}`), type: "RollMode",
+      predicate: {tagsAny: [`against:${conditionId}`]}, data: {domains: domains.length ? domains : ["save"], mode: "advantage"}});
+  }
+  const magicResistant = MAGIC_RESISTANT.exec(plain);
+  if ( magicResistant ) rules.push(...TRAITS["magic-resistance"]().rules);
+  // shortcut: a spell's attack is an attack by an Action tagged spell, as Innate Sorcery's; upgrade if a magic item's spell
+  // attack (statistic spell, no spell tag) must count.
+  if ( magicResistant?.[1] ) rules.push({schemaVersion: 1, id: id("spell-attacked"), type: "RollMode", predicate: {tagsAny: ["spell"]},
+    data: {domains: ["attacked"], mode: "disadvantage"}});
+  if ( /\bimmune to any spell or effect that would alter its form\b/iu.test(plain) ) rules.push({schemaVersion: 1, id: id("immutable"),
+    type: "ConditionImmunity", data: {conditions: ["transformed", ...(/\bsend it to another plane\b/iu.test(plain) ? ["banished"] : [])]}});
+  if ( /\bimmune to (?:features|effects) that turn undead\b/iu.test(plain) ) rules.push({schemaVersion: 1, id: id("unturned"),
+    type: "Unaffected", data: {actions: {tagsAny: ["turn"]}}});
+  if ( TURN_RESISTANT.test(plain) ) rules.push({schemaVersion: 1,
+    id: id("against-turn"), type: "RollMode", predicate: {tagsAny: ["turn"]}, data: {domains: ["save"], mode: "advantage"}});
+  if ( /\bis incapacitated while in the area of an antimagic field\b/iu.test(plain) ) {
+    rules.push({schemaVersion: 1, id: id("antimagic"), type: "Forbid", predicate: {hasCondition: "antimagic"}, data: {actions: {}}});
+    if ( /\btargeted by dispel magic\b/iu.test(plain) ) notes.push("Dispel Magic: its save against falling Unconscious when the spell targets it is by hand");
+  }
+  return {rules, notes};
+}
+// The trait's own creature as its sentence's subject, nothing before it ("The wolf has", "It has", a feature's "You have";
+// not "While in sunlight, it has", "Allies within 10 feet of the wolf have", "The knight's mount has").
+const OWN_SUBJECT = String.raw`(?:^|[.!])\s*(?:(?:It|The (?:(?!\b(?:of|within|and)\b)[A-Za-z -])+?) has|You have)`;
+// Nothing else after the sentence's last read word (a clause there may qualify or add to it: the trait's note then stays).
+const SENTENCE_END = String.raw`(?=\s*(?:\.|$))`;
+// "has advantage on Wisdom (Perception) checks", alone, relying on a sense, or "made while underwater"; nothing else after.
+const OWN_SKILL_CHECKS = new RegExp(OWN_SUBJECT + String.raw` (advantage|disadvantage) on (?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) `
+  + String.raw`\(([A-Za-z ]+)\) checks(?: that rely on (?:hearing|sight|smell)(?:,? (?:and|or) (?:hearing|sight|smell))?| made while (underwater))?` + SENTENCE_END, "giu");
+// "has advantage on Strength and Dexterity saving throws made against effects that would knock it prone", "on saving
+// throws against being charmed or frightened" (2014 wordings; the 2024 "to avoid or end" is SAVES_AGAINST).
+const SAVES_AGAINST_BEING = new RegExp(OWN_SUBJECT + String.raw` advantage on ((?:(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?:,? (?:and|or) |, | ))*)`
+  + String.raw`saving throws (?:made )?against (?:being (?:knocked )?|(?:any )?effects? that would (?:knock|make) it )(\w+(?:(?:,? (?:and|or) |, )\w+)*)`
+  + SENTENCE_END, "giu");
+// Magic Resistance in a creature's words, and Magic Resistant Construction's ", and spell attack rolls against it have disadvantage".
+const MAGIC_RESISTANT = new RegExp(OWN_SUBJECT + String.raw` advantage on saving throws against spells and other magical effects`
+  + String.raw`(, and spell attack rolls against it have disadvantage)?` + SENTENCE_END, "iu");
+const TURN_RESISTANT = new RegExp(OWN_SUBJECT + String.raw` advantage on saving throws against any effect that turns undead` + SENTENCE_END, "iu");
 
 /**
  * The conditions a stat block's text says a target can't regain Hit Points while it has ("While Poisoned, the target
@@ -8704,11 +8777,22 @@ function sunlightTrait(document, {activities, ...options}) {
   // Its other weaknesses' damage where it stands (a Vampire's Running Water).
   const others = damages.filter(entry => entry !== activity).map(entry => [entry, environmentTurnTrigger({document, activity: entry, ...options})]);
   rules.push(...others.map(([, rule]) => rule).filter(Boolean));
+  // A 2014 stat block's weaknesses written only in its text (a Vampire Spawn's, no damage activity): "takes 20 radiant damage
+  // when it starts its turn in sunlight", as the activity's would be; any other damage there is by hand.
+  const written = damages.length ? [] : [...text.matchAll(WRITTEN_PLACE_DAMAGE)].filter(match => DAMAGE_TYPES.includes(match[2].toLowerCase()));
+  rules.push(...written.map(([, amount, type, turn, place]) => ({schemaVersion: 1, id: `${slugify(place)}-damage`, type: "Trigger",
+    data: {event: (turn.toLowerCase() === "starts") ? "turn.started" : "turn.ended",
+      predicate: (place.toLowerCase() === "sunlight") ? structuredClone(IN_SUNLIGHT) : environmentPredicate(place),
+      action: {schemaVersion: 1, id: `action:srd-${slugify(document.name)}-${slugify(place)}`, costs: {allOf: []}, range: {type: "self"},
+        targeting: {type: "self"}, damage: [{id: "damage-1", expression: {type: "constant", value: Number(amount)},
+          damageType: type.toLowerCase(), provenance: "additional"}]}}})));
   return {rules, consumes: [...(burn?.damage?.length ? [activity] : []), ...others.filter(([, rule]) => rule).map(([entry]) => entry)],
     notes: [...others.filter(([, rule]) => !rule).map(([entry]) => `"${entry.name || entry.type}" is passive or triggered: not automated`),
-      // A 2014 stat block's weaknesses written only in its text (a Vampire Spawn's, no damage activity): their damage is by hand.
-      ...((!damages.length && /\bdamage\b/iu.test(text)) ? ["its damage where it stands (its text) is by hand"] : [])]};
+      ...((!damages.length && ((text.match(/\bdamage\b/giu) ?? []).length > written.length)) ? ["its damage where it stands (its text) is by hand"] : [])]};
 }
+// "takes 20 acid damage when it ends its turn in running water" (sunlightTrait): the amount, type, turn and place.
+const WRITTEN_PLACE_DAMAGE = new RegExp(String.raw`\btakes (\d+) (\w+) damage (?:when|if) it (starts|ends) its turn in `
+  + String.raw`(sunlight|running water)\b`, "giu");
 
 /** The place a stat block's words name, as the environment tag the GM gives a Region or Scene (foundry-v14-environment.mts). */
 const ENVIRONMENT_TAGS = Object.freeze({"running water": "runningWater", water: "water", underwater: "water"});
@@ -12677,6 +12761,9 @@ const succeeding = text => text.split(/(?<=[.!?])\s+/u).filter(sentence => /\bsu
 // ward's words against it ("can't be possessed").
 const POSSESSES = /(?:\bFailure:|\bOn a failed save\b|\bor be)[^.]*?\bpossessed\b/u;
 const WARDS_POSSESSION = /\bcan(?:not|[’']t) be possessed\b/u;
+// The features that turn creatures, by name: Turn Undead (2014 and 2024), a Devotion paladin's Turn the Unholy, an
+// Ancients paladin's Turn the Faithless.
+const TURNS = /\bTurn (?:Undead|the Unholy|the Faithless)\b/u;
 const BREAKS_CONCENTRATION = /\b(?:its|their) Concentration is broken\b|(?<!(?:\byou|not|n['’]t) )\bloses? Concentration\b/iu;
 function concentrationEnds(document, activity, definition) {
   if ( definition.attack ) return null;
@@ -12801,6 +12888,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // "Failure: The target is possessed by the ghost" (2024), "or be possessed by" (2014): a possession, which a ward that
   // says so leaves its creature Unaffected by (WARDS_POSSESSION).
   if ( definition.save && POSSESSES.test(activityText(document, activity)) ) definition.tags = [...new Set([...(definition.tags ?? []), "possession"])];
+  // A feature that turns creatures (Turn Undead), which a trait may be immune or resistant to (creatureTraitRules).
+  if ( definition.save && TURNS.test(`${document.name ?? ""} ${activity.name ?? ""}`) ) definition.tags = [...new Set([...(definition.tags ?? []), "turn"])];
 
   // An ability check its user makes against a DC (picking a lock, slipping manacles): the creature's own check.
   if ( activity.type === "check" ) {
@@ -13632,6 +13721,19 @@ export function convertActor(document, options={}) {
   enteredSpaces(items, notes);
 
   const traits = traitRules(system, notes);
+  // A trait saying it "can't use its blindsight while deafened" (Echolocation): that sense of its stat block's only while
+  // it lacks the condition, and the trait is read.
+  for ( const source of document.items ?? [] ) {
+    const gate = SENSE_GATE.exec(lookupsRead(plainText(source)));
+    const sense = gate && traits.find(rule => rule.id === `sense-${SENSE_KEYS[gate[1].toLowerCase()]}`);
+    const condition = gate && CONDITION_MAP[gate[2].toLowerCase()];
+    if ( !sense || !condition ) continue;
+    sense.predicate = {not: {hasCondition: condition}};
+    const item = items.find(entry => entry._id === source._id);
+    const silent = "silent: its text names a rule that is not converted (by hand)";
+    if ( item ) item.flags.wildpath.conversion.notes = item.flags.wildpath.conversion.notes.filter(note => note !== silent);
+    notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(source.name, silent)));
+  }
   // Its initiative bonus beyond Agility (2024 stat blocks: proficiency once or twice, "@prof * 2"): an initiative Modifier.
   const initiative = formulaExpression(system.attributes?.init?.bonus);
   if ( initiative ) traits.push({schemaVersion: 1, id: "initiative", type: "Modifier",
@@ -14321,6 +14423,8 @@ function reactionUses(items, notes) {
 /** The senses dnd5e names, as WildPath's (helpers/senses.mts); a misspelt key in the SRD data reads as its sense. */
 const SENSE_KEYS = Object.freeze({darkvision: "darkvision", blindsight: "blindsight", tremorsense: "tremorsense", truesight: "truesight",
   trueseight: "truesight"});
+// "can't use its blindsight while deafened" (convertActor): the sense and the condition.
+const SENSE_GATE = /\bcan(?:not|'t) use its (darkvision|blindsight|tremorsense|truesight) while (\w+)\b/iu;
 
 /**
  * A creature's or species' senses (dnd5e 6: `senses.ranges.<sense>`; older data and species: `senses.<sense>`) as
@@ -14354,7 +14458,12 @@ function traitRules(system, notes) {
   }
   rules.push(...senseRules(system.attributes?.senses));
   rules.push(...telepathyRule(traits.languages));
-  if ( system.attributes?.senses?.special ) notes.push(`senses: "${system.attributes.senses.special}" by hand`);
+  // A 2024 devil's Darkvision "unimpeded by magical Darkness" is Devil's Sight, as far.
+  const special = system.attributes?.senses?.special;
+  const darkvision = rules.find(rule => rule.id === "sense-darkvision");
+  if ( darkvision && /^\s*\(?unimpeded by magical darkness\)?\s*$/iu.test(special ?? "") ) {
+    rules.push({schemaVersion: 1, id: "sense-devilsSight", type: "GrantSense", data: {sense: "devilsSight", range: darkvision.data.range}});
+  } else if ( special ) notes.push(`senses: "${special}" by hand`);
   const legendary = number(system.resources?.legact?.max);
   if ( legendary ) rules.push({schemaVersion: 1, id: "legendary-actions", type: "GrantResource",
     data: {resourceId: "legendary-action", label: "Legendary Actions", maximum: legendary, recovery: "turn"}});

@@ -44,7 +44,7 @@ test("a 2014 maneuver whose die is its class's superiority die stays by hand, no
     misses: [{text: "@scale.battle-master.die"}]});
 });
 
-test("a 2014 Vampire Weaknesses trait is the vampire's weakness: sunlight's Disadvantage, its damage by hand", () => {
+test("a 2014 Vampire Weaknesses trait is the vampire's weakness: sunlight's Disadvantage, its written damage read", () => {
   const trait = (name, text) => convertItem({...doc("feat", name, "", text), system: {source: LEGACY, description: {value: `<p>${text}</p>`},
     activities: {}}}, {licensed: () => true});
   const read = name => {
@@ -52,11 +52,13 @@ test("a 2014 Vampire Weaknesses trait is the vampire's weakness: sunlight's Disa
     const rule = result.items[0].system.ruleElements.find(entry => entry.id === "sunlight");
     return rule ? [rule.data, result.notes] : null;
   };
-  assertReads(read, {reads: [{text: "Vampire Weaknesses", expected: [{domains: ["attack", "check"], mode: "disadvantage"},
-    ["its damage where it stands (its text) is by hand"]]}],
+  // Its written damage is its sunlight Trigger (dnd5e-converter-trait-reads), so nothing is left by hand.
+  assertReads(read, {reads: [{text: "Vampire Weaknesses", expected: [{domains: ["attack", "check"], mode: "disadvantage"}, []]}],
   misses: [{text: "Night Weaknesses"}]});
-  // No damage in its words, no note.
+  // No damage in its words, no note; damage it can't read stays by hand.
   assert.deepEqual(trait("Vampire Weaknesses", "While in sunlight, it has disadvantage on attack rolls.").notes, []);
+  assert.deepEqual(trait("Vampire Weaknesses", "It takes 4d6 radiant damage when it starts its turn in sunlight. While in sunlight, it has "
+    + "disadvantage on attack rolls.").notes, ["its damage where it stands (its text) is by hand"]);
 });
 
 test("saves whose failure its conditions are all of, by identifier: the PHB and DMG spellings too", () => {

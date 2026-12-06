@@ -560,6 +560,15 @@ test("granted movement sees its creature's conditions: Stride of the Elements' F
   assert.deepEqual([monk(["elemental-attunement"]).getGrantedMovement().length, monk([]).getGrantedMovement().length], [1, 0]);
 });
 
+test("granted senses see their creature's conditions: Echolocation's Blindsight only while not Deafened", () => {
+  const rule = {schemaVersion: 1, id: "sense-blindsight", type: "GrantSense", predicate: {not: {hasCondition: "deafened"}},
+    data: {sense: "blindsight", range: 60}};
+  const bat = statuses => Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [], statuses: new Set(statuses),
+    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "f", uuid: "Actor.b.Item.f", type: "feature",
+      system: {active: true, modifiers: [], ruleElements: [rule]}}]});
+  assert.deepEqual([bat([]).getGrantedSenses().length, bat(["deafened"]).getGrantedSenses().length], [1, 0]);
+});
+
 test("Great Weapon Fighting: a two-handed melee weapon's damage dice roll with min3; a one-handed one's don't", async () => {
   const fs = await import("node:fs");
   const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");

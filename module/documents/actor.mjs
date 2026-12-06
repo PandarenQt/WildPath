@@ -489,7 +489,8 @@ export default class WildPathActor extends Actor {
 
   /** The senses this creature's grants give (`GrantSense`): `{sense, range}`. */
   getGrantedSenses() {
-    return grantedSensesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system});
+    // Its conditions too (Echolocation: no Blindsight while Deafened).
+    return grantedSensesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
   }
 
   /** The light this creature's grants shed (`GrantLight`): `{bright, dim, angle}`. */

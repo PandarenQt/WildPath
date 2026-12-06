@@ -526,7 +526,7 @@ test("older dnd5e data (2014 modules, before activities) converts like the curre
   assert.deepEqual(oldResult.notes, []);
   assert.deepEqual([oldResult.items.map(item => item.type), newResult.items.map(item => item.type)], [["feature"], ["feature"]]);
   // A trait whose rule is not converted keeps its by-hand note, though 2014 text writes "advantage" in lower case.
-  const keenText = {value: "<p>The wolf has advantage on Wisdom (Perception) checks that rely on hearing or smell.</p>"};
+  const keenText = {value: "<p>The lizard has advantage on Dexterity (Stealth) checks made to hide in rocky terrain.</p>"};
   const oldKeen = {...oldClimb, _id: "legacyKeenSens01", name: "Keen Hearing and Smell", system: {...oldClimb.system, description: keenText}};
   const newKeen = {...newClimb, _id: "legacyKeenSens01", name: "Keen Hearing and Smell", system: {...newClimb.system,
     description: {value: keenText.value.replace("advantage", "Advantage")}}};

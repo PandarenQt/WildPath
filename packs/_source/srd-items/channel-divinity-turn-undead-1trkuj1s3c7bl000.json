@@ -54,6 +54,9 @@
           }
         }
       },
+      "tags": [
+        "turn"
+      ],
       "effects": [
         {
           "id": "effect-1",
