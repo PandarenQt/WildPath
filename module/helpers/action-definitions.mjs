@@ -353,6 +353,11 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( definition.rider?.swap && !definition.rider.redirectDamage ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.swap", "A rider's swap trades places with the creature its redirect picks."));
   }
+  if ( (definition.rider?.saveOutcomePolicy != null)
+    && (!["failure", "success"].includes(definition.rider.saveOutcomePolicy) || !definition.save) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.saveOutcomePolicy",
+      "A rider's saveOutcomePolicy is \"failure\" or \"success\", on an Action with a save."));
+  }
   if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
   }

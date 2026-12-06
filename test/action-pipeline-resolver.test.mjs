@@ -1778,6 +1778,38 @@ test("a reaction that counters (Counterspell): its target's failed save asks the
   assert.deepEqual(cast("resolution:wasted", 4).state.results.parentDirective.data, {wastes: true});
 });
 
+test("a rider gated on its save (saveOutcomePolicy: a Jinx's certain miss) changes the parent only on that outcome", async () => {
+  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const jinx = {schemaVersion: 1, id: "action:jinx", label: "Jinx", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 13}},
+    rider: {missChance: {dice: {type: "constant", value: 1}, atLeast: 1}, saveOutcomePolicy: "failure"}};
+  const use = (id, natural, definition=jinx) => {
+    const plan = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+      source: {actorId: "actor-source"}, targets: [target("attacker")]});
+    const request = plan.state.pendingRequests[0];
+    return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
+      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
+        type: request.payload.rollRequest.type, natural, total: natural}}});
+  };
+  const failed = use("resolution:jinxed", 4).state;
+  assert.equal(failed.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
+  assert.deepEqual([failed.results.parentDirective.type, failed.results.parentDirective.data.missChance.missed], ["augment", true]);
+  assert.equal(use("resolution:shrugged", 18).state.results.parentDirective, undefined, "a success leaves the hit a hit");
+  // Without the gate the same rider makes the miss whatever the save did.
+  const {saveOutcomePolicy: _gate, ...ungated} = jinx.rider;
+  assert.equal(use("resolution:ungated", 18, {...jinx, rider: ungated}).state.results.parentDirective.data.missChance.missed, true);
+  // "success" is the other way round: only a save lets the rider through.
+  const onSuccess = {...jinx, rider: {...jinx.rider, saveOutcomePolicy: "success"}};
+  assert.equal(use("resolution:success-saved", 18, onSuccess).state.results.parentDirective.data.missChance.missed, true);
+  assert.equal(use("resolution:success-failed", 4, onSuccess).state.results.parentDirective, undefined);
+  // Validation: "failure" or "success" only, and only beside a save.
+  assert.equal(validateActionDefinition(jinx).ok, true);
+  assert.equal(validateActionDefinition(onSuccess).ok, true);
+  assert.equal(validateActionDefinition({...jinx, rider: {...jinx.rider, saveOutcomePolicy: true}}).ok, false);
+  const {save: _save, ...unsaved} = jinx;
+  assert.equal(validateActionDefinition(unsaved).ok, false);
+});
+
 test("a counter with no save but a check cancels only when its check succeeds, as the check gates stabilize", () => {
   const definition = {schemaVersion: 1, id: "action:dispel", label: "Dispel", costs: {allOf: []}, counters: true,
     targeting: {type: "single", required: true, count: 1}, check: {ability: "wits", dc: {value: 10}}};

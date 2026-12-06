@@ -4276,33 +4276,38 @@ function createPaymentStage() {
         }
       });
 
+      // A rider gated on its own save (`saveOutcomePolicy`: "failure" for a Goblin Hexer's Jinx) does nothing, and rolls
+      // nothing, unless some creature it targeted had that outcome; its Reaction is still spent.
+      const gate = state.actionDefinition?.rider?.saveOutcomePolicy;
+      const own = (gate && !state.results?.saveResolution?.[(gate === "success") ? "successes" : "failures"]?.length)
+        ? null : state.actionDefinition?.rider;
       // Cutting Words: its die is rolled once it is paid for, and that much comes off the attack it answers. Stone's
       // Endurance: its roll comes off the damage of the attack it answers.
-      const penalty = riderRoll(state, input, state.actionDefinition?.rider?.attackPenalty, "penalty");
+      const penalty = riderRoll(state, input, own?.attackPenalty, "penalty");
       if ( penalty?.wait ) return penalty.wait;
-      const reduction = riderRoll(state, input, state.actionDefinition?.rider?.reduceDamage, "reduction");
+      const reduction = riderRoll(state, input, own?.reduceDamage, "reduction");
       if ( reduction?.wait ) return reduction.wait;
       // Cutting Words on a damage roll: its die comes off that roll.
-      const damagePenalty = riderRoll(state, input, state.actionDefinition?.rider?.damagePenalty, "damage-penalty");
+      const damagePenalty = riderRoll(state, input, own?.damagePenalty, "damage-penalty");
       if ( damagePenalty?.wait ) return damagePenalty.wait;
       // Mirror Image: its dice for the duplicates; at `atLeast` or more, the hit on its creature lands on a duplicate.
-      const decoy = riderRoll(state, input, state.actionDefinition?.rider?.missChance, "miss-chance");
+      const decoy = riderRoll(state, input, own?.missChance, "miss-chance");
       if ( decoy?.wait ) return decoy.wait;
       // Cloud Rune, Protective Bond: the creature that takes the damage instead, its creature's pick when there are several.
-      const redirect = redirectChoice(state, services, state.actionDefinition?.rider?.redirectDamage);
+      const redirect = redirectChoice(state, services, own?.redirectDamage);
       if ( redirect?.wait ) return redirect.wait;
       // Nobody may take it (Q47: the one who could moved or fell since it was offered): it fails before it is paid for, so
       // its Reaction and its item's use are not spent, and the Action it answers goes on unchanged.
-      if ( state.actionDefinition?.rider?.redirectDamage && (typeof services?.redirectCandidates === "function") && !redirect?.candidate ) {
+      if ( own?.redirectDamage && (typeof services?.redirectCandidates === "function") && !redirect?.candidate ) {
         return failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING, code: ACTION_RESOLVER_CODES.TARGETING_FAILED,
           reason: "No creature can take the damage instead."});
       }
-      const rider = state.actionDefinition?.rider
-        ? {...clonePlain(state.actionDefinition.rider), ...(penalty ? {attackPenalty: penalty.total} : {}),
+      const rider = own
+        ? {...clonePlain(own), ...(penalty ? {attackPenalty: penalty.total} : {}),
           ...(reduction ? {reduceDamage: reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
           ...(redirect?.candidate ? {redirectTo: redirect.candidate} : {}),
-          ...(decoy ? {missChance: {...clonePlain(state.actionDefinition.rider.missChance), total: decoy.total,
-            missed: decoy.total >= (Number(state.actionDefinition.rider.missChance.atLeast) || 1),
+          ...(decoy ? {missChance: {...clonePlain(own.missChance), total: decoy.total,
+            missed: decoy.total >= (Number(own.missChance.atLeast) || 1),
             // The reaction that made the decoy, so only its own effect loses a duplicate (spendDecoys).
             from: state.actionDefinition.id ?? null,
             // Its creature, keyed as the attack keys its targets.

@@ -949,6 +949,16 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     reaction that made it (`missChance.from`, an object outcome `{type: "decoy", from}`, the result's `decoyFrom`), and
     `spendDecoys` spends a level only from the effect whose Trigger's Action is that one, so Illusory Self never costs a
     Mirror Image duplicate. A decoy with no `from` spends as before.
+  - **`rider.saveOutcomePolicy`** (new, additive, gap cluster p-certain-miss; the same `"failure" | "success"` vocabulary
+    effects and own healing use): on an Action with a `save` it makes its whole rider wait on that save. The payment
+    stage runs after the save, and unless some creature the Action targeted had that outcome (`"failure"`: failed), it
+    rolls none of the rider's dice and sends no directive, so the Action it answers goes on unchanged (its Reaction is
+    still spent). Otherwise the rider applies as usual. Validation refuses any other value, and the key without a
+    `save`. The 2024 Goblin Hexer's Jinx ("hits it with an attack roll ... Saving Throw: ..., the triggering creature.
+    Failure: The attack misses instead.") is the certain decoy above with `saveOutcomePolicy: "failure"`, on the attacker (no
+    `targetChoice`: the event's source) wherever it is (`range: special`). The converter's `missOnFailedSave` reads that
+    wording on a reaction save activity. Its "can see" adds `toSource.{self}.sees`. The same gate fits any rider that a
+    save decides (a homebrew attack penalty or damage reduction that applies only when the attacker fails).
   - **Legacy Parry** text "adds N to its AC against one melee attack that would hit it" now gives its AC bonus (it spent
     the Reaction and did nothing before); its "must see the attacker" adds `toSource.{self}.sees` to its Trigger.
     "Wielding a melee weapon" is not checked, as the 2024 Parry's "holding a weapon" is not.

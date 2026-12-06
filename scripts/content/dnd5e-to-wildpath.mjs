@@ -638,9 +638,24 @@ function reductionAnswer(document, activity) {
   reduces: {dice: {type: "dice", number: count, faces}, ...(bonus ? {bonus} : {})}};
 }
 
+/**
+ * A stat block reaction whose save, made by the attacker, turns the hit into a miss ("Trigger: A creature <it> can see hits
+ * it with an attack roll. Response—Wisdom Saving Throw: DC <n>, the triggering creature. Failure: The attack misses
+ * instead.": the 2024 Goblin Hexer's Jinx), from its text with lookups read: an attack.hit interrupt on itself by another
+ * creature, asked only while it sees the attacker when "can see" says so, and a certain miss gated on that save
+ * (`missesOnFailedSave`). Null for any other text.
+ */
+export function missOnFailedSave(text) {
+  const found = /\bTrigger: A creature (?:[^.]*?\b(can see) )?[^.]*?\bhits (?:it|you|the [\w' -]+) with an attack roll\.\s*Response\W{1,3}\w+ Saving Throw:[^.]*\bthe triggering creature\.\s*Failure: The attack misses instead\./iu
+    .exec(String(text ?? ""));
+  if ( !found ) return null;
+  return {event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}", notSourceTokenId: "{self}"},
+    ...(found[1] ? {triggerPredicate: {equals: {path: "toSource.{self}.sees", value: true}}} : {}), missesOnFailedSave: true};
+}
+
 /** The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels or damage it reduces). */
 const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
-  ?? reductionAnswer(document, activity);
+  ?? reductionAnswer(document, activity) ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
 
 /**
  * The pool a spell's energy is stored in ("the spell's energy ... is stored in the rod": a Rod of Absorption), beside its
@@ -4628,6 +4643,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...definition, range: {type: "self"}, targeting: {type: "self"},
         rider: {missChance: {dice: {type: "constant", value: 1}, atLeast: 1}}};
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
+    }
+    // Jinx: the attacker (the event's source, wherever it is) saves; on a failure the hit on it misses, the same certain
+    // decoy, gated on that save (`saveOutcomePolicy: "failure"`).
+    if ( reaction?.missesOnFailedSave && definition.save ) {
+      definition = {...definition, range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+        rider: {missChance: {dice: {type: "constant", value: 1}, atLeast: 1}, saveOutcomePolicy: "failure"}};
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("rolled (save)") && !note.startsWith("not automated")));
     }
     // "adds 2 to its AC against that attack" (a Parry; dnd5e keeps the 2 in its activity's roll): that much AC on itself
     // until the attack is over.
