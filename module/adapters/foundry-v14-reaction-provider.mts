@@ -145,13 +145,14 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
       triggers.push(...reactions.map(entry => entry.trigger));
       gates.push(...reactions.flatMap(entry => entry.gate ?? []));
       const watching = reactions.filter(entry => entry.event === MOVEMENT_EVENT);
-      // An `asOpportunity` reaction watches its creature's Opportunity Attack reach, not its own Action's range.
+      // An `asOpportunity` reaction watches its creature's Opportunity Attack reach, not its own Action's range; a
+      // `besideOpportunity` one judges its own reach in its predicate, so it leaves the shared reach alone (0).
       const opportunityReach = watching.some(entry => entry.data.asOpportunity === true) ? opportunityDefinition(token)?.definition : null;
       if ( watching.length ) observers.push({
         id: token.id,
         token,
-        reachFields: Math.max(...watching.map(entry => reachFields(((entry.data.asOpportunity === true) ? opportunityReach : null)
-          ?? entry.definition, scene))),
+        reachFields: Math.max(...watching.map(entry => (entry.data.besideOpportunity === true) ? 0
+          : reachFields(((entry.data.asOpportunity === true) ? opportunityReach : null) ?? entry.definition, scene))),
         context: {hostile: tokensHostile(token, mover)}
       });
     }
@@ -399,7 +400,13 @@ function tokenReactions(token: TokenLike, {avoidedModes = [], scene}: {avoidedMo
         // A `related` part (its creature's summoner) judged now: the event's context does not name its creature.
         const ownPredicate = (bindRelated as (predicate: unknown, context: Data) => Data | null)(
           data.triggerPredicate ?? data.eventPredicate ?? null, {actor, owner: item});
-        const predicate = opportunity ? (ownPredicate ? {all: [opportunity, ownPredicate]} : opportunity) : ownPredicate;
+        // `besideOpportunity`: offered when the mover enters its own Action's reach (Reactive Strike's glaive watches 10 ft
+        // where its dagger Opportunity Attack watches 5), judged on the step's distances, not the shared observer's reach.
+        const own = ((data.besideOpportunity === true) && scene) ? reachFields(definition.definition, scene) : null;
+        const entering = (own === null) ? null : {all: [{not: {atMost: {path: "event.data.relations.{self}.before", value: own}}},
+          {atMost: {path: "event.data.relations.{self}.after", value: own}}]};
+        const gated = entering ? (ownPredicate ? {all: [entering, ownPredicate]} : entering) : ownPredicate;
+        const predicate = opportunity ? (gated ? {all: [opportunity, gated]} : opportunity) : gated;
         const trigger = reactionTrigger({
           id: `reaction:${token.id}:${item.id}:${String(element.id ?? "trigger")}${data.eachAction ? `:${actionItem!.id}` : ""}`,
           event,
@@ -463,12 +470,12 @@ function usesOf(uses: unknown, actor: ActorLike) {
 
 /**
  * Whether any Item of `token`'s creature has a reaction to movement, active or not; one offered beside its Opportunity
- * Attack (`asOpportunity`) does not count.
+ * Attack (`asOpportunity`, or `besideOpportunity`: Reactive Strike's attack on a creature entering its reach) does not count.
  */
 function ownsMovementReaction(token: TokenLike) {
   return [...(token.actor?.items ?? [])].some(item => (item.system?.ruleElements ?? []).some(element => (element.type === "Trigger")
     && ((element.data as Data | undefined)?.kind === "reaction") && ((element.data as Data | undefined)?.event === MOVEMENT_EVENT)
-    && ((element.data as Data | undefined)?.asOpportunity !== true)));
+    && ((element.data as Data | undefined)?.asOpportunity !== true) && ((element.data as Data | undefined)?.besideOpportunity !== true)));
 }
 
 /** An Opportunity Attack's trigger, never against movement in `avoidedModes` (Flyby's flight). */

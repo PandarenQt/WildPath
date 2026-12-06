@@ -494,7 +494,8 @@ ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeed
 - `asOpportunity: true` offers it exactly when its creature's Opportunity Attack could be, beside that attack;
   `eachAction` (a predicate over `{tags: actionTags, action}`) makes one option of each matching Action Item of its
   creature; `replaceCost: {from, to}` pays its Action's `from` capability as `to`. War Caster's reactive spell is the
-  three together (reactions.md).
+  three together (reactions.md). `besideOpportunity: true` (movement only) keeps the common Opportunity Attack offered
+  beside a movement reaction of its own, which is offered when the mover enters its own Action's reach (Reactive Strike).
 
 **Reactions an effect carries.** A reaction Trigger with an inline `data.action` may sit on an effect's `ruleElements`
 (a custom effect an Action applies). While the effect is on a creature, that creature has the reaction

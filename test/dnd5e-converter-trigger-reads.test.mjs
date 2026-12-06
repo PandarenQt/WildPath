@@ -1,0 +1,118 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {convertItem, entersReachAnswer, spellInSpaceAnswer} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
+
+// Gap-analysis G2 read-trigger: a spell cast inside a creature's space answered at once (spellInSpaceAnswer), and a
+// reaction attack on a creature entering its reach (entersReachAnswer). Synthetic documents in dnd5e's shape; all wording
+// is our own.
+const SOURCE = {book: "", license: "", rules: "2024"};
+const options = {licensed: () => true};
+const activity = (type, name, data={}) => ({_id: `act${type}${name}`.replace(/\W/g, "").padEnd(16, "0").slice(0, 16), type, sort: 0, name,
+  activation: {type: "action", override: false, condition: ""}, range: {units: "self", override: false},
+  target: {override: false, template: {}, affects: {type: "creature", count: "1"}}, effects: [], consumption: {targets: []}, ...data});
+const feat = (name, text, activities) => ({_id: `f${name}`.replace(/\W/g, "").padEnd(16, "0").slice(0, 16), name, type: "feat", effects: [],
+  system: {identifier: "", source: SOURCE, type: {value: "feat"}, description: {value: text},
+    activities: Object.fromEntries(activities.map(entry => [entry._id, entry]))}});
+
+/** A stat block's save on a spell cast in its space, as dnd5e writes it: its affected creature a lookup, an area of its own. */
+const zone = (text, affects={type: "creature", special: "that casts a spell"}) => activity("save", "", {
+  target: {override: false, template: {type: "square", size: "15", units: "ft"}, affects},
+  save: {ability: ["wis"], dc: {calculation: "", formula: "13"}}, damage: {parts: [], onSave: "none"}});
+const LOOKUP_ZONE = "<p><em>Wisdom Saving Throw:</em> DC 13, any [[lookup @target.affects.type activity=x]] [[lookup "
+  + "@target.affects.special activity=x]] while inside the [[lookup @name lowercase]]’s space.</p><p><em>Failure:</em> The spell "
+  + "fails and is wasted.</p>";
+
+test("a save on any creature casting a spell in its space is a counter used at once (spellInSpaceAnswer)", () => {
+  const read = ([text, affects]) => spellInSpaceAnswer(feat("Gloom Cloud", text, []), zone(text, affects));
+  const answer = wastes => ({event: "action.declared", match: {phase: "interrupt", tagsAll: ["spell"], notSourceTokenId: "{self}"},
+    triggerPredicate: {atMost: {path: "toSource.{self}.distance", value: 0}}, counters: true, always: true, ...(wastes ? {wastes} : {})});
+  assertReads(read, {
+    reads: [
+      {name: "lookups", text: [LOOKUP_ZONE], expected: answer(true)},
+      {name: "plain words, not wasted", text: ["<p>Any creature that casts a spell while in the murk's space must succeed on a DC 13 "
+        + "Wisdom saving throw. Failure: The spell fails.</p>", {type: "creature", special: ""}], expected: answer(false)}],
+    misses: [
+      {name: "within some distance, not its space", text: ["<p>Any creature that casts a spell while within 10 feet of the murk must make a "
+        + "DC 13 Wisdom saving throw. Failure: The spell fails.</p>"]},
+      {name: "its failure does something else", text: [LOOKUP_ZONE.replace("The spell fails and is wasted.", "It takes 2d6 Cold damage.")]},
+      {name: "the affected creature is another", text: [LOOKUP_ZONE, {type: "creature", special: "that moves"}]}]});
+  assert.equal(spellInSpaceAnswer(feat("Gloom Cloud", LOOKUP_ZONE, []), {...zone(LOOKUP_ZONE), type: "damage"}), null, "a save activity only");
+});
+
+test("a spell cast in its space: its own Action, free, at the caster, cancelling a failed save's spell whatever its side", () => {
+  const result = convertItem(feat("Gloom Cloud", LOOKUP_ZONE, [zone(LOOKUP_ZONE)]), options);
+  const [item] = result.items;
+  const {definition} = item.system;
+  assert.deepEqual(definition.costs, {allOf: []});
+  assert.deepEqual([definition.range, definition.targeting, definition.area], [{type: "special"}, {type: "single", required: true, count: 1},
+    undefined], "the caster alone, not dnd5e's area");
+  assert.deepEqual([definition.counters, definition.wastes, definition.save.ability], [true, true, "wits"]);
+  assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
+  assert.deepEqual(item.system.ruleElements.find(rule => rule.type === "Trigger").data, {kind: "reaction", event: "action.declared",
+    match: {phase: "interrupt", tagsAll: ["spell"], notSourceTokenId: "{self}"},
+    triggerPredicate: {atMost: {path: "toSource.{self}.distance", value: 0}}});
+  assert.equal(item.flags.wildpath.reactionPolicy, "always", "no choice: it happens on every such spell");
+  assert.ok(!result.notes.some(note => note.startsWith("rolled (save)")), "what it does is no longer by hand");
+
+  // Another save keeps dnd5e's Action and area.
+  const other = LOOKUP_ZONE.replace("The spell fails and is wasted.", "It takes 2d6 Cold damage.");
+  const plain = convertItem(feat("Gloom Cloud", other, [zone(other)]), options).items[0];
+  assert.equal(plain.system.definition.counters, undefined);
+  assert.ok(plain.system.definition.area, "its area kept");
+  assert.equal(plain.flags.wildpath.reactionPolicy, undefined);
+});
+
+const STRIKE = "<p><strong>Butt Swing.</strong> After you attack with a Quarterstaff, you can make a Bonus Action attack.</p>"
+  + "<p><strong>Reactive Strike.</strong> While you’re holding a Quarterstaff, a Spear, or a weapon that has the Heavy and Reach "
+  + "properties, you can take a Reaction to make one melee attack against a creature that enters the reach you have with that weapon.</p>";
+const reactive = () => activity("utility", "Reactive Strike", {activation: {type: "reaction", override: false, condition: ""}});
+
+test("a Reaction attack on a creature entering its reach with a named weapon is read (entersReachAnswer)", () => {
+  const read = text => entersReachAnswer(feat("Long Haft", text, []), reactive());
+  const answer = bases => ({event: "movement.transition-proposed", match: {phase: "interrupt"}, besideOpportunity: true,
+    triggerPredicate: {equals: {path: "event.data.relations.{self}.context.hostile", value: true}},
+    eachAction: {all: [{tagsAll: ["attack:melee"]}, {oneOf: {path: "action.attack.weapon.base", values: bases}}]},
+    replaceCost: {from: "action", to: "reaction"}});
+  assertReads(read, {
+    reads: [
+      {name: "two weapons and the Heavy and Reach phrase", text: STRIKE,
+        expected: answer(["quarterstaff", "spear", "glaive", "halberd", "lance", "pike"])},
+      {name: "one weapon", text: "<p>While you're holding a Trident, you can take a Reaction to make one melee attack against a creature "
+        + "that enters the reach you have with that weapon.</p>", expected: answer(["trident"])},
+      {name: "two-word weapons by their WildPath bases", text: "<p>While you're holding a War Pick or a Light Hammer, you can take a "
+        + "Reaction to make one melee attack against a creature that enters the reach you have with that weapon.</p>",
+        expected: answer(["war-pick", "light-hammer"])}],
+    misses: [
+      {name: "leaving its reach", text: STRIKE.replace("enters the reach", "leaves the reach")},
+      {name: "no weapon held", text: "<p>You can take a Reaction to make one melee attack against a creature that enters the reach you "
+        + "have with that weapon.</p>"},
+      {name: "a holding clause naming no weapon", text: "<p>While you're holding a weapon, you can take a Reaction to make one melee "
+        + "attack against a creature that enters the reach you have with that weapon.</p>"}]});
+  assert.equal(entersReachAnswer(feat("Long Haft", STRIKE, []), activity("attack", "Reactive Strike")), null, "a utility activity only");
+});
+
+test("Reactive Strike: a Trigger offering its weapon attacks for the Reaction, beside the Opportunity Attack", () => {
+  const result = convertItem(feat("Long Haft", STRIKE, [reactive()]), options);
+  const item = result.items.find(entry => entry.name === "Long Haft (Reactive Strike)") ?? result.items[0];
+  const rule = item.system.ruleElements.find(entry => entry.type === "Trigger");
+  assert.equal(rule.data.event, "movement.transition-proposed");
+  assert.equal(rule.data.besideOpportunity, true);
+  assert.deepEqual(rule.data.replaceCost, {from: "action", to: "reaction"});
+  assert.deepEqual(rule.data.eachAction.all[1].oneOf.values, ["quarterstaff", "spear", "glaive", "halberd", "lance", "pike"]);
+  assert.equal(evaluateRuleElement(rule, {}).ok, true);
+  assert.ok(!result.notes.some(note => note.startsWith("not automated")), "its utility is no longer by hand");
+  // Without the reach sentence it stays a utility used by hand.
+  const plain = convertItem(feat("Long Haft", STRIKE.replace("enters the reach", "leaves the reach"), [reactive()]), options);
+  assert.ok(!plain.items.some(entry => entry.system.ruleElements?.some(element => element.type === "Trigger")));
+  assert.ok(plain.notes.some(note => note.startsWith("not automated (utility)")));
+});
+
+test("besideOpportunity answers movement only", () => {
+  const rule = {schemaVersion: 1, id: "beside", type: "Trigger", data: {kind: "reaction", event: "movement.transition-proposed",
+    match: {phase: "interrupt"}, besideOpportunity: true}};
+  assert.equal(evaluateRuleElement(rule, {}).ok, true);
+  assert.equal(evaluateRuleElement({...rule, data: {...rule.data, event: "attack.hit"}}, {}).ok, false);
+});

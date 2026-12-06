@@ -615,6 +615,53 @@ function spellAnswer(document, activity) {
     : (/\bexplodes\b/iu.test(paragraph) ? {byHand: "an explosion past its most charges"} : {}))};
 }
 
+/**
+ * A save its creature forces on "any creature that casts a spell while inside the <creature>'s space", whose failure is
+ * "The spell fails" (2024 Haunting Revenant's Haunted Zone), as a `counters` Trigger used at once on any spell cast from
+ * its space (a caster sharing a grid field with it: footprint distance 0), friend or foe; "and is wasted" spends what
+ * cast it. dnd5e gives it a Magic action and an area; its activity's affected creature may be a lookup, read here as its
+ * words. Null for any other activity.
+ */
+export function spellInSpaceAnswer(document, activity) {
+  if ( activity?.type !== "save" ) return null;
+  const affects = activity.target?.affects ?? {};
+  const text = lookupsRead(plainText(document).replace(/\[\[lookup @target\.affects\.(type|special)\b[^\]]*\]\]/gu,
+    (_, key) => String(affects[key] ?? "")));
+  if ( !/\bany creature that casts a spell while (?:inside|in) (?:its|the [^.]{1,40}?'s) space\b/iu.test(text)
+    || !/\bThe spell fails\b/iu.test(text) ) return null;
+  return {event: "action.declared", match: {phase: "interrupt", tagsAll: ["spell"], notSourceTokenId: "{self}"},
+    triggerPredicate: {atMost: {path: "toSource.{self}.distance", value: 0}}, counters: true, always: true,
+    ...(/\bThe spell fails and is wasted\b/iu.test(text) ? {wastes: true} : {})};
+}
+
+/** 2024 weapons with both the Heavy and Reach properties, by dnd5e base item ("a weapon that has the Heavy and Reach properties"). */
+const HEAVY_REACH_BASES = Object.freeze(["glaive", "halberd", "lance", "pike"]);
+
+/**
+ * "While you're holding a Quarterstaff, a Spear, or a weapon that has the Heavy and Reach properties, you can take a
+ * Reaction to make one melee attack against a creature that enters the reach you have with that weapon" (2024 Polearm
+ * Master's Reactive Strike), on a utility activity: a hostile creature entering a weapon's reach offers that melee weapon
+ * Action of one of those bases for its Reaction (`eachAction`, `replaceCost`), beside its Opportunity Attack
+ * (`besideOpportunity`, which judges each weapon's own reach). Its bases: each weapon named (through WEAPON_BASES, as
+ * weaponOf), and HEAVY_REACH_BASES for the Heavy and Reach phrase. Null for any other activity, or a holding clause
+ * naming none. Hostile only, though the text says "a creature": as Baldur's Gate 3's, so an ally's step prompts nothing.
+ */
+export function entersReachAnswer(document, activity) {
+  if ( activity?.type !== "utility" ) return null;
+  const text = plainText(document).replace(/’/gu, "'");
+  const held = /\bWhile you're holding ([^.]+?), you can take a Reaction to make one melee attack against a creature that enters the reach you have with that weapon\b/iu
+    .exec(text)?.[1];
+  if ( !held ) return null;
+  const bases = [...[...held.matchAll(/\ban? ([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b/gu)].map(match => match[1].toLowerCase().replace(/\W/gu, ""))
+    .map(key => WEAPON_BASES[key] ?? key),
+    ...(/\ba weapon that has the Heavy and Reach properties\b/iu.test(held) ? HEAVY_REACH_BASES : [])];
+  if ( !bases.length ) return null;
+  return {event: "movement.transition-proposed", match: {phase: "interrupt"}, besideOpportunity: true,
+    triggerPredicate: {equals: {path: "event.data.relations.{self}.context.hostile", value: true}},
+    eachAction: {all: [{tagsAll: ["attack:melee"]}, {oneOf: {path: "action.attack.weapon.base", values: [...new Set(bases)]}}]},
+    replaceCost: {from: "action", to: "reaction"}};
+}
+
 /** "the staff explodes as if you activated its Retributive Strike": the item's own Action it runs past its most charges. */
 const OVERFILL_AS = /\bexplodes as if you activated its ([A-Z][\w'’]*(?: [A-Z][\w'’]*)*)/u;
 
@@ -683,9 +730,13 @@ export function knowsDefenses(text) {
   return {marked: marked ? slugify(marked.replace(/['’]/gu, "")) : null};
 }
 
-/** The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels or damage it reduces). */
+/**
+ * The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels, damage it reduces or a
+ * creature entering its reach).
+ */
 const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
-  ?? reductionAnswer(document, activity) ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
+  ?? reductionAnswer(document, activity) ?? entersReachAnswer(document, activity)
+  ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
 
 /**
  * The pool a spell's energy is stored in ("the spell's energy ... is stored in the rod": a Rod of Absorption), beside its
@@ -4668,8 +4719,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const choices = taken?.choices ?? null;
     const title = common => ` (${common.charAt(0).toUpperCase()}${common.slice(1)})`;
     // A reaction its 2024 text triggers (Shield, Parry, Counterspell): a Trigger on its Action, which the engine offers.
-    const reaction = (activation === "reaction") ? reactionOf(document, activity) : (retaliates ? RETALIATION : null);
+    // A spell cast in its space (spellInSpaceAnswer) is answered at once, whatever activation dnd5e gives it.
+    const inSpace = (activation === "reaction") ? null : spellInSpaceAnswer(document, activity);
+    const reaction = (activation === "reaction") ? reactionOf(document, activity) : (retaliates ? RETALIATION : inSpace);
     if ( retaliates ) definition = {...definition, ...structuredClone(RETALIATION_ACTION)};
+    // At its caster alone, not dnd5e's area.
+    if ( inSpace ) {
+      const {area: _area, ...rest} = definition;
+      definition = {...rest, ...structuredClone(RETALIATION_ACTION)};
+    }
     // Its failed save cancels the spell it answers (or its use, with no save): that is what it does.
     if ( reaction?.counters ) {
       definition = {...definition, counters: true, ...(reaction.wastes ? {wastes: true} : {})};
@@ -4739,8 +4797,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
           type: "GrantResistance", data: {damageTypes: [], wholeHit: true}}]}]};
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
     }
-    // Its Trigger brings a common Action (Retaliation's melee attack), so its own utility does nothing more.
-    if ( reaction?.commonAction ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
+    // Its Trigger brings a common Action (Retaliation's melee attack) or its creature's own (Reactive Strike's weapon
+    // attacks), so its own utility does nothing more.
+    if ( reaction?.commonAction || reaction?.eachAction ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
     if ( reaction?.reduces || reaction?.redirect || reaction?.reducesPush ) {
       const {healing: _healing, ...rest} = definition;
       // The sizes its target or text allows the creature picked (the 2024 Goblin Boss's activity target: "a Small or Medium
@@ -4809,6 +4868,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       triggerPredicate: onHit.triggerPredicate, whileStatus: onHit.whileStatus, ownTurn: onHit.ownTurn} : null);
     if ( trigger ) reacting.system.ruleElements.push({schemaVersion: 1, id: "reaction", type: "Trigger",
       data: {kind: "reaction", event: trigger.event, match: trigger.match, ...(trigger.commonAction ? {commonAction: trigger.commonAction} : {}),
+        ...(trigger.eachAction ? {eachAction: structuredClone(trigger.eachAction), replaceCost: structuredClone(trigger.replaceCost)} : {}),
+        ...(trigger.besideOpportunity ? {besideOpportunity: true} : {}),
         ...(trigger.triggerPredicate ? {triggerPredicate: structuredClone(trigger.triggerPredicate)} : {}),
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
         ...(trigger.ownTurn ? {ownTurn: true} : {}),
@@ -4830,8 +4891,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( flurry ) reacting.system.ruleElements.push(structuredClone(FLURRY_POOL));
     if ( activity === followUp?.activity ) reacting.system.ruleElements.push({schemaVersion: 1, id: `${followUp.resourceId}-uses`,
       type: "GrantResource", data: {resourceId: followUp.resourceId, label: activity.name || document.name, maximum: 1, recovery: "turn"}});
-    // Retaliation is no choice: it happens whenever it is hit (`reactionPolicy: always`).
-    if ( retaliates || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
+    // Retaliation is no choice: it happens whenever it is hit (`reactionPolicy: always`); a spell cast in its space alike.
+    if ( retaliates || reaction?.always || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
     if ( reaction?.overfillsAs ) overfills.push({item: reacting, name: reaction.overfillsAs});
     items.push(reacting);
     made.set(listed._id, reacting);

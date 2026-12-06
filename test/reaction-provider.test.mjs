@@ -84,6 +84,45 @@ test("every creature makes Opportunity Attacks, unless its own content does, it 
     "Disengage stops the common Opportunity Attack");
 });
 
+test("a movement reaction marked besideOpportunity keeps its creature's common Opportunity Attack (Reactive Strike)", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const entering = {schemaVersion: 1, id: "reactive-strike", type: "Trigger", data: {kind: "reaction", event: "movement.transition-proposed",
+    match: {phase: "interrupt"}, besideOpportunity: true,
+    triggerPredicate: {equals: {path: "event.data.relations.{self}.context.hostile", value: true}},
+    eachAction: {all: [{tagsAll: ["attack:melee"]}, {oneOf: {path: "action.attack.weapon.base", values: ["glaive"]}}]},
+    replaceCost: {from: "action", to: "reaction"}}};
+  const weapon = (id, base, reach) => ({id, name: id, type: "action", system: {active: true, definition: {schemaVersion: 1, id: `action:${id}`,
+    label: id, costs: {allOf: [{capability: "action", amount: 1}]}, range: {type: "reach", distance: {value: reach, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac", weapon: {base}},
+    damage: [{id: "blade", expression: {type: "constant", value: 4}, damageType: "slashing"}]}}});
+  const feat = data => ({id: "haft", name: "Long Haft", type: "feature", system: {active: true, ruleElements: [{...entering, data}]}});
+  const ids = (data, swordFirst=false) => {
+    const mover = token("mover", 1);
+    const glaive = weapon("glaive", "glaive", 10);
+    const sword = weapon("sword", "longsword", 5);
+    const guard = token("guard", -1, [feat(data), ...(swordFirst ? [sword, glaive] : [glaive, sword])]);
+    const services = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, guard]}, token: mover});
+    return services;
+  };
+  const services = ids(entering.data);
+  assert.deepEqual(services.reactions.triggers.map(trigger => trigger.id),
+    ["reaction:guard:haft:reactive-strike:glaive", "reaction:guard:common-opportunity"], "its glaive only, and the Opportunity Attack stays");
+  const [glaive] = services.reactions.triggers;
+  assert.deepEqual(glaive.reaction.action.costs.allOf.map(cost => cost.capability), ["reaction"]);
+  assert.equal(services.movement.observers[0].reachFields, 2, "its glaive Opportunity Attack watches 10 ft");
+  const step = (before, after) => ({event: {data: {relations: {guard: {before, after, context: {hostile: true}}}}}});
+  assert.deepEqual([[3, 2], [2, 1], [3, 3]].map(([before, after]) => evaluatePredicate(glaive.predicate, step(before, after)).ok),
+    [true, false, false], "offered on entering the glaive's 10 ft only");
+  // A 5-ft longsword Opportunity Attack keeps its own reach; the glaive's option still judges 10 ft.
+  const swordFirst = ids(entering.data, true);
+  assert.equal(swordFirst.movement.observers[0].reachFields, 1, "the Opportunity Attack watches the longsword's 5 ft");
+  const [early] = swordFirst.reactions.triggers;
+  assert.deepEqual([[3, 2], [2, 1]].map(([before, after]) => evaluatePredicate(early.predicate, step(before, after)).ok), [true, false]);
+  const {besideOpportunity: _beside, ...replacing} = entering.data;
+  assert.deepEqual(ids(replacing).reactions.triggers.map(trigger => trigger.id), ["reaction:guard:haft:reactive-strike:glaive"],
+    "without it, its own movement reaction replaces the common one");
+});
+
 test("Flyby: a creature that avoids Opportunity Attacks while flying provokes none when it flies out of reach", async () => {
   const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const {opportunityAttackAvoidanceFromRuleElements} = await import("../module/helpers/rule-elements.mjs");

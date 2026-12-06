@@ -321,6 +321,12 @@ converter, by dnd5e identifier):
   these counters and Counterspell alike. A cancelled spell's
   resources are always spent (`wastes`, the Staff's absorbed spell too): only Counterspell keeps the slot. A save-gated
   counter carries `wastes` the same way, and a counter with a `check` but no save cancels only on a successful check.
+- **A spell cast inside a creature's space (2026-12-06, gap read-trigger).** The converter's `spellInSpaceAnswer` reads a
+  save on "any creature that casts a spell while inside the <creature>'s space" whose failure is "The spell fails" (2024
+  Haunting Revenant's Haunted Zone; its affected creature may be dnd5e's lookups, read as their words) as its own free
+  Action at the caster, dnd5e's Magic action and area dropped: a save-gated `counters` (`wastes` for "and is wasted"), on
+  `action.declared` tagged `spell` from another creature whose space shares a grid field with it
+  (`toSource.{self}.distance` at most 0), friend or foe, set to Always.
 
 Live (two browsers, 2026-10-19):
 - Player1's QA Fighter hit the Bandit Captain (22). The GM was offered Parry and used it: the attack was checked again
@@ -872,6 +878,21 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     reading the Trigger's own `asOpportunity`/`opportunity` there. A spell cast from a magic item counts. War Caster is
     premium-only (PHB), so the SRD packs do not change; the premium PHB gets it on its next reconvert. Not checked in live
     Foundry.
+  - **A reaction beside the Opportunity Attack (2026-12-06, gap read-trigger).** `besideOpportunity: true` (event
+    `movement.transition-proposed` only, validated) keeps a movement reaction from counting as its creature's own
+    (`ownsMovementReaction`), so the common Opportunity Attack is still offered, and offers it when the mover enters its
+    own Action's reach (the step's `before` past it, `after` within it), leaving the creature's shared observer reach
+    (its Opportunity Attack's) alone, so a 5-ft dagger Opportunity Attack and a 10-ft glaive option each keep theirs. The
+    converter's `entersReachAnswer` reads 2024 Polearm Master's Reactive Strike ("While you're holding a Quarterstaff, a
+    Spear, or a weapon that has the Heavy and Reach properties, you can take a Reaction to make one melee attack against a
+    creature that enters the reach you have with that weapon") on its utility activity as `besideOpportunity`,
+    `triggerPredicate` `relations.{self}.context.hostile` (hostile only, as Baldur's Gate 3's, though the text says "a
+    creature"), `eachAction: {all: [{tagsAll:
+    ["attack:melee"]}, {oneOf: {path: "action.attack.weapon.base", values: [...]}}]}` (each weapon named, and glaive,
+    halberd, lance and pike for "Heavy and Reach"; a two-word name through WEAPON_BASES) and `replaceCost: {from:
+    "action", to: "reaction"}`. Each weapon is offered on entering its own reach. shortcut: its attack counts as an
+    Opportunity Attack for rules about them, as War Caster's does. Premium-only
+    (PHB): the SRD packs do not change. Not checked in live Foundry.
 
   - **Creature types (2026-10-21).** An NPC carries its creature type (`details.type`, `details.subtype`, converted from
     dnd5e; a custom one is its label), a character `humanoid`. A reaction's predicates see the first target's

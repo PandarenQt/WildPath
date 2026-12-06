@@ -1355,9 +1355,12 @@ function triggerRuleElement(ruleElement) {
   if ( ((data.kind ?? data.triggerKind) === "shared-healing") && (data.from != null) && (data.from !== "summoner") ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A shared-healing Trigger's from must be summoner.");
   }
-  // A reaction offered as its creature's Opportunity Attack (War Caster's spell) answers movement only.
+  // A reaction offered as its creature's Opportunity Attack (War Caster's spell), or beside it, answers movement only.
   if ( (data.asOpportunity === true) && (event !== "movement.transition-proposed") ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "An asOpportunity Trigger's event is movement.transition-proposed.");
+  }
+  if ( (data.besideOpportunity === true) && (event !== "movement.transition-proposed") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A besideOpportunity Trigger's event is movement.transition-proposed.");
   }
   if ( (data.eachAction != null) && ((typeof data.eachAction !== "object") || Array.isArray(data.eachAction)
     || (evaluatePredicate(data.eachAction, {tags: []}).code === PREDICATE_CODES.INVALID)) ) {
