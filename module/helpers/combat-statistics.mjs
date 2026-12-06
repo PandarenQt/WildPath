@@ -438,7 +438,8 @@ export function resolveActorSaveStatistic(actor, ability=null, domains=[]) {
     {tags: ability ? [ability] : []}), actor, ability);
   if ( !save ) return save;
   const own = [ability ? `save.${ability}` : null, "save"];
-  const minimum = {...naturalMinimum(actor, own), ...scoreMinimum(actor, own, ability)};
+  // A floor on the further domains counts too (Starry Form's Dragon: `concentration`).
+  const minimum = {...naturalMinimum(actor, [...own, ...domains]), ...scoreMinimum(actor, own, ability)};
   if ( actor?.system?.abilities?.[ability]?.saveProficient !== true ) return {...save, ...minimum};
   const proficiency = actorProficiencyBonus(actor);
   return {...save, totalModifier: save.totalModifier + proficiency, proficiency, ...minimum};

@@ -6104,7 +6104,11 @@ test("silent class features and feats become rules: Eldritch Hex, Eldritch Strik
     ["Aura", 30, "allies", true, ["frightened"]]);
 
   const twinkling = feat("twinkling-constellations", "Twinkling Constellations");
-  assert.deepEqual([silent(twinkling.notes), twinkling.notes.some(note => /Fly Speed.*by hand/u.test(note))], [false, true]);
+  // The Dragon's Fly Speed while Starry Form's Dragon status is on; changing constellation each turn stays by hand.
+  assert.deepEqual([silent(twinkling.notes), twinkling.notes.some(note => /Fly Speed/u.test(note)), twinkling.notes.some(note => /changing constellation/u.test(note))],
+    [false, false, true]);
+  assert.deepEqual(twinkling.items[0].system.ruleElements.map(({type, predicate, data}) => ({type, predicate, data})), [{type: "GrantMovement",
+    predicate: {hasCondition: "starry-form-dragon"}, data: {mode: "fly", distance: 20, hover: true}}]);
 
   const wrath = feat("genies-wrath", "Genie's Wrath");
   assert.equal(silent(wrath.notes), false);

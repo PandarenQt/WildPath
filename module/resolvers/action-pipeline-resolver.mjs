@@ -4193,6 +4193,8 @@ function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=nu
   // The DC stays on the authority (the chooser projection never sends it); the roller sees a plain save.
   const bonus = Number.isFinite(check.saveBonus) ? check.saveBonus + extra : (extra || null);
   const dice = bonusDiceRequest(check.saveDice, {known: bonus != null, value: bonus});
+  // Its d20's floor (Starry Form's Dragon: `check.naturalMinimum`), its bonus dice kept.
+  const floor = naturalMinimumRequest(check.naturalMinimum, dice.definition);
   const mode = rollMode ? combineRollModes([check.rollMode, rollMode].filter(Boolean)) : check.rollMode;
   return createD20RollRequest({
     id: requestId,
@@ -4205,8 +4207,8 @@ function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=nu
     target: state.source ?? null,
     chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
     authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
-    ...(dice.definition ? {definition: dice.definition} : {}),
-    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...(dice.expected ?? {})},
+    ...((floor.definition ?? dice.definition) ? {definition: floor.definition ?? dice.definition} : {}),
+    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...(dice.expected ?? {}), ...floor.expected},
     // Rolled as a save (its save modes apply), named on the card as what it is.
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "concentration", ability: check.ability,
       labelKey: "WILDPATH.CHAT.Roll.Concentration"}

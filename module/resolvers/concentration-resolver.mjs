@@ -476,6 +476,7 @@ function normalizeConcentrationCheckResultInput(value) {
     roll: {
       total: finiteNumber(rollSource?.total ?? rollSource?.value ?? rollSource?.amount),
       die: finiteNumber(rollSource?.die ?? rollSource?.natural ?? rollSource?.d20),
+      ...((finiteNumber(rollSource?.naturalMinimum) > 1) ? {naturalMinimum: finiteNumber(rollSource.naturalMinimum)} : {}),
       ability: rollSource?.ability ?? rollSource?.slug ?? rollSource?.key ?? null,
       formula: rollSource?.formula ?? null,
       mode: rollSource?.mode ?? null,
@@ -749,6 +750,8 @@ function normalizeConcentrationState(state, target) {
     saveBonus: finiteNumber(state.saveBonus ?? concentration.saveBonus),
     // Its bonus dice (Bless, Synaptic Static's 1d4 off), rolled with the d20.
     saveDice: clonePlain(state.saveDice ?? concentration.saveDice ?? []) ?? [],
+    // Its d20's floor (Starry Form's Dragon), carried to its roll request.
+    ...((finiteNumber(state.naturalMinimum) > 1) ? {naturalMinimum: finiteNumber(state.naturalMinimum)} : {}),
     rollMode: state.rollMode ?? concentration.rollMode ?? null,
     metadata: clonePlain(state.metadata ?? concentration.metadata ?? {}) ?? {}
   };
@@ -773,6 +776,7 @@ function createConcentrationCheckRequest({index, target, state, damageResult, da
     ability: state.ability ?? policy.ability,
     saveBonus: state.saveBonus ?? null,
     saveDice: clonePlain(state.saveDice ?? []) ?? [],
+    ...(state.naturalMinimum ? {naturalMinimum: state.naturalMinimum} : {}),
     rollMode: state.rollMode ?? null,
     damageResult: clonePlain(damageResult),
     metadata: {

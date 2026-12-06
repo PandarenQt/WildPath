@@ -9039,6 +9039,19 @@ test("actionCompletedEvent: cast, slot and its options' tags; a follow-up of a s
     unslotted({id: "action:strike", tags: ["weapon"]})], [3, 0, null]);
 });
 
+test("actionCompletedEvent: `heals` for an Action restoring Hit Points, not one giving only Temporary Hit Points", () => {
+  const tags = definition => actionCompletedEvent({state: {actionDefinition: {id: "action:x", tags: ["spell"], ...definition}, configuration: {}}}).tags;
+  const heal = type => ({id: "healing-1", expression: {type: "constant", value: 5}, healingType: type});
+  assert.equal(tags({healing: [heal("healing")]}).includes("heals"), true);
+  assert.equal(tags({healing: [heal("temporary")]}).includes("heals"), false, "False Life restores none");
+  assert.equal(tags({healing: [heal("temporary"), heal("healing")]}).includes("heals"), true);
+  assert.equal(tags({}).includes("heals"), false);
+  // A chosen option's healing is its effective definition's.
+  const state = {actionDefinition: {id: "action:x", tags: ["spell"]}, configuration: {effectiveDefinition: {id: "action:x", tags: ["spell"],
+    healing: [heal("healing")]}}};
+  assert.equal(actionCompletedEvent({state}).tags.includes("heals"), true);
+});
+
 test("reportActionCompleted: a completed move (no ActionDefinition) dispatches nothing", async () => {
   const dispatched = [];
   const automation = {dispatch: (...args) => { dispatched.push(args); return []; }};

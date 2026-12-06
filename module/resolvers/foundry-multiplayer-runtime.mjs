@@ -1929,13 +1929,15 @@ const paidSpellSlot = state => spendsSpellSlot(state?.results?.paymentResolution
  * `school:<x>`, `id:<definition id>`, ...) and `cast` for a spell cast (not a follow-up of one already cast: marked
  * `metadata.followUp`, Dispel Evil and Good's Dismissal, or with a `fromCast` choice, Flame Blade's attack), `slot` when
  * a spell slot paid for it (the tags its chosen options add are its definition's: a Metamagic option's `metamagic` and
- * `metamagic:<option>`); its targets; and its definition id, cast level and resolution id.
+ * `metamagic:<option>`), `heals` when it restores Hit Points (healing other than Temporary Hit Points: Starry Form's
+ * Chalice); its targets; and its definition id, cast level and resolution id.
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const tags = actionTags(definition);
   const cast = tags.includes("spell") && !isFollowUp(definition);
-  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])],
+  const heals = (definition?.healing ?? []).some(entry => entry && (entry.healingType !== "temporary"));
+  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : []), ...(heals ? ["heals"] : [])],
   targets: (state?.targets ?? []).map(target => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null})),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
     resolutionId: state?.id ?? null}};
@@ -3872,8 +3874,10 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
     // `concentration` (Bladesong), their dice rolled with the d20 (Bless, Synaptic Static's 1d4 off).
     // Its Advantage or Disadvantage on it too: on Fortitude saves, and on Concentration (War Caster, Eldritch Mind).
     const statistic = resolveActorSaveStatistic(actor, "fortitude", ["concentration"]);
+    // Its d20's floor too (Starry Form's Dragon on `concentration`, Trance of Order on `save`).
     const state = {concentrating: true, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, sourceRef,
       saveBonus: statistic?.totalModifier ?? null, ...(statistic?.dice?.length ? {saveDice: statistic.dice} : {}),
+      ...(statistic?.naturalMinimum ? {naturalMinimum: statistic.naturalMinimum} : {}),
       rollMode: combineRollModes(actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? [])};
     // Its own and its allies' test offers on a save (Mind Sharpener, Heroic Inspiration), from the runtime (`offers`).
     const offer = offers?.(actor, token);

@@ -402,6 +402,14 @@ pool spent "up to the level of the slot you expend".
   (b)'s default; WildPath's Rage is not extended turn by turn). Rage used again is a new activation, which the book's
   "whenever you activate your Rage" and Q62's answer ("choose ... when Rage begins") ask again: another option replaces
   the old Rage, the same one refreshes it. Other plausible uses: Totem Warrior's spirits, a form or stance option on a lasting buff.
+  (2026-12-06, gap cluster p-starry) The converter's `STATUS_OPTIONS` row gives an Action whose effect has that `slug` a
+  required choice whose options each add the status `<slug>-<option>` to it: Starry Form's Constellation (Archer, the
+  default, Chalice or Dragon) adds `starry-form-archer`, `starry-form-chalice` or `starry-form-dragon`. What a
+  constellation gives (an activity named after it, 2024; a document dnd5e files under the `constellation` subtype,
+  Tasha's) requires that status (`optionGate`): the Archer's Action through `requires`, the Chalice's after-cast heal and
+  the Dragon's d20 floor through their predicates, and Twinkling Constellations' 20 ft Fly Speed (hover) through its
+  GrantMovement's. Changing constellation as each turn starts (Twinkling Constellations) is by hand: a new Starry Form
+  asks again.
 - **Overchannel's effects (2026-11-01):**
   - `{type: "maximize-damage"}` sets `metadata.maximized`: the damage roll stage rolls none of its damage; each component
     is its dice at their highest, plus its modifier (a critical hit's doubled dice too).

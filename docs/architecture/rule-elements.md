@@ -716,8 +716,8 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   `spell`, `school:<x>`, `id:<definition id>`, `cost:<capability>`, ...) plus `cast` for a spell cast (not a follow-up
   of a spell already cast: `metadata.followUp`, Dispel Evil and Good's Dismissal, or a `fromCast` choice, Flame Blade's
   attack), `slot` when a spell slot paid for it
-  (a Pact Magic slot too), and `metamagic` with `metamagic:<option>` for each Metamagic option used
-  (`actionCompletedEvent`); its targets; and `event.data` `{actionDefinitionId, castLevel, resolutionId}` (`castLevel` as on `action.declared`, `castLevelOf`:
+  (a Pact Magic slot too), `metamagic` with `metamagic:<option>` for each Metamagic option used, and `heals` when it
+  restores Hit Points (healing other than Temporary Hit Points, its chosen options' too) (`actionCompletedEvent`); its targets; and `event.data` `{actionDefinitionId, castLevel, resolutionId}` (`castLevel` as on `action.declared`, `castLevelOf`:
   the slot's level, else the spell's own, 0 for a cantrip, null for no spell). A Trigger
   filters with `match.tagsAll`, `tagsAny` and `notTagsAny`. Each Trigger's run is keyed by the completed resolution id
   (`<trigger id>:<resolution id>`), so a second report of the same completion runs nothing. Its Actions run on behalf
@@ -728,7 +728,9 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   data: {event: "action.completed", match: {tagsAll: ["cast", "slot"], tagsAny: ["school:enchantment",
   "school:illusion"]}, action: {..., targetChoice: {from: "creatures", range: 60}, save: {/* Wisdom */},
   configuration: [/* use */]}}}`. The converter writes these from a passive save, damage or heal activity whose text
-  names a school or a Metamagic option and a creature its user can see within a range (`castTrigger`). A completed
+  names a school, a Metamagic option or "a spell using a spell slot that restores Hit Points" (`heals`: Starry Form's
+  Chalice, on `action.cast` for its "Whenever") and a creature its user can see, or "you or another creature", within a
+  range (`castTrigger`). A completed
   move (a staged movement, which has no ActionDefinition) reports nothing. A Trigger whose Action its creature can't
   pay for (its pool spent) is skipped before anything is asked (`affordable`), as is one with nobody to act on: no
   living, visible creature in range for its pick, or (`targetChoice: {from: "trigger-target"}`) no first target of
@@ -1453,7 +1455,14 @@ an ability's or skill's check or an ability's save is one such rule per threshol
   ability check, or a saving throw") "you can treat a roll of 9 or lower on the d20 as a 10", and drops its changes'
   per-ability floors those domains cover. A floor qualified otherwise (Reliable Talent's proficiency, Starry Form's
   Concentration) is not that sentence. A reaction's attack (an Opportunity Attack) and a zero-HP save (Undead
-  Fortitude) carry it too; a Concentration save does not read it yet (its state carries no floor).
+  Fortitude) carry it too.
+- **A Concentration save (2026-12-06, gap cluster p-starry)** reads `save.fortitude`, `save` and `concentration`: its
+  state (`foundryConcentrationContext`) carries the highest threshold as `naturalMinimum`, and its roll request puts
+  `min<N>` on its d20 (`concentrationRollRequest`). The converter's `abilityFloorRule` reads a passive feature's "When
+  you make an Intelligence or a Wisdom check or a Constitution saving throw to maintain concentration on a spell, you
+  can treat a roll of 9 or lower on the d20 as a 10" (Starry Form's Dragon): `check.<ability>` and `save.<ability>` for
+  each ability it names, `concentration` for the save to maintain it. Beside its document's Actions (the 2024 Starry
+  Form) it is a feature of its own, as a test offer is, since an Action Item grants no rules.
 - **Judged as counted:** a RollResult keeps its request's `naturalMinimum` (a trust boundary, as `totalMinimum`), and
   the attack and save resolvers judge a natural 20 or 1 on the counted d20, so a floored natural 1 is no miss and a
   death save's is no double failure; a Portent or Stroke of Luck setting the die counts the new die at the floor too.

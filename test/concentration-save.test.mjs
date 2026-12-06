@@ -126,3 +126,29 @@ test("what a creature spent on its save in this Action is not offered again on i
   assert.deepEqual(run("resolution:spent-reroll", reroll), ["add:bardic", "test-offer:sharpener", "keep"], "its Heroic Inspiration");
   assert.deepEqual(run("resolution:spent-die", bardic), ["spend:inspiration", "test-offer:sharpener", "keep"], "its Bardic Inspiration die");
 });
+
+test("a Concentration save's d20 floor (Starry Form's Dragon) is on its roll: min10, counted as 10", () => {
+  const waiting = plan("resolution:concentration-floor", {extra: {saveBonus: 0, naturalMinimum: 10}, amount: 10});
+  const request = waiting.pendingRequests[0].payload.rollRequest;
+  assert.deepEqual([request.definition.dice[0].modifiers, request.expected.naturalMinimum], [["min10"], 10]);
+  // A typed natural 3 counts as 10: DC 10 kept.
+  assert.deepEqual(outcome(roll(waiting, 3, 10)), ["maintained"]);
+  const dice = plan("resolution:concentration-floor-dice", {extra: {saveBonus: 3, saveDice: [{number: 1, faces: 4, sign: -1}], naturalMinimum: 10}})
+    .pendingRequests[0].payload.rollRequest;
+  assert.deepEqual(dice.definition.dice.map(die => [die.faces, die.modifiers ?? []]), [[20, ["min10"]], [4, []]], "its bonus dice kept");
+  const plain = plan("resolution:concentration-no-floor", {extra: {saveBonus: 0}}).pendingRequests[0].payload.rollRequest;
+  assert.equal(plain.expected.naturalMinimum, undefined, "none without a floor");
+});
+
+test("the runtime's Concentration save carries a floor on concentration or save, not one on another roll", () => {
+  const caster = (floors) => withFoundryActorSystem({id: "caster", uuid: "Actor.caster", name: "Caster", statuses: new Set(),
+    system: {...system, abilities: {fortitude: {value: 10}}}, items: [],
+    effects: [{id: "held", statuses: new Set(), toObject() { return {id: "held", flags: this.flags}; }, flags: {wildpath: {conditionEffect: {concentration: {sourceRef: "Actor.caster"}}}}}],
+    getStatistic: () => ({totalModifier: 0}), getRollModes: () => [],
+    getRollOutcomes: domains => floors.filter(([domain]) => domains.includes(domain)).map(([, threshold]) => ({outcome: "minimum-natural", threshold}))});
+  const floorOf = floors => {
+    const actor = caster(floors);
+    return foundryConcentrationContext({targetEntries: [{actor, hint: {}}], game: {actors: [actor]}}).input.states["Actor.caster"].naturalMinimum;
+  };
+  assert.deepEqual([floorOf([["concentration", 10]]), floorOf([["save", 8]]), floorOf([["check.wits", 10]]), floorOf([])], [10, 8, undefined, undefined]);
+});

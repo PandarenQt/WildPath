@@ -1804,6 +1804,37 @@ const CHOICES_FOR = Object.freeze({
           dice: {faces: 12, number: overchannelDice()}}]}]}}
 });
 
+/**
+ * Options an Action giving one of these statuses asks as it is used, by that status (its effect's `slug`): each adds its
+ * own status, `<slug>-<option>`, to that effect (`add-to-effect`), so it lasts exactly as long as the effect, ends with it
+ * however it ends, and a new use asks again. What an option gives works only while its status is on (optionGate): an
+ * activity named after it (2024 Starry Form's Archer, Chalice and Dragon), or a document dnd5e files under `subtype`
+ * whose identifier it is (Tasha's own constellation features). Starry Form: "choose which of the following
+ * constellations glimmers on your body; your choice gives you certain benefits while in the form".
+ */
+const STATUS_OPTIONS = Object.freeze({"starry-form": {label: "Constellation", subtype: "constellation", options: ["archer", "chalice", "dragon"]}});
+
+/** The required choice of a STATUS_OPTIONS row, its first option the default. */
+function statusOptionChoice(slug) {
+  const {label, options} = STATUS_OPTIONS[slug];
+  return {id: slugify(label), type: "select-one", label, required: true, defaultValue: options[0], options: options.map(option => ({id: option,
+    label: `${label}: ${option.charAt(0).toUpperCase()}${option.slice(1)}`, value: option,
+    effects: [{type: "add-to-effect", effect: slug, statuses: [`${slug}-${option}`]}]}))};
+}
+
+/** The status an activity's option needs (STATUS_OPTIONS), as a predicate; null for any other activity. */
+function optionGate(document, activity) {
+  for ( const [slug, {subtype, options}] of Object.entries(STATUS_OPTIONS) ) {
+    const option = (identifierOf(document) === slug) ? slugify(activity?.name ?? "")
+      : ((document.system?.type?.subtype === subtype) ? identifierOf(document) : null);
+    if ( options.includes(option) ) return {hasCondition: `${slug}-${option}`};
+  }
+  return null;
+}
+
+/** `predicate` and `gate` both, either alone when the other is missing. */
+const bothPredicates = (predicate, gate) => ((predicate && gate) ? {all: [predicate, gate]} : (predicate ?? gate ?? null));
+
 /** Overchannel's d12s per slot level: none on its first use since a Long Rest, else one more than the uses before it. */
 function overchannelDice() {
   const before = {type: "subtract", terms: [{type: "resource-max", resource: "overchannel"}, {type: "resource-current", resource: "overchannel"}]};
@@ -3686,6 +3717,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const initiativeRules = [];
   // A read retaliation's carried area and occupancy (besideRetaliation): a feature's, beside its Action.
   const retaliationTraits = [];
+  // Passive roll floors (abilityFloorRule): a granting feature's rules, never an Action's, which grant nothing.
+  const floorRules = [];
   // Activities another Action folds in (a lasting area's repeat: areaRepeat; ACTIONS_BY_HAND `folds`): not passive abilities.
   const folded = new Set();
   let testOffer = null;
@@ -4068,6 +4101,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       if ( afterCast ) {
         initiativeRules.push(afterCast);
         allNotes.push(...notes);
+        continue;
+      }
+      // A floor on the checks and saves its text names (abilityFloorRule: Starry Form's Dragon), only while its option's
+      // status is on (optionGate). Its description as converted, whose check links (Tasha's "[[/check ability=int]]") are words.
+      const abilityFloor = (activity.type === "utility")
+        ? abilityFloorRule(activityText({...document, system: {...system, description: {value: description}}}, activity)) : null;
+      if ( abilityFloor ) {
+        const gate = optionGate(document, activity);
+        floorRules.push({...abilityFloor, ...(gate ? {predicate: gate} : {})});
         continue;
       }
       // A burst around its own attack's target, hit or miss (Ice Knife's shard): automatic once that attack completes.
@@ -4820,10 +4862,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       if ( !choice && !notes.includes(note) ) notes.push(note);
       return choice;
     };
+    // An option's Action is used only while its option's status is on (optionGate: Starry Form's Archer).
+    const gate = optionGate(document, activity);
     const action = (actionId, name, actionDefinition) => {
       const contributes = choiceFor(actionDefinition);
+      const requires = bothPredicates(actionDefinition.requires, gate);
       return {_id: actionId, _key: `!items!${actionId}`, name, type: "action", img,
-        system: {active: true, description, definition: {...actionDefinition, label: name},
+        system: {active: true, description, definition: {...actionDefinition, label: name, ...(requires ? {requires} : {})},
           ruleElements: [pool?.rule, energy?.rule, activityPool({document, activity, scales})?.rule,
             ...(byHand?.rules?.({document, activities, scales}) ?? []), ...attackModifiers({activity, system,
             definition: actionDefinition, notes, document}), ownCoverIgnored(document, actionDefinition)].filter(Boolean)},
@@ -5204,11 +5249,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // its Actions: a pool on the gear itself would empty while it is unequipped. withTestOffers offers it only while the gear
   // is equipped and attuned. It keeps the document's id unless an Action of the gear has it. A feature's offer beside its
   // other Actions (Soul Blades' Homing Strikes beside Psychic Teleportation) is its own feature the same way, and so is a
-  // roll-mode offer (`rollModeOffer`).
-  if ( (testOffer || rollModeOffer) && (GEAR_TYPES.has(document.type) || items.length) ) {
+  // roll-mode offer (`rollModeOffer`). So is a roll floor beside its Actions (the 2024 Starry Form's Dragon beside its form);
+  // with none, its passive rules carry it.
+  const floorFeature = Boolean(floorRules.length && items.length);
+  if ( !items.length ) passive.push(...floorRules);
+  if ( (testOffer || rollModeOffer || floorFeature) && (GEAR_TYPES.has(document.type) || items.length) ) {
     const offerId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:offer`) : document._id;
     items.push({_id: offerId, _key: `!items!${offerId}`, name: document.name, type: "feature", img,
-      system: {active: true, description, ruleElements: [testOfferRule ?? pool?.rule].filter(Boolean)},
+      system: {active: true, description, ruleElements: [(testOffer || rollModeOffer) ? (testOfferRule ?? pool?.rule) : null,
+        ...(floorFeature ? floorRules : [])].filter(Boolean)},
       flags: {wildpath: {source, conversion: {notes: []}, ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {})}}});
   }
   if ( retaliationTraits.length && items.length ) {
@@ -5442,6 +5491,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       : "silent: its text names a rule that is not converted (by hand)";
     allNotes.push(note);
     only.flags.wildpath.conversion.notes.push(note);
+  }
+  // The option an Action giving a STATUS_OPTIONS status asks (Starry Form's constellation).
+  for ( const item of items.filter(entry => entry.type === "action") ) {
+    const slug = (item.system.definition.effects ?? []).map(effect => effect.slug).find(status => STATUS_OPTIONS[status]);
+    if ( slug ) item.system.definition.configuration = [...(item.system.definition.configuration ?? []), statusOptionChoice(slug)];
   }
   withTextPools(document, items);
   withAimedPool(document, items, allNotes);
@@ -6506,6 +6560,30 @@ export function d20FloorRules(text) {
   ...((domains.length && (threshold === Number(floor[2]) + 1) && (threshold <= 20)) ? [{schemaVersion: 1, id: "d20-floor",
     type: "RollOutcome", data: {domains, outcome: "minimum-natural", threshold}}] : [])];
 }
+/**
+ * A passive feature's floor on the checks and saves of abilities it names (a RollOutcome `minimum-natural`): "When you make
+ * an Intelligence or a Wisdom check or a Constitution saving throw to maintain concentration on a spell, you can treat a
+ * roll of 9 or lower on the d20 as a 10" (Starry Form's Dragon): `check.<ability>` and `save.<ability>`, and
+ * `concentration` for a save to maintain Concentration (whatever ability it names: WildPath's is Fortitude). Null for
+ * any other wording (d20FloorRules reads the "whenever you make a D20 Test" kind).
+ */
+export function abilityFloorRule(text) {
+  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{([^}]*)\})?/gu, (_, key, label) => label ?? key);
+  const floor = ABILITY_FLOOR.exec(plain);
+  const threshold = Number(floor?.[2]);
+  if ( !floor || (threshold !== Number(floor[1]) + 1) || (threshold > 20) ) return null;
+  const domains = [...floor[0].matchAll(new RegExp(ABILITY_ROLL, "giu"))].flatMap(([roll]) => {
+    if ( /\bto maintain concentration\b/iu.test(roll) ) return ["concentration"];
+    const kind = /\bcheck$/iu.test(roll) ? "check" : "save";
+    return [...roll.matchAll(new RegExp(ABILITY_NAME, "giu"))].map(([name]) => `${kind}.${ABILITY_NAMES[name.toLowerCase()]}`);
+  });
+  return {schemaVersion: 1, id: "ability-floor", type: "RollOutcome", data: {domains, outcome: "minimum-natural", threshold}};
+}
+// ABILITY_WORD without its capture, so ABILITY_FLOOR's groups are its two numbers.
+const ABILITY_NAME = ABILITY_WORD.replace("(", "(?:");
+const ABILITY_ROLL = String.raw`an? ${ABILITY_NAME}(?: or an? ${ABILITY_NAME})* (?:check|saving throw(?: to maintain concentration(?: on a spell)?)?)`;
+const ABILITY_FLOOR = new RegExp(String.raw`\bwhen(?:ever)? you make ${ABILITY_ROLL}(?:,? or ${ABILITY_ROLL})*, `
+  + String.raw`you can treat a roll of (\d+) or lower on the d20 as an? (\d+)\b`, "iu");
 const NO_ADVANTAGE_AGAINST = /\battack rolls against you can(?:not|[’']t) (?:benefit from|have) advantage\b/iu;
 const D20_ROLL_KIND = String.raw`an? (?:attack roll|ability check|saving throw)`;
 const D20_FLOOR = new RegExp(String.raw`\bwhenever you make (a D20 Test|${D20_ROLL_KIND}(?:(?:,|,? or|,? and) ${D20_ROLL_KIND})*), `
@@ -7172,10 +7250,11 @@ const TRAITS = Object.freeze({
   // not checked; upgrade when auras have a sight test.
   steadfast: () => ({rules: [{schemaVersion: 1, id: "steadfast", type: "Aura", data: {radius: 30, affects: "allies", bearerOnly: true,
     ruleElements: [{schemaVersion: 1, id: "steadfast-frightened", type: "ConditionImmunity", data: {conditions: ["frightened"]}}]}}], notes: []}),
-  // Twinkling Constellations: its 2d8 is Starry Form's die at druid level 10 already. The Dragon's flight waits on Starry
-  // Form's constellations being statuses (then a GrantMovement gated on the Dragon's).
-  "twinkling-constellations": () => ({rules: [], notes: ["Twinkling Constellations: the Dragon constellation's 20 ft Fly Speed (hover) and "
-    + "changing constellation at the start of each turn are by hand"]}),
+  // Twinkling Constellations: its 2d8 is Starry Form's die at druid level 10 already. The Dragon's 20 ft Fly Speed, with
+  // hover, while Starry Form's Dragon status is on (STATUS_OPTIONS).
+  "twinkling-constellations": () => ({rules: [{schemaVersion: 1, id: "twinkling-constellations-dragon", type: "GrantMovement",
+    predicate: {hasCondition: "starry-form-dragon"}, data: {mode: "fly", distance: 20, hover: true}}],
+  notes: ["Twinkling Constellations: changing constellation at the start of each turn is by hand"]}),
   // 2024 Boon of Spell Recall: its Free Cast Roll is SLOT_RECALL's.
   "boon-of-spell-recall": (document, {activities}) => ({rules: [], consumes: [...activities], notes: []}),
   // 2024 Commoner's Training: "proficiency in one skill of the DM's choice and ... Advantage whenever it makes an ability
@@ -13092,11 +13171,15 @@ const SPELL_SCHOOL = "(?:abjuration|conjuration|divination|enchantment|evocation
 /**
  * Its creature's own cast it answers: "immediately after you cast an Enchantment or Illusion spell using a spell slot"
  * (2024 Beguiling Magic), "When you cast an abjuration spell" (Protective Verses), "When you use a Metamagic option on a
- * spell" (Far Realm Shard). Only a school or a Metamagic option: "a spell" alone is many engine features' own wording.
+ * spell" (Far Realm Shard), "Whenever you cast a spell using a spell slot that restores Hit Points" (Starry Form's Chalice:
+ * its cast tagged `heals`). Only a school, a Metamagic option or healing: "a spell" alone is many engine features' own wording.
  */
-const AFTER_CAST = new RegExp(`\\b(?:immediately after|after|when(?:ever)?) you (?:cast an? (${SPELL_SCHOOL}(?: or ${SPELL_SCHOOL})?) spell( (?:using|with) a spell slot)?|(use a Metamagic option) on a spell)\\b`, "iu");
-/** "a creature you can see within 60 feet", "You or one creature of your choice that you can see within 30 feet". */
-const CREATURE_IN_RANGE = /\b((?:You|yourself) or )?(?:one |a )?creature (?:of your choice )?(?:that )?you can see within (\d+) feet\b/iu;
+const AFTER_CAST = new RegExp(`\\b(?:immediately after|after|when(?:ever)?) you (?:cast an? (${SPELL_SCHOOL}(?: or ${SPELL_SCHOOL})?) spell( (?:using|with) a spell slot)?|(use a Metamagic option) on a spell|cast a spell (?:using|with) a spell slot (that restores Hit Points))\\b`, "iu");
+/**
+ * "a creature you can see within 60 feet", "You or one creature of your choice that you can see within 30 feet", "you or
+ * another creature within 30 feet of you".
+ */
+const CREATURE_IN_RANGE = /\b((?:You|yourself) or )?(?:one |a |another )?creature (?:of your choice )?(?:(?:that )?you can see )?within (\d+) feet\b/iu;
 /**
  * The wording dnd5e leaves out of a document whose rule it gives elsewhere: each Outer Essence Shard property (Tasha's) is
  * a document of its own, without its parent shard's "When you use a Metamagic option on a spell".
@@ -13104,13 +13187,19 @@ const CREATURE_IN_RANGE = /\b((?:You|yourself) or )?(?:one |a )?creature (?:of y
 const AFTER_CAST_WORDING = Object.freeze({"good-essence-shard": "When you use a Metamagic option on a spell",
   "lawful-essence-shard": "When you use a Metamagic option on a spell"});
 
-/** What a cast it answers (AFTER_CAST) makes its Trigger's data: its event, its tags, and attunement on gear needing it. */
-function afterCastData(document, cast) {
+/**
+ * What a cast it answers (AFTER_CAST) makes its Trigger's data: its event, its tags (`heals` for a spell restoring Hit
+ * Points), attunement on gear needing it, and its option's status for an option's activity (optionGate: Starry Form's Chalice).
+ */
+function afterCastData(document, cast, activity=null) {
   const when = /^when/iu.test(cast[0]);
   const schools = cast[1] ? cast[1].toLowerCase().split(" or ").map(school => `school:${school}`) : [];
+  const predicate = bothPredicates((document.system?.attunement === "required")
+    ? {not: {equals: {path: "owner.system.attunement", value: "required"}}} : null, optionGate(document, activity));
   return {kind: "automation", event: when ? "action.cast" : "action.completed",
-    match: {tagsAll: ["cast", ...(cast[2] ? ["slot"] : []), ...(cast[3] ? ["metamagic"] : [])], ...(schools.length ? {tagsAny: schools} : {})},
-    ...((document.system?.attunement === "required") ? {predicate: {not: {equals: {path: "owner.system.attunement", value: "required"}}}} : {})};
+    match: {tagsAll: ["cast", ...((cast[2] || cast[4]) ? ["slot"] : []), ...(cast[3] ? ["metamagic"] : []), ...(cast[4] ? ["heals"] : [])],
+      ...(schools.length ? {tagsAny: schools} : {})},
+    ...(predicate ? {predicate} : {})};
 }
 
 /** "You gain Resistance to a damage type of your choice until the start of your next turn" (Earth Essence Shard). */
@@ -13140,7 +13229,8 @@ function chosenResistanceCast(document) {
  * condition) on that creature, asked ("you can"), at the activity's own cost. Or, for an activity whose area is a radius
  * around its creature (a Water Essence Shard's wave), on each creature in it (`around`, its enemies "of your choice"),
  * with its text's push. `cast` and the school (`school:<x>`, either of two), `slot` when it says "using a
- * spell slot", `metamagic` for a Metamagic option. Gear that needs attunement counts only attuned. Null for any other
+ * spell slot", `metamagic` for a Metamagic option, `heals` for a spell that restores Hit Points. Gear that needs attunement
+ * counts only attuned, and an option's activity only while its status is on (optionGate). Null for any other
  * activity, or one that does not name its creature so (a placed area, "one target of the spell").
  * shortcut: "you can see" is not checked (hidden Tokens are no candidates), as for every `targetChoice`.
  */
@@ -13158,7 +13248,7 @@ function castTrigger({document, activity, system, spell, level, scales, notes, p
   const definition = convertActivity({document, activity, system, spell, level, scales, notes: own, pool, saveDC, spellDC, creature, beasts,
     names});
   if ( !definition || !(definition.effects?.length || definition.damage?.length || definition.healing?.length) ) return null;
-  const data = afterCastData(document, cast);
+  const data = afterCastData(document, cast, activity);
   // A reaction's spell (Shield) reports its completion too, so "after" reaches it as "when" does.
   notes.push(...own.filter(note => !note.startsWith("activation:") && !(radius && note.startsWith("area"))));
   const configuration = [...(definition.configuration ?? []), useChoice(document.name)];
