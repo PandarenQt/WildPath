@@ -98,7 +98,7 @@ function failedSaveOutcome(document, {onHit=false}={}) {
 function nextTurnDuration(text) {
   const bound = /\b(start|end) of (.+) next turn\b/iu.exec(text);
   if ( !bound ) return null;
-  const own = /^(?:its|the target|(?:that|the) creature)\b/iu.test(bound[2]);
+  const own = /^(?:its|(?:the|that|each) (?:affected )?(?:target|creature))\b/iu.test(bound[2]);
   return {value: 1, units: "rounds", expiry: `${own ? "turn" : "sourceTurn"}${(bound[1].toLowerCase() === "end") ? "End" : "Start"}`};
 }
 
@@ -3973,6 +3973,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     definition ??= speedGrant ?? shedsLightDefinition({document, activity, system, spell, level, pool, names, scales, img})
       ?? etherealDefinition({document, activity, system, spell, level, pool, names, scales})
       ?? otherFormDefinition({document, activity, system, spell, level, pool, names, scales, img})
+      ?? acBonusDefinition({document, activity, system, spell, level, notes, pool, names, scales, img})
       ?? swallowDefinition({document, activity, system, spell, level, pool, names, scales});
     // "If the toad dies, a swallowed creature is no longer Restrained": its Restrained ends with its giver (`sourceDies`).
     if ( definition?.effects?.length && SWALLOWER_DIES.test(lookupsRead(plainText(document))) ) definition = {...definition,
@@ -5404,6 +5405,32 @@ function otherFormDefinition({document, activity, system, spell, level, pool, na
 }
 
 /**
+ * A use with no effect of its own whose text says only "The target gains a +2 bonus to AC until the end of the unicorn's
+ * next turn" (2014 Shimmering Shield): that `defense.ac` Modifier on its target, until that turn's start or end (its own
+ * or its source's: nextTurnDuration). Its target is its activity's, one its user sees when a sentence saying only whom it
+ * reaches says so ("around itself or another creature it can see within 60 feet of it": SEEN_BY_SOURCE, true of
+ * itself); any other sentence is noted by hand. Null for anything else.
+ */
+const TARGET_AC_BONUS = /^\s*The target gains a \+(\d+) bonus to (?:AC|Armor Class) until the (?:start|end) of [^.,;]*? next turn\.?\s*$/iu;
+const AROUND_REACHED = /^[^.;]*\baround (?:itself or )?(?:another|one) creature (?:(?:it|you) can see )?within \d+ feet(?: of (?:it|you))?\.?\s*$/iu;
+function acBonusDefinition({document, activity, system, spell, level, notes, pool, names, scales, img}) {
+  if ( (activity.type !== "utility") || activity.effects?.length ) return null;
+  const sentences = plainText(document).split(/(?<=[.!?])\s+/u).filter(part => part.trim());
+  const sentence = sentences.find(part => TARGET_AC_BONUS.test(part));
+  if ( !sentence ) return null;
+  const reach = sentences.find(part => AROUND_REACHED.test(part));
+  if ( sentences.some(part => ![sentence, reach].includes(part)) ) notes.push("ac bonus: the rest of its text is by hand");
+  const {targeting} = targetingOf({activity, system, notes: [], level, scales});
+  const range = rangeOf({activity, system, document, attack: null});
+  const seen = targeting && /\bcan see\b/iu.test(reach ?? "") ? {eligible: structuredClone(SEEN_BY_SOURCE)} : {};
+  return {...manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales}),
+    ...(targeting ? {targeting: {...targeting, ...seen}} : {}), ...(range ? {range} : {}),
+    effects: [{id: "effect-1", type: "effect", name: document.name, ...(img ? {img} : {}), duration: nextTurnDuration(sentence),
+      ruleElements: [{schemaVersion: 1, id: "ac-bonus", type: "Modifier", data: {domains: ["defense.ac"], modifierType: "untyped",
+        value: Number(TARGET_AC_BONUS.exec(sentence)[1])}}]}]};
+}
+
+/**
  * A swallow with no save ("swallows a Medium or smaller target it is grappling. While swallowed, the target ... has the
  * Blinded and Restrained conditions, and it has Total Cover": a Giant Toad's): those conditions on the creature it
  * touches, no larger than that, as a Purple Worm's save gives them (the dispatcher's swallowed creatures are those with
@@ -5865,7 +5892,11 @@ export function healingBlockedWhile(text) {
  */
 function effectTextRules(document, effect, given=[], failure=null, onUser=false, restChosen=false) {
   const own = String(effect?.description ?? "").replace(/<[^>]+>/gu, " ");
-  const failed = (failure || own.trim()) ? "" : (/\b(?:Failure:|On a failed save\b)(.*?)(?:\bSuccess:|$)/su.exec(plainText(document))?.[1] ?? "");
+  // A failed save's damage before what it gives ("the target takes 2d4 Psychic damage and has Disadvantage on ...": a
+  // Rival Coin) is its Action's own damage, so its sentence is read as the rest; only when an activity rolls damage.
+  const rollsDamage = Object.values(document.system?.activities ?? {}).some(entry => entry.damage?.parts?.length);
+  const failed = (failure || own.trim()) ? "" : (/\b(?:Failure:|On a failed save\b)(.*?)(?:\bSuccess:|\bOn a successful save\b|$)/su
+    .exec(plainText(document))?.[1] ?? "").replace(rollsDamage ? /^[\s,]*(the target|it|the creature) takes [^.;]*? damage and (?=(?:has|have) )/iu : /(?!)/u, "$1 ");
   // An effect with no words on its own user (`onUser`: no save) takes its item's sentence giving that user its next attack
   // roll's mode (Moonlight Step's "you have Advantage on the next attack roll you make before the end of this turn"). Only
   // that one: an item's other sentences may be another option's (Alter Self's Swim Speed is Aquatic Adaptation's).
@@ -5903,7 +5934,7 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   const base = [...rule(/\bSpeed is halved\b/iu, {id: "speed-halved", type: "Modifier", data: {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5}}),
     // Every Speed 0, as its changes give it (effectRules): movement capped at 0, which caps the other Speeds too.
     ...rule(SPEED_ZERO, {id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}),
-    ...rule(/\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu, {id: "no-reaction", type: "ResourceCap",
+    ...rule(NO_REACTION, {id: "no-reaction", type: "ResourceCap",
       data: {resources: ["reaction"], maximum: 0}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
       predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : []),
@@ -5916,7 +5947,10 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
     ...[...new Set((restChosen ? [] : sentences).map(part => SPEED_EQUAL.exec(part)?.[1]?.toLowerCase()).filter(Boolean))]
       .map(mode => movementEqualToSpeed(`${MOVEMENT_WORDS[mode] ?? mode}-speed`, MOVEMENT_WORDS[mode] ?? mode)),
     // "You can read any language" (The Third Eye): written text in every language, not speech (`writtenOnly`).
-    ...rule(restChosen ? /(?!)/u : READS_ANY, {id: "read-any-language", type: "GrantLanguage", data: {language: "any", writtenOnly: true}}), ...compelRules(words)];
+    ...rule(restChosen ? /(?!)/u : READS_ANY, {id: "read-any-language", type: "GrantLanguage", data: {language: "any", writtenOnly: true}}), ...compelRules(words),
+    // "it must choose whether it gets a move, an action, or a bonus action; it gets only one of the three" (Mind Whip):
+    // Daze's caps (DAZED), for as long as the effect lasts.
+    ...(DAZED_WORDS.test(words) ? structuredClone(DAZED) : [])];
   // One effect has one duration: the others' sentence's "until", the effect's own beside another rule read, else the first
   // list's. A list timed otherwise is left unread (by hand), never cut or stretched to it.
   // One hindering attacks on its source alone is timed by any of its sentences ("glimmers ... until the start of your next turn").
@@ -5957,7 +5991,7 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   const taken = new Set([...timed, ...((nextKept || nextHeld) ? [next] : [])]);
   // Words taken from its item leave none of the effect's own unread: the item's other sentences are its other rules.
   // A sentence saying only what was read is read whole.
-  const whole = [restOrAgain, SPEED_ZERO_ONLY, NEXT_AGAINST, ...(slug ? [AGAINST_ONLY] : []),
+  const whole = [restOrAgain, SPEED_ZERO_ONLY, NEXT_AGAINST, NO_REACTION_ONLY, DAZED_ONLY,...(slug ? [AGAINST_ONLY, OTHERS_ONLY] : []),
     ...(restChosen ? [] : [READS_ANY_ONLY, SPEED_EQUAL_ONLY, LIGHT_ONLY])];
   const unread = itemWords ? [] : sentences.filter((part, index) => part.trim() && !(taken.has(readings[index]) && readings[index].plain)
     && !whole.some(pattern => pattern.test(part)));
@@ -6014,6 +6048,18 @@ const NEXT_AGAINST = new RegExp(String.raw`^\s*(?:In addition, )?the next attack
 // The sentence of an effect that hinders its creature's attacks on anyone but its source (effectTextRules). Not one that
 // spares others too ("other than you or another Barbarian": Power of the Wilds' Lion), which one slug cannot say.
 const OTHERS_THAN_SOURCE = /\bdisadvantage on attack rolls against (?:targets|creatures) other than you\b(?! or\b)/iu;
+// That sentence saying only it, its timing and why ("..., as the armor magically emits a distracting pulse": Thunder
+// Gauntlets), not a condition ("as long as").
+// "can't take a reaction" (effectTextRules), and a sentence saying only that, timed by its creature's next turn (the
+// effect's duration, which textBoundExpiry takes from the same words).
+const NO_REACTION = /\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu;
+const NO_REACTION_ONLY = sayingOnly(NO_REACTION, String.raw`(?: until the (?:start|end) of its next turn)?`);
+// Daze in a spell's words (effectTextRules), and a sentence saying only that ("Moreover, on its next turn, ...").
+const DAZED_PHRASE = "must choose whether it gets a move, an action, or a bonus action; it gets only one of the three";
+const DAZED_WORDS = new RegExp(String.raw`\b${DAZED_PHRASE}\b`, "iu");
+const DAZED_ONLY = new RegExp(String.raw`^\s*(?:Moreover, |and )?on its next turn, it ${DAZED_PHRASE}\.?\s*$`, "iu");
+const OTHERS_ONLY = sayingOnly(OTHERS_THAN_SOURCE,
+  String.raw`(?: until the (?:start|end) of your next turn)?(?:, as (?!long\b|if\b|though\b)[^.,;]*)?`);
 // One roll kind of a list: "attack rolls", "Strength checks", "Dexterity (Stealth) checks", "all Charisma checks", or a
 // bare "Intelligence" that takes the next one's noun ("Intelligence, Wisdom, and Charisma saving throws").
 const ROLL_ITEM = /(?:(?:all|any) )?(?:attack rolls|ability checks|saving throws|(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: \([A-Z][A-Za-z ]+\))?(?: checks| saving throws)?)/u;
@@ -14536,14 +14582,16 @@ export function wearOf(text) {
 /**
  * A one-turn duration takes the boundary its 2024 text names, "until the end of its next turn" or "... the start of ...":
  * dnd5e's data often says the start where the text says the end (a Ghoul's Paralyzed). Longer durations keep their
- * data, whose text names a next turn only in passing (Haste's lethargy).
+ * data, whose text names a next turn only in passing (Haste's lethargy). A turn named as another's ("the start of the
+ * pirate admiral's next turn", "your next turn") is its source's (nextTurnDuration): `sourceTurnStart`, `sourceTurnEnd`.
  */
 export function textBoundExpiry(duration, text) {
   if ( !duration || (Number(duration.value) !== 1) || !["turns", "rounds"].includes(duration.units) ) return duration;
-  const ends = new Set([...String(text ?? "").matchAll(/until the (start|end) of (?:its|the target's|that creature's|the creature's) next turn/giu)]
-    .map(match => match[1].toLowerCase()));
+  // Its owner's words never span another turn ("until the end of this turn and Prone until the start of its next turn").
+  const ends = new Set([...String(text ?? "").matchAll(/until the (?:start|end) of (?:(?!\bturn\b)[^.,;])*? next turn/giu)]
+    .map(match => nextTurnDuration(match[0]).expiry));
   if ( ends.size !== 1 ) return duration;
-  return {...duration, expiry: ends.has("end") ? "turnEnd" : "turnStart"};
+  return {...duration, expiry: [...ends][0]};
 }
 
 /**

@@ -422,7 +422,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnEnd"
               },
               "saveOutcomePolicy": "failure"
             }

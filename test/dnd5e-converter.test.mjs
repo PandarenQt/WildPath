@@ -3234,13 +3234,18 @@ test("an effect's words: Advantage or Disadvantage on named rolls, the next atta
     assert.deepEqual([sap.rolls, sap.effect.duration, sap.effect.endsWhen, sap.notes], [[["next-attack", ["attack"], "disadvantage"]],
       {value: 1, units: "rounds", expiry: "sourceTurnStart"}, "attacks", []], owner);
   }
-  // From the failed save's words; what else they say (its other face) is noted by hand.
+  // From the failed save's words, which end at "On a successful save" (a coin's other face after it is its own activity
+  // in dnd5e's data). The damage before it is the Action's own only when it rolls damage, which this one does not, so
+  // that stays by hand (read-turnrel's damage-first case is in dnd5e-converter-turn-relative-reads).
   const coin = told("", {text: "<p>On a failed save, the target takes 2d4 Psychic damage and has Disadvantage on the next attack roll it "
     + "makes before the end of its next turn. On a successful save, the target takes half as much damage only. Tails. You take 1d4 Psychic "
     + "damage.</p>"});
   const nextWords = 'effect: "Test Words" takes next-attack from its words; anything else they say is by hand';
   assert.deepEqual([coin.rolls, coin.effect.duration, coin.effect.endsWhen, coin.notes], [[["next-attack", ["attack"], "disadvantage"]],
     {value: 1, units: "rounds", expiry: "turnEnd"}, "attacks", [nextWords]]);
+  // What else the failure itself says is still noted by hand.
+  assert.deepEqual(told("", {text: "<p>On a failed save, the target has Disadvantage on the next attack roll it makes before the end of its "
+    + "next turn. It glows faintly.</p>"}).notes, [nextWords]);
   // A failed save's other sentences count toward the note (Mind Whip's choice of a move, an action or a bonus action).
   assert.deepEqual(told("", {text: "<p>On a failed save, the target can't take Reactions until the end of its next turn. Moreover, on its next "
     + "turn, it must choose whether it gets a move, an action, or a bonus action.</p>"}).notes,
@@ -5464,7 +5469,8 @@ test("a one-turn effect ends where its 2024 text says, whatever dnd5e's data say
   assert.deepEqual(textBoundExpiry(oneTurn, ghoul), {value: 1, units: "turns", expiry: "turnEnd"});
   assert.deepEqual(textBoundExpiry({value: 1, units: "rounds", expiry: "turnEnd"}, "it can't take Reactions until the start of its next turn"),
     {value: 1, units: "rounds", expiry: "turnStart"});
-  assert.equal(textBoundExpiry(oneTurn, "until the end of your next turn"), oneTurn, "the caster's turn is not the target's");
+  assert.deepEqual(textBoundExpiry(oneTurn, "until the end of your next turn"), {value: 1, units: "turns", expiry: "sourceTurnEnd"},
+    "the caster's turn is not the target's: its source's");
   assert.equal(textBoundExpiry(oneTurn, "until the start of its next turn, then until the end of its next turn"), oneTurn,
     "two boundaries: the data stands");
   const minute = {value: 10, units: "rounds", expiry: "turnStart"};

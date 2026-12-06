@@ -1400,7 +1400,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnEnd"
               }
             },
             {
@@ -1410,7 +1410,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnEnd"
               }
             }
           ],
@@ -1928,7 +1928,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnEnd"
               }
             }
           ],
