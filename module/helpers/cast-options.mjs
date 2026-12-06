@@ -115,7 +115,7 @@ export function withCastOptions(raw, actor) {
 /**
  * A choice for each die its creature's effects let it add to a spell's damage or healing (`addDie.spell`, effectSpellDice:
  * Magical Inspiration's Bardic Inspiration die): chosen, the die is one more part of the spell's damage (its first part's
- * type as configured: add-damage), else of its targets' healing (not Temporary Hit Points), for one creature it reaches (`metadata.oneTarget`: its
+ * type as configured: add-damage, then its picked creature's own first part's: oneTargetParts), else of its targets' healing (not Temporary Hit Points), for one creature it reaches (`metadata.oneTarget`: its
  * user picks among several, the damage and healing stages), and its tag `spent-effect:<effect id>` ends the effect once the
  * spell completes (endEffectsOnActing). None on a spell that neither deals damage nor heals, nor on a follow-up of one
  * already cast (no cast).

@@ -1164,7 +1164,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       if ( covered ) coverCounted = true;
       const saving = saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game});
       const inspiration = saveOffers(targetActor, systemSnapshots.get(targetActor), saverToken, game, {payers, target,
-        context: saving.context, definition, register: payer => { allyPayers.push(payer); }});
+        context: saving.context, definition, spentTags: chosenTags ?? [], register: payer => { allyPayers.push(payer); }});
       if ( inspiration ) inspirationByTarget[key] = inspiration;
       // Portent: a Diviner who sees it may replace its d20.
       const portent = portentOffer(saverToken, game, {register: payer => { allyPayers.push(payer); }});
@@ -1370,7 +1370,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   }
   const concentration = foundryConcentrationContext({targetEntries: ownEntry ? [...targetEntries, ownEntry] : targetEntries, game,
     scene: sourceToken?.parent ?? null, sourceToken, starting: (damagesSource(definition) && startsConcentration(definition)) ? actor : null,
-    offers: (saver, saverToken) => concentrationOffer(saver, saverToken, game, {payers,
+    offers: (saver, saverToken) => concentrationOffer(saver, saverToken, game, {payers, spentTags: chosenTags ?? [],
       register: payer => { allyPayers.push(payer); }})});
   addConcentrationHolders(targetActors, concentration);
   if ( controller.actor ) targetActors[controller.actor.uuid] = controller.actor;
@@ -3285,12 +3285,16 @@ export function saveRollOutcomesFor({targetActor, actor=null, definition, abilit
     ...rollOutcomesFromRuleElements([{ruleElements: definition?.save?.rollOutcomes ?? []}], {domains, context: context.context})];
 }
 
+/** Whether `user` may be told of `token`: a player not of one the GM hid or its canvas no longer shows, which stays targeted. */
+const seenBy = (user, token) => user?.isGM || (!token.hidden && (token.object?.visible !== false));
+
 /**
  * The odds of `action` against each of `targetTokens`, from the authority's own numbers: for an attack, the chance
  * to hit (its modifier against the target's defense, with every advantage and disadvantage, adjacency included);
  * for a save, the chance the target fails it (its save bonus against the DC, its own roll mode, automatic failure).
  * `user` sees the odds against a target when they are the GM, when the table's house rule shows odds to players
- * (`playersSeeOdds`), or when the target reveals its defenses to `actor`. An area or a self Action has none.
+ * (`playersSeeOdds`), or when the target reveals its defenses to `actor`; a player never of a target it no longer sees
+ * (seenBy). An area or a self Action has none.
  */
 export function foundryActionOdds({actor, action, sourceToken=null, targetTokens=[], user=null, game=globalThis.game}) {
   const definitionResult = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
@@ -3298,7 +3302,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   if ( !definition || !(definition.attack || definition.save) || ["area", "self", "none"].includes(definition.targeting?.type) ) return [];
   let playersSeeOdds = false;
   try { playersSeeOdds = game?.settings?.get("wildpath", "playersSeeOdds") === true; } catch (_error) {}
-  const entries = targetTokens.filter(token => token?.actor && (user?.isGM || playersSeeOdds || revealedTo(token.actor, actor, "defenses", game)))
+  const entries = targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || playersSeeOdds || revealedTo(token.actor, actor, "defenses", game)))
     .map(token => ({token, actor: token.actor, hint: {tokenId: token.id, sceneId: token.parent?.id ?? null}}));
   if ( definition.attack ) {
     const statistics = actionCombatStatistics(actor, definition, {item: action, turn: game?.combat?.started ? turnKey(game.combat) : null});
@@ -3342,8 +3346,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
  * hid or its canvas no longer shows: Foundry keeps a target targeted after it is hidden or leaves sight.
  */
 export function foundryKnownDefenses({actor, targetTokens=[], user=null, game=globalThis.game}) {
-  const seen = token => user?.isGM || (!token.hidden && (token.object?.visible !== false));
-  return targetTokens.filter(token => token?.actor && seen(token) && (user?.isGM || revealedTo(token.actor, actor, "damage", game))).map(token => {
+  return targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || revealedTo(token.actor, actor, "damage", game))).map(token => {
     const profile = token.actor.getDamageProfile?.({token}) ?? null;
     // shortcut: an entry's damage types only, not its tags (no converted creature limits one by tags yet).
     const types = kind => (profile?.[kind] ?? []).map(entry => [...(entry.damageTypes ?? [])]);
@@ -3805,14 +3808,14 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
  * Concentration save), and no Action's tags. shortcut: Portent and roll-mode offers (Restore Balance) are not asked on it;
  * upgrade when the concentration stage takes them as the save stage does. Null without any.
  */
-export function concentrationOffer(saver, saverToken, game, {payers=() => [], register=() => {}}={}) {
+export function concentrationOffer(saver, saverToken, game, {payers=() => [], register=() => {}, spentTags=[]}={}) {
   let system;
   try { system = foundryActorSystemSnapshot(saver); } catch { return null; }
   const base = saveContext(null, "fortitude", saverToken, {saver, game}).context;
   const context = {...base, save: {...base.save, concentration: true}};
   const target = {id: saver.id ?? null, actorId: saver.id ?? null, actorRef: saver.uuid ?? null, uuid: saver.uuid ?? null,
     tokenId: saverToken?.id ?? null};
-  const offer = saveOffers(saver, system, saverToken, game, {payers, target, context, register});
+  const offer = saveOffers(saver, system, saverToken, game, {payers, target, context, register, spentTags});
   // Its own options are paid by it, which a creature another's reaction moved the damage to may not be a target for.
   if ( offer ) register(saver);
   return offer ?? null;
@@ -3822,10 +3825,11 @@ export function concentrationOffer(saver, saverToken, game, {payers=() => [], re
  * The offers on a creature's save, one chain for an Action's save targets and a Concentration save alike: its Heroic
  * Inspiration, its effects' added dice, its own test offers, then its allies'. Each sees the save's `context`.
  */
-function saveOffers(saver, system, saverToken, game, {payers, target, context, definition={}, register}) {
+function saveOffers(saver, system, saverToken, game, {payers, target, context, definition={}, register, spentTags=[]}) {
   const chooser = ROLL_AUTHORITY.TARGET_CONTROLLER;
+  // `spentTags`: the Action's chosen tags, so a held die its caster added to the spell is not offered again on its own save.
   const own = withTestOffers(withAddedDice(inspirationOffer(saver, system, game, {chooser, payers}), saver, game,
-    {chooser, target, test: "save", context}), saver, system, game, "save", {chooser, tags: definition.tags ?? [], context, register});
+    {chooser, target, test: "save", context, tags: spentTags}), saver, system, game, "save", {chooser, tags: definition.tags ?? [], context, register});
   return withAllyTestOffers(own, saverToken, definition, game, "save", {chooser, register, context});
 }
 

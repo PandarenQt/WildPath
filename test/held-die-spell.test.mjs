@@ -5,7 +5,8 @@ import {effectAddedDice, effectSpellDice} from "../module/helpers/effect-sources
 import {withCastOptions} from "../module/helpers/cast-options.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {withAddedDice} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {concentrationOffer, withAddedDice} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
 
 // Gap cluster p-insp-spell (Tasha's Magical Inspiration): a held die (an effect's `addDie`) added to one creature's damage
 // or healing from a spell its holder casts, while `addDie.spell` holds (its giver has the feature), spent as it completes.
@@ -92,6 +93,17 @@ test("a held die its cast already spends is not offered again on that spell's ow
   assert.deepEqual(offered([]), ["add:inspired"]);
   assert.deepEqual(offered(["spell", "spent-effect:inspired"]), [], "spent by the cast: not twice");
   assert.deepEqual(offered(["spent-effect:other"]), ["add:inspired"], "another effect's tag");
+});
+
+test("a held die its cast already spends is not offered again on its caster's own save, Concentration's included", () => {
+  const caster = withFoundryActorSystem({id: "caster", uuid: "Actor.caster", name: "Caster", statuses: new Set(), items: [],
+    system: {resources: {}, pools: [], abilities: {fortitude: {value: 10}}},
+    effects: [{id: "inspired", name: "Inspired", statuses: new Set(), flags: {wildpath: {conditionEffect: {conditionId: "custom:inspired",
+      metadata: {addDie: {faces: 8}}}}}}],
+    getStatistic: () => ({totalModifier: 0}), getRollModes: () => [], getRollOutcomes: () => []});
+  const offered = spentTags => concentrationOffer(caster, null, {actors: [caster]}, {spentTags})?.options.map(option => option.value) ?? [];
+  assert.deepEqual(offered([]), ["add:inspired"]);
+  assert.deepEqual(offered(["spell", "spent-effect:inspired"]), [], "spent by the cast: not twice");
 });
 
 test("the converter: Bardic Inspiration's die goes on a spell while its bard has Magical Inspiration, which is no silent feature", () => {

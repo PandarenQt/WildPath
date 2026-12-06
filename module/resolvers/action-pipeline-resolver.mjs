@@ -3384,7 +3384,17 @@ function oneTargetParts(state, input, collection, stageId) {
     .filter(context => (context?.selected !== false) && !context?.excluded && (context?.resolutionState !== "excluded"))
     .map(context => context.target ?? context);
   if ( targets.length < 2 ) return {part: {...part, ...(byInstance ? {byInstance} : {})}};
-  const options = targets.map(target => ({value: rollModeTargetKey(target), label: target?.name ?? target?.target?.name ?? null}));
+  // Only a creature its other parts reach may take it (a drawn ray's: Prismatic Spray's Indigo deals none), and damage as
+  // that creature's own first part's type (its ray's), so it adds to the damage that creature takes.
+  const others = components.filter(component => !one(component));
+  const ownParts = refs => others.filter(component => !Array.isArray(component.metadata?.targetRefs)
+    || sameTargetRefs(refs, component.metadata.targetRefs));
+  const reached = others.length ? targets.filter(target => ownParts(targetLookupRefs(target)).length) : targets;
+  const typed = (component, refs) => {
+    const type = (collection === "damage") ? ownParts(refs)[0]?.damageType : null;
+    return {...component, ...(type ? {damageType: type} : {}), metadata: {...component.metadata, targetRefs: refs}};
+  };
+  const options = reached.map(target => ({value: rollModeTargetKey(target), label: target?.name ?? target?.target?.name ?? null}));
   const chooser = options.some(option => !option.label) ? ROLL_AUTHORITY.GM : ROLL_AUTHORITY.SOURCE_CONTROLLER;
   const kept = [];
   const picks = new Map();
@@ -3395,24 +3405,25 @@ function oneTargetParts(state, input, collection, stageId) {
     }
     if ( component.metadata.oneTargetOf ) {
       const refs = picks.get(component.metadata.oneTargetOf);
-      if ( refs && sameTargetRefs(refs, normalizeArray(component.metadata.targetRefs)) ) kept.push({...component,
-        metadata: {...component.metadata, targetRefs: refs}});
+      if ( refs && sameTargetRefs(refs, normalizeArray(component.metadata.targetRefs)) ) kept.push(typed(component, refs));
       continue;
     }
+    // None reached: it lands nowhere; one: that creature takes it unasked.
+    if ( !reached.length ) continue;
     const id = `one-target:${component.id}`;
     const requestId = requestIdFor(state, id);
-    const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
-    if ( !answer ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
+    const answer = (reached.length === 1) ? null : getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    if ( !answer && (reached.length > 1) ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
       id: requestId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice", chooser,
       authority: {kind: chooser}, payload: {id, type: "select-one", required: true, label: "WILDPATH.PROMPT.OneTarget",
         labelData: {name: component.metadata.sourceName ?? "", amount: Number(component.amount) || 0}, options, defaultValue: options[0].value},
       metadata: {title: "WILDPATH.TARGET_CHOICE.Title"}}), reason: "Its user chooses the creature this part goes to."})};
-    const index = options.findIndex(option => option.value === choiceAnswer(answer, id));
+    const index = answer ? options.findIndex(option => option.value === choiceAnswer(answer, id)) : 0;
     if ( index < 0 ) return {stop: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
       reason: "The creature chosen is none of its targets.", errors: [{requestId, value: clonePlain(answer.response?.value ?? null)}]})};
-    const refs = targetLookupRefs(targets[index]);
+    const refs = targetLookupRefs(reached[index]);
     picks.set(component.id, refs);
-    const picked = {...component, metadata: {...component.metadata, targetRefs: refs}};
+    const picked = typed(component, refs);
     // Its creature's first hit is a further one (another creature's was the Action's own roll): it rides that hit's damage.
     const first = instanceHits(state).find(hit => sameTargetRefs(targetLookupRefs(hit.target), refs))?.targetContext?.instance;
     if ( byInstance?.[first] ) byInstance[first] = {...byInstance[first], components: [...byInstance[first].components, picked]};

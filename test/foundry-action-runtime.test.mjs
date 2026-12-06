@@ -7001,6 +7001,13 @@ test("the odds of an attack and of a save use the authority's own numbers, and s
   game.settings = {get: (scope, key) => key === "playersSeeOdds"};
   target.effects = [];
   assert.equal(odds(meleeStrikeDefinition(), {isGM: false}).length, 1, "or the house rule shows odds to players");
+  // A target the GM hid, or one out of the player's sight, stays targeted in Foundry: no odds of it reach the player.
+  for ( const unseen of [{hidden: true}, {object: {visible: false}}] ) {
+    const hiddenOdds = user => foundryActionOdds({actor: attacker, action: actionItem(meleeStrikeDefinition(), attacker),
+      sourceToken, targetTokens: [{...targetToken, ...unseen}], user, game});
+    assert.deepEqual(hiddenOdds({isGM: false}), [], JSON.stringify(unseen));
+    assert.equal(hiddenOdds({isGM: true}).length, 1, `the GM still sees ${JSON.stringify(unseen)}`);
+  }
 });
 
 test("a save's own Advantage while its target fights the caster's side (Charm Person): the target loop and the odds agree", async () => {

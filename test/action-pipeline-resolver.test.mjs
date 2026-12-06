@@ -2498,6 +2498,29 @@ test("a part one creature gets (metadata.oneTarget: a held die on a spell) goes 
     "5 each, the 3 for the imp alone");
 });
 
+test("a part one creature gets goes only to a creature its other parts reach, as that creature's own first part's type", () => {
+  // Each creature's own part (a drawn ray's, Prismatic Spray: fire on the imp, cold on the orc, none on the elf's Indigo).
+  const held = {id: "held-die:inspired", expression: {type: "constant", value: 3}, damageType: "fire", provenance: "additional",
+    metadata: {oneTarget: true, sourceName: "Inspired"}};
+  const ray = (id, type, name) => ({id, expression: {type: "constant", value: 6}, damageType: type, metadata: {targetRefs: [`token:token-${name}`]}});
+  const plan = (id, names, parts) => planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
+    targets: names.map(name => target(name, {name})),
+    action: definitionAction({schemaVersion: 1, id: "action:rays", label: "Rays", tags: ["spell"], costs: {allOf: []},
+      targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}}, damage: [...parts, held]}),
+    durability: {targetSystems: Object.fromEntries(names.map(name => [`token-${name}`, targetActorSystem(10, 30)]))}}).state;
+  const heldOn = state => (state.results?.damageResolution?.results ?? []).flatMap(result => (result.components ?? [])
+    .filter(component => component.id === "held-die:inspired").map(component => [result.target?.tokenId, component.damageType]));
+
+  const asked = plan("resolution:held-rays", ["imp", "orc", "elf"], [ray("fire", "fire", "imp"), ray("cold", "cold", "orc")]);
+  assert.deepEqual(asked.pendingRequests[0].payload.options.map(option => option.value), ["token-imp", "token-orc"], "not the elf");
+  const picked = answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-orc"}}).state;
+  assert.equal(picked.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(picked.errors));
+  assert.deepEqual(heldOn(picked), [["token-orc", "cold"]], "the orc's ray is cold");
+  const one = plan("resolution:held-one-ray", ["imp", "elf"], [ray("fire", "fire", "imp")]);
+  assert.equal(one.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "the one creature reached takes it unasked");
+  assert.deepEqual(heldOn(one), [["token-imp", "fire"]]);
+});
+
 test("a part one creature gets keeps its critical dice for the creature picked, asked once, left out when it was no critical", () => {
   const definition = {schemaVersion: 1, id: "action:sweep", label: "Sweep", tags: ["spell"], costs: {allOf: []},
     targeting: {type: "multiple", required: true, count: 2}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
