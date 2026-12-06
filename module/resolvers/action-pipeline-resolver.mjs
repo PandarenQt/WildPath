@@ -1747,7 +1747,7 @@ function createAttackRollStage() {
 
       const attack = input.attack;
       const before = rollModeCancel(state, input, {offer: attack.rollModeOffer, mode: attack.rollMode ?? attack.advantageState ?? attack.roll?.mode,
-        sources: attack.rollModeSources, key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, targets: input.targets ?? [],
+        sources: attack.rollModeSources, forgone: attack.forgoneRollModes, key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, targets: input.targets ?? [],
         paid: new Set(rollModeCancelPayments({check: input.check}).flatMap(spentPaths))});
       // Extra damage gated on the mode (Sneak Attack, `metadata.rollModes`) is judged on the mode its hit is rolled with
       // (gateShown), so this cancel, as a rider's added or forgone mode, decides it for this d20; a reroll keeps the attack's
@@ -2552,14 +2552,17 @@ function offerDeciders(offer) {
  * requested with (firstRollMode). Each later decider is still asked while one of its options would change the mode as
  * the earlier answers left it (a foe's Lucky after its attacker's own), each one taken after the first kept in `more`.
  */
-function rollModeCancel(state, input, {offer, mode, sources=null, key, stageId, targets=[], paid=new Set()}) {
+function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], key, stageId, targets=[], paid=new Set()}) {
   const cancels = normalizeRollMode(mode);
   // What the d20 would roll with now (`now`, from `base`'s sources): each option taken changes it for the deciders after.
   let now = cancels;
   let base = normalizeArray(sources ?? [mode].filter(Boolean));
   const spent = new Set(paid);
   const rolledWith = option => (option.add ? combineRollModes([...base, option.add]) : ROLL_MODES.NORMAL);
-  const open = option => (option.add ? (rolledWith(option) !== now) : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
+  // A mode a rider forwent on this roll (Brutal Strike's Advantage) is not added back to it.
+  const refused = new Set(normalizeArray(forgone).map(normalizeRollMode));
+  const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add)))
+    : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
     && !spentPaths(option).some(path => spent.has(path));
   const options = normalizeArray(offer?.options).filter(open);
   if ( !options.length ) return {};
@@ -5311,12 +5314,14 @@ function withAddedRollMode(attack, mode, childState) {
 /**
  * An attack without any source of `mode` (`rider.forgoRollMode`: Brutal Strike's "forgo any Advantage", every source of
  * it, Q112), each hit's own sources too (Scorching Ray's rays); another source's Disadvantage stays (Warding Flare's, Q51).
+ * The mode is kept in `forgoneRollModes`, so a pre-d20 offer (Lucky, Storm Rune) cannot add it back.
  */
 function withoutRollMode(attack, mode) {
   const kept = sources => sources.filter(source => normalizeRollMode(source?.mode ?? source) !== normalizeRollMode(mode));
   const sources = kept(attack.rollModeSources ?? [attack.rollMode].filter(Boolean));
   const byTarget = attack.rollModeSourcesByTarget;
   return {...attack, rollMode: combineRollModes(sources), rollModeSources: sources,
+    forgoneRollModes: uniqueStrings([...normalizeArray(attack.forgoneRollModes), normalizeRollMode(mode)]),
     ...(byTarget ? {rollModeSourcesByTarget: Object.fromEntries(Object.entries(byTarget).map(([key, list]) => [key, kept(list)]))} : {})};
 }
 

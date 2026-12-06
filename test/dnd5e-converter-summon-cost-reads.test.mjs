@@ -63,6 +63,13 @@ test("an activated object's feature summoned as a commanded summon is charged on
   const asSummoned = {items: actionsOf(cannon).map(item => ({id: item._id, type: item.type, system: item.system}))};
   assert.deepEqual(commandedActions(asSummoned, BONUS), [], "an Action its summoner already pays for keeps its own terms");
   assert.deepEqual(commandedActions(asSummoned, {allOf: [{capability: "action", amount: 1}]}), []);
+  // The bolt above costs nothing of its own, so only the controllerPaid guard keeps a summoner-paid Action that also costs
+  // its own Action from being charged the command on top.
+  const ACTION = {allOf: [{capability: "action", amount: 1}]};
+  for ( const paid of [{controllerCosts: BONUS}, {byController: true}] ) {
+    assert.deepEqual(commandedActions({items: [{id: "x", type: "action", system: {definition: {costs: ACTION, ...paid}}}]}, BONUS), [],
+      JSON.stringify(paid));
+  }
   // The same feature with its own Action (not activated) is the one a command charges, once.
   const own = creature("tSomeConstruct00", [older("Bolt", {activation: {type: "action", cost: 1}})]);
   const ownSummoned = {items: actionsOf(own).map(item => ({id: item._id, type: item.type, system: item.system}))};

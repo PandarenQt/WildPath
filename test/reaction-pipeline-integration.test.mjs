@@ -1108,7 +1108,7 @@ test("Cutting Words against three rays: its penalty lowers the ray its event sho
 });
 
 test("a rider forgoing Advantage (Brutal Strike's forgoRollMode) drops every Advantage source, each ray's too, and keeps a Disadvantage (Q51)", async () => {
-  const forgone = async (id, rider, attack) => {
+  const forgone = async (id, rider, attack, {single=false}={}) => {
     const fixture = attackFixture();
     const bard = actorDocument("bard", {system: actorSystem({action: 1, reaction: 1, hp: 20, ac: 12})});
     const targetActors = {...fixture.targetActors, ...targetActorsFor(bard)};
@@ -1125,8 +1125,9 @@ test("a rider forgoing Advantage (Brutal Strike's forgoRollMode) drops every Adv
     const rays = {...parentStrikeDefinition(), id: "action:test-rays", label: "Rays", tags: ["spell"],
       targeting: {type: "multiple", required: true, count: 3, repeatable: true, refinementPolicy: {minSelections: 1}},
       attack: {type: "ranged", statistic: "spell", defenseKey: "ac"}};
-    const waiting = planStagedActionResolution({id, actor: fixture.attacker, action: actionItem(rays), source: {actorId: fixture.attacker.id,
-      actorRef: fixture.attacker.uuid}, targets: [fixture.target], durability: true, targetActors, services,
+    // One attack roll (`single`) gets a pre-d20 roll-mode offer; the rays' own rolls do not.
+    const waiting = planStagedActionResolution({id, actor: fixture.attacker, action: single ? fixture.actionItem : actionItem(rays),
+      source: {actorId: fixture.attacker.id, actorRef: fixture.attacker.uuid}, targets: [fixture.target], durability: true, targetActors, services,
       attack: {modifierTotal: 0, defenseKey: "ac", ...attack}}).state;
     assert.equal(waiting.currentStageId, ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ACTION_DECLARED, resultDiagnostic({state: waiting}));
     // Q50: its prompt says the (unnamed) creature is about to attack, not merely that it uses an Action.
@@ -1147,6 +1148,15 @@ test("a rider forgoing Advantage (Brutal Strike's forgoRollMode) drops every Adv
     rollModeSources: ["advantage", {mode: "advantage"}], rollModeSourcesByTarget: {defender: [{mode: "advantage"}, {mode: "advantage"}]}});
   assert.deepEqual(helped.modes, ["normal", "normal", "normal"]);
   assert.deepEqual([helped.attack.rollMode, helped.attack.rollModeSources, helped.attack.rollModeSourcesByTarget], ["normal", [], {defender: []}]);
+  // A pre-d20 offer adding Advantage (2024 Lucky) is not asked on the attack whose Advantage was forgone; one adding
+  // Disadvantage (a foe's Storm Rune) still is.
+  const offer = option => ({rollModeOffer: {chooser: "source-controller", rollerName: "Orc", options: [{value: `offer:${option}`,
+    name: "Offer", payerRef: "Actor.orc", plan: {ok: true, updates: {}, payments: []}, add: option, label: option}]}});
+  const lucky = await forgone("resolution:rays-forgo-lucky", {forgoRollMode: "advantage"}, {rollMode: "advantage",
+    rollModeSources: ["advantage"], ...offer("advantage")}, {single: true});
+  assert.deepEqual([lucky.modes, lucky.attack.forgoneRollModes], [["normal"], ["advantage"]]);
+  assert.deepEqual((await forgone("resolution:rays-forgo-rune", {forgoRollMode: "advantage"}, {rollMode: "advantage",
+    rollModeSources: ["advantage"], ...offer("disadvantage")}, {single: true})).modes, [undefined], "the Disadvantage offer is asked");
   // Another creature's Disadvantage stays (Warding Flare's), though two Advantages outweighed it.
   const flared = {rollMode: "advantage", rollModeSources: ["advantage", "advantage", {mode: "disadvantage"}],
     rollModeSourcesByTarget: {defender: [{mode: "advantage"}, {mode: "advantage"}, {mode: "disadvantage"}]}};
