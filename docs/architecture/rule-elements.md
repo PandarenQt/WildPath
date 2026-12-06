@@ -739,8 +739,9 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   `action.completed` event tagged `cast`) reports `action.cast` first, with the same tags, targets, data and key. A
   cast that a counter stopped (a `COUNTERED` warning: Counterspell, or the no-save `counters` of an Ioun Stone) reports
   it from the runtime's `afterCancelled` (`afterActionCancelled`: `counteredCastEvent`, `reportCountered`). A spell cast
-  as a reaction (Shield, Counterspell, Hellish Rebuke) reports it as its child completes (the coordinator's
-  `afterChildCompleted`, now given the child's creature and its reactor's user: `reportReactionCast`, 2026-11-28), with
+  as a reaction (Shield, Counterspell, Hellish Rebuke) reports it as its child completes (since 2026-12-06 the
+  coordinator's `afterChildResumed`, once its parent resumed, given the child's creature and its reactor's user:
+  `reportReactionCompleted`, which reports its `action.completed` too, so "after you cast" reaches a reaction's spell), with
   a completed cast's tags, keyed by the child's resolution, not awaited; a declined one ("Not now") reports nothing, and a
   reaction cast a counter stops reports nothing either (a child that does not complete). It is reported only for an Action a
   user used (the coordinator now passes `used` there too), with the tags `actionCompletedEvent` gives plus `countered`,

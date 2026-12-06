@@ -326,6 +326,8 @@ export interface ActionUse {
   readonly action: string;
   /** "same": the using Action's completed targets (the default); "pick": one creature in the used Action's reach or range, not an ally. */
   readonly target?: "same" | "pick";
+  /** "missed": a reaction's use, only once the attack it answers missed the creature its event names (Glorious Defense). */
+  readonly when?: "missed";
   readonly with?: {
     /** "spellcasting" or an ability id. */
     readonly attack?: {readonly ability: string};

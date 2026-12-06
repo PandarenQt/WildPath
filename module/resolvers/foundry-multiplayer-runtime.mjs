@@ -100,7 +100,7 @@ import {
 import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
-import {completedTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
+import {completedTargetRefs, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
@@ -211,11 +211,15 @@ export function registerFoundryV14MultiplayerResolution({
       // goes on meanwhile.
       raiseActionPoolChanges({resolutionId, state}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
         ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
-      // A spell cast as a reaction (Shield) is a cast: its "when you cast" Triggers, not awaited either.
-      reportReactionCast({resolutionId, state, actor, initiatorUserId}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
-        .catch(error => logger.warn("Wild Path | A cast trigger failed", error));
       // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
       await releaseHeldSpell({options: {actor}, state});
+    },
+    // Once its parent resumed (the attack it answers judged again): its creature's `action.cast` (Shield) and
+    // `action.completed` Triggers (Beguiling Magic) and the Actions it uses (Glorious Defense's attack after a miss), not
+    // awaited: they may wait on a prompt.
+    afterChildResumed: ({resolutionId, state, parent, actor, initiatorUserId}) => {
+      reportReactionCompleted({resolutionId, state, parent, actor, initiatorUserId}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
+        .catch(error => logger.warn("Wild Path | A reaction's follow-up failed", error));
     },
     afterCompleted: async completed => {
       const event = {...completed, options: configuredOptions(completed)};
@@ -1954,12 +1958,14 @@ export function usedOptionActions(state) {
  * The other Actions its definition uses (`uses`: True Strike's weapon attack), each with its entry (`use`, which the
  * dispatcher builds the used Action from through usedDefinition), its place (`index`) and the creatures it completed on
  * (`targets`, for a "same" use). Read from the definition as configured, so a `{{weapon}}` is the attack picked (checked
- * against its options), and a declined one (its "Not now") uses nothing.
+ * against its options), and a declined one (its "Not now") uses nothing. A use with `when: "missed"` only for a reaction
+ * whose answered Action missed (`answered.missed`, reportReactionCompleted), never for an Action that answers nothing.
  */
-export function usedDefinitionActions(state) {
+export function usedDefinitionActions(state, answered=null) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const targets = completedTargetRefs(state).map(target => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null}));
-  return (definition?.uses ?? []).map((use, index) => ({actionId: String(use?.action ?? ""), use, index, targets}));
+  return (definition?.uses ?? []).map((use, index) => ({actionId: String(use?.action ?? ""), use, index, targets}))
+    .filter(({use}) => (use?.when !== "missed") || (answered?.missed === true));
 }
 
 /**
@@ -2017,7 +2023,7 @@ export function raiseActionPoolChanges({resolutionId, options, state, initiatorU
  * then its definition's (`uses`), whoever started it, with its Token and its completed event (what a "pick" answers);
  * null when it used none. Never for an Action one used (`:use:` in its key).
  */
-export function useDrawnActions({resolutionId, options, state, used=true, initiatorUserId=null}={}, {automation,
+export function useDrawnActions({resolutionId, options, state, used=true, initiatorUserId=null, answered=null}={}, {automation,
   fromUuid=globalThis.fromUuid}={}) {
   const actor = options?.actor ?? null;
   const key = String(resolutionId ?? state?.id ?? "");
@@ -2025,7 +2031,7 @@ export function useDrawnActions({resolutionId, options, state, used=true, initia
   // never loop; a True Strike a Contingency releases does nothing past its casting); upgrade with a depth limit when a
   // consumer (the Wand of Wonder's nested d10) needs it.
   if ( !actor || !automation || !state?.actionDefinition || key.includes(":use:") ) return null;
-  const uses = [...usedOptionActions(state), ...usedDefinitionActions(state)];
+  const uses = [...usedOptionActions(state), ...usedDefinitionActions(state, answered)];
   if ( !uses.length ) return null;
   return (async () => {
     const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
@@ -2044,14 +2050,14 @@ export function useDrawnActions({resolutionId, options, state, used=true, initia
  * active GM, the automation dispatcher), with its Token, on behalf of that user (who answers their choices). Each is
  * keyed by this resolution, so it never runs twice for it.
  */
-export async function reportActionCompleted({resolutionId, options, state, used=true, initiatorUserId=null}={}, {automation,
+export async function reportActionCompleted({resolutionId, options, state, used=true, initiatorUserId=null, answered=null}={}, {automation,
   fromUuid=globalThis.fromUuid, using}={}) {
   const actor = options?.actor ?? null;
   // An Action, not a move (a staged movement's record has no ActionDefinition).
   if ( !actor || !automation || !state?.actionDefinition ) return [];
   const key = String(resolutionId ?? state?.id ?? "");
   // `using`: useDrawnActions' run, when the caller started it already (to hold the creature until it settles).
-  using ??= useDrawnActions({resolutionId, options, state, used, initiatorUserId}, {automation, fromUuid});
+  using ??= useDrawnActions({resolutionId, options, state, used, initiatorUserId, answered}, {automation, fromUuid});
   if ( !used && !using ) return [];
   const ran = await using ?? [];
   if ( !used ) return ran;
@@ -2076,16 +2082,34 @@ export async function reportCountered({resolutionId, options, state, initiatorUs
 }
 
 /**
- * A spell cast as a reaction (Shield, Counterspell; the coordinator's afterChildCompleted): its creature's `action.cast`
- * Triggers, told as a completed cast's (actionCompletedEvent) and run as reportCountered runs them, on behalf of the user
- * who answered the reaction, keyed by its own resolution. A declined reaction ("Not now") cast nothing.
+ * A completed reaction (the coordinator's afterChildResumed, `parent` the Action it answers as it resumed): an Action its
+ * creature used, so reportActionCompleted runs the Actions it uses and its creature's `action.cast` (Shield, Counterspell)
+ * and `action.completed` Triggers (Beguiling Magic after a reaction's spell), on behalf of the user who answered it, keyed
+ * by its own resolution; a use with `when: "missed"` only when that Action missed the creature its event names
+ * (answeredMissed). A declined reaction ("Not now") did nothing.
  */
-export async function reportReactionCast({resolutionId, state, actor, initiatorUserId=null}={}, {automation,
+export async function reportReactionCompleted({resolutionId, state, parent=null, actor, initiatorUserId=null}={}, {automation,
   fromUuid=globalThis.fromUuid}={}) {
   if ( !state?.actionDefinition || configurationDeclined(state.configuration) ) return [];
-  const cast = actionCompletedEvent({state});
-  if ( !cast.tags.includes("cast") ) return [];
-  return reportCountered({resolutionId, options: {actor}, state, initiatorUserId}, cast, {automation, fromUuid});
+  return reportActionCompleted({resolutionId, options: {actor}, state, initiatorUserId, answered: {missed: answeredMissed(state, parent)}},
+    {automation, fromUuid});
+}
+
+/**
+ * Whether the Action a reaction answers (`parent`, as it resumed after the reaction) ended up missing the creature the
+ * reaction's event names first (Glorious Defense's "If the attack misses"): an attack outcome listing it among its misses
+ * and not its hits. False with no parent or no attack.
+ */
+export function answeredMissed(child, parent) {
+  const target = child?.sourceEvent?.targets?.[0];
+  const outcome = parent?.results?.attackResolution;
+  if ( !target || !outcome ) return false;
+  const refs = targetLookupRefs(target);
+  // Of several rolls at it (rays), only the one its event showed, which is the one a reaction lowers.
+  const instance = child?.sourceEvent?.data?.attackResults?.[0]?.targetContext?.instance;
+  const names = entry => sameTargetRefs(targetLookupRefs(entry?.target ?? {}), refs)
+    && ((instance == null) || (entry?.targetContext?.instance === instance));
+  return (outcome.misses ?? []).some(names) && !(outcome.hits ?? []).some(names);
 }
 
 /** The spell an Action is part of: its converted source (a spell's Actions, its follow-ups included, share it). */

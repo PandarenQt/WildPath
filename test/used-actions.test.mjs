@@ -33,6 +33,9 @@ test("uses: what an Action uses is validated, its parts as an Action's own", () 
   assert.deepEqual(refusals(withChoice({effects: []})), ["uses.0.action"], "a choice that never binds the token");
   assert.deepEqual(refusals(withChoice({id: "pick", effects: [{type: "bindChoice", token: "weapon"}]})), [], "bound by its token");
   assert.deepEqual(refusals(trueStrike({target: "all"})), ["uses.0.target"]);
+  // A reaction's use once the attack it answers missed (Glorious Defense); nothing else.
+  assert.deepEqual(refusals(trueStrike({when: "missed"})), []);
+  assert.deepEqual(refusals(trueStrike({when: "hit"})), ["uses.0.when"]);
   assert.deepEqual(refusals({...trueStrike(), uses: ["action:bite"]}), ["uses.0"]);
   assert.deepEqual(refusals(trueStrike({with: {healing: []}})), ["uses.0.with.healing"]);
   assert.deepEqual(refusals(trueStrike({with: {attack: {ability: "luck"}}})), ["uses.0.with.attack"]);

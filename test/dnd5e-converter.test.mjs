@@ -619,9 +619,7 @@ test("a rider on its creature's own cast that reaches a creature it picks: \"aft
     save.action.configuration.map(choice => choice.id)], [{from: "creatures", range: 60}, "wits", ["test-rider"], ["use"]],
   "a creature it picks within 60 ft; its pool; asked");
   const notes = feature.flatMap(item => item.flags.wildpath.conversion.notes);
-  assert.deepEqual(notes, ["trigger: \"Test Rider\" after a spell cast as a Reaction is by hand"],
-    "no longer a passive note; a Reaction's cast reports no completion, so an \"after\" Trigger's case stays by hand");
-  assert.deepEqual(notes.map(noteReason), ["trigger: after a spell cast as a Reaction (by hand)"]);
+  assert.deepEqual(notes, [], "a Reaction's cast reports its completion too (reportReactionCompleted), so nothing is by hand");
 
   // Gear's Temporary Hit Points for itself or another, on a Metamagic option, while attuned.
   const gear = convert({description: "<p>When you use a Metamagic option on a spell while you hold the shard, you can use it: You or one "
@@ -3988,8 +3986,13 @@ test("reactions that change an attack aimed at a creature: Disadvantage on it, i
   assert.equal(gloryItems.length, 1, "no Cutting Words (Damage) Action");
   assert.deepEqual([glory.system.definition.range, glory.system.definition.rider.attackPenalty], [{type: "special"},
     {dice: {type: "constant", value: 0}, bonus: {type: "max", terms: [{type: "constant", value: 1}, {type: "ability-modifier", ability: "presence"}]}}]);
-  assert.deepEqual([reacts(glory).event, glory.system.ruleElements.filter(rule => rule.type === "Trigger").length, notes(glory)],
-    ["attack.hit", 1, ["reaction: the attack after a miss is by hand"]]);
+  // "If the attack misses": one attack at the attacker (its target) once that attack missed, nothing by hand.
+  assert.deepEqual([reacts(glory).event, glory.system.ruleElements.filter(rule => rule.type === "Trigger").length, notes(glory),
+    glory.system.definition.uses], ["attack.hit", 1, [], [{action: "common:opportunity", target: "same", when: "missed"}]]);
+  // Only a reaction its row gives a use: one whose follow-up is no Action (a teleport after it) has none.
+  assertReads(identifier => one(identifier, "Test Reaction").system.definition.uses, {
+    reads: [{name: "an attack after a miss", text: "glorious-defense", expected: [{action: "common:opportunity", target: "same", when: "missed"}]}],
+    misses: [{name: "a teleport after it", text: "shadowy-dodge"}, {name: "a penalty alone", text: "cutting-words"}]});
   assert.deepEqual(reacts(glory).triggerPredicate.all.at(-1), hostile);
   assert.equal(validateActionDefinition(glory.system.definition).ok, true);
   // Illusory Self: the hit on it misses for certain (Mirror Image's decoy, a constant).

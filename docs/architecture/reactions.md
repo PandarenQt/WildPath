@@ -165,12 +165,33 @@ re-evaluates downstream consequences that the reaction may have changed.
 
 A completed child gets its own follow-ups on the authority before its parent goes on (the coordinator's
 `afterChildCompleted`, once per child, with the child's state, its creature and its reactor's user): its own `push`,
-its Exhaustion 6, its pools' `pool.changed` and, for a spell (Shield), its creature's `action.cast` Triggers
-(`reportReactionCast`, 2026-11-28, not awaited). Its `push`, aimed or not, the
+its Exhaustion 6, its item rows and its pools' `pool.changed`. Its `push`, aimed or not, the
 forced-movement adapter moves as it moves an Action's (2026-11-21, Q56). Before this a reaction's own push did nothing,
 so a plain one (the SRD's Open Hand Technique (Push): a failed Strength save, 15 feet away) now moves its creature
-mid-attack, before its parent goes on. A reaction child's other after-completion steps (areas,
-summons, teleports) are still not run; they reach its parent only through a rider.
+mid-attack, before its parent goes on.
+
+**A reaction completes as an Action (2026-12-06, gap cluster reaction-child).** Once its parent has resumed, its outcome
+judged again (`completeReactionChildResolution`), and its window has closed (another creature's reaction the window offers
+again, `siblingReoffer`, may change the outcome once more: a Shield after a Glorious Defense), before that parent goes on,
+the coordinator's `afterChildResumed` (once per child, held in `record.resumedFollowUps` until then, with the child's
+state, the parent as it then stands, its creature and its reactor's user) runs
+`reportReactionCompleted`, not awaited: the Actions its definition uses (`uses`, action-definitions.md) and its creature's
+`action.cast` (a spell: Shield) and `action.completed` Triggers, through the same `reportActionCompleted` an Action a
+user used runs, keyed by the child's resolution, on behalf of its reactor's user. A declined one does nothing. So
+"immediately after you cast" (Beguiling Magic) now reaches a spell cast as a Reaction, and a reaction can make an attack
+as part of itself. A use with `when: "missed"` runs only when the Action it answers, once its window closed, lists the
+creature the reaction's event names first among its attack's misses and not its hits, only the roll its event showed when
+several rolls are at it (`answeredMissed`): Glorious Defense's
+"If the attack misses, you can make one attack ... against the attacker" is `uses: [{action: "common:opportunity",
+target: "same", when: "missed"}]`, its targets being the attacker; the used attack's own range still refuses an attacker
+out of its reach.
+- shortcut: the attack is made, not offered ("you can"), as every use runs; its weapon is its first melee attack or
+  Unarmed Strike (`common:opportunity`), not one its user picks. Used so, it is neither tagged nor named an Opportunity
+  Attack (the dispatcher's useActions drops the `opportunity` tag and names it its weapon), so Sentinel's Halt does not
+  answer it.
+- A reaction child's other after-completion steps (areas, summons, teleports) are still not run; they reach its parent
+  only through a rider. Shadowy Dodge's teleport after it stays by hand: a reaction has no landing to place yet (its
+  prompt places only an aimed push's).
 
 **An aimed landing chosen with the offer (2026-11-21, Q56).** A candidate whose Action aims its push (`push.choose`)
 carries `aim: {tokenId, push, range}` in the request-safe candidate: the creature it moves, by the one rule its child
@@ -922,7 +943,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     system, so it is the paladin's Charisma modifier, not the ally's (an AC effect on the ally would read the ally's).
     The row's object penalty acts on the attacker wherever it is (`range: special`) and adds no check Trigger or Damage
     Action (those stay with Cutting Words' `attackPenalty: true`). Only a hostile creature's hit asks (Q46). Its attack
-    after a miss is by hand.
+    after a miss is a use with `when: "missed"` (2026-12-06, "A reaction completes as an Action" above).
     - shortcut: one roll shared by several targets is lowered for all of them.
   - **A certain miss** (Illusory Self): Mirror Image's `missChance` with a constant 1 at least 1. A decoy now names the
     reaction that made it (`missChance.from`, an object outcome `{type: "decoy", from}`, the result's `decoyFrom`), and

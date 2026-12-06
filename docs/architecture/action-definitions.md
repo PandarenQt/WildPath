@@ -746,6 +746,7 @@ none, kept as written by the normalizer):
 "uses": [{
   "action": "<definition or Item id> | common:<id> | {{<weapons choice id>}}",
   "target": "same | pick",
+  "when": "missed",
   "with": {"attack": {"ability": "spellcasting | might | agility | ..."}, "damage": [], "effects": [], "configuration": []}
 }]
 ```
@@ -756,6 +757,9 @@ none, kept as written by the normalizer):
 - `target` (default `same`): its completed targets; `pick`: one creature within the used Action's reach (5 ft unless it
   says more), else its long range, else its normal range, that is not on its creature's side (`targetChoice: {from:
   "creatures", range, notAllied: true}`; `notAllied` is a validated boolean).
+- `when` (optional, 2026-12-06): `"missed"` runs it only for a reaction whose answered attack missed the creature its
+  event names, checked once that attack is judged again and its reaction window closed (`answeredMissed`, reactions.md "A reaction completes as an
+  Action": Glorious Defense); an Action that answers nothing never runs it. Any other value is refused.
 - `with`: only those four keys. `attack.ability` sets the used attack's ability (`"spellcasting"`: its creature's
   spellcasting ability, the attack staying a weapon attack, attack-resolver.md); `damage` parts are appended with
   provenance `additional`, one without a type taking the used Action's first part's (as a rider's do); `effects` are
@@ -962,7 +966,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   - Each is spared by the Action that applied it (`metadata.resolutionIds`, stamped on every effect with an ending),
     so casting Invisibility or Hiding does not end what it just gave.
   - shortcut: a reaction's Action (an Opportunity Attack is a child of the move, a Shield cast inside an attack) has
-    no afterCompleted of its own (`afterChildCompleted` only pushes), so it ends nothing by these or the older attack
+    no afterCompleted of its own (`afterChildCompleted` and `afterChildResumed` run only its push, item rows, pools,
+    Triggers and uses: reactions.md), so it ends nothing by these or the older attack
     endings; upgrade by running the ending steps on a completed child's state when a reaction must end one.
   - shortcut: healing from the sheet or by hand ends no `healed` effect (no Action).
 - **Endings on a creature's state (2026-11-28, wave E B19).** Three more values join the list; none is narrowed by

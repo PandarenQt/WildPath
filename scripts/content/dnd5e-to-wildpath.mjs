@@ -552,11 +552,13 @@ const REACTIONS = Object.freeze({
     redirect: {to: "chosen", range: 5, notHostile: true}, protects: "target"},
   // 2024 Glorious Defense: it or a creature it sees within 10 feet is hit: its Charisma modifier (at least 1) more AC
   // against that attack, which is that much off the attack roll for that creature (Cutting Words' penalty, its own number).
-  // The attack it may then make is by hand. Only a hostile creature's hit (Q46), as for the shield above.
+  // "If the attack misses", one attack at the attacker (its targets) as part of it: a use once that attack missed (`when`).
+  // Only a hostile creature's hit (Q46), as for the shield above. shortcut: its attack is its first melee attack or
+  // Unarmed Strike (`common:opportunity`), not a weapon its user picks; upgrade with a weapons choice when one is wanted.
   "glorious-defense": {event: "attack.hit", match: {phase: "interrupt", notSourceTokenId: "{self}"},
     triggerPredicate: {all: [...seenTargetWithin(10), HOSTILE_SOURCE]},
     attackPenalty: {dice: {type: "constant", value: 0}, bonus: {type: "max", terms: [{type: "constant", value: 1},
-      {type: "ability-modifier", ability: "presence"}]}}, byHand: "the attack after a miss"},
+      {type: "ability-modifier", ability: "presence"}]}}, uses: [{action: "common:opportunity", target: "same", when: "missed"}]},
   // 2024 Illusory Self: an attack roll hits it: the attack misses (a certain decoy, Mirror Image's `missChance`).
   "illusory-self": {event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, misses: true}
 });
@@ -4523,7 +4525,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
           data: {domains: ["defense.ac"], modifierType: "untyped", ...((typeof bonusAC === "number") ? {value: bonusAC} : {valueExpression: bonusAC})}}]}]};
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
     }
-    // What its text adds that no part does (Shadowy Dodge's teleport, Glorious Defense's attack after a miss).
+    // The Actions it uses once it completes (Glorious Defense's attack after a miss).
+    if ( reaction?.uses ) definition = {...definition, uses: structuredClone(reaction.uses)};
+    // What its text adds that no part does (Shadowy Dodge's teleport).
     if ( reaction?.byHand ) notes.push(`reaction: ${reaction.byHand} is by hand`);
     // "Another goblin" as the creature picked is the GM's pick (Q111's default: no engine code checks a creature's name).
     if ( reaction?.redirect && /\banother goblin\b/iu.test(plainText(document)) ) notes.push("reaction: the creature picked being another goblin is by hand (Q111)");
@@ -12143,9 +12147,8 @@ function castTrigger({document, activity, system, spell, level, scales, notes, p
     names});
   if ( !definition || !(definition.effects?.length || definition.damage?.length || definition.healing?.length) ) return null;
   const when = /^when/iu.test(cast[0]);
-  notes.push(...own.filter(note => !note.startsWith("activation:")),
-    // A reaction's spell (Shield, Counterspell) reports action.cast but no completion of its own, so only "after" misses it.
-    ...(when ? [] : [`trigger: "${document.name}" after a spell cast as a Reaction is by hand`]));
+  // A reaction's spell (Shield) reports its completion too, so "after" reaches it as "when" does.
+  notes.push(...own.filter(note => !note.startsWith("activation:")));
   const schools =cast[1] ? cast[1].toLowerCase().split(" or ").map(school => `school:${school}`) : [];
   const match = {tagsAll: ["cast", ...(cast[2] ? ["slot"] : []), ...(cast[3] ? ["metamagic"] : [])], ...(schools.length ? {tagsAny: schools} : {})};
   return {schemaVersion: 1, id: `after-cast-${slugify(activity.name || document.name)}`, type: "Trigger", data: {kind: "automation",

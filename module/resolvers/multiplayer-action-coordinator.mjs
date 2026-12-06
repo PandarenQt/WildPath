@@ -28,6 +28,7 @@ import {
 } from "../helpers/multiplayer-authority.mjs";
 import {DISCLOSURE_CLASSIFICATIONS, isPrivateDisclosure} from "../helpers/multiplayer-disclosure.mjs";
 import {configurationDeclined} from "../helpers/action-configuration.mjs";
+import {REACTION_WINDOW_STATUS} from "./reaction-resolver.mjs";
 import {ROLL_CODES, ROLL_PROVENANCE_TYPES, ROLL_PROVIDER_OUTCOMES, ROLL_VISIBILITY, normalizeRollVisibility} from "../helpers/rolls.mjs";
 
 const MAX_PROMPT_ATTEMPTS = 3;
@@ -65,6 +66,7 @@ export function createMultiplayerActionCoordinator({
   publishResult=null,
   afterCompleted=null,
   afterChildCompleted=null,
+  afterChildResumed=null,
   afterCancelled=null,
   onClientReady=null
 }={}) {
@@ -513,6 +515,8 @@ export function createMultiplayerActionCoordinator({
         continue;
       }
 
+      await resumedFollowUps(record);
+      if ( record.cancelled ) return cancelledByGM(record);
       const execution = activeResolutionExecution(record.state);
       rememberResolutionState(record, execution.state);
 
@@ -551,6 +555,7 @@ export function createMultiplayerActionCoordinator({
           if ( !completed.ok && activeResolutionExecution(record.state, execution.state.id) ) {
             return sendAuthorityError(record, completed);
           }
+          deferResumedFollowUps(record, execution.state, completed);
           continue;
         }
         return sendResolutionResult(record, {ok: record.state.status === RESOLUTION_STATE_STATUS.COMPLETED});
@@ -1077,6 +1082,44 @@ export function createMultiplayerActionCoordinator({
     }
   }
 
+  /**
+   * A completed reaction's follow-ups that read what its parent became (`afterChildResumed`: its Triggers and the Actions it
+   * uses, one only once the attack it answers missed), once each. Held until its window has closed (resumedFollowUps), as
+   * the window may offer another creature's reaction (siblingReoffer) that changes the outcome again (a Shield after a
+   * Glorious Defense turns the hit into a miss).
+   */
+  function deferResumedFollowUps(record, state, completed) {
+    if ( (typeof afterChildResumed !== "function") || (state.status !== RESOLUTION_STATE_STATUS.COMPLETED) ) return;
+    record.resumedChildIds ??= new Set();
+    if ( record.resumedChildIds.has(state.id) ) return;
+    record.resumedChildIds.add(state.id);
+    (record.resumedFollowUps ??= []).push({state, parent: completed.parent ?? null, windowId: completed.window?.id ?? null});
+  }
+
+  /**
+   * The held follow-ups whose window is no longer open on their parent, with that parent as it now stands (each window's
+   * reactions judged), before it goes on.
+   */
+  async function resumedFollowUps(record) {
+    if ( !record.resumedFollowUps?.length ) return;
+    const due = [];
+    record.resumedFollowUps = record.resumedFollowUps.filter(entry => {
+      const parent = entry.parent?.id ? activeResolutionExecution(record.state, entry.parent.id)?.state ?? null : null;
+      const open = (parent?.metadata?.reactionWindows ?? []).some(window => (window.id === entry.windowId)
+        && ![REACTION_WINDOW_STATUS.CLOSED, REACTION_WINDOW_STATUS.CANCELLED].includes(window.status));
+      if ( !open ) due.push({...entry, parent: parent ?? entry.parent});
+      return open;
+    });
+    for ( const {state, parent} of due ) {
+      try {
+        await afterChildResumed({resolutionId: state.id, state, parent, actor: actorForResolutionState(record, state),
+          initiatorUserId: childInitiatorUserId(record, state)});
+      } catch (error) {
+        (logger ?? console).warn("Wild Path | Reaction follow-up failed", error);
+      }
+    }
+  }
+
   async function sendResolutionResult(record, result={}) {
     if ( record.resultSent ) return {
       ok: true,
@@ -1334,6 +1377,8 @@ export function createMultiplayerActionCoordinator({
     });
     return {
       ...completed,
+      // The parent as it resumed, its outcome judged again (afterChildResumed reads it).
+      parent: completed.state,
       state: replaceResolutionInTree(record.state, execution.parentPath, completed.state)
     };
   }

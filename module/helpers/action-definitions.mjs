@@ -1546,7 +1546,8 @@ function validateUseAction(definition, errors) {
 /**
  * Other Actions it uses once it completes (`uses: [{action, target?, with?}]`, read through usedDefinition): `action` names
  * another Action of its creature, never this one, or `{{<choice id>}}`, a `weapons` choice of this Action listing each
- * attack (`each: "attack"`, so the bound value is an attack's own Action Item); `target` is "same" or "pick"; `with` holds
+ * attack (`each: "attack"`, so the bound value is an attack's own Action Item); `target` is "same" or "pick"; `when`, if
+ * given, is "missed" (only once the attack a reaction answers missed: reportReactionCompleted); `with` holds
  * only `attack` ({ability}), `damage`, `effects` and `configuration`, the last three checked as an Action's own.
  */
 function validateUses(definition, errors, {conditionDefinitions=null, effectDefinitions=null}={}) {
@@ -1562,6 +1563,7 @@ function validateUses(definition, errors, {conditionDefinitions=null, effectDefi
       fail("action", `{{${token}}} names a weapons choice of this Action listing each attack (each: "attack") that binds it (bindChoice).`);
     }
     if ( (use.target != null) && !["same", "pick"].includes(use.target) ) fail("target", "A use's target is \"same\" or \"pick\".");
+    if ( (use.when != null) && (use.when !== "missed") ) fail("when", "A use's when is \"missed\" (a reaction's attack it answers missed).");
     if ( use.with == null ) return;
     if ( !isPlainObject(use.with) ) return fail("with", "A use's with is an object.");
     const other = Object.keys(use.with).find(key => !["attack", "damage", "effects", "configuration"].includes(key));

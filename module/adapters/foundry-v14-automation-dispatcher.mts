@@ -774,8 +774,16 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     const states = [];
     for ( const {actionId, label=null, targets, castLevel=null, confirm=false, use=null, index=0,
       notice=(use ? "WILDPATH.NOTICE.UseFailed" : "WILDPATH.NOTICE.UsedActionFailed")} of uses ) {
-      const common = actionId.startsWith("common:") ? commonAction(actor, actionId.slice("common:".length),
-        {localize: (text: string) => i18n?.localize?.(text) ?? text}) as {name?: string; system: {definition: Data}} | null : null;
+      const localize = (text: string) => i18n?.localize?.(text) ?? text;
+      const listed = actionId.startsWith("common:") ? commonAction(actor, actionId.slice("common:".length), {localize}) as
+        {name?: string; system: {definition: Data}} | null : null;
+      // An attack used as part of another (Glorious Defense's after a miss) is not an Opportunity Attack: neither tagged one
+      // (Sentinel's Halt answers those) nor named one, but its weapon, as the reaction provider's Retaliation drops it.
+      const prefix = `${localize("WILDPATH.COMMON.OpportunityAttack")} (`;
+      const weaponName = String(listed?.name ?? "").startsWith(prefix) ? String(listed?.name).slice(prefix.length, -1)
+        : localize("WILDPATH.COMMON.UnarmedStrike");
+      const common = (listed && (actionId === "common:opportunity")) ? {name: weaponName, system: {definition: {...listed.system.definition,
+        label: weaponName, tags: ((listed.system.definition.tags ?? []) as string[]).filter(tag => tag !== "opportunity")}}} : listed;
       const item = common ? null : actionItemOf(items, actionId);
       const written = common?.system.definition ?? (item ? definitionFor(item).definition : null);
       const own = (written && use) ? usedDefinition(written, use) as Data : written;

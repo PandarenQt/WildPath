@@ -47,9 +47,10 @@ import {
   reportActionCompleted,
   actionCompletedFollowUps,
   reportCountered,
-  reportReactionCast,
+  reportReactionCompleted,
   usedOptionActions,
   usedDefinitionActions,
+  answeredMissed,
   useDrawnActions,
   monsterRerollPayers
 } from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -1687,7 +1688,7 @@ test("two unlinked Tokens of one base Actor each make their own save, and take i
 /** A GM-controlled target whose Token answers "a hit on me" by striking back (authored Trigger RuleElement). */
 function counterattackFixture(t, {decision="use", reactor="target", event="attack.hit", natural=null, once=false, rider=null, extra=null,
   queue=null, pick=null, items=null, holderItems=null, gmQueue=null, gmMessageMode=null, choose=null, point=null, afterChild=null,
-  playerPrompts=false}={}) {
+  afterResumed=null, playerPrompts=false}={}) {
   const fixture = syntheticRuntimeFixture(t, undefined, {targetHealth: 30});
   const {scene, sourceActor, targetActor, targetSource, game} = fixture;
   scene.tokens.get = id => scene.tokens.find(token => token.id === id);
@@ -1748,6 +1749,7 @@ function counterattackFixture(t, {decision="use", reactor="target", event="attac
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
     transport: hub.createEndpoint({userId: "gm-a"}), publishResult: post => { posts.push(post); },
     ...(gmMessageMode ? {rollContext: {messageMode: gmMessageMode}} : {}), ...(afterChild ? {afterChildCompleted: afterChild} : {}),
+    ...(afterResumed ? {afterChildResumed: afterResumed} : {}),
     // One answer for each creature asked in turn (a bard's Cutting Words, then the target's own reaction).
     promptPorts: [createTestPromptAdapter({id: "counterattack-choice", queue: Array.from({length: 2}, () => request => {
       offers.push(request);
@@ -8127,22 +8129,43 @@ test("Glorious Defense: the paladin's Charisma modifier (at least 1) off an ally
     definition: {schemaVersion: 1, id: "action:glorious", label: "Glorious Defense", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
       range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
       rider: {attackPenalty: {dice: {type: "constant", value: 0}, bonus: {type: "max", terms: [{type: "constant", value: 1},
-        {type: "ability-modifier", ability: "presence"}]}}}},
+        {type: "ability-modifier", ability: "presence"}]}}},
+      uses: [{action: "common:opportunity", target: "same", when: "missed"}]},
     ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
       match: {phase: "interrupt", notSourceTokenId: "{self}"}, triggerPredicate: {all: [{equals: {path: "toTarget.{self}.sees", value: true}},
         {atMost: {path: "toTarget.{self}.distance", value: 10}}]}}}]}};
-  const defended = async ({paladin, ally, total}) => {
+  const defended = async ({paladin, ally, total, own=null}) => {
+    // Once the hit is judged again: the attack after a miss (`when: "missed"`) at the attacker, its own target.
+    const resumed = [];
     const fixture = counterattackFixture(t, {reactor: "bystander", holderItems: [glorious],
-      queue: Array.from({length: 4}, () => ({natural: total - 4, total}))});
+      queue: Array.from({length: 4}, () => ({natural: total - 4, total})),
+      afterResumed: ({state, parent}) => { resumed.push(usedDefinitionActions(state, {missed: answeredMissed(state, parent)})
+        .map(use => [use.actionId, use.targets.map(target => target.tokenId)])); }});
     fixture.holder.system.abilities = {presence: {value: paladin}};
     fixture.targetActor.system.abilities = {presence: {value: ally}};
+    if ( own ) fixture.targetActor.items = [own];
     const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
     assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
-    assert.equal(fixture.offers.length, 1, "offered to the paladin");
-    return [record.state.results.attackResolution.hits.length, fixture.targetActor.system.resources.health.value];
+    assert.equal(fixture.offers.length, own ? 2 : 1, "offered to the paladin (then to the ally)");
+    return [record.state.results.attackResolution.hits.length, fixture.targetActor.system.resources.health.value, resumed,
+      fixture.sourceToken.id];
   };
-  assert.deepEqual(await defended({paladin: 16, ally: 10, total: 15}), [0, 30], "15 less the paladin's +3 is 12 against AC 14: a miss");
-  assert.deepEqual(await defended({paladin: 12, ally: 20, total: 16}), [1, 24], "the paladin's +1, not the ally's +5: 15 still hits");
+  const [hits, health, resumed, attacker] = await defended({paladin: 16, ally: 10, total: 15});
+  assert.deepEqual([hits, health, resumed], [0, 30, [[["common:opportunity", [attacker]]]]],
+    "15 less the paladin's +3 is 12 against AC 14: a miss, so its attack at the attacker");
+  assert.deepEqual((await defended({paladin: 12, ally: 20, total: 16})).slice(0, 3), [1, 24, [[]]],
+    "the paladin's +1, not the ally's +5: 15 still hits, and no attack");
+  // The ally's own reaction in the same window (a Shield's shape: 5 off the hit on it) then turns that hit into a miss: the
+  // paladin's attack is decided once the window closes, so it is made after all.
+  const shield = {id: "shield", type: "action", name: "Shield", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:shield", label: "Shield", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
+      range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+      rider: {attackPenalty: {dice: {type: "constant", value: 0}, bonus: {type: "constant", value: 5}}}},
+    ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", targetTokenId: "{self}"}}}]}};
+  const [late, , lateResumed, lateAttacker] = await defended({paladin: 12, ally: 10, total: 16, own: shield});
+  assert.deepEqual([late, lateResumed], [0, [[["common:opportunity", [lateAttacker]]], []]],
+    "16 less the paladin's +1 still hits, less the ally's +5 misses: the paladin's attack, the ally's nothing");
 });
 
 /**
@@ -8636,7 +8659,7 @@ test("reportActionCompleted: a completed cast reports action.cast before action.
   assert.deepEqual(dispatched, [["action.cast", "cast:1"], ["action.completed", "cast:1"], ["action.completed", "strike:1"]]);
 });
 
-test("reportReactionCast: a spell cast as a reaction reports action.cast on behalf of its reactor's user; not a declined one or a non-spell", async () => {
+test("reportReactionCompleted: a reaction reports action.cast for a spell and action.completed, on behalf of its reactor's user; not a declined one", async () => {
   const dispatched = [];
   const automation = {dispatch: async (type, event) => { dispatched.push([type, event.key, event.actor?.uuid, event.initiatorUserId,
     event.tags.filter(tag => ["cast", "spell"].includes(tag)), event.token]); return []; }};
@@ -8644,26 +8667,62 @@ test("reportReactionCast: a spell cast as a reaction reports action.cast on beha
   const shield = {id: "shield:1", status: RESOLUTION_STATE_STATUS.COMPLETED, actionDefinition: {id: "action:shield", tags: ["spell"]},
     source: {tokenRef: "Scene.s.Token.t"}};
   const fromUuid = async uuid => (uuid === "Scene.s.Token.t") ? "token" : null;
-  await reportReactionCast({resolutionId: "shield:1", state: shield, actor, initiatorUserId: "player-a"}, {automation, fromUuid});
-  // "Not now" on its configuration: it cast nothing.
-  await reportReactionCast({resolutionId: "shield:2", state: {...shield, id: "shield:2", configuration: {trace: [{status: "decline",
+  await reportReactionCompleted({resolutionId: "shield:1", state: shield, actor, initiatorUserId: "player-a"}, {automation, fromUuid});
+  // "Not now" on its configuration: it did nothing.
+  await reportReactionCompleted({resolutionId: "shield:2", state: {...shield, id: "shield:2", configuration: {trace: [{status: "decline",
     data: {declined: true}}]}}, actor, initiatorUserId: "player-a"}, {automation, fromUuid});
-  await reportReactionCast({resolutionId: "parry:1", state: {...shield, id: "parry:1", actionDefinition: {id: "action:parry", tags: ["weapon"]}},
+  await reportReactionCompleted({resolutionId: "parry:1", state: {...shield, id: "parry:1", actionDefinition: {id: "action:parry", tags: ["weapon"]}},
     actor, initiatorUserId: "player-a"}, {automation, fromUuid});
-  assert.deepEqual(dispatched, [["action.cast", "shield:1", "Actor.a", "player-a", ["spell", "cast"], "token"]],
-    "only the cast, as a completed cast's event, keyed by the reaction's own resolution");
+  assert.deepEqual(dispatched, [["action.cast", "shield:1", "Actor.a", "player-a", ["spell", "cast"], "token"],
+    ["action.completed", "shield:1", "Actor.a", "player-a", ["spell", "cast"], "token"],
+    ["action.completed", "parry:1", "Actor.a", "player-a", [], "token"]],
+  "a completed cast's events (Beguiling Magic's \"after you cast\" too), keyed by the reaction's own resolution; a Parry's completion only");
+});
+
+test("reportReactionCompleted: a use with when \"missed\" runs only once the attack it answers missed the creature its event names", async () => {
+  const calls = [];
+  const automation = {dispatch: async () => [], useActions: async options => { calls.push(options.uses.map(use => use.actionId)); return []; }};
+  const ally = {actorId: "ally", tokenId: "ally-token"};
+  const attacker = {actorId: "orc", tokenId: "orc-token"};
+  const child = {id: "glory:1", status: RESOLUTION_STATE_STATUS.COMPLETED, source: {}, targets: [attacker],
+    sourceEvent: {targets: [ally]}, actionDefinition: {id: "action:glory", uses: [{action: "common:opportunity", target: "same", when: "missed"},
+      {action: "action:shout", target: "same"}]}};
+  const outcome = (hits, misses) => ({results: {attackResolution: {hits: hits.map(target => ({target})), misses: misses.map(target => ({target}))}}});
+  const run = parent => reportReactionCompleted({resolutionId: child.id, state: child, parent, actor: {id: "a", uuid: "Actor.a"}},
+    {automation, fromUuid: async () => null});
+  await run(outcome([], [ally]));
+  await run(outcome([ally], []));
+  await run(null);
+  assert.deepEqual(calls, [["common:opportunity", "action:shout"], ["action:shout"], ["action:shout"]],
+    "missed: both; still hit, or nothing answered: only the plain use");
+  // Its own event's creature, by Token: another creature's miss is not its miss.
+  assert.equal(answeredMissed(child, outcome([], [{actorId: "ally", tokenId: "other-token"}])), false);
+  assert.equal(answeredMissed(child, {results: {}}), false, "no attack");
+  // Two rolls at one creature (rays): only the one its event showed (the one lowered) counts, the other still hitting.
+  const ray = (target, instance) => ({target, targetContext: {instance}});
+  const rays = {...child, sourceEvent: {targets: [ally], data: {attackResults: [ray(ally, 1)]}}};
+  const both = (hits, misses) => ({results: {attackResolution: {hits, misses}}});
+  assert.equal(answeredMissed(rays, both([ray(ally, 0)], [ray(ally, 1)])), true, "its ray lowered to a miss, the other still hitting");
+  assert.equal(answeredMissed(rays, both([ray(ally, 1)], [ray(ally, 0)])), false, "its ray still hits");
+  // An Action that answers nothing never runs it.
+  assert.deepEqual(usedDefinitionActions(child).map(use => use.actionId), ["action:shout"]);
 });
 
 test("the coordinator hands a completed reaction's creature and its reactor's user to afterChildCompleted; the runtime reports its cast there", async t => {
   const children = [];
-  const {player, gm, intent} = counterattackFixture(t, {afterChild: async event => { children.push(event); }});
+  const resumed = [];
+  const {player, gm, intent} = counterattackFixture(t, {afterChild: async event => { children.push(event); },
+    afterResumed: async event => { resumed.push(event); }});
   const declared = await player.declareActionIntent(intent);
   assert.equal(gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
   assert.deepEqual(children.map(child => [child.state.actionDefinition?.label, Boolean(child.actor?.uuid), child.initiatorUserId]),
     [["Counterattack", true, "gm-a"]], "the GM answered the target's counterattack");
+  // Then, once, the Action it answered as it resumed (its attack judged again), for its uses and Triggers.
+  assert.deepEqual(resumed.map(event => [event.state.id === children[0].state.id, Boolean(event.actor?.uuid), event.initiatorUserId,
+    event.parent?.id === declared.resolutionId, event.parent?.results?.attackResolution?.hits?.length]), [[true, true, "gm-a", true, 1]]);
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
   const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
-  assert.match(child, /reportReactionCast\(\{resolutionId, state, actor, initiatorUserId\}/u);
+  assert.match(child, /afterChildResumed: \(\{resolutionId, state, parent, actor, initiatorUserId\}\) => \{\s*reportReactionCompleted\(\{resolutionId, state, parent, actor, initiatorUserId\}/u);
   // A reaction's own item rows (Reflexive Antennae's wear) are applied there: a parent never reads its child's itemOutcomes.
   assert.match(child, /applyItemOutcomes\(\{options: \{actor\}, state, initiatorUserId\}/u);
 });
@@ -9188,6 +9247,14 @@ test("uses: \"same\" never turns on its own creature, \"pick\" offers creatures 
   assert.deepEqual(dodged.completed[1].state.targets.map(target => target.actorId), [dodged.sourceActor.id]);
   assert.notEqual(dodged.gm.getRecord(`${dodged.declared.resolutionId}:use:0:common:dodge`), null);
   assert.equal(toldPlayer(dodged, "WILDPATH.NOTICE.UseFailed"), true, "common:nothing");
+
+  // An attack used as part of another (common:opportunity: Glorious Defense's) is not an Opportunity Attack: neither tagged
+  // one (Sentinel's Halt answers those) nor named one.
+  // Its roll is left unanswered here; the Action it runs is what is checked.
+  const struck = await afterCastFixture(t, {definition: usesOthers([{action: "common:opportunity"}])});
+  const strike = struck.gm.getRecord(`${struck.declared.resolutionId}:use:0:common:opportunity`)?.state?.actionDefinition;
+  assert.deepEqual([strike?.id, strike?.label, strike?.tags?.includes("opportunity")],
+    ["common:unarmed", "WILDPATH.COMMON.UnarmedStrike", false]);
 });
 
 test("uses: a Charmed creature's Action using another at its own targets is refused at its charmer; one that picks is not refused for it", async t => {
