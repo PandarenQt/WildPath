@@ -8125,6 +8125,34 @@ test("Portent (2024 Diviner, replacing a rolled d20): offered to a Diviner who s
   assert.equal(spent.state.pendingRequests.length, 0, "no dice left");
 });
 
+test("a Shield Guardian's Protection: a hit on the creature controlling it beside it offers its +5 AC to that creature, and the attack misses", async t => {
+  const fs = await import("node:fs");
+  const guardian = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/shield-guardian-mmShieldGuardian.json", "utf8"));
+  const protection = guardian.items.find(item => item.system.definition?.id === "action:srd-protection");
+  const run = async controlled => {
+    // 17 hits the target's AC 14, not 19.
+    const fixture = counterattackFixture(t, {reactor: "bystander", queue: [{natural: 13, total: 17}],
+      holderItems: [{id: protection._id, type: "action", name: protection.name, system: protection.system}]});
+    if ( controlled ) fixture.holder.system.companion = {controllers: [fixture.targetActor.uuid]};
+    // The fixture's Actor fixes its statistics; a WildPath Actor reads its effects' AC Modifiers, as this stands in for.
+    fixture.targetActor.getStatistic = domains => {
+      const value = [...fixture.targetActor.effects].flatMap(effect => effect.system?.ruleElements ?? [])
+        .filter(rule => [domains].flat().some(domain => rule.data?.domains?.includes(domain))).reduce((sum, rule) => sum + rule.data.value, 0);
+      return value ? runtimeStatistic("defense.ac", value) : null;
+    };
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    return {...fixture, record};
+  };
+  const worn = await run(true);
+  assert.equal(worn.offers.length, 1, "offered to the guardian beside its amulet's wearer");
+  assert.equal(worn.record.state.results.attackResolution.hits.length, 0, "17 against AC 14 + 5");
+  assert.deepEqual([worn.targetActor.system.resources.health.value, worn.holder.system.resources.reaction.value], [30, 0]);
+  const other = await run(false);
+  assert.equal(other.offers.length, 0, "not for a creature that does not control it");
+  assert.equal(other.targetActor.system.resources.health.value, 24, "the hit lands");
+});
+
 test("damage reactions for another creature: Interception reduces an ally's damage, Cloud Rune moves it to a third creature", async t => {
   const reaction = (id, rider, triggerPredicate) => ({id, type: "action", name: id, system: {active: true,
     definition: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},

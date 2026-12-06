@@ -535,16 +535,17 @@ function reachFields(definition: Data, scene: SceneLike) {
 /**
  * Each Token's relation to `event`'s source, by Token id, worked out when a predicate reads it (`toSource.<id>`):
  * `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
- * Invisible, light, and a wall blocking sight hiding it entirely). Nothing for an event
+ * Invisible, light, and a wall blocking sight hiding it entirely), and `controlledBy`: the source's creature is one of
+ * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer). Nothing for an event
  * without a source Token on the Scene, so a predicate reading it fails (no "creature you can see").
  */
 export function relationsToSource(scene: SceneLike, event: Data | undefined, {includeSource=false, turns=[]}:
   {includeSource?: boolean; turns?: readonly HostileTurn[]} = {}):
-  Record<string, {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; self?: boolean}> {
+  Record<string, {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; controlledBy?: boolean; self?: boolean}> {
   const sourceId = ((event?.source as Data | undefined)?.tokenId ?? event?.tokenId) as string | undefined;
   const tokens = [...(scene.tokens ?? [])];
   const source = sourceId ? tokens.find(token => token.id === sourceId) : null;
-  const relations: Record<string, {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; self?: boolean}> = {};
+  const relations: Record<string, {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; controlledBy?: boolean; self?: boolean}> = {};
   if ( !source?.actor ) return relations;
   if ( includeSource ) relations[source.id] = {hostile: false, distance: 0, sees: true, self: true};
   const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
@@ -553,7 +554,7 @@ export function relationsToSource(scene: SceneLike, event: Data | undefined, {in
   const fieldDistance = Number(scene.grid?.distance) || 5;
   for ( const token of tokens ) {
     if ( !token.actor || (token.id === source.id) ) continue;
-    let memo: {hostile: boolean; distance: number | null; sees: boolean; undeceived: boolean} | null = null;
+    let memo: {hostile: boolean; distance: number | null; sees: boolean; undeceived: boolean; controlledBy: boolean} | null = null;
     Object.defineProperty(relations, token.id, {enumerable: true, get() {
       if ( memo ) return memo;
       const to = footprintOf(token);
@@ -561,7 +562,8 @@ export function relationsToSource(scene: SceneLike, event: Data | undefined, {in
       const distance = Number.isFinite(fields) ? fields * fieldDistance : null;
       const sees = tokenSees(scene, token, source, {distance});
       // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
-      memo = {hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance})};
+      memo = {hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance}),
+        controlledBy: ((token.actor!.system as {companion?: {controllers?: string[]}} | undefined)?.companion?.controllers ?? []).includes(source.actor!.uuid)};
       return memo;
     }});
   }

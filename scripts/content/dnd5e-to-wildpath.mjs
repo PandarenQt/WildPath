@@ -794,6 +794,34 @@ export function missOnFailedSave(text) {
 }
 
 /**
+ * A reaction for another creature an attack roll hits near it whose text gives that creature the benefit ("Trigger: An
+ * attack roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian. Response: The
+ * wearer gains a +5 bonus to AC": a Shield Guardian's Protection), from its activation's condition: `{feet, who}`, `who`
+ * the words naming that creature ("wearer", "ally", "creature"). Null for one helping its own user, or any other text.
+ */
+function protectedHit(document, activation) {
+  if ( (activation?.type !== "reaction") || !/\b(?:the|that) (?:wearer|ally) (?:gains|has|takes)\b/iu.test(plainText(document)) ) return null;
+  const found = /\bhits (?:the (wearer)|an? (ally|creature) other than|an? (ally)) [^.]*?\bwithin (\d+) feet of\b/iu
+    .exec(String(activation.condition ?? ""));
+  return found ? {feet: Number(found[4]), who: (found[1] ?? found[2] ?? found[3]).toLowerCase()} : null;
+}
+
+/**
+ * The Trigger of a protectedHit reaction: another creature's attack hitting a creature other than itself within those
+ * feet (Q46: only a hostile attacker's), before its damage. "The wearer" is a creature controlling it
+ * (`toTarget.{self}.controlledBy`: the amulet's wearer commands the guardian, its `system.companion.controllers`), "an
+ * ally" one not hostile to it. It acts on that creature (`protectsHit`: `targetChoice` "trigger-target").
+ */
+function protectedHitAnswer(document, activity) {
+  const hit = protectedHit(document, activity?.activation);
+  if ( !hit ) return null;
+  return {event: "attack.hit", match: {phase: "interrupt", notSourceTokenId: "{self}"}, triggerPredicate: {all: [
+    {atMost: {path: "toTarget.{self}.distance", value: hit.feet}}, {not: {equals: {path: "toTarget.{self}.self", value: true}}}, HOSTILE_SOURCE,
+    ...((hit.who === "wearer") ? [{equals: {path: "toTarget.{self}.controlledBy", value: true}}] : []),
+    ...((hit.who === "ally") ? [{equals: {path: "toTarget.{self}.hostile", value: false}}] : [])]}, protectsHit: true};
+}
+
+/**
  * Text saying its user ends its summon by turning it back into the object it came from ("render it inanimate", "make it
  * revert to figurine form": Baba Yaga's Dancing Broom): true, else null. Its utility beside the summon is then that
  * dismissal (`ends.summons`).
@@ -846,11 +874,11 @@ export function focusSpellBonus(text, base) {
 }
 
 /**
- * The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels, damage it reduces or a
- * creature entering its reach).
+ * The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels, damage it reduces, a
+ * creature entering its reach or a hit on a creature it protects).
  */
 const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
-  ?? reductionAnswer(document, activity) ?? entersReachAnswer(document, activity)
+  ?? reductionAnswer(document, activity) ?? entersReachAnswer(document, activity) ?? protectedHitAnswer(document, activity)
   ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
 
 /**
@@ -5098,6 +5126,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // The Actions it uses once it completes (Glorious Defense's attack after a miss).
     if ( reaction?.uses ) definition = {...definition, uses: structuredClone(reaction.uses)};
+    // A protected hit's creature (protectedHitAnswer): its effect lands there, not on the attacker.
+    if ( reaction?.protectsHit ) definition = {...definition, targetChoice: {from: "trigger-target"}};
     // What its text adds that no part does (Shadowy Dodge's teleport).
     if ( reaction?.byHand ) notes.push(`reaction: ${reaction.byHand} is by hand`);
     // "Another goblin" as the creature picked is the GM's pick (Q111's default: no engine code checks a creature's name).
@@ -14002,15 +14032,11 @@ function convertActivity({document, activity, system, spell, level, scales, note
     Object.assign(definition, {range: {type: "special"}, targeting: {type: "single", required: true, count: 1}});
   // A reaction for another creature hit near it that dnd5e leaves at "self" (a Shield Guardian's Protection: "An attack
   // roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian"): that creature,
-  // within those feet; its being the one hit and the bonus against that attack are by hand.
-  // Only where its text gives the hit creature the benefit ("The wearer gains"), not where its user helps itself.
-  const forHit = /\b(?:the|that) (?:wearer|ally) (?:gains|has|takes)\b/iu.test(plainText(document));
-  const protects = forHit && (pick(activity, system, "activation").type === "reaction") && (definition.targeting?.type === "self")
-    ? /\bhits (?:the wearer|an? (?:ally|creature other than)) [^.]*?\bwithin (\d+) feet of\b/iu.exec(pick(activity, system, "activation").condition ?? "") : null;
-  if ( protects ) {
-    Object.assign(definition, {range: {type: "ranged", normal: {value: Number(protects[1]), unit: "ft"}}, targeting: {type: "single", required: true, count: 1}});
-    notes.push("reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand");
-  }
+  // within those feet. Its Trigger (protectedHitAnswer) offers it on that hit and acts on that creature; the attack is
+  // then judged again against its AC as it now stands.
+  const protects = (definition.targeting?.type === "self") ? protectedHit(document, pick(activity, system, "activation")) : null;
+  if ( protects ) Object.assign(definition, {range: {type: "ranged", normal: {value: protects.feet, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1}});
 
   if ( activity.type === "save" ) {
     const abilities = saveAbilitiesOf(document, activity);

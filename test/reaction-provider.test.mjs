@@ -442,6 +442,11 @@ test("each reactor's relation to an event's source: hostile, how far, and whethe
   scene.tokens[0].actor.statuses.add("invisible");
   assert.equal(relationsToSource(scene, {source: {tokenId: "caster"}}).wizard.sees, false, "an Invisible caster is not seen");
   assert.deepEqual(relationsToSource(scene, {source: {}}), {}, "no source on the Scene: nothing to read");
+  // `controlledBy`: the source's creature is among its controllers (a Shield Guardian's amulet wearer).
+  assert.equal(relations.imp.controlledBy, false, "nobody controls the imp");
+  scene.tokens[2].actor.system.companion = {controllers: [scene.tokens[0].actor.uuid]};
+  assert.deepEqual([relationsToSource(scene, {source: {tokenId: "caster"}}).imp.controlledBy,
+    relationsToSource(scene, {source: {tokenId: "caster"}}).wizard.controlledBy], [true, false], "the caster controls the imp only");
   const services = createFoundryReactionProvider({resolve: () => null})({scene, token: scene.tokens[0]});
   assert.equal(typeof services.reactions?.context, "function", "each event's predicates see them (toSource)");
 });

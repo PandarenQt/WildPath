@@ -1354,7 +1354,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Shawm | equipment24 | Shawm (gear), Shawm (Play a Known Tune) (automated), Shawm (Improvise a Song) (automated) | — |
 | Shield | equipment24 | Shield (gear) | — |
 | Shield | spells24 | Shield (automated) | — |
-| Shield Guardian | actors24 | Shield Guardian (7 items) | Protection: reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand |
+| Shield Guardian | actors24 | Shield Guardian (7 items) | — |
 | Shield of Faith | spells24 | Shield of Faith (automated) | — |
 | Shield of Missile Attraction | equipment24 | Shield of Missile Attraction (gear) | — |
 | Shield of the Cavalier | equipment24 | Shield of the Cavalier (gear), Shield of the Cavalier (Forceful Bash) (automated), Shield of the Cavalier (Protective Field) (manual) | not automated (utility): using it spends its cost; its description says the rest |

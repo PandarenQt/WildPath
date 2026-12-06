@@ -983,6 +983,20 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   - **Legacy Parry** text "adds N to its AC against one melee attack that would hit it" now gives its AC bonus (it spent
     the Reaction and did nothing before); its "must see the attacker" adds `toSource.{self}.sees` to its Trigger.
     "Wielding a melee weapon" is not checked, as the 2024 Parry's "holding a weapon" is not.
+  - **A creature it protects hit near it (2026-12-06):** a reaction whose condition is an attack roll hitting "the
+    wearer" (of its amulet), "an ally" or "a creature other than" it within N feet, and whose text gives that creature
+    the benefit ("The wearer gains a +5 bonus to AC"), answers `attack.hit` (interrupt) by another creature, hostile to
+    it (Q46), on a creature other than itself within N feet (`toTarget.{self}.distance`), and acts on that creature
+    (`targetChoice: {from: "trigger-target"}`): its effect lands there, and the attack is judged again against that
+    creature's AC as it now stands, so "+5 AC, including against the triggering attack" can turn the hit into a miss
+    and lasts as its effect's duration says. "The wearer" is a creature controlling it (`toTarget.{self}.controlledBy`,
+    below: the amulet's wearer commands the guardian, set as its controller in `system.companion.controllers`,
+    companions.md), "an ally" one not hostile to it. The converter's `protectedHitAnswer` writes it (a Shield
+    Guardian's Protection). shortcut: no sheet control sets a controller yet (companions.md "Not yet"); the GM sets it
+    through `actor.setCompanion`, or the reaction is never offered. Being controlled makes the guardian its wearer's
+    companion in every other way too: the wearer's Player owns it, under `dyingMode: "auto"` it makes death saves at 0
+    as a Player-controlled companion does (dying-and-death.md; set its `dyingMode` to `dies` for it to be destroyed),
+    and a target rule refusing a creature "under another creature's control" refuses it.
   - A part its text adds that none of these does is noted `reaction: <what> is by hand` (census reason "reaction: what
     else its text adds (by hand)").
 
@@ -991,7 +1005,10 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
 - `hostile`: opposed Token dispositions, or a neutral creature turned hostile to the reactor's side (below);
 - `distance`: feet between their spaces;
 - `sees`: it perceives the source (Blinded, Invisible, light: `attackSight`) and no wall gives the source Total Cover
-  from it.
+  from it;
+- `controlledBy` (2026-12-06): the source's creature is one of its creature's controllers (`system.companion.controllers`
+  lists its uuid), so `toTarget.{self}.controlledBy` is "the creature hit commands it" (a Shield Guardian's amulet
+  wearer) and `toSource.{self}.controlledBy` "the creature acting commands it".
 
 `toArea.<tokenId>.distance` (2026-11-29, wave E B14, `relationsToArea`) is the feet from each Token's space to the
 origin of the area the event's Action placed (`action.declared`'s `event.data.areaPoints`, from the runtime's

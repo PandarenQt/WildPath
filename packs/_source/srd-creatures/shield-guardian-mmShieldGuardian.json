@@ -402,9 +402,56 @@
               }
             }
           ],
+          "targetChoice": {
+            "from": "trigger-target"
+          },
           "label": "Protection"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "reaction",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "notSourceTokenId": "{self}"
+              },
+              "triggerPredicate": {
+                "all": [
+                  {
+                    "atMost": {
+                      "path": "toTarget.{self}.distance",
+                      "value": 5
+                    }
+                  },
+                  {
+                    "not": {
+                      "equals": {
+                        "path": "toTarget.{self}.self",
+                        "value": true
+                      }
+                    }
+                  },
+                  {
+                    "equals": {
+                      "path": "toSource.{self}.hostile",
+                      "value": true
+                    }
+                  },
+                  {
+                    "equals": {
+                      "path": "toTarget.{self}.controlledBy",
+                      "value": true
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -420,9 +467,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -504,9 +549,7 @@
         "challenge": 7
       },
       "conversion": {
-        "notes": [
-          "Protection: reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand"
-        ]
+        "notes": []
       }
     }
   }

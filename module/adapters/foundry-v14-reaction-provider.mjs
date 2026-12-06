@@ -484,7 +484,8 @@ function reachFields(definition, scene) {
 /**
  * Each Token's relation to `event`'s source, by Token id, worked out when a predicate reads it (`toSource.<id>`):
  * `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
- * Invisible, light, and a wall blocking sight hiding it entirely). Nothing for an event
+ * Invisible, light, and a wall blocking sight hiding it entirely), and `controlledBy`: the source's creature is one of
+ * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer). Nothing for an event
  * without a source Token on the Scene, so a predicate reading it fails (no "creature you can see").
  */
 export function relationsToSource(scene, event, { includeSource = false, turns = [] } = {}) {
@@ -512,7 +513,8 @@ export function relationsToSource(scene, event, { includeSource = false, turns =
                 const distance = Number.isFinite(fields) ? fields * fieldDistance : null;
                 const sees = tokenSees(scene, token, source, { distance });
                 // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
-                memo = { hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor, { distance }) };
+                memo = { hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor, { distance }),
+                    controlledBy: (token.actor.system?.companion?.controllers ?? []).includes(source.actor.uuid) };
                 return memo;
             } });
     }

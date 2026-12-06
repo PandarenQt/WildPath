@@ -2062,10 +2062,46 @@ test("a reaction for another creature hit near it targets that creature, not its
       effects: [{_id: "protected"}]})}}, [{_id: "protected", name: "Protected", changes: [{key: "system.attributes.ac.bonus", mode: 2, value: "5"}],
     duration: {value: 1, units: "turns", expiry: "turnStart"}}])))[0];
   const guarded = protection("An attack roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian");
-  assert.deepEqual([guarded.system.definition.range, guarded.system.definition.targeting],
-    [{type: "ranged", normal: {value: 5, unit: "ft"}}, {type: "single", required: true, count: 1}]);
+  assert.deepEqual([guarded.system.definition.range, guarded.system.definition.targeting, guarded.system.definition.targetChoice],
+    [{type: "ranged", normal: {value: 5, unit: "ft"}}, {type: "single", required: true, count: 1}, {from: "trigger-target"}]);
   valid(guarded);
+  assert.deepEqual(guarded.flags.wildpath.conversion.notes, [], "nothing left by hand");
   assert.deepEqual(protection("An attack roll hits the guardian").system.definition.targeting, {type: "self"});
+});
+
+// The Trigger a protected hit gets: offered on a hostile hit on that creature within those feet, "the wearer" being a
+// creature controlling it (synthetic wording, not book text).
+test("a reaction protecting a creature hit near it is offered on that hit, the wearer being its controller (a Shield Guardian's Protection)", () => {
+  const trigger = ([condition, response]) => {
+    const item = actions(convertItem(doc("feat", "Test Ward", "test-ward", {description: {value: `<p>${response}</p>`},
+      activities: {a: activity("utility", {activation: {type: "reaction", condition, override: false}, range: {units: "self", override: false}})}})))[0];
+    return item?.system.ruleElements.find(rule => rule.type === "Trigger")?.data ?? null;
+  };
+  const near = feet => [{atMost: {path: "toTarget.{self}.distance", value: feet}}, {not: {equals: {path: "toTarget.{self}.self", value: true}}},
+    {equals: {path: "toSource.{self}.hostile", value: true}}];
+  const hit = more => ({kind: "reaction", event: "attack.hit", match: {phase: "interrupt", notSourceTokenId: "{self}"}, triggerPredicate: {all: more}});
+  assertReads(trigger, {
+    reads: [
+      {name: "wearer", text: ["An attack roll hits the wearer of the sentinel's charm while the wearer is within 5 feet of the sentinel",
+        "The wearer gains a +3 bonus to AC until the sentinel's next turn starts."],
+      expected: hit([...near(5), {equals: {path: "toTarget.{self}.controlledBy", value: true}}])},
+      {name: "ally", text: ["An attack roll hits an ally of the knight within 10 feet of it", "That ally gains a +2 bonus to AC against it."],
+        expected: hit([...near(10), {equals: {path: "toTarget.{self}.hostile", value: false}}])},
+      {name: "creature other than", text: ["An attack roll hits a creature other than the knight within 5 feet of it", "That ally has Resistance to it."],
+        expected: hit(near(5))}
+    ],
+    misses: [
+      {name: "its own benefit", text: ["An attack roll hits the wearer within 5 feet of the knight", "The knight takes the damage instead."]},
+      {name: "its own hit", text: ["An attack roll hits the guardian", "The wearer gains a +5 bonus to AC."]},
+      {name: "no distance", text: ["An attack roll hits the wearer of the charm", "The wearer gains a +5 bonus to AC."]}
+    ]
+  });
+  // The wearer clause judged as the reaction provider's context gives it: only the controlled guardian's predicate holds.
+  const {triggerPredicate} = trigger(["An attack roll hits the wearer of the charm while the wearer is within 5 feet of it", "The wearer gains a +5 bonus to AC."]);
+  const context = controlledBy => ({toSource: {guard: {hostile: true}}, toTarget: {guard: {distance: 5, controlledBy}}});
+  const bound = JSON.parse(JSON.stringify(triggerPredicate).replaceAll("{self}", "guard"));
+  assert.equal(evaluatePredicate(bound, context(true)).ok, true, "its controller hit beside it");
+  assert.equal(evaluatePredicate(bound, context(false)).ok, false, "another creature hit beside it");
 });
 
 test("\"One creature of your choice in the Line\" is one creature in the area (a Decanter of Endless Water's Geyser)", () => {
