@@ -4160,8 +4160,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // So is a spell's use that fills its own pool for its other Actions (Freezing Sphere's Cast and Hold), and any use that
       // only refills the uses another of its activities spends (gathering up Ball Bearings to spill them): that is all it
       // does. Not one refilling uses nothing spends (a Staff of the Adder's snake head's Hit Points, a Poisoner's doses).
+      // An activity's "activityUses" with no uses of its own spends the item's (poolOfTarget): a Trebuchet's shot.
       const spends = activities.some(entry => (entry !== activity) && (entry.consumption?.targets ?? [])
-        .some(target => (target.type === "itemUses") && (number(target.value) > 0)));
+        .some(target => ((target.type === "itemUses") || ((target.type === "activityUses") && !entry.uses?.max && system.uses?.max))
+          && (number(target.value) > 0)));
       // So is a use with no effect or roll that gives back another feature's uses (a Rhythm-Maker's Drum's Bardic
       // Inspiration, Regain Psionic Energy's die): that restore is all it does.
       const elsewhere = !activity.effects?.length && !activity.roll?.formula
@@ -5259,6 +5261,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     only.flags.wildpath.conversion.notes.push(note);
   }
   withTextPools(document, items);
+  withAimedPool(document, items, allNotes);
   return {ok: true, items, notes: [...new Set(allNotes)], castNotes: [...new Set(castNotes)]};
 }
 
@@ -10095,6 +10098,57 @@ function withTextPools(document, items) {
     const needed = Object.entries(row.needs).find(([name]) => item.name === `${document.name} (${name})`)?.[1];
     if ( needed ) definition.requires = also(definition.requires, needed);
   }
+}
+
+/**
+ * A weapon aimed before each shot (the 2024 DMG's siege weapons): "aiming it requires another Utilize action" (or "two
+ * more", "the Utilize action") and an activity its text marks "<name> (Requires Aim)" or "(Requires Load and Aim)". Its
+ * Aim activity fills an aimed pool of that many, each firing activity spends it all; loading stays dnd5e's own uses.
+ * Null when its text or activities say otherwise.
+ */
+export function aimedFiring(document) {
+  const text = plainText(document);
+  const count = /\baiming (?:it|an? [^.]{1,40}?) requires (another|the|an?|one|two|three|four) (?:more )?Utilize actions?\b/iu.exec(text)?.[1]
+    ?.toLowerCase();
+  if ( !count ) return null;
+  const names = Object.values(document.system?.activities ?? {}).map(activity => activity?.name ?? "");
+  const aim = names.find(name => /^aim$/iu.test(name));
+  const fires = names.filter(name => name && new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\(Requires (?:[^)]{1,30} and )?Aim\\)`, "iu")
+    .test(text));
+  return (aim && fires.length) ? {aims: COUNTS[count] ?? 1, aim, fires} : null;
+}
+
+/** The aimed pool (aimedFiring) on its Aim's and its firing Actions, Aim filling it a use at a time like its Load. */
+function withAimedPool(document, items, allNotes) {
+  const aimed = aimedFiring(document);
+  if ( !aimed ) return;
+  const id = `${slugify(document.name)}-aimed`;
+  const rule = {schemaVersion: 1, id: `${id}-uses`, type: "GrantResource", data: {resourceId: id, label: `${document.name} (Aimed)`,
+    maximum: aimed.aims, recovery: "none"}};
+  const actionOf = name => items.find(item => (item.type === "action") && (item.name === `${document.name} (${name})`));
+  const aim = actionOf(aimed.aim);
+  const fires = aimed.fires.map(actionOf).filter(Boolean);
+  if ( !aim || !fires.length ) return;
+  for ( const item of [aim, ...fires] ) item.system.ruleElements.push(structuredClone(rule));
+  aim.system.definition.restores = [...(aim.system.definition.restores ?? []), {resourceId: id, amount: 1, refuseWhenFull: true}];
+  for ( const {system: {definition}} of fires ) definition.costs = {...definition.costs, allOf: [...(definition.costs?.allOf ?? []),
+    {capability: id, amount: aimed.aims}]};
+  // shortcut: no minimum attack range part exists ("can't attack a target within 60 feet"), so it stays by hand; build one
+  // when another weapon needs it.
+  const near = /\bcan(?:'|’|no)t attack (?:a )?(?:target|creature)s? within (\d+) feet\b/iu.exec(plainText(document))?.[1];
+  if ( near ) {
+    const note = `range: no attack on a target within ${near} feet is by hand`;
+    for ( const fire of fires ) fire.flags.wildpath.conversion.notes.push(note);
+    allNotes.push(note);
+  }
+  // Filling a pool another Action spends is all Aim does, as a Load's refill is (convertActivity's `refills`): narrative.
+  const notes = aim.flags.wildpath.conversion.notes;
+  const old = notes.find(note => /^not automated \(utility\):/u.test(note));
+  if ( !old ) return;
+  const now = old.replace("(utility)", "(utility, narrative)");
+  notes.splice(notes.indexOf(old), 1, now);
+  if ( !items.some(item => item.flags?.wildpath?.conversion?.notes?.includes(old)) ) allNotes.splice(0, allNotes.length, ...allNotes.filter(note => note !== old));
+  if ( !allNotes.includes(now) ) allNotes.push(now);
 }
 
 /**
