@@ -5590,6 +5590,20 @@ test("a Trigger's around.anchor centres its burst on its event's first target, t
   assert.deepEqual(health(), [caster - 4, target - 8, bystander - 4]);
 });
 
+test("a Trigger's around.includeSelf reaches its own creature beside those around it (Inspiring Smite's \"which can include you\")", async t => {
+  // The caster at (0,0), the target at (1,0), the bystander at (5,0), out of a 5-foot Emanation.
+  const {sourceActor, sourceToken, targetToken, automation} = lastingAreaFixture(t);
+  sourceActor.system.resources.health = {value: 30, max: 30};
+  let key = 0;
+  const reached = async around => {
+    sourceActor.items = [triggerFeature("rider", {event: "action.completed", around})];
+    return (await automation.dispatch("action.completed", {actor: sourceActor, token: sourceToken, targets: [], key: `rider-${++key}`}))
+      .flatMap(state => state.targets.map(entry => entry.tokenId)).sort();
+  };
+  assert.deepEqual(await reached({radius: 5, affects: "others", includeSelf: true}), [sourceToken.id, targetToken.id].sort());
+  assert.deepEqual(await reached({radius: 5, affects: "others"}), [targetToken.id], "without it, only the others");
+});
+
 test("an aura's trigger leaves out a creature its Action's targeting.eligible doesn't admit (\"that can hear it\"), its own and another's", async t => {
   const {sourceActor, sourceToken, targetActor, targetToken, automation} = lastingAreaFixture(t);
   const hearing = {...BURNING, targeting: {type: "single", eligible: {missingCondition: "deafened"}}};

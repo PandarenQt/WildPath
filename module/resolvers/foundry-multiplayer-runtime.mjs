@@ -1939,15 +1939,14 @@ const paidSpellSlot = state => spendsSpellSlot(state?.results?.paymentResolution
  * `school:<x>`, `id:<definition id>`, ...) and `cast` for a spell cast (not a follow-up of one already cast: marked
  * `metadata.followUp`, Dispel Evil and Good's Dismissal, or with a `fromCast` choice, Flame Blade's attack), `slot` when
  * a spell slot paid for it (the tags its chosen options add are its definition's: a Metamagic option's `metamagic` and
- * `metamagic:<option>`), `heals` when it restores Hit Points (healing other than Temporary Hit Points: Starry Form's
+ * `metamagic:<option>`; actionTags' `heals` when it restores Hit Points other than Temporary Hit Points: Starry Form's
  * Chalice); its targets; and its definition id, cast level and resolution id.
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const tags = actionTags(definition);
   const cast = tags.includes("spell") && !isFollowUp(definition);
-  const heals = (definition?.healing ?? []).some(entry => entry && (entry.healingType !== "temporary"));
-  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : []), ...(heals ? ["heals"] : [])],
+  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])],
   targets: (state?.targets ?? []).map(target => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null})),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
     resolutionId: state?.id ?? null}};

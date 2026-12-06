@@ -730,7 +730,14 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   configuration: [/* use */]}}}`. The converter writes these from a passive save, damage or heal activity whose text
   names a school, a Metamagic option or "a spell using a spell slot that restores Hit Points" (`heals`: Starry Form's
   Chalice, on `action.cast` for its "Whenever") and a creature its user can see, or "you or another creature", within a
-  range (`castTrigger`). A completed
+  range (`castTrigger`). It also reads one
+  spell named, capitalized or as a dnd5e link ("Immediately after you cast Divine Smite": `tagsAll: ["cast",
+  "spell:divine-smite"]`, 2026-12-06), and healing its user divides among "creatures of your choice within N feet of
+  yourself" as `divided` healing on every creature in that Emanation (`around`, `includeSelf` for "which can include
+  you"; "Bloodied creatures" keeps its `targeting.eligible`), the shares choosing who gains any (Inspiring Smite). `lowerSlotCast` reads "you (can) regain one expended spell
+  slot. The slot you regain must be of a level lower than the slot you expended and can't be higher than level 5"
+  (Expert Divination) as a self Action restoring one slot of level 1 to 5, bounded by `maxValue` at the event's
+  `castLevel` less 1 (action-configuration.md), with a `castLevel` floor predicate from "using a level 2+ spell slot", never on a countered cast (no slot was expended). A completed
   move (a staged movement, which has no ActionDefinition) reports nothing. A Trigger whose Action its creature can't
   pay for (its pool spent) is skipped before anything is asked (`affordable`), as is one with nobody to act on: no
   living, visible creature in range for its pick, or (`targetChoice: {from: "trigger-target"}`) no first target of
@@ -929,6 +936,8 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   target instead, that creature in it too, cover judged from there (Ice Knife's Shard Explosion on `action.completed`:
   targeting.md "Anchors"). `self` is the default, written or not; validation refuses any other anchor and one
   without a `radius`.
+- `around.includeSelf: true` (2026-12-06) puts its own creature among those it reaches ("creatures of your choice within
+  30 feet of yourself, which can include you": Inspiring Smite's divided Temporary Hit Points).
 - The converter's readings (2026-11-07) also take the books' curly apostrophe ("the spirit’s turns"), a size given as
   "each creature ... within 5 feet of the spirit" (not "one enemy within 5 feet of it"), "When a creature starts its
   turn within 10 feet of the spirit, the spirit can target it" (`on: "others"`, its enemies), "drops to 0 Hit Points"
@@ -2151,6 +2160,10 @@ the authority's separate refusals:
   Spell Slot, Arcane Recovery and a Pearl of Power (with `rest`, a Simulacrum's "no slot recovery", Q92 (h)). It bars
   Actions only: a rest still refills the pool, so a creature that must not regain it by resting is barred from the rest
   too. shortcut: an Action with one restoring option among others is barred whole.
+- **Heals (2026-12-06).** `actionTags` adds `heals` when an Action has a healing component that is not Temporary Hit
+  Points: "a spell that restores Hit Points" is `match: {tagsAll: ["cast", "slot", "heals"]}` on a cast Trigger
+  (Starry Form's Chalice, once its constellation can gate it). It is worked out as the Action is read, so every pack,
+  world and homebrew spell has it without a reconvert.
 
 ### Rests and class levels (wave D B8)
 

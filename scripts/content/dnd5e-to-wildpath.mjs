@@ -3885,6 +3885,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // A Resistance it picks on its own cast, which dnd5e gives no activity (chosenResistanceCast: an Earth Essence Shard's).
   const resisting = chosenResistanceCast(document);
   if ( resisting ) initiativeRules.push(resisting);
+  // A lower spell slot regained on its own cast (lowerSlotCast: Expert Divination): its passive utility (dnd5e's slot given
+  // back) is that rule, its "passive or triggered" note dropped.
+  const regaining = lowerSlotCast(document);
+  if ( regaining ) initiativeRules.push(regaining);
+  for ( const entry of regaining ? activities : [] ) if ( (entry.type === "utility")
+    && ["", "none", "special"].includes(pick(entry, system, "activation").type ?? "") ) folded.add(entry);
   // Parts it loses to heavy damage and grows back (growingParts: a Hydra's heads), on a passive feature.
   if ( !activities.length ) initiativeRules.push(...(growingParts(document) ?? []));
   // shortcut: an extra Reaction per part beyond one, for Opportunity Attacks only (a Hydra's Reactive Heads), is by hand: a
@@ -13723,6 +13729,13 @@ const AFTER_CAST = new RegExp(`\\b(?:immediately after|after|when(?:ever)?) you 
  */
 const CREATURE_IN_RANGE = /\b((?:You|yourself) or )?(?:one |a |another )?creature (?:of your choice )?(?:(?:that )?you can see )?within (\d+) feet\b/iu;
 /**
+ * Or one spell it names, capitalized or linked: "Immediately after you cast Divine Smite" (2024 Inspiring Smite), its
+ * `spell:<identifier>` tag (the name slugged, apostrophes dropped, as dnd5e's identifiers drop them).
+ */
+const AFTER_NAMED_CAST = /\b(?:[Ii]mmediately after|[Aa]fter|[Ww]hen(?:ever)?) you cast (?:@UUID\[[^\]]+\]\{(?<link>[^}]+)\}|(?<name>[A-Z][\w'’]*(?: [A-Z][\w'’]*)*))/u;
+/** "creatures of your choice within 30 feet of yourself, which can include you": several creatures around its user. */
+const CREATURES_AROUND = /\bcreatures of your choice within (\d+) feet of (?:you|yourself)\b(,? which can include you)?/iu;
+/**
  * The wording dnd5e leaves out of a document whose rule it gives elsewhere: each Outer Essence Shard property (Tasha's) is
  * a document of its own, without its parent shard's "When you use a Metamagic option on a spell".
  */
@@ -13735,12 +13748,16 @@ const AFTER_CAST_WORDING = Object.freeze({"good-essence-shard": "When you use a 
  */
 function afterCastData(document, cast, activity=null) {
   const when = /^when/iu.test(cast[0]);
-  const schools = cast[1] ? cast[1].toLowerCase().split(" or ").map(school => `school:${school}`) : [];
+  // A named spell's match (AFTER_NAMED_CAST) has only its named groups; AFTER_CAST's numbered ones are its school, slot,
+  // Metamagic and healing.
+  const spell = cast.groups ? (cast.groups.link ?? cast.groups.name) : null;
+  const [, school, slot, metamagic, heals] = spell ? [] : cast;
+  const schools = school ? school.toLowerCase().split(" or ").map(entry => `school:${entry}`) : [];
   const predicate = bothPredicates((document.system?.attunement === "required")
     ? {not: {equals: {path: "owner.system.attunement", value: "required"}}} : null, optionGate(document, activity));
   return {kind: "automation", event: when ? "action.cast" : "action.completed",
-    match: {tagsAll: ["cast", ...((cast[2] || cast[4]) ? ["slot"] : []), ...(cast[3] ? ["metamagic"] : []), ...(cast[4] ? ["heals"] : [])],
-      ...(schools.length ? {tagsAny: schools} : {})},
+    match: {tagsAll: ["cast", ...((slot || heals) ? ["slot"] : []), ...(metamagic ? ["metamagic"] : []), ...(heals ? ["heals"] : []),
+      ...(spell ? [`spell:${slugify(spell.replace(/['’]/g, ""))}`] : [])], ...(schools.length ? {tagsAny: schools} : {})},
     ...(predicate ? {predicate} : {})};
 }
 
@@ -13765,41 +13782,93 @@ function chosenResistanceCast(document) {
 }
 
 /**
+ * "you (can) regain one expended spell slot. The slot you regain must be of a level lower than the slot you expended (the
+ * spell you cast) and can't be higher than level 5 (5th level)" (Expert Divination): its most, and whether it is asked.
+ */
+const REGAINS_LOWER_SLOT = /\byou (can )?regain one expended spell slot\b[^.]*\.\s*The slot you regain must be of a level lower than the (?:slot you expended|spell you cast) and can['’]t be higher than (?:level (\d)|(\d)(?:st|nd|rd|th) level)\b/iu;
+/** The least slot level its cast needs: "using a level 2+ spell slot", "of 2nd level or higher". */
+const CAST_LEVEL_FLOOR = /\busing a level (\d)\+ spell slot\b|\bof (\d)(?:st|nd|rd|th) level or higher\b/iu;
+
+/**
+ * A spell slot regained on its creature's own cast (AFTER_CAST and REGAINS_LOWER_SLOT): an automatic self Trigger whose
+ * Action restores one slot of a level its user picks, from 1 to its most, never at or above the level its cast expended
+ * (the choice's `maxValue`, the event's `castLevel` less 1). Its cast must use a slot ("using a ... spell slot") of its
+ * floor or higher (CAST_LEVEL_FLOOR, at least 2: a lower slot must exist). Asked when it "can". Null for any other text.
+ */
+function lowerSlotCast(document) {
+  const text = plainText(document);
+  const cast = AFTER_CAST.exec(text);
+  const regain = REGAINS_LOWER_SLOT.exec(text);
+  if ( !cast || !regain ) return null;
+  const floor = CAST_LEVEL_FLOOR.exec(text);
+  const data = afterCastData(document, cast);
+  const slot = /\busing a (?:level \d\+ )?spell slot\b/iu.test(text) ? ["slot"] : [];
+  const levels = Array.from({length: Number(regain[2] ?? regain[3])}, (_, index) => index + 1);
+  return {schemaVersion: 1, id: `after-cast-${slugify(document.name)}-slot`, type: "Trigger", data: {...data,
+    // A countered cast expends no slot (afterCountered), so it regains none.
+    match: {...data.match, tagsAll: [...new Set([...data.match.tagsAll, ...slot])], notTagsAny: ["countered"]},
+    predicate: {all: [...(data.predicate ? [data.predicate] : []),
+      {atLeast: {path: "event.data.castLevel", value: Math.max(Number(floor?.[1] ?? floor?.[2] ?? 0), 2)}}]},
+    action: {schemaVersion: 1, id: `action:srd-${slugify(document.name)}-slot`, label: document.name, costs: {allOf: []},
+      range: {type: "self"}, targeting: {type: "self"}, configuration: [{id: "slot-level", type: "select-one", label: "Spell slot",
+        required: true, maxValue: {type: "subtract", terms: [structuredClone(CAST_LEVEL), {type: "constant", value: 1}]},
+        options: levels.map(level => ({id: `level-${level}`, label: `Level ${level}`, value: level,
+          effects: [{type: "restore", resourceId: `spell-slot.${level}`, amount: 1}]}))},
+      ...(regain[1] ? [useChoice(document.name)] : [])]}}};
+}
+
+/**
  * A rider on its creature's own cast (AFTER_CAST) that reaches a creature its user picks within a range (CREATURE_IN_RANGE),
  * as an automatic Trigger: on `action.cast` for "when you cast", which a countered cast reaches too, on `action.completed`
  * for "after you cast", which it never does (Q24): the activity's save, damage, healing or effects (a utility's ended
  * condition) on that creature, asked ("you can"), at the activity's own cost. Or, for an activity whose area is a radius
  * around its creature (a Water Essence Shard's wave), on each creature in it (`around`, its enemies "of your choice"),
- * with its text's push. `cast` and the school (`school:<x>`, either of two), `slot` when it says "using a
- * spell slot", `metamagic` for a Metamagic option, `heals` for a spell that restores Hit Points. Gear that needs attunement
- * counts only attuned, and an option's activity only while its status is on (optionGate). Null for any other
- * activity, or one that does not name its creature so (a placed area, "one target of the spell").
+ * with its text's push. Or, for healing its user divides (`divided`) among "creatures of your choice within N feet of
+ * yourself" (Inspiring Smite), on every creature within N feet (`around`, its own creature too when it "can include you",
+ * `includeSelf`), a share of 0 sparing one. `cast` and the school (`school:<x>`, either of two), or the one spell it names
+ * (`spell:<identifier>`, AFTER_NAMED_CAST), `slot` when it says "using a spell slot", `metamagic` for a Metamagic option,
+ * `heals` for a spell that restores Hit Points. Gear that needs attunement counts only attuned, and an option's activity
+ * only while its status is on (optionGate). Null for any other activity, or one that does not name its creature so (a
+ * placed area, "one target of the spell").
  * shortcut: "you can see" is not checked (hidden Tokens are no candidates), as for every `targetChoice`.
  */
 function castTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts}) {
   if ( !["save", "damage", "heal", "utility"].includes(activity?.type) ) return null;
   const text = `${AFTER_CAST_WORDING[identifierOf(document)] ?? ""} ${activityText(document, activity)}`;
-  const cast = AFTER_CAST.exec(text);
+  const cast = AFTER_CAST.exec(text) ?? AFTER_NAMED_CAST.exec(text);
   const reach = CREATURE_IN_RANGE.exec(text);
+  // Or several creatures around it its user divides healing among (Inspiring Smite), its shares of 0 sparing the rest.
+  const around = CREATURES_AROUND.exec(text);
   // Or an Emanation from its creature ("a wave bursting out from you in a 10-foot radius": a self-range radius).
   const template = pick(activity, system, "target").template ?? {};
-  const radius = (["radius", "sphere", "emanation"].includes(template.type) && (pick(activity, system, "range").units === "self"))
+  const emanation = (["radius", "sphere", "emanation"].includes(template.type) && (pick(activity, system, "range").units === "self"))
     ? Number(template.size) : 0;
-  if ( !cast || (template.type ? !(radius > 0) : !reach) ) return null;
+  if ( !cast || (template.type ? !(emanation > 0) : !(reach || around)) ) return null;
   const own = [];
-  const definition = convertActivity({document, activity, system, spell, level, scales, notes: own, pool, saveDC, spellDC, creature, beasts,
+  let definition = convertActivity({document, activity, system, spell, level, scales, notes: own, pool, saveDC, spellDC, creature, beasts,
     names});
   if ( !definition || !(definition.effects?.length || definition.damage?.length || definition.healing?.length) ) return null;
+  const divided = Boolean(!template.type && !reach && around && definition.healing?.length && dividesHealing(text));
+  if ( !template.type && !reach && !divided ) return null;
+  const radius = emanation || (divided ? Number(around[1]) : 0);
+  if ( divided ) definition = dividedHealing(definition, text);
   const data = afterCastData(document, cast, activity);
   // A reaction's spell (Shield) reports its completion too, so "after" reaches it as "when" does.
   notes.push(...own.filter(note => !note.startsWith("activation:") && !(radius && note.startsWith("area"))));
   const configuration = [...(definition.configuration ?? []), useChoice(document.name)];
-  // Its Emanation reaches each creature around it (only its enemies "of your choice"), as a turn aura's does.
+  // Its Emanation reaches each creature around it (only its enemies "of your choice", as a turn aura's does; every
+  // creature for divided healing, its user's shares choosing, itself too when it "can include you").
   const {range: _range, targeting: _targeting, area: _area, ...rest} = definition;
   const push = forcedMovement(document, definition);
   return {schemaVersion: 1, id: `after-cast-${slugify(activity.name || document.name)}`, type: "Trigger", data: {...data,
-    ...(radius ? {around: {radius, affects: /\bof your choice\b/iu.test(text) ? "enemies" : "others"}} : {}),
-    action: radius ? {...rest, label: document.name, ...(push ? {push} : {}), configuration}
+    ...(divided ? {around: {radius, affects: "others", ...(around[2] ? {includeSelf: true} : {})}}
+      : radius ? {around: {radius, affects: /\bof your choice\b/iu.test(text) ? "enemies" : "others"}} : {}),
+    // Divided healing keeps who it may reach ("Bloodied creatures": dividedHealing's eligible), which the dispatcher reads.
+    // shortcut: a lone creature in reach takes the whole pool unasked (dividedHealing's one-target rule), a foe too when
+    // the text does not include its user; upgrade with an allies-only `around` if a row without "which can include you" ships.
+    action: radius ? {...rest, label: document.name, ...(push ? {push} : {}),
+      ...((divided && definition.targeting?.eligible) ? {targeting: {type: "multiple", eligible: definition.targeting.eligible}} : {}),
+      configuration}
       : {...definition, label: document.name, ...(push ? {push} : {}), targeting: {type: "single", required: true, count: 1},
       targetChoice: {from: "creatures", range: Number(reach[2]), ...(reach[1] ? {includeSelf: true} : {})}, configuration}}};
 }

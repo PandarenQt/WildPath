@@ -1000,7 +1000,8 @@ function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
  * when it teleports (Dimensional Shackles), `spell:leveled` for a spell of level 1+, its id (`id:common:dash`), what
  * it always costs (`cost:action`, `cost:bonus-action`), and `restore:<family>` for each pool it may refill, its own
  * `restores` or a choice's or its option's `restore` effect, the family being the pool's id before its first `.`
- * (`spell-slot.3`: `restore:spell-slot`; Font of Magic, Arcane Recovery).
+ * (`spell-slot.3`: `restore:spell-slot`; Font of Magic, Arcane Recovery). `heals` when it restores Hit Points (a
+ * healing component that is not Temporary Hit Points: "a spell that restores Hit Points", Starry Form's Chalice).
  */
 export function actionTags(definition) {
   const leveled = definition?.tags?.includes("spell") && (Number(definition.metadata?.spellLevel) >= 1);
@@ -1019,6 +1020,7 @@ export function actionTags(definition) {
   return [...(definition?.tags ?? []), ...attack, ...(definition?.check ? ["check"] : []), ...(definition?.teleport ? ["teleport"] : []),
     ...((reach == null) ? [] : ["range:reach", ...((reach > 5) ? ["range:reach-long"] : [])]),
     ...(leveled ? ["spell:leveled"] : []),
+    ...((definition?.healing ?? []).some(entry => entry?.healingType !== "temporary") ? ["heals"] : []),
     ...(definition?.id ? [`id:${definition.id}`] : []),
     ...(definition?.costs?.allOf ?? []).flatMap(cost => (cost?.capability ? [`cost:${cost.capability}`] : [])),
     ...[...families].map(family => `restore:${family}`)];

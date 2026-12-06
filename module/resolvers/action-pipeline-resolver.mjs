@@ -1003,13 +1003,15 @@ function createConfigurationStage() {
         });
       }
 
+      // The event an automatic Trigger answers (`event.data.castLevel`), which a choice's bound may read (`maxValue`).
+      const context = state.sourceEvent ? {...(input.context ?? {}), event: state.sourceEvent} : (input.context ?? {});
       const choices = choiceResponsesFrom(configurationFromInput(input.configuration ?? accepted?.response?.value));
       const discovery = discoverActionConfigurationChoices({
         definition,
         actorSystem: input.actorSystem,
         choices,
         configurationContributions: input.configurationContributions ?? [],
-        context: input.context ?? {},
+        context,
         policies: input.policies ?? {}
       });
       if ( !discovery.ok ) return failResolutionStage({
@@ -1052,7 +1054,7 @@ function createConfigurationStage() {
         actorSystem: input.actorSystem,
         choices,
         configurationContributions: input.configurationContributions ?? [],
-        context: input.context ?? {},
+        context,
         policies: input.policies ?? {}
       });
       if ( !resolved.ok ) return failResolutionStage({
@@ -1068,7 +1070,7 @@ function createConfigurationStage() {
         actorSystem: input.actorSystem,
         choices,
         configurationContributions: input.configurationContributions ?? [],
-        context: input.context ?? {},
+        context,
         policies: input.policies ?? {}
       });
       return continueResolutionStage({

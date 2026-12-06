@@ -382,6 +382,8 @@ function normalizeChoiceDefinition(choice={}, index=0) {
     max: choice.max ?? choice.maximum ?? null,
     // A select-many's limit on the sum of its picks' values (Arcane Recovery: slot levels up to half its wizard level).
     budget: clonePlain(choice.budget ?? null),
+    // The highest option value it offers (Expert Divination: a slot below the one its cast expended, `event.data.castLevel`).
+    maxValue: clonePlain(choice.maxValue ?? null),
     defaultValue: clonePlain(choice.defaultValue ?? choice.default ?? null),
     predicate: clonePlain(choice.predicate ?? null),
     dependsOn: normalizeDependencies(choice.dependsOn ?? choice.dependencies),
@@ -577,12 +579,17 @@ function createChoiceRequest({
     };
   }
 
+  // `maxValue` leaves out each option valued above it; one it can't work out (no event to read) offers none, never all.
+  const most = evaluateMaybeExpression(choiceDefinition.maxValue, {...context, choice: choiceDefinition, actorSystem,
+    choices: Object.fromEntries(responses.entries())});
+  const options = (choiceDefinition.maxValue == null) ? choiceDefinition.options
+    : choiceDefinition.options.filter(option => (most != null) && !(finiteNumber(option.value) > most));
   return {
     ...base,
-    options: choiceDefinition.options.map(clonePlain),
+    options: options.map(clonePlain),
     stateFingerprint: fingerprint({
       type: choiceDefinition.type,
-      options: choiceDefinition.options.map(option => option.id)
+      options: options.map(option => option.id)
     })
   };
 }

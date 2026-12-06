@@ -39,9 +39,11 @@ interface Logger {warn(...args: unknown[]): void}
  * `threshold`) its regurgitating save after a swallowed creature's turn that cost it that many Hit Points; or (`condition`,
  * `from`) on each creature holding a condition from it (`from: "it"`: one it grapples), each it holds that condition from
  * (`"them"`: one grappling it), or both (`"either"`). `notSummoner` spares the creature that summoned it (`tokensAround`).
- * `anchor: "trigger-target"` centres its Emanation on its event's first target instead, that creature in it too. */
+ * `anchor: "trigger-target"` centres its Emanation on its event's first target instead, that creature in it too.
+ * `includeSelf` puts its own creature among those it reaches (Inspiring Smite: "within 30 feet of yourself, which can
+ * include you"). */
 interface Around {radius?: number; affects?: string; on?: string; notSummoner?: boolean; swallowed?: boolean; threshold?: number;
-  condition?: string; from?: string; anchor?: string}
+  condition?: string; from?: string; anchor?: string; includeSelf?: boolean}
 interface Placed {id: string; parent?: {id: string; tokens?: Iterable<Placed>} | null; actor?: (AutomationActor & {statuses?: Iterable<string>}) | null}
 
 /**
@@ -596,7 +598,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const acted = around ? placed((around.swallowed ? swallowedBy(runner, at)
         : around.condition ? heldBy(runner, at, around)
           : anchored ? [anchored, ...tokensAround(anchored as never, around as never) as Placed[]]
-            : tokensAround(at as never, around as never) as Placed[])
+            : [...((around.includeSelf && at) ? [at] : []), ...tokensAround(at as never, around as never) as Placed[]])
         .filter(other => actsOn(definition, at)(other) && (!picksAround || pickable(other))))
         : choosing ? [...(choice?.includeSelf ? [own] : []), ...placed(creaturesInRange(at, definition))]
           : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]

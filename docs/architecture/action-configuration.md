@@ -356,6 +356,15 @@ A bound may read only a choice listed before it. A bound it can't work out (a la
 refuses the choice, as a `select-many` budget does; a misordered bound fails visibly. Another use: a Lay on Hands-like
 pool spent "up to the level of the slot you expend".
 
+**The highest option value offered (2026-12-06).** A `select-one` or `select-many` choice's `maxValue`, a
+ValueExpression, leaves out each option whose numeric `value` is above it, as its request is made; so the prompt never
+shows them and a pick of one is refused as unavailable. It reads the same context as other bounds plus `event`, the
+event an automatic Trigger's Action answers (the configuration stage adds `state.sourceEvent`). One it can't work out
+(no event: the Action used from its sheet) offers no option, never all of them. Expert Divination's slot choice
+(the converter's `lowerSlotCast`): options level 1 to 5, each restoring that slot, with `"maxValue": {"type": "subtract",
+"terms": [{"type": "context", "path": "event.data.castLevel"}, {"type": "constant", "value": 1}]}`, so a 4th-level
+cast offers levels 1 to 3. An option without a numeric value is always offered.
+
 ## An option's own effects, and restoring a pool (2026-10-19)
 
 - **An option's `effects`.** An option of a `select-one` choice may carry its own effects, applied after its choice's

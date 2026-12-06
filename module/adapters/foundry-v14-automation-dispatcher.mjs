@@ -522,7 +522,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const acted = around ? placed((around.swallowed ? swallowedBy(runner, at)
                 : around.condition ? heldBy(runner, at, around)
                     : anchored ? [anchored, ...tokensAround(anchored, around)]
-                        : tokensAround(at, around))
+                        : [...((around.includeSelf && at) ? [at] : []), ...tokensAround(at, around)])
                 .filter(other => actsOn(definition, at)(other) && (!picksAround || pickable(other))))
                 : choosing ? [...(choice?.includeSelf ? [own] : []), ...placed(creaturesInRange(at, definition))]
                     : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]
