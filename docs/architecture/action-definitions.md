@@ -712,10 +712,14 @@ who answers its choices; its saves go to each target's controller as usual. It i
   (`<low>[-<high>]: <label>`) that tile every total of the dice. The roll's Action takes the document's name, its range and
   a single target; each result keeps its own Action and cost (the GM's by-hand fallback, questions-for-owner Q26) and, shot
   at a single target, loses its dnd5e template. A numbered result reads its repeated save only from its own paragraph. A
-  result whose paragraph says more than its save and DC, damage (half on a success), a condition for a while and its
-  repeated save is noted "draw: what else its result's text says is by hand" (`PLAIN_RESULT`): the Charm Ray's ending on
-  damage, the Sleep Ray's waking and Construct or Undead immunity, the Telekinetic Ray's move and Gargantuan immunity, the
-  Slowing Ray's action-or-Bonus-Action, the Enervation Ray's no healing, the Disintegration and Death Rays' dust. A
+  result whose paragraph says more than its save and DC, damage (half on a success), a condition for a while (its
+  repeated save, its "After 1 minute, it succeeds automatically", or "or until it takes damage", which `endsOnDamageOf`
+  reads into `metadata.endsWhen: ["damaged"]` on any save) and two stages (`stagedFailure`, 2026-12-06: "First Failure
+  ... repeats the save at the end of its next turn ... Second Failure: ... instead of" on one activity carrying both
+  conditions is the first as a counted repeat, `failures: 1` giving the second, with no duration of its own, as the SRD
+  Gorgon's Petrifying Breath now is) is noted "draw: what else its result's text says is by hand" (`PLAIN_RESULT`): the
+  Sleep Ray's waking and Construct or Undead immunity, the Telekinetic Ray's move and Gargantuan immunity, the Slowing
+  Ray's action-or-Bonus-Action, the Enervation Ray's no healing, the Disintegration Ray's dust at 0 Hit Points. A
   Multiattack that only uses an Action ("uses Eye Rays three times") and a Legendary Action whose whole text is "The
   <creature> uses <Action>." refill a pool that Action may be paid from, never its results. A document saying "reroll if
   ... already used ... this turn" gives its draw `noRepeat: "turn"`.

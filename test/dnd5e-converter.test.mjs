@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, moveAreaDefinition, isSrd2024, nameIndex,
-  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, endsOnDamageOf, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -6932,6 +6932,97 @@ test("numbered results of a roll: the roll's Action draws one, each option using
   const skull = convertActor(gazer([fireRay, usesIt("multiattack00010", "The skull uses Fire Ray twice.")], "Test Skull")).actor;
   assert.deepEqual(skull.items.find(item => item.name === "Multiattack").system.definition.restores, [{resourceId: "multiattack-fire-ray", amount: 2}]);
   assert.deepEqual(skull.items.find(item => item.name === "Fire Ray").system.definition.costs.anyOf[0], [{capability: "multiattack-fire-ray", amount: 1}]);
+});
+
+// Synthetic drawn results in our own words, in the shape of a 2024 stat block's numbered rays (no book's text).
+const STAGED = "<p><em>First Failure:</em> The target has the &amp;Reference[Restrained apply=false] condition and repeats the save at the end"
+  + " of its next turn if it is still Restrained, ending the effect on itself on a success.</p><p><em>Second Failure:</em> The target has the"
+  + " &amp;Reference[Petrified apply=false] condition instead of the Restrained condition.</p>";
+const LULLED = "<p><em>Failure:</em> 9 (2d8) Psychic damage, and the target has the &amp;Reference[Charmed apply=false] condition for 1 hour"
+  + " or until it takes damage.</p><p><em>Success:</em> Half damage only.</p>";
+const untag = html => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+test("drawn-result clauses: two stages are a counted repeat, an ending on damage is endsWhen, a duration's unit is read, and none leaves the draw note", () => {
+  assertReads(stagedFailure, {reads: [{name: "two stages", text: untag(STAGED), expected: {condition: "restrained", repeatSave: "turnEnd",
+    failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: "petrified"}]}}],
+  misses: [{name: "a second failure not replacing the first", text: untag(STAGED.replace(" instead of the Restrained condition", ""))},
+    {name: "no repeat between them", text: "First Failure: The target has the Restrained condition. Second Failure: The target has the"
+      + " Petrified condition instead of the Restrained condition."}]});
+  assertReads(endsOnDamageOf, {none: [], reads: [{name: "a while or damage", text: untag(LULLED), expected: ["charmed"]},
+    {name: "its while as dnd5e's lookups", text: "the target has the Charmed condition for [[lookup @duration.value activity=x]]"
+      + " [[lookup @duration.units activity=x]] or until it takes damage.", expected: ["charmed"]}],
+    misses: [{name: "another ending beside damage", text: "The target has the Unconscious condition for 1 hour, until it takes damage, or until"
+      + " a creature within 5 feet of it takes an action to wake it."}, {name: "no damage ending", text: "the target has the Charmed condition for 1 hour."}]});
+
+  const ray = (id, name, ability, extra={}) => activity("save", {_id: id, name, range: {value: "120", units: "ft", override: false},
+    save: {ability: [ability], dc: {calculation: "", formula: "12"}}, damage: {onSave: "none", parts: []}, ...extra});
+  const halfDamage = type => ({onSave: "half", parts: [{number: 2, denomination: 8, bonus: "", types: [type]}]});
+  const glare = ({staged=STAGED, lulled=LULLED}={}) => ({_id: "testGlareRays001", name: "Glare Rays", type: "feat", system: {source: SRD,
+    description: {value: "<p>The glarer randomly shoots one of the following rays at a target it can see within 120 feet of itself (roll"
+    + ` 1d4):</p><p><strong>1: Lull Ray.</strong></p><p><em>Wisdom Saving Throw:</em> DC 12.</p>${lulled}`
+    + "<p><strong>2: Hold Ray.</strong></p><p><em>Constitution Saving Throw:</em> DC 12.</p><p><em>Failure:</em> The target has the"
+    + " &amp;Reference[Paralyzed apply=false] condition and repeats the save at the end of each of its turns, ending the effect on itself on a"
+    + " success. After 1 minute, it succeeds automatically.</p>"
+    + `<p><strong>3: Stone Ray.</strong></p><p><em>Constitution Saving Throw:</em> DC 12.</p>${staged}`
+    + "<p><strong>4: Sap Ray.</strong></p><p><em>Constitution Saving Throw:</em> DC 12.</p><p><em>Failure:</em> 9 (2d8) Poison damage, and"
+    + " the target has the &amp;Reference[Poisoned apply=false] condition until the end of its next turn. While Poisoned, the target can't"
+    + " regain Hit Points.</p><p><em>Success:</em> Half damage only.</p>"},
+  activities: {
+    a: ray("actLull", "1: Lull Ray", "wis", {damage: halfDamage("psychic"), effects: [{_id: "lull", onSave: false}]}),
+    b: ray("actHold", "2: Hold Ray", "con", {effects: [{_id: "hold", onSave: false}]}),
+    c: ray("actStone", "3: Stone Ray", "con", {effects: [{_id: "stoneFirst", onSave: false}, {_id: "stone", onSave: false}]}),
+    d: ray("actSap", "4: Sap Ray", "con", {damage: halfDamage("poison"), effects: [{_id: "sap", onSave: false}]}),
+    r: activity("utility", {_id: "actRoll", name: "Roll 1d4", range: {value: "120", units: "ft", override: false}})}},
+  effects: [{_id: "lull", name: "Charmed", statuses: ["charmed"]},
+    {_id: "hold", name: "Paralyzed", statuses: ["paralyzed"], duration: {value: 1, units: "minutes"}},
+    // dnd5e's 1-turn stages, which would end the first before its repeat.
+    ...[["stoneFirst", "Restrained"], ["stone", "Petrified"]].map(([_id, name]) => ({_id, name, statuses: [name.toLowerCase()],
+      duration: {value: 1, units: "turns", expiry: "turnStart"}})),
+    {_id: "sap", name: "Poisoned", statuses: ["poisoned"]}]});
+  const rays = text => {
+    const {actor} = convertActor(gazer([glare(text)], "Test Glarer"));
+    return ["1: Lull Ray", "2: Hold Ray", "3: Stone Ray", "4: Sap Ray"].map(name => actor.items.find(item => item.name === `Glare Rays (${name})`));
+  };
+  const [lull, hold, stone, sap] = rays();
+  for ( const item of [lull, hold, stone, sap] ) valid(item);
+  // None says more than its Action reads, so none carries the draw's by-hand note.
+  assert.deepEqual([lull, hold, stone, sap].map(item => item.flags.wildpath.conversion.notes), [[], [], [], []]);
+  // "for 1 hour" its untimed dnd5e effect leaves out is read onto the row beside the ending on damage.
+  assert.deepEqual(lull.system.definition.effects.map(effect => [effect.conditionId, effect.metadata?.endsWhen, effect.duration]),
+    [["charmed", ["damaged"], {value: 1, units: "hours"}]]);
+  // "After 1 minute, it succeeds automatically": its effect's own minute.
+  assert.deepEqual(hold.system.definition.effects.map(effect => [effect.repeatSave, effect.duration?.value, effect.duration?.units]),
+    [["turnEnd", 1, "minutes"]]);
+  // Its effect untimed, that sentence is its minute; a Lull worded with dnd5e's lookups lasts its activity's while.
+  const lookedUp = LULLED.replace("for 1 hour", "for [[lookup @duration.value activity=actLull]] [[lookup @duration.units activity=actLull]]");
+  const timedGlare = glare({lulled: lookedUp});
+  timedGlare.system.activities.a.duration = {value: "8", units: "hour"};
+  timedGlare.effects.find(effect => effect._id === "hold").duration = {};
+  const {actor: timed} = convertActor(gazer([timedGlare], "Test Glarer"));
+  const [timedLull, timedHold] = ["1: Lull Ray", "2: Hold Ray"].map(name => timed.items.find(item => item.name === `Glare Rays (${name})`));
+  assert.deepEqual(timedHold.system.definition.effects.map(effect => effect.duration), [{value: 1, units: "minutes"}]);
+  assert.deepEqual(timedLull.system.definition.effects.map(effect => [effect.metadata?.endsWhen, effect.duration]),
+    [[["damaged"], {value: 8, units: "hours"}]]);
+  assert.deepEqual([timedLull, timedHold].map(item => item.flags.wildpath.conversion.notes), [[], []]);
+  // "While Poisoned, the target can't regain Hit Points": the cap beside its Poisoned.
+  assert.deepEqual(sap.system.definition.effects.map(effect => effect.conditionId ?? effect.slug), ["poisoned", "no-healing-while-poisoned"]);
+  // The Restrained repeats once at its turn's end: a success ends it, a failure gives Petrified instead (the counted repeat
+  // Prismatic Spray's Indigo already runs, its failures 1), with no option between them and no 1-turn duration.
+  const definition = stone.system.definition;
+  assert.deepEqual(definition.effects, [{id: "effect-1", type: "condition", conditionId: "restrained", saveOutcomePolicy: "failure",
+    repeatSave: "turnEnd", metadata: {repeatSave: {failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: "petrified"}]}}}]);
+  assert.equal(definition.configuration, undefined);
+  // Its wording otherwise (no repeat between the stages): both rows stay its user's option, the second failure and the draw by hand.
+  const [, , unread] = rays({staged: STAGED.replace(" and repeats the save at the end of its next turn if it is still Restrained, ending the"
+    + " effect on itself on a success", "")});
+  assert.deepEqual(unread.system.definition.effects.map(effect => effect.conditionId), ["restrained", "petrified"]);
+  assert.deepEqual(unread.flags.wildpath.conversion.notes, ["save: a second failure's outcome is by hand",
+    "draw: what else its result's text says is by hand"]);
+  // An ending beside damage (a creature waking it) is not read: that ray keeps the draw's note.
+  const [woken] = rays({lulled: LULLED.replace(" for 1 hour or until it takes damage.", " for 1 hour, until it takes damage, or until a"
+    + " creature takes an action to wake it.")});
+  assert.equal(woken.system.definition.effects[0].metadata?.endsWhen, undefined);
+  assert.deepEqual(woken.flags.wildpath.conversion.notes, ["draw: what else its result's text says is by hand"]);
 });
 
 test("a reaction cancelling a spell as it is cast (Ioun Stone of Absorption, Rod of Absorption, Staff of the Magi) is a counter with no save, paid by its level", async () => {

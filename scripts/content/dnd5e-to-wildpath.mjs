@@ -950,6 +950,33 @@ export function countedRepeat(text) {
   return {repeatSave: timing.at(-1).toLowerCase() === "end" ? "turnEnd" : "turnStart", ...(ability ? {ability} : {}), ...counted};
 }
 
+/**
+ * A save's two stages in one paragraph (a gazer's numbered Stone Ray): "First Failure: The target has the Restrained
+ * condition and repeats the save at the end of its next turn if it is still Restrained, ending the effect on itself on a
+ * success. Second Failure: The target has the Petrified condition instead of the Restrained condition." The first
+ * condition (`condition`) as a counted repeat (countedRepeat's shape) its one failure ends, giving the second instead;
+ * null without that wording.
+ */
+export function stagedFailure(text) {
+  const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const found = new RegExp(String.raw`\bFirst Failure: The target has the (\w+) condition and repeats the save at the end of its next turn\b`
+    + String.raw`[^.]*, ending the effect on itself on a success\. Second Failure: The target has the (\w+) condition instead of the \1 condition\.`, "iu").exec(read);
+  const [condition, then] = found ? [CONDITION_MAP[found[1].toLowerCase()], CONDITION_MAP[found[2].toLowerCase()]] : [];
+  return (condition && then) ? {condition, repeatSave: "turnEnd", failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: then}]} : null;
+}
+
+/**
+ * The conditions a failure gives for a while or until its creature takes damage, and nothing else ends ("the target has
+ * the Charmed condition for 1 hour or until it takes damage.", its while maybe dnd5e's lookups "[[lookup @duration.value]]
+ * [[lookup @duration.units]]"): each one ends on damage (`endsWhen` `damaged`). Not a
+ * list naming another ending (", until it takes damage, or until a creature ... wakes it"), which stays by hand.
+ */
+export function endsOnDamageOf(text) {
+  const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  return [...new Set([...read.matchAll(/\bthe target has the (\w+) condition for (?:\[\[[^\]]*\]\]|[^.,[])+? or until it takes damage\./giu)]
+    .map(match => CONDITION_MAP[match[1].toLowerCase()]).filter(Boolean))];
+}
+
 /** An effect row repeating its save as a counted repeat says (countedRepeat): its timing and damage, its counts its own. */
 function withCountedRepeat(effect, {repeatSave, damage, ...own}) {
   return {...effect, repeatSave, ...(damage ? {repeatDamage: damage} : {}),
@@ -2189,18 +2216,27 @@ const NUMBERED_ACTIVITY = /^(\d+)(?:[–-](\d+))?: (.+)$/u;
 
 /**
  * The sentences of a numbered result's paragraph its Action reads: its heading, its save's DC, its damage (half on a
- * success), a condition for a while (repeating its save) and its end. Any other (an automatic success, an ending on
- * damage, a move, dust) is by hand once a draw runs it.
+ * success), a condition for a while (repeating its save, or ending on damage: endsOnDamageOf) and its end, no healing
+ * while it lasts (healingBlockedWhile), and two stages (stagedFailure; unread, its own note stays). Any other (an
+ * automatic success, a move, dust) is by hand once a draw runs it.
  */
 const PLAIN_RESULT = (() => {
   const value = String.raw`(?:\d+(?: \([^)]*\))?|\[\[[^\]]*\]\])`;
+  // "1 minute", or both enrichers ("[[lookup @duration.value]] [[lookup @duration.units]]").
+  const lasting = String.raw`${value} (?:${value}|\w+)`;
   const damage = String.raw`${value}(?: \w+)? damage`;
-  const condition = String.raw`the target has the (?:(?:&amp;|&)?Reference\[[^\]]*\]|\w+) condition(?: for ${value} ${value}|`
+  const named = String.raw`(?:(?:&amp;|&)?Reference\[[^\]]*\](?:\{[^}]*\})?|\w+)`;
+  const condition = String.raw`the target has the ${named} condition(?: for ${lasting}(?: or until it takes damage)?|`
     + String.raw` until the end of its next turn)?(?: and repeats the save at the end of each of its turns, ending the effect on itself on a success)?`;
   return [NUMBERED_ACTIVITY, new RegExp(String.raw`^\w+ Saving Throw: DC ${value}\.$`, "u"),
     new RegExp(String.raw`^Failure: (?:${damage}(?:, and ${condition})?|${condition})\.$`, "iu"),
     new RegExp(String.raw`^Success: (?:Half damage(?: only)?|${damage})\.$`, "iu"),
-    new RegExp(String.raw`^After ${value} ${value}, it succeeds automatically\.$`, "iu")];
+    new RegExp(String.raw`^After ${lasting}, it succeeds automatically\.$`, "iu"),
+    // healingBlockedWhile's cap beside that condition's row.
+    new RegExp(String.raw`^While ${named}, the target can[’']t regain Hit Points\.$`, "iu"),
+    new RegExp(String.raw`^First Failure: The target has the ${named} condition and repeats the save at the end of its next turn if it is`
+      + String.raw` still ${named}, ending the effect on itself on a success\.$`, "iu"),
+    new RegExp(String.raw`^Second Failure: The target has the ${named} condition instead of the ${named} condition\.$`, "iu")];
 })();
 
 /**
@@ -13783,7 +13819,6 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // A numbered result of a roll (a Beholder's "2: Paralyzing Ray") repeats a save only as its own paragraph says.
   const numbered = NUMBERED_ACTIVITY.test(activity.name ?? "");
   const ownText = numbered ? {system: {description: {value: activityText(document, activity)}}} : document;
-  if ( numbered && /\bSecond Failure:/u.test(plainText(ownText)) ) notes.push("save: a second failure's outcome is by hand");
 
   const attackData = activity.type === "attack" ? activity.attack ?? {} : null;
   const attack = attackData ? {type: attackData.type?.value || (document.system?.range?.long ? "ranged" : "melee"),
@@ -14240,6 +14275,19 @@ function convertActivity({document, activity, system, spell, level, scales, note
       effects.splice(effects.indexOf(effect), 1, withCountedRepeat(effect, index ? {...counted, damage: null} : counted));
     }
   }
+  // Or two stages one activity carries both conditions of (stagedFailure: a Stone Ray's Restrained, then Petrified): the
+  // first repeated once, its failure giving the second, which is no longer its own row nor an option beside the first.
+  // The first lasts until that repeat settles it (dnd5e's 1-turn duration would end it at its turn's start, before the save).
+  const {condition: stagedFirst, ...staged} = (definition.save && !repeat.repeatSave && !counted) ? (stagedFailure(plainText(ownText)) ?? {}) : {};
+  const firstStage = stagedFirst ? effects.find(effect => (effect.conditionId === stagedFirst) && (effect.saveOutcomePolicy === "failure")) : null;
+  const secondStage = firstStage ? effects.find(effect => effect.conditionId === staged.failed[0].conditionId) : null;
+  if ( secondStage ) {
+    const {duration: _duration, ...lasting} = firstStage;
+    effects.splice(effects.indexOf(firstStage), 1, withCountedRepeat(lasting, staged));
+    effects.splice(effects.indexOf(secondStage), 1);
+    for ( const group of groups ) group.ids = group.ids.filter(id => id !== secondStage.id);
+    groups.splice(0, groups.length, ...groups.filter(group => group.ids.length));
+  } else if ( numbered && /\bSecond Failure:/u.test(plainText(ownText)) ) notes.push("save: a second failure's outcome is by hand");
   const repeated = effects.find(effect => effect.repeatOnDamage);
   const advantageIf = definition.save
     ? /\b(?:has Advantage on the sav(?:e|ing throw)|does so with Advantage) if ([^.]+)\./i.exec(plainText(document))?.[1] : null;
@@ -14327,6 +14375,20 @@ function convertActivity({document, activity, system, spell, level, scales, note
       ...(carrier.duration ? {duration: structuredClone(carrier.duration)} : {}),
       ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", predicate: {hasCondition: conditionId},
         data: {resources: ["healing"], maximum: 0}}]});
+  }
+  // "the target has the Charmed condition for 1 hour or until it takes damage" (a gazer's Lull Ray): that row ends on damage.
+  const damageEnds = definition.save ? endsOnDamageOf(plainText(ownText)) : [];
+  for ( const effect of effects ) if ( (effect.type === "condition") && damageEnds.includes(effect.conditionId) ) withEndings(effect, ["damaged"]);
+  // A numbered result's "for 1 hour" or "After 1 minute, it succeeds automatically" (PLAIN_RESULT reads both) its dnd5e
+  // effect leaves untimed: its condition rows last that long; its activity's duration where the text looks it up.
+  if ( numbered && definition.save ) {
+    const said = plainText(ownText);
+    const after = /\bAfter (\d+|one) (round|minute|hour)s?, it succeeds automatically\./iu.exec(said);
+    const told = failedSaveOutcome(ownText).duration ?? (after ? {value: Number(after[1]) || 1, units: LASTING_UNITS[after[2].toLowerCase()]} : null)
+      ?? (/\[\[lookup @duration\.value\b/u.test(said) ? lastingDuration(pick(activity, system, "duration")) : null);
+    if ( told ) for ( const effect of effects ) {
+      if ( (effect.type === "condition") && (effect.saveOutcomePolicy === "failure") && !effect.duration && !effect.metadata?.repeatSave?.failures ) effect.duration = {...told};
+    }
   }
   // "it can't regain Hit Points unless it is underwater" (Mucus Cloud's curse): a cap is worked out as its Actor is
   // prepared, not where its Token stands, so one that depends on more than a condition is by hand.
