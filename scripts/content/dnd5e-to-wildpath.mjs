@@ -4337,6 +4337,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // caster's enemies), at the area dnd5e gives it.
     const wards = Boolean(spell) && (activity.type === "utility")
       && Boolean(areaBarsOf(plainText(document), Boolean(chosenTypesChoice(plainText(document)))) || ENEMY_TERRAIN.test(plainText(document)));
+    // Or a utility's Difficult Terrain until a later round's initiative count 20 (a 2014 Lair Action's slimy ground), at
+    // the area dnd5e gives it, for those rounds (lastingArea).
+    const timedTerrain = (activity.type === "utility") && LATER_ROUND.test(plainText(document)) && Boolean(difficultTerrainOf(document, activity));
     const convert = entry => convertActivity({document, activity: entry, system, spell, level, scales, notes: [], pool, saveDC, spellDC, creature,
       beasts, names});
     // Its life (lastingArea): its stages by its age (Storm of Vengeance's later turns), and what it does as it ends (Delayed
@@ -4344,7 +4347,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const stages = turnStages(document, system, activity)?.map(stage => ({...stage, definition: convert(stage.activity)})) ?? null;
     const explodes = endsExploding(document, system, activity);
     const exploding = explodes ? {activity: explodes, definition: convert(explodes)} : null;
-    const placed = ((repeats || placesUtility || wards || exploding) && (definition.targeting?.type !== "area"))
+    const placed = ((repeats || placesUtility || wards || timedTerrain || exploding) && (definition.targeting?.type !== "area"))
       ? targetingOf({activity: exploding?.activity ?? activity, system, notes: [], level, scales}) : null;
     // Or a utility spell's lasting area built whole: a glyph that springs once and leaves its Sphere (Symbol), a wall crossed
     // in layers (Prismatic Wall), a light its caster picks for each creature (Conjure Celestial). What else its text says is by hand.
@@ -4385,6 +4388,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A held zone's area is all it does (Silence; sound itself is narrative); a wall's enclosing, permanence and the
     // like are by hand.
+    // Timed terrain is all its area does; a sentence beside it (a pull, a save) is by hand.
+    if ( lasting && timedTerrain ) {
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated (utility)")));
+      if ( plainText(document).trim().split(/(?<=\.)\s/u).length > 1 ) addAreaByHand(notes);
+    }
     if ( lasting && placesUtility ) notes.splice(0, notes.length, ...notes.flatMap(note => (!note.startsWith("not automated (utility)") ? [note]
       : (lasting.area.persistence.blocks ? [AREA_BY_HAND] : []))));
     if ( lasting && repeats ) {
@@ -8143,7 +8151,8 @@ export function lastingArea({document, system, definition, activity=null, repeat
     return evaluateValueExpression(value).ok ? own.value * per : {type: "multiply", terms: [{type: "constant", value: per}, value]};
   };
   const rounds = ((Number(system.duration?.value) || 0) * (AREA_ROUNDS[system.duration?.units] ?? 0))
-    || (sided ? (roundsOf(system.duration) || roundsOf(pick(activity ?? {}, system, "duration"))) : 0);
+    || (sided ? (roundsOf(system.duration) || roundsOf(pick(activity ?? {}, system, "duration"))) : 0)
+    || ({"next round": 1, "round after next": 2}[LATER_ROUND.exec(text)?.[1].toLowerCase()] ?? 0);
   const dispelled = sided && (system.duration?.units === "disp");
   // Something with no duration of its own (a flask of Oil; Ice Storm's terrain "until the end of your next turn") is not
   // a lasting area. shortcut: Ice Storm's Difficult Terrain is by hand.
@@ -14201,6 +14210,7 @@ export function convertActor(document, options={}) {
   enteredSpaces(items, notes);
 
   const traits = traitRules(system, notes);
+  lairActions(document, items, traits, notes);
   // A trait saying it "can't use its blindsight while deafened" (Echolocation): that sense of its stat block's only while
   // it lacks the condition, and the trait is read.
   for ( const source of document.items ?? [] ) {
@@ -14958,10 +14968,40 @@ function traitRules(system, notes) {
   const legendary = number(system.resources?.legact?.max);
   if ( legendary ) rules.push({schemaVersion: 1, id: "legendary-actions", type: "GrantResource",
     data: {resourceId: "legendary-action", label: "Legendary Actions", maximum: legendary, recovery: "turn"}});
-  // 2014: in its lair, one Lair Action a round, at the top of the round (WildPathCombat refills it then).
-  if ( system.resources?.lair?.value ) rules.push({schemaVersion: 1, id: "lair-actions", type: "GrantResource",
-    data: {resourceId: "lair-action", label: "Lair Action", maximum: 1, recovery: "none", refillsAtInitiative: 100}});
+  if ( system.resources?.lair?.value ) rules.push(lairPool());
   return rules;
+}
+
+/** 2014: in its lair, one Lair Action a round, at the top of the round (WildPathCombat refills it then). */
+const lairPool = () => ({schemaVersion: 1, id: "lair-actions", type: "GrantResource",
+  data: {resourceId: "lair-action", label: "Lair Action", maximum: 1, recovery: "none", refillsAtInitiative: 100}});
+/** The 2014 Lair Actions heading: "on initiative count 20 (losing initiative ties), it can use one of its lair action options". */
+const LAIR_HEADING = /\binitiative count 20\b[^.]*\bone of its lair action options\b/iu;
+/** "until initiative count 20 on the next round" (a 2014 Lair Action's effect): that many rounds. */
+const LATER_ROUND = /\buntil initiative count 20 on the (next round|round after next)\b/iu;
+
+/**
+ * A stat block's Lair Actions heading (LAIR_HEADING) is read as the pool its Lair Actions spend, which a creature with any
+ * has even where dnd5e's lair flag is off (Tasha's Beholder), and as what those Actions require: not Incapacitated ("can't
+ * do so while incapacitated") and not Surprised ("if surprised, it can't use one until after its first turn": WildPathCombat
+ * ends Surprised then). A creature with none (Tasha's Tarrasque) gets no pool, the heading naming nothing it has.
+ */
+function lairActions(document, items, traits, notes) {
+  const heading = (document.items ?? []).find(source => LAIR_HEADING.test(plainText(source)));
+  if ( !heading ) return;
+  const text = plainText(heading);
+  const lair = items.filter(item => (item.system?.definition?.costs?.allOf ?? []).some(cost => cost?.capability === "lair-action"));
+  if ( lair.length && !traits.some(rule => rule.id === "lair-actions") ) traits.push(lairPool());
+  const gates = [...(/\bcan(?:not|[’']t) do so while incapacitated\b/iu.test(text) ? [NOT_INCAPACITATED] : []),
+    ...(/\bif surprised, it can(?:not|[’']t) use one\b/iu.test(text) ? [{not: {hasCondition: "surprised"}}] : [])];
+  for ( const item of gates.length ? lair : [] ) {
+    const {definition} = item.system;
+    item.system.definition = {...definition, requires: structuredClone({all: [...(definition.requires ? [definition.requires] : []), ...gates]})};
+  }
+  const silent = "silent: its text names a rule that is not converted (by hand)";
+  const item = items.find(entry => entry._id === heading._id);
+  if ( item ) item.flags.wildpath.conversion.notes = item.flags.wildpath.conversion.notes.filter(note => note !== silent);
+  notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(heading.name, silent)));
 }
 
 /* -------------------------------------------- */
