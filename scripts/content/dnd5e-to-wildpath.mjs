@@ -459,6 +459,68 @@ const RETALIATION_TEXT = /\b(?:a|any) creature that (?:touches [^.]{0,60}? or )?
 const RETALIATION = Object.freeze({event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}});
 /** Its answering Action: no cost, at the attacker. */
 const RETALIATION_ACTION = Object.freeze({costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1}});
+/** A stat block's text as sentences, its lookups read as "it" and 2014's "5 ft." as "5 feet" so its dot ends none. */
+const feetSentences = text => lookupsRead(String(text ?? "")).replace(/\b(\d+) ft\./gu, "$1 feet").split(/(?<=\.)\s+/u);
+/**
+ * The one damage a sentence rolls ("10 (3d6) fire damage", "[[/damage 1d10 type=fire]] damage", "[[/damage 1d10 fire]]
+ * damage"), and where it ends.
+ */
+const SENTENCE_DAMAGE = /\b\d+ \((\d+)d(\d+)\) (\w+) damage\b|\[\[\/damage (\d+)d(\d+)(?: [^\]]*?\btype=| )(\w+)[^\]]*\]\] damage\b/iu;
+function sentenceDamage(sentence) {
+  const match = SENTENCE_DAMAGE.exec(sentence);
+  if ( !match ) return null;
+  const [number, denomination, type] = match[1] ? match.slice(1, 4) : match.slice(4, 7);
+  if ( !DAMAGE_TYPES.includes(type.toLowerCase()) ) return null;
+  return {part: {number: Number(number), denomination: Number(denomination), bonus: "", types: [type.toLowerCase()]},
+    rest: sentence.slice(match.index + match[0].length).trim()};
+}
+
+/**
+ * What a 2014 stat block's passive utility says a melee hit on its creature costs the attacker (RETALIATION_TEXT: a
+ * Construct Spirit's Heated Body, a Balor's Fire Aura), which dnd5e gives no damage activity: the damage that sentence
+ * rolls, as a dnd5e damage part, or null.
+ */
+export function retaliationDamageOf(text) {
+  return feetSentences(text).filter(sentence => RETALIATION_TEXT.test(sentence)).map(sentenceDamage).find(Boolean)?.part ?? null;
+}
+
+/**
+ * The rest of such a utility's text: each other sentence rolling its own damage, read alone as that damage activity, what
+ * its creature does around itself as a turn starts or ends (turnAreaTrigger: a Balor's aura, a Trigger its retaliation's
+ * Action carries), or to a creature whose space it enters (ownCarriedArea: a Fire Elemental's Fire Form), and its
+ * occupancy (occupancyRules), both `traits` for a feature beside that Action, as the runtime reads neither on an Action.
+ * What a damage sentence says beside its damage ("and catches fire"), a damage sentence with a save (its save is not read
+ * here), and any other sentence neither reads, is noted by hand.
+ */
+function besideRetaliation(options) {
+  const {document, activity, notes} = options;
+  const triggers = [];
+  const traits = [];
+  const byHand = new Set();
+  for ( const [index, sentence] of feetSentences(plainText(document)).entries() ) {
+    if ( !sentence.trim() ) continue;
+    const rolled = sentenceDamage(sentence);
+    if ( !rolled ) {
+      const occupancy = occupancyRules(sentence, identifierOf(document));
+      if ( occupancy.length ) traits.push(...occupancy.filter(rule => !traits.some(entry => entry.id === rule.id)));
+      else byHand.add(`"${document.name}": what else its text says is by hand`);
+      continue;
+    }
+    if ( !/^\.?$/u.test(rolled.rest) ) byHand.add(`"${document.name}": what else a damage sentence of its says is by hand`);
+    if ( RETALIATION_TEXT.test(sentence) ) continue;
+    const alone = {...options, document: {...document, system: {...document.system, description: {value: sentence}}},
+      // Named by its sentence, so its Action's id is not the retaliation's own.
+      activity: {...activity, name: `${activity.name || "sentence"} ${index + 1}`, damage: {parts: [rolled.part]}}};
+    const saved = /\bsaving throw\b/iu.test(sentence);
+    const area = saved ? null : ownCarriedArea(alone);
+    const trigger = (saved || area) ? null : turnAreaTrigger(alone);
+    if ( area ) traits.push(area);
+    else if ( trigger ) triggers.push(trigger);
+    else byHand.add(`"${document.name}": a damage its text gives beside its retaliation is by hand`);
+  }
+  notes.push(...byHand);
+  return {triggers, traits};
+}
 /**
  * The same hit answered by an effect on the creature hit, while it lasts (carriedRetaliation): 2024 Fire Shield's "whenever
  * a creature within 5 feet of you hits you with a melee attack roll", Armor of Agathys' "If a creature hits you with a melee
@@ -3590,6 +3652,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // The notes it repeats from the spells it casts (castSpell), which the census counts on each spell instead.
   const castNotes = [];
   const initiativeRules = [];
+  // A read retaliation's carried area and occupancy (besideRetaliation): a feature's, beside its Action.
+  const retaliationTraits = [];
   // Activities another Action folds in (a lasting area's repeat: areaRepeat; ACTIONS_BY_HAND `folds`): not passive abilities.
   const folded = new Set();
   let testOffer = null;
@@ -3718,11 +3782,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // enchants one weapon at a time) is those rules'.
     // A bare utility on a trait moving through creatures (a Tasha's spirit's Incorporeal Passage, which dnd5e gives an
     // Action) is that always-on trait (occupancyRules, below), not an Action; one spending a use or lasting a while
-    // (a ghostly form for a minute) keeps its Action and by-hand note.
+    // (a ghostly form for a minute) keeps its Action and by-hand note. One whose text also rolls what hitting it costs is
+    // that retaliation (retaliationDamageOf, below).
     if ( trait?.consumes?.includes(activity) || OFFERED_BY_ENGINE.has(identifierOf(document)) || PALADIN_AURAS[identifierOf(document)]
       || (identifierOf(document) === "martial-arts")
       || ((document.type === "feat") && (activity.type === "utility") && !activity.effects?.length && !activity.consumption?.targets?.length
-        && !system.uses?.max && !activity.duration?.value && occupancyRules(plainText(document)).length) ) continue;
+        && !system.uses?.max && !activity.duration?.value && occupancyRules(plainText(document)).length
+        && !retaliationDamageOf(plainText(document))) ) continue;
     // Its spell's carried area (madeArea), and a passive use only spending the uses that area's budget replaces.
     if ( carriedBy && ((activity === carriedBy) || (madeArea.budget && (activity.type === "utility") && !activity.activation?.type
       && (activity.consumption?.targets ?? []).every(target => target.type === "itemUses"))) ) continue;
@@ -3867,7 +3933,18 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       && ["save", "damage", "attack"].includes(activity.type);
     // What hitting it costs the attacker (a Black Pudding's Corrosive Form, an Azer's Heated Body): an Action of its own,
     // answering the hit at once (RETALIATION).
-    const retaliates = (activity.type === "damage") && RETALIATION_TEXT.test(plainText(document));
+    // A 2014 stat block's passive utility rolling it in its text (a Construct Spirit's Heated Body) is that damage activity;
+    // its other damage sentences (a Balor's turn aura, a Fire Elemental's entered space) ride that Action (besideRetaliation).
+    const hitDamage = ((activity.type === "utility") && ["", "none", "special"].includes(activation))
+      ? retaliationDamageOf(plainText(document)) : null;
+    if ( hitDamage ) {
+      activity = {...activity, type: "damage", damage: {parts: [hitDamage]}};
+      const beside = besideRetaliation({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC,
+        creature, beasts});
+      initiativeRules.push(...beside.triggers);
+      retaliationTraits.push(...beside.traits);
+    }
+    const retaliates = (activity.type === "damage") && RETALIATION_TEXT.test(feetSentences(plainText(document)).join(" "));
     // The others' save of an Action dnd5e splits in two ("Retributive Strike" and its "Retributive Strike: Save": the
     // explosion around a broken Staff of Power) is that Action: its cost, the save in an Emanation around its user. Not a
     // free Action of its own. Its paragraph's "The staff is destroyed" is the item destroyed as it is used (destroysOwn);
@@ -5094,6 +5171,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       system: {active: true, description, ruleElements: [testOfferRule ?? pool?.rule].filter(Boolean)},
       flags: {wildpath: {source, conversion: {notes: []}, ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {})}}});
   }
+  if ( retaliationTraits.length && items.length ) {
+    const traitId = stableId(`${document._id}:trait`);
+    items.push({_id: traitId, _key: `!items!${traitId}`, name: document.name, type: "feature", img,
+      system: {active: true, description, ruleElements: retaliationTraits}, flags: {wildpath: {source, conversion: {notes: []}}}});
+  }
   // What ends it (its last charge, an overfill, an explosion), on its Items, before its gear takes its notes.
   withItemEnds({document, items, pool, overfills, blast, allNotes});
   // Gear holding spells cast into it (heldSpellCapacity: Ring of Spell Storing, Ioun Stone of Reserve): its Action storing
@@ -6124,14 +6206,15 @@ function bearerHealingRules(text, base) {
  * A creature's own trait about other creatures' spaces (foundry-v14-occupancy): a swarm "can occupy another creature's
  * space and vice versa" (`occupancy.share`); Incorporeal Movement "can move through other creatures and objects as if they
  * were Difficult Terrain" (`occupancy.pass`, `occupancy.difficult`); an elemental "can enter a creature's space and stop
- * there" (`occupancy.enter`: Fire Form) or "an enemy's space" (`occupancy.enter.hostile`: Water Form, Q155 (c) default).
+ * there" (`occupancy.enter`: Fire Form) or "an enemy's space" or 2014's "a hostile creature's space" (`occupancy.enter.hostile`:
+ * Water Form, Q155 (c) default).
  */
 function occupancyRules(text, base) {
   const plain = String(text ?? "");
-  const enters = /\bcan enter an? (creature|enemy)[’']s space and stop there\b/u.exec(plain)?.[1];
+  const enters = /\bcan enter an? (creature|enemy|hostile creature)[’']s space and stop there\b/u.exec(plain)?.[1];
   const domains = [...(/\bcan occupy another creature[’']s space\b/u.test(plain) ? ["occupancy.share"] : []),
     ...(/\bcan move through other creatures\b/u.test(plain) ? ["occupancy.pass", "occupancy.difficult"] : []),
-    ...(enters ? [(enters === "enemy") ? "occupancy.enter.hostile" : "occupancy.enter"] : [])];
+    ...(enters ? [(enters === "creature") ? "occupancy.enter" : "occupancy.enter.hostile"] : [])];
   return domains.map(domain => ({schemaVersion: 1, id: `${base || "rule"}-${domain.replaceAll(".", "-")}`, type: "Modifier",
     data: {domains: [domain], modifierType: "untyped", value: 1}}));
 }

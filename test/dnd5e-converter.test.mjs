@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -3420,6 +3420,77 @@ test("what hitting a creature with a melee attack costs the attacker answers tha
   assert.deepEqual(form.system.ruleElements[0].data, {kind: "reaction", event: "attack.hit",
     match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}});
   assert.equal(form.flags.wildpath.reactionPolicy, "always");
+});
+
+test("a 2014 utility whose text rolls what a melee hit on it costs is that retaliation, its other damage sentences riding it", () => {
+  assertReads(retaliationDamageOf, {reads: [
+    {name: "an enricher, its name a lookup", text: "Any creature that touches the [[lookup @name lowercase]] or hits it with a melee attack while "
+      + "within 5 feet of it takes [[/damage 1d6 type=fire]] damage.", expected: {number: 1, denomination: 6, bonus: "", types: ["fire"]}},
+    {name: "plain dice and 2014's ft.", text: "The wisp glows. A creature that hits the wisp with a melee attack while within 5 ft. of it takes "
+      + "4 (1d8) Lightning damage.", expected: {number: 1, denomination: 8, bonus: "", types: ["lightning"]}},
+    {name: "an enricher's type by position", text: "A creature that touches the spirit or hits it with a melee attack while within 5 feet of it "
+      + "takes [[/damage 1d10 fire]] damage.", expected: {number: 1, denomination: 10, bonus: "", types: ["fire"]}}],
+  misses: [
+    {name: "no melee hit", text: "A creature that ends its turn within 5 feet of the wisp takes 4 (1d8) fire damage."},
+    {name: "no damage type", text: "A creature that hits the wisp with a melee attack while within 5 feet of it takes 4 (1d8) extra damage."},
+    {name: "a hit with no dice", text: "A creature that touches the wisp or hits it with a melee attack while within 5 feet of it takes fire damage."}]});
+
+  const source = {license: "", rules: "2014", book: "A 2014 book"};
+  const convert = (id, name, text) => convertItem({_id: id, name, type: "feat", effects: [], system: {source, description: {value: `<p>${text}</p>`},
+    activities: {a: activity("utility", {activation: {type: "", override: false}})}}}, {licensed: () => true}).items;
+  const reaction = {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}};
+  const notes = item => item.flags.wildpath.conversion.notes;
+
+  const [shell, ...extra] = convert("testHotShell0001", "Hot Shell", "Any creature that touches the [[lookup @name lowercase]] or hits it "
+    + "with a melee attack while within 5 feet of it takes [[/damage 1d6 type=fire]] damage.");
+  assert.equal(extra.length, 0);
+  assert.deepEqual([shell.type, shell.system.definition.costs, shell.system.definition.damage[0].damageType, shell.flags.wildpath.reactionPolicy],
+    ["action", {allOf: []}, "fire", "always"]);
+  assert.deepEqual(shell.system.ruleElements.map(rule => rule.data), [reaction]);
+  assert.equal(validateActionDefinition(normalizeActionDefinition(shell.system.definition)).ok, true);
+  assert.deepEqual(notes(shell), [], "no passive note");
+
+  const [skin] = convert("testCinderSkin01", "Cinder Skin", "At the start of each of the imp's turns, each creature within 10 feet of it takes "
+    + "7 (2d6) fire damage, and loose paper near it smoulders. A creature that touches the imp or hits it with a melee attack while within 10 "
+    + "feet of it takes 7 (2d6) fire damage.");
+  const [hit, aura] = skin.system.ruleElements;
+  assert.deepEqual(hit.data, reaction);
+  assert.deepEqual([aura.data.event, aura.data.around, aura.data.action.damage[0].expression, aura.data.action.label],
+    ["turn.started", {radius: 10, affects: "others"}, {type: "dice", number: 2, faces: 6}, "Cinder Skin"]);
+  assert.notEqual(aura.data.action.id, skin.system.definition.id, "its own Action id");
+  assert.equal(validateActionDefinition(normalizeActionDefinition(aura.data.action)).ok, true);
+  assert.deepEqual(notes(skin), ['"Cinder Skin": what else a damage sentence of its says is by hand']);
+
+  // Its carried area and occupancy are a feature's beside the Action: the runtime reads neither on an Action item.
+  const [ember, trait, ...more] = convert("testEmberBody001", "Ember Body", "The wisp can slip through a crack 1 inch wide. A creature that "
+    + "touches the wisp or hits it with a melee attack while within 5 ft. of it takes 4 (1d8) fire damage. The wisp can enter a hostile "
+    + "creature's space and stop there. The first time it enters a creature's space on a turn, that creature takes 4 (1d8) fire damage and "
+    + "starts smouldering.");
+  assert.equal(more.length, 0);
+  assert.equal(ember.system.definition.damage[0].expression.faces, 8);
+  assert.deepEqual(ember.system.ruleElements.map(rule => rule.data), [reaction]);
+  assert.deepEqual([trait.type, trait.name, trait.system.ruleElements.map(rule => rule.type)], ["feature", "Ember Body", ["Modifier", "CarriedArea"]]);
+  assert.notEqual(trait._id, ember._id);
+  const [occupancy, area] = trait.system.ruleElements;
+  assert.deepEqual([area.data.area.persistence.includesSpace, area.data.area.persistence.triggers[0].mover,
+    area.data.area.persistence.triggers[0].action.damage[0].damageType], [true, "anchor", "fire"]);
+  assert.deepEqual(occupancy.data.domains, ["occupancy.enter.hostile"], "2014's hostile creature's space");
+  // The crack it slips through is no part: noted, as is the smouldering.
+  assert.deepEqual(notes(ember), ['"Ember Body": what else its text says is by hand', '"Ember Body": what else a damage sentence of its says is by hand']);
+
+  // A turn aura with a save is not read as damage without one.
+  const [saved, ...savedMore] = convert("testSavedAura001", "Saved Aura", "A creature that touches the imp or hits it with a melee attack "
+    + "while within 5 feet of it takes 3 (1d6) fire damage. At the start of each of the imp's turns, each creature within 10 feet of it must "
+    + "succeed on a DC 12 Constitution saving throw or take 7 (2d6) fire damage.");
+  assert.equal(savedMore.length, 0);
+  assert.deepEqual(saved.system.ruleElements.map(rule => rule.data), [reaction]);
+  assert.deepEqual(notes(saved), ['"Saved Aura": a damage its text gives beside its retaliation is by hand']);
+
+  // Without a melee hit sentence it stays a passive utility.
+  const [aura2014] = convert("testCinderOnly01", "Cinder Aura", "At the start of each of the imp's turns, each creature within 10 feet of it "
+    + "takes 7 (2d6) fire damage.");
+  assert.equal(aura2014.type, "feature");
+  assert.equal(notes(aura2014).some(note => /passive or triggered/u.test(note)), true);
 });
 
 // Synthetic spells in dnd5e 6.x's shape whose effect answers a melee hit on its creature (carriedRetaliation).
