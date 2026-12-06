@@ -141,4 +141,54 @@ read are named only; the Wand of Wonder's chosen-point results are the GM's.
 
 ## Results
 
-Not run yet. Add one line per case: date, SHA, pass/fail, evidence path, and any issue filed.
+2026-12-06, SHA 20ddec6aa, agent-automated two-browser run (GM and Player clients, headless Foundry 14.369, scene
+"qa1"). Setup: build and build:packs succeeded, the content stamp matched (da8b0ad430c885fa), 53 world Items were refreshed. Evidence is the live
+documents and chat cards; nothing was filed. Cases 13 to 18 were added during this run.
+
+1. Giant Slayer: PASS. On the Ogre: +7 to hit, 1d8+4 and 2d6 slashing, a DC 15 Strength save rolled by the GM, and Prone on a failure. On the
+   Goblin: no extra dice and no save. The save card is posted before the attack card.
+2. Net: PASS. The Bandit was Restrained and a Net Token appeared on both clients. Escape (DC 10) failed, then succeeded, and the Net was removed.
+   Bludgeoning 6 did nothing (immune). Slashing 10 destroyed the Net and ended Restrained. Cover and step blocking were not checked.
+3. True Strike: PASS. Sorcerer 5 with a +1 Longsword: +8 to hit, 1d8+5 radiant and 1d6 radiant. A Dagger it is not proficient with was not
+   offered.
+4. Antilife Shell: PASS. The Goblin's move in was refused, its Scimitar was refused as out of reach, a Shortbow hit, and the Zombie walked in.
+   Moving the druid into the creature ended the spell, but the notice showed on the GM client only. A ranged attack within 5 ft of a hostile
+   creature rolled 1d20, without Disadvantage (not investigated).
+5. Delayed Blast Fireball: PASS. No damage across two of the caster's turn ends. Ending concentration made it explode once: 12d6+2d6 = 51 fire,
+   three DC 17 saves failed, the region was removed, and both clients got the card.
+6. Wand of Magic Missiles: PASS. A d20 of 7 at 0 charges left the wand intact, and using it again was refused. A d20 of 1 destroyed the wand and
+   its Action. A single target got 1 dart, with no prompt for the other 2 darts.
+7. Invisibility: PASS. Moving did not end it. An attack (at Advantage), damage and casting Mage Hand each ended it. The GM console logged 9 errors:
+   "Failed data preparation ... reading 'filters'". They come from core Token._configureFilterEffect on preview Tokens at the Wizard's old
+   position. Their source was not found.
+8. Deflect Attacks: PASS. The Player got the Reaction prompt. Reduce 8+3+5 took the damage to 0. Redirect hit Bandit8b: the Dexterity save
+   failed and 2d8+3 = 11. Focus 5 went to 4. With physical dice, 20 damage reduced by 1+3+5 took HP 38 to 27, and no Redirect was offered.
+9. Arcane Vigor: PASS. 0, 3 and 4 dice at slot 2 were refused. 3 dice at slot 3 healed 14, spent the slot, 3 Hit Dice and the Bonus Action.
+   The number input renders max="[object Object]": prompt-adapter prints an expression's object. "Largest dice first" was not checked (only d6s
+   were present).
+10. Dragon's Breath: PASS. The ally gained the Exhale Action. An exhale due east dealt 4d6 fire to Bandit10. Incapacitating the caster removed the
+    Action and the effect. An off-axis click snapped the cone in another direction.
+11. Gibbering Mouther: PASS. Nothing happened on its own turn. At the PC's turn start, the Player rolled the save, then 4 (no economy) and 6
+    (no Action or Bonus Action). Its aura costs double movement and moved with the Mouther.
+12. Searing Smite: PASS. +1d6 fire and Seared. At the Ogre's turn start, 1d6 fire and a DC 14 Constitution save rolled by the GM: failed once, then
+    passed (17) and the effect ended.
+13. Quickened Spell and ritual casting: PASS. Fire Bolt spent the Bonus Action and 2 Sorcery Points and kept the Action. Detect Magic outside
+    combat offered the free ritual and spent no slot; in combat the ritual option was not offered. The SRD Detect Magic put an empty effect on
+    every creature within 30 ft and none on the caster.
+14. Forcecage: PASS. The GM's move out of the cube was refused. A click on a grid vertex placed the cube half a cube off from the click.
+15. Relentless Endurance: PASS. 20 damage left the Orc at 1 HP and spent its use. Disintegrate (86 force, the save rolled by the Player) left it
+    Dead and did not spend the use.
+16. Steel Defender: FAIL. The summon worked, and Force-Empowered Rend spent the Bonus Action, then the Action, then was refused. But the Player
+    cannot move the summoned token: "User Player1 lacks permission to update Token". The token gives the Player ownership 3, and a Mage Hand
+    summon with the same ownership moves fine. The difference: the Steel Defender's token carries embedded Items (commandedActions).
+    Recheck 2026-12-06, SHA 20ddec6aa (no commit after it touches this; Foundry restarted on a fresh build and build:packs): still FAIL.
+    Rend now passes: in combat on the Artificer's turn it hit Bandit16 (13 to hit, 8 force) and spent the defender's Action and the
+    Artificer's Bonus Action; the next two uses were refused ("No Action left") and the Artificer's Action stayed 1. The token still fails:
+    a new summon refused the Player's rotation and move with "User Player1 lacks permission to update Token". Both clients hold delta
+    ownership {Player1: 3} and system.companion, but the server's stored Token delta has ownership null and no system.companion, so the
+    summon's setControllers update never reached the database (the old token's delta ownership was also null after the restart). Once
+    the GM wrote the ownership again by hand, the server kept it and the Player could rotate and move the defender.
+17. Lucky and Brutal Strike: PASS. The world Lucky had to be given rollModeOffer by hand, because the premium copy predates it. Lucky offered before
+    the roll: 2d20kh, points 4 to 3. Reckless Attack, then Brutal Strike: Lucky not offered, 1d20, Hamstring Blow 1d10.
+18. Hunter's Lore known defenses: PASS. Once Zombie18 was marked, the Longbow tooltip read "Zombie18: immune to Poison, Exhaustion, Poisoned". The
+    Hidden Zombie stayed invisible to the Player and appears nowhere in the Player's DOM.
