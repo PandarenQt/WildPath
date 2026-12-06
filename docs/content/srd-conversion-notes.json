@@ -392,7 +392,6 @@
   ],
   "Gelatinous Cube [mmGelatinousCube]": [
     "Transparent: \"check\" is passive or triggered (narrative): not automated",
-    "Engulf: save: the damage the target takes at the start of each of its creature's turns is by hand",
     "Engulf: save: \"can't cast spells with a Verbal component\" is by hand",
     "Ooze Cube: occupancy: how many creatures fit inside it is by hand"
   ],

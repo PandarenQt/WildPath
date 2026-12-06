@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {censusNotes, convertActor, convertItem, foldAppliedEnchantments, ignoredResistanceOf, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements} from "../module/helpers/rule-elements.mjs";
@@ -1958,16 +1958,70 @@ test("a save's success follows its text: \"Success: Half damage\" halves, \"succ
     {success: "half", failure: "full"}, "two saves: dnd5e's word stands");
 });
 
-test("an engulfed target's damage on its creature's turns and its bar on Verbal spells are noted by hand, unless a damage activity carries the damage", () => {
+test("an engulfed target's damage on its holder's turns is the holder's Trigger on each creature it restrains; with no hold row it stays by hand", () => {
   const text = "<p>Failure: 10 (3d6) Acid damage, and the target is engulfed. An engulfed target can't cast spells with a Verbal component, has the"
     + " Restrained condition, and takes 10 (3d6) Acid damage at the start of each of the cube's turns. Success: Half damage.</p>";
-  const save = activity("save", {save: {ability: "dex", dc: {formula: "12"}}, damage: {onSave: "none", parts: [{number: 3, denomination: 6, types: ["acid"]}]}});
-  const engulf = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save}}));
-  assert.ok(engulf.notes.includes("save: the damage the target takes at the start of each of its creature's turns is by hand"));
+  const save = (effects=[]) => activity("save", {save: {ability: "dex", dc: {formula: "12"}}, effects,
+    damage: {onSave: "none", parts: [{number: 3, denomination: 6, types: ["acid"]}]}});
+  const restrained = [{_id: "held", name: "Restrained", statuses: ["restrained"]}];
+  const engulf = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save([{_id: "held", onSave: false}])}},
+    restrained));
+  const [action] = actions(engulf);
+  assert.deepEqual(action.system.ruleElements.find(rule => rule.id === "test-engulf-held-damage")?.data, {kind: "automation", event: "turn.started",
+    around: {condition: "restrained", from: "it"}, action: {schemaVersion: 1, id: "action:test-engulf-held-damage", label: "Test Engulf",
+      costs: {allOf: []}, damage: [{id: "turn-1", expression: {type: "dice", number: 3, faces: 6}, damageType: "acid", provenance: "additional"}]}});
+  assert.ok(!engulf.notes.some(note => note.includes("start of each of its creature's turns")), "no longer by hand");
   assert.ok(engulf.notes.includes("save: \"can't cast spells with a Verbal component\" is by hand"));
-  const carried = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save,
-    b: activity("damage", {_id: "actturn", activation: {type: "", override: false}, damage: {parts: [{number: 3, denomination: 6, types: ["acid"]}]}})}}));
+  const unheld = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save()}}));
+  assert.ok(unheld.notes.includes("save: the damage the target takes at the start of each of its creature's turns is by hand"), "no hold to reach it by");
+  assert.ok(!JSON.stringify(unheld.items).includes("held-damage"));
+  const mixed = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text.replace("10 (3d6) Acid damage at", "10 (3d6) Acid plus 7 (2d6) Fire damage at")},
+    activities: {a: save([{_id: "held", onSave: false}])}}, restrained));
+  assert.ok(mixed.notes.includes("save: the damage the target takes at the start of each of its creature's turns is by hand"), "two amounts: by hand, not one");
+  assert.ok(!JSON.stringify(mixed.items).includes("held-damage"));
+  const carried = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save([{_id: "held", onSave: false}]),
+    b: activity("damage", {_id: "actturn", activation: {type: "", override: false}, damage: {parts: [{number: 3, denomination: 6, types: ["acid"]}]}})}},
+  restrained));
   assert.ok(!carried.notes.some(note => note.includes("start of each of its creature's turns")), "its own damage activity carries it");
+  assert.ok(!JSON.stringify(carried.items).includes("held-damage"), "a swallower's damage activity is its own Trigger, not doubled");
+});
+
+test("a held creature's damage at the start of each of its holder's turns is read from its words, never its own turns", () => {
+  assertReads(holderTurnDamageOf, {
+    reads: [
+      {name: "written", text: "A held creature is Restrained and takes 7 (2d6) Fire damage at the start of each of the furnace's turns.",
+        expected: {written: {number: 2, denomination: 6, bonus: "", types: ["fire"]}, own: false}},
+      {name: "its own activity's", text: "It takes [[/damage average]] damage at the start of each of the [[lookup @name lowercase]]{monster}'s turns.",
+        expected: {written: null, own: true}},
+      {name: "another activity's", text: "It takes [[/damage average activity=abc]] damage at the start of each of the vine's turns.",
+        expected: {written: null, own: false}},
+      {name: "two types: neither part", text: "A held creature is Restrained and takes 10 (3d6) Acid plus 10 (3d6) Fire damage at the start of each of the vine's turns.",
+        expected: {written: null, own: false}},
+      {name: "an earlier hit's amount: neither", text: "It takes 10 (3d6) Acid damage when held and takes 7 (2d6) Fire damage at the start of each of the vine's turns.",
+        expected: {written: null, own: false}}],
+    misses: [
+      {name: "its own turns", text: "A held creature takes 7 (2d6) Fire damage at the start of each of its turns."},
+      {name: "the target's", text: "The target takes 7 (2d6) Fire damage at the start of each of the target's turns."},
+      {name: "no damage", text: "It repeats the save at the start of each of the furnace's turns."}]});
+});
+
+test("a grapple's damage dnd5e fires at turn start, keyed to its holder's turns, is the holder's Trigger, not the target's effect", () => {
+  const whelm = text => convertItem(doc("feat", "Test Whelm", "test-whelm", {description: {value: `<p>${text}</p>`}, activities: {
+    a: activity("save", {save: {ability: "str", dc: {formula: "14"}}, effects: [{_id: "grab", onSave: false}], damage: {parts: []}}),
+    b: activity("damage", {_id: "actturn", name: "Damage: Start of Turn", activation: {type: "turnStart", override: false},
+      damage: {parts: [{number: 2, denomination: 8, types: ["bludgeoning"]}]}})}}, [{_id: "grab", name: "Grappled", statuses: ["grappled"]}]));
+  const held = whelm("Failure: the target has the Grappled condition. Until the grapple ends, it takes [[/damage average activity=actturn]] damage"
+    + " at the start of each of the [[lookup @name lowercase]]{monster}'s turns.");
+  const [action] = actions(held);
+  assert.equal(actions(held).length, 1, "the turn damage is no Action");
+  const rule = action.system.ruleElements.find(entry => entry.id === "test-whelm-held-damage");
+  assert.deepEqual([rule?.data.event, rule?.data.around, rule?.data.action.damage[0].expression, rule?.data.action.damage[0].damageType],
+    ["turn.started", {condition: "grappled", from: "it"}, {type: "dice", number: 2, faces: 8}, "bludgeoning"]);
+  assert.ok(!action.system.definition.effects.some(effect => effect.type === "effect"), "no turn damage on the target's own turns");
+  const own = whelm("Failure: the target has the Grappled condition. Until the grapple ends, it takes [[/damage average activity=actturn]] damage"
+    + " at the start of each of its turns.");
+  assert.ok(!JSON.stringify(own.items).includes("held-damage"), "its own turns keep the target's effect");
+  assert.equal(actions(own)[0].system.definition.effects.find(effect => effect.type === "effect").ruleElements[0].data.event, "turn.started");
 });
 
 test("an untimed condition a save's failure times in words lasts that long (a Sea Hag's Vile Appearance)", () => {

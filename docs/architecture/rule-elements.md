@@ -992,6 +992,15 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   only an Emanation's creatures, never a relation's. Any status works (`restrained`). Only an effect naming its source
   counts: a Grappled the GM toggles by hand names nobody. A creature grappled by two holds a Grappled from each (Q19),
   so each grappler's Trigger sees it.
+  A held creature's damage at the start of each of its holder's turns (2026-12-06; 2024 Gelatinous Cube's Engulf: "takes
+  10 (3d6) Acid damage at the start of each of the gelatinous cube's turns"; a Water Elemental's Whelm, an Invisible
+  Stalker's Vortex: "Until the grapple ends, ...") is this part on the holder's Item: `event: "turn.started"`, `around:
+  {condition, from: "it"}` naming the hold's Grappled or Restrained (else its Total Cover), and the damage as its Action.
+  It fires on the holder's turn, never the held creature's, and reaches nobody once the hold ends; the authority runs it
+  like any automatic Trigger. The converter writes it (holderTurnDamage) from a save's text keying the damage to "the
+  ...'s turns" (not the target's), its amount from a turnStart damage activity, the sentence's own dice, or a bare
+  "[[/damage average]]" (the save's own); a swallower's damage activity keeps its `swallowed` Trigger instead, and a
+  save with no hold row to reach the creature by keeps the by-hand note.
 - With the Action's `targetChoice: {from: "around"}` (2026-11-14), its controller picks one of the creatures `around`
   reaches (its Emanation or its relation), each prepared as a target so the one picked rolls its own save; one is taken
   unasked, none runs nothing, a hidden or dead creature is never offered (a Faithful Hound's bite: `{radius: 5, affects:
@@ -1013,8 +1022,8 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   0 Hit Points": the Eye and Hand of Vecna, Mariner's Armor), a heal on its user ("you regain": Elder Champion) and a
   heal on "one creature in it" (Aura of Vitality) stay by hand. dnd5e's `turnStart` activation goes through the same
   reader first (a Barbed Devil's Barbed Hide, Tasha's Unarmed Fighting: no longer a free Action); one it can't read (a
-  Stirge's Attached damage) stays the Action it was. Timing split: the embedded SRD Vortex and Whelm keep their damage
-  on the target's own turn (`turnStartDamage`, beside their save), the standalone features deal it on the holder's.
+  Stirge's Attached damage) stays the Action it was. The embedded SRD Vortex and Whelm, beside their save, deal theirs
+  on the holder's turn too, through holderTurnDamage (above); one keyed to "its turns" stays on the target's own.
 
 A converted condition keeps its dnd5e effect's duration ("Frightened until the start of its next turn"); one without a
 duration lasts until it is ended, as before.

@@ -387,53 +387,45 @@
               "metadata": {
                 "escapeDC": 13
               }
-            },
-            {
-              "id": "effect-2",
-              "type": "effect",
-              "name": "Vortex (start of turn)",
-              "slug": "vortex-turn-damage",
-              "img": "icons/svg/poison.svg",
-              "saveOutcomePolicy": "failure",
-              "ruleElements": [
-                {
-                  "schemaVersion": 1,
-                  "id": "vortex-turn-damage",
-                  "type": "Trigger",
-                  "data": {
-                    "kind": "automation",
-                    "event": "turn.started",
-                    "predicate": {
-                      "hasCondition": "grappled"
-                    },
-                    "action": {
-                      "schemaVersion": 1,
-                      "id": "action:vortex-turn-damage",
-                      "label": "Vortex",
-                      "costs": {
-                        "allOf": []
-                      },
-                      "damage": [
-                        {
-                          "id": "turn-1",
-                          "expression": {
-                            "type": "dice",
-                            "number": 2,
-                            "faces": 6
-                          },
-                          "damageType": "thunder",
-                          "provenance": "additional"
-                        }
-                      ]
-                    }
-                  }
-                }
-              ]
             }
           ],
           "label": "Vortex (Save)"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "vortex-held-damage",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.started",
+              "around": {
+                "condition": "grappled",
+                "from": "it"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:vortex-held-damage",
+                "label": "Vortex",
+                "costs": {
+                  "allOf": []
+                },
+                "damage": [
+                  {
+                    "id": "turn-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 6
+                    },
+                    "damageType": "thunder",
+                    "provenance": "additional"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

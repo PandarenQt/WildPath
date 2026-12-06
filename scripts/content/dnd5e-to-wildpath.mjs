@@ -4312,6 +4312,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       if ( effects?.length ) definition = {...definition, effects};
       notes.push(...effectNotes.filter(note => note.startsWith("effect:")));
     }
+    // The damage its held creature takes at the start of each of its holder's turns (a Gelatinous Cube's Engulf): its
+    // Item's Trigger, the holder's, once however many of its saves hold.
+    const holderDamage = (activity.type === "save") && definition?.save ? holderTurnDamage(document, activity, definition.effects, {spell, scales, notes}) : null;
+    if ( holderDamage && !initiativeRules.some(rule => rule.id === holderDamage.id) ) initiativeRules.push(holderDamage);
     // A hazard whose text never halves its damage ("must succeed ... or take") deals none on a success, whatever dnd5e's
     // onSave says (Razorvine's and the River Styx's "half").
     if ( definition?.save && hazard?.own.includes(listed) && !hazard.halves ) definition = {...definition,
@@ -9138,6 +9142,53 @@ function turnStartDamageEffects(document, effects, {spell, scales, notes, slotte
   if ( !carrier ) return [];
   return conditionCompanions(effects, carrier, `${document.name} (start of turn)`,
     turnStartDamageRules(document, {spell, scales, notes, slotted, predicate: {hasCondition: carrier.conditionId}}));
+}
+
+/** Damage keyed to another creature's turns ("at the start of each of the gelatinous cube's turns"), not its target's. */
+const HOLDER_TURN_DAMAGE = /\bdamage at the start of each of the (?!target)[^.,]{1,60}?'s turns\b/iu;
+
+/**
+ * Whether a text deals its held target damage at the start of each of its holder's turns (HOLDER_TURN_DAMAGE): `{written,
+ * own}`, the damage part its sentence writes ("takes 10 (3d6) Acid damage at the start of ..."), else null; `own` when it
+ * gives the amount as a bare "[[/damage average]]", its own activity's damage. Null for none, or one keyed to the target's
+ * own turns. A sentence naming more than one amount ("Acid plus ... Fire", an earlier hit's) gives neither, so it stays by
+ * hand rather than dealing one part of it.
+ */
+export function holderTurnDamageOf(text) {
+  const sentence = lookupsRead(String(text ?? "")).split(/(?<=\.)\s+/u).find(part => HOLDER_TURN_DAMAGE.test(part));
+  if ( !sentence ) return null;
+  if ( (sentence.match(/\d+d\d+|\[\[\/damage average\]\]/gu)?.length ?? 0) > 1 ) return {written: null, own: false};
+  return {written: sentenceDamage(sentence)?.part ?? null, own: /\[\[\/damage average\]\]/u.test(sentence)};
+}
+
+/**
+ * A save's held creature's damage at the start of each of its holder's turns (holderTurnDamageOf: a Gelatinous Cube's
+ * engulfed target, a Water Elemental's whelmed one): an automation Trigger on the holder's Item reaching each creature
+ * holding that hold's condition from it (`around: {condition, from: "it"}`; its Grappled or Restrained, else its Total
+ * Cover), so it fires on the holder's turn and stops when the hold ends. Its damage is its turnStart damage activity's
+ * (turnStartDamage), else its sentence's, else (a bare "[[/damage average]]") its save `activity`'s own. Null with no hold
+ * row, no damage, or another damage activity carrying it (a swallower's `around.swallowed`, turnAreaTrigger).
+ */
+function holderTurnDamage(document, activity, effects, {spell, scales, notes}) {
+  const held = holderTurnDamageOf(plainText(document));
+  if ( !held ) return null;
+  const activities = Object.values(document.system?.activities ?? {}).filter(entry => entry?.type === "damage");
+  const timed = activities.filter(entry => turnStartDamage(document, entry));
+  if ( timed.length !== activities.length ) return null;
+  const conditions = (effects ?? []).filter(effect => effect.type === "condition");
+  const hold = conditions.find(effect => ["grappled", "restrained"].includes(effect.conditionId))
+    ?? conditions.find(effect => effect.conditionId === "coverTotal");
+  if ( !hold ) return null;
+  const {written, own} = held;
+  const level = document.system?.level;
+  const damage = timed.length ? timed.flatMap(entry => activityDamage(entry, {spell, scales, notes, level}))
+    : (written ? [{expression: dice(written.number, written.denomination), damageType: written.types[0], provenance: "additional"}]
+      : (own ? activityDamage(activity, {spell, scales, notes, level}) : []));
+  if ( !damage.length ) return null;
+  const slug = `${slugify(document.name)}-held-damage`;
+  return {schemaVersion: 1, id: slug, type: "Trigger", data: {kind: "automation", event: "turn.started",
+    around: {condition: hold.conditionId, from: "it"}, action: {schemaVersion: 1, id: `action:${slug}`, label: document.name,
+      costs: {allOf: []}, damage: damage.map((part, index) => ({...part, id: `turn-${index + 1}`}))}}};
 }
 
 /** `rules`, each an effect beside the condition `carrier` of `effects`: lasting as long and applied on the same outcome. */
@@ -14441,9 +14492,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const margined = definition.save ? failureByMargin(plainText(document)) : null;
   const settled = marginEffects(effects, margined);
   // Its damage at the start of each of the target's turns while the condition this save gives lasts (a Pit Fiend's Bite,
-  // a Vrock's Spores, an Invisible Stalker's Vortex, a Water Elemental's Whelm): an effect beside that condition's.
+  // a Vrock's Spores): an effect beside that condition's. One at the start of each of its holder's turns (an Invisible
+  // Stalker's Vortex, a Water Elemental's Whelm, a Gelatinous Cube's Engulf) is its holder's Trigger instead (holderTurnDamage,
+  // which the caller puts on the Item).
   const slotted = (definition.configuration ?? []).some(choice => choice.id === "spell-slot");
-  if ( activity.type === "save" ) effects.push(...turnStartDamageEffects(document, effects, {spell, scales, notes, slotted}));
+  const holderDamage = (activity.type === "save") && Boolean(holderTurnDamage(document, activity, effects, {spell, scales, notes: []}));
+  if ( (activity.type === "save") && !holderDamage ) effects.push(...turnStartDamageEffects(document, effects, {spell, scales, notes, slotted}));
   // And every so often as world time passes while it lasts (an Aboleth's Mucus Cloud curse, outside water).
   if ( activity.type === "save" ) effects.push(...intervalDamageEffects(document, effects, {spell, scales, notes}));
   // And its save as its creature finishes a rest while it lasts (an Otyugh's Bite), or every so often (a Death Dog's).
@@ -14482,11 +14536,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // prepared, not where its Token stands, so one that depends on more than a condition is by hand.
   const healsOnlyIf = (activity.type === "save") ? /\bcan[’']t regain Hit Points unless\b[^.]*/u.exec(plainText(document))?.[0] : null;
   if ( healsOnlyIf ) notes.push(`save: "${healsOnlyIf}" is by hand`);
-  // What an engulfed target suffers while held (a Gelatinous Cube's Engulf): damage on its creature's turns when no damage
-  // activity of its own carries it (a Purple Worm's swallowed damage does), and a bar on Verbal spells, which nothing
-  // models yet.
+  // What an engulfed target suffers while held: damage on its holder's turns that neither holderTurnDamage nor a damage
+  // activity of its own carries (a Purple Worm's swallowed damage does), and a bar on Verbal spells, which nothing models yet.
   const heldText = (activity.type === "save") ? lookupsRead(plainText(document)) : "";
-  if ( /\bdamage at the start of each of the (?!target)[^.,]{1,60}?'s turns\b/iu.test(heldText)
+  if ( !holderDamage && HOLDER_TURN_DAMAGE.test(heldText)
     && !Object.values(document.system?.activities ?? {}).some(entry => entry?.type === "damage") ) {
     notes.push("save: the damage the target takes at the start of each of its creature's turns is by hand");
   }

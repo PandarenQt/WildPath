@@ -431,7 +431,41 @@
           ],
           "label": "Engulf (Save)"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "engulf-held-damage",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.started",
+              "around": {
+                "condition": "restrained",
+                "from": "it"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:engulf-held-damage",
+                "label": "Engulf",
+                "costs": {
+                  "allOf": []
+                },
+                "damage": [
+                  {
+                    "id": "turn-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 3,
+                      "faces": 6
+                    },
+                    "damageType": "acid",
+                    "provenance": "additional"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -448,7 +482,6 @@
           },
           "conversion": {
             "notes": [
-              "save: the damage the target takes at the start of each of its creature's turns is by hand",
               "save: \"can't cast spells with a Verbal component\" is by hand"
             ]
           }
@@ -525,7 +558,6 @@
       "conversion": {
         "notes": [
           "Transparent: \"check\" is passive or triggered (narrative): not automated",
-          "Engulf: save: the damage the target takes at the start of each of its creature's turns is by hand",
           "Engulf: save: \"can't cast spells with a Verbal component\" is by hand",
           "Ooze Cube: occupancy: how many creatures fit inside it is by hand"
         ]
