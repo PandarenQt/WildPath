@@ -350,6 +350,17 @@ by Player1.
   by hand). `inArea` raises the corpses there when the Action resolves, not one dying in the area later before its effect
   ends; its height band is not compared. A Wight's "24 hours later" stays by hand.
 
+## Dismissing one's own summon (2026-12-06, gap cluster p-dismiss-own)
+
+An Action with `ends: {summons: true, fromSource: true}` targeting a creature its user summoned dismisses that Token
+through `dismiss` (action-definitions.md "`summons: true`"): a summon that lasts "until you render it inanimate" or
+"revert it to its figurine form" ends when its user says so, at whatever cost the Action carries. The converter's
+`dismissesOwnSummon` reads "render(s) it inanimate" or "revert(s) to <its> ... form" in a document with a summon activity,
+and gives that document's activated utility single targeting with these `ends` (range `special` when dnd5e left it
+`self`), dropping its "not automated (utility)" note (Baba Yaga's Dancing Broom's Bonus Action). A condition its text sets
+on the dismissal (a boat with no creatures aboard) is not read, nor a summon whose text dismisses it with no activity of
+its own ("when you dismiss it as a Bonus Action"); those stay by hand.
+
 ## A copy of its target (2026-11-22, wave D B9)
 
 `summon.copyTarget` makes the summoned creature a copy of the Action's target, as its own world Actor:

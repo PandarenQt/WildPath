@@ -1574,6 +1574,17 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
     the held creature. A Darkmantle detaching itself:
     `{"costs": {...}, "targeting": {"type": "single", "count": 1}, "ends": {"statuses": ["blinded"], "fromSource": true}}`.
   - Other uses: Iron Bands' command that releases it; a homebrew vampire letting go of its bite's Grappled.
+- `summons: true` (2026-12-06, gap cluster p-dismiss-own): a summoned creature the Action targets (a Token with a
+  summon flag) is dismissed, that Token alone (the summons adapter's `dismiss`, so its `creature.dismissed` triggers
+  run), whatever summoned it and however long it would have lasted; with `fromSource`, only one its own user summoned.
+  It is how a creature dismisses its own summon, as ordinary data at any cost and range: a broom rendered inanimate,
+  `{"costs": {"allOf": [{"capability": "bonus-action", "amount": 1}]}, "targeting": {"type": "single", "required": true,
+  "count": 1}, "ends": {"summons": true, "fromSource": true}}`. Its other parts still act on a target that is not a
+  summon; `on` gates it like them. Validation refuses a value that is not a boolean. The converter writes it for a
+  utility beside a summon whose text renders "it inanimate" or makes it "revert to" its object form (`dismissesOwnSummon`;
+  companions.md "Dismissing one's own summon").
+  - shortcut: the target picker does not limit itself to its user's summons; `fromSource` leaves any other creature
+    unchanged. Upgrade when a targeting filter by summoner exists.
 
 For a spell above the level it was cast at, its caster makes an ability check with its spellcasting ability against DC
 10 + that spell's level (2026-10-21), rolled as a sheet check (its bonuses and the table's dice policy); the spell ends

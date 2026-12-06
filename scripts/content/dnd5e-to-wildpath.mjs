@@ -653,6 +653,15 @@ export function missOnFailedSave(text) {
     ...(found[1] ? {triggerPredicate: {equals: {path: "toSource.{self}.sees", value: true}}} : {}), missesOnFailedSave: true};
 }
 
+/**
+ * Text saying its user ends its summon by turning it back into the object it came from ("render it inanimate", "make it
+ * revert to figurine form": Baba Yaga's Dancing Broom): true, else null. Its utility beside the summon is then that
+ * dismissal (`ends.summons`).
+ */
+export function dismissesOwnSummon(text) {
+  return /\b(?:renders? it inanimate|reverts? to (?:its |their )?[\w-]+(?: [\w-]+)? form)\b/iu.test(String(text ?? "")) || null;
+}
+
 /** The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels or damage it reduces). */
 const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
   ?? reductionAnswer(document, activity) ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
@@ -4437,6 +4446,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // Where it may go past its distance ("to ground within 120 feet of yourself") is by hand.
       notes.splice(0, notes.length, ...notes.map(note => (note.startsWith("not automated (utility)")
         ? AREA_BY_HAND : note)));
+    }
+    // A utility of nothing else beside a summon its text turns back into its object (dismissesOwnSummon): it dismisses its
+    // user's own summon it targets.
+    if ( (activity.type === "utility") && pick(activity, system, "activation").type && !definition.targeting && !definition.effects?.length
+      && activities.some(entry => entry.type === "summon") && dismissesOwnSummon(plainText(document)) ) {
+      definition = {...definition, targeting: {type: "single", required: true, count: 1},
+        ...((!definition.range || (definition.range.type === "self")) ? {range: {type: "special"}} : {}),
+        ends: {...(definition.ends ?? {}), summons: true, fromSource: true}};
+      notes.splice(0, notes.length, ...notes.filter(note => !/^not automated \(utility[,)]/u.test(note)));
     }
     // A concentration spell that sustains nothing converted (Fog Cloud, Detect Thoughts): its caster still concentrates
     // on it, for its duration. What it sustains is by hand.

@@ -254,7 +254,7 @@ export function registerFoundryV14MultiplayerResolution({
       await endEffectsWhenAttacked(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await spendDecoys(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsOnTargets(event, {fromUuid: globalThis.fromUuid ?? (() => null), endArea: region => areas.end(region),
-        endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds)});
+        endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds), dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds)});
       await endEffectsWhenSaved(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenDamaged(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenHealed(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
@@ -1601,9 +1601,11 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
  * deleted, by target. A lasting spell area chosen in its place (`options.dispelArea`) ends the same way, by the level
  * it was cast at, through `endArea` (a summon carrying it dismissed with its spell, Q31); so does a creature a lasting
  * spell summoned (its summon flag's `castLevel`), targeted itself, through `endSummon` (its whole cast dismissed, Q99 (f)).
+ * `summons: true` dismisses any summoned creature it targets, that Token alone, through `dismissSummon` (a broom rendered
+ * inanimate; with `fromSource`, only its own user's).
  */
 export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game,
-  endArea=region => region.delete(), endSummon=null}={}) {
+  endArea=region => region.delete(), endSummon=null, dismissSummon=null}={}) {
   const ends = state?.actionDefinition?.ends;
   if ( !ends ) return {};
   const tags = new Set(ends.tags ?? []);
@@ -1640,6 +1642,12 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     const summoned = Number(token?.flags?.wildpath?.summon?.castLevel ?? NaN);
     // `fromSource`: only a creature its own user summoned.
     const ownSummon = !ends.fromSource || (Boolean(source?.actor?.uuid) && (summonerUuid(token) === source.actor.uuid));
+    if ( (ends.summons === true) && dismissSummon && ownSummon && summonerUuid(token) ) {
+      await dismissSummon(scene, [token.id]);
+      ended[token.uuid] = [token.id];
+      endedNames.push(token.hidden ? null : token.name);
+      continue;
+    }
     if ( endSummon && ownSummon && Number.isFinite(limit) && Number.isFinite(summoned)
       && await dispels({effect: {name: token.name}, level: summoned}) ) {
       await endSummon(scene, [token.id]);

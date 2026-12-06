@@ -335,6 +335,10 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( (definition.ends?.fromSource != null) && (typeof definition.ends.fromSource !== "boolean") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.fromSource", "fromSource is true or false."));
   }
+  // `ends.summons`: a summoned creature it targets is dismissed.
+  if ( (definition.ends?.summons != null) && (typeof definition.ends.summons !== "boolean") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summons", "summons is true or false."));
+  }
   if ( (definition.ends?.enchantments != null) && !(Array.isArray(definition.ends.enchantments)
     && definition.ends.enchantments.every(key => (typeof key === "string") && key)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.enchantments", "enchantments is a list of enchantment keys."));
