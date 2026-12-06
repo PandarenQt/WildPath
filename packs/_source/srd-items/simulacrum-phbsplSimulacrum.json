@@ -87,7 +87,7 @@
           }
         },
         "limit": 1,
-        "initiative": "summoner",
+        "initiative": "own",
         "leavesAtDeath": true,
         "system": {
           "details": {

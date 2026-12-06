@@ -440,8 +440,9 @@ shortcut: a passive row, a Speed ("Fly 40 ft. (Wasp Only)") and an Animal Lord's
   - `limit` counts a copy once, by its Actor's prototype Token flag (caster, Action and `at`), with any number of
     Tokens or none, so a recast ends a copy left on no Scene too. Its placed Tokens are not counted again.
   - The Simulacrum's data (the converter's `ACTIONS_BY_HAND` row, wave D SI1; its repair stays by hand, in its note):
-    `{copyTarget: {...}, limit: 1, leavesAtDeath: true, dispellable: true, system: {dyingMode:
-    "dies"}, ...}`, so a copy at 0 Hit Points dies, and its death settles it away.
+    `{copyTarget: {...}, limit: 1, initiative: "own", leavesAtDeath: true, dispellable: true, system: {dyingMode:
+    "dies"}, ...}`, so a copy at 0 Hit Points dies, and its death settles it away. Though its text says it "acts on
+    your turn", it rolls its own Initiative (Q32's scope: only a controlled mount keeps its summoner's turn).
   - Repair stays by hand (Q137 (e)).
 
 ## An artificer's summons (2026-10-20)
@@ -485,7 +486,9 @@ summon dismissed the first.
   Bonus Action to command it" (2024 Primal Companion; Tasha's Steel Defender's wording too) gets `controllerCosts:
   {allOf: [{capability: "bonus-action", amount: 1}]}`, and its Bonus Action utility beside the summon (dnd5e's "Command")
   is no Action of its own, as a spell's later-turn Command is (Q99 (i)). "Acts during your turn" still rolls its own
-  Initiative (`initiative: "own"`, Q32's scope), which `controllerCosts` alone would leave unset and so with no Combatant.
+  Initiative (`initiative: "own"`, Q32's scope), set outright so it never depends on the Actions of the world Actor
+  `summonInitiative` reads (`controllerCosts` marks only its placed Tokens' copies, so a beast with an Action of its own
+  would get "own" without it too).
 - **Exceptional Training** is data on the feature: "whenever it hits with an attack roll and deals damage, it can deal
   your choice of Force damage or its normal damage type" is a `SummonRules` naming Primal Companion's summoning Action
   (`SUMMONING_FEATURES`) with a `damage-types` RollOutcome on its attacks' damage (rule-elements.md), and dnd5e's

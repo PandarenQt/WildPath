@@ -2001,3 +2001,33 @@ test("\"One creature of your choice in the Line\" is one creature in the area (a
   assert.deepEqual(geyser("Each creature of your choice in the Line makes a saving throw. One creature of your choice in that area regains 1d4 Hit Points.").count,
     undefined, "Land's Aid's heal is not its save's count");
 });
+
+// Session audit review: the reads above kept to the wording they mean.
+test("a save keeps dnd5e's half for other halving words and for damage dealt whatever the save, and a half beside no success is not a success's", () => {
+  const saving = (text, onSave, parts = [{number: 6, denomination: 6, types: ["fire"]}]) => actions(convertItem(doc("feat", "Test Burst", "test-burst",
+    {description: {value: `<p>${text}</p>`}, activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "14"}}, damage: {onSave, parts}})}})))[0]
+    .system.definition.damage.map(component => component.saveOutcomePolicy?.success);
+  for ( const halves of ["the damage is halved on a success.", "or half that amount on a success.", "(half on a success)."] ) {
+    assert.deepEqual(saving(`A creature must succeed on a DC 14 Dexterity saving throw or take 6d6 Fire damage; ${halves}`, "half"), ["half"], halves);
+  }
+  assert.deepEqual(saving("The target takes 2d6 Cold damage and must succeed on a DC 12 Constitution saving throw or take 2d6 Poison damage.", "half",
+    [{number: 2, denomination: 6, types: ["cold"]}, {number: 2, denomination: 6, types: ["poison"]}]), ["half", "half"], "dnd5e's half stands");
+  assert.deepEqual(saving("Dexterity Saving Throw: DC 14. Failure: 6d6 Fire damage. Success: The target takes no damage. Undead take half damage from it.", "none"),
+    ["none"], "a half beside no success");
+  assert.deepEqual(saving("Dexterity Saving Throw: DC 14. Failure: 3d6 Poison damage. Constructs take half the damage on a failure.", "none"), ["none"]);
+});
+
+test("each-creature wording with a one-creature rider stays every creature, and a self-benefit ally-hit reaction stays self", () => {
+  const cone = text => actions(convertItem(doc("feat", "Test Cone", "test-cone", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {range: {units: "self", override: false}, target: {override: false, template: {type: "cone", size: "60", units: "ft"}, affects: {}},
+      save: {ability: "dex", dc: {formula: "15"}}, damage: {onSave: "half", parts: [{number: 8, denomination: 6, types: ["fire"]}]}})}})))[0].system.definition.targeting;
+  assert.deepEqual(cone("Each creature in a 60-foot Cone makes a DC 15 Dexterity saving throw, taking 8d6 Fire damage on a failed save. One creature of your choice in the Cone also has the Blinded condition."),
+    {type: "area"});
+  assert.deepEqual(cone("Each creature in the Cone makes a save. You can then teleport one creature of your choice in the Cone up to 30 feet."), {type: "area"});
+  const parry = text => actions(convertItem(doc("feat", "Test Parry", "test-parry", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("utility", {activation: {type: "reaction", condition: "A creature hits an ally within 5 feet of the knight with an attack roll", override: false},
+      range: {units: "self", override: false}, effects: [{_id: "guard"}]})}}, [{_id: "guard", name: "Guard", changes: [], duration: {value: 1, units: "turns", expiry: "turnStart"}}])))[0]
+    .system.definition.targeting;
+  assert.deepEqual(parry("The knight takes the damage instead and has Resistance to it."), {type: "self"});
+  assert.deepEqual(parry("The ally gains a +2 bonus to AC against the attack.").type, "single");
+});

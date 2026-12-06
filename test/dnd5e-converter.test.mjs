@@ -7162,9 +7162,9 @@ test("Simulacrum copies a touched Beast or Humanoid, and a spell lasting until d
   assert.deepEqual([definition.range, definition.targeting], [{type: "touch", distance: {value: 5, unit: "ft"}},
     {type: "single", required: true, count: 1, eligible: {oneOf: {path: "actor.system.details.type", values: ["beast", "humanoid"]}}}]);
   const {rules, ...summon} = definition.summon;
-  assert.deepEqual(summon, {copyTarget: {pools: {"spell-slot": "full", "heroic-inspiration": "empty"}}, limit: 1, initiative: "summoner",
+  assert.deepEqual(summon, {copyTarget: {pools: {"spell-slot": "full", "heroic-inspiration": "empty"}}, limit: 1, initiative: "own",
     leavesAtDeath: true, system: {details: {type: "construct"}, dyingMode: "dies"}, dispellable: true},
-    "full slots, no Heroic Inspiration (Q137 (b)); on its caster's turn; gone at 0 Hit Points, on a recast and when dispelled");
+    "full slots, no Heroic Inspiration (Q137 (b)); its own Initiative though it acts on its caster's turn (Q32); gone at 0 Hit Points, on a recast and when dispelled");
   assert.deepEqual(rules.map(rule => [rule.type, rule.data]), [
     ["Modifier", {domains: ["resources.health.max.multiplier"], modifierType: "untyped", value: 0.5}],
     ["Forbid", {actions: {tagsAny: ["spell:simulacrum", "rest", "level-up", "restore:spell-slot"]}}],

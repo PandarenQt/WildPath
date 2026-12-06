@@ -3211,9 +3211,10 @@ function rangeOf({activity, system, document, attack}) {
 }
 
 /** "Each creature of your choice in a 5-foot-radius Sphere" (Sleep, Land's Aid), "... within 30 feet of you" (Pipes of Haunting). */
-// "One creature of your choice in the Line" (a Decanter of Endless Water's Geyser) too; not "in that area", which Land's
-// Aid's heal says beside its save on each creature of its choice.
-const ONE_IN_AREA = /\b(?:choose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)|one creature of your choice in the (?:Line|Cone|Cube|Sphere|Cylinder))\b/iu;
+// "One creature of your choice in the Line must succeed" (a Decanter of Endless Water's Geyser) too, as the save's own
+// subject, not a rider after every creature in it saves; not "in that area", which Land's Aid's heal says beside its
+// save on each creature of its choice.
+const ONE_IN_AREA = /\b(?:choose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)|one creature of your choice in the (?:Line|Cone|Cube|Sphere|Cylinder) (?:must|makes))\b/iu;
 const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)/iu;
 /** "itself and each creature of your choice within 10 feet of it" (targetingOf): its user among the creatures near it. */
 const SELF_AND_CHOSEN = /\b(?:itself|yourself|you) and each creature of (?:your|its) choice within (\d+) feet of (?:it|you)\b/iu;
@@ -3628,10 +3629,13 @@ const LEGACY_HALF = /\bhalf (?:as much|(?:of )?(?:the |that |this |its )?damage)
  */
 function textOnSave(text, onSave) {
   if ( (text.match(/\bsaving throw\b/giu) ?? []).length !== 1 ) return onSave;
-  if ( (onSave === "none") && LEGACY_HALF.test(text) ) return "half";
-  if ( (onSave === "half") && !LEGACY_HALF.test(text) && /\bmust succeed on an? [^.]{0,60}?saving throw or take\b/iu.test(text) ) return "none";
+  // Only a half beside a success in one sentence: "Undead take half damage from it" after "Success: ... no damage" is not.
+  if ( (onSave === "none") && SUCCESS_HALF.test(text) ) return "half";
+  // Any halving word keeps dnd5e's half ("the damage is halved on a success", "half that amount").
+  if ( (onSave === "half") && !/\bhal(?:f|ve[sd]?)\b/iu.test(text) && /\bmust succeed on an? [^.]{0,60}?saving throw or take\b/iu.test(text) ) return "none";
   return onSave;
 }
+const SUCCESS_HALF = /\bsuccess(?:ful)?\b[^.]{0,60}?\bhalf\b|\bhalf\b[^.]{0,60}?\bsuccess(?:ful)?\b/iu;
 
 /** Whether `html` links ("[[/item Psychic Blades]]") an Item named `name`, case aside. */
 export function linksOwnItem(name, html) {
@@ -10287,13 +10291,14 @@ const ACTIONS_BY_HAND = Object.freeze({
     summon: {...definition.summon, uncontrolled: true}}), notes: []},
   // 2024 Simulacrum (Q92 (h), Q137 defaults): a copy of "one Beast or Humanoid" it touches (`copyTarget`) that "uses the game
   // statistics of the original creature at the time of casting, except it is a Construct, its Hit Point maximum is half as
-  // much, and it can't cast this spell"; it "acts on your turn", "can't gain levels, and it can't take Short or Long Rests",
+  // much, and it can't cast this spell"; though it "acts on your turn" it rolls its own Initiative (Q32's scope: only a
+  // controlled mount keeps its summoner's turn), set outright since its copied Actor may hold no Action; it "can't gain levels, and it can't take Short or Long Rests",
   // only a repair restores its Hit Points (healing capped at 0), its spell slots are full and never restored (Q92 (h)) and
   // its Heroic Inspiration empty (Q137 (b)). It "lasts until it drops to 0 Hit Points" (it dies, and its death takes it
   // away), a recast destroys it (`limit: 1`), and its "until dispelled" is the spell's `disp` duration (read below).
   "simulacrum/Create Simulacrum": {folds: [], definition: definition => ({...definition, range: {type: "touch", distance: {value: 5, unit: "ft"}},
     targeting: {type: "single", required: true, count: 1, eligible: {oneOf: {path: "actor.system.details.type", values: ["beast", "humanoid"]}}},
-    summon: {copyTarget: {pools: {"spell-slot": "full", "heroic-inspiration": "empty"}}, limit: 1, initiative: "summoner", leavesAtDeath: true,
+    summon: {copyTarget: {pools: {"spell-slot": "full", "heroic-inspiration": "empty"}}, limit: 1, initiative: "own", leavesAtDeath: true,
       system: {details: {type: "construct"}, dyingMode: "dies"}, rules: [
         {schemaVersion: 1, id: "copy-half-health", type: "Modifier", data: {domains: ["resources.health.max.multiplier"], modifierType: "untyped", value: 0.5}},
         {schemaVersion: 1, id: "copy-bars", type: "Forbid", data: {actions: {tagsAny: ["spell:simulacrum", "rest", "level-up", "restore:spell-slot"]}}},
@@ -11451,7 +11456,8 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
     ...(rules.endsWithSummoner ? {endsWithSummoner: true} : {}),
     // A controlled mount keeps its rider's turn (Find Steed: "functions as a controlled mount"); every other summon that
     // acts rolls its own Initiative (Q32's scope), a creature that "acts during your turn" (Primal Companion) too, though
-    // its summoner pays for its commanded Actions (`controllerCosts`, which alone would leave it no Combatant).
+    // its summoner pays for its commanded Actions (`controllerCosts`). Set outright, so its turn never depends on the
+    // Actions of the world Actor summonInitiative reads (`controllerCosts` marks only its placed Tokens' copies).
     ...(/\bcontrolled mount\b/iu.test(plainText(document)) ? {initiative: "summoner"}
       : (/\bacts during your turn\b/iu.test(plainText(document)) ? {initiative: "own"} : {})),
     // Its Actions cost its summoner's Bonus Action too (COMMANDED_SUMMON).
@@ -13911,7 +13917,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // A reaction for another creature hit near it that dnd5e leaves at "self" (a Shield Guardian's Protection: "An attack
   // roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian"): that creature,
   // within those feet; its being the one hit and the bonus against that attack are by hand.
-  const protects = (pick(activity, system, "activation").type === "reaction") && (definition.targeting?.type === "self")
+  // Only where its text gives the hit creature the benefit ("The wearer gains"), not where its user helps itself.
+  const forHit = /\b(?:the|that) (?:wearer|ally) (?:gains|has|takes)\b/iu.test(plainText(document));
+  const protects = forHit && (pick(activity, system, "activation").type === "reaction") && (definition.targeting?.type === "self")
     ? /\bhits (?:the wearer|an? (?:ally|creature other than)) [^.]*?\bwithin (\d+) feet of\b/iu.exec(pick(activity, system, "activation").condition ?? "") : null;
   if ( protects ) {
     Object.assign(definition, {range: {type: "ranged", normal: {value: Number(protects[1]), unit: "ft"}}, targeting: {type: "single", required: true, count: 1}});
@@ -14029,7 +14037,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // "takes 2d6 Cold damage and must succeed on a Strength saving throw or be pushed" (a Water Essence Shard's): its damage
   // is dealt whatever the save, though dnd5e may say none on a success.
   const always = /\btakes [^.]{0,60}? damage and must succeed on an? [^.]{0,60}?saving throw\b/iu.test(activityText(document, activity));
-  const onSave = ((activity.damage?.onSave === "none") && always) ? "full" : textOnSave(activityText(document, activity), activity.damage?.onSave);
+  // Its unconditional damage is never read as "none" on a success, so such a text keeps dnd5e's word otherwise.
+  const onSave = always ? ((activity.damage?.onSave === "none") ? "full" : activity.damage?.onSave)
+    : textOnSave(activityText(document, activity), activity.damage?.onSave);
   if ( definition.save && damage.length && (onSave === "half" || onSave === "none") ) {
     for ( const component of damage ) component.saveOutcomePolicy = {success: onSave, failure: "full"};
   }
