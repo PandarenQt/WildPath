@@ -34,11 +34,88 @@
         }
       },
       "targeting": {
-        "type": "multiple",
-        "required": true,
-        "count": 20,
-        "refinementPolicy": {
-          "minSelections": 1
+        "type": "area"
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
+          "value": 30,
+          "unit": "ft"
+        },
+        "width": {
+          "value": 5,
+          "unit": "ft"
+        },
+        "height": {
+          "value": 20,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": true,
+          "difficultTerrain": {
+            "types": []
+          },
+          "triggers": [
+            {
+              "on": [
+                "area.entered",
+                "turn.ended"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-blade-barrier-blade-ring:lasting",
+                "label": "Blade Barrier",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:evocation",
+                  "spell:blade-barrier"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 6,
+                      "faces": 10
+                    },
+                    "damageType": "force",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
       "save": {
@@ -120,12 +197,6 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 10,
-          "units": "minutes"
-        }
-      },
       "metadata": {
         "spellLevel": 6,
         "spellLists": [
@@ -150,10 +221,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "area: 30-ft ring is not supported; the user picks the targets",
-          "concentration: its caster concentrates; what it sustains is by hand"
-        ]
+        "notes": []
       }
     }
   }

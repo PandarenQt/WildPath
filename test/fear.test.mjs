@@ -39,3 +39,45 @@ test("Frightened gives Disadvantage only while the source of its fear is within 
     {domains: ["attack"], context}).length;
   assert.deepEqual([modes({}), modes({fearSourceOutOfSight: true})], [1, 0]);
 });
+
+const ruled = (data, statuses=[]) => ({id: "fear", name: "Bound", statuses: new Set(statuses), system: {ruleElements: [{schemaVersion: 1,
+  id: "compel", type: "Compel", data}]}, flags: {wildpath: {conditionEffect: {sourceRef: "Actor.dragon"}}}});
+const footprint = x => ({anchor: {x, y: 0}, fields: [{x, y: 0}], size: "medium", effectiveSize: "medium"});
+const step = (policy, from, to) => policy({fromFootprint: footprint(from), toFootprint: footprint(to), movementKind: "voluntary"}).ok;
+/** The same world, its hero's one effect given `effect` instead (the dragon stands at field 10, 50 feet off). */
+function compelled(effect) {
+  const {scene, hero} = world();
+  hero.actor.effects = [effect];
+  return {scene, hero};
+}
+
+test("a Compel on an effect leashes its creature to the giver or keeps it out, measured in feet", () => {
+  const leash = directedMovementPolicy(compelled(ruled({move: "within", feet: 30})).hero);
+  assert.deepEqual([step(leash, 3, 2), step(leash, 4, 3), step(leash, 3, 4), step(leash, 6, 5)], [false, false, true, true],
+    "it can't step to beyond 30 feet (35 to 40, 30 to 35), only closer; within 30 it moves freely (20 to 25)");
+  const keepOut = directedMovementPolicy(compelled(ruled({move: "outside", feet: 30})).hero);
+  assert.deepEqual([step(keepOut, 3, 4), step(keepOut, 4, 5), step(keepOut, 5, 4), step(keepOut, 1, 2)], [false, false, true, true],
+    "it can't step to within 30 feet (35 to 30, 30 to 25), only away (25 to 30); beyond it may approach (45 to 40)");
+  const away = directedMovementPolicy(compelled(ruled({move: "away"}, ["commanded-approach"])).hero);
+  assert.deepEqual([step(away, 2, 3), step(away, 2, 1)], [false, true], "its own rule wins over an old status's");
+  assert.equal(directedMovementPolicy(compelled(ruled({attack: "nearest"})).hero), null, "an attack Compel directs no movement");
+  assert.equal(directedMovementPolicy(compelled({...ruled({move: "away"}), disabled: true}).hero), null, "a disabled effect");
+});
+
+test("a Compel to attack the nearest creature bars an attack on any farther one it can see", async () => {
+  const {compelledAttackBarred} = await import("../module/adapters/foundry-v14-fear.mjs");
+  const {scene, hero} = world({extra: [["near", 200], ["far", 500]]});
+  const [, dragon, near, far] = scene.tokens;
+  assert.deepEqual([near, far, dragon].map(target => compelledAttackBarred(hero, target)), [false, false, false], "no Compel, no bar");
+  hero.actor.effects = [ruled({attack: "nearest"})];
+  assert.deepEqual([near, far, dragon].map(target => compelledAttackBarred(hero, target)), [false, true, true]);
+  near.actor.statuses = new Set(["dead"]);
+  assert.equal(compelledAttackBarred(hero, far), false, "a dead creature is not the nearest");
+  near.actor.statuses = new Set(["ethereal"]);
+  assert.equal(compelledAttackBarred(hero, far), false, "nor is one on another plane");
+  near.actor.statuses = new Set(["banished"]);
+  assert.equal(compelledAttackBarred(hero, far), false, "nor one removed from the scene");
+  hero.actor.statuses = new Set(["ethereal"]);
+  near.actor.statuses = new Set(["ethereal"]);
+  assert.deepEqual([near, far].map(target => compelledAttackBarred(hero, target)), [false, true], "on its own plane it is");
+});

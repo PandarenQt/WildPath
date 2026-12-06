@@ -30,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "last charge: becoming nonmagical is by hand"
+        ]
       },
       "grants": [
         "1w68uf319q5lcf00"

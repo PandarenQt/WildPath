@@ -81,13 +81,10 @@ export function resolveHealingTargets({
     };
   }
 
-  const results = contexts.map(targetContext => resolveHealingTarget({
-    components: typeof componentsForTarget === "function"
-      ? componentsForTarget(targetContext, components)
-      : components,
-    targetContext,
-    context
-  }));
+  const results = contexts.map(targetContext => {
+    const own = (typeof componentsForTarget === "function") ? componentsForTarget(targetContext, components) : components;
+    return resolveHealingTarget({components: own, targetContext, context, unmeant: components.length > 0 && !own.length});
+  });
   const attempted = results.filter(result => result.code !== HEALING_RESOLVER_CODES.TARGET_SKIPPED);
   const failures = attempted.filter(result => !result.ok);
   const skipped = results.filter(result => result.code === HEALING_RESOLVER_CODES.TARGET_SKIPPED);
@@ -105,9 +102,10 @@ export function resolveHealingTargets({
 
 /* -------------------------------------------- */
 
-function resolveHealingTarget({components, targetContext, context}) {
+// `unmeant`: none of its Action's components is meant for it (componentsForTarget), so it is skipped as an unselected one.
+function resolveHealingTarget({components, targetContext, context, unmeant=false}) {
   const normalizedContext = normalizeTargetContext(targetContext);
-  if ( !normalizedContext.selected || normalizedContext.excluded || normalizedContext.resolutionState === "excluded" ) {
+  if ( !normalizedContext.selected || normalizedContext.excluded || normalizedContext.resolutionState === "excluded" || unmeant ) {
     return {
       ok: true,
       code: HEALING_RESOLVER_CODES.TARGET_SKIPPED,

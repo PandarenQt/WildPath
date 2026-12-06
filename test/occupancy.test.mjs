@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {creatureOccupancyPolicy, creatureSpaceTerrainPolicy} from "../module/adapters/foundry-v14-occupancy.mjs";
+import {creatureOccupancyPolicy, creatureSpaceTerrainPolicy, sharingSpace} from "../module/adapters/foundry-v14-occupancy.mjs";
 import {evaluateMovementPath} from "../module/helpers/movement-paths.mjs";
 import {movementMessage} from "../module/helpers/refusal-messages.mjs";
 
@@ -45,6 +45,13 @@ test("through a hostile creature when it is Tiny, two sizes apart, or can't act"
   assert.equal(creatureOccupancyPolicy(world({others: [["orc", 1, {statuses: ["dead"]}]]})), null, "a dead one is not in the way");
 });
 
+test("a creature on another plane is not in the way, nor in a space; one on the mover's plane is", () => {
+  assert.equal(creatureOccupancyPolicy(world({others: [["ghost", 1, {statuses: ["ethereal"]}]]})), null, "an ethereal one");
+  const mover = world({others: [["ghost", 1, {statuses: ["ethereal"]}]]});
+  mover.actor.statuses.add("ethereal");
+  assert.equal(walk(mover, 1).ok, false, "both ethereal: its space is taken");
+});
+
 test("no creature ends its move in another's space, ally or not", () => {
   const ending = walk(world({others: [["ally", 2, {disposition: 1}]]}), 2);
   assert.deepEqual([ending.ok, /occupied/.test(ending.reason)], [false, true]);
@@ -59,6 +66,23 @@ test("a swarm shares spaces both ways; Incorporeal Movement and Halfling Nimblen
   assert.deepEqual([walk(ghost, 3).ok, walk(ghost, 2).ok], [true, false]);
   const halfling = world({size: "small", modifiers: ["occupancy.pass.larger"], others: [["orc", 1], ["kobold", 3, {size: "small"}]]});
   assert.deepEqual([walk(halfling, 2).ok, walk(halfling, 4).ok], [true, false], "past the Medium orc, not the Small kobold");
+});
+
+test("occupancy.enter ends in any creature's space, one way; occupancy.enter.hostile in a hostile one's only", () => {
+  const fire = world({modifiers: ["occupancy.enter"], others: [["orc", 1], ["ally", 2, {disposition: 1}]]});
+  assert.equal(creatureOccupancyPolicy(fire), null, "Fire Form ends anywhere");
+  // Others still may not end in its space: the orc moving onto the elemental is refused.
+  const elemental = world({modifiers: ["occupancy.enter"], others: [["orc", 1, {disposition: 1}]]});
+  const orc = elemental.parent.tokens[1];
+  const ontoIt = evaluateMovementPath({anchors: [{x: 1, y: 0}, {x: 0, y: 0}]}, {gridDistance: 5, occupancyPolicy: creatureOccupancyPolicy(orc)});
+  assert.deepEqual([ontoIt.valid, /occupied/.test(ontoIt.failures[0]?.reason)], [false, true], "one way, unlike occupancy.share");
+  const water = (others) => world({modifiers: ["occupancy.enter.hostile"], others});
+  assert.equal(walk(water([["orc", 2]]), 2).ok, true, "Water Form ends in a hostile creature's space");
+  assert.equal(walk(water([["orc", 1]]), 2).ok, true, "and moves through one");
+  const ally = walk(water([["ally", 2, {disposition: 1}]]), 2);
+  assert.deepEqual([ally.ok, /occupied/.test(ally.reason)], [false, true], "but not in an ally's");
+  assert.equal(walk(water([["neutral", 2, {disposition: 0}]]), 2).ok, false, "nor a neutral one's");
+  assert.equal(walk(world({others: [["orc", 2]]}), 2).ok, false, "without it, no hostile space either");
 });
 
 test("with the optional rule, a creature's space is Difficult Terrain unless it is Tiny or an ally: twice the cost, not stacking", () => {
@@ -91,4 +115,33 @@ test("a move refused for a creature's space says so, not just that something blo
   assert.equal(movementMessage({reason: "Movement is blocked by a hostile creature's space."}, game), "loc:WILDPATH.REFUSAL.CreatureInWay");
   assert.equal(movementMessage({reason: "Movement can't end in an occupied space."}, game), "loc:WILDPATH.REFUSAL.OccupiedSpace");
   assert.equal(movementMessage({reason: "Movement is blocked by a wall."}, game), "loc:WILDPATH.REFUSAL.Blocked");
+  assert.equal(movementMessage({reason: "A ram stops in the first creature's space it enters."}, game), "loc:WILDPATH.REFUSAL.RamStops");
+});
+
+test("a ram (occupancy.ram) ends its move in the first creature's space it enters, hostile or not, and goes no further", () => {
+  const sphere = (others) => world({size: "small", modifiers: ["occupancy.ram"], others});
+  assert.equal(walk(sphere([["orc", 2]]), 2).ok, true, "into a hostile creature's space");
+  assert.equal(walk(sphere([["ally", 2, {disposition: 1}]]), 2).ok, true, "into an ally's");
+  const through = walk(sphere([["orc", 1]]), 3);
+  assert.deepEqual([through.ok, /ram stops/.test(through.reason)], [false, true], "not on past it");
+  assert.equal(walk(sphere([["ally", 1, {disposition: 1}]]), 3).ok, false, "not past an ally either, where others may pass");
+  assert.equal(walk(sphere([["orc", 1, {statuses: ["dead"]}]]), 3).ok, true, "a dead one is no creature in its way");
+  assert.equal(walk(world({size: "small", others: [["ally", 1, {disposition: 1}]]}), 3).ok, true, "a mover without it passes the ally");
+  assert.equal(walk(world({size: "small", others: [["orc", 2]]}), 2).ok, false, "and does not end in the orc's space");
+  const struck = sphere([["orc", 2], ["elf", 3], ["ghost", 0, {statuses: ["dead"]}], ["above", 0, {elevation: 10}]]);
+  assert.deepEqual(sharingSpace(struck).map(token => token.id), [], "none where it stands but the dead and one above it");
+  struck.x = 200;
+  assert.deepEqual(sharingSpace(struck).map(token => token.id), ["orc"], "the creature whose space it ended in");
+  // Already in a Large ogre's space (squares 0 and 1): it moves on within and out of it, and still stops at the next.
+  const inOgre = sphere([["ogre", 0, {size: "large"}], ["orc", 3]]);
+  assert.deepEqual([walk(inOgre, 2).ok, walk(inOgre, 3).ok, walk(inOgre, 4).ok], [true, true, false]);
+  assert.equal(walk(sphere([["ogre", 0, {size: "large"}]]), 1).ok, true, "ending in another of its squares");
+});
+
+test("a hold's body (holds) is in no creature's way, nor in a space", () => {
+  const mover = world({others: [["net", 1]]});
+  mover.parent.tokens[1].flags = {wildpath: {holds: {effectUuid: "Actor.x.ActiveEffect.hold", tokenId: "x"}}};
+  assert.equal(creatureOccupancyPolicy(mover), null);
+  delete mover.parent.tokens[1].flags;
+  assert.equal(walk(mover, 1).ok, false, "unflagged, a hostile Token's space");
 });

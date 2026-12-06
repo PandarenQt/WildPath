@@ -1,16 +1,22 @@
-import { actionDefinitionActivationCost, actionDefinitionFromAction, costsAtEvent } from "../helpers/action-definitions.mjs";
+import { actionDefinitionActivationCost, actionDefinitionFromAction, costsAtEvent, runsUnaimed, usedDefinition } from "../helpers/action-definitions.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
-import { resolveActorResourcePayment } from "../resolvers/resource-resolver.mjs";
+import { poolChanges, resolveActorResourcePayment } from "../resolvers/resource-resolver.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
-import { effectGroupKey } from "../helpers/common-actions.mjs";
+import { commonAction, effectGroupKey } from "../helpers/common-actions.mjs";
 import { AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, evaluateTrigger, reactionPolicyOf } from "../helpers/automation-events.mjs";
 import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
-import { tokensAround } from "./foundry-v14-auras.mjs";
-import { conditionsFrom, effectsFrom } from "../helpers/effect-sources.mjs";
-import { durationSeconds } from "../helpers/metamagic.mjs";
-import { creatureToken } from "./foundry-v14-creature-tokens.mjs";
+import { alliedTokens, tokenDistance, tokensAround } from "./foundry-v14-auras.mjs";
+import { foundryAreaFootprint, foundryAreaTargetTokens } from "./foundry-v14-area-placement.mjs";
+import { ineligibleTarget } from "./foundry-v14-senses.mjs";
+import { conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed } from "../helpers/effect-sources.mjs";
+import { durationSeconds } from "../helpers/combat-timeline.mjs";
+import { creatureToken, creatureTokens, deadCreature } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
+import { atCastLevel } from "../helpers/spellcasting.mjs";
+import { configurationDeclined } from "../helpers/action-configuration.mjs";
+import { enchantmentsOf } from "./foundry-v14-enchantments.mjs";
+import { relatedCreature } from "../helpers/related-creatures.mjs";
 /**
  * The creatures a creature has swallowed (a Purple Worm's Swallow): on its scene, those with Total Cover it gave them,
  * as only a swallow does.
@@ -38,6 +44,14 @@ function heldBy(actor, token, { condition, from }) {
 const immuneTo = (actor, definition) => Boolean(actor?.unaffectingRule?.(definition)) || [...(actor?.effects ?? [])].some(effect => !effect.disabled
     && (effect.flags?.wildpath?.conditionEffect?.metadata
         ?.immuneTo === definition.id));
+/**
+ * Whether an Action from `token` acts on `other`, one of the creatures its area or `around` reaches (an aura Trigger's, a
+ * used Emanation's): never a dead creature, one immune to the Action for now, nor one its `targeting.eligible` leaves out
+ * (ineligibleTarget: "that can hear it").
+ */
+const actsOn = (definition, token) => (other) => !deadCreature(other.actor)
+    && !immuneTo(other.actor, definition)
+    && !ineligibleTarget(definition.targeting?.eligible, other, token);
 /** The query a Player's client uses to report an event on an Actor it owns to the active GM. */
 export const AUTOMATION_QUERY = "wildpath.automationEvent";
 // Events a client may report, with the only data the GM takes from it. The GM raises turn and initiative events itself.
@@ -69,9 +83,26 @@ function affordable(actor, definition, event) {
     return resolveActorResourcePayment({ actorSystem, cost, action: { tags: actionTags(definition) } }).ok;
 }
 const automationEvent = createAutomationEvent;
-const { EFFECT_ENDED, TIME_ELAPSED } = AUTOMATION_EVENT_TYPES;
-// One time change runs an interval at most 24 times (that many chat cards); the rest of a larger jump is dropped.
-const MAX_INTERVAL_RUNS = 24;
+/** The targeting keys that bar a creature from being an Action's target (foundryActionIntentToStagedOptions' limits). */
+const TARGET_LIMITS = ["maxSizeAboveSource", "maxSize", "notHostile", "eligible", "notSelf", "sourceCondition"];
+/**
+ * The creatures an Action picking one in range as it runs (`targetChoice: {from: "creatures", range, notAllied?}`) is given
+ * as its targets, so the pipeline's pick (chosenTarget) finds the one picked prepared like any target (its own save bonus
+ * and controller included): those within `range` of `token`, never a Token the GM hides or a dead creature (which the pick
+ * never offers: redirectCandidates), one its `targeting.eligible` leaves out (ineligibleTarget: "that can hear it") or,
+ * with `notAllied`, one of its creature's allies (alliedTokens: a used Action's "pick", Q148 default).
+ */
+function creaturesInRange(token, definition) {
+    const choice = definition.targetChoice;
+    return tokensAround(token, { radius: Number(choice?.range) || 0 })
+        .filter(other => (other.hidden !== true) && !deadCreature(other.actor)
+        && !ineligibleTarget(definition.targeting?.eligible, other, token)
+        && !(choice?.notAllied && alliedTokens(token, other)));
+}
+const { EFFECT_APPLIED, EFFECT_ENDED, TIME_ELAPSED, POOL_CHANGED } = AUTOMATION_EVENT_TYPES;
+// One time change runs an interval at most 24 times (that many chat cards); the rest of a larger jump is dropped. The
+// areas adapter's world-time clock ticks under the same cap.
+export const MAX_INTERVAL_RUNS = 24;
 /**
  * The creatures world time passes for: every Token's creature (an unlinked Token's own synthetic Actor, a linked one's
  * world Actor) and every world Actor whose prototype is linked. A world Actor with an unlinked prototype is a template;
@@ -86,24 +117,65 @@ export function worldCreatures(game) {
     return [...creatures];
 }
 /**
+ * Its creature's first active non-GM owner, else null: who answers the choices of an Action the authority raises for it
+ * (a turn, an initiative, a lasting area's trigger). With none given, the chooser (SOURCE_CONTROLLER) would take the first
+ * active user it may ask, a GM listed first among them, and an Action with no initiator counts the authority as one.
+ */
+export function playerOf(game, actor) {
+    return [...(game.users?.values?.() ?? [])].find(user => user.active && !user.isGM && actor.testUserPermission?.(user, "OWNER"))?.id ?? null;
+}
+/**
  * Runs an Action the authority starts itself (a lasting area's effect, an automatic trigger) with one creature as
  * its only target, and waits for it to finish. Saves route to that creature's controller, as for any Action.
  * Returns the final state, or null when the Action could not start.
+ * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`) are the authority's own callers' only: the
+ * transport never carries them from a client (multiplayer-authority.md "Authority-only run options").
  */
-export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, logger = globalThis.console }) {
+export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, logger = globalThis.console }) {
     // Several creatures at once (an aura's): one Action, one damage roll for all of them (2024). Or the creatures its
     // controller picks one of (`targetChoice`), each prepared as a target so the one picked rolls its own save.
     const targetRefs = targets?.length ? targets : [target];
     const one = (targetRefs.length === 1) || ["creatures", "around"].includes(String(definition.targetChoice?.from));
-    const action = { id: String(definition.id), uuid: null, type: "action", name: String(definition.label ?? label),
-        system: { definition: { ...definition, targeting: { type: one ? "single" : "multiple", required: true,
-                    count: one ? 1 : targetRefs.length } } } };
+    // One that refines its targets (`targeting.refinementPolicy`: "six creatures of your choice beneath it") keeps that, and
+    // its `count` as the most kept of those given; its minimum never asks for more creatures than are given. A count worked
+    // out (a table by level, a modifier) stays written, worked out as for a click (targetingFromDefinition).
+    const written = (definition.targeting ?? {});
+    const refining = written.refinementPolicy;
+    const most = written.count || targetRefs.length;
+    const count = one ? 1 : !refining ? targetRefs.length : (typeof most === "number") ? Math.min(most, targetRefs.length) : most;
+    const cap = (typeof count === "number") ? count : targetRefs.length;
+    const least = refining?.minSelections ?? count;
+    const minimum = (typeof least === "number") ? Math.min(least, cap) : { type: "min", terms: [least, cap] };
+    // A refinement that must keep every creature given (one entering alone, three under a six-creature storm) leaves its
+    // player no choice, so it is not asked; one that may keep none (`minSelections: 0`) may spare them all, the Action
+    // then completing on no one.
+    const asks = Boolean(refining) && !((typeof minimum === "number") && (minimum >= targetRefs.length) && (refining?.instances == null));
+    const own = Boolean(item) && (item?.system?.definition?.id === definition.id);
+    const marks = own ? Object.fromEntries(["grantedBy", "source"].filter(key => item?.flags?.wildpath?.[key] != null)
+        .map(key => [key, item?.flags?.wildpath?.[key]])) : {};
+    // Its targets are given, `targeting.eligible` already applied by its caller (the areas adapter, the dispatcher), unless it
+    // keeps its `limits`. A pick's (`targetChoice.from: "creatures"`) are those its caller prepared: picked from those as an
+    // automatic Trigger's `around` ones are, so none the authority left out (behind Total Cover, barred) is offered.
+    const choice = definition.targetChoice;
+    const action = { id: own ? String(item?.id) : String(definition.id), uuid: null, type: "action", name: String(definition.label ?? label),
+        system: { definition: { ...definition, ...((choice?.from === "creatures") ? { targetChoice: { ...choice, from: "around" } } : {}),
+                targeting: { ...(limits ? Object.fromEntries(TARGET_LIMITS.filter(key => key in written).map(key => [key, written[key]])) : {}),
+                    type: one ? "single" : "multiple", required: !(asks && (minimum === 0)), count,
+                    ...(asks ? { refinementPolicy: { ...refining, minSelections: minimum } } : {}) } },
+            ...(own ? { ruleElements: item?.system?.ruleElements ?? [] } : {}) },
+        ...(Object.keys(marks).length ? { flags: { wildpath: marks } } : {}) };
     // Its choices, when already made (a "you can" set to Always); otherwise the authority asks for them.
-    // `noCover` beside the intent, never in it: only the authority's own callers give one, and the transport would strip it.
+    // `noCover`, `parentArea`, `ownUse` and `item` beside the intent, never in it: only the authority's own callers give one,
+    // and the transport would strip it. `item` is where its item rows find their `granting` Item (applyItemOutcomes).
     const intended = await resolveAction({ intent: { actorRef, source, targetRefs, ...(configuration ? { configuration } : {}) },
-        senderUserId, action, ...(noCover ? { noCover } : {}) });
+        senderUserId, action, ...(noCover ? { noCover } : {}), ...(parentArea ? { parentArea } : {}), ...(ownUse ? { ownUse } : {}),
+        ...(item ? { item } : {}), ...(coverFrom ? { coverFrom } : {}) });
     if (!intended.ok) {
-        logger.warn("Wild Path | An automatic effect could not resolve", intended.reason ?? intended);
+        // Every creature it was given was left out (behind Total Cover, gone): its GM is told, as nothing else shows it.
+        if (intended.noTargets)
+            gmNotice("WILDPATH.NOTICE.AuthorityNoTargets", { name: String(definition.label ?? label) }, undefined, { logger });
+        else
+            logger.warn("Wild Path | An automatic effect could not resolve", intended.reason ?? intended);
         return null;
     }
     // The event it answers (`sourceEvent`): a pick of its target (the pipeline's chosenTarget), a cost or restore worked out
@@ -112,7 +184,7 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     let finish = () => { };
     const finished = new Promise(resolve => { finish = resolve; });
     // On behalf of the user whose Action it follows (`initiatorUserId`), who answers its choices; else the authority's own.
-    const hosted = await coordinator.resolveAuthorityAction({ resolutionId, resolved, initiatorUserId,
+    const hosted = await coordinator.resolveAuthorityAction({ resolutionId, resolved, initiatorUserId, holdsActor,
         onComplete: ({ state }) => finish(state) });
     // An id already used is never run again, so nothing would finish it: never wait on one.
     if (hosted.duplicate)
@@ -125,7 +197,7 @@ const REPEAT_SAVE_EVENTS = { "turn.ended": "turnEnd", "turn.started": "turnStart
 /**
  * The saves a creature repeats at this turn boundary (2024 Hold Person: "At the end of each of its turns, the target
  * repeats the save, ending the spell on itself on a success"), or as it takes damage (`damage.taken`, `onDamage`:
- * Dominate Person): one per Action and source, with every effect that save ends. Each effect stored its save
+ * Dominate Person): one per Action, source and save (ability and DC), with every effect that save ends. Each effect stored its save
  * (`metadata.repeatSave`: timing, onDamage, ability, DC) when it was applied.
  */
 export function repeatSaveGroups(effects, eventType) {
@@ -137,10 +209,12 @@ export function repeatSaveGroups(effects, eventType) {
     for (const effect of effects) {
         const flag = effect.flags?.wildpath?.conditionEffect;
         const repeat = flag?.metadata?.repeatSave;
+        // A suppressed effect (sourceSuppressed: a spell inside an Antimagic Field) is not saved against while it is.
         if (effect.disabled || !repeat || (damaged ? (repeat.onDamage !== true) : (repeat.timing !== timing)) || !repeat.ability
-            || !Number.isFinite(Number(repeat.dc)))
+            || !Number.isFinite(Number(repeat.dc)) || sourceSuppressed(effect))
             continue;
-        const key = effectGroupKey(effect);
+        // Rows of one Action with saves of their own (a row's own repeatSave ability or DC) are saves of their own.
+        const key = `${effectGroupKey(effect)}|${repeat.ability}|${Number(repeat.dc)}`;
         // A save its creature's damage brought is tagged so (`repeat:damaged`: Hideous Laughter's Advantage on it).
         const group = groups.get(key) ?? { key, name: String(effect.name ?? ""), ability: repeat.ability, dc: Number(repeat.dc), effectIds: [],
             against: [], tags: [...(Array.isArray(repeat.tags) ? repeat.tags.filter(tag => typeof tag === "string") : []),
@@ -150,6 +224,15 @@ export function repeatSaveGroups(effects, eventType) {
         // save its damage brought: that damage would bring the save again, and again on each failure.
         if (!damaged && Array.isArray(repeat.damage) && repeat.damage.length)
             group.damage ??= repeat.damage;
+        // Its tally (tallyRepeatSave), from the first of its effects that says: the counts that end it, what its last failure
+        // gives, and the successes and failures so far.
+        if (Number.isInteger(repeat.successes))
+            group.successes ??= repeat.successes;
+        if (Number.isInteger(repeat.failures))
+            group.failures ??= repeat.failures;
+        if (Array.isArray(repeat.failed) && repeat.failed.length)
+            group.failed ??= repeat.failed;
+        group.tally ??= effect.flags?.wildpath?.repeatTally;
         // The conditions it ends, which the save is against (Antitoxin: Advantage on saves to end Poisoned).
         for (const status of effect.statuses ?? [])
             if (!group.against.includes(status))
@@ -174,22 +257,114 @@ export function repeatDamageDefinition(group) {
     return group.damage?.length ? { schemaVersion: 1, id: `action:repeat-damage:${group.key}`, label: group.name, costs: { allOf: [] },
         damage: group.damage.map(({ saveOutcomePolicy: _policy, ...component }) => component) } : null;
 }
-/** Its creature's Action Item whose definition has this id (a Trigger's `actionId`, an option's `useAction`). */
-const actionItemOf = (items, id) => items.find(entry => (entry.type === "action") && (entry.system?.definition?.id === id));
+/**
+ * One more repeated save on a group's tally (2024 Burnt Othur Fumes: "After three successful saves, the poison ends";
+ * Prismatic Spray's Indigo: three successes end it, three failures petrify): its new tally and whether it ends now. With
+ * no counts it ends on its first success, as a plain repeated save does; `failures` unset never ends it on failures.
+ * The successes and failures needn't be consecutive.
+ */
+export function tallyRepeatSave(group, saved) {
+    const tally = { successes: (Number(group.tally?.successes) || 0) + (saved ? 1 : 0), failures: (Number(group.tally?.failures) || 0) + (saved ? 0 : 1) };
+    const ends = saved ? (tally.successes >= (group.successes ?? 1)) : ((group.failures != null) && (tally.failures >= group.failures));
+    return { tally, ends };
+}
+/**
+ * What its creature gets as its repeated save's last failure ends it (`failed`: Indigo's Petrified), as a cost-free
+ * Action on itself, untagged as repeatDamageDefinition's is; null for none.
+ */
+export function repeatFailedDefinition(group) {
+    return group.failed?.length ? { schemaVersion: 1, id: `action:repeat-failed:${group.key}`, label: group.name, costs: { allOf: [] },
+        effects: group.failed } : null;
+}
+/**
+ * Its creature's Action Item whose definition has this id (a Trigger's `actionId`, an option's `useAction`), or which has
+ * this Item id (a stored cast's `action`).
+ */
+const actionItemOf = (items, id) => items.find(entry => (entry.type === "action")
+    && ((entry.system?.definition?.id === id) || (entry.id === id)));
+/** The query a GM's client uses to have the active GM release a stored cast (releaseStored). */
+export const RELEASE_QUERY = "wildpath.releaseStored";
+/**
+ * The cast an effect holds for a later release (`storedCast` on its custom effect definition: Contingency's spell), as
+ * bound when it was applied: `{action: <Item id>, level: 0-9}`; null for an effect with none, or with a `{{token}}` its
+ * casting never bound.
+ */
+export function storedCastOf(effect) {
+    const stored = effect
+        ?.flags?.wildpath?.conditionEffect?.definition?.storedCast;
+    const level = stored?.level;
+    return ((typeof stored?.action === "string") && stored.action && Number.isInteger(level) && (Number(level) >= 0) && (Number(level) <= 9))
+        ? { action: stored.action, level: Number(level) } : null;
+}
+/**
+ * What releasing a stored cast is called, as a lang key and its data: the spell and, cast at a level of 1 or more, that
+ * level ("Release Cure Wounds at level 2"; a cantrip is "Release Light"). The release prompt and the sheet's button say it.
+ */
+export function storedReleaseLabel(name, level) {
+    return ((level ?? 0) > 0) ? { label: "WILDPATH.STORED.ReleaseAt", labelData: { name, level: level } }
+        : { label: "WILDPATH.STORED.Release", labelData: { name } };
+}
+/**
+ * The "Release / Not now" choice put before a stored cast's own choices (Q133 default: Not now keeps the stored cast).
+ * Its "decline" makes the Action do nothing (action-configuration's `decline`).
+ */
+const releaseChoice = (label, name, level) => ({ id: "release", type: "option", label, required: true,
+    defaultValue: "use", options: [{ id: "use", value: "use", ...storedReleaseLabel(name, level) },
+        { id: "decline", label: "WILDPATH.STORED.NotNow", value: "decline" }], effects: [{ type: "decline" }] });
 /** A creature's Tokens on a scene as an authority Action's targets. */
+/**
+ * The Token an anchor word names (docs/architecture/targeting.md "Anchors"): its own creature's for `self`, the event's
+ * first target's for `trigger-target`; null when that one is gone from the scene, or for a word it does not know.
+ */
+function anchorToken(anchor, token, sceneTokens, eventTarget) {
+    if (anchor === "self")
+        return token;
+    if (anchor === "trigger-target")
+        return sceneTokens.find(other => other.id === eventTarget) ?? null;
+    return null;
+}
 const placedTargets = (list, sceneId) => list.map(other => ({ actorRef: other.actor?.uuid ?? null, tokenId: other.id, sceneId }));
+/**
+ * A Trigger's measure of its related creatures (related-creatures.mjs `distanceTo`): the feet from `token` to a creature's
+ * nearest Token on its Scene (tokenDistance), undefined with none there ("starts its turn more than 30 feet away from you").
+ */
+function distanceFrom(token) {
+    return (actor) => {
+        const distances = token?.parent ? creatureTokens(actor).filter(other => other.parent?.id === token.parent?.id)
+            .map(other => tokenDistance(token, other)).filter((feet) => Number.isFinite(feet)) : [];
+        return distances.length ? Math.min(...distances) : undefined;
+    };
+}
+/**
+ * The legacy `giver` an effect's Trigger sees (`giver.statuses.<status>`, `giver.distance`), as Items converted before the
+ * `related` predicate carry it (Pipes of the Sewers' Swayed): its related giver (relatedCreature) and the same measure, or
+ * null with none. New data reads `{related: {creature: "giver", predicate}}`.
+ */
+export function giverFacts(owner, token) {
+    const giver = relatedCreature("giver", { owner });
+    if (!giver?.uuid)
+        return null;
+    const distance = distanceFrom(token)(giver);
+    return { statuses: Object.fromEntries([...(giver.statuses ?? [])].map(status => [status, true])),
+        ...((distance === undefined) ? {} : { distance }) };
+}
 /**
  * An Actor's automatic triggers that answer `event`: `Trigger` RuleElements of kind `automation` (the default) on
  * its active Items and enabled effects, or on `owners` alone when given (an effect that just ended: only its own).
  * Condition effects answer through their own lifecycle and are skipped. The Action is the trigger's inline `action`,
- * the Item itself when it is an Action, or the Action Item `actionId` names.
+ * the Item itself when it is an Action, or the Action Item `actionId` names. Identical Triggers count once: of several
+ * Items answering with a Trigger of the same rule id and the same `data` (one item's Trigger copied onto each of its
+ * Action Items, as its pool's GrantResource is), only the first does, as identical grants make one pool
+ * (getGrantedResources). Effects are not merged: two casters' identical effects each answer.
  */
-export function automationTriggers(actor, event, context = {}, owners = null) {
+export function automationTriggers(actor, event, context = {}, owners = null, token = null) {
     const items = [...(actor.items ?? [])];
-    const answering = owners ?? [...items.filter(item => item.system?.active !== false),
-        ...[...(actor.effects ?? [])].filter(effect => !effect.disabled && (effect.type !== "condition"))];
+    // Not one a Suppress rule of its creature silences (itemCounts, sourceSuppressed: an Antimagic Field).
+    const answering = owners ?? [...items.filter(item => itemCounts(item, actor)),
+        ...[...(actor.effects ?? [])].filter(effect => !effect.disabled && (effect.type !== "condition") && !sourceSuppressed(effect, actor))];
     const health = actor.system?.resources?.health;
     const damaged = Number(health?.value) < Number(health?.max);
+    const answered = new Set();
     return answering.flatMap(owner => (owner.system?.ruleElements ?? []).flatMap((element, index) => {
         const data = element.data ?? {};
         if ((element.type !== "Trigger") || (element.enabled === false)
@@ -206,17 +381,35 @@ export function automationTriggers(actor, event, context = {}, owners = null) {
         // or effect carrying the Trigger (`owner.system.attunement`: a ring that works only attuned), whether its creature
         // is missing Hit Points (`damaged`: an interval's healing stops once it is full), whether it stands in sunlight
         // (`inSunlight`: a Vampire's) and what place it stands in (`environment.runningWater`: a Vampire's Running Water).
-        if (!triggerMatches(trigger, event, { actor, owner, damaged, ...context }).ok)
+        // Its `related` parts measure how far their creature stands (`distanceTo`); the legacy `giver` (giverFacts) is worked
+        // out only once its event matches (evaluateTrigger reads the context then).
+        if (!triggerMatches(trigger, event, { actor, owner, damaged, ...context, distanceTo: distanceFrom(token),
+            get giver() { return giverFacts(owner, token); } }).ok)
             return [];
         const actionItem = owner.type === "action" ? owner : actionItemOf(items, data.actionId);
         const definition = data.action ?? (actionItem ? definitionFor(actionItem).definition : null);
+        const policy = reactionPolicyOf(owner);
+        // Checked once it answers, so a copy whose own owner fails its predicate (unattuned) leaves the next copy to answer.
+        // A copy runs the same Action: the Action Item it runs (its own, or `actionId`'s) is part of it unless that is inline.
+        const copy = (element.id && items.includes(owner))
+            ? `${element.id}:${data.action ? "" : actionItem?.id ?? ""}:${JSON.stringify(data)}` : null;
+        // One its Item's Never skips (a "you can" its callers leave out) claims nothing, so the next copy answers.
+        const never = (policy === "never") && (definition?.configuration ?? []).some(choice => choice.id === "use");
+        if (definition && copy && !never) {
+            if (answered.has(copy))
+                return [];
+            answered.add(copy);
+        }
         // Its Item's reaction setting (Always, Never, Ask) answers a "you can" (`use`) choice. `around` (`{radius, affects}`):
         // it acts on each creature in its creature's Emanation instead of on its creature.
         // `every` (`{value, units}`): a `time.elapsed` Trigger's interval, in seconds, its carry kept under `carryKey` (no
         // dots: a flag path would nest at them).
         return definition ? [{ id: String(trigger.id), definition, label: owner.name ?? String(definition.label ?? ""),
-                policy: reactionPolicyOf(owner), around: data.around ?? null,
-                owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every) }] : [];
+                policy, around: data.around ?? null,
+                // `runsFor`: the Item its Action runs for (runAuthorityAction's `item`), the Action Item it names or else its owner.
+                owner, runsFor: actionItem ?? owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every),
+                // `actsFor`: the related creature (RELATED_CREATURES) its Action runs as instead of its own (dispatch).
+                actsFor: (typeof data.actsFor === "string") ? data.actsFor : null }] : [];
     }));
 }
 /**
@@ -256,11 +449,6 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
     // A swallower's Hit Points as each creature it swallowed starts its turn (`on: "swallowed"`), by swallower and creature.
     const swallowerHealth = new Map();
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
-    // An event the GM raises itself (a turn, an initiative) is a creature's: its Triggers' choices go to that creature's
-    // first active non-GM owner, not to a GM the chooser finds first among the users (SOURCE_CONTROLLER takes the first
-    // active one it may ask, and an Action with no initiator counts the authority as one).
-    const playerOf = (actor) => [...(game.users?.values?.() ?? [])].find(user => user.active && !user.isGM
-        && actor.testUserPermission?.(user, "OWNER"))?.id ?? null;
     /**
      * `tags` and `targets` are the event's (an `action.completed`'s Action: its tags, its targets), which a Trigger's
      * `match` (tagsAll, tagsAny, notTagsAny) reads. `key` names the event once and for all (the completed Action's
@@ -270,49 +458,66 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
     async function dispatch(type, { actor, token = null, data = {}, owners = null, tags = [], targets = [], key = null, initiatorUserId = null }) {
         if (!actor || !isActiveGM())
             return [];
-        initiatorUserId ??= playerOf(actor);
+        // An event the GM raises itself (a turn, an initiative) is a creature's: its Triggers' choices go to its player.
+        initiatorUserId ??= playerOf(game, actor);
         const event = automationEvent({ id: `${type}:${actor.uuid}:${++sequence}`, type, actorId: actor.id,
             tokenId: token?.id ?? null, data, tags, targets });
         const self = { actorRef: actor.uuid, ...(token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}) };
         const states = [];
-        // Predicates see its conditions too ("unless the azer has the Incapacitated condition").
-        const contextOf = () => ({ ...sunlightContext(token), ...environmentContext(token), conditions: [...(actor.statuses ?? [])] });
+        // Predicates see its conditions too ("unless the azer has the Incapacitated condition"), and how far a possession's
+        // Token stands from its body's (`form.distance`: WildPathActor#formDistance).
+        const contextOf = () => ({ ...sunlightContext(token), ...environmentContext(token), conditions: [...(actor.statuses ?? [])],
+            form: { distance: actor.formDistance ?? null } });
         // Whether a trigger's predicate still holds on the creature as the Actions run so far left it.
-        const stillHolds = (id) => automationTriggers(actor, event, contextOf(), owners).some(entry => entry.id === id);
+        const stillHolds = (id) => automationTriggers(actor, event, contextOf(), owners, token).some(entry => entry.id === id);
         const eventSequence = key ?? sequence;
         // An Emanation on a turn event is a lasting aura, which gives no cover (Q37); one on another event (a death burst) is
         // an instant area, which keeps it from its creature (Q103 default), as do the swallowed and the held.
         const lastingAura = (around) => Boolean(around?.radius) && ["turn.started", "turn.ended"].includes(type);
-        for (const { id, definition, label, policy, around, owner, carryKey, every } of automationTriggers(actor, event, contextOf(), owners)) {
+        for (const { id, definition, label, policy, around, owner, runsFor, carryKey, every, actsFor } of automationTriggers(actor, event, contextOf(), owners, token)) {
             if (["others", "swallowed"].includes(String(around?.on)))
                 continue;
+            // One acting for a related creature (`actsFor`: "giver", the creature that grafted its own as that one dies) runs as
+            // that creature, from its Token (creatureToken): its cost, range, Emanation and `self` are that creature's. None
+            // living runs nothing.
+            const runner = actsFor ? relatedCreature(actsFor, { owner, actor }) : actor;
+            if (!runner || (actsFor && deadCreature(runner)))
+                continue;
+            const at = (actsFor ? creatureToken(runner) : token);
+            const own = actsFor ? { actorRef: runner.uuid, ...(at?.parent ? { tokenId: at.id, sceneId: at.parent.id } : {}) } : self;
             // A "you can" (Persistent Rage when initiative is rolled): Never skips it, Always uses it, Ask asks its controller.
             const optional = (definition.configuration ?? []).some(choice => choice.id === "use");
-            if ((optional && (policy === "never")) || !affordable(actor, definition, event))
+            if ((optional && (policy === "never")) || !affordable(runner, definition, event))
                 continue;
             // A creature its controller picks as it runs (`targetChoice: {from: "creatures", range, includeSelf}`: "a creature
-            // you can see within 60 feet"): every creature in range, so the pipeline's pick (chosenTarget) finds the one picked
-            // prepared like any target, its own save bonus and controller included. Not a hidden Token or a dead creature,
-            // which the pick never offers (redirectCandidates). Or the first creature its event names (`trigger-target`: the
-            // completed Action's target). Or one of those its `around` reaches (`from: "around"`: "one enemy within 5 feet of
-            // it", "one creature Grappled by you"), each prepared the same way.
+            // you can see within 60 feet"): every creature in range (creaturesInRange). Or the first creature its event names
+            // (`trigger-target`: the completed Action's target). Or one of those its `around` reaches (`from: "around"`: "one
+            // enemy within 5 feet of it", "one creature Grappled by you"), each prepared the same way.
             const choice = definition.targetChoice;
             const picksAround = (choice?.from === "around") && Boolean(around);
             const choosing = ((choice?.from === "creatures") && !around) || picksAround;
-            const placed = (list) => placedTargets(list, token?.parent?.id);
-            const sceneTokens = [...(token?.parent?.tokens ?? [])];
-            const defeated = globalThis.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
-            const pickable = (other) => (other.hidden !== true)
-                && !new Set(other.actor?.statuses ?? []).has(defeated);
+            const placed = (list) => placedTargets(list, at?.parent?.id);
+            const sceneTokens = [...(at?.parent?.tokens ?? [])];
+            const pickable = (other) => (other.hidden !== true) && !deadCreature(other.actor);
             const eventTarget = String(targets[0]?.tokenId ?? "");
+            // Its Emanation's centre (`around.anchor`, docs/architecture/targeting.md "Anchors"): its own creature, or the
+            // event's first target ("trigger-target": Ice Knife's shard bursting on the creature it was flung at, hit or miss),
+            // that creature then in it too. One whose anchor is gone from the scene runs nothing.
+            const anchoring = (around?.anchor ?? "self") !== "self";
+            const anchored = anchoring ? anchorToken(String(around?.anchor), at, sceneTokens, eventTarget) : null;
+            if (anchoring && !anchored)
+                continue;
             // Everyone in the Emanation (or swallowed, or held by a condition) at once: one Action, one damage roll (2024).
-            const acted = around ? placed((around.swallowed ? swallowedBy(actor, token)
-                : around.condition ? heldBy(actor, token, around)
-                    : tokensAround(token, around))
-                .filter(other => !immuneTo(other.actor, definition) && (!picksAround || pickable(other))))
-                : choosing ? [...(choice?.includeSelf ? [self] : []), ...placed(tokensAround(token, { radius: Number(choice?.range) || 0 }).filter(pickable))]
-                    : (choice?.from === "trigger-target") ? placed(sceneTokens.filter(other => (other.id === eventTarget) && other.actor))
-                        : [self];
+            // Never a dead creature, an object now (a creature that died swallowed).
+            const acted = around ? placed((around.swallowed ? swallowedBy(runner, at)
+                : around.condition ? heldBy(runner, at, around)
+                    : anchored ? [anchored, ...tokensAround(anchored, around)]
+                        : tokensAround(at, around))
+                .filter(other => actsOn(definition, at)(other) && (!picksAround || pickable(other))))
+                : choosing ? [...(choice?.includeSelf ? [own] : []), ...placed(creaturesInRange(at, definition))]
+                    : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]
+                        .filter((other) => Boolean(other?.actor)))
+                        : [own];
             if (!acted.length)
                 continue;
             let runs = 1;
@@ -331,10 +536,12 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 if (run && !stillHolds(id))
                     break;
                 const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
-                    resolutionId: run ? `${id}:${eventSequence}:${run}` : `${id}:${eventSequence}`, definition, label, actorRef: actor.uuid,
-                    source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}, targets: acted,
+                    resolutionId: run ? `${id}:${eventSequence}:${run}` : `${id}:${eventSequence}`, definition, label, actorRef: runner.uuid,
+                    source: at?.parent ? { tokenId: at.id, sceneId: at.parent.id } : {}, targets: acted,
                     // One creature it picks (the Faithful Hound's bite) is a targeted attack, not an aura's save: it keeps cover.
-                    sourceEvent: event, initiatorUserId, noCover: lastingAura(around) && !picksAround,
+                    sourceEvent: event, initiatorUserId: actsFor ? playerOf(game, runner) : initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor,
+                    // An anchored burst's cover is judged from its centre, not from the creature whose Trigger it is.
+                    ...(anchored ? { coverFrom: anchored.id } : {}),
                     ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });
                 if (state)
                     states.push(state);
@@ -358,16 +565,17 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 }
             }
             const theirs = { ...sunlightContext(bearer), ...environmentContext(bearer), conditions: [...(bearer.actor.statuses ?? [])] };
-            for (const { id, definition, label, policy, around } of automationTriggers(bearer.actor, event, theirs)) {
+            for (const { id, definition, label, policy, around, runsFor } of automationTriggers(bearer.actor, event, theirs, null, bearer)) {
                 // Its "can" (Stony Lethargy: "the spirit can target it") as its own triggers' "you can": Never, Always or Ask.
                 const optional = (definition.configuration ?? []).some(choice => choice.id === "use");
                 if ((around?.on !== "others") || (optional && (policy === "never")) || immuneTo(actor, definition)
-                    || !tokensAround(bearer, around).some(other => other.id === placed?.id))
+                    || !tokensAround(bearer, around).some(other => other.id === placed?.id)
+                    || ineligibleTarget(definition.targeting?.eligible, placed, bearer))
                     continue;
                 const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
                     resolutionId: `${id}:${sequence}:${bearer.id}:${placed?.id}`, definition, label, actorRef: bearer.actor.uuid,
-                    source: { tokenId: bearer.id, sceneId: placed?.parent?.id }, target: self, initiatorUserId: playerOf(bearer.actor),
-                    noCover: lastingAura(around),
+                    source: { tokenId: bearer.id, sceneId: placed?.parent?.id }, target: self, initiatorUserId: playerOf(game, bearer.actor),
+                    noCover: lastingAura(around), item: runsFor,
                     ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });
                 if (state)
                     states.push(state);
@@ -395,11 +603,33 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 if (dealt)
                     states.push(dealt);
             }
-            if (state?.results?.saveResolution?.successes?.length) {
-                const present = group.effectIds.filter(effectId => actor.effects?.get?.(effectId));
+            // Its tally: a success, or a failure that resolved, counts; at its count the group's effects end, its last failure
+            // first giving what it gives (`failed`).
+            const saved = Boolean(state?.results?.saveResolution?.successes?.length);
+            const lost = !saved && (state?.status === "completed") && Boolean(state.results?.saveResolution?.failures?.length);
+            if (!saved && !lost)
+                continue;
+            const { tally, ends } = tallyRepeatSave(group, saved);
+            const held = actor;
+            const present = group.effectIds.filter(effectId => held.effects?.get?.(effectId));
+            const failed = (ends && lost) ? repeatFailedDefinition(group) : null;
+            if (failed) {
+                const given = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
+                    resolutionId: `repeat-failed:${actor.id}:${sequence}:${group.key}`, definition: failed, label: group.name, actorRef: actor.uuid,
+                    source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}, target: self });
+                if (given)
+                    states.push(given);
+                // What its last failure gives did not land (refused, failed): the effects and their tally stay, so its next save
+                // tries again rather than the creature going free.
+                if (given?.status !== "completed")
+                    continue;
+            }
+            if (ends) {
                 if (present.length)
-                    await actor
-                        .deleteEmbeddedDocuments?.("ActiveEffect", present);
+                    await held.deleteEmbeddedDocuments?.("ActiveEffect", present);
+            }
+            else if (present.length && ((group.successes ?? 1) > 1 || (group.failures != null))) {
+                await held.updateEmbeddedDocuments?.("ActiveEffect", present.map(_id => ({ _id, "flags.wildpath.repeatTally": tally })));
             }
         }
         return states;
@@ -411,13 +641,13 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      */
     async function regurgitate(bearer, lost, key) {
         const states = [];
-        for (const { id, definition, label, around } of automationTriggers(bearer.actor, { type: "turn.ended" }, {})) {
+        for (const { id, definition, label, around, runsFor } of automationTriggers(bearer.actor, { type: "turn.ended" }, {})) {
             if ((around?.on !== "swallowed") || !(lost >= (Number(around.threshold) || Infinity)))
                 continue;
             const self = { actorRef: bearer.actor?.uuid, tokenId: bearer.id, sceneId: bearer.parent?.id };
             const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
                 resolutionId: `${id}:${key}`, definition, label, actorRef: String(bearer.actor?.uuid), source: { tokenId: bearer.id,
-                    sceneId: bearer.parent?.id }, target: self });
+                    sceneId: bearer.parent?.id }, target: self, item: runsFor });
             if (state)
                 states.push(state);
             // Only a save it failed lets them out (not a save that never resolved).
@@ -444,35 +674,137 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      * The Actions a completed Action's drawn options use (`useAction`, read by usedOptionActions): each of its creature's
      * Action Items so named runs as part of that use, paying nothing, at the creatures that drew it (itself when it had
      * none, or when the used Action targets only itself), on behalf of `initiatorUserId`; keyed by `key` (the completed
-     * resolution), so it never runs twice. One its creature lacks, whose creatures are no longer on the scene, or that
-     * covers an area (placed by its user) is the GM's to use by hand. Active GM only.
+     * resolution), so it never runs twice; `holdsActor` when that Action was its creature's own (a user's), so its creature's
+     * next Action waits for them (Q27), never for one a Trigger or an area ran. One its creature lacks, whose creatures are no longer on the scene, or that
+     * covers an area (placed by its user) is the GM's to use by hand, but for an instant Emanation from its user, which acts
+     * on those within it as a click's area would be. Active GM only.
+     * A use may also give `castLevel` (a spell cast free at that level: atCastLevel) and `confirm` (its user is first asked
+     * Release or Not now: releaseChoice), and `notice`, the GM notice when it cannot run (UsedActionFailed by default).
+     * Each runs as its Item (`item`: its id, rules, `grantedBy` and `source`), so its own Modifiers count and a spell's level
+     * is recorded for its follow-ups as for a cast; and as its creature's own use (`ownUse`, unless the caller says not:
+     * a stored cast's release), so Forbid, its gear, ammunition and Charmed are checked as for a click; and with its own
+     * targeting's limits (`limits`: a Grapple's size, `notSelf`) whoever started it.
+     * An entry with `use` (usedDefinitionActions: a definition's `uses`, after the drawn ones) names its Action by definition
+     * id, Item id or `common:<id>` (a common action: commonAction) and runs it as usedDefinition gives it (its economy free,
+     * a limited pool's charge paid), keyed `<key>:use:<index>:<id>`, answering the completed Action's `event` (`sourceEvent`):
+     * "same" at the creatures that Action completed on other than its own creature (never on it unless the used Action
+     * targets only itself or none); "pick" at one creature its user picks in range (creaturesInRange, chosenTarget), one its
+     * limits bar left out of the pick (foundryActionIntentToStagedOptions). One with nobody to act on,
+     * and one its own use refuses (Forbid, its gear, ammunition, Charmed), is told to the GM and, for its creature's own use,
+     * to its user (`coordinator.tellUser`).
      */
-    async function useActions({ actor, token = null, uses = [], key, initiatorUserId = null }) {
+    async function useActions({ actor, token = null, uses = [], key, initiatorUserId = null, holdsActor = false, ownUse = true, event = null }) {
         if (!actor || !isActiveGM())
             return [];
         const items = [...(actor.items ?? [])];
         const sceneTokens = [...(token?.parent?.tokens ?? [])];
         const self = { actorRef: actor.uuid, ...(token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}) };
+        const name = actor.name ?? actor.id;
+        const i18n = game.i18n;
+        // The completed Action a definition's use answers: what its pick (chosenTarget) needs.
+        const sourceEvent = automationEvent({ id: key, type: "action.completed", actorId: actor.id, tokenId: token?.id ?? null,
+            tags: event?.tags ?? [], targets: event?.targets ?? [] });
+        const tell = async (notice, data, resolutionId) => {
+            const text = gmNotice(notice, data, undefined, { game, logger });
+            if (ownUse)
+                await coordinator.tellUser?.({ userId: initiatorUserId, resolutionId, reason: text });
+        };
         const states = [];
-        for (const { actionId, label = null, targets } of uses) {
-            const item = actionItemOf(items, actionId);
-            const own = item ? definitionFor(item).definition : null;
+        for (const { actionId, label = null, targets, castLevel = null, confirm = false, use = null, index = 0, notice = (use ? "WILDPATH.NOTICE.UseFailed" : "WILDPATH.NOTICE.UsedActionFailed") } of uses) {
+            const localize = (text) => i18n?.localize?.(text) ?? text;
+            const listed = actionId.startsWith("common:") ? commonAction(actor, actionId.slice("common:".length), { localize }) : null;
+            // An attack used as part of another (Glorious Defense's after a miss) is not an Opportunity Attack: neither tagged one
+            // (Sentinel's Halt answers those) nor named one, but its weapon, as the reaction provider's Retaliation drops it.
+            const prefix = `${localize("WILDPATH.COMMON.OpportunityAttack")} (`;
+            const weaponName = String(listed?.name ?? "").startsWith(prefix) ? String(listed?.name).slice(prefix.length, -1)
+                : localize("WILDPATH.COMMON.UnarmedStrike");
+            const common = (listed && (actionId === "common:opportunity")) ? { name: weaponName, system: { definition: { ...listed.system.definition,
+                        label: weaponName, tags: (listed.system.definition.tags ?? []).filter(tag => tag !== "opportunity") } } } : listed;
+            const item = common ? null : actionItemOf(items, actionId);
+            const written = common?.system.definition ?? (item ? definitionFor(item).definition : null);
+            const own = (written && use) ? usedDefinition(written, use) : written;
+            const used = String(item?.name ?? common?.name ?? label ?? actionId);
+            const resolutionId = use ? `${key}:use:${index}:${actionId}` : `${key}:use:${actionId}`;
             const targeting = String(own?.targeting?.type ?? "");
             const onSelf = ["self", "none"].includes(targeting);
+            // An instant Emanation from its user (a burst "from you") is measured as a click's is (foundryAreaFootprint, then
+            // foundryAreaTargetTokens: its heights, its user outside it), whoever drew it; it keeps cover (Q103 default).
+            // shortcut: a lasting one (`area.persistence`) is still the GM's, as its area is not placed; upgrade by placing it
+            // through the areas adapter. shortcut: its size is the written one, as its choices (a scaleArea level) are made
+            // after its targets; upgrade by resolving its configuration first.
+            const area = own?.area;
+            const emanation = (targeting === "area") && runsUnaimed(own) && Boolean(token?.parent) && (Number(area?.size?.value) > 0);
+            // Not measured (no grid, no footprint) is the GM's, as an area always was.
+            const measured = emanation ? foundryAreaFootprint({ definition: own, sourceToken: token, points: [] }) : null;
             const ids = targets.map(target => target.tokenId);
-            const placed = onSelf ? [] : placedTargets(sceneTokens.filter(other => ids.includes(other.id) && other.actor), token?.parent?.id);
-            if (!own || (targeting === "area") || (!onSelf && ids.length && !placed.length)) {
-                gmNotice("WILDPATH.NOTICE.UsedActionFailed", { name: actor.name ?? actor.id,
-                    action: item?.name ?? label ?? actionId }, undefined, { game, logger });
+            const placed = onSelf ? [] : measured?.ok
+                ? placedTargets(foundryAreaTargetTokens({ sourceToken: token, footprint: measured.footprint, definition: own })
+                    .filter(actsOn(own ?? {}, token)), token?.parent?.id)
+                : (use?.target === "pick") ? placedTargets(creaturesInRange(token, own ?? {}), token?.parent?.id)
+                    : placedTargets(sceneTokens.filter(other => ids.includes(other.id) && other.actor && !(use && (other.id === token?.id))), token?.parent?.id);
+            // A measured Emanation with nobody in it does nothing, so there is nothing to tell.
+            if (measured?.ok && !placed.length)
+                continue;
+            // A drawn ray with no creature drew it at its own (usedOptionActions); a definition's use needs one to act on.
+            if (!own || ((targeting === "area") && !measured?.ok) || (!onSelf && (use ? !placed.length : (ids.length && !placed.length)))) {
+                await tell(notice, { name, action: used }, resolutionId);
                 continue;
             }
-            const { controllerCosts: _paid, ...definition } = own;
-            const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
-                resolutionId: `${key}:use:${actionId}`, definition: { ...definition, costs: { allOf: [] } }, label: String(item?.name ?? actionId),
-                actorRef: actor.uuid, source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {},
-                ...(placed.length ? { targets: placed } : { target: self }), initiatorUserId });
+            const { controllerCosts: _paid, ...rest } = own;
+            // Its Emanation already measured who it reaches; its "self" range would refuse them, as it does not for a click's area.
+            if (measured?.ok)
+                delete rest.range;
+            const definition = Number.isInteger(castLevel) ? atCastLevel(rest, Number(castLevel)) : rest;
+            const configuration = [...(confirm ? [releaseChoice(String(label ?? item?.name ?? actionId), String(item?.name ?? actionId), castLevel)] : []),
+                ...(definition.configuration ?? [])];
+            // Why its own use refused it (Forbid, its gear unequipped), told rather than only logged.
+            let refusal = null;
+            const state = await runAuthorityAction({ coordinator, logger, senderUserId: game.user.id,
+                resolveAction: async (options) => {
+                    const resolved = await resolveAction(options);
+                    if (!resolved.ok)
+                        refusal = String(resolved.reason ?? "");
+                    // Told below with its user, so runAuthorityAction does not tell its GM a second time (noTargets).
+                    const { noTargets: _told, ...rest } = resolved;
+                    return rest;
+                },
+                resolutionId, definition: { ...definition, ...(use ? {} : { costs: { allOf: [] } }), ...(confirm ? { configuration } : {}) },
+                label: used, actorRef: actor.uuid, source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {},
+                ...(placed.length ? { targets: placed } : { target: self }), ...(use ? { sourceEvent } : {}), initiatorUserId, holdsActor,
+                item: item ?? null, ownUse, limits: true });
             if (state)
                 states.push(state);
+            else if (refusal !== null)
+                await tell("WILDPATH.NOTICE.UseRefused", { name, action: used, reason: refusal }, resolutionId);
+        }
+        return states;
+    }
+    /**
+     * `pool.changed` on `actor` (the active GM only) for each pool the resource mutation plans it has committed changed or
+     * overfilled (poolChanges), its data `{resourceId, from, to, past}`: `to` the pool's value now, `from` that less the
+     * plans' own change (the plans as committed; the value read live in case a later write landed), `past` what restores lost to its maximum.
+     * Keyed `<key>:pool:<actor uuid>:<pool id>`, so a repeated raise of one commit runs no Trigger twice. Raised by its
+     * committers on the authority (a completed Action and a reaction child, a counter that wastes, a test offer's card,
+     * a drop-to-0 rule), never by a client and never for a sheet edit, a rest or a rollback.
+     */
+    async function raisePoolChanges({ actor, token = null, plans = [], key, initiatorUserId = null }) {
+        if (!actor || !isActiveGM())
+            return [];
+        const changes = new Map();
+        for (const plan of plans)
+            for (const { resourceId, change, past } of poolChanges(plan)) {
+                const entry = changes.get(resourceId) ?? { change: 0, past: 0 };
+                changes.set(resourceId, { change: entry.change + change, past: entry.past + past });
+            }
+        const pools = actor.system?.pools ?? [];
+        const states = [];
+        for (const [resourceId, { change, past }] of changes) {
+            const pool = pools.find(entry => entry.id === resourceId);
+            if (!pool || (!change && !past))
+                continue;
+            const to = Number(pool.value) || 0;
+            states.push(...await dispatch(POOL_CHANGED, { actor, token: token ?? creatureToken(actor), initiatorUserId,
+                data: { resourceId, from: to - change, to, past }, key: `${key}:pool:${actor.uuid}:${resourceId}` }));
         }
         return states;
     }
@@ -501,12 +833,74 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             .catch(error => logger.warn(`Wild Path | ${String(payload.type)} automation failed`, error));
         return { ok: true };
     }
+    // Effects whose release is running, by uuid: a second press runs nothing until it has resolved.
+    const releasing = new Set();
+    /**
+     * The GM's Release of an effect's stored cast (`storedCast`: Contingency): the effect's giver casts the stored spell
+     * (useActions) on the effect's creature, free at the stored level, after its user (the giver's player, else the GM)
+     * picks Release or Not now. Once it has resolved, the effect ends (an ending: its `effect.ended` Triggers run); Not now,
+     * a failure, a cancel or a missing spell keep it. From another GM's client it asks the active GM, as report does.
+     */
+    async function releaseStored(effect) {
+        if (!isActiveGM()) {
+            try {
+                await game.users?.activeGM?.query?.(RELEASE_QUERY, { effectUuid: effect.uuid }, { timeout: 15000 });
+            }
+            catch (error) {
+                logger.warn("Wild Path | The GM could not release the stored cast", error);
+            }
+            return [];
+        }
+        const stored = storedCastOf(effect);
+        const holder = effect.parent;
+        // Nor one a Suppress rule of its creature silences (sourceSuppressed: a Contingency inside an Antimagic Field waits
+        // until its creature leaves it; the release passes Forbid, and Unaffected spares a creature's own Actions on itself).
+        if (!stored || effect.disabled || (holder?.documentName !== "Actor") || releasing.has(effect.uuid)
+            || sourceSuppressed(effect, holder))
+            return [];
+        releasing.add(effect.uuid);
+        try {
+            // The spell is its giver's (action-definitions.md "A stored cast"), cast at the creature holding it: itself for Contingency.
+            const caster = (effectGiverActor(effect)) ?? holder;
+            const own = caster.uuid === holder.uuid;
+            const at = own ? null : creatureToken(holder);
+            const id = globalThis.foundry?.utils?.randomID?.() ?? String(++sequence);
+            // shortcut: it is always aimed at the holder (an area spell is refused), never at targets its user picks (a Ring of
+            // Spell Storing's wearer); upgrade by leaving the targets to the user, as an ordinary use does, when one needs it.
+            const [state] = await useActions({ actor: caster, token: creatureToken(caster), key: `${effect.uuid}:release:${id}`,
+                uses: [{ actionId: stored.action, label: effect.name ?? null, targets: own ? [] : [{ tokenId: at?.id ?? null }],
+                        castLevel: stored.level, confirm: true, notice: "WILDPATH.NOTICE.ReleaseFailed" }], initiatorUserId: playerOf(game, caster),
+                // It was cast already: Forbid, gear and Charmed are not asked again (action-definitions.md "A stored cast").
+                ownUse: false });
+            if ((state?.status !== "completed") || configurationDeclined(state.configuration))
+                return [];
+            if (holder.effects?.get?.(effect.id))
+                await holder.deleteEmbeddedDocuments?.("ActiveEffect", [effect.id]);
+            return [state];
+        }
+        finally {
+            releasing.delete(effect.uuid);
+        }
+    }
+    /**
+     * The active GM's query handler for a release: only a GM (the server-attested `user.isGM`, Assistant GMs included,
+     * Q92 (f) default) may release. It answers at once: the release waits on its user's pick far longer than a query lives.
+     */
+    async function handleRelease(payload = {}, { user = null } = {}) {
+        if (!user?.isGM || !isActiveGM() || (typeof payload.effectUuid !== "string"))
+            return { ok: false };
+        const effect = await fromUuid?.(payload.effectUuid);
+        if (!effect)
+            return { ok: false };
+        void releaseStored(effect).catch(error => logger.warn("Wild Path | The stored cast could not be released", error));
+        return { ok: true };
+    }
     /** Each table its creature's enabled effects draw as its turn starts (`drawsAtTurnStart`), to chat as its creature's. */
     async function drawTurnTables(actor, token) {
         const drawn = [];
         for (const effect of [...(actor.effects ?? [])]) {
             const uuid = effect.flags?.wildpath?.conditionEffect?.definition?.drawsAtTurnStart;
-            if (effect.disabled || !uuid)
+            if (effect.disabled || !uuid || sourceSuppressed(effect, actor))
                 continue;
             const table = await fromUuid?.(String(uuid));
             const result = await table?.draw?.({ displayChat: false });
@@ -521,14 +915,59 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
     }
     /**
      * An effect that ended (deleted, but not as a rollback or a replacement: `{wildpath: {ended: false}}`): its own
-     * `effect.ended` Triggers run as authority Actions on its creature (Haste's lethargy). Only the active GM dispatches.
+     * `effect.ended` Triggers run as authority Actions on its creature (Haste's lethargy). An Item's enchantment
+     * (`flags.wildpath.enchantment.creatorRef`) runs them on its creator, never on whoever holds the Item (a soul
+     * vessel broken returns its caster), and only from an Item a creature holds whose copy (same key, creator and making)
+     * lives on no creature: a world or compendium copy, or a duplicate going, ends nothing. Only the active GM dispatches.
+     * The ending that ended it (`{wildpath: {endedBy}}`: an endsWhen value, the runtime's endEffects) reaches the Trigger as
+     * `event.data.endedBy` from whichever client deleted it: an ending a player's client commits (a potion's `healed`)
+     * keeps its cause, and only an owner of the effect, who could delete it anyway, can delete it with one.
+     * A deletion this client made inside a transaction (`{wildpath: {endsAfterCommit: true}}`, by `userId`) waits: the
+     * transaction runs it once it has committed (endEffectsAfterCommit), and never once it has rolled back.
      */
-    async function onEffectDeleted(effect, options = {}) {
-        const actor = effect?.parent;
-        if ((options?.wildpath?.ended === false) || (actor?.documentName !== "Actor")
+    async function onEffectDeleted(effect, options = {}, userId = null) {
+        if (options?.wildpath?.endsAfterCommit && (userId === game.user.id))
+            return [];
+        const parent = effect?.parent;
+        const enchantment = effect.flags?.wildpath?.enchantment;
+        const creatorRef = ((parent?.documentName === "Item") && (parent.parent?.documentName === "Actor")) ? enchantment?.creatorRef : null;
+        if (!isActiveGM() || (options?.wildpath?.ended === false) || ((parent?.documentName !== "Actor") && !creatorRef)
             || !(effect.system?.ruleElements ?? []).some(rule => (rule.type === "Trigger") && (rule.data?.event === EFFECT_ENDED)))
             return [];
-        return dispatch(EFFECT_ENDED, { actor, token: creatureToken(actor), data: { effectId: effect.id }, owners: [effect] });
+        if (creatorRef && enchantmentsOf(game, String(enchantment?.key), creatorRef)
+            .some(other => (other.effect !== effect) && (other.at === (Number(enchantment?.at) || 0))))
+            return [];
+        const actor = (creatorRef ? await fromUuid?.(creatorRef) : parent);
+        if (!actor)
+            return [];
+        const endedBy = (typeof options?.wildpath?.endedBy === "string") ? options.wildpath.endedBy : null;
+        return dispatch(EFFECT_ENDED, { actor, token: creatureToken(actor), data: { effectId: effect.id, ...(endedBy ? { endedBy } : {}) },
+            owners: [effect] });
+    }
+    /**
+     * An effect created on a creature (the createActiveEffect hook) that gives it a status none of its other enabled effects
+     * already gave: `effect.applied` on that creature, tagged `status:<id>` for each newly gained status, with
+     * `event.data` `{effectId, statuses}`. Its own Items' and effects' Triggers answer it (a Flumph's Prone Deficiency,
+     * `match: {tagsAny: ["status:prone"]}`), whoever applied it: an Action, a fall, the GM's Token HUD. A status it
+     * already had (a second source's Prone, Q19) is no new one, so a Trigger applying its own status never answers itself.
+     * A rollback's restore (`{wildpath: {rollback: true}}`) and a condition moved from a ridden creature to its body
+     * (`{wildpath: {applied: false}}`, giveFormConditions) are no new effect; a suppressed one (a condition its creature
+     * is immune to) gives no status. Only the active GM dispatches.
+     * shortcut: an Action's effect raises it as it lands, so a later rollback of that Action cannot take its Triggers back
+     * (as a fall's Prone); defer it to the transaction's afterCommit, as effect.ended does, if that shows in play.
+     */
+    async function onEffectCreated(effect, options = {}) {
+        const actor = effect?.parent;
+        if (!isActiveGM() || effect?.disabled || effect?.isSuppressed || options?.wildpath?.rollback
+            || (options?.wildpath?.applied === false) || (actor?.documentName !== "Actor"))
+            return [];
+        const had = new Set([...(actor.effects ?? [])].filter(other => (other !== effect) && !other.disabled && !other.isSuppressed)
+            .flatMap(other => [...(other.statuses ?? [])]));
+        const statuses = [...new Set(effect.statuses ?? [])].filter(status => !had.has(status));
+        if (!statuses.length)
+            return [];
+        return dispatch(EFFECT_APPLIED, { actor, token: creatureToken(actor), data: { effectId: effect.id, statuses },
+            tags: statuses.map(status => `status:${status}`) });
     }
     /**
      * World time moved on by `seconds` (the updateWorldTime hook's dt): each creature's `time.elapsed` Triggers, with its
@@ -546,5 +985,5 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         });
         return worldTimeQueue;
     }
-    return { dispatch, useActions, report, handleQuery, onEffectDeleted, onWorldTime };
+    return { dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
 }

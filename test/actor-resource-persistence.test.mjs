@@ -215,6 +215,24 @@ test("a Long Rest ends a Hit Point drain (restsLeft 1) before it refills health:
   assert.equal(drained.calls[0]["system.resources.health.value"], 30, "health refilled to the maximum without the drain");
 });
 
+test("an effect holding a domain's rests (holdsRests: a Mummy's curse) keeps a drain of it through a Long Rest", async () => {
+  const cursed = fixture({recovery: "longRest"});
+  cursed.source.system.resources.health = {base: 30, bonus: 0, max: 12, value: 12, recovery: "none"};
+  const deleted = [];
+  const lasting = (id, ruleElements, extra={}) => ({id, ...extra, flags: {wildpath: {conditionEffect: {definition: {restsLeft: 1, ruleElements}}}},
+    async delete() { deleted.push(id); cursed.actor.effects = cursed.actor.effects.filter(effect => effect.id !== id); }});
+  const drain = lasting("drain", [{type: "Modifier", data: {domains: ["resources.health.max"]}}]);
+  const sickness = lasting("sickness", [{type: "Modifier", data: {domains: ["d20"]}}]);
+  const curse = (disabled=false) => ({id: "curse", disabled, flags: {wildpath: {conditionEffect: {metadata: {holdsRests: ["resources.health.max"]}}}}});
+  cursed.actor.effects = [curse(), drain, sickness];
+  await cursed.actor.rest("longRest");
+  assert.deepEqual(deleted, ["sickness"], "the drain is held; a Long Rest effect of another domain still ends");
+  // Once the curse is gone (or suppressed), the next Long Rest ends the drain.
+  cursed.actor.effects = [curse(true), drain];
+  await cursed.actor.rest("longRest");
+  assert.deepEqual(deleted, ["sickness", "drain"]);
+});
+
 test("2024 long rest: all health back, but only for a creature with at least 1 health when it starts", async () => {
   const awake = fixture({recovery: "longRest"});
   awake.source.system.resources.health = {base: 20, bonus: 0, max: 20, value: 7, recovery: "none"};
@@ -223,7 +241,7 @@ test("2024 long rest: all health back, but only for a creature with at least 1 h
   assert.equal(awake.calls[0]["system.resources.health.value"], 20);
   const down = fixture({recovery: "longRest"});
   down.actor.system = {...down.actor.system, resources: {...down.actor.system.resources, health: {max: 20, value: 0}}};
-  await down.actor.rest("longRest");
+  assert.equal(await down.actor.rest("longRest"), true, "it still rested (its hours passed)");
   assert.deepEqual(down.calls, [], "at 0 health a long rest gives no benefit");
 });
 

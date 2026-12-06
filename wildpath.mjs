@@ -1,5 +1,6 @@
 import {gmNotice} from "./module/helpers/gm-notice.mjs";
 import {runMigrations} from "./module/helpers/migrations.mjs";
+import {tokenFormCreatures} from "./module/helpers/transformations.mjs";
 import {WILDPATH} from "./module/config.mjs";
 import {registerFoundryV14ConditionStatuses} from "./module/adapters/foundry-v14-status-effects-adapter.mjs";
 import {registerBlindsight, registerDarknessSight} from "./module/adapters/foundry-v14-senses.mjs";
@@ -15,6 +16,8 @@ import {registerBastions} from "./module/applications/bastions.mjs";
 import {registerChatCardInteractions} from "./module/adapters/foundry-v14-chat-card-interactions.mjs";
 import {registerInspirationRerolls} from "./module/applications/inspiration-reroll.mjs";
 import {registerPortent} from "./module/adapters/foundry-v14-portent.mjs";
+import {registerSearch} from "./module/adapters/foundry-v14-search.mjs";
+import {registerTestOfferCards} from "./module/applications/test-offer-card.mjs";
 import {SOURCE_GATES} from "./module/helpers/level-up.mjs";
 
 // The Quench tests load only where Quench runs.
@@ -343,6 +346,7 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", async () => {
   await runMigrations();
+  for ( const actor of tokenFormCreatures(game.actors ?? []) ) actor.reset();
   const registration = registerFoundryV14MultiplayerResolution();
   if ( !registration.ok ) {
     gmNotice("WILDPATH.NOTICE.SocketFailed", {}, registration);
@@ -417,6 +421,8 @@ Hooks.on("deleteCombat", combat => onCombatEnd(combat));
 registerChatCardInteractions();
 registerInspirationRerolls();
 registerPortent();
+registerSearch();
+registerTestOfferCards();
 Hooks.on("moveToken", (document, movement, operation, user) => onFoundryV14MoveToken(document, movement, operation, user));
 Hooks.on("pauseToken", document => onFoundryV14PauseToken(document));
 Hooks.on("stopToken", document => onFoundryV14StopToken(document));

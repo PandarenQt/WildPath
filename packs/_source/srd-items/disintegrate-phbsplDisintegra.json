@@ -140,6 +140,7 @@
           ]
         }
       ],
+      "killsAtZero": true,
       "metadata": {
         "spellLevel": 6,
         "spellLists": [

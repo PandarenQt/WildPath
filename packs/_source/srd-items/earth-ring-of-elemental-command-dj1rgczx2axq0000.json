@@ -54,12 +54,9 @@
       },
       "conversion": {
         "notes": [
-          "save: a failure gives prone (its text); the rest is by hand",
-          "\"End of Turn Fissures\" is passive or triggered: not automated",
-          "\"Collapsing Structure Save\" is passive or triggered: not automated",
+          "collapse: what else its sentence says is by hand",
           "not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
+          "area: what else its description says is by hand"
         ]
       },
       "grants": [
@@ -67,7 +64,8 @@
         "jzh53u1e8zk90000",
         "c3eiaeho0reo0000",
         "yxoxb11uv8yj3000",
-        "qar48m1odspg2000"
+        "qar48m1odspg2000",
+        "11epho46l5ii0000"
       ],
       "training": [
         "languages:terran"

@@ -1,0 +1,210 @@
+{
+  "_id": "1q95iqf1wry5gj00",
+  "_key": "!items!1q95iqf1wry5gj00",
+  "name": "Wand of Wonder (Burst of Colorful Light (78-82))",
+  "type": "action",
+  "img": "icons/weapons/wands/wand-totem.webp",
+  "system": {
+    "active": true,
+    "description": "<p><em>Wand, Rare (Requires Attunement)</em></p><p>This wand has 7 charges. While holding it, you can take a Magic action to expend 1 charge while choosing a point within 120 feet of yourself. That location becomes the point of origin of a spell or other magical effect determined by rolling on the Wand of Wonder Effects table. Spells cast from the wand have a save DC of 15. If a spell's maximum range is normally less than 120 feet, it becomes 120 feet when cast from the wand. If an effect has multiple possible subjects, the GM determines randomly which among them are affected.</p><p><em><strong>Regaining Charges.</strong></em> The wand regains 1d6 + 1 expended charges daily at dawn. If you expend the wand's last charge, roll 1d20. On a 1, the wand crumbles into dust and is destroyed.</p><details><summary>Wand of Wonder Effects Table</summary><p></p></details><section class=\"secret\" id=\"secret-cRW0AfZNJaYwjQa0\"><p><strong>Foundry Note</strong></p><p>The actionable effects of the table are included as activities and implemented as much as possible in the table to provide flexibility in how you'd like to use them.</p><p>The <strong>Expend</strong> activity should be used for any effect which isn't implemented as an activity for tracking charge uses.</p></section>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-wand-of-wonder-burst-of-colorful-light-78-82",
+      "tags": [
+        "magical"
+      ],
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          },
+          {
+            "capability": "wand-of-wonder",
+            "amount": 1
+          }
+        ]
+      },
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "emanation",
+        "size": {
+          "value": 30,
+          "unit": "ft"
+        }
+      },
+      "save": {
+        "ability": "fortitude",
+        "dc": {
+          "value": 15
+        }
+      },
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "blinded",
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 60,
+            "units": "seconds",
+            "expiry": "turnStart"
+          }
+        }
+      ],
+      "label": "Wand of Wonder (Burst of Colorful Light (78-82))"
+    },
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "wand-of-wonder-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "wand-of-wonder",
+          "label": "Wand of Wonder",
+          "maximum": {
+            "type": "constant",
+            "value": 7
+          },
+          "recovery": "none",
+          "regain": {
+            "longRest": {
+              "type": "add",
+              "terms": [
+                {
+                  "type": "dice",
+                  "number": 1,
+                  "faces": 6
+                },
+                {
+                  "type": "constant",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "wand-of-wonder-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "wand-of-wonder"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:wand-of-wonder-last-charge",
+            "label": "Wand of Wonder",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Wand of Wonder",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "destroyed"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "dmgWandOfWonder0",
+        "type": "equipment",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "wand-of-wonder",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": [
+          "draw: what else its result's text says is by hand"
+        ]
+      },
+      "price": 4000,
+      "rarity": "rare"
+    }
+  }
+}

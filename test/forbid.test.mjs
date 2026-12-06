@@ -8,8 +8,8 @@ globalThis.foundry = {
   utils: {isEmpty: value => Object.keys(value).length === 0}
 };
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
-const {default: WildPathActor} = await import("../module/documents/actor.mjs");
-const {evaluateRuleElement, actionTags} = await import("../module/helpers/rule-elements.mjs");
+const {default: WildPathActor, restTags} = await import("../module/documents/actor.mjs");
+const {evaluateRuleElement, actionFacts, actionTags} = await import("../module/helpers/rule-elements.mjs");
 const {WILDPATH} = await import("../module/config.mjs");
 
 const creature = ({effects=[], items=[], statuses=[], system={}, ...rest}={}) => {
@@ -29,6 +29,8 @@ test("a Forbid needs a valid actions predicate, and an Action's tags include att
   assert.equal(evaluateRuleElement(forbid(null)).ok, false, "no predicate");
   assert.equal(evaluateRuleElement(forbid({castsSpells: true})).ok, false, "an unknown predicate key");
   assert.deepEqual(actionTags(strike), ["attack", "attack:melee", "id:action:strike"], "its attack's type too");
+  assert.deepEqual(actionTags({id: "action:bow", tags: [], attack: {type: "ranged", statistic: "weapon"}}),
+    ["attack", "attack:ranged", "attack:weapon", "id:action:bow"], "and its statistic (Fast Hands leaves a weapon's attack out)");
   assert.deepEqual(actionTags({id: "action:blink", tags: [], teleport: {distance: 30}}), ["teleport", "id:action:blink"],
     "teleport when it teleports (Dimensional Shackles)");
   assert.deepEqual(actionTags(spell("verbal")), ["spell", "component:verbal", "id:action:spell"]);
@@ -43,6 +45,27 @@ test("Spell Taxed: an effect's Forbid bars its creature's spells, named after th
   assert.equal(creature().forbiddingRule(spell("verbal")), null, "nothing forbids a creature without the effect");
   const disabled = creature({effects: [{...effect("Spell Taxed", [forbid({tagsAny: ["spell"]})]), disabled: true}]});
   assert.equal(disabled.forbiddingRule(spell("verbal")), null, "a disabled effect forbids nothing");
+});
+
+test("a reach range tags range:reach, and range:reach-long past 5 feet, so a predicate can tell a 5-ft reach from a longer one", () => {
+  const reach = (id, distance, rest={}) => ({id, tags: [], range: {type: "reach", ...(distance == null ? {} : {distance: {value: distance, unit: "ft"}})}, ...rest});
+  const sword = reach("action:sword", 5, {attack: {type: "melee", statistic: "weapon"}});
+  const glaive = reach("action:glaive", 10, {attack: {type: "melee", statistic: "weapon"}});
+  const grapple = reach("common:grapple", 5, {check: {}});
+  const bow = {id: "action:bow", tags: [], range: {type: "ranged", normal: {value: 80}}, attack: {type: "ranged", statistic: "weapon"}};
+  const touchSpell = reach("action:inflict-wounds", 5, {tags: ["spell"], attack: {type: "melee", statistic: "spell"}});
+  assert.deepEqual(actionTags(sword), ["attack", "attack:melee", "attack:weapon", "range:reach", "id:action:sword"]);
+  assert.deepEqual(actionTags(glaive), ["attack", "attack:melee", "attack:weapon", "range:reach", "range:reach-long", "id:action:glaive"]);
+  assert.deepEqual(actionTags(grapple), ["check", "range:reach", "id:common:grapple"], "no attack roll, still a reach");
+  assert.deepEqual(actionTags(reach("action:claw", null)), ["range:reach", "id:action:claw"], "an unwritten reach is 5 ft");
+  assert.deepEqual(actionTags({...reach("action:whip", null), range: {type: "reach", normal: {value: 10}}}),
+    ["range:reach", "range:reach-long", "id:action:whip"], "read from normal when distance is unwritten, as the range check does");
+  assert.deepEqual(actionTags(bow), ["attack", "attack:ranged", "attack:weapon", "id:action:bow"], "a ranged Action gets neither");
+  // An area's barrier against short reaches but not spells (Antilife Shell's), or a Forbid of them (a homebrew Entangled).
+  const shortReach = {all: [{tagsAny: ["range:reach"]}, {notTagsAny: ["range:reach-long", "spell"]}]};
+  const entangled = creature({effects: [effect("Entangled", [forbid(shortReach)])]});
+  assert.deepEqual([sword, grapple, glaive, bow, touchSpell].map(action => entangled.forbiddingRule(action)?.name ?? null),
+    ["Entangled", "Entangled", null, null, null]);
 });
 
 test("Silenced forbids spells with a Verbal component only", () => {
@@ -155,6 +178,39 @@ test("Shapechange's end clears only the Temporary Hit Points its form gave, not 
   }
 });
 
+test("a transformation's copied Items go as no ending, so an enchantment copied from the form runs no effect.ended on its creator", async () => {
+  const deleted = [];
+  const copy = {id: "copied-gem", flags: {wildpath: {transformedBy: "form"}}};
+  const caster = creature({items: [copy, {id: "own", flags: {}}], effects: Object.assign([], {get: () => null}),
+    system: {resources: {health: {temp: 0}}},
+    async deleteEmbeddedDocuments(type, ids, options) { deleted.push([type, ids, options]); }});
+  await caster.deleteTransformationCopies("form");
+  assert.deepEqual(deleted, [["Item", ["copied-gem"], {wildpath: {ended: false}}]]);
+});
+
+test("a transformation's status (Wild Shape's) is on its effect, so its creature has it while the form lasts; none without one", async () => {
+  const previous = {game: globalThis.game, setProperty: globalThis.foundry.utils.setProperty};
+  globalThis.game = {i18n: {format: (key, data) => `${key}:${data.form}`}, scenes: []};
+  globalThis.foundry.utils.setProperty = (object, path, value) => { object[path] = value; };
+  const shaped = async policy => {
+    const druid = creature({system: {resources: {health: {temp: 0}}}, isToken: true, token: null,
+      async createEmbeddedDocuments(type, data) {
+        const made = data.map((entry, index) => ({id: `${type}-${index}`, ...entry}));
+        if ( type === "ActiveEffect" ) this.effects.push(...made);
+        return made;
+      }});
+    await druid.transform({uuid: "Actor.wolf", name: "Wolf", items: []}, policy);
+    return druid.effects[0];
+  };
+  try {
+    assert.deepEqual((await shaped({status: "wild-shape"})).statuses, ["wild-shape"]);
+    assert.equal((await shaped({})).statuses, undefined, "Polymorph's form gives no status");
+  } finally {
+    globalThis.game = previous.game;
+    globalThis.foundry.utils.setProperty = previous.setProperty;
+  }
+});
+
 test("Allow: a kept feature lifts the Forbid it names for the Actions it matches (Beast Spells), and nothing else", () => {
   const allow = (lifts, actions) => ({schemaVersion: 1, id: "allow", type: "Allow", data: {lifts, actions}});
   assert.equal(evaluateRuleElement(allow("transformed", {tagsAny: ["spell"]})).ok, true);
@@ -207,6 +263,58 @@ test("Unaffected: a feature's rule leaves its creature untouched by the spells i
     .unaffectingRule({id: "action:d", tags: ["spell", "school:divination"]}), null, "suppressed: the feature toggled off");
 });
 
+test("Unaffected's reflect: {} or {formula, atLeast}, carried on the rule unaffectingRule finds; nothing else validates", () => {
+  const rule = (reflect, type="Unaffected") => ({schemaVersion: 1, id: "carapace", type, data: {actions: {tagsAny: ["spell"]}, reflect}});
+  for (const reflect of [{}, {formula: "1d6", atLeast: 6}]) assert.equal(evaluateRuleElement(rule(reflect)).ok, true, JSON.stringify(reflect));
+  for (const reflect of [true, [], {formula: "1d6"}, {atLeast: 6}, {formula: "", atLeast: 6}, {formula: "1d6", atLeast: "6"}]) {
+    assert.equal(evaluateRuleElement(rule(reflect)).ok, false, JSON.stringify(reflect));
+  }
+  assert.equal(evaluateRuleElement(rule({}, "Forbid")).ok, false, "only an Unaffected reflects");
+  const carapace = creature({items: [{id: "f", type: "feature", name: "Reflective Carapace", system: {active: true,
+    ruleElements: [rule({formula: "1d6", atLeast: 6})]}}]});
+  assert.deepEqual(carapace.unaffectingRule({id: "action:a", tags: ["spell"]})?.reflect, {formula: "1d6", atLeast: 6});
+  assert.equal(creature({items: [{id: "f", type: "feature", name: "Immunity", system: {active: true,
+    ruleElements: [{schemaVersion: 1, id: "i", type: "Unaffected", data: {actions: {tagsAny: ["spell"]}}}]}}]})
+    .unaffectingRule({id: "action:a", tags: ["spell"]}).reflect, undefined, "none without it");
+});
+
+test("actionFacts: a spell's cast level (its slot's, else its own) beside its tags, which an Unaffected may test", () => {
+  const fireball = {id: "action:fireball", tags: ["spell"], metadata: {spellLevel: 3}};
+  assert.deepEqual(actionFacts(fireball), {tags: actionTags(fireball), castLevel: 3}, "its own level");
+  assert.equal(actionFacts(fireball, 7).castLevel, 7, "the level it is cast at");
+  assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 0}}).castLevel, 0, "a cantrip's 0");
+  assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 2, castLevel: 6}}).castLevel, 6, "a granted Action's bound slot");
+  assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 2, castLevel: "{{spell-slot}}"}}).castLevel, 2, "unbound: its own");
+  assert.equal(actionFacts({tags: ["spell"], metadata: {spellLevel: 2, castLevel: 6}}, 7).castLevel, 7, "the level it is cast at first");
+  assert.equal(actionFacts({tags: ["magical"], metadata: {spellLevel: 3}}, 3).castLevel, null, "none for an Action that is no spell");
+  // A creature untouched by spells of level 6 or lower (a Rakshasa's Limited Magic Immunity).
+  const immune = creature({items: [{id: "f", type: "feature", name: "Limited Magic Immunity", system: {active: true, ruleElements: [
+    {schemaVersion: 1, id: "immune", type: "Unaffected", data: {actions: {atMost: {path: "castLevel", value: 6}}}}]}}]});
+  assert.equal(immune.unaffectingRule(fireball)?.name, "Limited Magic Immunity");
+  assert.equal(immune.unaffectingRule(fireball, {castLevel: 7}), null, "cast with a 7th-level slot, it lands");
+  assert.equal(immune.unaffectingRule({id: "action:claw", tags: [], attack: {type: "melee"}}), null, "nor an attack that is no spell");
+});
+
+test("Suppress: validated as Forbid is and collected as suppressions, read by nothing yet", async () => {
+  const {collectRuleElementContributions} = await import("../module/helpers/rule-elements.mjs");
+  const {ruleIssues} = await import("../module/helpers/rule-builder.mjs");
+  const suppress = (actions, type="Suppress") => ({schemaVersion: 1, id: "antimagic.suppress", type, data: {actions}});
+  const field = suppress({tagsAny: ["spell", "magical"]});
+  assert.equal(evaluateRuleElement(field).ok, true);
+  assert.equal(evaluateRuleElement(suppress(null)).ok, false, "no predicate");
+  assert.equal(evaluateRuleElement(suppress({castsSpells: true})).ok, false, "an unknown predicate key");
+  assert.equal(evaluateRuleElement(suppress({tagsAny: ["magical"]}, "suppress")).ok, true, "its lower-case alias");
+  const {contributions} = collectRuleElementContributions({ruleElements: [field]});
+  assert.deepEqual(contributions.suppressions.map(({id, actions}) => ({id, actions})),
+    [{id: "antimagic.suppress", actions: {tagsAny: ["spell", "magical"]}}]);
+  assert.deepEqual([contributions.forbids, contributions.unaffected], [[], []], "it is neither a Forbid nor an Unaffected");
+  assert.deepEqual(ruleIssues([field]), [], "the sheet's check accepts it");
+  assert.equal(ruleIssues([suppress(null)]).length, 1, "and flags one without a predicate");
+  const held = creature({effects: [effect("Antimagic", [field])]});
+  assert.equal(held.forbiddingRule(spell("verbal")), null, "it bars no Action");
+  assert.equal(held.unaffectingRule(spell("verbal")), null, "and shields from none");
+});
+
 test("a built-in Forbid's reason uses only the data every refusal gives it: {name} the creature, {by} the rule's owner", async () => {
   const {readFile} = await import("node:fs/promises");
   const lang = JSON.parse(await readFile(new URL("../lang/en.json", import.meta.url), "utf8"));
@@ -217,4 +325,106 @@ test("a built-in Forbid's reason uses only the data every refusal gives it: {nam
     const placeholders = [...lang.WILDPATH.REFUSAL[key].matchAll(/\{(\w+)\}/gu)].map(match => match[1]);
     assert.deepEqual(placeholders.filter(name => !["name", "by"].includes(name)), [], key);
   }
+});
+
+/** A creature that can rest: what it refills and reports is recorded; a barred rest records nothing. */
+const rester = (options={}) => {
+  const log = [];
+  const actor = creature({system: {resources: {}, pools: []}, ...options});
+  actor.updatePools = async (values, updates) => void log.push("refill");
+  return {actor, log};
+};
+async function withGame(log, run) {
+  const saved = [globalThis.game, globalThis.ui];
+  globalThis.game = {i18n: {format: (key, data) => `${key}:${data.name}:${data.by}`},
+    wildpath: {dying: {restHours: async (actor, hours) => void log.push(`hours:${hours}`)},
+      automation: {report: async (event, {data}) => void log.push(`${event}:${data.restType}`)}}};
+  globalThis.ui = {notifications: {warn: message => void log.push(`warn:${message}`)}};
+  try { return await run(); } finally { [globalThis.game, globalThis.ui] = saved; }
+}
+
+test("a Forbid bars a rest by its tags: nothing happens and rest returns false; an allowed rest returns true", async () => {
+  const insomnia = forbid({tagsAny: ["rest:longRest"]});
+  const cursed = rester({effects: [effect("Insomnia", [insomnia])]});
+  await withGame(cursed.log, async () => {
+    assert.equal(await cursed.actor.rest("longRest"), false);
+    assert.deepEqual(cursed.log, ["warn:WILDPATH.REFUSAL.Forbidden:Ana:Insomnia"], "no hours, refills or rest.completed");
+    cursed.log.length = 0;
+    assert.equal(await cursed.actor.rest("shortRest"), true, "rest:longRest bars only a Long Rest");
+    assert.deepEqual(cursed.log, ["hours:1", "refill", "rest.completed:shortRest"]);
+  });
+  const imprisoned = rester({effects: [effect("Imprisonment", [forbid({})])]});
+  await withGame(imprisoned.log, async () => {
+    assert.equal(await imprisoned.actor.rest("shortRest"), false, "a blanket Forbid (Imprisonment's) bars every rest");
+    assert.deepEqual(imprisoned.log, ["warn:WILDPATH.REFUSAL.Forbidden:Ana:Imprisonment"]);
+  });
+  const any = rester({effects: [effect("Exhausted", [forbid({tagsAny: ["rest"]})])]});
+  await withGame(any.log, async () => assert.equal(await any.actor.rest("shortRest"), false, "rest bars both"));
+  const free = rester();
+  await withGame(free.log, async () => assert.equal(await free.actor.rest("longRest"), true));
+  assert.deepEqual(free.log, ["hours:8", "refill", "rest.completed:longRest"]);
+});
+
+test("Winked Out from existing parts (wave D B12): a blanket Unaffected and Forbid and a movement cap of 0", () => {
+  const winkedOut = creature({effects: [effect("Winked Out", [
+    {schemaVersion: 1, id: "winked-out.unaffected", type: "Unaffected", data: {actions: {}}}, forbid({}),
+    {schemaVersion: 1, id: "winked-out.still", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}])]});
+  for ( const action of [dash, strike, spell("verbal")] ) {
+    assert.equal(winkedOut.forbiddingRule(action)?.name, "Winked Out", `it cannot act: ${action.id}`);
+    assert.equal(winkedOut.unaffectingRule(action)?.name, "Winked Out", `nor be affected: ${action.id}`);
+  }
+  assert.deepEqual(winkedOut.getResourceCaps(), {movement: 0}, "nor move");
+});
+
+test("the SRD Antimagic Field's held effects (wave D AM1): spells, magic items' Actions and teleports barred, a magic weapon's attack not", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const srd = JSON.parse(await readFile(new URL("../packs/_source/srd-items/antimagic-field-phbsplAntimagicF.json", import.meta.url), "utf8"));
+  const [field, summons] = srd.system.definition.area.persistence.triggers.map(trigger => trigger.action);
+  const inside = creature({effects: [effect("Antimagic", field.effects[0].ruleElements)]});
+  const potion = {id: "action:potion", tags: ["magical"], costs: {allOf: [{capability: "action", amount: 1}]}};
+  const blink = {id: "action:blink", tags: [], teleport: {distance: 40}};
+  const flameTongue = {id: "action:flame-tongue", tags: ["magical"], attack: {type: "melee", statistic: "weapon"}};
+  for ( const action of [spell("verbal"), potion, blink] ) assert.equal(inside.forbiddingRule(action)?.name, "Antimagic", action.id);
+  for ( const action of [flameTongue, strike, dash] ) assert.equal(inside.forbiddingRule(action), null, `${action.id} is no Magic action`);
+  for ( const action of [spell("verbal"), potion] ) assert.equal(inside.unaffectingRule(action)?.name, "Antimagic", `${action.id} can't affect it`);
+  assert.equal(inside.unaffectingRule(flameTongue), null, "a magic weapon's attack still reaches it (its bonuses by hand)");
+  assert.deepEqual(inside.suppressingRules().map(rule => rule.id), ["antimagic.suppress"]);
+  // Another field's triggers (its identity tags only) reach a creature already in one: fields don't nullify each other.
+  for ( const action of [field, summons] ) assert.equal(inside.unaffectingRule(action), null, action.id);
+  const winked = creature({effects: [effect("Winked Out", summons.effects[0].ruleElements)]});
+  assert.equal(winked.forbiddingRule(dash)?.name, "Winked Out");
+  assert.equal(winked.unaffectingRule(strike)?.name, "Winked Out");
+  assert.deepEqual(winked.getResourceCaps(), {movement: 0});
+});
+
+test("an Allow lifts a rest's Forbid as any other's, and a class level is barred by level-up", async () => {
+  const held = {schemaVersion: 1, id: "held", type: "Forbid", data: {actions: {}}};
+  const naps = {schemaVersion: 1, id: "naps", type: "Allow", data: {lifts: "held", actions: {tagsAny: ["rest:shortRest"]}}};
+  const {actor, log} = rester({effects: [effect("Held", [held, naps])]});
+  await withGame(log, async () => {
+    assert.equal(await actor.rest("shortRest"), true, "lifted for a Short Rest");
+    assert.equal(await actor.rest("longRest"), false, "not for a Long Rest");
+    assert.equal(actor.forbidsActivity(["level-up"])?.name, "Held", "a blanket Forbid bars a class level too");
+  });
+  const frozen = creature({effects: [effect("Frozen", [forbid({tagsAny: ["level-up"]})])]});
+  assert.equal(frozen.forbiddingRule({tags: ["level-up"]})?.name, "Frozen");
+  assert.equal(frozen.forbiddingRule({tags: restTags("longRest")}), null, "level-up bars no rest");
+  assert.equal(frozen.forbiddingRule(spell("verbal")), null, "nor an Action");
+});
+
+test("an Action's tags name each pool family it may refill (restore:<family>), and a Forbid on one bars it", () => {
+  const fontOfMagic = {id: "action:regain-slot", tags: [], configuration: [{id: "slot", type: "option", options: [
+    {id: "1", effects: [{type: "restore", resourceId: "spell-slot.1", amount: 1}]},
+    {id: "2", effects: [{type: "restore", resourceId: "spell-slot.2", amount: 1}, {type: "decline"}]}]}]};
+  assert.deepEqual(actionTags(fontOfMagic), ["id:action:regain-slot", "restore:spell-slot"], "one tag for the family, from its options");
+  assert.deepEqual(actionTags({id: "action:second-wind", tags: [], restores: [{resourceId: "ki", amount: 1}]}),
+    ["id:action:second-wind", "restore:ki"], "and from its own restores");
+  const regainPoints = {id: "action:regain-points", tags: [], configuration: [{id: "slot", type: "resource",
+    effects: [{type: "restore", resourceId: "font-of-magic", levelChoiceId: "slot"}], options: [{id: "1"}]}]};
+  assert.deepEqual(actionTags(regainPoints), ["id:action:regain-points", "restore:font-of-magic"],
+    "and from a restore on the choice itself (Regain Sorcery Points)");
+  const copy = creature({effects: [effect("Simulacrum", [forbid({tagsAny: ["restore:spell-slot"]})])]});
+  assert.equal(copy.forbiddingRule(fontOfMagic)?.name, "Simulacrum");
+  assert.equal(copy.forbiddingRule({id: "action:ki", tags: [], restores: [{resourceId: "ki", amount: 1}]}), null, "another pool's restore");
+  assert.equal(copy.forbiddingRule(spell("verbal")), null);
 });

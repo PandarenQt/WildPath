@@ -36,7 +36,26 @@
       },
       "conversion": {
         "notes": [
-          "free cast: Summon Dragon without Concentration (1 minute) is by hand"
+          "free cast: Summon Dragon without a Material component is by hand"
+        ]
+      },
+      "castOption": {
+        "name": "Dragon Companion",
+        "label": "WILDPATH.CASTOPTION.NoConcentration",
+        "when": {
+          "tagsAny": [
+            "spell:summon-dragon"
+          ]
+        },
+        "effects": [
+          {
+            "type": "set-duration",
+            "duration": {
+              "value": 1,
+              "units": "minutes"
+            },
+            "concentration": false
+          }
         ]
       },
       "freeCast": {

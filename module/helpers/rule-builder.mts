@@ -31,7 +31,8 @@ export function ruleDomains(kind: string, abilities: readonly string[] = []) {
   const skills = Object.keys((WILDPATH as {SKILLS?: Record<string, unknown>}).SKILLS ?? {});
   const d20 = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell", "save", ...abilities.map(ability => `save.${ability}`),
     "check", ...abilities.map(ability => `check.${ability}`), ...skills.map(skill => `check.${skill}`), "initiative"];
-  if ( kind === "rollMode" ) return [...d20, "attacked"];
+  // `perceived`: on checks made to perceive its bearer (a search for it: the Cloak of Elvenkind).
+  if ( kind === "rollMode" ) return [...d20, "attacked", "perceived"];
   // `attacked`: on attacks against its bearer (a mark's extra damage).
   if ( kind === "extraDamage" ) return [...DAMAGE_DOMAINS, "attacked"];
   return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", ...DAMAGE_DOMAINS];
@@ -122,7 +123,9 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     maximum: maximum ?? "",
     maximumReadOnly: maximum === null,
     recovery: data.recovery ?? "none",
-    current: number(data.current),
+    // A number, or dice rolled once when its pool is first stored (`1d6 + 3`).
+    current: amountText(data.current) ?? "",
+    currentReadOnly: amountText(data.current) === null,
     emptiesAtTurnStart: data.emptiesAtTurnStart === true,
     recharge: number(data.recharge) ?? "",
     regainShort: amountText(data.regain?.shortRest) ?? "",
@@ -192,7 +195,7 @@ export function ruleGaps(ruleElements: unknown, {abilities=[]}: RuleOptions={}) 
       if ( row.kind === "resource" ) {
         if ( row.maximumReadOnly ) gaps.add(`${name}.maximum`);
         if ( row.regainReadOnly ) gaps.add(`${name}.regain`);
-        if ( (rule.data?.current != null) && (row.current === null) ) gaps.add(`${name}.current`);
+        if ( row.currentReadOnly ) gaps.add(`${name}.current`);
       }
       if ( row.whileReadOnly ) gaps.add(`${name}.predicate`);
       if ( row.forbidReadOnly ) gaps.add(`${name}.actions`);
@@ -325,7 +328,10 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       }
       if ( changed("recovery") ) set("recovery", row.recovery || "none");
       // Starts at (Extra Attack's pool starts empty), emptied each turn (Multiattack's), Recharge 5-6, a partial regain.
-      if ( changed("current") ) set("current", number(row.current) ?? undefined);
+      if ( changed("current") && !model.currentReadOnly ) {
+        const expression = String(row.current ?? "").trim() ? formula("current", true) : null;
+        if ( expression !== undefined ) set("current", expression ? (expression.type === "constant" ? expression.value : expression) : undefined);
+      }
       if ( changed("emptiesAtTurnStart") ) set("emptiesAtTurnStart", row.emptiesAtTurnStart ? true : undefined);
       if ( changed("recharge") ) {
         const recharge = Math.trunc(number(row.recharge) ?? 0);
@@ -443,7 +449,7 @@ export function removeRule(rules: unknown, index: number, path: readonly number[
 
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-  "Reveal", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected"]);
+  "Reveal", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress"]);
 
 /**
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's

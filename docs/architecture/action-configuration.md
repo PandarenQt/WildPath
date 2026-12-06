@@ -76,7 +76,15 @@ for each target once targets are known (action-definitions.md, "Drawn choices").
 
 `keepEffect` (`{effectIds, keep: {option value: [ids]}}`) keeps, of the parts it lists, those its chosen option names
 (its own value when the keep map has no entry). Its ids may name damage components as well as effects (2026-11-13), so
-one option can be "this damage" and another "this condition"; a part it does not list is untouched.
+one option can be "this damage" and another "this condition"; a part it does not list is untouched. Its ids also reach
+the lasting areas configuration reaches (wave E S2; `configuredAreaPersistences`: the Action's own area, what an opened
+section leaves, what its spent budget leaves and a summon's carried area): a trigger by its optional `id` (dropped whole
+when listed and not kept), and the effect rows and damage components of those triggers' Actions. So a held zone keeps
+the chosen one of its effects (Nature's Sanctuary's vines or trees), and an area with one trigger per option keeps only
+the chosen trigger (a homebrew aura of fire or of cold, each with its own events). An id-less trigger is never dropped.
+Every part bearing a listed id is kept or dropped together, so one row id repeated on a zone's entering and turn triggers
+(as Grease and Web repeat `effect-1`) is one part. A rolled draw's keep (applied by the draw stage, not as a selection)
+reaches only the Action's own effects and damage, so validation refuses one listing an id only a lasting area's part has.
 
 ## Domain-Contributed Choices
 
@@ -135,7 +143,9 @@ Shape: `{type, levelChoiceId, baseLevel, componentIds, dice?: {number, faces}, b
 added per level above the base; `bonus` (2026-11-08, optional, absent is 0) is a flat amount added per level,
 alone (Heal: "increases by 10 for each spell slot level above 6", 70 becomes 90 at 8th) or beside dice. A
 constant folds into the component's constant; anything else gains an added constant term. The Action Builder
-shows a scale with `bonus` read-only (a gap).
+shows a scale with `bonus` read-only (a gap). Like `replaceDamageType`, it reaches every place the Action's damage lives
+(`configuredComponents`): its own, a lasting area's triggers, `gmPrompt`, `repeatDamage` and, since wave E B26, the damage
+it adds to an Action it uses (`uses[].with.damage`).
 
 Example:
 
@@ -149,6 +159,12 @@ effective component: 10d6 fire
 
 The selected level can come from resource choice metadata such as a spell-slot or Pact-slot
 payment option. The service does not hardcode spell names or spell-slot fields.
+
+The components scaled are the Action's own and those it deals later: each trigger of its lasting area, of a summon's
+carried area, of what an opened section leaves (`sections.leaves`) and of what its spent budget leaves
+(`budget.leaves.persistence`, wave E S2), a GM card entry's and a failed repeated save's. Dice of the same faces join
+the component's dice; a count worked out when it runs (`number: {type: "context", path: "area.ticks"}`) keeps its
+expression and gains the added dice as a term (`{type: "add", terms: [<count>, 1]}`), instead of being read as 1.
 
 ## Damage Type Substitution
 
@@ -276,15 +292,22 @@ homebrew configuration engine.
 
 ## Current Limits
 
-This foundation does not build the finished HUD, spell sheet, or homebrew builder. It also does
-not roll dice, derive attack bonuses, derive save DCs from full actor statistics, reserve
-resources, open reaction windows, or implement target-aware resistance warnings. Those remain
-separate slices over the same resolved configuration and resolver contracts.
+Dice, attack bonuses, save DCs from actor statistics and reaction windows are built on this
+configuration (rolls.md, reactions.md), and so is the homebrew builder (the item sheet's Builder,
+Rules and Test tabs; homebrew-content-builder.md). Still not built: the finished HUD and spell
+sheet (the action bar and the actor sheet's spell preparation stand in), reserving resources before
+commit (they are spent at commit, one Action per creature at a time), and target-aware resistance
+warnings.
 
 ## Upcast Targets Are "Up To" (2026-10-19)
 
 `scaleTargets` raises `targeting.count` and keeps `refinementPolicy.minSelections` at the base count: 2024's "you can
 target one additional creature" is optional. Before, Command from a 3rd-level slot needed exactly three targets.
+
+On a `self` targeting (2026-12-05) a level that adds targets makes it `multiple` with only the added count, its user
+one of them, and `minSelections` 1 (Etherealness: "up to three willing creatures (including yourself)"). Two optional
+fields describe the added creatures: `range` replaces the Action's range, and `notHostile: true` admits willing
+creatures only. Twinned Spell copies both. The authority assembles its targets from the configured targeting.
 
 ## Areas That Grow With The Slot (2026-10-22)
 
@@ -305,6 +328,34 @@ faces instead: dnd5e's "(@scaling)d6" (2024 Staff of Striking: "1d6 Force damage
 Spending 0 (2026-10-31) removes the listed components: Lay on Hands used only for Restoring Touch's conditions heals
 nothing.
 
+**Several pools, and Hit Point Dice (2026-11-28, wave E HDS).** `pools: [{resourceId, faces}, ...]` is used in place of
+`resourceId` and `faces`: the amount is taken from each pool in its order, as far as the creature's pool value goes, one
+cost requirement per pool used. Too few in all (or no creature known) refuses the choice
+(`RESOURCE_UNAVAILABLE`) at configuration. Each listed component becomes the spent dice, one `dice` term per size; when
+its expression is an `add`, only its `dice` terms are replaced and its other terms stay (Arcane Vigor's
+`add(dice, spellcasting-modifier)`), while a lone dice or constant placeholder is replaced whole, as with `faces`.
+`hitDie: true | {minimum: n}` stamps `metadata.hitDie = {count, minimum?}` on each component it writes, for the roll to
+read (a healing one is floored at `minimum` per die and follows its creature's Hit Die outcomes: rule-elements.md, Hit
+Point Dice outcomes); without it the pools are only a cost. A single `resourceId` with `faces` writes its dice the same way (an `add`'s
+flat terms kept, `hitDie` stamped); only `per`'s constant replaces a component whole.
+
+```json
+{"type": "spendAmount", "componentIds": ["healing-1"], "hitDie": {"minimum": 1},
+ "pools": [{"resourceId": "hit-die.d12", "faces": 12}, {"resourceId": "hit-die.d10", "faces": 10},
+           {"resourceId": "hit-die.d8", "faces": 8}, {"resourceId": "hit-die.d6", "faces": 6}]}
+```
+
+Largest die first; a size choice per use is Q154 (a). Uses: Arcane Vigor and Lifedrinker heal with Hit Point Dice; a
+homebrew feat paying its necrotic dice with Hit Point Dice (`collection: "damage"`, no `hitDie`); a sorcerer's points
+spent from a borrowed pool before its own (two `pools` of one face).
+
+**Bounds reading earlier choices (2026-11-28).** A `number` choice's `min` and `max`, and a `select-many`'s `min`,
+`max` and `budget`, are ValueExpressions that read its creature (`actorSystem`) and the choices resolved before it, as `choices.<id>` (the selection: its `value`, its
+`metadata.castingLevel`): Arcane Vigor's `"max": {"type": "context", "path": "choices.spell-slot.metadata.castingLevel"}`.
+A bound may read only a choice listed before it. A bound it can't work out (a later or absent choice, a missing ability)
+refuses the choice, as a `select-many` budget does; a misordered bound fails visibly. Another use: a Lay on Hands-like
+pool spent "up to the level of the slot you expend".
+
 ## An option's own effects, and restoring a pool (2026-10-19)
 
 - **An option's `effects`.** An option of a `select-one` choice may carry its own effects, applied after its choice's
@@ -324,6 +375,41 @@ nothing.
   names spells: on one of those class spell lists (`metadata.spellLists`), of at least that level (a cantrip is 0), and
   dealing damage when `damage` (2024 Overchannel's wizard spells). shortcut: a spell on the list counts whichever class
   prepared it.
+  - (2026-11-21) `actions: <predicate>` in place of either names the Actions it fits by a predicate over their
+    `actionTags` (rule-elements.md: `magical`, `cost:action`, `attack:weapon`, `check`...) and the type of the Item
+    that brought them (`grantedBy.type`, from `flags.wildpath.grantedBy`: `gear` for a magic item's Actions). The flag
+    may sit on one of the feature's own Actions instead of a feature Item, and the choice is still added once. 2024 Fast
+    Hands (Q63): its Use an Object Action reads "or take the Magic action to use a magic item" into `{all: [{tagsAll:
+    ["magical", "cost:action"], notTagsAny: ["spell", "attack:weapon", "check"]}, {equals: {path: "grantedBy.type",
+    value: "gear"}}]}`, a `select-one` defaulting to "no" whose other option is `replace-cost` from `action` to
+    `bonus-action`. So a magic item's Action-cost use may cost the Bonus Action instead, with its charges, attunement and
+    equip checks unchanged. Spells cast from an item (Q121's default), a magic weapon's attack, an escape check (Portable
+    Hole's) and a species' or feature's own magical Action (Breath Weapon) are left out, as is an Action no gear Item
+    brought. Other plausible uses: a feature cheapening one
+    kind of Action (its potions, its ranged spells), or adding a rider to every Action of a tag. The predicate also reads
+    (wave D A10) `spellLevel` (its slot choice's lowest level, else `metadata.spellLevel`, else 0) and `targeting` (its
+    `targeting` as written, a bare type string read as `{type}`), as a `spells` choice's `actions` does (below), and
+    (2026-11-29) `mastery`, the weapon mastery its creature uses with the attack (`attack.mastery`, else null).
+  - (2026-11-21) The converter's `CHOICES_FOR` row may name `keepsActions: [<activity name>...]`: the feature's
+    activities kept as its own Actions, each carrying the choice; its other activities are the choice's (Rage of the
+    Wilds keeps Eagle).
+- **`{type: "add-to-effect", effect, ruleElements?, statuses?}`** (2026-11-21) adds rules, and statuses, to one of the
+  Action's own custom effects, found by its `slug` or `id`; an Action without it is refused. They last exactly as long as
+  that effect and end with it however it ends. 2024 Rage of the Wilds (Q62): a required choice on Rage (Bear, the
+  default, Eagle or Wolf) adds to Rage's own `raging` effect Bear's Resistance to all but Force, Necrotic, Psychic and
+  Radiant; Eagle's `rage-eagle` status, which its own Bonus Action requires, beside Disengage and Dash as the Rage starts
+  (`add-effects`); or Wolf's aura (rule-elements.md). The option carries over for that Rage's whole 10 minutes (Q120
+  (b)'s default; WildPath's Rage is not extended turn by turn). Rage used again is a new activation, which the book's
+  "whenever you activate your Rage" and Q62's answer ("choose ... when Rage begins") ask again: another option replaces
+  the old Rage, the same one refreshes it. Other plausible uses: Totem Warrior's spirits, a form or stance option on a lasting buff.
+  (2026-12-06, gap cluster p-starry) The converter's `STATUS_OPTIONS` row gives an Action whose effect has that `slug` a
+  required choice whose options each add the status `<slug>-<option>` to it: Starry Form's Constellation (Archer, the
+  default, Chalice or Dragon) adds `starry-form-archer`, `starry-form-chalice` or `starry-form-dragon`. What a
+  constellation gives (an activity named after it, 2024; a document dnd5e files under the `constellation` subtype,
+  Tasha's) requires that status (`optionGate`): the Archer's Action through `requires`, the Chalice's after-cast heal and
+  the Dragon's d20 floor through their predicates, and Twinkling Constellations' 20 ft Fly Speed (hover) through its
+  GrantMovement's. Changing constellation as each turn starts (Twinkling Constellations) is by hand: a new Starry Form
+  asks again.
 - **Overchannel's effects (2026-11-01):**
   - `{type: "maximize-damage"}` sets `metadata.maximized`: the damage roll stage rolls none of its damage; each component
     is its dice at their highest, plus its modifier (a critical hit's doubled dice too).
@@ -334,6 +420,12 @@ nothing.
     uses before it, `resource-max` less `resource-current` of its `overchannel` pool).
   - `{type: "require-level", levelChoiceId, min?, max?}` refuses the configuration unless its level choice picked a
     level in that range (Overchannel: a slot of level 1 to 5).
+- **`{type: "add-damage", damage}` and `{type: "add-healing", healing}` (2026-12-06, gap cluster p-insp-spell)** append
+  components to the Action's own `damage` or `healing`, rolled and resolved as its other parts. A damage part naming no
+  `damageType` takes the Action's first part's type as configured when it applies (a chosen type, Transmuted Spell's,
+  applied by an earlier choice). A held die added to a
+  spell is the first user (classes-and-spellcasting.md, "A held die on a spell"); its part carries `metadata.oneTarget`,
+  which the damage and healing stages keep for one creature (action-resolution.md).
 - **`{type: "restore", resourceId, amount?}`** adds a pool of the acting creature to the Action's `restores`, refilled
   at payment up to its maximum. Its amount is by default the level its choice selected (`levelChoiceId`: a spent slot's
   level in Sorcery Points). It is refused when the creature lacks the pool or the pool is full.
@@ -344,6 +436,36 @@ nothing.
   - `{type: "set-range", range}` sets its range (Distant Spell).
   - `{type: "scale-duration", factor}` multiplies its effects' and concentration's durations (Extended Spell).
   - `replace-damage-type` takes a fixed `damageType` too (Transmuted Spell).
+- **`{type: "set-duration", duration: {value, units}, concentration?: false}` (2026-12-05)** makes what the Action
+  sustains last `duration`: its effects that last, its summon (`rounds`), its lasting area (whole rounds), its form and
+  its own concentration. With `concentration: false` none of them needs Concentration and its `concentration` goes, so
+  it starts none (Dragon Companion's cast option, classes-and-spellcasting.md "Cast options").
+- **`{type: "add-tags", tags}` (2026-12-05)** puts `tags` on the use, which action.completed Triggers and turn records
+  read (a Metamagic option's `metamagic`, `metamagic:<option>`; Quickened's `no-leveled-spell-after`).
+- **`{type: "set-check", check}` (2026-11-21)** sets the Action's check to the one its choice decides: Escape and Free
+  holding it by a Grappled and a Restrained set the chosen hold's skill, DC and `escapes`, beside `keep-effect` keeping
+  its removal row. Any Action whose check depends on a choice can use it.
+- **`{type: "weapon-mastery", mastery}` (2026-11-29)** uses another mastery property for the attack: the rider of the
+  mastery `attack.mastery` named (its effects, and its push unless the Action's own) leaves, `mastery`'s rider joins
+  (`masteryRider`, helpers/weapon-mastery.mts; a Vex is `attack.masteryBy`'s), and `attack.mastery` names it, so a
+  Topple or Graze still follows. Any choice may carry it: Tactical Master's `choiceFor` over the `mastery` fact
+  (classes-and-spellcasting.md, Weapon Mastery). shortcut: an Action's own push equal to the Push mastery's is taken
+  for the mastery's.
+- **`{type: "decline", value?}` (2026-11-21)**: with its choice's `value` (by default `"decline"`) selected, the Action
+  does nothing and costs nothing ("you can": a use choice's "Not now"). Once every choice has applied, its definition is
+  cut down to the keys it keeps (`DECLINED_KEEPS`: `schemaVersion`, `id`, `slug`, `label`, `category`, `tags`, `source`,
+  `origin`, `targeting`, `targetChoice`, `range`, `area` without its `persistence`, `configuration`, `metadata`) with
+  `costs: {allOf: []}`, so every part that acts is gone: an attack, save, check, damage, healing, effects, restores, a
+  transform, summon, push, teleport, lasting area or `ends`, a part another choice added and any key added later. Its
+  area's shape stays, so area targeting stays valid and is placed as before. The pipeline does not take back the
+  attack, save or check the runtime prepared from the Action as written (`preparedResolverInput`), nor does the
+  runtime's afterCompleted act on an option it prepared for a part the configured definition no longer has
+  (`configuredOptions`: no earlier concentration ended, no lasting area left or moved, no teleport). Before this, only
+  restores, healing, damage, effects and costs were emptied, so a declined Trigger still rolled its save or
+  transformed. A declined Action posts no chat card (the coordinator skips `publishResult`, a reaction's child too:
+  `configurationDeclined`, read from its configuration's trace). shortcut: a declined Action with a pick (`targetChoice`) still asks it, since the targets prepared for it
+  need narrowing; upgrade by skipping the pick of an Action that does nothing. Limit: a declined Action still opens the
+  action-declared reaction window with the tags it keeps (a spell-tagged one could be answered), as before.
 
 ## One of its own weapons, and binding a choice (2026-10-19)
 
@@ -352,9 +474,69 @@ nothing.
   one per weapon, keyed by the gear that grants the attack (else the attack itself). `melee` and `bases` narrow it
   (Shillelagh: a club or quarterstaff). The client's prompt and the authority read the same options, so an id that is
   not one of its weapons is refused.
+- **`each: "attack"`** and **`proficient: true`** (wave E B26) on a `weapons` choice: `each` lists each attack Action by
+  its own Item id and name instead of one option per weapon (a Dagger's "Dagger" and "Dagger (Thrown)"), so the bound
+  value is an Action another Action can use (`uses: [{action: "{{weapon}}"}]`, action-definitions.md "An Action that uses
+  another"); `proficient` keeps only the attacks `attackProficient` allows its creature (True Strike: "a weapon you're
+  proficient with"; a homebrew maneuver with martial weapons only, beside `bases`). With `magical: false` an attack listed
+  by its own id is still judged by its weapon (the gear granting it).
+- **`magical: false`** (2026-11-20, Q45 and Q109's default), on a `weapons` or a `gear` choice: "a nonmagical weapon"
+  only. A weapon is magical while an attack it grants is tagged `magical` (a magic item's, from dnd5e's `mgc`), while its
+  Item carries an enchantment (`flags.wildpath.enchantment`) with another key than the Action's own `enchant.key` (another
+  template's binding, an infusion), or while an enabled effect on its creature makes it a magic weapon (the effect's
+  `magicWeapon: "{{weapon}}"`, bound to the chosen weapon's id: Magic Weapon). An effect that only names the weapon in its
+  rules (`weapon:<id>`: 2024 Shillelagh, Sacred Weapon, Pact of the Blade) does not make it magical. So magic for a while
+  counts, and an enchantment may pick again the Item it already binds. The converter writes `magical: false` where the
+  document's text says "nonmagical weapon" (Magic Weapon, Blessing of Weapon Enhancement), not from dnd5e's
+  `restrictions.allowMagical` (false on nearly every template, Q109), and an enchantment's `magicWeapon` where it says
+  the weapon "becomes a magic weapon" ("becomes magical", "counts as magical"). shortcut: `magicWeapon` does not tag the
+  weapon's attacks `magical` (Magic Resistance still treats them as nonmagical); upgrade with a rule that adds tags.
 - **`bindChoice`** (a choice's effect) writes the choice's value into the Action's effects wherever `{{<choice id>}}`
   stands: the weapon's id into a rule's predicate (`weapon:{{weapon}}`), or a slot choice's casting level where the token
-  stands alone, as a number (`{type: "constant", value: "{{spell-slot}}"}`).
+  stands alone, as a number (`{type: "constant", value: "{{spell-slot}}"}`). It reaches `effects` deep (a granted
+  Action's definition inside an effect too) and, since wave E S2, the whole `area.persistence` (each trigger's Action with
+  its `targeting.eligible`, what it leaves, and every other key, such as the area bars lane A adds), a summon's
+  carried area (`summon.area.persistence`) and, since wave E B26, the Actions it uses (`uses`: the chosen attack's id
+  into `action: "{{weapon}}"`, and anything its `with` names). A token standing alone as a list member takes a `select-many`'s picks as members
+  (`["{{creature-types}}", "dragon"]` becomes `["fiend", "undead", "dragon"]`: a ward against the chosen creature
+  types; a homebrew aura harming only the chosen types), so the stored list stays a list of strings. A token inside a
+  longer string takes the value's text.
+- **`optionsFrom: {type: "spells", slotChoice?, actions?}`** (wave D A10) on a `select-one` choice lists its creature's
+  own spells whenever the Action is read (`withOwnSpells`), by Item id, so a forged id is refused as the weapons choice
+  refuses one. A spell is listed when it is an active Action Item tagged `spell`, not unprepared (`isUnprepared`), not
+  the Action itself, a cast rather than a follow-up (`isFollowUp`: `metadata.followUp` or a `fromCast` choice, the test
+  `action.completed`'s `cast` uses too), with a `spell-slot` choice or a cantrip (`metadata.spellLevel` 0), not brought by
+  a gear Item (a scroll's or a staff's cast, as Q121's default leaves out for Fast Hands); and when
+  `actions`, a predicate over `actionFacts` (`tags`, `grantedBy.type`, `spellLevel`, `targeting`), holds for it. It reads
+  each spell's stored definition, never another Action as read, so two such choices cannot read each other. With
+  `slotChoice` (the id of a resource choice of the same Action), each option carries `{type: "require-level",
+  levelChoiceId: slotChoice, min: <its level>}`, or `min: 0, max: 0` for a cantrip, so the slot paid for it is its level
+  or higher (an upcast) and a cantrip takes the choice's free option (`[]` with `metadata.freeCastLevel: 0`). Both
+  resource choices append their costs, summed per pool. Put the Action's own `spell-slot` choice first: the casting level
+  is the first selection that has one. Contingency's shape, as the converter reads it from its wording ("Choose a
+  spell of level 5 or lower that you can cast, that has a casting time of an action, and that can target you. ...
+  expending spell slots for both": `storedSpellDefinition`, wave D CO1; a qualifier it does not know leaves the spell
+  by hand):
+
+  ```json
+  {"id": "stored-spell", "type": "select-one", "required": true, "options": [], "effects": [{"type": "bindChoice"}],
+   "optionsFrom": {"type": "spells", "slotChoice": "stored-slot", "actions": {"all": [
+     {"atMost": {"path": "spellLevel", "value": 5}}, {"tagsAll": ["cost:action"]},
+     {"any": [{"equals": {"path": "targeting.type", "value": "self"}},
+       {"all": [{"oneOf": {"path": "targeting.type", "values": ["single", "multiple"]}},
+         {"not": {"equals": {"path": "targeting.notSelf", "value": true}}}]}]}]}}}
+  ```
+
+  beside `{"id": "stored-slot", "type": "resource", "cost": {"anyOf": [[], [spell-slot.1], ... [spell-slot.9]]},
+  "levelByResourceId": {...}, "metadata": {"freeCastLevel": 0}, "effects": [{"type": "bindChoice"}]}`, both bound into its
+  self effect's `storedCast` (action-definitions.md). Other plausible uses: Glyph of Warding's spell glyph
+  (`atMost` on `spellLevel`), Ring of Spell Storing's casting into the ring (built: its `held-spell` choice beside
+  `storeSpell`, action-definitions.md "Spells gear holds"), a homebrew item that empowers one of its
+  wielder's spells of 3rd level or lower. Shortcut: the converter marks a follow-up only where dnd5e's activity spends no slot
+  or the spell's text names the activity in a sentence giving it "on your next turn" or "on your later turns" (Detect
+  Thoughts' Probe Deeper, `laterTurnUse`, which requires the cast's marker on its caster), so a cantrip's later activity that costs an Action (Produce Flame's Hurl Fire)
+  and a leveled spell's that dnd5e writes as spending one (Dimension Door's damage, Meld into Stone's damage) are listed as casts;
+  Q92(f)'s one-Action limit is held for the rest until the converter marks them.
 
 Weapon enchantments use both (content-packs.md): Magic Weapon, Sacred Weapon, Pact of the Blade and Shillelagh. A
 weapon's attack carries `weapon:<id>` and its ability among its tags (rule-elements.md).

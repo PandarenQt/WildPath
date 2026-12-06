@@ -53,6 +53,68 @@
               "damageTypeChoiceId": "damage-type-1"
             }
           ]
+        },
+        {
+          "id": "hit-dice",
+          "type": "number",
+          "label": "WILDPATH.PROMPT.HitPointDice",
+          "required": true,
+          "min": 0,
+          "defaultValue": 0,
+          "max": {
+            "type": "constant",
+            "value": 1
+          },
+          "effects": [
+            {
+              "type": "spendAmount",
+              "componentIds": [
+                "healing-1"
+              ],
+              "pools": [
+                {
+                  "resourceId": "hit-die.d12",
+                  "faces": 12
+                },
+                {
+                  "resourceId": "hit-die.d10",
+                  "faces": 10
+                },
+                {
+                  "resourceId": "hit-die.d8",
+                  "faces": 8
+                },
+                {
+                  "resourceId": "hit-die.d6",
+                  "faces": 6
+                }
+              ],
+              "hitDie": {
+                "minimum": 1
+              }
+            }
+          ]
+        }
+      ],
+      "healing": [
+        {
+          "id": "healing-1",
+          "expression": {
+            "type": "add",
+            "terms": [
+              {
+                "type": "dice",
+                "number": 1,
+                "faces": 12
+              },
+              {
+                "type": "ability-modifier",
+                "ability": "fortitude"
+              }
+            ]
+          },
+          "healingType": "healing",
+          "appliesTo": "source"
         }
       ],
       "label": "Lifedrinker (damage)"

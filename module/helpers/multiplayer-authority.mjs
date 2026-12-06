@@ -7,6 +7,8 @@ import {
   normalizeDisclosure
 } from "./multiplayer-disclosure.mjs";
 import {collectionContents} from "./collections.mjs";
+import {MAX_AREA_PLACEMENTS} from "./action-definitions.mjs";
+import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
 
@@ -185,6 +187,8 @@ export function recipientMatchesEnvelope(envelope, userId) {
 /**
  * Default-deny projection of a client-declared intent: only the stable refs and movement facts the
  * authority's resolvers read cross the broadcast bus. Adding a field to an intent never publishes it.
+ * The authority's own run options (runAuthorityAction's item, ownUse, sourceEvent, initiatorUserId, noCover, holdsActor,
+ * parentArea, coverFrom) must never join this list, or a player could send them (multiplayer-authority.test.mjs pins it).
  */
 const ACTION_INTENT_KEYS = Object.freeze([
   "intentId", "resolutionId", "resolutionKind",
@@ -204,10 +208,14 @@ export function sanitizeActionIntentPayload(payload={}) {
   if ( intent.configuration && typeof intent.configuration === "object" ) {
     projected.configuration = pick(intent.configuration, INTENT_CONFIGURATION_KEYS);
   }
-  // An area's placement is at most two canvas points; the authority derives its fields and targets from them.
-  if ( Array.isArray(intent.area?.points) ) projected.area = {points: intent.area.points.slice(0, 2)
-    .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
-    .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))};
+  // An area's placement is at most two canvas points; the authority derives its fields and targets from them. So is each
+  // other one of a use placing several (`more`), and each area a `moveArea.each` moves (`moves`, by its Region id).
+  const placement = points => normalizeArray(points).slice(0, 2).map(point => ({x: Number(point?.x), y: Number(point?.y)}))
+    .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+  if ( Array.isArray(intent.area?.points) ) projected.area = {points: placement(intent.area.points),
+    ...(Array.isArray(intent.area.more) ? {more: intent.area.more.slice(0, MAX_AREA_PLACEMENTS - 1).map(placement)} : {}),
+    ...(Array.isArray(intent.area.moves) ? {moves: intent.area.moves.slice(0, 20).map(move => ({
+      regionId: String(move?.regionId ?? "").slice(0, 64), points: placement(move?.points)}))} : {})};
   // Where a teleport lands: one canvas point, which the authority checks again.
   if ( Number.isFinite(Number(intent.teleport?.point?.x)) && Number.isFinite(Number(intent.teleport?.point?.y)) ) {
     projected.teleport = {point: {x: Number(intent.teleport.point.x), y: Number(intent.teleport.point.y)}};
@@ -309,7 +317,8 @@ export function projectPendingRequestPayloadForChooser(type, payload) {
     case RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT: {
       const targeting = data.targeting ?? {};
       return {
-        candidates: normalizeArray(data.candidates ?? data.targetSet?.candidates)
+        // One the authority keeps from its chooser (`undisclosed`: a GM-hidden creature in a player's area) is not sent.
+        candidates: normalizeArray(data.candidates ?? data.targetSet?.candidates).filter(candidate => candidate?.undisclosed !== true)
           .map(projectTargetCandidateForChooser).filter(Boolean),
         targeting: {
           required: targeting.required === true,
@@ -360,6 +369,40 @@ export function sanitizePendingRequestForTransport(request, {expectedChooserUser
 
 /* -------------------------------------------- */
 
+/**
+ * Damage or healing (`kind`) dealt with no roll (a fixed amount: Mace of Smiting's 7 on a 20, an Unarmed Strike's 1 and
+ * its modifier, Heal's 70) as rows after the Action's last roll of that kind (else its last roll), so the card adds up to
+ * what was dealt: one per component and hit (`targetContext.instance`) that dealt it, its amount before a save changed it
+ * (a fixed penalty, `metadata.subtracted`, what it took off), labelled as a roll of it would be, extra damage by its item
+ * or effect (`metadata.sourceName`), and seen as openly as that roll (else the source's own first roll, never a target's
+ * save; else public).
+ * shortcut: a rolled penalty (Reduce) spilling past the rolled components shows the fixed row lessened; record its amount
+ * before the penalty if a fixed amount ever comes first.
+ */
+function withFixedAmounts(rolls, resolution, kind) {
+  const seen = new Set();
+  const fixed = normalizeArray(resolution?.results).flatMap(result => normalizeArray(result?.components).flatMap(component => {
+    const amount = Number(component?.metadata?.subtracted ?? component?.metadata?.saveOutcomeDamagePolicy?.originalAmount
+      ?? component?.amount);
+    const key = `${component?.id}:${result.targetContext?.instance ?? ""}`;
+    if ( component?.metadata?.rollRequestId || !(amount > 0) || seen.has(key) ) return [];
+    seen.add(key);
+    return [{component, amount}];
+  }));
+  if ( !fixed.length ) return rolls;
+  const at = rolls.map(roll => String(roll.type ?? "").toLowerCase().endsWith(`${kind}-roll`)).lastIndexOf(true);
+  const like = rolls[at] ?? rolls.find(roll => roll.rollerKind === ROLL_AUTHORITY.SOURCE_CONTROLLER) ?? null;
+  const rows = fixed.map(({component, amount}) => {
+    const label = rollLabel({type: (kind === "healing") ? ROLL_TYPES.HEALING : ROLL_TYPES.DAMAGE, definition: {components: [component]}});
+    const name = stringOrNull(component.metadata?.sourceName);
+    return {requestId: null, type: `fixed-${kind}`, visibility: like?.visibility ?? ROLL_VISIBILITY.PUBLIC,
+      rollerKind: like?.rollerKind ?? null, label: (name && (label?.key === "WILDPATH.CHAT.Roll.Damage"))
+        ? {...label, key: "WILDPATH.CHAT.Roll.NamedDamage", name} : label, formula: null, rollResult: {total: amount}};
+  });
+  const cut = (at < 0) ? rolls.length : at + 1;
+  return [...rolls.slice(0, cut), ...rows, ...rolls.slice(cut)];
+}
+
 /** A request's own visibility wins; where it leaves the choice to the roller (`system`), the roller's mode applies. */
 function rollVisibility(request, rollResult) {
   const requested = request?.visibility ?? null;
@@ -391,7 +434,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       selectedPaymentOptionId: current.configuration.selectedPaymentOptionId ?? null
     } : null,
     preview: current.results?.preview ?? null,
-    rolls: (current.rollResults ?? []).reduce((rolls, entry) => {
+    rolls: withFixedAmounts(withFixedAmounts((current.rollResults ?? []).reduce((rolls, entry) => {
       const requestId = entry.requestId ?? entry.rollRequest?.id ?? null;
       const request = entry.rollRequest ?? (current.rollRequests ?? []).find(candidate => candidate?.id === requestId) ?? null;
       const previous = rolls.at(-1);
@@ -424,7 +467,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
         rollResult: entry.rollResult ?? null
       }];
-    }, []),
+    }, []), current.results?.damageResolution, "damage"), current.results?.healingResolution, "healing"),
     outcomes: {
       attack: current.results?.attackResolution ?? null,
       save: current.results?.saveResolution ?? null,
@@ -438,7 +481,9 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       ...(current.results?.concentrationResolution?.checks?.decisions?.length
         ? {concentration: current.results.concentrationResolution.checks.decisions} : {}),
       ...(current.input?.context?.cover?.length ? {cover: current.input.context.cover} : {}),
-      ...(current.input?.context?.unaffected?.length ? {unaffected: current.input.context.unaffected} : {})
+      ...(current.input?.context?.unaffected?.length ? {unaffected: current.input.context.unaffected} : {}),
+      // Each target given more than one of the Action's instances (Magic Missile's darts at one creature): its share.
+      ...(instanceShares(current).length ? {shares: instanceShares(current)} : {})
     },
     committedMutations: sanitizeCommittedMutations(transaction),
     trace: (current.trace ?? []).map(entry => ({
@@ -588,6 +633,9 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // The targets the Action did nothing to (`Unaffected`), as the table sees nothing happen to them.
       ...(normalizeArray(data.outcomes?.unaffected).length ? {unaffected: normalizeArray(data.outcomes.unaffected)
         .map(projectEntityRefForDisclosure)} : {}),
+      // How many of its darts or rays each target was given, as the table sees them strike.
+      ...(normalizeArray(data.outcomes?.shares).length ? {shares: normalizeArray(data.outcomes.shares).filter(entry => entry?.target)
+        .map(entry => ({target: projectEntityRefForDisclosure(entry.target), count: Number(entry.count) || 0}))} : {}),
       // The conditions and effects it gave or ended, by target, as their icons on its Tokens show anyway: a condition by
       // its id, an Action's own effect by its name; never their rules, durations or sources.
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
@@ -608,6 +656,12 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
   }, "resolutionResult.broadcast");
 }
 
+function instanceShares(state) {
+  return normalizeArray(state.results?.targetResolution?.targetContexts)
+    .filter(context => !context?.excluded && context.target && Number.isInteger(context.instances) && (context.instances > 1))
+    .map(context => ({target: mutationTargetIdentity(context.target), count: context.instances}));
+}
+
 /** A damage resolution's redirected results as the card shows them: whose damage it was, and who took it. */
 function publicRedirects(damage) {
   return normalizeArray(damage?.results).filter(result => result?.redirectedFrom && result.target)
@@ -622,11 +676,14 @@ function publicConcentrationOutcomes(decisions) {
       kept: decision.outcome === CONCENTRATION_OUTCOMES.MAINTAINED}));
 }
 
-/** An effect resolution's condition plans as the card shows them: who, which, and whether it ended. */
+/**
+ * An effect resolution's condition plans as the card shows them: who, which, and whether it ended. An Action's plan
+ * targets a target context (`{id: "token:<scene>.<token>", target: <its ref>}`), whose ref the card matches its targets by.
+ */
 function publicEffectOutcomes(effects) {
   return normalizeArray(effects?.mutationPlans).filter(plan => (plan?.type === "conditionEffect") && plan.target
     && Number.isFinite(Number(plan.levels)) && (Number(plan.levels) !== 0))
-    .map(plan => ({target: projectEntityRefForDisclosure(plan.target),
+    .map(plan => ({target: projectEntityRefForDisclosure(mutationTargetIdentity(plan.target)),
       ...(plan.definition?.custom ? {name: stringOrNull(plan.definition.name)} : {conditionId: stringOrNull(plan.conditionId)}),
       removed: Number(plan.levels) < 0}))
     .filter(entry => entry.name || entry.conditionId);

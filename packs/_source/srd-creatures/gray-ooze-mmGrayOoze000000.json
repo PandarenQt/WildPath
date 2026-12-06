@@ -170,6 +170,17 @@
               "provenance": "weapon-base"
             }
           ],
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "item",
+              "item": "held",
+              "outcome": "wear",
+              "wear": {
+                "armor": 10
+              }
+            }
+          ],
           "label": "Pseudopod"
         },
         "ruleElements": []

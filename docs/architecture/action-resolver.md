@@ -150,7 +150,11 @@ successfully.
   fails
 - with a `snapshotActor` (the Foundry runtime's), spends each payment from what its payer holds at commit
   (`rebaseActorResourceMutationPlan`: each resource keeps its own change, one write at a time per creature), refuses
-  it when what is left no longer pays, and a rollback gives back only its own spend, as durability commits do
+  it when what is left no longer pays (a counted spend, movement included, checked again against what is left now),
+  and a rollback gives back only its own spend, as durability commits do
+- commits a plan with `whenDropped` only while the Action's damage, as it committed, still drops one of its creatures
+  to 0 (a rescue's payment, Dark One's Blessing's reward); one that no longer holds writes nothing and is left out
+- passes `{wildpath: {byAction: true}}` on the Action's effect creations and updates, for the hooks that answer them
 - records the payment-committed event and final complete step
 - is the commit step of the staged pipeline
 
@@ -158,7 +162,7 @@ successfully.
 
 - create or resume a serializable `ResolutionState`
 - pause for required Action Configuration choices
-- pause for target selection or target refinement
+- pause for target refinement of offered candidates (a required target with none targeted or offered fails with `NO_TARGETS`)
 - pause for attack/save/damage roll input using typed roll requests
 - reject stale responses whose resolution id, request id, or request type does not match
 - preserve completed stage ids so resumed work does not rerun earlier stages

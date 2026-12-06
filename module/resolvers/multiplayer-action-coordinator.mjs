@@ -1,4 +1,4 @@
-import {normalizeRollResponseValue} from "../helpers/rolls.mjs";
+import {normalizeRollResponseValue, ROLL_TYPES} from "../helpers/rolls.mjs";
 import {
   RESOLUTION_REQUEST_TYPES,
   RESOLUTION_STATE_STATUS,
@@ -27,6 +27,8 @@ import {
   validateResolutionSocketEnvelope
 } from "../helpers/multiplayer-authority.mjs";
 import {DISCLOSURE_CLASSIFICATIONS, isPrivateDisclosure} from "../helpers/multiplayer-disclosure.mjs";
+import {configurationDeclined} from "../helpers/action-configuration.mjs";
+import {REACTION_WINDOW_STATUS} from "./reaction-resolver.mjs";
 import {ROLL_CODES, ROLL_PROVENANCE_TYPES, ROLL_PROVIDER_OUTCOMES, ROLL_VISIBILITY, normalizeRollVisibility} from "../helpers/rolls.mjs";
 
 const MAX_PROMPT_ATTEMPTS = 3;
@@ -63,6 +65,8 @@ export function createMultiplayerActionCoordinator({
   notify=null,
   publishResult=null,
   afterCompleted=null,
+  afterChildCompleted=null,
+  afterChildResumed=null,
   afterCancelled=null,
   onClientReady=null
 }={}) {
@@ -105,8 +109,10 @@ export function createMultiplayerActionCoordinator({
      * `resolved` is what the intent translator returns. The record runs, routes and commits like any other,
      * and `onComplete` fires once it is finished. `initiatorUserId`: the user on whose behalf it runs (a follow-up of
      * that user's own Action), who then answers its creature's choices and gets its result; else the authority itself.
+     * `holdsActor`: part of its creature's own Action (a drawn ray), so that creature acts again only once it is done,
+     * follow-ups included; an area's tick or a Trigger never holds its creature.
      */
-    async resolveAuthorityAction({resolutionId, resolved, onComplete=null, initiatorUserId=null}={}) {
+    async resolveAuthorityAction({resolutionId, resolved, onComplete=null, initiatorUserId=null, holdsActor=false}={}) {
       if ( activeGMId() !== localUserId ) return failure(MULTIPLAYER_AUTHORITY_CODES.WRONG_AUTHORITY,
         "Only the active GM may start an authoritative Action.");
       if ( !resolved?.ok ) return resolved ?? failure(MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, "No resolved Action.");
@@ -114,7 +120,7 @@ export function createMultiplayerActionCoordinator({
       const options = resolved.options ?? resolved;
       const record = {
         resolutionId, initiatorUserId: initiatorUserId ?? localUserId, authorityUserId: localUserId, state: null, host: null,
-        options: {...options, id: resolutionId}, onComplete,
+        options: {...options, id: resolutionId}, onComplete, holdsActor: holdsActor === true,
         services: resolved.services ?? options.services ?? {targetActors: options.targetActors ?? null},
         requestContext: resolved.requestContext ?? options.requestContext ?? {}, localCommitAllowed: false,
         requestExpectations: new Map(), processedRequestIds: new Set(), routedRequestIds: new Set(),
@@ -122,6 +128,14 @@ export function createMultiplayerActionCoordinator({
       };
       records.set(resolutionId, record);
       return advanceRecord(record);
+    },
+    /**
+     * Tells another user, as a refusal in its words (`reason`), why an Action the authority would have run for them did not
+     * run (a used Action with no creature to act on, or one its rules refused). Nothing for this client's own user.
+     */
+    async tellUser({userId, resolutionId, reason}={}) {
+      if ( !userId || (userId === localUserId) ) return {ok: false};
+      return sendError({resolutionId, recipientUserId: userId, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED, reason});
     },
     /** Requests this authority is waiting on another user to answer, for the GM's Rules Inspector. */
     waitingRequests() {
@@ -392,10 +406,12 @@ export function createMultiplayerActionCoordinator({
       reason: "No authoritative action intent resolver is registered."
     });
 
+    // Sanitized once: the guard below reads the same `resolutionKind` the resolver routes on.
+    const intent = sanitizeActionIntentPayload(envelope.payload);
     let resolved;
     try {
       resolved = await actionIntentResolver({
-        intent: sanitizeActionIntentPayload(envelope.payload),
+        intent,
         envelope,
         coordinator: api
       });
@@ -421,9 +437,14 @@ export function createMultiplayerActionCoordinator({
     // One Action at a time for a creature: a second one while the first waits (a reroll offer, a target's save) would pay
     // from the same remaining Actions and slots, so both would cost one; and until the first's follow-ups are written (a
     // draw's noRepeat record, the attacks it made this turn), so the second reads them.
+    // Also while an Action run as part of its own is resolving (`holdsActor`: a drawn Eye Rays ray), and from the first's
+    // afterCompleted until the work it said to wait for has settled (`held`: starting and running that ray), so its next
+    // target is picked on the battlefield the last one left (Q27). A move waits only for another move (Q98 (d) default).
     const acting = options.actor ?? null;
-    if ( acting && [...records.values()].some(other => other.intentId && (other.options?.actor === acting)
-      && (!isTerminalState(other.state) || other.followingUp)) ) {
+    const movement = intent.resolutionKind === "movement";
+    if ( acting && [...records.values()].some(other => (other.intentId || other.holdsActor)
+      && sameActor(other.options?.actor, acting) && (!movement || other.movement)
+      && (!isTerminalState(other.state) || other.followingUp || other.held)) ) {
       return sendError({
         resolutionId: envelope.resolutionId,
         recipientUserId: envelope.senderUserId,
@@ -438,6 +459,7 @@ export function createMultiplayerActionCoordinator({
       authorityUserId: localUserId,
       state: resolved.host?.state ?? null,
       host: resolved.host ?? null,
+      movement,
       options: {
         ...options,
         id: envelope.resolutionId
@@ -493,6 +515,8 @@ export function createMultiplayerActionCoordinator({
         continue;
       }
 
+      await resumedFollowUps(record);
+      if ( record.cancelled ) return cancelledByGM(record);
       const execution = activeResolutionExecution(record.state);
       rememberResolutionState(record, execution.state);
 
@@ -524,12 +548,14 @@ export function createMultiplayerActionCoordinator({
       if ( isTerminalState(execution.state) ) {
         if ( execution.nested ) {
           await publishChildResult(record, execution.state);
+          await childFollowUps(record, execution.state);
           const completed = completeActiveChildResolution(record, execution);
           record.state = completed.state;
           rememberResolutionState(record, record.state);
           if ( !completed.ok && activeResolutionExecution(record.state, execution.state.id) ) {
             return sendAuthorityError(record, completed);
           }
+          deferResumedFollowUps(record, execution.state, completed);
           continue;
         }
         return sendResolutionResult(record, {ok: record.state.status === RESOLUTION_STATE_STATUS.COMPLETED});
@@ -1011,15 +1037,16 @@ export function createMultiplayerActionCoordinator({
 
   /**
    * A reaction is an Action too: its completed child posts its own card, once, authored by the reactor's controller,
-   * in that user's message mode (public, GM-only, blind) as their responses in this resolution carried it.
+   * in that user's message mode (public, GM-only, blind) as their responses in this resolution carried it. A declined one
+   * ("Not now") did nothing and posts none.
    */
   async function publishChildResult(record, state) {
-    if ( (typeof publishResult !== "function") || (state.status !== RESOLUTION_STATE_STATUS.COMPLETED) ) return;
+    if ( (typeof publishResult !== "function") || (state.status !== RESOLUTION_STATE_STATUS.COMPLETED)
+      || configurationDeclined(state.configuration) ) return;
     record.publishedChildIds ??= new Set();
     if ( record.publishedChildIds.has(state.id) ) return;
     record.publishedChildIds.add(state.id);
-    const initiatorUserId = lookupControllerUserIds(record.services?.reactions?.controllerUserIdsByActor,
-      stateSourceRefs(state))[0] ?? null;
+    const initiatorUserId = childInitiatorUserId(record, state);
     try {
       const sanitized = sanitizeResolutionResultForTransport({state, result: {ok: true},
         authorityUserId: record.authorityUserId, initiatorUserId});
@@ -1029,6 +1056,67 @@ export function createMultiplayerActionCoordinator({
         result: projectResolutionResultForCard(sanitized, {messageMode, initiatorUserId, gmUserIds: gmUserIds()})});
     } catch (error) {
       (logger ?? console).warn("Wild Path | Result publication failed", error);
+    }
+  }
+
+  /** The user who answered a reaction for its creature (its controller), who authors its card and its follow-ups. */
+  function childInitiatorUserId(record, state) {
+    return lookupControllerUserIds(record.services?.reactions?.controllerUserIdsByActor, stateSourceRefs(state))[0] ?? null;
+  }
+
+  /**
+   * A completed reaction's own follow-ups on the authority (its aimed push: Gathered Swarm's), once, before its parent
+   * goes on; they never change its outcome. Only its own state: its parent's options (an Item's landing) are not its own.
+   */
+  async function childFollowUps(record, state) {
+    if ( (typeof afterChildCompleted !== "function") || (state.status !== RESOLUTION_STATE_STATUS.COMPLETED) ) return;
+    record.followedChildIds ??= new Set();
+    if ( record.followedChildIds.has(state.id) ) return;
+    record.followedChildIds.add(state.id);
+    try {
+      // Its creature and its reactor's user: a cast's `action.cast` Triggers run on its behalf.
+      await afterChildCompleted({resolutionId: state.id, state, actor: actorForResolutionState(record, state),
+        initiatorUserId: childInitiatorUserId(record, state)});
+    } catch (error) {
+      (logger ?? console).warn("Wild Path | Reaction follow-up failed", error);
+    }
+  }
+
+  /**
+   * A completed reaction's follow-ups that read what its parent became (`afterChildResumed`: its Triggers and the Actions it
+   * uses, one only once the attack it answers missed), once each. Held until its window has closed (resumedFollowUps), as
+   * the window may offer another creature's reaction (siblingReoffer) that changes the outcome again (a Shield after a
+   * Glorious Defense turns the hit into a miss).
+   */
+  function deferResumedFollowUps(record, state, completed) {
+    if ( (typeof afterChildResumed !== "function") || (state.status !== RESOLUTION_STATE_STATUS.COMPLETED) ) return;
+    record.resumedChildIds ??= new Set();
+    if ( record.resumedChildIds.has(state.id) ) return;
+    record.resumedChildIds.add(state.id);
+    (record.resumedFollowUps ??= []).push({state, parent: completed.parent ?? null, windowId: completed.window?.id ?? null});
+  }
+
+  /**
+   * The held follow-ups whose window is no longer open on their parent, with that parent as it now stands (each window's
+   * reactions judged), before it goes on.
+   */
+  async function resumedFollowUps(record) {
+    if ( !record.resumedFollowUps?.length ) return;
+    const due = [];
+    record.resumedFollowUps = record.resumedFollowUps.filter(entry => {
+      const parent = entry.parent?.id ? activeResolutionExecution(record.state, entry.parent.id)?.state ?? null : null;
+      const open = (parent?.metadata?.reactionWindows ?? []).some(window => (window.id === entry.windowId)
+        && ![REACTION_WINDOW_STATUS.CLOSED, REACTION_WINDOW_STATUS.CANCELLED].includes(window.status));
+      if ( !open ) due.push({...entry, parent: parent ?? entry.parent});
+      return open;
+    });
+    for ( const {state, parent} of due ) {
+      try {
+        await afterChildResumed({resolutionId: state.id, state, parent, actor: actorForResolutionState(record, state),
+          initiatorUserId: childInitiatorUserId(record, state)});
+      } catch (error) {
+        (logger ?? console).warn("Wild Path | Reaction follow-up failed", error);
+      }
     }
   }
 
@@ -1087,8 +1175,9 @@ export function createMultiplayerActionCoordinator({
     });
     const sent = await sendEnvelope(envelope);
     // Presentation (e.g. a chat card) sees only the public projection, with the rolls its readers may see, and never
-    // changes the outcome; it comes before the follow-ups, so their own cards (a fall, a Graze) come after it.
-    if ( typeof publishResult === "function" ) {
+    // changes the outcome; it comes before the follow-ups, so their own cards (a fall, a Graze) come after it. A declined
+    // Action ("Not now": configurationDeclined) did nothing, so it posts no card.
+    if ( (typeof publishResult === "function") && !configurationDeclined(record.state?.configuration) ) {
       try {
         const messageMode = record.options?.context?.messageMode ?? null;
         await publishResult({
@@ -1106,9 +1195,17 @@ export function createMultiplayerActionCoordinator({
     // Authority follow-ups (e.g. a lasting area's Region) run once the outcome is committed; they never change it.
     if ( (typeof afterCompleted === "function") && (record.state?.status === RESOLUTION_STATE_STATUS.COMPLETED) ) {
       try {
-        // `used`: a user's own Action (its intent), not one the authority started itself (an area's tick, a Trigger's).
-        await afterCompleted({resolutionId: record.resolutionId, options: record.options, state: record.state,
-          used: Boolean(record.intentId), initiatorUserId: record.initiatorUserId});
+        // `used`: a user's own Action (its intent), not one the authority started itself (an area's tick, a Trigger's);
+        // `ownUse`: one the authority ran as part of that creature's own (`holdsActor`: a used Action, a drawn ray).
+        const after = await afterCompleted({resolutionId: record.resolutionId, options: record.options, state: record.state,
+          used: Boolean(record.intentId), ownUse: record.holdsActor, initiatorUserId: record.initiatorUserId});
+        // `holdUntil`: work it started and does not await (the Actions its drawn options use, which wait on prompts), its
+        // creature held until it settles; set before `followingUp` clears, so there is no gap.
+        if ( typeof after?.holdUntil?.then === "function" ) {
+          record.held = true;
+          const release = () => { record.held = false; };
+          after.holdUntil.then(release, release);
+        }
       } catch (error) {
         (logger ?? console).warn("Wild Path | Post-resolution step failed", error);
       }
@@ -1117,7 +1214,7 @@ export function createMultiplayerActionCoordinator({
     if ( (typeof afterCancelled === "function") && (record.state?.status === RESOLUTION_STATE_STATUS.CANCELLED) ) {
       try {
         await afterCancelled({resolutionId: record.resolutionId, options: record.options, state: record.state,
-          initiatorUserId: record.initiatorUserId});
+          used: Boolean(record.intentId), initiatorUserId: record.initiatorUserId});
       } catch (error) {
         (logger ?? console).warn("Wild Path | Post-cancellation step failed", error);
       }
@@ -1280,6 +1377,8 @@ export function createMultiplayerActionCoordinator({
     });
     return {
       ...completed,
+      // The parent as it resumed, its outcome judged again (afterChildResumed reads it).
+      parent: completed.state,
       state: replaceResolutionInTree(record.state, execution.parentPath, completed.state)
     };
   }
@@ -1622,6 +1721,15 @@ function sourceControllerUserIdsForRequest(record, request, state=null) {
 function targetControllerUserIdsForRequest(record, request, state=null) {
   const perRequest = record.requestContext.targetControllerUserIdsByRequestId?.[request.id];
   if ( perRequest ) return uniqueStrings(perRequest);
+  // The creature it asks first: a saving throw's roller is its roll's source (its target is the Action's user), any other
+  // request's its target (a Legendary Resistance's saver). Its own controllers, an Action's target's or a reaction's
+  // creature's, so a reaction's caster that was its Action's target is never asked for another's save.
+  const rollRequest = request?.payload?.rollRequest;
+  const asked = (rollRequest?.type === ROLL_TYPES.SAVING_THROW) ? refsFromObject(rollRequest.source) : requestTargetRefs(request);
+  for ( const map of [record.requestContext.targetControllerUserIdsByTargetRef, record.services?.reactions?.controllerUserIdsByActor] ) {
+    const own = lookupControllerUserIds(map, asked);
+    if ( own.length ) return own;
+  }
   const refs = uniqueStrings([
     ...requestTargetRefs(request),
     ...requestSourceRefs(request),
@@ -1750,6 +1858,11 @@ function isTerminalState(state) {
     RESOLUTION_STATE_STATUS.FAILED,
     RESOLUTION_STATE_STATUS.CANCELLED
   ].includes(state?.status);
+}
+
+/** One creature: a synthetic Token Actor resolved again by its uuid may be another instance. */
+function sameActor(a, b) {
+  return (a === b) || (Boolean(a?.uuid) && (a.uuid === b?.uuid));
 }
 
 function failure(code, reason, data={}) {

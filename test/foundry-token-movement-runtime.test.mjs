@@ -697,7 +697,7 @@ test("a mover's own aura enters a creature it sweeps over, without holding the m
     hasCrossingAreas: () => true,
     entered: () => [],
     swept: (token, {position}) => (Number(position?.x) === 50 ? [{region: aura, flag, tokens: [goblin]}] : []),
-    async apply(area, areaFlag, token, event) { applied.push([area.id, token.id, event]); return [{status: "completed"}]; }
+    async apply(area, areaFlag, token, event, options) { applied.push([area.id, token.id, event, options?.swept]); return [{status: "completed"}]; }
   };
   const fixture = movementReactionFixture({count: 0, areas: port});
   fixture.scene.regions = new Map([["aura", aura]]);
@@ -709,8 +709,75 @@ test("a mover's own aura enters a creature it sweeps over, without holding the m
   await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.playerGame});
   assert.equal(fixture.token.movement.state, "pending", "the mover is not held by its own aura");
   assert.equal((await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.gmGame})).ok, true);
-  assert.deepEqual(applied, [["aura", "goblin", "area.entered"]]);
+  assert.deepEqual(applied, [["aura", "goblin", "area.entered", true]], "as its anchor's step (swept), for a mover: \"anchor\" trigger");
   assert.equal(fixture.stopCount(), 0, "the mover's own aura never stops it");
+});
+
+test("a mover's step that presses its own barring emanation across a creature ends it once the step commits", async () => {
+  const pressed = [];
+  const shell = {id: "shell", flags: {wildpath: {area: {label: "Antilife Shell"}}}};
+  const port = {
+    hasCrossingAreas: () => true,
+    entered: () => [],
+    pressed: (token, {position}) => (Number(position?.x) === 50 ? [shell] : []),
+    async press(region) { pressed.push(region.id); }
+  };
+  const fixture = movementReactionFixture({count: 0, areas: port});
+  fixture.scene.regions = new Map([["shell", shell]]);
+  const operation = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+  await approveCheckpoint(fixture, operation);
+  assert.deepEqual(pressed, [], "nothing ends on approval");
+  fixture.token.setOffset({i: 1, j: 0});
+  fixture.token.movement = {...operation, user: PLAYER, state: "pending"};
+  await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.playerGame});
+  assert.equal(fixture.token.movement.state, "pending", "pressing its own area never holds the mover");
+  assert.equal((await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.gmGame})).ok, true);
+  assert.deepEqual(pressed, ["shell"], "it ends once, after the step commits");
+  assert.deepEqual(fixture.notices.player.filter(notice => notice.type === "areaPressed"), [{type: "areaPressed", area: "Antilife Shell"}],
+    "its moving player is told, once (live QA round 1)");
+  assert.deepEqual(fixture.notices.gm.filter(notice => notice.type === "areaPressed"), [], "the GM is told by the area as it ends");
+  assert.equal(fixture.stopCount(), 0, "and the mover goes on");
+});
+
+test("a pressed area ended by the GM's retried payment is told to its moving player", async () => {
+  const pressed = [];
+  const shell = {id: "shell", flags: {wildpath: {area: {label: "Antilife Shell"}}}};
+  const port = {
+    hasCrossingAreas: () => true,
+    entered: () => [],
+    pressed: (token, {position}) => (Number(position?.x) === 50 ? [shell] : []),
+    async press(region) { pressed.push(region.id); }
+  };
+  const fixture = movementReactionFixture({count: 0, areas: port});
+  fixture.scene.regions = new Map([["shell", shell]]);
+  const original = fixture.persistence.updateActor;
+  let fail = true;
+  fixture.persistence.updateActor = async args => {
+    if ( fail ) { fail = false; throw new Error("Test movement payment failure"); }
+    return original(args);
+  };
+  const operation = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+  await approveCheckpoint(fixture, operation);
+  fixture.token.setOffset({i: 1, j: 0});
+  fixture.token.movement = {...operation, user: PLAYER, state: "pending"};
+  await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.playerGame});
+  assert.equal((await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.gmGame})).ok, false);
+  assert.deepEqual(pressed, [], "an unpaid step ends nothing");
+  const {completion} = buildFoundryMovementCompletion({tokenDocument: fixture.token, movement: operation,
+    user: PLAYER, game: fixture.playerGame});
+  await fixture.playerAuthority.commitMovementCompletion(completion);
+  assert.deepEqual(pressed, ["shell"], "the retried payment ends it");
+  assert.deepEqual(fixture.notices.player.filter(notice => notice.type === "areaPressed"), [{type: "areaPressed", area: "Antilife Shell"}],
+    "through the commit message's result too");
+});
+
+test("a movement result for a movement this client never asked for tells it of no ended area", async () => {
+  const fixture = movementReactionFixture({count: 0});
+  const result = await fixture.playerAuthority.handleEnvelope(createResolutionSocketEnvelope({messageType: "MOVEMENT_RESULT",
+    senderUserId: OTHER_PLAYER.id, recipientUserId: PLAYER.id, resolutionId: "movement:forged",
+    payload: {result: {ok: true, pressedAreas: ["Wall of Force"]}}}));
+  assert.equal(result.ok, true);
+  assert.deepEqual(fixture.notices.player.filter(notice => notice.type === "areaPressed"), [], "another player can't forge the notice");
 });
 
 test("a step out of a lasting area is affected on leaving it, and the mover goes on", async () => {
@@ -722,8 +789,13 @@ test("a step out of a lasting area is affected on leaving it, and the mover goes
     hasCrossingAreas: () => true,
     entered: () => [],
     exited: (token, {previous, position}) => (inside(previous) && !inside(position) ? [{region: mire, flag}] : []),
-    async apply(area, areaFlag, token, event) { applied.push([area.id, token.id, event]); return [{status: "completed"}]; }
+    async apply(area, areaFlag, token, event, {position}={}) {
+      applied.push([area.id, token.id, event]);
+      ended.push([position?.x, position?.y]);
+      return [{status: "completed"}];
+    }
   };
+  const ended = [];
   const fixture = movementReactionFixture({count: 0, areas: port});
   fixture.scene.regions = new Map([["mire", mire]]);
   const operation = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
@@ -734,6 +806,8 @@ test("a step out of a lasting area is affected on leaving it, and the mover goes
   assert.equal(fixture.token.movement.state, "pending", "leaving an area does not hold the mover");
   assert.equal((await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.gmGame})).ok, true);
   assert.deepEqual(applied, [["mire", fixture.token.id, "area.exited"]]);
+  assert.deepEqual(ended, [[operation.passed.waypoints[0].x, operation.passed.waypoints[0].y]],
+    "judged where the step ended (an overlapping area takes over what the mire held there)");
   assert.equal(fixture.stopCount(), 0, "nor stops it");
 });
 
@@ -833,6 +907,57 @@ test("the runtime supplies creatures' spaces: a hostile Token blocks a Player's 
   assert.equal((await approve({disposition: 1, to: 1})).approved, false, "ending in an ally's space");
   assert.equal((await approve({blocks: false})).approved, true, "the world setting off: as before");
   assert.equal((await approve({user: GM})).approved, true, "the GM's own drag");
+});
+
+test("the runtime supplies area bars: a ward refuses a creature's walk into it, the GM's drag too", async () => {
+  const approve = async ({user=PLAYER, bars={}, to=2}={}) => {
+    const fixture = createMovementRuntimeFixture();
+    fixture.scene.regions = [{id: "ward", flags: {wildpath: {area: {label: "Ward", topology: "square", fields: [{x: 2, y: 0}],
+      attached: false, band: {bottom: null, top: null}, sourceTokenId: null, persistence: {triggers: [], ...(bars ? {bars} : {})}}}}}];
+    const game = (user === GM) ? fixture.gmGame : fixture.playerGame;
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token,
+      movement: movementOperation(fixture.token, {offsets: [{i: 1, j: 0}, {i: to, j: 0}]}), user, game});
+    return ((user === GM) ? fixture.gmAuthority : fixture.playerAuthority).requestMovementApproval(intent);
+  };
+  const barred = await approve();
+  assert.deepEqual([barred.approved, barred.code, barred.reason], [false, "AREA_BARRED", "Ward bars it from entering."]);
+  assert.equal((await approve({user: GM})).code, "AREA_BARRED", "the GM moves monsters, so its drags are judged too");
+  assert.equal((await approve({to: 1})).approved, true, "up to its edge");
+  assert.equal((await approve({bars: null})).approved, true, "an area without bars");
+});
+
+test("a Player's move claimed as forced or teleport is refused, so it cannot skip a ward's voluntary-only bars", async () => {
+  const approve = async ({user=PLAYER, kind}) => {
+    const fixture = createMovementRuntimeFixture();
+    fixture.scene.regions = [{id: "ward", flags: {wildpath: {area: {label: "Ward", topology: "square", fields: [{x: 2, y: 0}],
+      attached: false, band: {bottom: null, top: null}, sourceTokenId: null, persistence: {triggers: [], bars: {}}}}}}];
+    const game = (user === GM) ? fixture.gmGame : fixture.playerGame;
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token,
+      movement: movementOperation(fixture.token, {offsets: [{i: 1, j: 0}, {i: 2, j: 0}], kind}), user, game});
+    assert.equal(intent.movementKind, kind);
+    return ((user === GM) ? fixture.gmAuthority : fixture.playerAuthority).requestMovementApproval(intent);
+  };
+  for ( const kind of ["forced", "teleport"] ) {
+    const claimed = await approve({kind});
+    assert.deepEqual([claimed.approved, claimed.reason], [false, "Only the authority moves a creature by force or teleport."], kind);
+    const gm = await approve({user: GM, kind});
+    assert.notEqual(gm.code, "AREA_BARRED", `the GM's ${kind} move is not judged by the voluntary bars`);
+  }
+});
+
+test("the runtime judges area bars on a move that only changes elevation, through a banded area's top", async () => {
+  const rise = async bars => {
+    const fixture = createMovementRuntimeFixture();
+    fixture.scene.regions = [{id: "ward", flags: {wildpath: {area: {label: "Ward", topology: "square", fields: [{x: 0, y: 0}],
+      attached: false, band: {bottom: 0, top: 10}, sourceTokenId: null, persistence: {triggers: [], bars}}}}}];
+    const movement = movementOperation(fixture.token, {offsets: [{i: 0, j: 0}]});
+    movement.destination.elevation = 30;
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token, movement, user: PLAYER, game: fixture.playerGame});
+    return fixture.playerAuthority.requestMovementApproval(intent);
+  };
+  const kept = await rise({way: "out"});
+  assert.deepEqual([kept.approved, kept.code, kept.reason], [false, "AREA_BARRED", "Ward bars it from leaving."]);
+  assert.equal((await rise({way: "in"})).code === "AREA_BARRED", false, "leaving is not barred by way in");
 });
 
 /* -------------------------------------------- */
@@ -1166,6 +1291,8 @@ function createMovementRuntimeFixture({
     ...(duplicateCacheLimit ? {duplicateCacheLimit} : {})
   };
   const semanticEvents = {player: [], gm: []};
+  // What each authority hands its client to tell its user (the runtime's notify).
+  const notices = {player: [], gm: []};
   const pauseAdapter = createFoundryV14ReactionPauseAdapter();
   const coordinator = reactionServices ? createMultiplayerActionCoordinator({userId: GM.id,
     users: () => hub.userDirectory(), activeGMUserId: GM.id, transport: gmTransport}) : null;
@@ -1176,6 +1303,7 @@ function createMovementRuntimeFixture({
     transport: playerTransport,
     game: playerGame,
     reactionPauseAdapter: pauseAdapter,
+    notify: event => notices.player.push(event),
     onAutomationEvent: event => semanticEvents.player.push(event)
   });
   const gmAuthority = createMultiplayerMovementAuthority({
@@ -1188,6 +1316,7 @@ function createMovementRuntimeFixture({
     ...(reactionServices ? {reactionServices, actionCoordinator: coordinator} : {}),
     ...(beforeStepReaction ? {beforeStepReaction} : {}),
     ...(areas ? {areas} : {}),
+    notify: event => notices.gm.push(event),
     onAutomationEvent: event => {
       semanticEvents.gm.push(structuredClone(event));
       onAutomationEvent?.(event);
@@ -1209,6 +1338,7 @@ function createMovementRuntimeFixture({
     gmAuthority,
     persistence,
     semanticEvents,
+    notices,
     warnings: [],
     coordinator,
     playerTransport,
@@ -3685,4 +3815,11 @@ test("outside an encounter a move is not limited by Speed; in a started combat i
   assert.equal(movementTracked(back.actor, {game: back.playerGame}), true);
   assert.equal(movementTracked(back.actor, {game: {combats: [{started: false, combatants: [{actor: back.actor}]}]}}), false, "a combat not started");
   assert.equal(movementTracked(back.actor, {game: {}}), true, "no world to tell: tracked");
+  // A summon with no turn of its own moves in its caster's encounter (Q99 (c)), not freely.
+  const eye = {uuid: "Actor.eye", system: {companion: {controllers: ["Actor.caster"]}}};
+  const fight = started => ({combats: [{started, combatants: [{actor: {uuid: "Actor.caster"}, tokenId: "caster"}]}]});
+  assert.equal(movementTracked(eye, {game: fight(true)}), true, "its controller fighting");
+  assert.equal(movementTracked(eye, {game: fight(false)}), false, "its controller's combat not started");
+  assert.equal(movementTracked({...eye, system: {companion: {controllers: ["Actor.other"]}}}, {game: fight(true)}), false,
+    "controlled by another, not fighting");
 });

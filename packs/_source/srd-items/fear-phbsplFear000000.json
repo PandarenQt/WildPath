@@ -71,6 +71,13 @@
             "expiry": "turnStart"
           },
           "concentration": true
+        },
+        {
+          "id": "drops",
+          "type": "item",
+          "item": "held",
+          "outcome": "drop",
+          "saveOutcomePolicy": "failure"
         }
       ],
       "configuration": [

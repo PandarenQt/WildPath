@@ -70,7 +70,20 @@
       "system": {
         "active": true,
         "description": "<p>The air elemental can enter a creature's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "air-form-occupancy-enter",
+            "type": "Modifier",
+            "data": {
+              "domains": [
+                "occupancy.enter"
+              ],
+              "modifierType": "untyped",
+              "value": 1
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -289,7 +302,8 @@
                     "faces": 10
                   },
                   {
-                    "type": "spellcasting-modifier"
+                    "type": "ability-modifier",
+                    "ability": "might"
                   }
                 ]
               },

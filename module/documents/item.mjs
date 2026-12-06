@@ -1,9 +1,10 @@
 import {buildFoundryActionUseIntent} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
 import {placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
-import {areaClickCount} from "../adapters/foundry-v14-area-placement.mjs";
-import {ownArea, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaClickCount, areaPlacementCount} from "../adapters/foundry-v14-area-placement.mjs";
+import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
+import {searchHidden} from "../adapters/foundry-v14-search.mjs";
 import {promptActionConfiguration} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {isUnprepared} from "../helpers/spellcasting.mjs";
@@ -15,6 +16,8 @@ import {countedRollTotal} from "../helpers/rolls.mjs";
 import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {resolveActionConfiguration} from "../helpers/action-configuration.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
+import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
+import {createEffectGrantedItems} from "../helpers/effect-sources.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
 async function chooseTestSkill(actor, skills, name) {
@@ -148,6 +151,10 @@ export default class WildPathItem extends Item {
       await this.actor.createEmbeddedDocuments("Item", carried.map(action => foundry.utils.mergeObject(foundry.utils.deepClone(action),
         {"flags.wildpath.grantedBy": this.id})));
     }
+    // Its bindings' Actions (an infusion's), as it reaches a new holder: V14 runs no _onCreate for effects made with it.
+    if ( this.actor ) for ( const effect of this.effects ?? [] ) {
+      if ( effect.flags?.wildpath?.enchantment?.grantedActions?.length ) await createEffectGrantedItems(effect, this.actor);
+    }
     const ids = this.flags?.wildpath?.grants;
     const pack = this.actor && ids?.length ? foundry.utils.parseUuid(this._stats?.compendiumSource ?? "")?.collection : null;
     if ( !pack?.getDocuments ) return;
@@ -170,7 +177,7 @@ export default class WildPathItem extends Item {
       return false;
     }
     if ( (level <= 0) || (level <= highestSpellLevel(this.actor)) ) return true;
-    const total = countedRollTotal(await this.actor.rollTest?.({ability}));
+    const total = countedRollTotal(await this.actor.rollTest?.({ability, judged: true}));
     // A check closed unrolled (physical dice) is no failure: the scroll is kept, unread.
     if ( total == null ) return false;
     if ( total >= (10 + level) ) return true;
@@ -208,7 +215,11 @@ export default class WildPathItem extends Item {
     // action bar button gives (the authority checks it again when it commits).
     const controller = controllerRef ? (globalThis.fromUuidSync?.(controllerRef) ?? null) : null;
     const i18n = globalThis.game?.i18n;
-    const unavailable = actionUnavailableReason({actor: this.actor, action: this, controller, localize: key => i18n?.localize?.(key) ?? key});
+    // Its Token as the action bar takes it (the controlled one, else its first), for an eligible creature in its range.
+    const sourceToken = globalThis.canvas?.tokens?.controlled?.find(token => token.actor === this.actor)?.document
+      ?? this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
+    const unavailable = actionUnavailableReason({actor: this.actor, action: this, controller, localize: key => i18n?.localize?.(key) ?? key,
+      targetInRange: definition => eligibleTargetInRange(definition, sourceToken)});
     if ( unavailable ) {
       globalThis.ui?.notifications?.warn?.(i18n.format("WILDPATH.ITEM.Unavailable", {name: this.name,
         reason: i18n.format(unavailable.key, {name: unavailable.name, by: unavailable.by ?? ""})}));
@@ -248,15 +259,20 @@ export default class WildPathItem extends Item {
     const moving = definition.ok ? definition.definition?.moveArea : null;
     if ( moving ) {
       const sourceToken = this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
-      const found = sourceToken?.parent ? ownArea(sourceToken.parent, {of: moving.of, actorRef: this.actor.uuid}) : null;
-      if ( !found || !globalThis.canvas?.ready ) {
+      const own = sourceToken?.parent ? areasLeftBy(sourceToken.parent, {of: moving.of, actorRef: this.actor.uuid}) : [];
+      if ( !own.length || !globalThis.canvas?.ready ) {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.AREA.NothingToMove"));
         return false;
       }
-      const area = await placeFoundryArea({sourceToken, definition: {targeting: {type: "area"},
-        area: {shape: found.flag.shape, size: {value: found.flag.size, unit: "ft"}}}});
-      if ( !area ) return false;
-      built.intent.area = area;
+      // `each`: every one it left, in turn, the one moving shown where it is (a Ring of Shooting Stars' spheres).
+      const moves = [];
+      for ( const found of moving.each ? own : own.slice(0, 1) ) {
+        const area = await placeFoundryArea({sourceToken, definition: {targeting: {type: "area"}, area: areaOfFlag(found.flag)},
+          marked: moving.each ? found.flag.fields : []});
+        if ( !area ) return false;
+        moves.push({regionId: found.region.id, points: area.points});
+      }
+      built.intent.area = {points: moves[0].points, ...(moving.each ? {moves} : {})};
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
     }
     // An area is placed on the canvas first; the authority derives its fields and targets from these clicks.
@@ -272,6 +288,12 @@ export default class WildPathItem extends Item {
       const placing = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? definition.definition) : definition.definition;
       const area = areaClickCount(placing) ? await placeFoundryArea({definition: placing, sourceToken}) : {points: []};
       if ( !area ) return false;
+      // Several lasting areas from one use (`persistence.count`): each other one placed in turn.
+      for ( let more = areaPlacementCount(placing) - 1; more > 0; more-- ) {
+        const next = await placeFoundryArea({definition: placing, sourceToken});
+        if ( !next ) return false;
+        (area.more ??= []).push(next.points);
+      }
       built.intent.area = area;
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
     }
@@ -297,12 +319,12 @@ export default class WildPathItem extends Item {
       built.intent.teleport = {point: landing.points[0]};
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
     }
-    // An aimed push lands its one targeted creature where its user clicks (Telekinesis).
+    // An aimed push lands its one targeted creature where its user clicks (Telekinesis), or its user on a self-targeted one.
     const aimed = definition.ok ? definition.definition?.push : null;
     if ( aimed?.choose ) {
       const sourceToken = this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
       const targets = [...(globalThis.game?.user?.targets ?? [])].map(target => target.document ?? target);
-      const targetToken = (targets.length === 1) ? targets[0] : null;
+      const targetToken = (definition.definition.targeting?.type === "self") ? sourceToken : ((targets.length === 1) ? targets[0] : null);
       if ( !sourceToken || !targetToken || !globalThis.canvas?.ready || (targetToken.parent !== globalThis.canvas.scene) ) {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.PUSH.NoTarget"));
         return false;
@@ -328,7 +350,14 @@ export default class WildPathItem extends Item {
     if ( !declared.ok ) {
       globalThis.ui?.notifications?.warn?.(declared.reason ?? `Unable to use ${this.name}.`);
     }
-    if ( declared.ok && skill ) await this.actor.rollTest?.({skill});
+    if ( declared.ok && skill ) {
+      // A skill its test finds with (Search's Perception) also finds the hidden whose DC it meets: the GM searches from
+      // the card this Action's check rolled, spoken by its Token.
+      const search = (test.finds ?? []).includes(skill);
+      const token = search ? (this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null) : null;
+      const result = await this.actor.rollTest?.({skill, ...(token ? {search: true, token} : {})});
+      if ( result?.messageId && token ) await searchHidden(result.messageId);
+    }
     return declared.ok === true;
   }
 }

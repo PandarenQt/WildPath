@@ -1,26 +1,32 @@
 import {startedContagions} from "../adapters/foundry-v14-contagions.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
-import {requestShownDice, requestShownRoll} from "../adapters/foundry-digital-roll-provider.mjs";
+import {requestShownDice, requestShownRoll, rollAmount} from "../adapters/foundry-digital-roll-provider.mjs";
+import {swapTokens} from "../adapters/foundry-v14-teleport.mjs";
+import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {combatTurnContext, creatureToken} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
+import {summonerFromToken, summonTokenOf} from "../helpers/related-creatures.mjs";
 import {requiresContext} from "../helpers/combat.mjs";
+import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {pruneActorPools} from "../helpers/migrations.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
-import {effectAddedDice, effectGiverActor, hostedRules} from "../helpers/effect-sources.mjs";
+import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
-  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, forbiddingRule, unaffectingRule,
+  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, normalizeRuleElementType,
-  armorClassesFromRuleElements
+  armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements
 } from "../helpers/rule-elements.mjs";
-import {DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, itemContributesWhileTransformed} from "../helpers/transformations.mjs";
+import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, itemContributesWhileTransformed} from "../helpers/transformations.mjs";
 import {trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
-import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
+import {selectTableRows} from "../helpers/value-expressions.mjs";
 import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
-import {effectiveSpellcasting, hitDiceSpend, hitDiePoolId, longRestHitDice} from "../helpers/spellcasting.mjs";
+import {effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, hitDiePoolId, longRestHitDice} from "../helpers/spellcasting.mjs";
 import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, resolveActorCheckStatistic, resolveActorSaveStatistic}
   from "../helpers/combat-statistics.mjs";
 import {ROLL_TYPES, bonusDiceRequest, combineRollModes, countedRollTotal, createD20RollRequest, d20FormulaWith} from "../helpers/rolls.mjs";
@@ -34,35 +40,9 @@ import {
   validateTurnRecoveryContext
 } from "../helpers/combat.mjs";
 
-/**
- * An amount regained on a rest, its dice rolled first by the dice policy, one after another: `{total, rolls}`, or null
- * when a die is closed unrolled.
- */
-async function rollAmount(expression, context, title) {
-  const rolls = [];
-  let closed = false;
-  const roll = async node => {
-    if ( !node || (typeof node !== "object") ) return node;
-    if ( node.type === "dice" ) {
-      const shown = closed ? null : await requestShownDice(`${node.number ?? 1}d${node.faces}`, {title});
-      if ( !shown ) closed = true;
-      else rolls.push(shown.roll);
-      return {...node, total: (shown?.result.total ?? 0) + (Number(node.bonus) || 0)};
-    }
-    const next = {...node};
-    if ( Array.isArray(next.terms) ) {
-      const terms = [];
-      for ( const term of next.terms ) terms.push(await roll(term));
-      next.terms = terms;
-    }
-    for ( const key of ["value", "left", "right", "numerator", "denominator"] ) if ( next[key] ) next[key] = await roll(next[key]);
-    return next;
-  };
-  const rolled = await roll(expression);
-  if ( closed ) return null;
-  const result = evaluateValueExpression(rolled, context);
-  return {total: result.ok ? Math.floor(result.value) : 0, rolls};
-}
+/** The stored pool a grant (`GrantResource`) backs, starting at `value` (at most its maximum). */
+const grantedPool = ({id, label, maximum, recovery}, value) => ({id, label: label || id, base: 0, bonus: 0, max: maximum,
+  value: Math.min(value, maximum), recovery: ["turn", "shortRest", "longRest"].includes(recovery) ? recovery : "none"});
 
 /** An Item's identifier, else its name as one ("Fighter" is "fighter"). */
 const identifierOf = item => item.system?.identifier || String(item.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -142,6 +122,7 @@ export default class WildPathActor extends Actor {
       foundry.utils.setProperty(changes, "system.resources.health.value", health.value);
       ui.notifications?.info(game.i18n.format("WILDPATH.NOTIFY.NoHealing", {name: this.name}));
     }
+    if ( !options?.wildpath?.notHealing && !undo ) this.receiveHealing(changes);
     // Nor gain Temporary Hit Points (`ResourceCap` on `temporaryHealth` at 0: a swarm).
     const gained = foundry.utils.getProperty(changes, "system.resources.health.temp");
     if ( Number.isFinite(gained) && (gained > (Number(health?.temp) || 0)) && (this.system.resourceCaps?.temporaryHealth === 0) && !undo ) {
@@ -157,6 +138,33 @@ export default class WildPathActor extends Actor {
     return allowed;
   }
 
+  /**
+   * Hit Points it regains in `changes` gain its `healing.received` Modifiers (Boon of Fortitude: its Fortitude modifier),
+   * within its maximum and never below what it had. One with a `pool` (`metadata.fromPool`) counts only while that pool
+   * has a use and spends one, once it has had a turn in a started combat it fights in: a pool refilled each turn is "until
+   * the start of your next turn". Outside combat, and before its first turn in one (its pool may still be spent from the
+   * last), it is never used up, as a once-a-turn rule. Nothing is spent when nothing is added (healed to full).
+   * shortcut: a dice Modifier (Chef's 1d8) adds nothing, a rolled-back heal keeps its pool spent, and before its first turn
+   * in a combat it is not limited; upgrade when content needs them.
+   */
+  receiveHealing(changes) {
+    const health = this.system?.resources?.health;
+    const raised = foundry.utils.getProperty(changes, "system.resources.health.value");
+    if ( !(Number.isFinite(raised) && Number.isFinite(health?.value) && (raised > health.value) && (raised < health.max)) ) return;
+    const pools = foundry.utils.getProperty(changes, "system.pools") ?? this.toObject(true).system?.pools ?? [];
+    const token = creatureToken(this);
+    const combat = combatTurnContext(token, token).targetActed === true;
+    const left = id => Number(pools.find(pool => pool?.id === id)?.value) > 0;
+    const counted = (this.getStatistic("healing.received").applied ?? [])
+      .filter(modifier => Number.isFinite(modifier.value) && !(combat && modifier.metadata?.fromPool && !left(modifier.metadata.fromPool)));
+    const healed = Math.clamp(raised + counted.reduce((sum, modifier) => sum + modifier.value, 0), health.value, health.max);
+    if ( healed === raised ) return;
+    foundry.utils.setProperty(changes, "system.resources.health.value", healed);
+    const spent = new Set(combat ? counted.map(modifier => modifier.metadata?.fromPool).filter(Boolean) : []);
+    if ( spent.size ) foundry.utils.setProperty(changes, "system.pools", pools.map(pool => (spent.has(pool.id)
+      ? {...pool, value: Number(pool.value) - 1} : pool)));
+  }
+
   /** Every client raises the change in health over the creature's visible Tokens. */
   _onUpdate(changed, options, userId) {
     super._onUpdate(changed, options, userId);
@@ -164,6 +172,17 @@ export default class WildPathActor extends Actor {
     // 2024 Polymorph ends once its Temporary Hit Points are gone; the client that took them reverts it.
     if ( (foundry.utils.getProperty(changed, "system.resources.health.temp") === 0) && (userId === game.user.id) && !options.wildpath?.reverting
       && this.transformation?.policy?.untilTemporaryHealthLost ) void this.revertTransformation();
+    // So do its effects that last while it has Temporary Hit Points (`temporaryHealthGone`: Armor of Agathys), ended by the
+    // same client; not by a rollback setting them back, whose Action's effects go with it; nor yet by an Action's own
+    // damage (`endsAfterCommit`), whose transaction ends them once it has committed (target-mutation-commit-resolver).
+    if ( (foundry.utils.getProperty(changed, "system.resources.health.temp") === 0) && (userId === game.user.id)
+      && !options.wildpath?.rollback && !options.wildpath?.endsAfterCommit ) void this.endTemporaryHealthEffects();
+  }
+
+  /** End its effects that last while it has Temporary Hit Points (`temporaryHealthGone`: Armor of Agathys). */
+  endTemporaryHealthEffects() {
+    const gone = [...(this.effects ?? [])].filter(effect => endsOn(effect, "temporaryHealthGone")).map(effect => effect.id);
+    return gone.length ? this.deleteEmbeddedDocuments("ActiveEffect", gone, {wildpath: {endedBy: "temporaryHealthGone"}}) : Promise.resolve([]);
   }
 
   /* -------------------------------------------- */
@@ -197,7 +216,7 @@ export default class WildPathActor extends Actor {
     const transformation = this.transformation;
     const untrained = untrainedArmor(this);
     for ( const owner of this.items ) {
-      if ( !contributes(owner, untrained) ) continue;
+      if ( !contributes(owner, untrained, this) ) continue;
       if ( (owner.type === "action") && (owner.id !== item?.id) ) continue;
       if ( transformation && !contributesWhileTransformed(owner, transformation) ) continue;
       for ( const m of owner.system?.modifiers ?? [] ) {
@@ -218,6 +237,9 @@ export default class WildPathActor extends Actor {
     // What its own data gives it (a vehicle's deck: `occupancy.share`).
     for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(this.system?.ownRules ?? [], {actor: this,
       domain: entry, source: null, context: seen}));
+    // What its summoner's features give it (summonOwners).
+    for ( const owner of this.summonOwners() ) for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(owner.ruleElements,
+      {actor: this, domain: entry, source: owner.source, context: seen}));
 
     // Auras around the creature (game.wildpath.auras), when a roll or defense is read; data preparation leaves them out.
     if ( auras ) for ( const owner of this.auraOwners() ) {
@@ -277,7 +299,7 @@ export default class WildPathActor extends Actor {
   getRollModes(domains, {item=null, context={}}={}) {
     // The auras around it too (Aura of Authority): roll modes are read for a roll, never while preparing.
     const owners = [...grantOwners(this), ...this.auraOwners()];
-    if ( item?.system?.ruleElements?.length ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
+    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
     return rollModesFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system,
       conditions: [...(this.statuses ?? [])], ...context}});
   }
@@ -288,7 +310,7 @@ export default class WildPathActor extends Actor {
    */
   getExtraDamage(domains, {item=null, tags=[], context={}}={}) {
     const owners = grantOwners(this);
-    if ( item?.system?.ruleElements?.length ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
+    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
     // An effect's whose dice are its giver's (`metadata.fromSource`: Inspiring Help's by its sidekick's level), as that
     // creature works them out, the way its added die is (withAddedDice).
     return extraDamageFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system, item, tags,
@@ -302,7 +324,7 @@ export default class WildPathActor extends Actor {
   /** The least its damage dice count as in `domains` (`DamageDieMinimum`: Great Weapon Fighting), read as getExtraDamage. */
   getDamageDieMinimums(domains, {item=null, tags=[], context={}}={}) {
     const owners = grantOwners(this);
-    if ( item?.system?.ruleElements?.length ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
+    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
     return dieMinimumsFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system, item, tags,
       conditions: [...(this.statuses ?? [])], ...context}});
   }
@@ -316,11 +338,43 @@ export default class WildPathActor extends Actor {
   }
 
   /**
-   * The rule (`Unaffected`) that leaves this creature untouched by an Action with `definition`, or null: its features',
-   * gear's and effects' (immunity to named spells, or to a school's).
+   * The rule (`Forbid`) that bars this creature from something no Action does, checked by its `tags` where it starts (a
+   * rest: `restTags`; a class level: `level-up`), its user told why; or null.
    */
-  unaffectingRule(definition) {
-    return unaffectingRule(grantOwners(this), definition, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+  forbidsActivity(tags) {
+    const forbid = this.forbiddingRule({tags});
+    if ( forbid ) globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden",
+      {name: this.name ?? "", by: forbid.name ?? ""}));
+    return forbid;
+  }
+
+  /**
+   * The rule (`Unaffected`) that leaves this creature untouched by an Action with `definition`, or null: its features',
+   * gear's and effects' (immunity to named spells, or to a school's). `except`: ids of its effects left out; `castLevel`:
+   * the level the spell is cast at, where known (actionFacts).
+   */
+  unaffectingRule(definition, {except=[], castLevel=null}={}) {
+    const owners = grantOwners(this).filter(({source}) => !((source?.type === "effect") && except.includes(source.id)));
+    return unaffectingRule(owners, definition, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]},
+      {castLevel});
+  }
+
+  /**
+   * The `Suppress` rules its own effects and active Items hold (an Antimagic Field's held effect), read before any other
+   * rule: the Items and effects carrying one are found by their rule types alone, never through `isSuppressed` (which
+   * reads this), and a creature with none collects nothing. Their predicates do not see its conditions, which may be
+   * mid-build when an effect's suppression is read.
+   */
+  suppressingRules() {
+    return cachedRules(this, "suppressors", () => {
+      const items = [...(this.items ?? [])].filter(item => (item.type !== "action") && (item.system?.active !== false)
+        && (item.system?.attunement !== "required") && carriesSuppress(item))
+        .map(item => ({ruleElements: itemRules(item), source: documentRuleElementSource(item, "item")}));
+      const effects = [...(this.allApplicableEffects?.() ?? this.effects ?? [])].filter(effect => !effect.disabled
+        && !((effect.parent?.documentName === "Item") && itemEffectSuppressed(effect)) && carriesSuppress(effect))
+        .map(effect => ({ruleElements: hostedRules(effect), source: documentRuleElementSource(effect, "effect")}));
+      return suppressionsFromRuleElements([...items, ...effects], {actor: this, actorSystem: this.system});
+    });
   }
 
   /** The auras this creature's features, gear and effects give it (`Aura`). */
@@ -330,14 +384,52 @@ export default class WildPathActor extends Actor {
     return READING_IMMUNITIES.has(this) ? compute() : cachedRules(this, "auras", compute);
   }
 
+  /** What its features, gear and effects give the creatures one of its Actions summons (`SummonRules`), by that Action's tags. */
+  getSummonRules(tags=[]) {
+    return summonRulesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, tags, conditions: [...(this.statuses ?? [])]});
+  }
+
+  /**
+   * The rule owners (`{ruleElements, source}`, named after its summoner's feature) its summoner's `SummonRules` give it,
+   * by the tags of the Action that summoned it (its Token's summon link), read live so a feature or level its summoner
+   * gains meanwhile counts at once (Bestial Fury on a beast summoned before it). Every rule read includes them (grantOwners).
+   */
+  summonOwners() {
+    return cachedRules(this, "summonOwners", () => {
+      // A linked Actor is summoned only as a copy (`summonCopy`): no other one looks through the Scenes for its Tokens.
+      const token = (this.token || this.flags?.wildpath?.summonCopy) ? summonTokenOf(this) : null;
+      const summoner = summonerFromToken(token);
+      if ( !summoner || (summoner === this) ) return [];
+      return (summoner.getSummonRules?.(token.flags.wildpath.summon.tags ?? []) ?? [])
+        .map(entry => ({ruleElements: entry.rules, source: entry.source?.parent ?? entry.source}));
+    });
+  }
+
   /** The rule owners (`{ruleElements, source}`) the auras around its Tokens grant it (game.wildpath.auras). */
   auraOwners() {
     const compute = () => globalThis.game?.wildpath?.auras?.ownersFor?.(this) ?? [];
     return READING_IMMUNITIES.has(this) ? compute() : cachedRules(this, "auraOwners", compute);
   }
 
-  /** The conditions this creature's features, gear and effects make it immune to (`ConditionImmunity`). */
-  getConditionImmunities() {
+  /**
+   * What this creature's own features, gear and effects let it know of `other` (`Reveal` with `toBearer`: Hunter's Lore
+   * on a creature its own Hunter's Mark marks). Their predicates see `other` as `related.target` and the statuses it
+   * bears from this creature as `reveal.fromBearer`.
+   */
+  knownDetailsOf(other) {
+    const compute = () => knownDetailsFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system,
+      conditions: [...(this.statuses ?? [])], related: {target: other ?? null}, reveal: {fromBearer: conditionsFrom(other, this)}});
+    // Kept per other creature like the immunities: the action bar asks once per Action and target on each render.
+    return (PREPARING.has(this) || !other?.uuid) ? compute() : cachedRules(this, `known:${other.uuid}`, compute);
+  }
+
+  /**
+   * The conditions this creature's features, gear and effects make it immune to (`ConditionImmunity`). Those that hold
+   * only against some givers (`from`) count when `giver` (an Actor, or a function giving one when first needed) is one:
+   * a condition's giver, so Hallow's ward suppresses a Fiend's Charmed and not a bard's. `giving` asks as the condition
+   * is being given: a `suppressOnly` immunity then does not count, as it only holds off a condition already given.
+   */
+  getConditionImmunities(giver=null, {giving=false}={}) {
     if ( READING_IMMUNITIES.has(this) ) return [];
     const preparing = PREPARING.has(this);
     const compute = () => {
@@ -345,12 +437,17 @@ export default class WildPathActor extends Actor {
       try {
         // An aura around it counts too (Aura of Courage: no Frightened while in its paladin's aura), once it is prepared.
         return conditionImmunitiesFromRuleElements([...grantOwners(this), ...(preparing ? [] : this.auraOwners())],
-          {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+          {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]}, {byGiver: true});
       } finally {
         READING_IMMUNITIES.delete(this);
       }
     };
-    return preparing ? compute() : cachedRules(this, "immunities", compute);
+    const {conditions, giver: limited} = preparing ? compute() : cachedRules(this, "immunities", compute);
+    const counted = giving ? limited.filter(entry => !entry.suppressOnly) : limited;
+    const by = counted.length ? ((typeof giver === "function") ? giver() : giver) : null;
+    if ( !by ) return conditions;
+    return [...new Set([...conditions, ...counted.filter(entry => evaluatePredicate(entry.from, {actor: by, actorSystem: by.system}).ok)
+      .flatMap(entry => entry.conditions)])];
   }
 
   /** The pools this creature's further attacks of an Attack action are paid from (`ExtraAttack`). */
@@ -373,9 +470,14 @@ export default class WildPathActor extends Actor {
       conditions: [...(this.statuses ?? [])]});
   }
 
-  /** The outcomes forced on this creature's rolls in `domains` (`RollOutcome`), e.g. automatic failure. */
-  getRollOutcomes(domains, {context={}}={}) {
-    return rollOutcomesFromRuleElements(grantOwners(this), {domains, context: {actor: this, actorSystem: this.system,
+  /**
+   * The outcomes forced on this creature's rolls in `domains` (`RollOutcome`), e.g. automatic failure; with `item`, the
+   * acting Action's own rules too, as getExtraDamage reads them (a weapon's maximum dice against an object).
+   */
+  getRollOutcomes(domains, {item=null, context={}}={}) {
+    const owners = grantOwners(this);
+    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
+    return rollOutcomesFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system,
       conditions: [...(this.statuses ?? [])], ...context}});
   }
 
@@ -399,7 +501,8 @@ export default class WildPathActor extends Actor {
 
   /** The senses this creature's grants give (`GrantSense`): `{sense, range}`. */
   getGrantedSenses() {
-    return grantedSensesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system});
+    // Its conditions too (Echolocation: no Blindsight while Deafened).
+    return grantedSensesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
   }
 
   /** The light this creature's grants shed (`GrantLight`): `{bright, dim, angle}`. */
@@ -415,8 +518,12 @@ export default class WildPathActor extends Actor {
   /** The resources this creature's grants give (`GrantResource`); each backs its pool of the same id. */
   getGrantedResources() {
     // An Action's own uses (Fire Breath, Second Wind, 3/Day) are a pool it spends: its GrantResource counts, though
-    // its other RuleElements only describe that Action.
-    const actions = [...(this.items ?? [])].filter(item => (item.type === "action") && (item.system?.active !== false)).map(item => ({
+    // its other RuleElements only describe that Action. A suppressed Item's pools stay too (sourceSuppressed: its charges
+    // are kept state, not its magic, so a field does not empty them nor a rest inside it refill them to 0).
+    const transformation = this.transformation;
+    const pools = item => ((item.type === "action") ? (item.system?.active !== false)
+      : (contributes(item) && sourceSuppressed(item, this) && (!transformation || contributesWhileTransformed(item, transformation))));
+    const actions = [...(this.items ?? [])].filter(pools).map(item => ({
       ruleElements: (item.system?.ruleElements ?? []).filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource"),
       source: documentRuleElementSource(item, "item")}));
     // One feature's grant on each of its Actions (Monk's Focus: Flurry of Blows, Patient Defense, Step of the Wind) is
@@ -433,18 +540,83 @@ export default class WildPathActor extends Actor {
   }
 
   /**
-   * The pools this creature's grants need that `pools` (stored source) lacks, each starting full. A pool
-   * stays when its grant goes; with nothing granting it, its maximum falls back to its own base.
+   * The pools this creature's grants need that `pools` (stored source) lacks, each starting full (or at its `current`);
+   * not one whose start is rolled (rolledPoolsMissing). A pool stays when its grant goes; with nothing granting it, its
+   * maximum falls back to its own base.
    */
   grantedPoolsMissing(pools) {
     const known = new Set(pools.map(pool => pool.id));
-    return this.getGrantedResources().flatMap(({id, label, maximum, current, recovery}) => {
-      if ( known.has(id) ) return [];
-      known.add(id);
+    return this.getGrantedResources().flatMap(grant => {
+      if ( known.has(grant.id) ) return [];
+      known.add(grant.id);
+      // One whose start is rolled waits for its roll (rolledPoolsMissing).
+      if ( grant.roll ) return [];
       // A grant may start its pool empty (`current: 0`, Multiattack's attacks).
-      return [{id, label: label || id, base: 0, bonus: 0, max: maximum, value: Math.min(current ?? maximum, maximum),
-        recovery: ["turn", "shortRest", "longRest"].includes(recovery) ? recovery : "none"}];
+      return [grantedPool(grant, grant.current ?? grant.maximum)];
     });
+  }
+
+  /**
+   * The grants whose pool's start is rolled (`GrantResource` `current` with dice): on any Item the creature holds, worn and
+   * attuned or not, so a Helm of Brilliance's gems are rolled when it lands on the creature (owner question Q92 (c)
+   * default), and its active grants (an effect's).
+   */
+  rolledGrants() {
+    const held = [...(this.items ?? [])].map(item => ({ruleElements: (item.system?.ruleElements ?? [])
+      .filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource"), source: documentRuleElementSource(item, "item")}));
+    return [...this.getGrantedResources(), ...grantedResourcesFromRuleElements(held, {actor: this, actorSystem: this.system})]
+      .filter(grant => grant.roll);
+  }
+
+  /**
+   * The pools of its rolled grants (rolledGrants) that `pools` (stored source) lacks, each rolled once now by the dice
+   * policy, its card whispered to the GM. A roll closed unrolled stores nothing: it is asked again at the next sync.
+   * shortcut: a pool is the creature's, not the Item's, so the count is rolled again on another creature (as a wand's
+   * charges start full again), and again when its Item leaves this one and returns (the pool pruned with it); upgrade
+   * when Items carry their own pools.
+   * @returns {Promise<object[]>} the pools to store
+   */
+  async rolledPoolsMissing(pools) {
+    const known = new Set(pools.map(pool => pool.id));
+    const rolled = [];
+    for ( const grant of this.rolledGrants() ) {
+      if ( known.has(grant.id) ) continue;
+      known.add(grant.id);
+      const result = await rollAmount(grant.roll, {actor: this, actorSystem: this.system},
+        game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: grant.label}));
+      if ( !result ) continue;
+      const pool = grantedPool(grant, Math.max(result.total, 0));
+      rolled.push(pool);
+      if ( result.rolls.length ) await result.rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}),
+        flavor: game.i18n.format("WILDPATH.RESOURCES.Rolled", {name: grant.label, amount: pool.value})}, {messageMode: "gm"});
+    }
+    return rolled;
+  }
+
+  /** The queue of rolled starts (storeRolledPools): one at a time, each reading the pools the one before it stored. */
+  #rollSync = Promise.resolve();
+
+  /**
+   * Roll and store the starts its rolled grants lack (rolledPoolsMissing). Their prompts are answered outside the
+   * record-sync queue, so a spend or a turn's refill on this creature never waits on one; only the write is queued, and
+   * it skips a pool stored or no longer granted meanwhile (its Item gone while the prompt was open). The rolls queue among
+   * themselves, so a sync begun while a prompt is open does not ask for the same pool again.
+   * @returns {Promise<void>} once they are stored
+   */
+  storeRolledPools() {
+    this.#rollSync = this.#rollSync.then(async () => {
+      const rolled = await this.rolledPoolsMissing(this.toObject(true).system.pools ?? []);
+      if ( !rolled.length ) return;
+      const write = this.#recordSync.then(async () => {
+        const pools = this.toObject(true).system.pools ?? [];
+        const granted = new Set(this.rolledGrants().map(grant => grant.id));
+        const missing = rolled.filter(pool => granted.has(pool.id) && !pools.some(entry => entry.id === pool.id));
+        if ( missing.length ) await this.update({"system.pools": [...pools, ...missing]});
+      });
+      this.#recordSync = write.catch(() => {}); // logged below; later syncs still run
+      await write;
+    }).catch(error => console.error("WildPath | A rolled pool could not be stored.", error));
+    return this.#rollSync;
   }
 
   /** The queue of record syncs and the Actor's own pool writes: one at a time, each from the stored data the one before it left. */
@@ -455,8 +627,8 @@ export default class WildPathActor extends Actor {
    * `classes` (a class or subclass Item changed; a creature with no such Items keeps the records it was given), with the
    * class pools the data model's `_preUpdate` adds to that write, then any pool a grant newly needs (`GrantResource`),
    * and, after a deletion (`prune`), drop the pools nothing names any more. Syncs run one after another, so no write
-   * starts from a stale copy of the pools.
-   * @returns {Promise<void>} once this sync (and every one before it) is stored
+   * starts from a stale copy of the pools. Its rolled starts are rolled beside the queue (storeRolledPools).
+   * @returns {Promise<void>} once this sync (and every one before it) and its rolled starts are stored
    */
   syncItemRecords({classes=false, prune=false}={}) {
     this.#recordSync = this.#recordSync.then(async () => {
@@ -471,12 +643,17 @@ export default class WildPathActor extends Actor {
       if ( missing.length ) await this.update({"system.pools": [...pools, ...missing]});
       if ( prune ) await pruneActorPools(this);
       // An unlinked Token keeps its own stored pools (its delta), so a pool its base Actor's new Item grants never reaches
-      // it on its own: each one this user may update syncs too (Foundry has already refreshed its synthetic Items).
+      // it on its own: each one this user may update syncs too (Foundry has already refreshed its synthetic Items), its
+      // queued writes awaited here, not its rolled starts' prompts (storeRolledPools).
       if ( !this.isToken ) for ( const token of this.getDependentTokens?.({concreteOnly: true}) ?? [] ) {
-        if ( !token.actorLink && token.actor?.isOwner ) await token.actor.syncItemRecords?.({classes, prune});
+        if ( !token.actorLink && token.actor?.isOwner && token.actor.syncItemRecords ) {
+          void token.actor.syncItemRecords({classes, prune});
+          await token.actor.recordsSettled();
+        }
       }
     }).catch(error => console.error("WildPath | Actor records could not be stored.", error));
-    return this.#recordSync;
+    const synced = this.#recordSync;
+    return Promise.all([synced, this.storeRolledPools()]).then(() => {});
   }
 
   /** Once every record sync and pool write so far is stored (a level-up reads the pools after its class's). */
@@ -505,6 +682,16 @@ export default class WildPathActor extends Actor {
     });
     this.#recordSync = write.catch(() => {}); // its caller has the error; later syncs still run
     return write;
+  }
+
+  /**
+   * An Actor created holding a pool whose start is rolled (an import carrying a Necklace of Fireballs, or an effect's
+   * grant) rolls it now, which its synchronous `_preCreate` cannot (storeRolledPools; with none, nothing is written).
+   * @inheritDoc
+   */
+  _onCreate(data, options, userId) {
+    super._onCreate(data, options, userId);
+    if ( userId === globalThis.game?.user?.id ) void this.storeRolledPools();
   }
 
   /** @inheritDoc */
@@ -557,6 +744,20 @@ export default class WildPathActor extends Actor {
   }
 
   /**
+   * How far, in feet, the Token a possession rides with stands from its body's Token (`transform.inPlace`: `tokenUuid`
+   * and `formTokenUuid`), between their footprints; null without that record, with either Token gone or on another
+   * Scene, or on a gridless Scene (no footprints). Read as `form.distance` (Magic Jar's 100-foot checks; a homebrew
+   * tether to a puppet body).
+   */
+  // shortcut: a record whose Tokens cannot be measured reads null, not "far", so an `atMost` check fails but an
+  // `atLeast` one ("dies past 100 feet") never fires; upgrade when Magic Jar's death checks (MJ1) are converted.
+  get formDistance() {
+    const place = this.transformation?.policy?.inPlace;
+    const [token, body] = [place?.tokenUuid, place?.formTokenUuid].map(uuid => (uuid ? globalThis.fromUuidSync?.(uuid) : null));
+    return (token && body && (token.parent === body.parent)) ? tokenDistance(token, body) : null;
+  }
+
+  /**
    * Take a form: the creature uses the form's listed statistics (the physical abilities, Armor Class and
    * speed by default) and gains copies of its features and Actions, while keeping its own features and the
    * Item types it keeps (features and gear by default). Any earlier transformation ends first.
@@ -566,36 +767,61 @@ export default class WildPathActor extends Actor {
    * A `duration` (`{value, units}`: Wild Shape's hours) ends it when it runs out, as V14 expires effects.
    * 2024 Shapechange keeps its spellcasting (`keepsSpellcasting`), and its Temporary Hit Points vanish when it ends
    * without ending it when they are gone.
+   * A `status` (Wild Shape's `wild-shape`) is its creature's while the form lasts, for whatever is gated on it.
+   * `copies` lists the form's Item types it gets copies of (its features and Actions by default; none for a
+   * possession that keeps its own game statistics).
+   * `hitPoints: "form"` (a possession) makes the form's Hit Points its creature's: its own are kept on the
+   * transformation (`hitPoints.own`) with the form's maximum (`hitPoints.max`, which preparation reads), and the form's
+   * current ones are written onto it. Ending it gives the form back what is left (`releaseForm`).
+   * `inPlace` (a possession whose creature stands in its body's place: `{tokenUuid, formTokenUuid, formEffectGroup,
+   * from}`) is stored as it is, for the ending to trade the two Tokens back and end that group (`releasePlace`).
    * @param {{takes?: string[], keepItemTypes?: string[], temporaryHealth?: number, untilTemporaryHealthLost?: boolean,
-   *   concentrationRef?: string, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean}} [policy]
+   *   concentrationRef?: string, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean,
+   *   status?: string|null, copies?: string[], hitPoints?: "form"|null,
+   *   inPlace?: {tokenUuid: string|null, formTokenUuid: string|null, formEffectGroup: string|null,
+   *     from: {x: number, y: number}|null}|null}} [policy]
    * @returns {Promise<ActiveEffect>}
    */
   async transform(form, {takes=DEFAULT_FORM_STATISTICS, keepItemTypes=DEFAULT_KEPT_ITEM_TYPES, temporaryHealth=0,
-    untilTemporaryHealthLost=false, concentrationRef=null, duration=null, keepsSpellcasting=false}={}) {
+    untilTemporaryHealthLost=false, concentrationRef=null, duration=null, keepsSpellcasting=false, status=null,
+    copies: copiedTypes=DEFAULT_COPIED_ITEM_TYPES, hitPoints=null, inPlace=null}={}) {
     if ( this.transformation ) await this.revertTransformation();
     // The creature's Tokens take the form's size; each one's own is kept to restore on revert.
     const tokens = tokensOf(this);
     const size = {width: form.prototypeToken?.width ?? 1, height: form.prototypeToken?.height ?? 1};
     const existingTemporaryHealth = Number(this.system.resources?.health?.temp) || 0;
+    const own = this.system.resources?.health;
+    const body = form.system?.resources?.health;
     const [effect] = await this.createEmbeddedDocuments("ActiveEffect", [{
       name: game.i18n.format("WILDPATH.TRANSFORMATION.Effect", {form: form.name}), type: "effect", system: {}, img: form.img,
+      ...(status ? {statuses: [status]} : {}),
       flags: {wildpath: {transformation: {formRef: form.uuid, takes: [...takes], keepItemTypes: [...keepItemTypes],
         tokenSizes: tokens.map(token => ({uuid: token.uuid, width: token.width, height: token.height})),
         // The form's own Hit Points, which healing in it restores (2014 Wild Shape).
         ...(untilTemporaryHealthLost ? {untilTemporaryHealthLost: true, formHealth: temporaryHealth} : {}),
         // The Temporary Hit Points the form gave, only if they replaced a smaller pool: a larger one is another source's.
         ...((temporaryHealth > existingTemporaryHealth) ? {temporaryHealthVanishes: temporaryHealth} : {}),
-        ...(keepsSpellcasting ? {keepsSpellcasting: true} : {})},
+        ...(keepsSpellcasting ? {keepsSpellcasting: true} : {}),
+        // The form's maximum is stored, not read: a Token's Actor can't be read while the world loads.
+        ...((hitPoints === "form") ? {hitPoints: {own: {value: Number(own?.value) || 0, temp: Number(own?.temp) || 0},
+          max: Number(body?.max) || 0}} : {}),
+        ...(inPlace ? {inPlace: {...inPlace}} : {})},
       // It ends with its caster's concentration (sustainedEffects), as a lasting area's marker does.
       ...(concentrationRef ? {conditionEffect: {concentration: {sourceRef: concentrationRef}}} : {})}},
       ...(duration ? {duration: {value: duration.value, units: duration.units}} : {})
     }]);
     if ( temporaryHealth > 0 ) await this.update({"system.resources.health.temp": Math.max(existingTemporaryHealth, temporaryHealth)});
+    // The body names the possession holding it, written by the GM (a possession comes from an Action's afterCompleted), so
+    // an effect a player writes on its own creature cannot point the GM's hand-back at another (giveFormBack, releasePlace).
+    if ( (hitPoints === "form") || inPlace ) await form.update({"flags.wildpath.possessedBy": possessionMark(this, effect)});
+    // Taking the body's Hit Points is no healing (Chill Touch on the creature does not stop it).
+    if ( hitPoints === "form" ) await this.update({"system.resources.health.value": Number(body?.value) || 0,
+      "system.resources.health.temp": Number(body?.temp) || 0}, {wildpath: {notHealing: true}});
     // A pure resize is a "displace" movement in V14; the movement authority approves it without cost.
     for ( const token of tokens ) {
       if ( (token.width !== size.width) || (token.height !== size.height) ) await token.move([{...size, action: "displace"}]);
     }
-    const copies = form.items.filter(entry => ["feature", "action"].includes(entry.type)).map(entry => {
+    const copies = form.items.filter(entry => copiedTypes.includes(entry.type)).map(entry => {
       const data = entry.toObject();
       delete data._id;
       foundry.utils.setProperty(data, "flags.wildpath.transformedBy", effect.id);
@@ -614,10 +840,111 @@ export default class WildPathActor extends Actor {
     return true;
   }
 
+  /**
+   * A `hitPoints: "form"` transformation being deleted, on the client deleting it (`WildPathActiveEffect.
+   * _preDeleteOperation`), awaited before the deletion: the creature gets its own Hit Points back, so whoever ends it (a
+   * revert, the sheet, a concentration ending, a new transform) goes on with the creature restored, and the form gets
+   * what is left of them when this client owns it.
+   * @param {ActiveEffect} effect  the transformation effect about to be deleted
+   * @returns {Promise<{value: number, temp: number}|null>} the Hit Points left that this client could not give the form
+   *   (it does not own it, or can't find it), for the active GM's `deleteActiveEffect` hook (`giveFormBack`)
+   */
+  async releaseForm(effect) {
+    const own = effect?.flags?.wildpath?.transformation?.hitPoints?.own;
+    if ( !own ) return null;
+    // Its stored Hit Points, read before its own are written back.
+    const health = this._source?.system?.resources?.health ?? this.system.resources?.health;
+    const left = {value: Number(health?.value) || 0, temp: Number(health?.temp) || 0};
+    await this.update({"system.resources.health.value": own.value, "system.resources.health.temp": own.temp},
+      {wildpath: {notHealing: true}});
+    const form = await globalThis.fromUuid?.(effect.flags.wildpath.transformation.formRef);
+    if ( !form?.isOwner ) return left;
+    await this.giveFormBack(effect, left, form);
+    return null;
+  }
+
+  /**
+   * A `hitPoints: "form"` form gets back the Hit Points its creature left it, as no healing; one that is gone is told to
+   * the GM. `releaseForm` calls it for a form its client owns, the active GM's `deleteActiveEffect` hook otherwise.
+   * @param {ActiveEffect} effect  the ending transformation effect
+   * @param {{value: number, temp: number}} left
+   * @param {Actor|null} [form]  the form, when already found
+   */
+  async giveFormBack(effect, left, form=undefined) {
+    const formRef = effect?.flags?.wildpath?.transformation?.formRef;
+    form ??= await globalThis.fromUuid?.(formRef);
+    if ( !form ) return void gmNotice("WILDPATH.NOTICE.FormGone", {name: this.name ?? ""}, formRef);
+    if ( !possesses(form, this, effect) ) return;
+    await form.update({"system.resources.health.value": left.value, "system.resources.health.temp": left.temp},
+      {wildpath: {notHealing: true}});
+    await this.giveFormConditions(effect, form);
+  }
+
+  /**
+   * What was laid on a `hitPoints: "form"` creature while it rode its body (created after the possession began) is the
+   * body's, as its Hit Points are: every condition (a bite's Prone, a Hold Person's Paralyzed) and every custom effect
+   * another creature gave it (a Slow's Slowed, a Ray of Enfeeblement); each moves to the body as it is (its source, DC
+   * and concentration kept) as no new application (no `effect.applied`) and leaves the creature as no ending. Its own
+   * from before, and the custom effects it gave itself (its own Bless), stay with it.
+   * @param {ActiveEffect} effect  the ending transformation effect
+   * @param {Actor} form  the body, which names this possession
+   */
+  // shortcut: an effect updated in place during the ride (a level added to an Exhaustion from before, a same-source
+  // condition refreshed) stays with the creature, and a stacking condition the body already has gets a second effect, not
+  // added levels; split and merge levels when a ridden body is seen to gain them.
+  async giveFormConditions(effect, form) {
+    const since = Number(effect?._stats?.createdTime) || 0;
+    const own = new Set(effectsFrom(this, this, globalThis.game, {disabled: true}));
+    const given = each => {
+      const flag = each.flags?.wildpath?.conditionEffect;
+      return !!(flag?.sourceRef ?? flag?.originRef) && !own.has(each);
+    };
+    const laid = [...(this.effects ?? [])].filter(each => (each.id !== effect.id)
+      && ((Number(each._stats?.createdTime) || 0) > since) && ((each.type === "condition") || given(each)));
+    if ( !since || !laid.length ) return;
+    await form.createEmbeddedDocuments("ActiveEffect", laid.map(each => {
+      const data = each.toObject();
+      delete data._id;
+      return data;
+    }), {wildpath: {applied: false}});
+    await this.deleteEmbeddedDocuments("ActiveEffect", laid.map(each => each.id), {wildpath: {ended: false}});
+  }
+
+  /**
+   * A possession that stood its body aside (`transform.inPlace`) ending, on the active GM only: the creature's Token and
+   * the body's trade places back, the body's Token having held the spot the creature left (the Action's `swap` traded
+   * them), then the effects that use gave the body (`formEffectGroup`, effectGroupKey: its soul in the vessel and the
+   * status that hid it) end as an ordinary ending, so their `effect.ended` Triggers run and the body reappears where it
+   * now stands. The creature's Tokens get their own size back first, however it ends, so the swap judges its own
+   * footprint. They are traded back only if the body's Token still stands where the creature started (`from`): a forward
+   * swap that was refused or never ran (a failed check) leaves each where it is. A swap refused (a creature stands where
+   * the creature left) is told to the GM; the effects still end. Nothing at all unless the body names this possession
+   * (`flags.wildpath.possessedBy`, written by `transform`).
+   * @param {ActiveEffect} effect  the ending transformation effect
+   */
+  async releasePlace(effect) {
+    const transformation = effect?.flags?.wildpath?.transformation;
+    const place = transformation?.inPlace;
+    if ( !place ) return;
+    const [token, formToken] = [place.tokenUuid, place.formTokenUuid].map(uuid => (uuid ? globalThis.fromUuidSync?.(uuid) : null));
+    const form = formToken?.actor ?? await globalThis.fromUuid?.(transformation.formRef);
+    // Only a body this possession holds, and only this creature's own Tokens (the effect's flags are its owner's to edit).
+    if ( !possesses(form, this, effect) ) return;
+    await restoreTokenSizes(transformation, this);
+    const traded = Boolean(place.from) && (formToken?.x === place.from.x) && (formToken?.y === place.from.y);
+    if ( (token?.actor?.uuid === this.uuid) && traded && !(await swapTokens(token, formToken)) ) {
+      gmNotice("WILDPATH.NOTICE.FormPlaceTaken", {name: this.name ?? ""}, place);
+    }
+    if ( !place.formEffectGroup ) return;
+    const ended = [...(form?.effects ?? [])].filter(each => effectGroupKey(each) === place.formEffectGroup).map(each => each.id);
+    if ( ended.length ) await form.deleteEmbeddedDocuments("ActiveEffect", ended);
+  }
+
   /** Remove the Items a transformation copied from its form, and give the creature's Tokens their size back. */
   async deleteTransformationCopies(effectId, deletedEffect=null) {
     const copies = this.items.filter(entry => entry.flags?.wildpath?.transformedBy === effectId).map(entry => entry.id);
-    if ( copies.length ) await this.deleteEmbeddedDocuments("Item", copies);
+    // A copy going is no ending of the enchantments it carried (their own creators' `effect.ended`).
+    if ( copies.length ) await this.deleteEmbeddedDocuments("Item", copies, {wildpath: {ended: false}});
     const effect = deletedEffect ?? this.effects.get(effectId) ?? null;
     // 2024 Polymorph and Shapechange: Temporary Hit Points left from the form vanish when it ends. The form's only
     // shrink, so a pool above what it gave came from elsewhere (False Life cast in a Shapechanged form) and stays.
@@ -627,10 +954,7 @@ export default class WildPathActor extends Actor {
     if ( temp && (policy?.untilTemporaryHealthLost || (temp <= (Number(policy?.temporaryHealthVanishes) || 0))) ) {
       await this.update({"system.resources.health.temp": 0}, {wildpath: {reverting: true}});
     }
-    for ( const {uuid, width, height} of effect?.flags?.wildpath?.transformation?.tokenSizes ?? [] ) {
-      const token = globalThis.fromUuidSync?.(uuid);
-      if ( token && ((token.width !== width) || (token.height !== height)) ) await token.move([{width, height, action: "displace"}]);
-    }
+    await restoreTokenSizes(effect?.flags?.wildpath?.transformation);
   }
 
   /* -------------------------------------------- */
@@ -849,28 +1173,41 @@ export default class WildPathActor extends Actor {
    * Advantage or Disadvantage are the creature's own; the roll goes to chat. It is one RollRequest answered as an
    * Action's rolls are (`game.wildpath.requestRoll`): digital or physical dice by the `dicePolicy` setting, each giving
    * the same RollResult with its natural d20. Its card may be rerolled with Heroic Inspiration (`rerolled`: this is that
-   * reroll; applications/inspiration-reroll.mts). `token` is the Token it speaks as, when the caller knows it (Dispel
-   * Magic's check on the authority: its caster's Token, not a linked one on the GM's viewed Scene). Returns the
-   * RollResult (its total as it counts: countedRollTotal), or null when not rolled.
+   * reroll; applications/inspiration-reroll.mts), or offered its creature's test offers (applications/test-offer-card.mts:
+   * a feature's reroll is this with `rerolledWith`, its name, and its own `bonus` and `rollMode`). `token` is the Token it
+   * speaks as, when the caller knows it (Dispel Magic's check on the authority: its caster's Token, not a linked one on the
+   * GM's viewed Scene). `judged` is a roll its caller judges at once (Dispel Magic's check, a scroll's, a contagion's or
+   * forced march's save, a chase's Dash): its card gets no `rollTest` flag, so nothing that would change it afterwards
+   * (Heroic Inspiration, Portent, a test offer) is offered on it, as it could no longer count. Returns the RollResult (its
+   * total as it counts: countedRollTotal) with its card's `messageId`, or null when not rolled. A check a test Action
+   * `finds` with (`search`: Search's Perception) marks its card so, with each source's roll mode and its d20's floor, for
+   * the GM to search from that card alone (adapters/foundry-v14-search.mts).
    */
-  async rollTest({ability=null, skill=null, save=null, rerolled=false, token=null}={}) {
+  async rollTest({ability=null, skill=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
+    token=null, judged=false, search=false}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
     const statistic = save ? resolveActorSaveStatistic(this, save) : resolveActorCheckStatistic(this, {ability: used, skill});
     const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill});
-    const rollMode = combineRollModes(this.getRollModes(domains, {context: save ? {} : {check: {ability: used, skill}}}));
+    const modes = [...this.getRollModes(domains, {context: save ? {} : {check: {ability: used, skill}}}),
+      ...(extraMode ? [extraMode] : [])];
+    const rollMode = combineRollModes(modes);
     const bonus = (statistic?.dice ?? []).filter(die => (Number(die?.number) > 0) && (Number(die?.faces) > 0));
     // The die of help this check uses up (Assist from Inspiring Help: `addDie` for "check", `endsWhen: "checks"`) goes on
     // it: a sheet roll has no DC to fail first, and the check ends that effect either way (endEffectsWhenChecked).
     const checked = new Set(["check", `check.${used}`, skill ? `check.${skill}` : null]);
-    const usedUp = effect => (effect.flags?.wildpath?.conditionEffect?.definition?.endsWhen === "checks")
+    const usedUp = effect => endsOn(effect, "checks")
       && (effect.system?.ruleElements ?? []).some(rule => (rule.data?.domains ?? []).some(domain => checked.has(domain)));
+    // Its card records them, so they are not offered on it again (test-offer-card).
+    const folded = [];
     if ( !save ) for ( const effect of this.effects ?? [] ) {
       const dice = usedUp(effect) ? effectAddedDice(effect, this, {test: "check"}) : null;
-      if ( dice ) bonus.push({number: dice.number, faces: dice.faces});
+      if ( !dice ) continue;
+      bonus.push({number: dice.number, faces: dice.faces});
+      folded.push(effect.id);
     }
-    const modifier = statistic?.totalModifier ?? 0;
+    const modifier = (statistic?.totalModifier ?? 0) + (Math.trunc(Number(extra)) || 0);
     const formula = d20FormulaWith(["1d20", ...bonus.map(die => `${die.sign < 0 ? "-" : "+"} ${die.number}d${die.faces}`)].join(" "),
       {rollMode, modifier, naturalMinimum: statistic?.naturalMinimum ?? null});
     const abilityLabel = game.i18n.localize(ABILITIES[used]?.label ?? used);
@@ -891,26 +1228,36 @@ export default class WildPathActor extends Actor {
     if ( !shown ) return null;
     const {result, roll} = shown;
     const total = countedRollTotal(result);
-    const note = [rerolled ? game.i18n.localize("WILDPATH.INSPIRATION.Rerolled") : null,
+    const note = [rerolledWith ? game.i18n.format("WILDPATH.TESTOFFER.RerolledWith", {name: rerolledWith})
+      : rerolled ? game.i18n.localize("WILDPATH.INSPIRATION.Rerolled") : null,
       (total > result.total) ? game.i18n.format("WILDPATH.ROLL.AtLeast", {total}) : null].filter(Boolean).map(text => `, ${text}`).join("");
     // Its Token speaks, so a Diviner who sees it may replace the d20 (adapters/foundry-v14-portent).
-    await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: token ?? this.token ?? this.getActiveTokens?.()[0]?.document}),
+    const message = await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: token ?? this.token ?? this.getActiveTokens?.()[0]?.document}),
       flavor: `${label} (${formula}${note})`,
       // Its floor (Indomitable Might), for a later Portent on this card.
-      flags: {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled,
-        ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {})}}}});
+      flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(folded.length ? {folded} : {}),
+        ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {}),
+        ...(search ? {search: true, rollModes: modes.map(entry => entry?.mode ?? entry),
+          ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Number(statistic.naturalMinimum)} : {})} : {})}}}});
     // A check uses up the help it had (Assist's Advantage).
     if ( !save ) await game.wildpath?.endEffectsWhenChecked?.(this, {ability: used, skill});
-    return result;
+    return {...result, messageId: message?.id ?? null};
+  }
+
+  /** What this creature's `RollOutcome`s on `healing.hitDie` do to the Hit Point Dice it spends: `{maximum, factor}`. */
+  hitDieOutcomes() {
+    return hitDieOutcomes(this.getRollOutcomes(["healing.hitDie"]));
   }
 
   /**
    * Spend Hit Dice on a short rest (2024): `{faces: count}`, each healing its roll plus the Fortitude modifier, at
-   * least 1 (0 under the 2014 rules), rolled in chat. Returns the hit points regained.
+   * least 1 (0 under the 2014 rules), rolled in chat. Its Hit Die outcomes apply: under `maximum` nothing is rolled
+   * (each die heals its largest face), and `factor` multiplies the healing. Returns the hit points regained.
    */
   async spendHitDice(dice) {
     const fortitude = actorAbilityModifier(this, "fortitude") ?? 0;
     const minimum = game.settings.get("wildpath", "rulesVersion") === "2014" ? 0 : 1;
+    const outcomes = this.hitDieOutcomes();
     let healed = 0;
     const values = {};
     for ( const [faces, wanted] of Object.entries(dice ?? {}) ) {
@@ -918,7 +1265,16 @@ export default class WildPathActor extends Actor {
       const left = this.system.pools?.find(entry => entry.id === id)?.value ?? 0;
       const count = Math.min(Math.max(Math.floor(Number(wanted) || 0), 0), left);
       if ( !count ) continue;
-      const spend = hitDiceSpend(count, Number(faces), fortitude, {minimum});
+      const spend = hitDiceSpend(count, Number(faces), fortitude, {minimum, ...outcomes});
+      const flavor = amount => game.i18n.format("WILDPATH.REST.HitDice", {name: this.name, count, die: `d${faces}`, amount});
+      if ( spend.fixed != null ) {
+        const amount = spend.healing(spend.fixed);
+        values[id] = left - count;
+        healed += amount;
+        await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor: this}),
+          content: `<p>${foundry.utils.escapeHTML(flavor(amount))}</p>`});
+        continue;
+      }
       const shown = await requestShownDice(spend.formula, {type: ROLL_TYPES.HEALING,
         title: game.i18n.format("WILDPATH.REST.ShortRestTitle", {name: this.name})});
       // Closed unrolled: the roller backs out, so no further size is asked for.
@@ -927,8 +1283,7 @@ export default class WildPathActor extends Actor {
       const amount = spend.healing(shown.result.total);
       values[id] = left - count;
       healed += amount;
-      await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this}),
-        flavor: game.i18n.format("WILDPATH.REST.HitDice", {name: this.name, count, die: `d${faces}`, amount})});
+      await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this}), flavor: flavor(amount)});
     }
     if ( foundry.utils.isEmpty(values) ) return 0;
     const health = this.system.resources.health;
@@ -936,19 +1291,29 @@ export default class WildPathActor extends Actor {
     return healed;
   }
 
+  /** Rest (`shortRest` or `longRest`): false when a Forbid bars it (nothing happens, no hours pass), else true. */
   async rest(recovery) {
+    if ( this.forbidsActivity(restTags(recovery)) ) return false;
     const long = recovery === "longRest";
     const before = this.system.resources?.health;
     // 2024: a long rest needs at least 1 health at its start; at 0 it gives no benefit, but its hours still pass.
     const benefits = !long || !before || ((Number(before.value) || 0) >= 1);
     if ( !benefits ) globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format("WILDPATH.REST.NoBenefit", {name: this.name}));
     await globalThis.game?.wildpath?.dying?.restHours?.(this, long ? 8 : 1);
-    if ( !benefits ) return;
+    if ( !benefits ) return true;
     // An effect that lasts some Long Rests (Resurrection Sickness, a Hit Point drain): one fewer, and it ends at none.
     // First, so the health refilled below reaches the maximum such an effect no longer lowers.
+    // One whose rules change a domain another effect holds (`metadata.holdsRests`: a Mummy's curse keeping its creature's
+    // Hit Point maximum lowered) is not counted down while that effect lasts.
+    // shortcut: the hold covers every drain of that domain, whatever its source (a Wraith's too), a rules reading no owner
+    // answer settles; match the holder's own source here if the owner rules the hold is the curse's drains only.
+    const held = new Set(long ? [...this.effects].filter(effect => !effect.disabled)
+      .flatMap(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.holdsRests ?? []) : []);
     if ( long ) for ( const effect of [...this.effects] ) {
       const left = effect.flags?.wildpath?.restsLeft ?? effect.flags?.wildpath?.conditionEffect?.definition?.restsLeft;
       if ( !left ) continue;
+      if ( held.size && (effect.flags?.wildpath?.conditionEffect?.definition?.ruleElements ?? [])
+        .some(rule => (rule?.data?.domains ?? []).some(domain => held.has(domain))) ) continue;
       if ( left <= 1 ) await effect.delete();
       else await effect.setFlag("wildpath", "restsLeft", left - 1);
     }
@@ -1009,7 +1374,7 @@ export default class WildPathActor extends Actor {
     await globalThis.game?.wildpath?.automation?.report?.("rest.completed", {actor: this, data: {restType: recovery}});
 
     const events = getRestLifecycleEvents({actor: this, restType: recovery});
-    if ( !events.length ) return;
+    if ( !events.length ) return true;
 
     const lifecycle = await executeEffectLifecycleCommit({
       actors: [this],
@@ -1020,6 +1385,7 @@ export default class WildPathActor extends Actor {
     if ( !lifecycle.ok ) {
       console.warn("Wild Path | Rest lifecycle commit failed", lifecycle);
     }
+    return true;
   }
 
   /* -------------------------------------------- */
@@ -1047,11 +1413,13 @@ export default class WildPathActor extends Actor {
 
   /**
    * Let go of what it holds: its equipped Shields and gear whose Actions attack (its weapons) are unequipped, and a stat
-   * block's manufactured weapons (an Action with a weapon category, not granted by gear; not a Bite) are put down.
+   * block's manufactured weapons (an Action with a weapon category, not granted by gear; not a Bite) are put down. An
+   * attack an Item binding gives its holder (`grantedByEffect`) does not make its Item a weapon (infused armor stays on).
    */
   async dropHeld() {
     const attacks = item => (item.flags?.wildpath?.grants ?? []).some(id => this.items.get(id)?.system?.definition?.attack)
-      || this.items.some(other => (other.flags?.wildpath?.grantedBy === item.id) && other.system?.definition?.attack);
+      || this.items.some(other => (other.flags?.wildpath?.grantedBy === item.id) && !other.flags.wildpath.grantedByEffect
+        && other.system?.definition?.attack);
     const held = this.items.filter(item => (item.system?.active !== false) && (((item.type === "gear") && (item.system?.active === true)
       && ((item.system?.armor === "shield") || attacks(item))) || ((item.type === "action") && !item.flags?.wildpath?.grantedBy
       && (item._source ?? item).system?.definition?.attack?.weapon?.category)));
@@ -1084,12 +1452,25 @@ export default class WildPathActor extends Actor {
     // turnDamage), the rest committed here. Without the runtime, the damage is committed here too.
     const turnDamage = globalThis.game?.wildpath?.turnDamage;
     const committed = [];
+    // Several sources' instances of one condition due together deal one damage (Q93 (b) default: two Burnings are one
+    // 2d4, one concentration check, Resistance on the total); each instance still adds its own dice.
+    const together = new Map();
     for ( const plan of result.mutationPlans ) {
-      const temporary = Math.max((Number(plan.temporary?.from) || 0) - (Number(plan.temporary?.to) || 0), 0);
+      const trigger = plan.metadata?.conditionTrigger;
+      const key = ((plan.type === "damage") && turnDamage && trigger?.effect?.conditionId)
+        ? `${trigger.eventType}|${trigger.effect.conditionId}|${plan.metadata?.damageType ?? ""}` : Symbol("alone");
+      together.set(key, [...(together.get(key) ?? []), plan]);
+    }
+    for ( const plans of together.values() ) {
+      const [plan] = plans;
+      const taken = entry => (Number(entry.amount) || 0) + Math.max((Number(entry.temporary?.from) || 0) - (Number(entry.temporary?.to) || 0), 0);
+      const expressions = plans.map(entry => entry.metadata?.amountExpression ?? null);
+      const expression = (plans.length === 1) ? expressions[0] : expressions.some(Boolean)
+        ? {type: "add", terms: plans.map((entry, index) => expressions[index] ?? {type: "constant", value: taken(entry)})} : null;
       const resolved = (plan.type === "damage") && turnDamage ? await turnDamage.apply(this, {
-        amount: (Number(plan.amount) || 0) + temporary, expression: plan.metadata?.amountExpression ?? null,
+        amount: plans.reduce((total, entry) => total + taken(entry), 0), expression,
         damageType: plan.metadata?.damageType ?? null, token}) : false;
-      if ( !resolved ) committed.push(plan);
+      if ( !resolved ) committed.push(...plans);
     }
     const updates = Object.assign({}, ...committed.map(plan => plan.updates));
     if ( !foundry.utils.isEmpty(updates) ) await this.update(updates);
@@ -1154,6 +1535,22 @@ function normalizeDomains(value) {
 // subclass's private methods exist on the instance.
 
 /** This creature's Tokens on every Scene: its own (a synthetic Actor), or every Token linked to it. */
+/**
+ * A transformation's creature Tokens get the size each had before it (`tokenSizes`); one already back is not moved. With
+ * `actor`, only that creature's own Tokens (the GM acting on flags another user may have written).
+ */
+async function restoreTokenSizes(transformation, actor=null) {
+  for ( const {uuid, width, height} of transformation?.tokenSizes ?? [] ) {
+    const token = globalThis.fromUuidSync?.(uuid);
+    if ( actor && (token?.actor?.uuid !== actor.uuid) ) continue;
+    if ( token && ((token.width !== width) || (token.height !== height)) ) await token.move([{width, height, action: "displace"}]);
+  }
+}
+
+/** What a possession writes on the body it holds (`flags.wildpath.possessedBy`): its creature's effect, by uuid. */
+const possessionMark = (actor, effect) => `${actor.uuid}.ActiveEffect.${effect.id}`;
+const possesses = (form, actor, effect) => (form?.flags?.wildpath?.possessedBy ?? null) === possessionMark(actor, effect);
+
 function tokensOf(actor) {
   if ( actor.isToken ) return actor.token ? [actor.token] : [];
   return [...(globalThis.game?.scenes ?? [])].flatMap(scene => [...scene.tokens])
@@ -1171,10 +1568,11 @@ function brokenRules(actor, source, result) {
 
 /**
  * An Item's own rules as its creature reads them: its recorded choices filled in (`{training:<kind>}`: Elemental Adept's
- * damage type). Statistics and grants read them here; Triggers the reaction and automation adapters read stay raw.
+ * damage type), less those its bindings drop (keptItemRules: Mithral Armor's Strength and Stealth). Statistics and
+ * grants read them here; Triggers the reaction and automation adapters read stay raw.
  */
 function itemRules(item) {
-  return withRecordedChoices(item?.system?.ruleElements ?? [], item?.flags?.wildpath?.training ?? []);
+  return withRecordedChoices(keptItemRules(item), item?.flags?.wildpath?.training ?? []);
 }
 
 /**
@@ -1185,7 +1583,7 @@ function itemRules(item) {
 function grantOwners(actor) {
   const transformation = actor.transformation;
   const untrained = untrainedArmor(actor);
-  const items = [...(actor.items ?? [])].filter(item => contributes(item, untrained) && (item.type !== "action")
+  const items = [...(actor.items ?? [])].filter(item => contributes(item, untrained, actor) && (item.type !== "action")
     && (!transformation || contributesWhileTransformed(item, transformation)))
     // Its recorded training's damage and condition traits too (a Dwarf's Resistance to Poison, from its species).
     .map(item => ({ruleElements: [...itemRules(item), ...trainingRuleElements(item.flags?.wildpath?.training ?? [])],
@@ -1205,8 +1603,19 @@ function grantOwners(actor) {
     ...(load.length ? [{ruleElements: load, source: {type: "rule", uuid: null, id: "carrying", name: "Carrying"}}] : []),
     // What its own data gives it (a vehicle's immunities).
     ...(actor.system?.ownRules?.length ? [{ruleElements: actor.system.ownRules, source: {type: "rule", uuid: null, id: "own", name: actor.name}}] : []),
-    {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}}];
+    ...(actor.summonOwners?.() ?? []),
+    {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}},
+    {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}}];
 }
+
+/**
+ * 2024 Ranged Attacks in Close Combat: Disadvantage on a ranged attack roll within 5 feet of an enemy who can see the
+ * attacker and isn't Incapacitated (`attack.enemyNear`: adapters/foundry-v14-senses.mts), unless its rules lift it for
+ * this attack (`attack.enemyNearIgnored`, from `enemyNear.ignored` Modifiers).
+ */
+export const CLOSE_COMBAT = Object.freeze({schemaVersion: 1, id: "close-combat", type: "RollMode", data: {mode: "disadvantage",
+  domains: ["attack.ranged"]}, predicate: {all: [{equals: {path: "attack.enemyNear", value: true}},
+  {not: {equals: {path: "attack.enemyNearIgnored", value: true}}}]}});
 
 /**
  * 2024 Unseen Attackers and Targets, where light hides a creature (darkness, magical Darkness: `attack.targetHidden`,
@@ -1256,6 +1665,9 @@ const QUICKENED = Object.freeze({schemaVersion: 1, id: "quickened", type: "Forbi
 const MYTHIC = Object.freeze({schemaVersion: 1, id: "mythic", type: "Forbid",
   data: {actions: {tagsAny: ["mythic"]}, reason: "WILDPATH.REFUSAL.Mythic"}});
 
+/** The tags a Forbid checks a rest by: `rest` and `rest:<recovery>` (`rest:shortRest`, `rest:longRest`). */
+export const restTags = recovery => ["rest", `rest:${recovery}`];
+
 /**
  * The armor and Shields a creature wears without the training for them (G8). A creature with no armor training at
  * all (a stat block) wears what it wears.
@@ -1268,12 +1680,13 @@ export function untrainedArmor(actor) {
 }
 
 /**
- * An Item's rules count while it is active (gear: equipped) and, when it needs attunement (2024), attuned. A Shield
- * worn without training gives no AC (`untrained`: the creature's untrained armor).
+ * An Item's rules count while it is active (gear: equipped) and, when it needs attunement (2024), attuned, and not
+ * suppressed by a `Suppress` rule of its creature (`actor`: sourceSuppressed). A Shield worn without training gives no AC
+ * (`untrained`: the creature's untrained armor).
  */
-function contributes(item, untrained=[]) {
+function contributes(item, untrained=[], actor=undefined) {
   return (item.system?.active !== false) && (item.system?.attunement !== "required")
-    && !((item.system?.armor === "shield") && untrained.includes(item));
+    && !((item.system?.armor === "shield") && untrained.includes(item)) && !sourceSuppressed(item, actor);
 }
 
 /** The form's copied Items always count; of the creature's own, only the kept types do. */
@@ -1282,12 +1695,20 @@ function contributesWhileTransformed(owner, transformation) {
     || itemContributesWhileTransformed(owner.type, transformation.policy);
 }
 
+function unidentifiedGear(item) {
+  const gear = (item?.type === "gear") ? item : (item?.actor?.items?.get?.(item?.flags?.wildpath?.grantedBy) ?? null);
+  return (gear?.type === "gear") && (gear._source?.system?.identified === false);
+}
+
 function documentRuleElementSource(document, type) {
   return {
     type,
     uuid: document.uuid ?? null,
     id: document.id ?? null,
     name: document.name ?? null,
+    // Its gear's (it, the Item it is on, or the one granting it) real name is hidden from players (WildPathItem), and the
+    // GM's client, which resolves and posts the card, reads the real one: a card must not name it (`unidentified`).
+    ...(unidentifiedGear((type === "effect") ? document.parent : document) ? {unidentified: true} : {}),
     // A leveled condition's rules can depend on its level (`source.level`, 2014 Exhaustion).
     ...((type === "effect") ? {level: document.system?.level ?? null} : {})
   };

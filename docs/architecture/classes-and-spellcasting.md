@@ -120,6 +120,14 @@ its mastery (`helpers/weapon-mastery.mts`), applied automatically:
 - **Graze:** a missed creature takes damage equal to the attack's ability modifier, of the weapon's type, as its
   own Action.
 - **Cleave and Nick** are extra attacks: the player makes them.
+- **Another mastery for one attack (2026-11-29, gap-analysis mastery-sub).** The `{type: "weapon-mastery", mastery}`
+  configuration effect (action-configuration.md) swaps the attack's mastery rider for another's and sets
+  `attack.mastery`, so a Topple or Graze chosen still follows the attack. 2024 Tactical Master is a `choiceFor` whose
+  `actions` predicate requires the `mastery` fact (`{not: {equals: {path: "mastery", value: null}}}`: an attack whose
+  mastery its creature uses), a required `select-one` of the weapon's own (the default) or Push, Sap or Slow, read by
+  the converter from "replace that property with the ... property" (`masterySwapsOf`, `masteryChoiceFor`). A mastery
+  used in addition to the weapon's own (Battering Roots) is not built: `attack.mastery` names one mastery, so two
+  follow-ups would need it to name several; its dnd5e bonus-mastery note stays.
 - The attack's chat card now comes before its follow-ups' cards (a Topple, a Graze, a fall, a death save).
 
 Live (two browsers): the QA Fighter (Might 16, level 6) Sapped the Bandit Captain with a Longsword, and the
@@ -227,10 +235,17 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
 - **Magic Initiate (2024, 2026-10-31):** two cantrips and one level 1 spell (`pool: {spellLists, spellLevel}`: any spell
   of that level on the Cleric, Druid or Wizard list, as dnd5e offers them; one option per spell, its Items together, by
   `metadata.spellLists`). The spells it gives are always prepared (`grantedBy`) and cast with the best of Intelligence,
-  Wisdom and Charisma (`flags.wildpath.castingAbilities` on the feat; `withGrantedCastingAbility` pins the spell attack
-  and every unnamed spellcasting modifier). Its level 1 spell is cast once per Long Rest from `free-cast.magic-initiate`
+  Wisdom and Charisma (`flags.wildpath.castingAbilities` on the feat; `withGrantedCastingAbility` pins the spell attack,
+  every unnamed spellcasting modifier and every `ability: "spellcasting"`, such as a used weapon attack's: True Strike). Its level 1 spell is cast once per Long Rest from `free-cast.magic-initiate`
   (`freeCast.granted`), each copy of the feat its own (`free-cast.magic-initiate.{item}`: a GrantResource id may name its
   Item). shortcut: the same-list rule is not enforced.
+- **Other free casts (FREE_CASTS, 2026-12-06):** Misty Wanderer, Telepathic and Star Map cast their spells from a pool of
+  their own (`maximum` a value expression: Wisdom modifier, proficiency bonus; a row's `maximum2014` for a document not
+  marked 2024, Tasha's Star Map's proficiency bonus); Shadow Arts and War God's Blessing from a
+  pool their class has (`freeCast.resourceId` `monk-s-focus`, `channel-divinity`, no pool of their own); Fey Touched and
+  Shadow Touched cast their named spell from one pool and the level 1 spell of two schools their creature marks from
+  another (`spellChoice` with `tagsAny`, `free-cast.<feat>.chosen`). dnd5e's utility or enchant uses tracking these are
+  dropped. shortcut: components, Concentration dropped, a creature brought along and the feat's ability are by hand.
 - **Resilient and Elemental Adept (2024, 2026-10-31):** a trait choice at level 0. Resilient's is a saving throw
   proficiency (`saves:<ability>`). Elemental Adept's is its Energy Mastery type, recorded as `adept:<type>`, a plain
   recorded choice its own rules read (`{training:adept}`, rule-elements.md "Recorded choices in rules"): its spells' dice
@@ -275,9 +290,10 @@ needing Warlock levels was offered. Armor of Shadows was added.
   - **Magical Cunning** restores `spell-slot.pact` by half its maximum rounded up, all of it at Warlock level 20
     (Eldritch Master); it is refused while none is spent. shortcut: its 1-minute rite is not timed.
   - **Spell choices (`flags.wildpath.spellChoice`, 2026-10-31).** A feature that lets its creature mark spells carries
-    `{flag, levels, count?, costs?, resourceId?}` (spellcasting.mts `spellChoiceOf`). A spell is marked by its own
+    `{flag, levels, count?, costs?, tagsAny?, resourceId?}` (spellcasting.mts `spellChoiceOf`). A spell is marked by its own
     `flags.wildpath.<flag>`: `true` with `count` 1 (the default; one spell a level), or its number 1 to `count`. It fits
-    when its level is in `levels` and it costs every capability in `costs`. A marked spell that fits gains a branch on its
+    when its level is in `levels`, it costs every capability in `costs` and, with `tagsAny`, has one of those tags (its
+    school: Fey Touched's `school:divination` or `school:enchantment`). A marked spell that fits gains a branch on its
     slot choice at its own level (`withSpellChoices`, as the authority builds its definition): paid from `resourceId`
     (`{n}` the mark's number, `{level}` the spell's level) while its creature has that pool, or, without a `resourceId`,
     free (`metadata.freeCastLevel`). While its feature is active a marked spell is never counted as prepared
@@ -355,8 +371,8 @@ block:
   holds the policy.
 - **Ending it.** `revertTransformation()` removes the effect and the copies. Deleting the effect directly
   removes the copies too.
-- **What does not change.** Health is not replaced. 2024 Wild Shape and Polymorph grant temporary hit
-  points instead, which is a separate effect.
+- **What does not change.** Health is not replaced, except with `hitPoints: "form"` (below). 2024 Wild Shape and
+  Polymorph grant temporary hit points instead, which is a separate effect.
 
 - **Token size.** The creature's Tokens on every Scene take the form's size (its prototype Token's width and
   height), and reverting restores each one's own. A resize is a V14 `displace` movement, which the movement
@@ -365,9 +381,144 @@ block:
   - `formRef`, a fixed form;
   - `choiceId`, a configuration choice whose options are the forms. Wild Shape is a `select-one` choice of
     form uuids, and the authority holds the answer to those options.
+  - `formFrom: "target"` (wave D B13), its target's body: the Action's user takes the form of the first target that
+    failed its save (`outcomeTargets(state, definition, "failure")[0]`; with no save, its first target), that Token's
+    own Actor, synthetic or not, on its user's Scene. If every target made its save (or its rules left it Unaffected),
+    nothing happens; if a target failed but its body cannot be found, the GM is told (`FormMissing`). The Action must
+    be `targeting.type: "single"` with one target and no `attack` (a miss would not stop it), and `targets` (it is not
+    a Polymorph of its targets) and `limits` (the authority's limits check reads a fixed or chosen form, not a
+    declared target; a shortcut) are refused beside it. Everything else on a user's own form composes as it does for
+    `formRef` (`takes`, `keepItemTypes`, `keepsSpellcasting`, `status`, `duration`, `concentration`,
+    `temporaryHealth`). Polymorph's Challenge Rating and `transformed` immunity checks do not apply, since the target's
+    shape does not change. Users: Magic Jar's Possess Humanoid (wave D MJ1, `copies: []`, below); planned: the SRD
+    Ghost's Possession (still a save giving Incapacitated, tagged `possession`); a homebrew "Steal Shape" with no save and
+    the default copies.
   - `revert: true`.
 
   When the Action completes, the GM applies it to the Action's creature (`applyActionTransformation`).
+
+  `copies` (any form source) lists the form's Item types the creature gets copies of; the default is
+  `["feature", "action"]`, as before. `copies: []` copies nothing, for a possession where "you otherwise keep your game
+  statistics". It is read once, when the form is taken, and is not stored on the transformation.
+
+  `hitPoints: "form"` (wave D B14) makes the body's Hit Points its creature's, for a possession whose "Hit Points are
+  replaced by the creature's". It needs `formFrom: "target"` and no `temporaryHealth`: the Hit Points left are written
+  back to the body when it ends, so a fixed or chosen form, a stat block many creatures share, is refused (a shortcut; a
+  Wild Shape that uses the beast's own Hit Points would take a fresh pool each time instead).
+  - **Taking the body.** `transform` stores on the transformation `hitPoints: {own: {value, temp}, max}`: the
+    creature's own current and Temporary Hit Points, and the body's prepared maximum. It then writes the body's current
+    and Temporary Hit Points onto the creature with `{wildpath: {notHealing: true}}`, so a `healing` cap of 0 (Chill
+    Touch on the caster) does not stop it.
+  - **While it lasts.** Preparation (`#finalizeResources`) uses the stored `max` as the creature's Hit Point maximum,
+    under its resource caps; it reads no form, so it holds after a reload. Damage and healing change the creature's own
+    stored Hit Points, which are the body's. Shortcut: the creature's own Modifiers and factors on its health maximum
+    (Aid cast on the possessed body) do not reach it.
+  - **The release, once per ending, before the deletion.** `WildPathActiveEffect._preDeleteOperation` runs on the client
+    deleting the effect, however it is deleted (a revert, the sheet, V14 expiry, its concentration ending, a new
+    transform), and V14 awaits it before the deletion is sent. There `WildPathActor#releaseForm(effect)` reads the Hit
+    Points left (the creature's `_source`) and writes `own` back onto the creature as no healing, so whoever deleted it
+    goes on with the creature restored (a transform right after stores the creature's own, not the body's). The body
+    gets what is left, as no healing, from the same client when it owns the body (`giveFormBack`). Otherwise the Hit
+    Points left ride in the deletion's operation (`wildpath.formLeft.<effect id>`, as V14's own Combatant adds
+    `combatTurn`), and the active GM's `deleteActiveEffect` hook gives them to the body. A body that is gone is told to
+    the GM (`FormGone`). The body is given them only while it names this possession: `transform`, run by the GM from an
+    Action's `afterCompleted`, writes `flags.wildpath.possessedBy` (the effect's uuid) on the body for `hitPoints: "form"`
+    or `inPlace`, so an effect a player writes on its own creature naming another Actor gets nothing from the GM's hook
+    (the mark is left on the body after it ends, replaced by the next possession). With no active GM connected, a body the deleting client does not own is not given its Hit
+    Points back, and the GM sets them by hand.
+  - **Conditions laid on the body (live round 11, MJ1).** With its Hit Points, the body is given what its creature
+    gained while riding it, told by V14's `_stats.createdTime` later than the transformation's: every condition
+    (`type: "condition"`: a bite's Prone, a Hold Person's Paralyzed) and every custom effect another creature gave it (its
+    `conditionEffect.sourceRef`/`originRef` naming no creature of its own, `effectsFrom`: a Slow's Slowed, a Ray of
+    Enfeeblement). `giveFormConditions`, from `giveFormBack` on the same client and path, copies each onto the body as it
+    is (its source, escape DC and concentration kept, so the concentration still ends it there) and deletes it from the
+    creature with `{wildpath: {ended: false}}`, no ending (so a moved Blinded is no cure for Sight Rot either). The
+    creature's own effects from before it took the body stay with it, as do the custom effects it gave itself (its own
+    Bless) and a source-less one. Shortcuts: an effect updated in place during the ride (a level added to an Exhaustion
+    from before, a same-source condition refreshed) stays with the creature; a stacking condition the body already has
+    gets a second effect, not added levels.
+  - **The body drops at 0 (wave D B15).** Damage that brings a creature in a `hitPoints: "form"` form to 0 is not put
+    through its own dying rule (dying-and-death.md): the active GM's dying adapter (`afterPlans`, `dropForm`) reverts
+    it, so it has its own Hit Points back and the body is given the 0 (the damage past 0 stays with the body); the body
+    then takes the drop under its own rule (an NPC dies, raising `creature.died`; one that makes death saves falls
+    Unconscious; massive damage against the maximum it lent kills either); last, the creature's `form.dropped` Triggers
+    run (rule-elements.md). The creature makes no death save. A body that died counts among the Action's killed and
+    settles with them (`settleDeaths`); from a condition's damage at turn start it settles at once.
+  - **Limits.** Damage or healing dealt to the body's own Token while it is ridden is overwritten by the release; a
+    possession whose body stands aside (`inPlace`, below, with a status that `removes` it) puts that Token on its own
+    plane, out of reach. Taking the body's Temporary Hit Points is still stopped by a `temporaryHealth` cap of 0 on the creature (a swarm).
+    Once the body has dropped, further damage the same Action planned for the creature (a second ray) is not carried to
+    the body (a shortcut: a body that makes death saves misses that failed save). Only the dropping hit's damage is
+    recorded against the body's own Regeneration, and the body's own `damage.taken` Triggers and drop-to-0 rescues do
+    not run.
+  - Users: Magic Jar's Possess Humanoid (wave D MJ1). Planned: the SRD Ghost's Possession (its possession lasts until the
+    body drops to 0, and damage hits the target's Hit Points), and the premium Intellect Devourer's Body Thief.
+
+  `inPlace: true` (wave D B16) is a possession whose creature stands in its body's place while it rides it, and puts both
+  back when it ends. It needs `formFrom: "target"` on an Action with `swap: true`: the Action's own swap trades the two
+  Tokens once it resolves (after the transform), so the creature's Token stands where the body was and the body's Token
+  holds the space the creature left.
+  - **Recorded.** `applyActionTransformation` passes `inPlace: {tokenUuid, formTokenUuid, formEffectGroup, from}` to
+    `transform`, stored on the transformation as it is: the user's acting Token, the body's Token, the
+    `effectGroupKey` (`<Action id>|<giver ref>`) of the effects that use gave the body, read from the body's own effects
+    by the Action's id and its giver, so they are found again without naming them (null with none), and where the acting
+    Token stood before the swap (`{x, y}`), where the body's Token stands once the swap has run.
+  - **Hidden by data, not by it.** The body is hidden and kept out of targeting, areas, occupancy and cover by an effect
+    the same Action gives it whose status `removes` it (`trapped`, or another; rule-elements.md "Removed from the scene"), in
+    that group. `inPlace` keeps no record of its own of the hide.
+  - **Ending it** (`WildPathActor#releasePlace`, on the active GM only, however it ends; only for a body that names this
+    possession, `possessedBy` above, and only the creature's own Tokens, as the effect's flags are its owner's to edit):
+    the creature's Tokens get their own size back first (so a Large body's footprint does not refuse the swap), then, if the body's Token still
+    stands at `from` (a forward swap refused, or never run after a failed check, leaves both where they are), the two
+    Tokens trade back (`swapTokens`, each a Blink), so the creature returns to the space the body's Token held and the body stands where
+    the creature last was; then the group's effects are deleted as an ordinary ending, so their own `effect.ended`
+    Triggers run and the status that hid the body ends, which brings it back there. The active GM's own deletion does it
+    in `_preDeleteOperation`, awaited before the deletion is sent, so a revert it awaits (the body dropping at 0) goes on
+    with both back; another client's deletion leaves it to the active GM's `deleteActiveEffect` hook (only for another
+    user's deletion, so it never runs twice). A swap back refused (a creature now stands in the space the creature left,
+    since the hidden body holds none) moves neither and tells the GM (`FormPlaceTaken`); the group still ends. Two
+    swapping Tokens on different planes never refuse each other (`swapLandings`), so a creature ending its ride on the
+    hidden body's square trades back; the body, shown there, is moved beside it by the removed adapter.
+  - **How far (wave D B18).** `WildPathActor#formDistance` reads the record's two Tokens and measures between their
+    footprints (`tokenDistance`, in feet): the Token riding the body and the body's own, which holds the space the
+    creature left. Null without the record, with either Token gone or on another Scene, or on a gridless Scene
+    (shortcut: null is not "far", so a "more than 100 feet" `atLeast` never fires then). `requires` and automatic
+    Triggers read it as `form.distance`, and `form.dropped` carries it as `distance`, measured before the revert
+    (action-definitions.md, rule-elements.md). Users: Magic Jar's three 100-foot checks (Return from Host, the host-died
+    save, the spell ending; wave D MJ1); a homebrew puppet body that must stay near its master.
+  - **Limits.** A refused forward swap tells no one. The group ends only with `inPlace` (a possession that does not
+    trade places ends nothing it gave the body). Ending a concentration whose effects an earlier holder's ending already
+    ended skips them (`endSustained` reads each holder's effects again).
+  - Users: Magic Jar's Possess Humanoid (wave D MJ1: dnd5e's Incapacitated and Trapped Soul with `trapped`). Planned:
+    the premium Body Thief, and a homebrew body-riding curse. Not the SRD Ghost's Possession: its body stays in sight and the ghost
+    reappears within 5 ft of the body, not in the space it left.
+
+  **Magic Jar, as converted (2026-11-22, wave D MJ1; the converter's ACTIONS_BY_HAND rows).**
+  - Cast and Transfer Soul binds a gear Item of the caster's (`optionsFrom: {type: "gear", kinds: ["other"]}`,
+    `enchant` key `magic-jar`, no `limit`: an older binding passing one would end as a real ending, its Trigger
+    ending the new cast's state), whose binding's `effect.ended` Trigger ends the caster's state
+    (`ends: {statuses: ["magic-jar-vessel"]}`), and gives the caster that state, "Magic Jar" (`magic-jar-vessel`):
+    movement and Reaction capped at 0 and a Forbid on every Action but `spell:magic-jar`, both while it is not in a
+    host. Its own `requires` bars a second cast meanwhile.
+  - Possess Humanoid needs that state, no possession and a seen Humanoid in range (`eligibleTargetInRange`); it is the
+    possession above (`formFrom`, `copies: []`, `hitPoints: "form"`, `inPlace` with `swap`, status
+    `magic-jar-possessing`, keeping spellcasting and every Item type but gear; the body's Might, Agility, Fortitude and
+    Speed), gives the body Trapped beside dnd5e's Incapacitated and still body, and on a success 24 hours Unaffected by
+    `spell:magic-jar` (Q145 (e)). Return from Host reverts, in a host within 100 feet of the container.
+  - The state's Triggers, each gated by its Trigger's predicate (a Trigger's Action skips `requires`): ending it reverts
+    a possession (Dead too past 100 feet of the body) and ends the container's binding (`ends: {enchantments:
+    ["magic-jar"]}`), so a container kept after the spell (Q145 (c)) is none: losing it later, or a recast into another,
+    ends nothing; `form.dropped` with `died` asks the host-died save (Dead past 100 feet). A host that fell Unconscious
+    (`died: false`) only sends the soul back to the container.
+  - By hand (its conversion note, Q145 defaults): the empty body, the host's senses and Hit Point Dice, a host soul's
+    death when the container is destroyed, Magic Circle's ward, returning from the container to the caster's body (the
+    GM or its player ends its "Magic Jar" effect), and destroying the container when the spell ends.
+
+  **After a reload.** Foundry prepares world documents while a lazy Token delta's Actor cannot be read
+  (`TokenDocument._preventActorDeltaAccess`, released at the end of `Game#initializeDocuments`), so a world creature
+  whose form is a Token's Actor misses its form's statistics at load. The `ready` hook calls `reset()` once, on every
+  client, on each world creature whose `formRef` names a Token's Actor (`tokenFormCreatures`). A synthetic creature is
+  prepared lazily after that guard is released and needs no reset.
 
 ```js
 {transform: {choiceId: "form"}, costs: {allOf: [{capability: "bonus-action", amount: 1}]},
@@ -430,9 +581,46 @@ the 1×1 Token.
   creature and whether equipment falls or melds are the player's to keep, as with Wild Shape. Nothing checked in live
   Foundry yet.
 
+- **A form's status (2026-11-21, Q58).** An optional `status` on a `transform` (a status id) goes on its
+  transformation effect's `statuses`, on its user or each creature it transforms, so the creature has that status while
+  the form lasts and loses it when the form ends or another replaces it. Anything gated on a status reads it: a Trigger's
+  `whileStatus`, a rule's predicate on its creature's conditions. The converter gives Wild Shape `status: "wild-shape"`
+  (`featureStatus` of its name) and nothing else, so Lunar Form's "a target you hit with a Wild Shape form's attack"
+  (rule-elements.md) is offered in Wild Shape and never in Polymorph. Other uses: a homebrew form's own riders or
+  Armor Class while it lasts, a "polymorphed" marker on a spell's targets.
+
+- **Willing targets, a fixed cap, True Polymorph (2026-12-06, gap cluster fw-transform).** Three additions to `targets: true`,
+  each optional:
+  - **No save: every target.** The creatures it transforms are `rolledTargets(state, definition, "failure")`: those that
+    failed its save, an attack's those it hit, or with neither every target it resolved. A target left out of the save
+    (`TARGET_SKIPPED`) is not one that failed, which the loop counted before.
+  - **`limits: {challenge: <number>}`** caps the form's Challenge Rating at that number (`formBeyondLimits`, refused before
+    anything is paid, beside `"self"`), and for its targets replaces Polymorph's cap of each creature's own Challenge
+    Rating or level, so a level 1 creature may take a CR 4 form. Validation takes `"self"` or a number of 0 or more.
+  - **`duration` (`{value, units}` or `{class, perLevel}`, its user's class level) and `untilTemporaryHealthLost: false`**
+    reach its targets as they reach its user's own form: the form expires, and its Temporary Hit Points vanish when it
+    ends rather than ending it.
+  - **A willing creature's save.** The save context carries `save.allied`: the saver's Token is the user's own or of its
+    disposition (`alliedTokens`; a neutral one is not). An Action's `save.rollOutcomes` reads it, so "An unwilling creature
+    can make a Wisdom saving throw" is `{type: "RollOutcome", data: {domains: ["save"], outcome: "automatic-failure"},
+    predicate: {equals: {path: "save.allied", value: true}}}` (the converter's `unwillingSaveOutcomes`, on any save whose
+    text says so: True Polymorph, Enlarge/Reduce, Levitate, Resilient Sphere, Plane Shift). shortcut: an ally is not asked
+    whether it is willing, as `targeting.notHostile` does not ask; a neutral creature makes the save (its willingness is
+    unknown), though `notHostile` lets a no-save spell such as Animal Shapes target it.
+  - **As converted.** 2024 True Polymorph is a `TRANSFORM_ON_FAILURE` row over every converted creature (`forms: "any"`,
+    the choice labelled Creature): all six abilities, AC and Speed, none of its Items, the form's Hit Points as Temporary
+    Hit Points that vanish when it ends, its concentration, and the willing save above. 2024 Animal Shapes is a
+    `TARGETS_TRANSFORM` row: any number of willing targets within range (`notHostile`, its "willing creatures"), no save,
+    the Beasts of CR 4 or lower and Large or smaller (`creatureFormsOf` now keeps each form's `size`), `limits:
+    {challenge: 4}`, 24 hours, its Temporary Hit Points not ending it, keeping its Intelligence, Wisdom, Charisma and
+    features. By hand (their notes): True Polymorph's object forms and its lasting until dispelled after a full hour's
+    Concentration (that concentration ending at the hour ends it); Animal Shapes' different form for each target, the
+    later Magic action reshaping them, and ending it as a Bonus Action. Nothing checked in live Foundry.
+
 Not yet:
 
-- True Polymorph (an object, a creature into an object, permanence) and what a creature may do in its form (speech).
+- True Polymorph's object forms (an object into a creature, a creature into an object) and its permanence, a choice of
+  form per target, and what a creature may do in its form (speech).
 
 Live (two browsers, 14.369): Player1 turned their Shifter into a Bear, which gave Might 18 and AC 13, and
 used the copied Bite through the GM's authority. The goblin went from 20 to 15, the Action was spent and a
@@ -487,7 +675,8 @@ Its predicate requires a pool it gives back below its maximum (`poolBelowMax`) a
 Persistent Rage's "@scale.barbarian.rage" names the class's `rages` table (`SCALE_ALIASES`).
 
 **"You can" (2026-10-20).** Its Action has a required choice `use`: "Use it" or "Not now" (the configuration effect
-`decline`: no restores, healing, damage, effects or costs). The dispatcher reads its Item's reaction setting:
+`decline`: the Action does nothing and costs nothing; action-configuration.md lists what it keeps). The dispatcher reads
+its Item's reaction setting:
 - Never: not used.
 - Always: used without asking (`configuration: {choices: {use: "use"}}`).
 - Ask (the default): the authority asks its controller.
@@ -606,11 +795,12 @@ rare languages (dnd5e's "exotic" is WildPath's "rare"; Primordial's four dialect
   gives its own (above). A creature's stat block languages are its own.
 - **Sheet.** A "Languages" training list, by their names (2026-10-20): a typed name is stored as its key ("Elvish" →
   `elvish`), free text as typed. What its rules give shows beside it ("Telepathy 30 ft.").
-- **`GrantLanguage` (2026-10-20).** A RuleElement `{language, range?, spokenOnly?, understood?, bond?}`:
+- **`GrantLanguage` (2026-10-20).** A RuleElement `{language, range?, spokenOnly?, writtenOnly?, understood?, bond?}`:
   - `language`: a language's key, `any` (Comprehend Languages, Tongues), `beasts` (Speak with Animals) or
     `telepathy`.
   - `range`: Telepathy's, in feet.
-  - `spokenOnly`: only what is spoken. `understood`: what it says is understood by anyone with a language (Tongues).
+  - `spokenOnly`: only what is spoken. `writtenOnly` (2026-11-29, additive): only what is written (The Third Eye's
+    Greater Comprehension, "read any language", which the converter reads from an effect's words). `understood`: what it says is understood by anyone with a language (Tongues).
     `bond`: only among creatures sharing the bond (Telepathic Bond).
   - It is read by `getGrantedLanguages`, and the rule builder has "A language".
   - Live: QA Caster with Elvish and Dwarvish, and a feature with Telepathy 30, showed "Elvish, Dwarvish" and "Telepathy
@@ -714,8 +904,24 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
   `restores` it), so it is once per Rage. shortcut: a Rage begun without the Rage Action refills nothing.
 - **Unless a status (2026-11-20):** `testOffer.unlessStatus`, a status id or a list of them, is never offered while its
   creature (its own roller, or an ally offer's bearer) has one of them. `whileStatus` asks the same creature (an ally
-  offer's bearer too, since 2026-11-20). The "succeed instead" rows carry
+  offer's bearer too, since 2026-11-20). On a two-sided offer `whileStatus` may instead be `{allies, foes}` (2026-11-21,
+  Q69): the side the roll falls on (its bearer's own or an ally's failure, or a foe's success) needs its own status, and a
+  side left out needs none. The "succeed instead" rows carry
   `unlessStatus: "unconscious"` (Q22). Legendary Resistance and the other offers are unchanged (Q96 default).
+- **Requires (2026-12-05):** `testOffer.requires`, a predicate over what an Action's `requires` sees of its bearer
+  (requiresContext), offers it only while that holds (`offerItemCounts`, for its own and its allies' offers). The converter
+  gives what a magic item made from a base item carries `{equals: {path: "enchantments.<key>", value: true}}`, so Luck
+  Blade's Luck (a reroll of a failed D20 Test once per dawn, its activity's own pool) is offered only while its binding
+  gives its benefits, as its Wish is used (Q43 (c)). Other plausible uses: an offer only while wearing no armor, or while
+  a creature has a resource left.
+- **A status its bearer gives (2026-11-21):** `testOffer.givenStatus: "<status id>"` makes the offer a thing its bearer
+  hands out. A creature with an enabled effect giving that status from the bearer (its `sourceRef`) is offered it on its
+  own failed roll, decides itself, and the bearer pays from its own pool (registered as a paying ally, so the commit
+  writes to it). The bearer has it itself while it has such an effect from itself, and with `heldUntilGiven: true` (the
+  talisman, Q100 (a) default) also while no creature has one from it. The giver is read from the effect (its `sourceRef`,
+  else the giving Action's `originRef` once that Token is deleted), not from Tokens on the canvas, so it works when the
+  bearer is on another Scene (Q100 (b) default). `withTestOffers` (option value `given-offer:<bearer uuid>:<item id>`). Other plausible uses: a lent charm, a
+  blessing token, a companion's mark that a feature pays for.
 
 - **Flash of Genius (Tasha's, 2026-10-20):** a ranged test offer with no `against`: any failed check or save, its own
   or an ally's within 30 ft (`withAllyTestOffers`, now on checks too). `addAbility: "intellect"` adds its modifier
@@ -736,7 +942,9 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
     - `reaction: true` adds the creature's Reaction to its pool.
     - `predicate` limits which rolls get the offer. On a save it reads saveContext: `save.ability`, the Action's tags
       and `save.sourceType`, the type of the Action's user. On an attack it reads the attack's context (`attack.*`:
-      `targetType`, `adjacent`, ...) and the Action's tags; on a check the tags only.
+      `targetType`, `adjacent`, ...) and the Action's tags. On a check it reads the Action's tags and `check.ability`,
+      `check.skill` and `check.proficient` (a skill it is proficient in), the same on an Action's check and a sheet roll's
+      (the runtime's `checkContext`), and `check.initiative` on an initiative roll.
     - `pool` names the uses it spends.
   - A magic item's offer is a feature the gear grants, with the document's id, or a stable id of its own when an Action
     of the gear already has that id.
@@ -745,11 +953,13 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
     - Scarab of Protection: `{any: [{tagsAll: ["school:necromancy"]}, {equals: {path: "save.sourceType", value:
       "undead"}}]}`, a charge and its Reaction. Its crumbling at the last charge is by hand (noted).
     - Mage Slayer's Guarded Mind: Intellect, Wits or Presence, once per Short Rest.
+    - Tasha's Mind Sharpener (2026-12-06): a failed Concentration save (`save.concentration`), a charge and its Reaction.
   - A magic item's offer is a feature the gear grants (`grantedBy`), carrying the offer and the charges it spends, as a
     wand's Actions do. A pool on the gear would empty while the gear is unequipped.
   - Every own or ally test offer now counts only while its Item is active and attuned when it needs it, and while the gear
     that granted it is equipped and attuned, as reactions and Actions are.
-  - shortcut: a Concentration save has no offers, so Tasha's Mind Sharpener stays by hand.
+  - A Concentration save gets these offers too (2026-12-06, concentration-resolver.md). Its context has
+    `save.ability` "fortitude" and `save.concentration: true`, and no Action's tags.
 - **A Psychic Blade's miss, a proficient check, help at a Reaction's cost (2026-11-14):**
   - An own attack or check Action's offer `predicate` also reads `identifier`, the source identifier of the Item the
     Action came from (`flags.wildpath.source.identifier`), and, on a check, `check: {ability, skill, proficient}`.
@@ -773,11 +983,13 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
     - Psi-Bolstered Knack (the Soulknife's Psionic Power activity, and Tasha's feature): the die on a failed check with
       a proficient skill, kept unless it succeeds. shortcut: tool checks are not Actions, so "or tool" never matches.
     - Magical Guidance: a reroll of a failed check for a Sorcery Point.
-    - Pact and Protection of the Talisman: 1d4 on a failed check or save, from their own uses. shortcut: offered to the
-      warlock, and another creature wearing the talisman is by hand (noted; Q34).
+    - Pact and Protection of the Talisman: 1d4 on a failed check or save of the talisman's wearer, from its warlock's
+      uses (`givenStatus: "talisman"` with `heldUntilGiven`, above; Q34). Pact of the Talisman's Give Talisman Action,
+      free at touch range (Q100 (a) default), gives the `talisman` effect to one creature, the warlock included; a new
+      gift ends the last (`replacesEarlier`, action-definitions.md). One talisman serves both (Q100 (c) default).
   - Limits:
-    - Check offers come only on check Actions with a DC (Hide, an escape, a converted check), as Tactical Mind's do.
-      Sheet rolls and Initiative are by hand (Q35).
+    - On an Action, check offers come only on check Actions with a DC (Hide, an escape, a converted check), as Tactical
+      Mind's do. Sheet rolls and Initiative get them on their card (below, "Offers on a sheet roll's or initiative's card").
     - Guided Strike needs its attacker's Token on a Scene, as every ally offer does.
     - Embedded copies of Soul Blades, Psionic Power and Guided Strike get their new offer feature only when re-imported.
       Guided Strike's old do-nothing Action had an id of its own, which leaves the pack on reconvert (the War Domain's
@@ -793,9 +1005,13 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
   - `uncritical: true`: on a foe's critical hit only, the hit becomes a normal hit (`notCritical` on the roll; the
     attack resolver keeps the hit and drops both a natural 20's critical and a target's `critical-on-hit`). Never offered
     on an ally's roll.
-  - A foe's option is offered only to a bearer that sees the creature its range is measured to (`relationsToSource`:
-    sight, light, walls), unless `unseen: true` (a feature with no "you can see"), and never for a GM-hidden roller to
-    a player's creature, as Portent. Its existing kinds mean
+  - A foe's option is offered only to a bearer that sees the creature its range is measured to (`relationsToSource`,
+    built on `tokenSees`: sight, light, walls), unless `unseen: true` (a feature with no "you can see"), and never for a
+    GM-hidden roller to a player's creature, as Portent. An ally's option on a row with `side` is sight-checked alike
+    ("another creature you can see" means either side: Bend Luck, Q71, 2026-11-20), and so is one on an ally-only row
+    with `seen: true` (Flash of Genius, Q125 default); an ally-only row without it (Countercharm, Guided Strike, a Sphinx
+    of Wonder's Burst of Ingenuity: no "you can see") is not. Embedded Flash of Genius gets `seen` when re-imported; the
+    side rows need nothing new. Its existing kinds mean
     their mirror: `faces`/`number` take the dice off (`addDice.subtract`; the card's row says "subtracted",
     `WILDPATH.CHAT.Roll.Subtracted`), and `reroll` makes the roller roll its d20 again and keep the new roll. `add`,
     `addAbility`, `rollMode`, `succeed` and `setNatural` are not offered to a foe.
@@ -808,8 +1024,12 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
     each path its plan updates). The same payer's options paid from elsewhere (its own Heroic Inspiration) or free are
     still asked. shortcut: a pool with uses for two is asked once.
   - Rows: Boon of Fate (`side: "both"`); Bend Luck (its 1d4 for a Sorcery Point and its Reaction, any distance, `others`);
-    Cosmic Omen (2024's Weal and Woe activities and Tasha's one: 1d6 within 30 feet from its own uses; both sides are
-    offered, and keeping to the one the Long Rest's roll gave is by hand, noted, Q69); Astromancy Archive's Reaction
+    Cosmic Omen (2024's Weal and Woe activities and Tasha's one: 1d6 within 30 feet from its own uses; Q69, 2026-11-21:
+    `whileStatus: {allies: "cosmic-omen-weal", foes: "cosmic-omen-woe"}`, and a `rest.completed` automation Trigger on the
+    feature rolls a 1d6 draw after each Long Rest that keeps Weal on an even number or Woe on an odd one, a custom effect
+    with `restsLeft: 1`, which the next Long Rest ends before it reports, so the new roll replaces it; the roll is
+    automatic, its d6 follows the dice policy, and neither side is offered before the first roll, Q124 default);
+    Astromancy Archive's Reaction
     (gear: 1d4 within 30 feet for a charge); Runic Shield (a foe's hit on another creature within 60 feet rerolled,
     `rangeTo: "target"`); Guardian Emblem (gear: a foe's critical hit on its bearer or a creature within 30 feet made
     normal, `rangeTo: "target"`; shortcut: it counts while equipped, attaching it to armor or a shield is not tracked).
@@ -817,9 +1037,14 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
     `check.succeeded`, reactions.md), and stays one because it also answers a damage roll. No reaction window follows a
     save's outcome, and no reaction rider rerolls a d20 or makes a critical hit normal, so these use the test offer.
   - Limits: offered after the roll, knowing its outcome (Cosmic Omen says "about to make"); the foe's dice are rolled by
-    the roller's controller, as an ally's dice are; sheet rolls and Initiative get no offers (Q35); embedded copies of
+    the roller's controller, as an ally's dice are; a foe's option is not offered on a sheet roll's card (Q101 (d)
+    default); embedded copies of
     Boon of Fate keep the ally-only offer, and embedded Bend Luck, Cosmic Omen, Runic Shield and the emblem stay manual
-    Actions, until re-imported.
+    Actions, until re-imported; an embedded Cosmic Omen that already has the 2026-11-14 offer keeps both sides offered and
+    gets no roll until re-imported, while one with no offer takes the gated offer and its Long Rest roll together from the
+    reconverted book (the feature-shapes migration brings the pack rules giving a status an added offer's `whileStatus`
+    needs); the omen roll does not check that the druid has its Star Map; a Long Rest with no active GM ends the old omen
+    and rolls no new one (every `rest.completed` Trigger needs the GM), so neither side is offered until the next.
 - **The prompt and the card name the offer (live 2026-11-14):**
   - An offer with a `range` asked of its own creature names the roll it answers: "roll failed" on an attack or check
     (`OwnTest`), "save failed" only on a save (`OwnSave`), as its own offers already did. Each option names itself, so
@@ -848,6 +1073,72 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
   - The prompt's title (live 2026-11-14): an offer's own `title` (Portent), else the `title` every option asked shares
     (each Heroic Inspiration option carries `WILDPATH.INSPIRATION.Title`), else the neutral "Change the result"
     (`WILDPATH.INSPIRATION.OfferTitle`), so Precision Attack beside Guided Strike is no longer titled Heroic Inspiration.
+
+## A roll's mode cancelled before its d20 (Q72, 2026-11-21)
+
+A test offer comes after the roll, its outcome known. 2024 Restore Balance ("a creature you can see within 60 feet of you
+is about to roll a d20 with Advantage or Disadvantage") acts before it, so it is its own part, asked as a step of each d20
+roll stage before the d20 is requested (architecture approved, Q72):
+
+- **Data:** `flags.wildpath.rollModeOffer: {tests, range?, pool?, amount?, reaction?, side?, whileStatus?, unlessStatus?,
+  add?, others?, targeted?}` (or a list of them; `add`, `others` and `targeted` below)
+  on a feature, a key of its own so the test-offer scans never see it. `tests` lists `attack`, `check`, `save`; `range` in
+  feet (none: any distance); `pool`/`amount`/`reaction` are paid as a test offer's (`reaction: "others"` only on another
+  creature's roll); `side` reads as a test offer's: unset
+  answers its own and its allies' rolls, `"both"` a hostile roller's too, `"foes"` only those; `whileStatus` and
+  `unlessStatus` gate its bearer as on a test offer (`statusBarsOffer`). Other plausible uses: any homebrew "the roll is
+  made normally" feature, a magic item's charge doing the same, a monster's aura-like reaction.
+- **Runtime (`withRollModeOffers`):** for an Action's attack or check (its creature) and for each saver, every Token on the
+  roller's Scene with such a feature whose bearer sees the roller (its own roll counts: "a creature you can see"), within
+  `range` (footprint distance, `relationsToSource`), not a GM-hidden roller to a player's creature, and able to pay;
+  `side` is judged by tokensHostile (the attack's own turn to hostility counted). Another creature's bearer decides (its
+  controller, else the GM), its own roll's chooser for its own; each payer is registered and committed on. The prompt
+  names the roller by its Token's name. Input: `attack.rollModeOffer`, `check.rollModeOffer` (each built for its own
+  test), `save.rollModeOfferByTarget[<token>]`.
+- **Pipeline (`rollModeCancel`):** asked when the roll has Advantage or Disadvantage, either, whoever rolls (the owner's
+  answer), one decider at a time (`roll-mode-offer:<attack|check|save:<token>>` choice requests,
+  `WILDPATH.ROLLMODEOFFER.*`), each saver's before any save is requested, and never an option spending what its payer
+  already spent (`paid`, seeded from the check's and the attack's cancel), so one Reaction answers one saver of a
+  Fireball, and once in an Action with both an attack and a save. Taken, that one d20 is requested normal (`mode`); a reroll of it (Heroic Inspiration, a test
+  offer's) keeps the roll's own mode, as the owner's answer says. Its record (`rollModeCancelled`,
+  `save.rollModeCancelledByTarget`) carries its payment, which the payment stage commits with the Action, and seeds the
+  outcome stages' `paid`, so a later offer from the same Reaction or pool (Flash of Genius) is not asked.
+- **Converter:** `ROLL_MODE_OFFERS["restore-balance"]` (2024 Clockwork Sorcery, Tasha's Clockwork Soul): attacks, checks
+  and saves, 60 feet, its Reaction, `side: "both"` (any creature it sees), paid from its own uses (Proficiency Bonus per Long Rest); it is no
+  longer an Action with a by-hand note.
+- **A mode added before the d20 (gap cluster pre-d20, 2026-12-06):** the same flag with `add` (`"advantage"`,
+  `"disadvantage"`, or both in a list) gives the roll that mode instead of cancelling, one option per mode
+  (`roll-mode-offer:<bearer>:<item>[:<index>]:<mode>`, `WILDPATH.ROLLMODEOFFER.UseAdvantage`/`UseDisadvantage`). It is
+  one more source beside the roll's own (`rollModeSources`, combined source for source), offered on any roll whose mode it
+  would change, so a normal roll is asked too (`WILDPATH.ROLLMODEOFFER.Normal`), Advantage is never added to a roll that
+  has it, and one Advantage against two Disadvantages is not offered. Taken, that d20 is requested with the combined
+  mode (the record's `rolled`, firstRollMode); a reroll keeps the roll's own mode, as a cancel's does (Q72's "that roll
+  only", read for the whole part). Each later decider is still asked while one of its options would change the mode as
+  the earlier answers left it, so a foe's Lucky answers its attacker's own Lucky (the roll then normal) and both are paid
+  (the record's `more`). `side: "self"` answers its own roll only; `others: true` only another creature's, as on a test
+  offer (with `side: "both"` a foe's too); `targeted: true` only an attack roll whose one target is its bearer. The flag may be a list of specs, each its own option (old single-object
+  flags read as before).
+  - Converter (`rollModeAdds`, whole sentences, synthetic fixtures in `dnd5e-converter-roll-mode-adds.test.mjs`): "When
+    you roll a d20 for a D20 Test, you can spend 1 <point> to give yourself Advantage on the roll" (`side: "self"`) and
+    "When a creature rolls a d20 for an attack roll against you, ... impose Disadvantage on that roll" (`targeted`) on a
+    passive use spending a pool become one feature's flag from that pool (2024 Lucky, both its uses: `side: "both",
+    targeted: true` for the second); "Until the state
+    ends, when another creature you can see within 60 feet of you makes an attack roll, a saving throw, or an ability
+    check, you can use your reaction to cause the roll to have advantage or disadvantage" gives the marker its own
+    self-targeted Action applies the document's slug, and the flag `whileStatus` on it (`side: "both", others: true`), so
+    the offer lasts as that state does (Tasha's Storm Rune). Without such a marker it stays by hand.
+  - Limits: the bearer must see the roller, as for every roll-mode offer, though Lucky's Disadvantage does not say so;
+    `targeted` reads an attack with one target only; each decider is asked once, in order, so the roller's own decider
+    does not answer a mode a later one added (a Lucky attacker whose target imposed Disadvantage after it declined); an own Advantage offer (Lucky) is asked before every d20 its creature
+    rolls through an Action while it has points; a pool spent once in an Action is not offered again in it; an ungated
+    reaction-cost sentence and a gated one paid from a pool are not read; Storm Rune's "or until you're incapacitated"
+    end is by hand; the premium books are not reconverted.
+- **Limits:** sheet rolls (`Actor#rollTest`) get no offer yet, though the owner includes them: they need a hook before the
+  sheet roll's d20 (Q35's card offers come after it); Initiative is excluded (the owner's answer); an attack whose hits each roll their own d20 (Scorching Ray's
+  rays) gets none; a concentration save and a death save get none; the payment commits with the Action, so a reaction
+  window later in that Action still sees the bearer's Reaction; a cancelled Action (Counterspell) pays nothing; the
+  premium books are not reconverted, so Restore Balance stays a by-hand Action until they are, and embedded copies until
+  re-imported.
 
 ## Portent (2026-10-20)
 
@@ -881,6 +1172,77 @@ An attack's added die is kept when the attack still misses (`refundOnFail`), as 
 a failed roll. Live (two browsers, 14.369): QA Caster as a level-10 bard with Peerless Skill missed with Dagger attacks
 four times even after the d10, and Bardic Inspiration stayed at 4; an 8 plus a d10 of 7 hit (AC 15), and it went to 3.
 
+## Offers on a sheet roll's or initiative's card (Q35, 2026-11-21)
+
+A check or save rolled from the sheet (`Actor#rollTest`) and an initiative roll (`WildPathCombat#rollInitiative`) commit
+nothing, so their chat card offers what an Action's d20 is offered after its roll: the roller's own test offers
+(`withTestOffers`, a given offer's too), its effects' added dice (`withAddedDice`) and its allies' ranged offers
+(`withAllyTestOffers`), a button each (`applications/test-offer-card.mts`), as Portent and Heroic Inspiration do.
+
+- **Who sees a button:** the option's decider, as Portent's: the roller's owner for its own options, an ally offer's
+  bearer's owner for its; the GM for a creature no player owns.
+- **Failure (Q35's answer):** a sheet roll has no DC, so an option needing a failure asks "Did the roll fail?" first; a
+  no uses nothing. The new additive `testOffer` key `anyResult: true` marks an option needing no failure: never asked,
+  and offered on an Action's d20 whatever it shows too (the pipeline's `inspirationReroll` filter), so Ambush adds its die
+  to a Hide check that succeeded (2024 Hide's total is the DC to find it). An effect's added die takes it too
+  (`metadata.addDie.anyResult: true`, read by `withAddedDice`), so the two parts giving a die keep one rule.
+- **A kept added die (2026-12-05):** an effect's `metadata.addDie.refundOnFail` (true, or a predicate judged with the
+  roller as `actor` and the effect as `owner`, so `related` reads its giver) keeps the effect when the test still fails,
+  as a test offer's `refundOnFail` does: on a sheet roll's card ("Does the roll succeed now?") and on an Action's check,
+  attack and save (the save stage keeps it for each target whose save with it still fails, even when Legendary
+  Resistance then succeeds instead). Bardic Inspiration's die is kept
+  while its bard has Unfailing Inspiration (rule-elements.md "Related creatures").
+- **A held die on a spell (2026-12-06, gap cluster p-insp-spell).** An effect's `metadata.addDie.spell` (additive; true,
+  or a predicate judged with the caster as `actor` and the effect as `owner`, so `related` reads its giver) lets its
+  creature add the die (its `faces` and `number`, worked out from its giver as on a d20 test; `tests` does not narrow it)
+  to one creature's damage or healing from a spell it casts (`effectSpellDice`, effect-sources.mjs):
+  - **Offered** as a cast choice of its own (`held-die:<effect id>`, "Add a die to one creature": None or "Add Inspired
+    (d8)"; `heldDiceChoices`, cast-options.mts) on a spell with damage, else with healing for its targets that is not
+    Temporary Hit Points; none on a spell with neither, nor on a follow-up of one already cast (Flame Blade's attack).
+  - **Chosen**, it adds the die as one more part (`add-damage` with its first damage part's type as configured, a
+    chosen type included, else `add-healing`; action-configuration.md) carrying `metadata.oneTarget`: once rolled, the damage or healing stage asks its user which
+    of its targets gets it (the GM when one has no public name; one target takes it unasked) and keeps it for that
+    creature alone (`metadata.targetRefs`, `oneTargetParts`). The part is a component of the spell's own damage, so it is
+    halved with it on a save and doubled on a Critical Hit.
+    It is dealt once, whatever its darts or rays (action-resolution.md "A part one creature gets"), and the spell's own
+    attack roll is not offered the same die (`withAddedDice` skips an effect its Action's tags spend).
+  - **Spent:** its tag `spent-effect:<effect id>` ends that effect as the cast completes (`endEffectsOnActing`, ended by
+    `"spent"`), not when a counter stopped the cast, nor when the cast fails.
+  - Bardic Inspiration's die has `spell: {related: {creature: "giver", predicate: {hasFeature: "magical-inspiration"}}}`
+    (Tasha's Magical Inspiration; the converter's MAGICAL_INSPIRATION, and the feature is no by-hand note).
+  - shortcut: a target its attack missed is offered too, the part then landing nowhere; a spell both damaging and healing
+    offers the die on its damage only. Combat Inspiration (the die on a weapon's damage roll after the hit) is not built.
+    Not checked in live Foundry.
+- **Judged rolls:** a roll its caller judges at once (Dispel Magic's caster check, a scroll's, a contagion's or forced
+  march's save, a chase's Dash) is `Actor#rollTest` with `judged: true`. Its card has no `rollTest` flag, so nothing that
+  could no longer count (a test offer, Portent, Heroic Inspiration) is offered on it. A Search card keeps its flag (the
+  GM's search reads it) with `search: true`, and none of them is offered on it either.
+- **Initiative** is an Agility check: its context is `{check: {ability: "agility", skill: null, initiative: true}}`, and
+  it is offered only `anyResult` options (it cannot fail: Q101 (b) default), never a reroll or "succeed instead".
+- **Saves** rolled from the sheet get offers too (Q101 (a) default): Indomitable's reroll, Ring of Evasion's success
+  instead (its `predicate` reads `saveContext` with no Action: an Agility save matches, an Undead-sourced one never).
+- **A die** is rolled on the clicking client by the dice policy (`requestShownDice`). A die spent only if the roll then
+  succeeds (`refundOnFail`: Peerless Skill, Tactical Mind, Psi-Bolstered Knack) asks "Does the roll succeed now?" once
+  rolled, and a no posts the total and spends nothing (Q101 (c) default).
+- **Applying it:** the active GM claims the card (the `wildpath.testOffer` query; `claimCard`, shared with Portent and
+  Heroic Inspiration), finds the option again from what the creatures hold now, checks the user decides it and that a die's
+  total is one its dice can show, marks the card (`testOfferUsed`, and `rollTest.rerolled` on a sheet roll, so Portent and
+  Heroic Inspiration offer nothing more on it), then pays (`serializeActorWrite`: a pool's plan, or the effect a die
+  came from deleted), the card given back (both marks written false) if the payment fails. It posts the new total (a die or a number added,
+  at least the card's `totalMinimum`; a set natural through `replacedTotal`; a save succeeding instead) and sets the
+  Combatant's initiative. A reroll is then rolled by the clicking client: `Actor#rollTest` with `rerolledWith` (its name
+  on the card), the option's `bonus` and `rollMode`.
+- **Not offered:** a foe's option (Q101 (d) default), an attack's hit (`forceHit`), an option for a natural the
+  card's d20 does not show, and an effect's die the sheet check already rolled in (Inspiring Help's Assist: `rollTest.folded`
+  on the card).
+- **Converter rows** (`anyResult`, Q101 (e) default): Ambush (a Stealth check or an initiative roll, unless
+  Incapacitated, or Stunned, Paralyzed, Petrified or Unconscious: statuses are not implied, so `unlessStatus` lists
+  them), Commanding Presence (Intimidation, Performance, Persuasion), Tactical Assessment (History,
+  Investigation, Insight), each a Superiority Die from its activity.
+- **Limits:** the premium books are not reconverted, so the three maneuvers stay notes until then; Tandem Footwork (its
+  die on the bard's and each ally's initiative) stays by hand; `Combatant#rollInitiative` (no card) gets no offers; an ally's reroll on a sheet roll is rolled by the ally's client; Restore
+  Balance before a sheet roll's d20 (Q72) is a hook before the roll and is not built; nothing checked in live Foundry.
+
 ## Smaller features (2026-10-20)
 
 - **Steady Aim** (Bonus Action): Advantage on its next attack roll this turn (`endsWhen: "attacks"`), and Speed 0 until
@@ -911,11 +1273,79 @@ four times even after the d10, and Bardic Inspiration stayed at 4; an 8 plus a d
 - **Live (two browsers, 14.369):** QA Caster, as wizard 5 and sorcerer 2, had 2 points. Player1 created a level-1 slot
   (points 2 to 0, slot 0 to 1), then spent it for 1 point.
 
+## Cast options (2026-12-05, gap framework 4)
+
+What a feature or Item lets its creature do to a spell it casts is data on it: `flags.wildpath.castOption`, read on
+every spell Action whenever it is read (`withCastOptions`, module/helpers/cast-options.mts). No engine code names an
+option or a pool. An Item counts while its rules do (`itemCounts`: active, gear equipped, not suppressed).
+
+    {choice?: "<id>" | {id, label?, none?}, value?, order?, name?, label?, labelFrom?,
+     cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
+
+- **Offered when** `when` holds on the spell's cast facts (`castFacts`: actionFacts' `tags` and `castLevel`, the level
+  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`; and its creature as `actor`, so
+  `hasFeature` can name an Item it holds), its creature has `cost.amount`
+  in the `cost.capability` pool, and each effect can change the spell: `replace-cost` needs its `from` cost, `set-save` a
+  save, `empower-damage` damage dice, `set-duration` something sustained by Concentration, `scale-targets` without
+  `perLevel` the spell's own `scale-targets` (Twinned Spell takes its `perLevel`).
+- **Worked out when offered:** a value expression `count` or `value` is evaluated with its creature (Careful Spell's
+  max(1, Presence modifier); left out when it can't be, so the effect's own default applies); `{type: "scale-range",
+  factor, touch?}` becomes a `set-range` (Distant Spell: x2, touch to 30 ft; no range to scale and it is not offered); a
+  `replace-damage-type` with `damageTypes` and no `damageType` is one option per listed type the spell deals and other
+  listed type (Transmuted Spell; `labelFrom` names those of a spell dealing several).
+- **The choice:** options with the same `choice` (default `cast-option`) form one select-one choice, None first
+  (`choice.label`, `choice.none`; defaults `WILDPATH.CASTOPTION.Choice`, `.None`), sorted by `order`; an option two Items
+  give (the same `value`, else the same data) is offered once, and a choice the Action already has is left alone. Each
+  option adds its `cost` (`add-cost`) and its effects. Its id and value are `value`, else its Item's id. Its label is
+  the lang key `label` (default `WILDPATH.CASTOPTION.Cost`, or `.Free` without a cost), `<label>One` when its count
+  (else its cost) is 1, with `{name, cost, count}`; the default keys go by the cost only.
+- **What it tells later rules** is its effects too: `{type: "add-tags", tags}` (action-configuration.md) puts tags on
+  the use, which action.completed Triggers match (a Metamagic option's `metamagic` and `metamagic:<option>`), and the
+  tag `no-leveled-spell-after` (`NO_LEVELED_SPELL_AFTER`, Quickened's) makes the runtime record
+  `flags.wildpath.quickenedTurn`, barring its creature's spells of level 1+ for the rest of that turn. No engine code
+  names an option's id or value.
+- **A slot option** (`slot: true`) is no choice: its spell's slot choice gets a branch spending nothing, once, cast at
+  the spell's own level (`metadata.freeCastLevel`, `freeSlotBranch`, which Spell Mastery's free branch shares).
+  shortcut: a slot option with a `cost` or `effects` is not offered, as that branch would spend nothing; upgrade with a
+  pool-paid branch (Psionic Sorcery).
+- **Ritual (2024 Rules Glossary).** A spell whose dnd5e properties hold `ritual` is tagged `ritual`. Every creature has
+  the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:
+  ["ritual"]}, {equals: {path: "inCombat", value: false}}]}}`. An unprepared spell can't be cast at all, so "prepared" is
+  kept. shortcut: no casting time is modelled, so a Ritual is offered only outside combat and its 10 minutes are by
+  hand; Ritual Adept (cast from the spellbook unprepared) is not built.
+- **Dragon Companion (SRD):** the converter reads "modify it so that it doesn't require Concentration. If you do so, the
+  spell's duration becomes N minutes" (`concentrationFreeCast`) into a castOption on the spells its text links, with no
+  cost: `{name, label: "WILDPATH.CASTOPTION.NoConcentration", when: {tagsAny: ["spell:summon-dragon"]}, effects:
+  [{type: "set-duration", duration: {value: 1, units: "minutes"}, concentration: false}]}`. Its free cast stays its
+  `freeCast`. Its "without a Material component" is not built: a by-hand note says so.
+- **A spell cast through a chosen focus (2026-12-06, gap cluster p-focus-tag).** The focus is a cast option, no new
+  part: `{choice: {id: "focus", label: "WILDPATH.CASTOPTION.Focus"}, value: "focus:<tool>", name, when: {hasFeature:
+  "<tool identifier>"}, effects: [{type: "add-tags", tags: ["focus:<tool>"]}]}`, offered while its creature holds that
+  tool (an active Item with that source identifier: equipped gear; the Action a tool brings shares its identifier, so
+  `hasFeature` counts an Item another brought, `grantedBy`, only while that one counts), each tool once however many
+  features name it. A bonus "when you cast a spell through it" is an ordinary Modifier gated on `{tagsAll:
+  ["focus:<tool>"]}`. The runtime reads its creature's attack, damage and healing statistics with the tags its chosen
+  options add (the configured definition's tags, resolved once with its cast level), as its completion already did, so a
+  cast option's tag reaches a Modifier. Healing that gives Temporary Hit Points is read with the tag `healing:temporary`
+  (combat statistics), so a bonus to Hit Points restored leaves it out with `{not: {tagsAny: ["healing:temporary"]}}`.
+  The converter's `focusSpellBonus` reads "cast a spell using your <tool> as the spellcasting focus ... one roll of the
+  spell ... restore Hit Points or ... deals <types> damage ... your <Ability> modifier (minimum of +1)" (Tasha's
+  Alchemical Savant) into that option and a `healing.spell` Modifier (not on Temporary Hit Points) and a one-roll
+  (`metadata.oneRoll`) `damage.spell` Modifier gated on the tag and the listed types. shortcut: a spell both healing and dealing a listed type gets both bonuses, and the damage
+  bonus lands on its first damage roll whatever that roll's type; no class limit (an Artificer's spells only). Arcane
+  Firearm (a focus chosen by an enchantment, not a tool) is not built. Not checked in live Foundry.
+- **Not built yet** (framework 4's book rows): an option on an Action that is no spell (Amulet of the Devout's charge for
+  Channel Divinity), a slot option paid from a pool scaled by level (Psionic Sorcery), a slot option with effects
+  (Tome of the Stilled Tongue), the Disadvantage riders of Duplicitous Manuscript and Heart Weaver's Primer, and Ritual
+  Caster. The books are not reconverted.
+
 ## Metamagic (2026-10-19)
 
-A Metamagic option converts to a feature flagged `flags.wildpath.metamagic` (`quickened`, `twinned`, ...). A creature
-with Sorcery Points and known options gets a "Metamagic" choice on each spell Action when it is read (`withMetamagic`,
-module/helpers/metamagic.mts). Its first option is None. The others are those that apply and that it has the points for:
+A Metamagic option converts to a feature flagged `flags.wildpath.metamagic` (`quickened`, `twinned`, ...) and, since
+2026-12-05, its `castOption` ("Cast options" above): `LEGACY_METAMAGIC` in cast-options.mts is that data, which the
+converter writes and which an Item carrying only the old `metamagic` id is read as. Its choice is "Metamagic"
+(`choice.id: "metamagic"`), paid from Sorcery Points (`cost.capability: "font-of-magic"`). Its first option is None. The
+others are those that apply and that it has the points for:
 
 | Option | Offered when | Effect |
 |---|---|---|
@@ -937,7 +1367,8 @@ module/helpers/metamagic.mts). Its first option is None. The others are those th
   and 1 point was spent.
 - **Payments that share a pool:** two payments of one payer from the same pool, both planned before the Action, are
   committed one after the other (`chainPayments`). Seeking's point comes after Quickened's two, not over them.
-- **Quickened afterwards (2026-10-20):** a Quickened cast records `flags.wildpath.quickenedTurn`. A spell of level 1+
+- **Quickened afterwards (2026-10-20):** a Quickened cast (since 2026-12-05, any use tagged `no-leveled-spell-after`)
+  records `flags.wildpath.quickenedTurn`. A spell of level 1+
   is then refused by the authority and greyed on the action bar for the rest of that turn (`requiresContext`).
 - **Extended's Advantage:** its effective definition has `concentration.advantage`; the caster's concentration marker
   then carries a RollMode on `concentration`.

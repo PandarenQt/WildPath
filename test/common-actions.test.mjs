@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import {COMMON_ACTION_IDS, commonAction, commonActionId} from "../module/helpers/common-actions.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
+import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "help", "assist", "hide", "grapple", "shove", "push", "unarmed",
-    "search", "study", "influence", "escape", "free", "utilize", "opportunity"]);
+    "search", "study", "influence", "escape", "free", "slip", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "assist"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "assist"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);
@@ -74,8 +75,11 @@ test("Escape: only while grappled or restrained with an escape DC, its better of
   const creature = effects => ({uuid: "Actor.hero", items: [], effects, system: {abilities: {might: {value: 10}, agility: {value: 16}},
     skills: {}, details: {level: 1}}});
   assert.equal(commonAction(creature([]), "escape"), null);
-  assert.equal(commonAction(creature([held("grappled", 13, true), held("prone", 15)]), "escape"), null, "disabled, or nothing escapable");
+  assert.equal(commonAction(creature([held("grappled", 13, true), {system: {type: "prone"}}]), "escape"), null, "disabled, or nothing escapable");
   assert.equal(commonAction(creature([{system: {type: "grappled"}}]), "escape"), null, "a Grappled with no escape DC (Grapple's own is kept)");
+  // Any condition with an escape DC is a hold (ESC P1), not only a Grappled or a Restrained.
+  assert.equal(commonAction(creature([held("prone", 15)]), "escape").system.definition.check.escapes, "prone");
+  for ( const dc of [null, "", false, "15"] ) assert.equal(commonAction(creature([held("prone", dc)]), "escape"), null, `escapeDC ${JSON.stringify(dc)} is no DC 0 hold`);
 
   const escape = commonAction(creature([held("restrained", 12), held("grappled", 13), held("grappled", 15)]), "escape").system.definition;
   assert.equal(validateActionDefinition(escape).ok, true);
@@ -94,6 +98,35 @@ test("Escape: only while grappled or restrained with an escape DC, its better of
   const grappler = {uuid: "Actor.ogre", items: [], system: {abilities: {might: {value: 19}}, details: {level: 5}}};
   assert.deepEqual(commonAction(grappler, "grapple").system.definition.effects[0].metadata, {escapeDC: 8 + 4 + 3},
     "the grappler's escape DC: 8 + Might modifier + Proficiency Bonus");
+});
+
+test("Escape from two holds: the player picks one, the highest DC preselected, and a success ends that hold alone (Q19 (a), Q93 (a))", async () => {
+  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+  const held = (id, type, escapeDC, sourceRef) => ({id, system: {type}, flags: {wildpath: {conditionEffect: {sourceRef, metadata: {escapeDC}}}}});
+  const creature = effects => ({uuid: "Actor.hero", items: [], effects, system: {abilities: {might: {value: 10}, agility: {value: 16}},
+    skills: {}, details: {level: 1}}});
+  const single = commonAction(creature([held("grip", "grappled", 12, "uuid:Actor.ogre")]), "escape").system.definition;
+  assert.deepEqual([single.configuration, single.effects[0].metadata], [undefined, {effectId: "grip"}], "one hold: no choice, named");
+  // Two grapples: only the highest DC's is escaped, with no choice (Q19 (a)).
+  const twoGrips = commonAction(creature([held("weak", "grappled", 12, "uuid:Actor.goblin"), held("strong", "grappled", 18, "uuid:Actor.ogre")]),
+    "escape").system.definition;
+  assert.deepEqual([twoGrips.configuration, twoGrips.check.dc.value, twoGrips.effects.map(effect => effect.metadata.effectId)],
+    [undefined, 18, ["strong"]], "one condition's holds: the highest DC's alone");
+
+  // A Grappled at DC 12 and a Web's Restrained at DC 15: the Web's first, though Grappled sorted first before.
+  const escape = commonAction(creature([held("grip", "grappled", 12, "uuid:Actor.ogre"), held("web", "restrained", 15, "uuid:Actor.mage")]),
+    "escape").system.definition;
+  assert.equal(validateActionDefinition(escape).ok, true);
+  const [choice] = escape.configuration;
+  assert.deepEqual([choice.required, choice.defaultValue, choice.options.map(option => [option.labelData.dc, option.label])],
+    [true, "escaped-1", [[15, "WILDPATH.COMMON.EscapeHoldOption"], [12, "WILDPATH.COMMON.EscapeHoldOption"]]]);
+  assert.deepEqual(escape.check, {skill: "acrobatics", dc: {value: 15}, escapes: "restrained"}, "the hardest's check before the choice");
+  const chosen = value => resolveActionConfiguration({definition: escape,
+    actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []}, choices: {hold: value}}).configuration.effectiveDefinition;
+  const grip = chosen("escaped-2");
+  assert.deepEqual([grip.check, grip.effects.map(effect => [effect.conditionId, effect.levels, effect.metadata.effectId])],
+    [{skill: "acrobatics", dc: {value: 12}, escapes: "grappled"}, [["grappled", -1, "grip"]]], "the grapple's DC, ending the grapple only");
+  assert.deepEqual(chosen("escaped-1").effects.map(effect => effect.metadata.effectId), ["web"]);
 });
 
 test("Escape from a hold that names its skills (Web: Athletics only) rolls only those; one that ends its spell names the rest", async () => {
@@ -174,6 +207,168 @@ test("Free: a creature within reach frees another from a hold that allows it, wi
     "the held creature's effects from that Action");
 });
 
+// ESC P1: a custom effect (no status of its own, `type: "effect"`) or any condition with an escape DC is a hold.
+const customHold = (id, name, metadata, sourceRef="uuid:Actor.trapper") => ({id, name, flags: {wildpath: {conditionEffect: {sourceRef,
+  conditionId: id, definition: {custom: true}, metadata}}}});
+const conditionHold = (id, type, metadata, sourceRef="uuid:Actor.trapper") => ({id, system: {type},
+  flags: {wildpath: {conditionEffect: {sourceRef, metadata}}}});
+const holder = (uuid, effects=[], rules=[]) => ({uuid, items: [], effects, system: {abilities: {might: {value: 10}, agility: {value: 16}},
+  skills: {}, details: {level: 1}}, forbiddingRule: definition => forbiddingRule([{ruleElements: rules}], definition)});
+const lockout = tag => ({schemaVersion: 1, id: "lockout", type: "Forbid", data: {actions: {tagsAny: [tag]}}});
+
+test("Escape from a custom hold names it in check.endsEffects with no removal row and escapes nothing; a Blinded hold keeps its row", async () => {
+  const net = customHold("net", "Net", {escapeDC: 12, escapeSkills: ["athletics"], actionDefinitionId: "action:net"});
+  const escape = commonAction(holder("Actor.hero", [net]), "escape").system.definition;
+  assert.equal(validateActionDefinition(escape).ok, true);
+  assert.deepEqual([escape.check, escape.effects, escape.configuration, escape.tags],
+    [{skill: "athletics", dc: {value: 12}, escapes: null, endsEffects: ["net"]}, [], undefined, ["escape:action:net"]]);
+  // With its group (escapeEndsAll), its own id first.
+  const sticky = customHold("glue", "Glue", {escapeDC: 14, escapeEndsAll: true, actionDefinitionId: "action:glue"});
+  const slowed = customHold("slowed", "Slowed", {actionDefinitionId: "action:glue"});
+  assert.deepEqual(commonAction(holder("Actor.hero", [sticky, slowed]), "escape").system.definition.check.endsEffects, ["glue", "slowed"]);
+
+  const cloak = conditionHold("cloak", "blinded", {escapeDC: 13, actionDefinitionId: "action:cloaker"});
+  const blinded = commonAction(holder("Actor.hero", [cloak]), "escape").system.definition;
+  assert.deepEqual([blinded.check.escapes, blinded.effects.map(effect => [effect.conditionId, effect.levels, effect.metadata.effectId])],
+    ["blinded", [["blinded", -1, "cloak"]]]);
+
+  // The pipeline resolves a check with no effect rows; a success ends the hold through endEffectsWhenEscaped.
+  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
+  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const plan = planStagedActionResolution({id: "resolution:escape", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    action: {id: "common-escape", type: "action", name: "Escape", system: {definition: escape}}, source: {actorId: "hero"}, targets: []});
+  const request = plan.state.pendingRequests[0];
+  assert.equal(request.payload.rollRequest.type, "skill-check");
+  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
+    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
+      type: request.payload.rollRequest.type, natural: 15, total: 15}}});
+  assert.equal(done.state.results.checkResolution.success, true);
+  const removed = [];
+  const actor = {effects: [net], deleteEmbeddedDocuments: async (type, ids) => removed.push(type, ...ids)};
+  assert.deepEqual(await endEffectsWhenEscaped({options: {actor}, state: done.state}), ["net"]);
+  assert.deepEqual(removed, ["ActiveEffect", "net"]);
+});
+
+test("two custom holds are two kinds, both offered; with a Restrained, choosing the custom one drops the Restrained's row", async () => {
+  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+  const chosen = (definition, value) => resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    choices: {hold: value}}).configuration.effectiveDefinition;
+  const net = customHold("net", "Net", {escapeDC: 12, actionDefinitionId: "action:net"});
+  const glue = customHold("glue", "Glue", {escapeDC: 15, actionDefinitionId: "action:glue"});
+  const both = commonAction(holder("Actor.hero", [net, glue]), "escape").system.definition;
+  assert.equal(validateActionDefinition(both).ok, true);
+  assert.deepEqual([both.effects, both.tags, both.configuration[0].options.map(option => [option.value, option.labelData])],
+    [[], ["escape:action:glue", "escape:action:net"], [["escaped-1", {condition: "Glue", dc: 15}], ["escaped-2", {condition: "Net", dc: 12}]]],
+    "each its own hold, named by the effect, the higher DC first");
+  assert.deepEqual(chosen(both, "escaped-2").check, {skill: "acrobatics", dc: {value: 12}, escapes: null, endsEffects: ["net"]});
+
+  const web = conditionHold("web", "restrained", {escapeDC: 13, actionDefinitionId: "action:web"});
+  const mixed = commonAction(holder("Actor.hero", [net, web]), "escape").system.definition;
+  assert.equal(validateActionDefinition(mixed).ok, true);
+  const webbed = chosen(mixed, "escaped-1");
+  assert.deepEqual([webbed.check.escapes, webbed.effects.map(effect => effect.metadata.effectId)], ["restrained", ["web"]]);
+  const netted = chosen(mixed, "escaped-2");
+  assert.deepEqual([netted.check, netted.effects], [{skill: "acrobatics", dc: {value: 12}, escapes: null, endsEffects: ["net"]}, []],
+    "the Restrained's removal row dropped; the Net ended by its id");
+});
+
+test("Free frees another from a custom hold, ending it on the held creature", async () => {
+  const net = customHold("net", "Net", {escapeDC: 10, escapeByOthers: true, actionDefinitionId: "action:net"});
+  const netted = holder("Actor.held", [net]);
+  const free = commonAction(holder("Actor.helper"), "free", {target: netted}).system.definition;
+  assert.equal(validateActionDefinition(free).ok, true);
+  assert.deepEqual([free.check.escapes, free.check.endsEffects, free.effects], [null, ["net"], []]);
+  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const removed = [];
+  netted.deleteEmbeddedDocuments = async (type, ids) => removed.push(type, ...ids);
+  assert.deepEqual(await endEffectsWhenEscaped({options: {actor: holder("Actor.helper"), targets: [{actorRef: "Actor.held"}],
+    targetActors: {"Actor.held": netted}}, state: {actionDefinition: free, results: {checkResolution: {success: true}}}}), ["net"]);
+  assert.deepEqual(removed, ["ActiveEffect", "net"]);
+});
+
+test("a Forbid on escape:<the hold's Action id> bars its bearer from that hold alone, as Escape and as Free", () => {
+  const net = customHold("net", "Net", {escapeDC: 12, escapeByOthers: true, actionDefinitionId: "action:net"});
+  const web = conditionHold("web", "restrained", {escapeDC: 13, escapeByOthers: true, actionDefinitionId: "action:web"});
+  const locked = holder("Actor.hero", [net, web], [lockout("escape:action:net")]);
+  const escape = commonAction(locked, "escape").system.definition;
+  assert.deepEqual([escape.configuration, escape.check.escapes, escape.tags], [undefined, "restrained", ["escape:action:web"]],
+    "the Net left out, the Web still offered");
+  assert.equal(commonAction(holder("Actor.hero", [net], [lockout("escape:action:net")]), "escape"), null, "nothing else held");
+  assert.equal(commonAction(holder("Actor.hero", [net, web]), "escape").system.definition.configuration[0].options.length, 2,
+    "without the lockout, both");
+  // Free: the helper's own lockout bars it; the held creature's does not bar another helper.
+  const held = holder("Actor.held", [net], [lockout("escape:action:net")]);
+  assert.equal(commonAction(holder("Actor.helper", [], [lockout("escape:action:net")]), "free", {target: holder("Actor.held", [net])}), null);
+  assert.deepEqual(commonAction(holder("Actor.helper"), "free", {target: held}).system.definition.check.endsEffects, ["net"]);
+  // A Forbid barring the Action itself leaves every hold: the bar shows Escape as forbidden, not gone.
+  const silenced = commonAction(holder("Actor.hero", [net], [lockout("check")]), "escape");
+  assert.deepEqual(silenced.system.definition.check.endsEffects, ["net"]);
+});
+
+// ESC P2: what an attempt adds (`metadata.escapeAdds`): a puller's acid on Free, a failed try's lockout on its attempter.
+const acid = {id: "puller", expression: {type: "dice", number: 3, faces: 6}, damageType: "acid"};
+const lockoutRow = actionId => ({id: "lockout", type: "effect", name: "Locked Out", appliesTo: "source", checkOutcomePolicy: "failure",
+  duration: {value: 24, units: "hours"}, ruleElements: [lockout(`escape:${actionId}`)]});
+
+test("escapeAdds: one hold's Free carries its sourceDamage and rows, Escape only its own; an invalid row refuses the Action", () => {
+  const engulfed = conditionHold("engulf", "restrained", {escapeDC: 12, escapeByOthers: true, actionDefinitionId: "action:engulf",
+    escapeAdds: {free: {sourceDamage: [acid]}, escape: {effects: [lockoutRow("action:engulf")]}}});
+  const free = commonAction(holder("Actor.helper"), "free", {target: holder("Actor.held", [engulfed])}).system.definition;
+  assert.equal(validateActionDefinition(free).ok, true);
+  assert.deepEqual([free.sourceDamage, free.effects.map(effect => effect.id)], [[acid], ["escaped"]], "the puller's damage, no lockout");
+  const escape = commonAction(holder("Actor.held", [engulfed]), "escape").system.definition;
+  assert.equal(validateActionDefinition(escape).ok, true);
+  assert.deepEqual([escape.sourceDamage, escape.effects.map(effect => effect.id)], [undefined, ["escaped", "lockout"]],
+    "Escape: its own lockout, no puller's damage");
+  const plain = commonAction(holder("Actor.held", [conditionHold("web", "restrained", {escapeDC: 12})]), "escape").system.definition;
+  assert.deepEqual([plain.sourceDamage, plain.effects.length], [undefined, 1], "no escapeAdds: unchanged");
+  const bad = conditionHold("bad", "restrained", {escapeDC: 12, escapeAdds: {escape: {effects: [{id: "x", type: "condition", conditionId: ""}]}}});
+  assert.equal(validateActionDefinition(commonAction(holder("Actor.held", [bad]), "escape").system.definition).ok, false,
+    "the whole built Escape is validated, so a bad row refuses it");
+});
+
+test("escapeAdds with several holds: the chosen hold's rows are kept and its damage added (keep-effect, add-source-damage)", async () => {
+  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+  const chosen = (definition, value) => resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    choices: {hold: value}}).configuration.effectiveDefinition;
+  const cube = conditionHold("engulf", "restrained", {escapeDC: 12, escapeByOthers: true, actionDefinitionId: "action:engulf",
+    escapeAdds: {free: {sourceDamage: [acid], effects: [lockoutRow("action:engulf")]}}});
+  const net = customHold("net", "Net", {escapeDC: 10, escapeByOthers: true, actionDefinitionId: "action:net",
+    escapeAdds: {free: {effects: [lockoutRow("action:net")]}}});
+  const free = commonAction(holder("Actor.helper"), "free", {target: holder("Actor.held", [cube, net])}).system.definition;
+  assert.equal(validateActionDefinition(free).ok, true);
+  assert.deepEqual([free.sourceDamage, free.effects.map(effect => effect.id), free.configuration[0].effects[0]],
+    [undefined, ["escaped-1", "escaped-1:lockout", "escaped-2:lockout"], {type: "keep-effect",
+      effectIds: ["escaped-1", "escaped-2", "escaped-1:lockout", "escaped-2:lockout"],
+      keep: {"escaped-1": ["escaped-1", "escaped-1:lockout"], "escaped-2": ["escaped-2", "escaped-2:lockout"]}}],
+    "each hold's rows under its own option's id");
+  const pulled = chosen(free, "escaped-1");
+  assert.deepEqual([pulled.effects.map(effect => effect.id), pulled.sourceDamage.map(entry => entry.id)],
+    [["escaped-1", "escaped-1:lockout"], ["puller"]], "the cube: its removal, its lockout and the puller's acid");
+  const netted = chosen(free, "escaped-2");
+  assert.deepEqual([netted.effects.map(effect => effect.id), netted.sourceDamage ?? []], [["escaped-2:lockout"], []], "the Net: no acid");
+});
+
+test("an escapeAdds lockout (appliesTo source, checkOutcomePolicy failure) lands on the attempter only when its check fails", async () => {
+  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
+  const bands = customHold("bands", "Iron Bands", {escapeDC: 20, actionDefinitionId: "action:iron-bands",
+    escapeAdds: {escape: {effects: [lockoutRow("action:iron-bands")]}}});
+  const escape = commonAction(holder("Actor.hero", [bands]), "escape");
+  const attempt = total => {
+    const plan = planStagedActionResolution({id: "resolution:escape", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+      action: escape, source: {actorId: "hero", tokenId: "token-hero"}, targets: []});
+    const request = plan.state.pendingRequests[0];
+    return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
+      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
+        type: request.payload.rollRequest.type, natural: total, total}}}).state.mutationPlans.filter(entry => entry.type === "conditionEffect");
+  };
+  assert.deepEqual(attempt(5).map(entry => [entry.target, entry.definition?.name]), [["token:token-hero", "Locked Out"]],
+    "a failure locks out the one who tried");
+  assert.deepEqual(attempt(25), [], "a success adds no lockout");
+});
+
 test("a hold escaped against its save's DC (escapeDC \"save\") keeps the DC that save resolved to", async () => {
   const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
   const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
@@ -194,6 +389,29 @@ test("a hold escaped against its save's DC (escapeDC \"save\") keeps the DC that
   assert.deepEqual(condition?.metadata?.escapeSkills, ["athletics"]);
 });
 
+test("2024 Hide's Invisible keeps its Stealth total as the DC to find it (foundDC \"check\"); a failed Hide gives nothing", async () => {
+  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const {RESOLUTION_REQUEST_TYPES} = await import("../module/helpers/resolution-state.mjs");
+  const {requires: _place, ...hide} = commonAction({uuid: "Actor.rogue"}, "hide").system.definition;
+  // It ends once its creature attacks or casts a spell with a Verbal component (endEffectsWhenAttacked, endEffectsOnActing).
+  assert.deepEqual(hide.effects[0].metadata, {foundDC: "check",
+    endsWhen: ["attacks", {when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}}]});
+  assert.deepEqual(commonAction({uuid: "Actor.rogue"}, "search").system.definition.metadata.test.finds, ["perception"]);
+  const hidden = natural => {
+    const plan = planStagedActionResolution({id: `resolution:hide-${natural}`, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+      action: {id: hide.id, type: "action", name: hide.label, system: {definition: hide}}, source: {actorId: "actor-rogue"},
+      targets: [{id: "rogue", actorId: "actor-rogue", tokenId: "token-rogue", disposition: "ally"}]});
+    const request = plan.state.pendingRequests[0];
+    const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
+      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
+        type: request.payload.rollRequest.type, natural, total: natural}}});
+    return done.state.mutationPlans.find(entry => entry.type === "conditionEffect") ?? null;
+  };
+  assert.deepEqual([hidden(18)?.conditionId ?? hidden(18)?.plan?.conditionId, hidden(18)?.metadata?.foundDC], ["invisible", 18]);
+  assert.deepEqual(hidden(18)?.metadata?.resolutionIds, ["resolution:hide-18"], "so the Hide that gave it never ends it");
+  assert.equal(hidden(4), null, "below DC 15");
+});
+
 test("what a common action applies names its creature as the source, so a Grapple's Grappled knows its grappler", async () => {
   const {planConditionEffect} = await import("../module/resolvers/effect-resolver.mjs");
   const {conditionsFrom} = await import("../module/helpers/effect-sources.mjs");
@@ -204,6 +422,33 @@ test("what a common action applies names its creature as the source, so a Grappl
   const held = {effects: [{statuses: ["grappled"], flags: {wildpath: {conditionEffect: {sourceRef: "uuid:Scene.s.Token.cap.Actor.bandit"}}}}]};
   assert.deepEqual(conditionsFrom(held, captain, {scenes: []}), {grappled: true}, "attacks on its grappler have no disadvantage");
   assert.equal(commonAction({uuid: ""}, "grapple").system.definition.source, undefined, "no creature, no source (converted content)");
+});
+
+test("grappled by two creatures, it holds a Grappled from each, so attacking either grappler has no Disadvantage (Q19, Q93 (c))", async () => {
+  const {planConditionEffect} = await import("../module/resolvers/effect-resolver.mjs");
+  const {commitConditionEffectMutationPlan} = await import("../module/resolvers/condition-effect-commit-resolver.mjs");
+  const {conditionsFrom} = await import("../module/helpers/effect-sources.mjs");
+  const {WILDPATH} = await import("../module/config.mjs");
+  const grappler = id => ({uuid: `Actor.${id}`, id, items: [], system: {abilities: {might: {value: 14}}, details: {level: 1}}});
+  const [captain, ogre, archer] = ["captain", "ogre", "archer"].map(grappler);
+  const held = {effects: [], async createEmbeddedDocuments(_name, documents) {
+    const made = documents.map((data, index) => ({...structuredClone(data), id: `grip-${this.effects.length + index + 1}`}));
+    this.effects.push(...made);
+    return made;
+  }};
+  for ( const creature of [captain, ogre] ) {
+    const grapple = commonAction(creature, "grapple").system.definition;
+    const {mutationPlan} = planConditionEffect({conditionId: "grappled", source: grapple.source,
+      metadata: {...grapple.effects[0].metadata, actionDefinitionId: grapple.id}});
+    assert.equal((await commitConditionEffectMutationPlan(held, mutationPlan)).ok, true);
+  }
+  assert.equal(held.effects.length, 2, "the ogre's grapple does not take over the captain's");
+  assert.deepEqual([conditionsFrom(held, captain, {scenes: []}), conditionsFrom(held, ogre, {scenes: []}), conditionsFrom(held, archer, {scenes: []})],
+    [{grappled: true}, {grappled: true}, {}]);
+  const attacks = WILDPATH.CONDITIONS.grappled.ruleElements.find(rule => rule.type === "RollMode").predicate;
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  assert.deepEqual([captain, ogre, archer].map(target => evaluatePredicate(attacks, {attack: {fromTarget: conditionsFrom(held, target, {scenes: []})}}).ok),
+    [false, false, true], "Disadvantage only against a creature that is not one of its grapplers");
 });
 
 test("Help: an ally's next attack on an enemy beside you has Advantage, and that attack ends it", async () => {
@@ -299,4 +544,84 @@ test("an effect the attacker's reaction applied during an attack is not spent by
   assert.deepEqual(deleted, ["older", "parry"], "the monk's own new effect stays; the target's Parry against this attack ends");
   await endEffectsWhenAttacked({state: {...state, id: "resolution:next"}}, {fromUuid: async () => ({parent: scene, actor: monk})});
   assert.deepEqual(deleted, ["older", "parry", "stunned-success"], "the next attack spends it");
+});
+
+test("Slip: a hold with escapeMove is left by spending its feet of movement, no check, its group ended and its slip rows applied", async () => {
+  const prone = {id: "exit-prone", type: "condition", conditionId: "prone"};
+  const swallow = {actionDefinitionId: "action:swallow"};
+  const inside = conditionHold("inside", "coverTotal", {...swallow, escapeMove: {feet: 15, sourceDead: true}, escapeEndsAll: true,
+    escapeAdds: {slip: {effects: [prone]}}}, "uuid:Actor.worm");
+  const blind = conditionHold("blind", "blinded", swallow, "uuid:Actor.worm");
+  const acid = customHold("acid", "Acid", swallow, "uuid:Actor.worm");
+  const worm = {uuid: "Actor.worm", effects: []};
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = uuid => ((uuid === "Actor.worm") ? worm : null);
+  try {
+    assert.equal(commonAction(holder("Actor.hero", [inside, blind, acid]), "slip"), null, "its swallower alive: no Slip");
+    worm.effects = [{system: {type: "dead"}, disabled: true}];
+    assert.equal(commonAction(holder("Actor.hero", [inside, blind, acid]), "slip"), null, "a disabled dead status is not death");
+    worm.effects = [{system: {type: "dead"}}];
+    const slip = commonAction(holder("Actor.hero", [inside, blind, acid]), "slip", {localize: key => key.split(".").pop()});
+    const definition = slip.system.definition;
+    assert.equal(validateActionDefinition(definition).ok, true);
+    assert.deepEqual([slip.uuid, slip.name, definition.costs, definition.check, definition.metadata.endsEffects, definition.effects],
+      ["common:slip", "Slip", {allOf: [{capability: "movement", amount: 15}]}, undefined, ["inside", "blind", "acid"], [prone]],
+      "15 feet of movement, no check, the whole swallow ended, Prone on the way out");
+    globalThis.fromUuidSync = () => null;
+    assert.ok(commonAction(holder("Actor.hero", [inside]), "slip"), "a giver that is gone counts as dead");
+  } finally {
+    globalThis.fromUuidSync = previous;
+  }
+  // Without sourceDead it is always offered; the cheapest hold first; none, or a bad feet, no Slip.
+  const glue = customHold("glue", "Glue", {escapeMove: {feet: 10}});
+  const tar = customHold("tar", "Tar", {escapeMove: {feet: 5}});
+  const cheap = commonAction(holder("Actor.hero", [glue, tar]), "slip").system.definition;
+  assert.deepEqual([cheap.costs.allOf[0].amount, cheap.metadata.endsEffects, cheap.effects], [5, ["tar"], []]);
+  for ( const feet of [0, -5, "5", null] ) {
+    assert.equal(commonAction(holder("Actor.hero", [customHold("x", "X", {escapeMove: {feet}})]), "slip"), null, `feet ${JSON.stringify(feet)}`);
+  }
+  assert.equal(commonAction(holder("Actor.hero", [conditionHold("grip", "grappled", {escapeDC: 12})]), "slip"), null, "an Escape hold is no Slip");
+
+  // The runtime ends what the authority-built Slip names once it completes; anything else without a successful check ends nothing.
+  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const removed = [];
+  const actor = {effects: [glue, tar], deleteEmbeddedDocuments: async (type, ids) => removed.push(type, ...ids)};
+  const state = {actionDefinition: cheap, results: {}};
+  assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "Item.authored"}}, state}), [], "not the common Slip");
+  assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "common:slip"}}, state}), ["tar"]);
+  assert.deepEqual(removed, ["ActiveEffect", "tar"]);
+});
+
+test("escapeMove and escapeAdds.slip are validated on an effect row", () => {
+  const action = metadata => ({schemaVersion: 1, id: "action:swallow", label: "Swallow", costs: {allOf: []}, range: {type: "self"},
+    targeting: {type: "self"}, effects: [{id: "inside", type: "condition", conditionId: "coverTotal", metadata}]});
+  assert.equal(validateActionDefinition(action({escapeMove: {feet: 5, sourceDead: true},
+    escapeAdds: {slip: {effects: [{id: "p", type: "condition", conditionId: "prone"}]}}})).ok, true);
+  for ( const escapeMove of [5, {feet: 0}, {feet: "5"}, {feet: 5, sourceDead: "yes"}, {feet: 5, other: 1}] ) {
+    assert.equal(validateActionDefinition(action({escapeMove})).ok, false, JSON.stringify(escapeMove));
+  }
+  assert.equal(validateActionDefinition(action({escapeAdds: {slide: {}}})).ok, false, "only escape, free or slip");
+  assert.equal(validateActionDefinition(action({slipHolds: {feet: 5, conditions: ["grappled", "restrained"]}})).ok, true);
+  for ( const slipHolds of [{feet: 5}, {feet: 0, conditions: ["grappled"]}, {feet: 5, conditions: []}, {feet: 5, conditions: [1]},
+    {feet: 5, conditions: ["grappled"], other: 1}] ) {
+    assert.equal(validateActionDefinition(action({slipHolds})).ok, false, JSON.stringify(slipHolds));
+  }
+});
+
+test("Slip by the escaper's own power: slipHolds names the conditions it leaves for its feet of movement", () => {
+  const power = {id: "wormlike", name: "Wormlike Movement", flags: {wildpath: {conditionEffect: {sourceRef: "uuid:Actor.hero",
+    metadata: {slipHolds: {feet: 5, conditions: ["grappled", "restrained"]}}}}}};
+  const grip = conditionHold("grip", "grappled", {escapeDC: 14});
+  const web = customHold("web", "Web", {escapeDC: 12});
+  assert.equal(commonAction(holder("Actor.hero", [power]), "slip"), null, "held by nothing: no Slip");
+  assert.equal(commonAction(holder("Actor.hero", [power, web]), "slip"), null, "a hold of another kind is not slipped");
+  assert.equal(commonAction(holder("Actor.hero", [grip, web]), "slip"), null, "without the power an ordinary grapple is no Slip");
+  const slip = commonAction(holder("Actor.hero", [power, grip, web]), "slip").system.definition;
+  assert.deepEqual([slip.costs.allOf[0].amount, slip.metadata.endsEffects, slip.check], [5, ["grip"], undefined]);
+  assert.ok(commonAction(holder("Actor.hero", [power, grip]), "escape"), "Escape is still offered beside it");
+  assert.equal(commonAction(holder("Actor.hero", [{...power, disabled: true}, grip]), "slip"), null, "a disabled power gives none");
+  // The hold's own escapeMove and the power both apply; the cheaper is paid.
+  const tar = conditionHold("tar", "restrained", {escapeMove: {feet: 10}});
+  assert.equal(commonAction(holder("Actor.hero", [tar]), "slip").system.definition.costs.allOf[0].amount, 10);
+  assert.equal(commonAction(holder("Actor.hero", [power, tar]), "slip").system.definition.costs.allOf[0].amount, 5);
 });

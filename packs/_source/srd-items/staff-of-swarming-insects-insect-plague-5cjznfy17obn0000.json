@@ -6,7 +6,7 @@
   "img": "icons/creatures/invertebrates/wasp-swarm-attack.webp",
   "system": {
     "active": true,
-    "description": "<p>Swarming locusts fill a 20-foot-radius Sphere centered on a point you choose within range. The Sphere remains for the duration, and its area is LightlyObscured and DifficultTerrain.</p><p>When the swarm appears, each creature in it makes a Constitution saving throw, taking 4d10 Piercing damage on a failed save or half as much damage on a successful one. A creature also makes this save when it enters the spell's area for the first time on a turn or ends its turn there. A creature makes this save only once per turn.</p><p><strong>Using a Higher-Level Spell Slot.</strong>The damage increases by 1d10 for each spell slot level above 5.</p>",
+    "description": "<p>Swarming locusts fill a 20-foot-radius Sphere centered on a point you choose within range. The Sphere remains for the duration, and its area is Lightly Obscured and Difficult Terrain.</p><p>When the swarm appears, each creature in it makes a Constitution saving throw, taking 4d10 Piercing damage on a failed save or half as much damage on a successful one. A creature also makes this save when it enters the spell's area for the first time on a turn or ends its turn there. A creature makes this save only once per turn.</p><p><strong>Using a Higher-Level Spell Slot.</strong>The damage increases by 1d10 for each spell slot level above 5.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-staff-of-swarming-insects-insect-plague",
@@ -56,6 +56,7 @@
           "difficultTerrain": {
             "types": []
           },
+          "obscures": "lightly",
           "triggers": [
             {
               "on": [
@@ -175,6 +176,99 @@
               "number": 1,
               "faces": 6
             }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "staff-of-swarming-insects-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "staff-of-swarming-insects"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:staff-of-swarming-insects-last-charge",
+            "label": "Staff of Swarming Insects",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Staff of Swarming Insects",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "destroyed"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ]
           }
         }
       }

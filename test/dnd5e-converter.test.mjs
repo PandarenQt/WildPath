@@ -1,12 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  creatureFormsOf, failureByMargin, healingBlockedWhile, scaleTables, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, moveAreaDefinition, isSrd2024, nameIndex,
+  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, endsOnDamageOf, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import * as valueExpressions from "../module/helpers/value-expressions.mjs";
 import {conditionImmunitiesFromRuleElements, rollModesFromRuleElements, unaffectingRule} from "../module/helpers/rule-elements.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Synthetic documents in dnd5e 6.x's shape (mechanics only), not copies of its compendium.
 const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
@@ -127,7 +128,31 @@ test("an area save spell: a sphere, the spell save DC, half on a success, and a 
   const template = type => convertItem({...burst, system: {...burst.system, target: {...burst.system.target,
     template: {type, size: "10", height: "40", units: "ft"}}}}).items[0].system.definition.area;
   assert.deepEqual(template("cylinder"), {shape: "radial", size: {value: 10, unit: "ft"}, height: {value: 40, unit: "ft"}}, "a Cylinder's height");
-  assert.deepEqual(template("circle").height, {value: 0, unit: "ft"}, "a circle lies on the ground");
+  // A circle lies on the ground only where its text says so (Earthquake); else it is a Sphere (Storm of Vengeance's cloud).
+  const described = (type, text, height = "") => convertItem({...burst, system: {...burst.system, description: {value: `<p>${text}</p>`},
+    target: {...burst.system.target, template: {type, size: "20", height, units: "ft"}}}}).items[0].system.definition.area.height;
+  assert.equal(template("circle").height, undefined, "a circle under a cloud is a Sphere");
+  assert.deepEqual(described("circle", "Each creature on the ground in the area makes a Dexterity saving throw."), {value: 0, unit: "ft"},
+    "a circle on the ground");
+  // A Cylinder whose dnd5e height is blank takes its text's (Sleet Storm, Ice Storm); a written one wins.
+  assert.deepEqual(described("cylinder", "Sleet falls in a 40-foot-tall, 20-foot-radius Cylinder."), {value: 40, unit: "ft"});
+  assert.deepEqual(described("sphere", "Ice pounds in a 20-foot-radius, 40-foot-high Cylinder."), {value: 40, unit: "ft"});
+  assert.deepEqual(described("cylinder", "A 40-foot-tall Cylinder.", "30"), {value: 30, unit: "ft"});
+  assert.equal(described("sphere", "A 20-foot-radius Sphere."), undefined);
+  // "Each creature of your choice in" it: its user leaves creatures out of its targets (Q105 (b)); a plain "each creature"
+  // does not (Q74).
+  const worded = text => {
+    const converted = convertItem({...burst, system: {...burst.system, description: {value: `<p>${text}</p>`}}}).items[0];
+    valid(converted);
+    return converted.system.definition.targeting;
+  };
+  const chosen = {type: "area", refinementPolicy: {requiresSelection: true}};
+  assert.deepEqual(worded("Each creature of your choice in a 5-foot-radius Sphere must succeed on a Wisdom saving throw."), chosen);
+  assert.deepEqual(worded("Each creature of your choice within 30 feet of you must succeed on a DC 15 Wisdom saving throw."), chosen);
+  assert.deepEqual(worded("You alter time around up to six creatures of your choice in a 40-foot Cube within range."),
+    {...chosen, count: 6}, "Slow: at most six of them");
+  assert.deepEqual(worded("Each creature in a 20-foot-radius Sphere makes a Dexterity saving throw."), {type: "area"});
+  assert.deepEqual(worded("Each creature of your choice in range makes a Charisma saving throw."), {type: "area"}, "not an area's wording");
   assert.equal(definition.save.ability, "agility");
   assert.deepEqual(definition.damage[0].saveOutcomePolicy, {success: "half", failure: "full"});
   assert.deepEqual(definition.configuration[0].cost.anyOf.map(branch => branch[0].capability), [3, 4, 5, 6, 7, 8, 9].map(level => `spell-slot.${level}`));
@@ -177,6 +202,14 @@ test("an attack cantrip, a healing spell and a class feature with uses", () => {
   assert.equal(told("You regain one expended use when you finish a Long Rest."), "none", "a partial refill is not a full one");
   assert.equal(told("You regain all expended uses when you finish a long rest.", [{period: "dawn", type: "formula", formula: "1"}]), "none",
     "its data's recovery wins over its text");
+  // "Can't do so again until you finish a Rest" is a single use's rest, never a larger pool's whose text says it of one of
+  // its powers (2024 Psionic Power: one die back on a Short Rest, all on a Long Rest, Telekinetic Movement once a rest).
+  const once = (max, text) => convertItem({...secondWind, system: {...secondWind.system, uses: {max, recovery: []},
+    description: {value: `<p>${text}</p>`}}}, {scales}).items[0].system.ruleElements[0].data.recovery;
+  assert.equal(once("1", "Once you use this feature, you can't do so again until you finish a Long Rest."), "longRest");
+  assert.equal(once("4", "You regain one of your expended Psionic Energy Dice when you finish a Short Rest, and you regain all of them "
+    + "when you finish a Long Rest. Once you take this action, you can't do so again until you finish a Short or Long Rest."), "none",
+    "a pool of four keeps its rest by hand");
   // Older dnd5e data beside activities (a Tasha's subclass feature): its period in `per`, a partial refill's formula in `recovery`.
   const legacy = uses => convertItem({...secondWind, system: {...secondWind.system, uses: {max: "2", prompt: true, ...uses}}}, {scales})
     .items[0].system.ruleElements[0].data;
@@ -234,10 +267,70 @@ test("what WildPath cannot automate is a manual Action that spends its cost, nam
 test("descriptions are the source's own text with dnd5e's enrichers resolved", () => {
   const names = {pageId: "Conditions"};
   const text = describe({system: {description: {value: "<p>[[lookup @labels.description.affects capitalize]] in a [[lookup @labels.description.template]] "
-    + "makes a [[/save dex]]; see @UUID[Compendium.dnd5e.content24.JournalEntry.x.JournalEntryPage.pageId] and &Reference[prone]. "
+    + "makes a [[/save dex format=long]]; see @UUID[Compendium.dnd5e.content24.JournalEntry.x.JournalEntryPage.pageId] and &Reference[prone]. "
     + "@Embed[Compendium.dnd5e.content24.JournalEntry.x]Roll [[/r 1d4]] or @UUID[Item.y]{the wand}.</p>"},
   target: {template: {type: "sphere", size: "20"}, affects: {type: "creature"}}, activities: {}}}, {names});
   assert.equal(text, "<p>Each creature in a 20-foot-radius Sphere makes a Dexterity saving throw; see Conditions and Prone. Roll 1d4 or the wand.</p>");
+});
+
+test("a rule reference shows dnd5e's rule page name, not its glued key (live 11: Sleet Storm's Heavilyobscured)", () => {
+  const names = nameIndex([{_id: "rules", name: "Rules", pages: [{_id: "p1", name: "Heavily Obscured"}, {_id: "p2", name: "Difficult Terrain"},
+    {_id: "p3", name: "Total Cover"}]}]);
+  const text = html => describe({system: {description: {value: `<p>${html}</p>`}, activities: {}}}, {names});
+  assert.equal(text("The area is &amp;Reference[heavilyobscured]; the ground is &amp;Reference[difficultterrain apply=false]."),
+    "<p>The area is Heavily Obscured; the ground is Difficult Terrain.</p>");
+  assert.equal(text("&Reference[Total Cover], &Reference[rule=heavilyobscured] and &Reference[prone]{Prone!}."),
+    "<p>Total Cover, Heavily Obscured and Prone!.</p>", "every word of a spaced key, a typed key, a label as written");
+  assert.equal(text("&Reference[LightlyObscured], &Reference[Bright Light] and &Reference[blinded apply=false]."),
+    "<p>Lightly Obscured, Bright Light and Blinded.</p>", "without its page: its own words, split where dnd5e capitalizes them");
+});
+
+test("checks and saves read as dnd5e renders them: the sentence's own 'check', and a DC formula resolved or left out (live 11, CS-8)", () => {
+  const check = {type: "check", check: {ability: "dex", associated: ["slt"], dc: {calculation: "", formula: "12"}}};
+  const save = {type: "save", save: {ability: ["con"], dc: {calculation: "", formula: "15"}}};
+  const text = (html, creature=null) => describe({system: {description: {value: `<p>${html}</p>`}, activities: {a: check, b: save}}}, {creature});
+  assert.equal(text("make an [[/check ability=int skill=arc dc=@attributes.spell.dc]] check against your spell save DC"),
+    "<p>make an Intelligence (Arcana) check against your spell save DC</p>", "a spell on its own has no DC to show");
+  assert.equal(text("[[/check prc 15]] check, [[/skill ath 10]], [[/check ability=str skill=ath format=long]] and [[/check format=long]]."),
+    "<p>DC 15 Wisdom (Perception) check, DC 10 Strength (Athletics), Strength (Athletics) check and DC 12 Dexterity (Sleight of Hand) check.</p>",
+    "a skill's own ability, a DC given by place, 'check' only in the long format, the check activity when nothing is named");
+  assert.equal(text("another [[/save ability=wis dc=@attributes.spell.dc]] saving throw, a [[/save con 20]] saving throw, a [[/save format=long]]."),
+    "<p>another Wisdom saving throw, a DC 20 Constitution saving throw, a DC 15 Constitution saving throw.</p>",
+    "a named ability keeps the save activity's DC out; an unnamed one is the activity's");
+  const creature = {spellDC: 14, saveDC: ability => ({value: {str: 16}[ability] ?? 10}), passive: skill => ({ath: 13}[skill] ?? 10)};
+  assert.equal(text("a [[/check ability=int skill=arc dc=@attributes.spell.dc]] check, a [[/check ability=cha skill=per dc=@abilities.str.dc]] "
+    + "check, a [[/check ath dc=@skills.ath.passive format=long]], a [[/save ability=wis dc=@attributes.spell.dc]] saving throw", creature),
+  "<p>a DC 14 Intelligence (Arcana) check, a DC 16 Charisma (Persuasion) check, a DC 13 Strength (Athletics) check, a DC 14 Wisdom saving throw</p>",
+  "a creature's spell save DC, an ability's DC and a passive skill");
+  // A vehicle's items get a creature with only its name and items: a formula DC is left out rather than thrown on.
+  assert.equal(text("a [[/check ability=cha skill=per dc=@abilities.str.dc]] check, a [[/check ath dc=@skills.ath.passive]] check, "
+    + "a [[/save ability=wis dc=@attributes.spell.dc]] saving throw", {name: "Galley", itemNames: {}}),
+  "<p>a Charisma (Persuasion) check, a Strength (Athletics) check, a Wisdom saving throw</p>", "a vehicle's partial creature");
+});
+
+test("a check's tool is named by its base item, given by place too (SRD Manacles: [[/tool thief dex 15]])", () => {
+  const names = nameIndex([{_id: "phbtulThievesToo", name: "Thieves' Tools", type: "tool", system: {type: {baseItem: "thief"}}}]);
+  const text = html => describe({system: {description: {value: `<p>${html}</p>`}, activities: {}}}, {names});
+  assert.equal(text("a successful [[/tool thief dex 15]] check, a [[/check ability=dex tool=thief format=long]]"),
+    "<p>a successful DC 15 Dexterity (Thieves' Tools) check, a Dexterity (Thieves' Tools) check</p>");
+});
+
+test("a mistyped reference does not run on into the next sentence (SRD Black Dragons' &Reference[Concentration})", () => {
+  const names = nameIndex([{_id: "rules", name: "Rules", pages: [{_id: "p1", name: "Concentration"}, {_id: "p2", name: "Restrained"}]}]);
+  const text = describe({system: {description: {value: "<p>maintain &amp;Reference[Concentration} until the end of its next turn.</p>"
+    + "<p><em>Failure or Success:</em> The [[lookup @name lowercase]]{monster} can't take this action again; it is &Reference[Restrained apply].</p>"},
+  activities: {}}}, {names, creature: {name: "Adult Black Dragon", itemNames: {}}});
+  assert.equal(text, "<p>maintain Concentration until the end of its next turn.</p><p><em>Failure or Success:</em> The adult black dragon can't take "
+    + "this action again; it is Restrained.</p>", "a stray word after a rule's name keeps the rule's page");
+});
+
+test("an inline damage formula is described as written, not as the first activity's damage (Earthquake's 50 to structures)", () => {
+  const collapse = {type: "save", damage: {parts: [{number: 12, denomination: 6, types: ["bludgeoning"]}]}};
+  const quake = html => describe({system: {description: {value: html}, activities: {a: collapse}}});
+  assert.equal(quake("<p>The tremor deals [[/damage 50 type=bludgeoning]] damage.</p>"), "<p>The tremor deals 50 Bludgeoning damage.</p>");
+  assert.equal(quake("<p>[[/damage 2d8 average type=piercing]], [[/damage 1d6 force]].</p>"), "<p>9 (2d8) Piercing, 1d6 Force.</p>");
+  assert.equal(quake("<p>[[/damage average]], [[/damage 5d10 type=psyhic]], [[/damage (@item.level + 2)d8 type=acid]].</p>"),
+    "<p>42 (12d6) Bludgeoning, 12d6 Bludgeoning, 12d6 Bludgeoning.</p>", "no formula, a misspelled type or an unread formula keeps the activity's");
 });
 
 test("a creature: proficient saves, its stat block's text with its numbers, and its passive and manual abilities", () => {
@@ -271,6 +364,62 @@ test("a creature: proficient saves, its stat block's text with its numbers, and 
   assert.ok(golem.notes.includes("condition immunities (diseased) not converted"));
 });
 
+test("a condition immunity reads Surprised, Bleeding and transformed, beside the conditions (gap cond-map)", () => {
+  assertReads(immuneConditions, {none: [], reads: [
+    {name: "a constructed servant's", text: ["surprised"], expected: ["surprised"]},
+    {name: "a vehicle's", text: ["bleeding", "diseased", "surprised", "transformed"], expected: ["bleeding", "surprised", "transformed"]},
+    {name: "Nature's Ward's poison", text: ["poison", "charmed"], expected: ["poisoned", "charmed"]}
+  ], misses: [
+    {name: "diseased alone", text: ["diseased"]},
+    {name: "an unknown id", text: ["befuddled"]}
+  ]});
+  // A vehicle-like stat block: the three reach its ConditionImmunity; diseased alone keeps its note.
+  const mortar = convertActor({_id: "mortar0000000001", name: "Flying Bowl", type: "npc", items: [], system: {source: SRD,
+    details: {cr: 1}, abilities: {}, attributes: {hp: {max: 20}, movement: {fly: "60"}, ac: {calc: "flat", flat: 15}},
+    traits: {size: "sm", ci: {value: ["bleeding", "diseased", "surprised", "transformed"]}}}});
+  const rules = mortar.actor.items.find(item => item.name === "Traits").system.ruleElements;
+  assert.deepEqual(rules.find(rule => rule.type === "ConditionImmunity").data, {conditions: ["bleeding", "surprised", "transformed"]});
+  assert.ok(mortar.notes.includes("condition immunities (diseased) not converted"));
+  assert.ok(!mortar.notes.some(note => /surprised|bleeding|transformed/u.test(note)));
+});
+
+test("a stat block's save adds its @mod as dnd5e resolves it (live 9, 1e); a thrown melee weapon's text gives its reach and range", () => {
+  // A Couatl-like creature: Strength 16, Dexterity 20, Charisma 14, no spellcasting.
+  const save = (id, dc, ability=["str"]) => ({_id: id, name: id, type: "feat", system: {source: SRD,
+    description: {value: "<p><em>Failure:</em> [[/damage average]] damage.</p>"}, activities: {a: activity("save", {save: {ability, dc},
+      damage: {onSave: "none", parts: [{number: 1, denomination: 6, bonus: "@mod", types: ["bludgeoning"]}]}})}}});
+  const creature = {_id: "couatl0000000001", name: "Couatl", type: "npc", system: {source: SRD, details: {cr: 4},
+    abilities: {str: {value: 16}, dex: {value: 20}, con: {value: 10}, int: {value: 10}, wis: {value: 10}, cha: {value: 14}},
+    attributes: {hp: {max: 60}, movement: {walk: "30"}, ac: {calc: "natural", flat: 15}}, traits: {size: "lg"}},
+    items: [save("constrict", {calculation: "dex", formula: ""}), save("mockery", {calculation: "", formula: "12"}, ["cha"]),
+      save("spellish", {calculation: "spellcasting", formula: ""})]};
+  const {actor} = convertActor(creature);
+  const byName = name => actor.items.find(item => item.name === name);
+  const modOf = name => byName(name).system.definition.damage[0].expression.terms[1];
+  assert.deepEqual(modOf("constrict"), {type: "ability-modifier", ability: "agility"}, "its DC's ability, not its save's");
+  assert.equal(byName("constrict").system.description, "<p><em>Failure:</em> 8 (1d6 + 5) Bludgeoning damage.</p>", "the text says the same");
+  assert.deepEqual(modOf("mockery"), {type: "ability-modifier", ability: "presence"}, "no DC ability: its first save's");
+  assert.equal(byName("mockery").system.description, "<p><em>Failure:</em> 5 (1d6 + 2) Bludgeoning damage.</p>");
+  assert.deepEqual(modOf("spellish"), {type: "spellcasting-modifier"}, "a spellcasting DC: its caster's");
+  // A spell's save stays on the spellcasting modifier whatever its DC.
+  const spellSave = convertItem({...burst, system: {...burst.system, activities: {a: activity("save", {save: {ability: "dex",
+    dc: {calculation: "con", formula: ""}}, damage: {onSave: "half", parts: [{number: 8, denomination: 6, bonus: "@mod", types: ["fire"]}]}})}}});
+  assert.match(JSON.stringify(spellSave.items[0].system.definition.damage), /"spellcasting-modifier"/u);
+  assert.doesNotMatch(JSON.stringify(spellSave.items[0].system.definition.damage), /"ability-modifier"/u);
+
+  // dnd5e's range label: a thrown Melee weapon is a Melee or Ranged attack, its reach 5 ft (not its thrown 30) or its range.
+  const thrown = (type, properties, range) => convertItem({...weapon, system: {...weapon.system, type: {value: type}, properties, range,
+    description: {value: "<p>[[/attack extended]].</p>"}, activities: {a: activity("attack", {range: {value: String(range.value), units: "ft",
+      override: false}, attack: {ability: "", bonus: "", type: {value: "", classification: "weapon"}}, damage: {includeBase: true, parts: []}})}}})
+    .items[0].system.description;
+  assert.equal(thrown("simpleM", ["thr"], {value: 30, long: 120, units: "ft", reach: null}),
+    "<p>Melee or Ranged Attack Roll: reach 5 ft or range 30/120 ft.</p>");
+  assert.equal(thrown("simpleR", ["fin", "thr"], {value: 20, long: 60, units: "ft", reach: null}), "<p>Ranged Attack Roll: range 20/60 ft.</p>");
+  assert.equal(thrown("martialM", [], {value: null, long: null, units: "ft", reach: 10}), "<p>Melee Attack Roll: reach 10 ft.</p>");
+  // dnd5e's weaponTypeMap makes a siege weapon Ranged only.
+  assert.equal(thrown("siege", [], {value: 120, long: 480, units: "ft", reach: null}), "<p>Ranged Attack Roll: range 120/480 ft.</p>");
+});
+
 test("a book package keeps its art, and its script refuses to write inside the repository", async () => {
   const {execFileSync} = await import("node:child_process");
   const owned = {_id: "goblinWarrior001", name: "Goblin", type: "npc", img: "modules/book/art/goblin.webp",
@@ -284,6 +433,38 @@ test("a book package keeps its art, and its script refuses to write inside the r
   assert.equal(actor.flags.wildpath.source.book, "Monster Manual");
   assert.throws(() => execFileSync(process.execPath, ["scripts/content/convert-dnd5e-module.mjs", "dnd-monster-manual", "--data", "test"],
     {stdio: "pipe"}), /inside this repository/);
+});
+
+test("a creature's token keeps the light dnd5e gives it, and one that sheds none gets no light", async () => {
+  const creature = light => convertActor({_id: "lightCreature001", name: "Light", type: "npc", prototypeToken: {light},
+    system: {source: {license: "CC-BY-4.0", rules: "2024"}, details: {cr: 0}, abilities: {}, attributes: {hp: {max: 1}}}, items: []}).actor;
+  const flame = {negative: false, alpha: 0.3, angle: 360, bright: 20, color: "#ff810a", coloration: 1, dim: 40, luminosity: 0.5,
+    animation: {type: "flame", speed: 1, intensity: 3, reverse: false}, darkness: {min: 0, max: 1}};
+  assert.deepEqual(creature(flame).prototypeToken.light,
+    {bright: 20, dim: 40, color: "#ff810a", alpha: 0.3, animation: {type: "flame", speed: 1, intensity: 3, reverse: false}});
+  // Dim light alone, no colour and no animation (Foundry's defaults stand).
+  assert.deepEqual(creature({...flame, bright: 0, dim: 10, color: null, animation: {type: null, speed: 5}}).prototypeToken.light,
+    {bright: 0, dim: 10, alpha: 0.3});
+  assert.equal("light" in creature({...flame, bright: 0, dim: 0}).prototypeToken, false);
+  assert.equal("light" in creature(undefined).prototypeToken, false);
+  // dnd5e's 0.25-foot glow (the Floating Disk's) is decoration, not light a rule gives.
+  assert.equal("light" in creature({...flame, bright: 0.25, dim: 0}).prototypeToken, false);
+  // A passive trait that sheds light is a GrantLight, which a creature transformed into it gets too; one with an Action is
+  // that Action's.
+  const trait = activities => convertItem({_id: "testIllumination", name: "Illumination", type: "feat", img: "icons/svg/item-bag.svg",
+    system: {source: SRD, identifier: "illumination", type: {value: "monster"}, activities, description:
+      {value: "<p>The elemental sheds Bright Light in a 30-foot radius and Dim Light for an additional 30 feet.</p>"}}, effects: []}).items;
+  assert.deepEqual(trait({}).map(item => item.system.ruleElements),
+    [[{schemaVersion: 1, id: "illumination-light", type: "GrantLight", data: {bright: 30, dim: 60}}]]);
+  assert.equal(trait({glow: {_id: "glow", type: "utility", activation: {type: "bonus"}}}).flatMap(item => item.system.ruleElements)
+    .some(rule => rule.id === "illumination-light"), false);
+  // The SRD's Light (the cantrip's and Continual Flame's summon) sheds 20 feet of bright light and 20 more of dim.
+  const fs = await import("node:fs");
+  const packed = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/light-phbsplLight00000.json", "utf8"));
+  assert.equal(packed.prototypeToken.light.bright, 20);
+  assert.equal(packed.prototypeToken.light.dim, 40);
+  const elemental = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/fire-elemental-mmFireElemental0.json", "utf8"));
+  assert.deepEqual(elemental.items.find(item => item.name === "Illumination").system.ruleElements.map(rule => rule.data), [{bright: 30, dim: 60}]);
 });
 
 test("older dnd5e data (2014 modules, before activities) converts like the current format", async () => {
@@ -345,7 +526,7 @@ test("older dnd5e data (2014 modules, before activities) converts like the curre
   assert.deepEqual(oldResult.notes, []);
   assert.deepEqual([oldResult.items.map(item => item.type), newResult.items.map(item => item.type)], [["feature"], ["feature"]]);
   // A trait whose rule is not converted keeps its by-hand note, though 2014 text writes "advantage" in lower case.
-  const keenText = {value: "<p>The wolf has advantage on Wisdom (Perception) checks that rely on hearing or smell.</p>"};
+  const keenText = {value: "<p>The lizard has advantage on Dexterity (Stealth) checks made to hide in rocky terrain.</p>"};
   const oldKeen = {...oldClimb, _id: "legacyKeenSens01", name: "Keen Hearing and Smell", system: {...oldClimb.system, description: keenText}};
   const newKeen = {...newClimb, _id: "legacyKeenSens01", name: "Keen Hearing and Smell", system: {...newClimb.system,
     description: {value: keenText.value.replace("advantage", "Advantage")}}};
@@ -356,6 +537,29 @@ test("older dnd5e data (2014 modules, before activities) converts like the curre
   assert.deepEqual(Object.values(bonusClimb.system.activities).map(entry => entry.type), ["utility"]);
   const tool = upgradeLegacy({_id: "legacyTool000001", name: "Tools", type: "tool", effects: [], system: {...legacy, actionType: ""}});
   assert.deepEqual(Object.values(tool.system.activities).map(entry => entry.type), ["utility"]);
+
+  // A feature whose text links an Item of its own name (a subclass also grants that weapon Item) is passive, its use
+  // being that Item's; its blank damage stub (`["", ""]`) is no damage and no note (gap read-feature-weapon).
+  assertReads(text => linksOwnItem("Spirit Lance", text) || null, {
+    reads: [{text: "<p>You call up a [[/item Spirit Lance]]{spirit lance} and attack with it.</p>", expected: true},
+      {text: "<p>Make the attack with your [[/item spirit lance ]].</p>", expected: true}],
+    misses: [{name: "another Item", text: "<p>You call up a [[/item Spirit Bow]]{spirit bow}.</p>"},
+      {name: "no link", text: "<p>You call up a spirit lance and attack with it.</p>"},
+      {name: "a link by id", text: "<p>You call up a [[/item .lanceItem000001]]{spirit lance}.</p>"}]});
+  const lanceText = {value: "<p>When you take the Attack action, you can call up a [[/item Spirit Lance]]{spirit lance} and attack with it.</p>"};
+  const lance = {_id: "legacyLanceFeat1", name: "Spirit Lance", type: "feat", effects: [], system: {...legacy, description: lanceText,
+    actionType: "", activation: {type: "action", cost: 1, condition: ""}, range: {value: 60, units: "ft"}, uses: {value: null, max: "", per: null},
+    damage: {parts: [["", ""]]}}};
+  assert.deepEqual(upgradeLegacy(lance).system.activities, {});
+  const lanceResult = convertItem(lance, own);
+  assert.deepEqual([lanceResult.items.map(item => item.type), lanceResult.notes], [["feature"], []]);
+  // Without the link it stays a utility Action, though its blank stub still adds no damage note.
+  const unlinked = convertItem({...lance, system: {...lance.system, description: {value: "<p>You call up a spirit lance.</p>"}}}, own);
+  assert.deepEqual([unlinked.items.map(item => item.type), unlinked.notes.filter(note => /custom formula/.test(note))], [["action"], []]);
+  assert.ok(unlinked.notes.some(note => note.startsWith("not automated (utility")));
+  // A blank stub beside a real part leaves the real part.
+  const stubbed = upgradeLegacy({...claw, system: {...claw.system, damage: {parts: [["1d8 + @mod", "slashing"], ["", ""], ["1d6", "poison"]]}}});
+  assert.deepEqual(stubbed.system.activities.legacy.damage.parts.map(part => part.custom.formula), ["1d6"]);
 });
 
 test("an effect with its own changes becomes a custom effect with the rules they map to, and its duration (G3)", async () => {
@@ -415,7 +619,7 @@ test("healing every so often as time passes (Ring of Regeneration) becomes a tim
   assert.ok(!plain.some(item => item.system.ruleElements?.some(entry => entry.data?.event === "time.elapsed")), "no interval words: as before");
 });
 
-test("a rider on its creature's own cast that reaches a creature it picks becomes an action.completed Trigger", () => {
+test("a rider on its creature's own cast that reaches a creature it picks: \"after\" on action.completed, \"when\" on action.cast (Q24)", () => {
   const convert = ({type="equipment", identifier="test-rider", description, kind="heal", target={affects: {type: "creature", count: "1"}},
     attunement="required", consumption={targets: []}, uses=null}) => convertItem({_id: "testCastRider001", name: "Test Rider", type,
     system: {source: SRD, identifier, ...(type === "equipment" ? {type: {value: "wondrous"}, attunement} : {type: {value: "class"}}),
@@ -424,33 +628,39 @@ test("a rider on its creature's own cast that reaches a creature it picks become
         ...(kind === "heal" ? {healing: {number: 2, denomination: "10", bonus: "", types: ["temphp"], custom: {enabled: false}}}
           : {save: {ability: ["wis"], dc: {calculation: "spellcasting"}}, effects: [{_id: "charm", onSave: false}]})})}},
     effects: [{_id: "charm", name: "Charmed", statuses: ["charmed"]}]}).items;
-  const trigger = items => items.flatMap(item => item.system.ruleElements ?? []).find(rule => rule.data?.event === "action.completed")?.data ?? null;
+  const trigger = items => items.flatMap(item => item.system.ruleElements ?? [])
+    .find(rule => ["action.completed", "action.cast"].includes(rule.data?.event))?.data ?? null;
 
   // A feature's save, from its own pool, after an Enchantment or Illusion spell cast with a slot.
   const feature = convert({type: "feat", kind: "save", uses: {max: "1", recovery: [{period: "lr", type: "recoverAll"}]},
     consumption: {targets: [{type: "itemUses", value: "1"}]}, description: "<p>Immediately after you cast an Enchantment or Illusion spell "
     + "using a spell slot, you can cause a creature you can see within 60 feet of yourself to make a Wisdom saving throw.</p>"});
   const save = trigger(feature);
-  assert.deepEqual([save.kind, save.match, save.predicate ?? null], ["automation", {tagsAll: ["cast", "slot"],
-    tagsAny: ["school:enchantment", "school:illusion"]}, null]);
+  assert.deepEqual([save.kind, save.event, save.match, save.predicate ?? null], ["automation", "action.completed", {tagsAll: ["cast", "slot"],
+    tagsAny: ["school:enchantment", "school:illusion"]}, null], "\"after you cast\": a countered cast never reaches it");
   assert.deepEqual([save.action.targetChoice, save.action.save.ability, save.action.costs.allOf.map(cost => cost.capability),
     save.action.configuration.map(choice => choice.id)], [{from: "creatures", range: 60}, "wits", ["test-rider"], ["use"]],
   "a creature it picks within 60 ft; its pool; asked");
   const notes = feature.flatMap(item => item.flags.wildpath.conversion.notes);
-  assert.deepEqual(notes, ["trigger: \"Test Rider\" after a spell cast as a Reaction is by hand"],
-    "no longer a passive note; a Reaction's cast reports no completion, so that case stays by hand");
-  assert.deepEqual(notes.map(noteReason), ["trigger: after a spell cast as a Reaction (by hand)"]);
+  assert.deepEqual(notes, [], "a Reaction's cast reports its completion too (reportReactionCompleted), so nothing is by hand");
 
   // Gear's Temporary Hit Points for itself or another, on a Metamagic option, while attuned.
   const gear = convert({description: "<p>When you use a Metamagic option on a spell while you hold the shard, you can use it: You or one "
     + "creature of your choice that you can see within 30 feet of you gains 2d10 temporary hit points.</p>"});
   const heal = trigger(gear);
-  assert.deepEqual([heal.match, heal.predicate, heal.action.targetChoice, heal.action.healing[0].healingType],
-    [{tagsAll: ["cast", "metamagic"]}, {not: {equals: {path: "owner.system.attunement", value: "required"}}},
+  assert.deepEqual([heal.event, heal.match, heal.predicate, heal.action.targetChoice, heal.action.healing[0].healingType],
+    ["action.cast", {tagsAll: ["cast", "metamagic"]}, {not: {equals: {path: "owner.system.attunement", value: "required"}}},
       {from: "creatures", range: 30, includeSelf: true}, "temporary"]);
+  assert.ok(!gear.flatMap(item => item.flags.wildpath.conversion.notes).some(note => note.includes("cast as a Reaction")),
+    "\"when you cast\": a spell cast as a reaction reports action.cast too, so nothing is by hand");
   // One whose rule dnd5e gives only on another document (an Outer Essence Shard's property): its wording from the table.
   assert.deepEqual(trigger(convert({identifier: "good-essence-shard", description: "<p>Good. You or one creature of your choice that you can "
     + "see within 30 feet of you gains 2d10 temporary hit points.</p>"}))?.match, {tagsAll: ["cast", "metamagic"]});
+  // "Whenever you cast" is a "when", "after you cast" an "after", whatever follows.
+  for ( const [lead, event] of [["Whenever", "action.cast"], ["After", "action.completed"]] ) {
+    assert.equal(trigger(convert({description: `<p>${lead} you cast an abjuration spell, a creature you can see within 30 feet of you `
+      + "gains 2d10 temporary hit points.</p>"}))?.event, event, lead);
+  }
 
   // Not a creature it picks ("one target of the spell"), an area, or any spell at all: by hand, as before.
   for ( const [description, target, why] of [
@@ -630,6 +840,10 @@ test("common monster traits (G5): Magic Resistance, Pack Tactics and Regeneratio
   assert.deepEqual([storm("<p>Turn 1. Each creature under the cloud takes damage when it starts its turn or enters it. Turns 5-10. The area is "
     + "Difficult Terrain and Heavily Obscured.</p>", "thunder"), storm("<p>Its area is Heavily Obscured. A creature that enters it or starts its turn "
     + "there takes damage.</p>", "poison")], [undefined, "heavily"]);
+  // 2024 Insect Plague's swarm is Lightly Obscured (Q118 (c) default); a heavily obscured part wins over a lightly one.
+  assert.deepEqual([storm("<p>Its area is LightlyObscured and DifficultTerrain. A creature that enters it or starts its turn there takes "
+    + "damage.</p>", "piercing"), storm("<p>Its area is Lightly Obscured, and its eye is Heavily Obscured. A creature that enters it or starts its turn there takes "
+    + "damage.</p>", "cold")], ["lightly", "heavily"]);
   const [evade] = convertItem(trait("evasion", "Evasion")).items[0].system.ruleElements;
   assert.deepEqual([evade.type, evade.data, evade.predicate.not.any.length], ["RollOutcome", {domains: ["save.agility"], outcome: "evasion"}, 6]);
   const [might] = convertItem(trait("indomitable-might", "Indomitable Might")).items[0].system.ruleElements;
@@ -673,6 +887,29 @@ test("a creature's notes name each item once, also when the item's own note alre
     ["Reflective Carapace: reflecting the spell back at its caster on a 6 is by hand"]);
 });
 
+test("reflectChanceOf: a d6 whose 6 turns a spell on its caster becomes Unaffected's reflect (Reflective Carapace)", () => {
+  const srd = "If the tarrasque is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d6. "
+    + "On a 1–5 , the tarrasque is unaffected. On a 6 , the tarrasque is unaffected and reflects the spell, turning the caster into the target.";
+  assertReads(reflectChanceOf, {
+    reads: [{name: "SRD 5.2", text: srd, expected: {formula: "1d6", atLeast: 6}},
+      {name: "2014", text: "Any time the tarrasque is targeted by a magic missile spell, a line spell, or a spell that requires a ranged "
+        + "attack roll, roll a d6. On a 1 to 5, the tarrasque is unaffected. On a 6, the tarrasque is unaffected, and the effect is "
+        + "reflected back at the caster as though it originated from the tarrasque, turning the caster into the target.",
+      expected: {formula: "1d6", atLeast: 6}}],
+    misses: [{name: "a roll without reflection", text: "Roll 1d6. On a 6, the creature regains the use of this action."},
+      {name: "a Reaction's deflection (Ring of Spell Turning)", text: "you can take a Reaction to deflect the spell back at the "
+        + "spell's caster; the caster must make a saving throw against the spell using their own spell save DC."}]});
+  const carapace = {_id: "reflectivecarap0", name: "Reflective Carapace", type: "feat",
+    system: {source: SRD, identifier: "reflective-carapace", activities: {}, description: {value: "<p>If the monster is targeted by a "
+      + "spell that requires a ranged attack roll, roll [[/r 1d6]].</p><p>On a <strong>1–5</strong>, the monster is unaffected.</p>"
+      + "<p>On a <strong>6</strong>, the monster is unaffected and reflects the spell, turning the caster into the target.</p>"}}};
+  const {actor} = convertActor({_id: "testTarrasque001", name: "Test Tarrasque", type: "npc", system: {source: SRD, details: {cr: 30},
+    abilities: {str: {value: 30}}, attributes: {hp: {max: 697}, movement: {walk: "60"}}, traits: {size: "grg"}}, items: [carapace]});
+  const [rule] = actor.items[0].system.ruleElements;
+  assert.deepEqual([rule.type, rule.data.reflect], ["Unaffected", {formula: "1d6", atLeast: 6}]);
+  assert.ok(!actor.flags.wildpath.conversion.notes.some(note => note.includes("Reflective")), "no by-hand note");
+});
+
 test("summons (G4): its creature, a choice of creatures, for the spell's duration, and what it gains with the spell's level", () => {
   const profile = (id, name="") => ({_id: `p${id}`, uuid: `Compendium.dnd5e.actors24.Actor.${id}`, name, count: "", level: {min: null, max: null}});
   const summoning = (activityData, extra={}) => ({_id: "summonSpell00001", name: "Summon Test", type: "spell", system: {source: SRD, level: 3,
@@ -714,6 +951,48 @@ test("summons (G4): its creature, a choice of creatures, for the spell's duratio
   assert.deepEqual(horn.flags.wildpath.conversion.notes, [], "its consumption is converted, and a summon's notes are kept");
 });
 
+test("Pipes of the Sewers: Play the Pipes, a called swarm no one's, and Sway Rats making a swarm its piper's companion (Q18.6, Q92 (d))", () => {
+  const creatures = {mmSwarmOfRats000: "Compendium.wildpath.srd-creatures.Actor.mmSwarmOfRats000"};
+  const pipes = {_id: "dmgPipesOfTheSew", name: "Pipes of the Sewers", type: "equipment", system: {source: SRD, type: {value: "wondrous"},
+    identifier: "pipes-of-the-sewers", attunement: "required", uses: {max: "3", spent: 0, recovery: [{period: "dawn", type: "formula", formula: "1d3"}]},
+    activities: {
+      call: activity("summon", {_id: "callSwarm0000001", name: "Call Swarm of Rats", activation: {type: "bonus", override: false},
+        consumption: {scaling: {allowed: true, max: "3"}, targets: [{type: "itemUses", value: "1", target: "", scaling: {mode: "amount"}}]},
+        range: {units: "self", override: false}, profiles: [{_id: "rats", count: "@scaling", uuid: "Compendium.dnd5e.actors24.Actor.mmSwarmOfRats000"}],
+        bonuses: {}, summon: {mode: ""}}),
+      sway: activity("save", {_id: "swayRats00000001", name: "Sway Rats", activation: {type: "", override: false},
+        range: {value: "30", units: "ft", override: false}, target: {affects: {type: "creature"}, template: {}, override: false},
+        save: {ability: "wis", dc: {calculation: "", formula: "15"}}, damage: {parts: []}})}}};
+  const items = convertItem(pipes, {creatures}).items;
+  const action = name => items.find(item => item.name === `Pipes of the Sewers (${name})`)?.system.definition;
+  const [play, call, sway] = ["Play the Pipes", "Call Swarm of Rats", "Sway Rats"].map(action);
+  for ( const definition of [play, call, sway] ) assert.equal(validateActionDefinition(definition).ok, true, definition?.label);
+  // Playing is a Magic action, its marker until the start of its piper's next turn; the call and the sway require it.
+  assert.deepEqual([play.costs.allOf, play.tags, play.effects[0].slug, play.effects[0].duration],
+    [[{capability: "action", amount: 1}], ["magical"], "pipes-of-the-sewers-playing", {value: 1, units: "rounds", expiry: "sourceTurnStart"}]);
+  assert.deepEqual([call.requires, sway.requires], [{hasCondition: "pipes-of-the-sewers-playing"},
+    {all: [{hasCondition: "pipes-of-the-sewers-playing"}, {equals: {path: "eligibleTargetInRange", value: true}}]}],
+    "the sway is available only with an eligible swarm in range");
+  assert.equal(call.summon.uncontrolled, true, "called swarms aren't under its piper's control");
+  // Swaying: free while playing, on one Swarm of Rats no one controls within 30 feet, a DC 15 Wisdom save.
+  assert.deepEqual([sway.costs.allOf, sway.range.normal.value, sway.save], [[], 30, {ability: "wits", dc: {value: 15}}]);
+  assert.deepEqual(sway.targeting.eligible, {all: [{equals: {path: "actor.name", value: "Swarm of Rats"}},
+    {atMost: {path: "actor.system.companion.controllers.length", value: 0}}]});
+  const [immune, swayed] = sway.effects;
+  assert.deepEqual([immune.saveOutcomePolicy, immune.duration, immune.ruleElements[0].data.actions],
+    ["success", {value: 24, units: "hours"}, {tagsAll: [`id:${sway.id}`]}], "a success: not swayed by it for 24 hours");
+  assert.deepEqual([swayed.saveOutcomePolicy, swayed.metadata, swayed.slug], ["failure", {control: true}, "pipes-of-the-sewers-swayed"]);
+  // Its control ends as the swarm's turn starts with its piper more than 30 feet away (and 24 hours not swayed), or silent.
+  const [far, silent] = swayed.ruleElements.map(rule => rule.data);
+  assert.deepEqual([far.event, far.predicate, far.action.ends, far.action.effects.map(effect => effect.ruleElements[0].type)],
+    ["turn.started", {not: {related: {creature: "giver", predicate: {atMost: {path: "distance", value: 30}}}}}, {statuses: ["pipes-of-the-sewers-swayed"]},
+      ["Unaffected"]]);
+  assert.deepEqual([silent.predicate.all[1], silent.action.ends, silent.action.effects],
+    [{not: {related: {creature: "giver", predicate: {hasCondition: "pipes-of-the-sewers-playing"}}}}, {statuses: ["pipes-of-the-sewers-swayed"]}, []]);
+  assert.equal(items.flatMap(item => item.flags.wildpath.conversion?.notes ?? []).length, 0, "nothing of it left by hand");
+  assert.deepEqual(items[0].flags.wildpath.grants.length, 3, "the gear brings all three");
+});
+
 test("a creature its damage kills rises as its user's: the passive summon folds into the damaging Action (fromKilled)", () => {
   const zombie = "Compendium.wildpath.srd-creatures.Actor.mmZombie00000000";
   const killing = (text, name="Raise Zombie") => convertItem({_id: "killSpell0000001", name: "Kill Test", type: "spell", system: {source: SRD, level: 7,
@@ -728,20 +1007,64 @@ test("a creature its damage kills rises as its user's: the passive summon folds 
   valid(killed.items[0]);
   assert.deepEqual(killed.items[0].system.definition.summon, {actorRef: zombie, fromKilled: {types: ["humanoid"]}});
   assert.deepEqual(killed.notes, [], "the passive summon is folded in");
-  // "reduced to 0 Hit Points by this damage dies" (Shadow Breath), the creature's link inside the sentence: a character is dying, by hand.
+  // "reduced to 0 Hit Points by this damage dies" (Shadow Breath), the creature's link inside the sentence: its Action kills
+  // a Humanoid it drops, a character too (killsAtZero), so nothing is by hand.
   const breath = killing("<p>A Humanoid reduced to 0 Hit Points by this damage dies, and a @UUID[Compendium.dnd5e.actors24.Actor.mmZombie00000000]{Zombie} rises from its corpse.</p>", "Rises");
   assert.deepEqual(breath.items[0].system.definition.summon.fromKilled, {types: ["humanoid"]});
-  assert.deepEqual(breath.notes.map(noteReason), ["summon: a character its text kills at 0 Hit Points is dying (by hand)"]);
+  assert.deepEqual(breath.items[0].system.definition.killsAtZero, {types: ["humanoid"]});
+  assert.deepEqual(breath.notes, []);
+  assert.equal(killed.items[0].system.definition.killsAtZero, undefined, "killed by it, not at 0: no outright kill");
   // "slain by this attack rises 24 hours later" (a Wight's Life Drain) is not this.
   assert.equal(killing("<p>A Humanoid slain by this attack rises 24 hours later as a Zombie.</p>").items[0].system.definition.summon, undefined);
 });
 
+test("corpses lying in a utility area rise as its user's: the area becomes the Action, its passive summon fromKilled.inArea", () => {
+  // Synthetic wording in our own words, shaped like a book creature's corpse-raising area.
+  assertReads(corpseRisesType, {reads: [
+    {name: "an intact corpse there", text: "An intact Humanoid corpse there rises at once as a Zombie under its control.", expected: "humanoid"},
+    {name: "a corpse in that area", text: "Each round, a Beast corpse in that area rises as a Skeleton.", expected: "beast"}
+  ], misses: [
+    {name: "killed by it (fromKilled's own read)", text: "A Humanoid killed by this spell rises as a Zombie."},
+    {name: "a corpse that does not rise", text: "An intact Humanoid corpse there crumbles to dust."},
+    {name: "no type", text: "A corpse there rises as a Zombie."}
+  ]});
+  const zombie = "Compendium.wildpath.srd-creatures.Actor.mmZombie00000000";
+  const cone = (text, summon=true) => convertItem({_id: "testGraveCone001", name: "Grave Cone", type: "feat", system: {source: SRD,
+    description: {value: text}, activities: {
+      a: activity("utility", {_id: "actcone", activation: {type: "bonus", override: false}, range: {units: "self", override: false},
+        target: {override: false, prompt: true, template: {type: "cone", size: "60", units: "ft"}, affects: {type: "creature"}}}),
+      ...(summon ? {b: activity("summon", {_id: "actsummon2", name: "Raise Zombie", activation: {type: "", override: false}, sort: 1, bonuses: {},
+        summon: {mode: ""}, profiles: [{_id: "p1", uuid: "Compendium.dnd5e.actors24.Actor.mmZombie00000000", count: "1", level: {min: null, max: null}}]})} : {})}}},
+  {creatures: {mmZombie00000000: zombie}});
+  const words = "<p>Grave energy fills a 60-foot Cone. Creatures in that area can't regain Hit Points until the start of the gazer's next turn."
+    + " An intact Humanoid corpse there rises at once as a @UUID[Compendium.dnd5e.actors24.Actor.mmZombie00000000]{Zombie} under the gazer's control and takes its turn immediately after the gazer.</p>";
+  const raised = cone(words);
+  assert.equal(raised.items.length, 1);
+  valid(raised.items[0]);
+  const definition = raised.items[0].system.definition;
+  assert.deepEqual([definition.range, definition.targeting, definition.area], [{type: "self"}, {type: "area"}, {shape: "cone", size: {value: 60, unit: "ft"}}]);
+  // Q32's scope: "takes its turn immediately after" its creature still rolls its own Initiative (only a controlled mount
+  // keeps its summoner's turn).
+  assert.deepEqual(definition.summon, {actorRef: zombie, fromKilled: {types: ["humanoid"], inArea: true}});
+  assert.deepEqual([definition.effects[0].duration, definition.effects[0].ruleElements[0].data],
+    [{value: 1, units: "rounds", expiry: "sourceTurnStart"}, {resources: ["healing"], maximum: 0}], "kept from healing until the gazer's next turn");
+  assert.deepEqual(raised.notes, [], "nothing of it by hand");
+  assert.equal(cone(words.replace("Creatures in that area can't regain Hit Points until the start of the gazer's next turn. ", ""))
+    .items[0].system.definition.effects, undefined, "no healing cap its text does not give");
+  // Without the summon activity, or without the wording, it stays a use its description explains.
+  for ( const plain of [cone(words, false), cone("<p>Grave energy fills a 60-foot Cone.</p>")] ) {
+    assert.equal(plain.items[0].system.definition.summon, undefined);
+    assert.ok(plain.notes.some(note => note.startsWith("not automated (utility")));
+  }
+});
+
 test("the monster toolkit (G4): Multiattack's attacks, a Spellcasting's spells at their own uses, and Recharge", async () => {
   const {multiattackCount} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
-  assert.equal(multiattackCount("<p>The dragon makes three Rend attacks. It can replace one attack.</p>"), 3);
-  assert.equal(multiattackCount("makes one Claws attack and one Tail attack, or it makes two Hurl Flame attacks."), 2);
-  assert.equal(multiattackCount("makes a number of Reaping Scythe attacks equal to half"), null);
-  assert.equal(multiattackCount("The dracolich can use its Frightful Presence. It then makes three attacks: one with its bite and two with its claws."), 3);
+  assertReads(multiattackCount, {none: null, reads: [
+    {text: "<p>The dragon makes three Rend attacks. It can replace one attack.</p>", expected: 3},
+    {text: "makes one Claws attack and one Tail attack, or it makes two Hurl Flame attacks.", expected: 2},
+    {text: "The dracolich can use its Frightful Presence. It then makes three attacks: one with its bite and two with its claws.", expected: 3}
+  ], misses: [{name: "a count it cannot read", text: "makes a number of Reaping Scythe attacks equal to half"}]});
 
   const rend = {_id: "rend000000000001", name: "Rend", type: "weapon", system: {source: SRD, properties: [], range: {value: null, units: "ft", reach: 10},
     damage: {base: {number: 2, denomination: 8, types: ["slashing"]}},
@@ -878,6 +1201,9 @@ test("forced movement (G6): a failed save pushes, a hit pulls, with any size lim
     + "20 feet straight toward itself.")).items[0];
   valid(harpoon);
   assert.deepEqual(harpoon.system.definition.push, {distance: 20, toward: true, maxSize: "large"});
+  assert.equal(harpoon.system.definition.targeting.maxSize, undefined, "a larger creature is still its target, only not moved");
+  assert.equal(validateActionDefinition({...harpoon.system.definition, targeting: {...harpoon.system.definition.targeting, maxSize: "big"}}).ok,
+    false, "an unknown targeting.maxSize");
   assert.equal(convertItem(withText(bolt, "It is pushed 10 feet away from you, or pushed 20 feet away from you.")).items[0]
     .system.definition.push, undefined, "two distances");
   assert.equal(convertItem(withText(mend, "It is pushed 10 feet away from you.")).items[0].system.definition.push, undefined,
@@ -934,18 +1260,103 @@ test("Telekinesis: an aimed push within the spell's range, Restrained until the 
     ["push: objects, lifting it into the air, switching targets by hand; its creature's move is automated"]);
   assert.equal(again.name, "Test Telekinesis (Again)");
   const later = again.system.definition;
+  // On later turns (Q38): its marker must not have begun this turn (`startedThisTurn`).
+  const onLaterTurns = {all: [{hasCondition: "test-telekinesis"}, {not: {equals: {path: "startedThisTurn.test-telekinesis", value: true}}}]};
   assert.deepEqual([later.costs, later.requires, later.metadata.followUp, later.configuration],
-    [{allOf: [{capability: "action", amount: 1}]}, {hasCondition: "test-telekinesis"}, true, undefined], "an Action, no slot, while it lasts");
+    [{allOf: [{capability: "action", amount: 1}]}, onLaterTurns, true, undefined], "an Action, no slot, while it lasts");
   assert.deepEqual([later.push, later.effects.map(effect => effect.conditionId)], [definition.push, ["restrained"]], "no new marker");
+  // "You can try to move a Huge or smaller creature": a larger one is no target (Q41), on its later uses too.
+  assert.deepEqual([definition.targeting.maxSize, later.targeting.maxSize], ["huge", "huge"]);
   // A cast copy (a Ring of Telekinesis) brings it along.
   const ring = {_id: "testRingTelekin1", name: "Test Ring", type: "equipment", system: {source: SRD, type: {value: "ring"}, properties: ["mgc"],
     activities: {c: activity("cast", {spell: {uuid: "Compendium.dnd5e.spells24.Item.testTelekinesis1", level: "5", ability: ""}})}}};
   const copies = convertItem(ring, {spells: {testTelekinesis1: spell}}).items;
   assert.deepEqual(copies.map(item => item.name), ["Test Ring", "Test Ring: Test Telekinesis", "Test Ring: Test Telekinesis (Again)"]);
-  assert.deepEqual(copies[2].system.definition.requires, {hasCondition: "test-telekinesis"});
+  assert.deepEqual(copies[2].system.definition.requires, onLaterTurns);
 });
 
-test("Reel: a pull with no roll of the creatures its user holds (targeting.sourceCondition); a throw to a space stays by hand", () => {
+test("a cast keeps every Action of its spell, each spending the cast's own pool at the cast's DC and level; its later uses at their own", () => {
+  const save = (id, name, data={}) => activity("save", {_id: id, name, save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}},
+    damage: {onSave: "half", parts: [{number: 4, denomination: 6, bonus: "", types: ["fire"], scaling: {mode: "whole", number: 1}}]},
+    target: {template: {type: "sphere", size: "10", units: "ft"}, affects: {}, override: true}, ...data});
+  const spell = {_id: "testWallSpell001", name: "Test Wall", type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [], system: {source: SRD,
+    identifier: "test-wall", level: 4, school: "evo", preparation: {mode: "prepared"}, properties: ["vocal"], activation: {type: "action"},
+    range: {value: "120", units: "ft"}, target: {template: {}, affects: {}}, description: {value: "<p>Fire.</p>"},
+    activities: {a: save("actWall", "Create Wall"), b: save("actRing", "Create Ring", {target: {template: {type: "cylinder", size: "20",
+      units: "ft"}, affects: {}, override: true}}),
+    // A later use that spends no slot (metadata.followUp): carried at its own timing and cost, as the spell's own is.
+    c: save("actProbe", "Probe", {consumption: {spellSlot: false, targets: []}, damage: {parts: []},
+      target: {template: {}, affects: {type: "creature", count: "1"}, override: true}})}}};
+  const ring = {_id: "testRingOfWalls1", name: "Test Ring", type: "equipment", system: {source: SRD, type: {value: "ring"}, properties: ["mgc"],
+    uses: {max: "3", spent: 0, recovery: [{period: "dawn", type: "recoverAll"}]},
+    activities: {c: activity("cast", {spell: {uuid: "Compendium.dnd5e.spells24.Item.testWallSpell001", level: "4", ability: "",
+      challenge: {attack: null, save: 15, override: true}}, consumption: {targets: [{type: "itemUses", value: "1"}]}})}}};
+  const [gear, cast, ...others] = convertItem(ring, {spells: {testWallSpell001: spell}}).items;
+  assert.deepEqual([cast, ...others].map(item => item.name), ["Test Ring: Test Wall", "Test Ring: Test Wall (Create Ring)",
+    "Test Ring: Test Wall (Probe)"]);
+  assert.deepEqual(gear.flags.wildpath.grants, [cast, ...others].map(item => item._id), "the ring brings each of them");
+  for ( const item of [cast, others[0]] ) {
+    valid(item);
+    const {definition} = item.system;
+    assert.deepEqual([definition.costs, definition.save.dc, definition.configuration], [cast.system.definition.costs, {value: 15}, undefined],
+      `${item.name}: the ring's charge, its DC, no slot`);
+    assert.ok(!item.flags.wildpath.conversion.notes.some(note => note.startsWith("cast: only")), item.name);
+  }
+  assert.deepEqual(cast.system.definition.costs.allOf, [{capability: "action", amount: 1}, {capability: "test-ring", amount: 1}]);
+  // One pool, granted once: the others spend the first's.
+  assert.deepEqual([cast, ...others].map(item => item.system.ruleElements.filter(rule => rule.type === "GrantResource").length), [1, 0, 0]);
+  assert.deepEqual(new Set([cast, ...others].map(item => item.system.definition.id)).size, 3);
+  assert.deepEqual([others[0].system.definition.area.shape, others[1].system.definition.metadata.followUp], ["radial", true]);
+  valid(others[1]);
+  assert.deepEqual([others[1].system.definition.costs, others[1].system.definition.save.dc], [{allOf: [{capability: "action", amount: 1}]},
+    {value: 15}], "the Probe spends no charge, at the ring's DC");
+  assert.deepEqual(others[1].flags.wildpath.conversion.notes, convertItem(spell).items.find(item => item.name === "Test Wall (Probe)")
+    .flags.wildpath.conversion.notes, "what the Probe leaves by hand is still said");
+  // A later use with no cost of its own (a 10-minute one) would be free and unlimited: by hand, said so.
+  const slow = {...spell, system: {...spell.system, activities: {a: spell.system.activities.a, c: {...spell.system.activities.c, name: "Change",
+    activation: {type: "minute", value: 10, override: true}}}}};
+  const slowItems = convertItem(ring, {spells: {testWallSpell001: slow}}).items;
+  assert.deepEqual(slowItems.map(item => item.name), ["Test Ring", "Test Ring: Test Wall"]);
+  assert.ok(slowItems[1].flags.wildpath.conversion.notes.includes("cast: Test Wall (Change), with no cost of its own, is by hand"));
+  // An item whose cast is its only activity spends one of its uses on it though dnd5e's activity spends nothing (Cape of the
+  // Mountebank), and so does each other Action of the spell.
+  const lone = convertItem({...ring, _id: "testRingOfWalls2", system: {...ring.system, activities: {c: activity("cast", {spell: {uuid:
+    "Compendium.dnd5e.spells24.Item.testWallSpell001", level: "4", ability: ""}})}}}, {spells: {testWallSpell001: spell}}).items;
+  assert.deepEqual(lone.slice(1, 3).map(item => item.system.definition.costs.allOf), Array(2).fill([{capability: "action", amount: 1},
+    {capability: "test-ring", amount: 1}]));
+  // A stat block's cast keeps its section; the spell's other Actions keep their own timing (a Bonus Action Create Ring).
+  const quick = {...spell, system: {...spell.system, activities: {...spell.system.activities, b: {...spell.system.activities.b,
+    activation: {type: "bonus", override: true}}}}};
+  const block = {_id: "testCasting00001", name: "Spellcasting", type: "feat", system: {source: SRD, activities: {c: activity("cast", {spell: {uuid:
+    "Compendium.dnd5e.spells24.Item.testWallSpell001", level: "4", ability: ""}, uses: {max: "1", recovery: [{period: "day", type: "recoverAll"}]}})}}};
+  const [blockCast, blockRing] = convertItem(block, {spells: {testWallSpell001: quick}, creature: {name: "Test"}}).items;
+  assert.deepEqual([blockCast.system.definition.costs.allOf[0], blockRing.system.definition.costs.allOf[0]], [{capability: "action", amount: 1},
+    {capability: "bonus-action", amount: 1}]);
+  assert.deepEqual(blockRing.system.definition.costs.allOf.slice(1), blockCast.system.definition.costs.allOf.slice(1), "the same daily use");
+  // Moving the area the cast leaves (Moonbeam's Magic action) is its later use: none without that area, so no charge of its own.
+  const beam = {...spell, _id: "testBeamSpell001", name: "Test Beam", system: {...spell.system, identifier: "test-beam", level: 2,
+    properties: ["vocal", "concentration"], duration: {value: "1", units: "minute"}, description: {value: "<p>A beam shines in a Cylinder. "
+      + "Until the spell ends, you can take a Magic action on later turns to move the Cylinder up to 60 feet. A creature makes this save "
+      + "when it enters the spell's area or ends its turn there.</p>"},
+    activities: {a: save("actBeam", "", {target: {template: {type: "cylinder", size: "5", height: "40", units: "ft"}, affects: {}, override: true}})}}};
+  const beamRing = {...ring, _id: "testRingOfBeams1", system: {...ring.system, activities: {c: activity("cast", {spell: {uuid:
+    "Compendium.dnd5e.spells24.Item.testBeamSpell001", level: "2", ability: ""}, consumption: {targets: [{type: "itemUses", value: "1"}]}})}}};
+  const [, beamCast, move] = convertItem(beamRing, {spells: {testBeamSpell001: beam}}).items;
+  assert.equal(move.name, "Test Ring: Test Beam (Move)");
+  assert.deepEqual([move.system.definition.moveArea, move.system.definition.costs], [{of: beamCast.system.definition.id, distance: 60},
+    {allOf: [{capability: "action", amount: 1}]}]);
+  // So is moving the area of the spell's second Action: it moves that Action's cast.
+  const twoBeams = {...beam, system: {...beam.system, activities: {z: save("actProbe", "Probe", {damage: {parts: []},
+    target: {template: {}, affects: {type: "creature", count: "1"}, override: true}}), ...beam.system.activities}}};
+  const twoItems = convertItem(beamRing, {spells: {testBeamSpell001: twoBeams}}).items;
+  const [areaCast, twoMove] = twoItems.slice(-2);
+  assert.ok(twoItems.slice(1, -1).every(item => !item.system.definition.moveArea), "each other Action is a cast");
+  assert.deepEqual([twoMove.system.definition.moveArea, twoMove.system.definition.costs], [{of: areaCast.system.definition.id, distance: 60},
+    {allOf: [{capability: "action", amount: 1}]}]);
+  assert.ok(areaCast.system.definition.area);
+});
+
+test("Reel: a pull with no roll of the creatures its user holds (targeting.sourceCondition); Fling: a throw of one it holds (push.thrown, Q42)", () => {
   const feature = (id, name, text, data={}) => ({_id: id, name, type: "feat", system: {source: SRD, description: {value: `<p>${text}</p>`},
     activities: {a: activity("utility", {activation: {type: "bonus", override: false}, range: {value: "30", units: "ft", override: false},
       target: {template: {type: "line", size: "25", units: "ft"}, affects: {count: "1", type: "creature"}, prompt: false, override: false}, ...data})}}});
@@ -971,11 +1382,19 @@ test("Reel: a pull with no roll of the creatures its user holds (targeting.sourc
   valid(chain);
   assert.deepEqual([chain.system.definition.targeting, chain.system.definition.area, chain.system.definition.push],
     [{type: "single", required: true, count: 1}, undefined, {distance: 30, toward: true, maxSize: "large"}]);
-  const fling = convertItem(feature("testFling0000001", "Fling", "The kraken throws a creature Grappled by it to a space it can see within "
-    + "60 feet of itself. Failure: 18 Bludgeoning damage.", {type: "save", save: {ability: ["dex"], dc: {calculation: "", formula: "25"}},
-    target: {template: {}, affects: {count: "1", type: "creature"}, override: false}})).items[0];
-  assert.equal(fling.system.definition.push, undefined);
-  assert.ok(fling.flags.wildpath.conversion.notes.includes("push: the throw to a space it picks is by hand"));
+  const throwing = text => convertItem(feature("testFling0000001", "Fling", text, {type: "save", save: {ability: ["dex"],
+    dc: {calculation: "", formula: "25"}}, target: {template: {}, affects: {count: "1", type: "creature"}, override: false}})).items[0];
+  const fling = throwing("The kraken throws a Large or smaller creature Grappled by it to a space it can see within 60 feet of itself that "
+    + "isn’t in the air. Failure: 18 Bludgeoning damage.");
+  valid(fling);
+  assert.deepEqual([fling.system.definition.push, fling.system.definition.targeting], [{distance: 60, choose: "space", thrown: true, seen: true},
+    {type: "single", required: true, count: 1, sourceCondition: "grappled", maxSize: "large"}], "one it holds, to a space it sees");
+  assert.deepEqual(fling.flags.wildpath.conversion.notes, []);
+  assert.deepEqual(throwing("The giant throws a creature Restrained by it to a space within 30 feet of itself.").system.definition.push,
+    {distance: 30, choose: "space", thrown: true}, "any size, unseen allowed");
+  const unread = throwing("The giant throws the creature to a space of its choice.");
+  assert.equal(unread.system.definition.push, undefined);
+  assert.ok(unread.flags.wildpath.conversion.notes.includes("push: the throw to a space it picks is by hand"), "a throw it cannot read");
   assert.equal(noteReason("Fling: push: the throw to a space it picks is by hand"), "push: a move its text adds (a throw, objects, height: by hand)");
 });
 
@@ -1059,7 +1478,8 @@ test("classes, subclasses, species and backgrounds (G8): their fields and what e
       sub: {type: "Subclass", level: 3, configuration: {}},
       style: {type: "ItemChoice", title: "Fighting Style", configuration: {choices: {1: {count: 1}, 2: {count: null}},
         pool: [{uuid: "Compendium.dnd5e.classes24.Item.SecondWind"}]}}}}};
-  const {item, notes} = convertProgression(fighter, {uuidOf});
+  // Missing is a source document that did not convert (a real gap); without it in the names, it is an id no source document has (left out).
+  const {item, notes} = convertProgression(fighter, {uuidOf, names: {Missing: "Missing"}});
   assert.deepEqual([item.type, item.system.identifier, item.system.hitDie, item.system.levels], ["class", "fighter", 10, 1]);
   assert.deepEqual(item.system.advancement.map(entry => [entry.level, entry.type]), [[1, "grant"], [1, "trait"], [1, "trait"], [4, "improvement"],
     [3, "subclass"], [1, "choice"]]);
@@ -1069,6 +1489,11 @@ test("classes, subclasses, species and backgrounds (G8): their fields and what e
   assert.deepEqual(item.system.advancement[2].choices, [{count: 2, pool: ["skills:acrobatics", "skills:athletics"]}]);
   assert.equal(item.system.advancement[3].feat, true, "a class's ability increase may be a feat instead");
   assert.deepEqual(notes, ["grant: Missing was not converted"]);
+  assert.deepEqual(convertProgression(fighter, {uuidOf}).notes, ["grant: Missing is not in the source (left out)"]);
+  // Another book's document is outside the names though it exists: still a real gap.
+  const crossBook = structuredClone(fighter);
+  crossBook.system.advancement.grant.configuration.items[1].uuid = "Compendium.dnd-players-handbook.classes.Item.Missing";
+  assert.deepEqual(convertProgression(crossBook, {uuidOf}).notes, ["grant: Missing was not converted"]);
   const background = {_id: "testBackground00", name: "Test Acolyte", type: "background", system: {source: SRD, advancement: {
     asi: {type: "AbilityScoreImprovement", level: 0, configuration: {points: 3, cap: 2, locked: ["str", "dex", "con"], fixed: {}}}}}};
   assert.deepEqual(convertProgression(background, {uuidOf}).item.system.advancement[0], {level: 0, title: null, type: "improvement", points: 3,
@@ -1215,6 +1640,206 @@ test("an area that keeps acting by its 2024 wording becomes a lasting area repea
   assert.equal(lastingArea(spell("Each creature in the area makes a save.")), null, "no repeating wording");
 });
 
+test("a save its caster's turn repeats (Earthquake) is a caster-turn trigger on the ground, and an untimed condition outlasts concentration", () => {
+  const quake = (text, extra={}) => convertItem({_id: "testQuakeSpell01", name: "Quake", type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [],
+    system: {source: SRD, identifier: "quake", level: 8, preparation: {mode: "prepared"}, properties: ["vocal", "concentration"],
+      activation: {type: "action"}, range: {value: "500", units: "ft"}, duration: {value: "1", units: "minute"},
+      target: {template: {type: "circle", size: "100", units: "ft"}, affects: {}}, description: {value: text}, ...extra,
+      activities: {a: activity("save", {save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}}})}}}).items[0].system.definition;
+  const shakes = quake("<p>The ground there is Difficult Terrain.</p><p>When you cast this spell and at the end of each of your turns for the "
+    + "duration, each creature on the ground in the area makes a Dexterity saving throw. On a failed save, a creature has the "
+    + "&amp;Reference[Prone apply=false] condition, and its Concentration is broken.</p>");
+  const {elevation, concentration, triggers} = shakes.area.persistence;
+  const prone = {id: "effect-1", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"};
+  assert.deepEqual([elevation, concentration, shakes.effects], [{bottom: 0, top: 0}, true, [prone]],
+    "only those on the ground; its Prone has no time in its sentence, so it stays when concentration ends");
+  assert.deepEqual(triggers.map(trigger => [trigger.on, trigger.turnOf, trigger.once, trigger.action.save, trigger.action.effects]),
+    [[["turn.ended"], "source", undefined, shakes.save, [prone]]], "the same save again as its caster's turn ends");
+  assert.equal(validateActionDefinition(shakes).ok, true);
+  // A condition its sentence times stays its caster's to hold (Hideous Laughter's "for the duration"); one its caster's
+  // turn does not repeat is no trigger, and a flyer is reached when the text does not say "on the ground".
+  const held = quake("<p>The ground there is Difficult Terrain.</p><p>Each creature in the area makes a Dexterity saving throw. On a "
+    + "failed save, a creature has the &amp;Reference[Prone apply=false] condition for the duration.</p>");
+  assert.deepEqual([held.effects[0].concentration, held.area.persistence.triggers, held.area.persistence.elevation], [true, [], undefined]);
+  assert.equal(quake("<p>On a failed save, a creature has the &amp;Reference[Restrained] condition until it escapes.</p>")
+    .effects[0].concentration, true, "an end its sentence names (\"until it escapes\") keeps it held");
+});
+
+test("\"its Concentration is broken\" and \"lose Concentration\" end their targets' concentration, in a lasting area's triggers too", () => {
+  const quake = text => convertItem({_id: "testQuakeSpell01", name: "Quake", type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [],
+    system: {source: SRD, identifier: "quake", level: 8, preparation: {mode: "prepared"}, properties: ["vocal", "concentration"],
+      activation: {type: "action"}, range: {value: "500", units: "ft"}, duration: {value: "1", units: "minute"},
+      target: {template: {type: "circle", size: "100", units: "ft"}, affects: {}}, description: {value: text},
+      activities: {a: activity("save", {save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}}})}}}).items[0].system.definition;
+  const failed = {concentration: true, on: "failure"};
+  // Earthquake: the cast and its caster-turn repeat both break the concentration of those that fail.
+  const shakes = quake("<p>When you cast this spell and at the end of each of your turns for the duration, each creature on the ground in "
+    + "the area makes a Dexterity saving throw. On a failed save, a creature has the &amp;Reference[Prone apply=false] condition, and its "
+    + "Concentration is broken.</p>");
+  assert.deepEqual([shakes.ends, shakes.area.persistence.triggers.map(trigger => trigger.action.ends)], [failed, [failed]]);
+  assert.equal(validateActionDefinition(shakes).ok, true);
+  // Sleet Storm: nothing happens as it appears, so the cast ends nothing (it has no save to gate it); both triggers do.
+  const sleet = quake("<p>Ground in the Cylinder is &amp;Reference[difficultterrain]. When a creature enters the Cylinder for the first time "
+    + "on a turn or starts its turn there, it must succeed on a Dexterity saving throw or have the &amp;Reference[prone] condition and lose "
+    + "&amp;Reference[concentration].</p>");
+  assert.deepEqual([sleet.save, sleet.ends, sleet.area.persistence.triggers.map(trigger => [trigger.on, trigger.action.ends])],
+    [undefined, undefined, [[["area.entered"], failed], [["turn.started"], failed]]]);
+  assert.equal(validateActionDefinition(sleet).ok, true);
+  // Another save's sentence (a Thunderous Greatclub's Constitution save), "you lose" and "your Concentration" are not its own.
+  for ( const text of ["Each creature in the area must succeed on a Dexterity saving throw or have the Prone condition. If that creature is "
+    + "also concentrating, it must succeed on a Constitution saving throw or its Concentration is broken.",
+  "Each creature in the area must succeed on a Dexterity saving throw or have the Prone condition. If you fail, you lose Concentration.",
+  "Each creature in the area must succeed on a Dexterity saving throw or have the Prone condition. If your Concentration is broken, it ends."] ) {
+    assert.equal(quake(`<p>${text}</p>`).ends, undefined, text);
+  }
+  // A negated loss is none ("can't", "cannot", "doesn't", "won't" lose), where the same sentence unnegated is one.
+  const prone = "<p>Each creature in the area must succeed on a Dexterity saving throw or have the Prone condition. A creature in the area ";
+  assert.deepEqual(quake(`${prone}loses Concentration.</p>`).ends, failed);
+  for ( const negated of ["can't lose", "can’t lose", "cannot lose", "doesn't lose", "won't lose", "does not lose"] ) {
+    assert.equal(quake(`${prone}${negated} Concentration.</p>`).ends, undefined, negated);
+  }
+  // An Action with no save of its own (a damage activity a lasting area repeats) takes no loss its sentence gives a failed save.
+  const unsavedQuake = convertItem({_id: "testQuakeSpell02", name: "Quake", type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [],
+    system: {source: SRD, identifier: "quake", level: 8, preparation: {mode: "prepared"}, properties: ["vocal"],
+      activation: {type: "action"}, range: {value: "500", units: "ft"}, duration: {value: "", units: "inst"},
+      target: {template: {type: "circle", size: "100", units: "ft"}, affects: {}}, description: {value: "<p>Each creature in the area takes "
+        + "2d6 Bludgeoning damage. On a failed save, a creature has the Prone condition, and its Concentration is broken.</p>"},
+      activities: {a: activity("damage", {damage: {parts: [{number: 2, denomination: 6, types: ["bludgeoning"], bonus: ""}]}})}}})
+    .items[0].system.definition;
+  assert.deepEqual([unsavedQuake.save, unsavedQuake.damage?.length, unsavedQuake.ends], [undefined, 1, undefined]);
+  // An unsaved repeat (2024 Wall of Fire's entering damage) carries no `ends`: without a save it would reach everyone in it.
+  const wall = {id: "action:wall", label: "Wall", targeting: {type: "area"}, area: {shape: "line", size: {value: 60, unit: "ft"}},
+    save: {ability: "agility", dc: {value: 15}}, ends: failed, damage: [{id: "damage-1", expression: {type: "dice", number: 5, faces: 8},
+      damageType: "fire", saveOutcomePolicy: {success: "half", failure: "full"}}]};
+  const walled = lastingArea({document: {name: "Wall", system: {description: {value: "A creature also takes this damage when it enters the wall or ends its turn there."}}},
+    system: {duration: {value: 1, units: "minute"}, properties: ["concentration"], activities: {b: {type: "damage", damage: {parts: []}}}}, definition: wall});
+  assert.deepEqual([walled.ends, walled.area.persistence.triggers.map(trigger => [trigger.action.save, trigger.action.ends])],
+    [failed, [[undefined, undefined], [undefined, undefined]]]);
+  // A repeat activity of its own (Wall of Thorns' Traversal Save) carries its own save's `ends` into each trigger.
+  const repeated = lastingArea({document: {name: "Wall", system: {description: {value: "A creature also takes this damage when it enters the wall or ends its turn there."}}},
+    system: {duration: {value: 1, units: "minute"}, properties: ["concentration"], activities: {}}, definition: wall,
+    repeat: {save: wall.save, ends: failed, damage: wall.damage}});
+  assert.deepEqual(repeated.area.persistence.triggers.map(trigger => [trigger.action.save, trigger.action.ends]),
+    [[wall.save, failed], [wall.save, failed]]);
+});
+
+test("a lasting area's openings, its structures' damage and a collapse are read from its text (Earthquake: opens, gmPrompt)", () => {
+  const passive = (id, data) => activity("save", {_id: id, name: id, activation: {type: "", override: true}, ...data});
+  const quake = (text, extra={}) => convertItem({_id: "testQuakeSpell01", name: "Quake", type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [],
+    system: {source: SRD, identifier: "quake", level: 8, preparation: {mode: "prepared"}, properties: ["vocal", "concentration"],
+      activation: {type: "action"}, range: {value: "500", units: "ft"}, duration: {value: "1", units: "minute"},
+      target: {template: {type: "circle", size: "100", units: "ft"}, affects: {}}, description: {value: text},
+      activities: {a: activity("save", {save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}}}), ...extra}}});
+  const shake = "<p>When you cast this spell and at the end of each of your turns for the duration, each creature on the ground in the area "
+    + "makes a Dexterity saving throw. On a failed save, a creature has the &amp;Reference[Prone] condition.</p>";
+  const fissures = "<p><strong>Fissures.</strong> A total of [[/r 1d6]] fissures open in the spell's area at the end of the turn you cast it. "
+    + "Each fissure is [[/r 1d10 * 10]] feet deep and 10 feet wide. A creature in the same space as a fissure must succeed on a Dexterity "
+    + "saving throw or fall in. A creature that successfully saves moves with the fissure's edge as it opens.</p>";
+  const structures = "<p><strong>Structures.</strong> The tremor deals [[/damage 50 type=bludgeoning]] damage to any structure in contact "
+    + "with the ground in the area when you cast the spell and at the end of each of your turns until the spell ends. A creature within a "
+    + "distance from a collapsing structure equal to half the structure's height makes a Dexterity saving throw. On a failed save, the creature "
+    + "takes 12d6 Bludgeoning damage, has the &amp;Reference[Prone apply=false] condition, and is buried in the rubble. On a successful save, "
+    + "the creature takes half as much damage only.</p>";
+  // dnd5e's passive saves for the fissures and the collapse, which the reads stand for.
+  const own = {b: passive("actFissure", {save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}}, damage: {parts: []}}),
+    c: passive("actCollapse", {save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}},
+      damage: {parts: [{number: 12, denomination: 6, types: ["bludgeoning"], bonus: ""}], onSave: "half"}})};
+  const converted = quake(`${shake}${fissures}${structures}`, own);
+  const definition = converted.items[0].system.definition;
+  const {triggers, oncePerTurn} = definition.area.persistence;
+  const dc = definition.save.dc;
+  assert.deepEqual(triggers.map(trigger => [trigger.on, trigger.turnOf, trigger.once, trigger.action.targeting?.type]),
+    [[["turn.ended"], "source", "area", "self"], [["turn.ended"], "source", undefined, "self"], [["turn.ended"], "source", undefined, undefined]],
+    "the openings once in the area's life, then the structures, then the save, each on its caster's turn");
+  // The openings and the structures keep records of their own, so the save keeps the area's once per turn.
+  assert.equal(oncePerTurn, undefined);
+  const opening = {schemaVersion: 1, id: `${definition.id}:opening`, label: "Fissure", costs: {allOf: []}, tags: ["spell"],
+    save: {ability: "agility", dc}, push: {out: true, on: "success"},
+    gmPrompt: [{for: "failed", action: {schemaVersion: 1, id: `${definition.id}:fall`, label: "Fissure", costs: {allOf: []}, fall: {}}}]};
+  assert.deepEqual(triggers[0].action.opens, {label: "Fissure", count: {type: "dice", number: 1, faces: 6},
+    depth: {type: "multiply", terms: [{type: "dice", number: 1, faces: 10}, {type: "constant", value: 10}]}, width: {value: 10, unit: "ft"},
+    persistence: {walls: "open", dispellable: false, elevation: {bottom: 0, top: 0}, triggers: [{on: ["area.created"], action: opening}]}});
+  const objects = ["spell", "affects:objects"];
+  const entries = [{for: "picked", action: {schemaVersion: 1, id: `${definition.id}:structure-damage`, label: "Structure", costs: {allOf: []},
+    tags: objects, damage: [{id: "structures", expression: {type: "constant", value: 50}, damageType: "bludgeoning"}]}},
+  {for: "picked", action: {schemaVersion: 1, id: `${definition.id}:collapse`, label: "Collapsing structure", costs: {allOf: []}, tags: objects,
+    save: {ability: "agility", dc}, damage: [{id: "collapse", expression: {type: "dice", number: 12, faces: 6}, damageType: "bludgeoning",
+      saveOutcomePolicy: {success: "half", failure: "full"}}],
+    effects: [{id: "effect-1", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}}];
+  assert.deepEqual([definition.gmPrompt, triggers[1].action.gmPrompt], [entries, entries], "as it is cast and as its caster's turn ends");
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.equal(converted.items.length, 1, "the passive saves are no Actions of their own");
+  assert.ok(!converted.notes.some(note => note.includes("passive or triggered")), "nor passive abilities by hand");
+  assert.ok(converted.notes.includes("collapse: what else its sentence says is by hand"), "being buried in the rubble");
+  const unburied = quake(`${shake}${structures.replace(", and is buried in the rubble", "")}`, own);
+  assert.ok(!unburied.notes.some(note => note.startsWith("collapse:")), "a collapse with nothing more to it is all read");
+  // Without its read the passive saves stay by hand; without "on the ground" an opening lies at any height; a structure
+  // sentence not on the turns repeats nothing; the Thunderous Greatclub's "Structures ... take 50" is none of these.
+  const bare = quake(shake, own);
+  assert.deepEqual([bare.items[0].system.definition.gmPrompt, bare.items[0].system.definition.area.persistence.triggers.length,
+    bare.notes.filter(note => note.includes("passive or triggered")).length], [undefined, 1, 2]);
+  const flying = quake(`${shake.replace("on the ground ", "")}${fissures}`).items[0].system.definition;
+  assert.equal(flying.area.persistence.triggers[0].action.opens.persistence.elevation, undefined);
+  const once = quake(`${shake}<p>The tremor deals [[/damage 50 type=bludgeoning]] damage to any structure when you cast the spell.</p>`)
+    .items[0].system.definition;
+  assert.deepEqual([once.gmPrompt.map(entry => entry.action.id), once.area.persistence.triggers.length], [[`${definition.id}:structure-damage`], 1]);
+  const club = quake(`${shake}<p>Structures in contact with the ground in that area take 50 Bludgeoning damage. You can cause a 30-foot-deep, `
+    + "10-foot-wide fissure to open up on the ground anywhere in the area.</p>").items[0].system.definition;
+  assert.deepEqual([club.gmPrompt, club.area.persistence.triggers.length], [undefined, 1]);
+});
+
+test("a wall its text breaches section by section blocks, has sections and leaves its passive save in each opened one (Wall of Ice)", () => {
+  const dex = {save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}},
+    damage: {onSave: "half", parts: [{number: 10, denomination: 6, bonus: "", types: ["cold"], scaling: {mode: "whole", number: 2}}]}};
+  const save = (id, name, template, data=dex) => activity("save", {_id: id, name, target: {template, affects: {}, override: true}, ...data});
+  const frigid = activity("save", {_id: "actFrigid", name: "Cold Sheet", activation: {type: "", override: true},
+    save: {ability: ["con"], dc: {calculation: "spellcasting", formula: ""}},
+    damage: {onSave: "half", parts: [{number: 5, denomination: 6, bonus: "", types: ["cold"], scaling: {mode: "whole", number: 1}}]}});
+  const sections = "<p>The wall is an object. It has AC 12 and 30 Hit Points per 10-foot section, and it has Immunity to Cold, Poison, and "
+    + "Psychic damage and Vulnerability to Fire damage. Reducing a 10-foot section of wall to 0 Hit Points destroys it and leaves behind a "
+    + "sheet of frigid air in the space the wall occupied.</p>";
+  const crossing = "<p>A creature moving through the sheet of frigid air for the first time on a turn makes a Constitution saving throw.</p>";
+  const wall = (text, activities={b: frigid}) => convertItem({_id: "testIceWall00001", name: "Ice Wall", type: "spell", img: "systems/dnd5e/icons/spell.webp",
+    effects: [], system: {source: SRD, identifier: "ice-wall", level: 6, school: "evo", preparation: {mode: "prepared"},
+      properties: ["vocal", "concentration"], activation: {type: "action"}, range: {value: "120", units: "ft"}, duration: {value: "10", units: "minute"},
+      target: {template: {}, affects: {}}, description: {value: text},
+      activities: {a: save("actPanels", "Create Panels", {type: "wall", size: "10", count: "10", width: "1", height: "10", units: "ft"}),
+        g: save("actGlobe", "Create Globe", {type: "sphere", size: "10", units: "ft"}), ...activities}}});
+  const panelsOf = items => items.find(item => item.name.includes("Panels")).system.definition;
+  const converted = wall(`${sections}${crossing}`);
+  const panels = panelsOf(converted.items);
+  const {persistence} = panels.area;
+  const leaves = {on: ["area.entered", "area.exited"], once: "turn", action: {schemaVersion: 1, id: `${panels.id}:leaves`, label: "Cold Sheet",
+    costs: {allOf: []}, tags: ["spell", "school:evocation", "spell:ice-wall"], save: {ability: "fortitude", dc: panels.save.dc},
+    damage: [{id: "leaves-damage-1", expression: {type: "dice", number: 5, faces: 6}, damageType: "cold", provenance: "spell-base",
+      saveOutcomePolicy: {success: "half", failure: "full"}}]}};
+  assert.deepEqual([persistence.duration, persistence.concentration, persistence.blocks, persistence.triggers], [{unit: "round", value: 100},
+    true, ["move", "sight"], []], "a lasting wall that stops movement and sight, with nothing of its own on entering");
+  assert.deepEqual(persistence.sections, {size: 10, ac: 12, hp: 30, ruleElements: [
+    {schemaVersion: 1, id: "section-immunity", type: "GrantImmunity", data: {damageTypes: ["cold", "poison", "psychic"]}},
+    {schemaVersion: 1, id: "section-vulnerability", type: "GrantVulnerability", data: {damageTypes: ["fire"]}}],
+  leaves: {triggers: [leaves]}}, "crossing a sheet is one save a turn, entering and leaving it");
+  assert.deepEqual(panels.configuration[0].effects.map(effect => [effect.componentIds, effect.dice.number]),
+    [[["damage-1"], 2], [["leaves-damage-1"], 1]], "a higher slot adds to the wall's damage and the sheet's, each its own");
+  assert.deepEqual([panels.save.ability, panels.damage.map(part => part.id)], ["agility", ["damage-1"]], "its cast still saves as it appears");
+  assert.equal(validateActionDefinition(panels).ok, true);
+  assert.ok(!converted.notes.some(note => note.includes("passive or triggered")), "its passive save is the sheet's");
+  assert.ok(!converted.items.find(item => item.name.includes("Panels")).flags.wildpath.conversion.notes.some(note => note.startsWith("concentration:")),
+    "its caster concentrates on the lasting wall");
+  // The globe has no sections (Q143); without the sheet's own sentence what is left stays by hand; without the sections'
+  // sentence the wall is an instant area as before; Resistance reads as Immunity does.
+  assert.equal(converted.items.find(item => item.name.includes("Globe")).system.definition.area.persistence, undefined);
+  const unread = wall(sections);
+  assert.deepEqual([panelsOf(unread.items).area.persistence.sections.leaves, panelsOf(unread.items).configuration[0].effects.length,
+    unread.notes.filter(note => note.includes("passive or triggered")).length], [undefined, 1, 1]);
+  assert.equal(panelsOf(wall(crossing).items).area.persistence, undefined);
+  const lingering = panelsOf(wall(`${sections}<p>A creature that starts its turn in the sheet of frigid air makes a Constitution saving throw.</p>`).items);
+  assert.deepEqual(lingering.area.persistence.sections.leaves.triggers.map(trigger => [trigger.on, trigger.once]), [[["turn.started"], undefined]],
+    "a turn boundary its sentence names, as any lasting area's");
+  assert.deepEqual(panelsOf(wall(sections.replace("Immunity to Cold, Poison, and Psychic damage and Vulnerability", "Resistance"), {}).items)
+    .area.persistence.sections.ruleElements, [{schemaVersion: 1, id: "section-resistance", type: "GrantResistance", data: {damageTypes: ["fire"]}}]);
+});
+
 test("a lasting area's effect its text holds only while in the area ends on leaving it or with the area (endsWhen leavesArea)", () => {
   const halved = {id: "effect-1", type: "effect", name: "Half Speed", ruleElements: [], duration: {value: 600, units: "seconds"}, concentration: true};
   const prone = {id: "effect-2", type: "condition", conditionId: "prone"};
@@ -1274,6 +1899,60 @@ test("a follow-up attack of a spell is at the level the spell was cast, answered
   assert.deepEqual(castLevelChoices(slash.system.definition, action, {flags: {wildpath: {castLevels: {testFlameBlade01: 4}}}}), {"cast-level": 4});
   assert.deepEqual(castLevelChoices(slash.system.definition, action, {flags: {}}), {"cast-level": 2}, "never cast: its own level");
   assert.equal(castLevelChoices({configuration: []}, action, {}), null);
+});
+
+test("a spell's activity its text gives a later turn is a follow-up though dnd5e has it spend a slot (Detect Thoughts' Probe Deeper)", () => {
+  const spell = text => ({_id: "testThoughts0001", name: "Test Thoughts", type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [],
+    system: {source: SRD, identifier: "test-thoughts", level: 2, school: "div", preparation: {mode: "prepared"},
+      properties: ["vocal", "concentration"], activation: {type: "action"}, duration: {value: "1", units: "minute"},
+      range: {units: "self"}, target: {template: {}, affects: {}}, description: {value: text},
+      activities: {
+        a: activity("utility", {_id: "actSense", name: "Sense Thoughts", sort: 1, consumption: {spellSlot: true, targets: []}}),
+        b: activity("save", {_id: "actProbe", name: "Probe Deeper", sort: 2, consumption: {spellSlot: true, targets: []},
+          save: {ability: ["wis"], dc: {calculation: "spellcasting", formula: ""}},
+          target: {template: {}, affects: {type: "creature", count: "1"}, override: true}})}}});
+  const later = spell("<p>You sense thoughts.</p><p>As a Magic action on your next turn, you can try to probe deeper into the target's mind.</p>");
+  const [sense, probe] = convertItem(later).items;
+  assert.deepEqual([sense.system.definition.metadata?.followUp, probe.system.definition.metadata?.followUp], [undefined, true]);
+  assert.deepEqual([sense.system.definition.configuration?.[0]?.id, probe.system.definition.configuration], ["spell-slot", undefined],
+    "the cast spends a slot, probing none");
+  valid(probe);
+  // Only while the spell runs: the cast's marker on its caster, which its concentration sustains, not begun this turn.
+  assert.equal(sense.system.definition.concentration, undefined);
+  assert.deepEqual(sense.system.definition.effects.map(effect => [effect.slug, effect.appliesTo, effect.concentration, effect.duration]),
+    [["test-thoughts", "source", true, {value: 1, units: "minutes"}]]);
+  assert.deepEqual(probe.system.definition.requires, {all: [{hasCondition: "test-thoughts"},
+    {not: {equals: {path: "startedThisTurn.test-thoughts", value: true}}}]});
+  // Named in no later turn's sentence, it is another cast, spending a slot as dnd5e has it.
+  const [, cast] = convertItem(spell("<p>You can probe deeper. Until the spell ends, you can sense thoughts on your later turns.</p>")).items;
+  assert.deepEqual([cast.system.definition.metadata?.followUp, cast.system.definition.configuration?.[0]?.id], [undefined, "spell-slot"]);
+  // An item's cast of it: probing spends none of the item's charges, nor a stat block's daily use.
+  const medallion = {_id: "testMedallion001", name: "Test Medallion", type: "equipment", system: {source: SRD, type: {value: "trinket"},
+    properties: ["mgc"], uses: {max: "3", spent: 0, recovery: [{period: "dawn", type: "recoverAll"}]},
+    activities: {c: activity("cast", {spell: {uuid: "Compendium.dnd5e.spells24.Item.testThoughts0001", level: "2", ability: ""},
+      consumption: {targets: [{type: "itemUses", value: "1"}]}})}}};
+  const [, castSense, castProbe] = convertItem(medallion, {spells: {testThoughts0001: later}}).items;
+  assert.deepEqual([castSense.system.definition.costs.allOf, castProbe.system.definition.costs.allOf],
+    [[{capability: "action", amount: 1}, {capability: "test-medallion", amount: 1}], [{capability: "action", amount: 1}]]);
+  assert.equal(castProbe.system.definition.metadata.followUp, true);
+  const block = {_id: "testCasting00002", name: "Spellcasting", type: "feat", system: {source: SRD, activities: {c: activity("cast", {spell: {uuid:
+    "Compendium.dnd5e.spells24.Item.testThoughts0001", level: "2", ability: ""}, uses: {max: "1", recovery: [{period: "day", type: "recoverAll"}]},
+    consumption: {targets: [{type: "activityUses", value: "1"}]}})}}};
+  const [blockSense, blockProbe] = convertItem(block, {spells: {testThoughts0001: later}, creature: {name: "Test"}}).items;
+  assert.equal(blockSense.system.definition.costs.allOf.length, 2, "the cast spends its daily use");
+  assert.deepEqual(blockProbe.system.definition.costs.allOf, [{capability: "action", amount: 1}], "probing spends none");
+  assert.equal(blockProbe.system.definition.requires.all[0].hasCondition, "test-thoughts", "nor without the cast's marker");
+  assert.equal(blockSense.system.definition.effects.some(effect => effect.slug === "test-thoughts"), true);
+  // A 2014 stat block's copy with uses a day (modernSpellCopy): the cast spends one, probing none.
+  const copy = {_id: "legacyThoughts01", name: "Test Thoughts", type: "spell", system: {source: {license: "", rules: "2014"}, level: 2,
+    preparation: {mode: "innate"}, uses: {value: 1, max: "1", per: "day"}, activation: {type: "action", cost: 1}, description: {value: "<p>Thoughts.</p>"}}};
+  const {actor} = convertActor({_id: "testMind00000001", name: "Test Mind", type: "npc", system: {source: {license: "", rules: "2014"},
+    details: {cr: 3}, abilities: {int: {value: 16}}, attributes: {hp: {max: 30}, movement: {walk: "30"}, spellcasting: "int"}, traits: {size: "med"}},
+    items: [copy]}, {licensed: () => true, spells: {testThoughts0001: later}});
+  const [copySense, copyProbe] = actor.items.filter(item => item.type === "action");
+  assert.equal(copySense.system.definition.costs.allOf.some(cost => cost.capability === "test-thoughts"), true, "one of its uses");
+  assert.deepEqual([copyProbe.system.definition.costs.allOf, copyProbe.system.definition.metadata.followUp],
+    [[{capability: "action", amount: 1}], true]);
 });
 
 test("Hunter's Mark and Hex mark their target: extra damage on the caster's hits, Hex's one chosen ability, no slot to move it", () => {
@@ -1483,6 +2162,9 @@ test("an activity that takes a common action is that action at its own cost (Cun
   [["Nimble Escape (Disengage)", "bonus-action", "disengaged", null], ["Nimble Escape (Hide)", "bonus-action", "hidden", "stealth"]],
   "Disengage or Hide: an Action each, as a Bonus Action");
   assert.notEqual(nimble[0]._id, nimble[1]._id);
+  // Only the Hide carries 2024 Hide's place requirement (Q118 (b) default), not the Disengage beside it.
+  assert.deepEqual([nimble[0].system.definition.requires, nimble[1].system.definition.requires?.any?.map(entry => Object.keys(entry)[0])],
+    [undefined, ["equals", "not"]]);
   const [hasten] = convertItem({...feature("testHasten000001", "Hasten", {a: bonus("Expend Use")}), system: {...feature("x", "x", {}).system,
     identifier: "hasten", activities: {a: bonus("Expend Use")}}}).items;
   assert.deepEqual(hasten.system.definition.effects.map(effect => effect.id), ["dashing", "disengaged"], "Dash and Disengage");
@@ -1497,19 +2179,22 @@ test("an activity whose own text takes common actions is those actions at its co
   const shape = items => items.map(item => [item.name, item.system.definition.costs.allOf[0].capability,
     item.system.definition.effects.map(effect => effect.id), item.system.definition.requires ?? null, item.flags.wildpath.conversion.notes]);
   const notBright = {not: {equals: {path: "inBrightLight", value: true}}};
+  // 2024 Hide's own place requirement (Q118 (b) default): Heavily Obscured, or Three-Quarters Cover from every foe.
+  const hidePlace = {any: [{equals: {path: "obscured", value: "heavily"}}, {not: {oneOf: {path: "coverFromFoes", values: ["none", "half"]}}}]};
 
   const quick = legacy("testQuickFeet001", "Quick Feet", "<p>The scout moves fast. On its turn in combat, it can take the &Reference[Dash], "
     + "&Reference[Disengage], or &Reference[Hide] action as a bonus action.</p>");
   assert.deepEqual(shape(quick), [["Quick Feet (Dash)", "bonus-action", ["dashing"], null, []],
-    ["Quick Feet (Disengage)", "bonus-action", ["disengaged"], null, []], ["Quick Feet (Hide)", "bonus-action", ["hidden"], null, []]],
+    ["Quick Feet (Disengage)", "bonus-action", ["disengaged"], null, []], ["Quick Feet (Hide)", "bonus-action", ["hidden"], hidePlace, []]],
   "\"Dash, Disengage, or Hide\": an Action each, at its Bonus Action");
   assert.equal(new Set(quick.map(item => item._id)).size, 3);
   for ( const item of quick ) assert.equal(validateActionDefinition(item.system.definition).ok, true);
-  // Each Action split off one of several keeps what its "While" requires.
+  // Each Action split off one of several keeps what its "While" requires; Dim Light (only Lightly Obscured) adds to Hide's
+  // own, never replaces it (Shadow Stealth; Q118 (b) default: only the mantle relaxes it).
   const dim = legacy("testDimFeet00001", "Dim Feet", "<p>While in dim light or darkness, the scout can take the Dash, Disengage, or Hide "
     + "action as a bonus action.</p>");
   assert.deepEqual(shape(dim).map(([name, , , requires]) => [name, requires]), [["Dim Feet (Dash)", notBright],
-    ["Dim Feet (Disengage)", notBright], ["Dim Feet (Hide)", notBright]]);
+    ["Dim Feet (Disengage)", notBright], ["Dim Feet (Hide)", {all: [hidePlace, notBright]}]]);
 
   // The SRD Spy's Cunning Action: a lookup subject, references with apply=false, "the" before each.
   const bonus = name => activity("utility", {_id: `act${name.replace(/\W/g, "")}`, name, activation: {type: "bonus", override: false}});
@@ -1521,29 +2206,52 @@ test("an activity whose own text takes common actions is those actions at its co
   assert.deepEqual(shape(spy).map(([name, , effects]) => [name, effects]), [["Cunning Action (Dash)", ["dashing"]],
     ["Cunning Action (Disengage)", ["disengaged"]], ["Cunning Action (Hide)", ["hidden"]]]);
 
-  // "While in Dim Light or Darkness": not in Bright Light, read from a tabled one's text (the SRD Shadow) and from a bare
-  // lookup subject's own sentence.
+  // "While in Dim Light or Darkness": not in Bright Light, beside Hide's own place requirement, read from a tabled one's
+  // text (the SRD Shadow) and from a bare lookup subject's own sentence.
   const [shadow] = convertItem(feature("testShadowStlth1", "Shadow Stealth", "shadow-stealth", "<p class=\"feature\">While in Dim Light or "
     + "Darkness, the [[lookup @name lowercase]]{monster} takes the &amp;Reference[Hide] action.</p>", {a: bonus("Expend Use")})).items;
-  assert.deepEqual(shadow.system.definition.requires, notBright);
+  assert.deepEqual(shadow.system.definition.requires, {all: [hidePlace, notBright]});
   const [shade] = legacy("testShadeHide001", "Shade Hide", "<p>While in dim light or darkness, the [[lookup @name lowercase]] can take the "
     + "Hide action as a bonus action.</p>");
-  assert.deepEqual(shape([shade]), [["Shade Hide", "bonus-action", ["hidden"], notBright, []]]);
+  assert.deepEqual(shape([shade]), [["Shade Hide", "bonus-action", ["hidden"], {all: [hidePlace, notBright]}, []]]);
   // Another "While" on its own sentence is left by hand.
   const [wet] = legacy("testWetHide00001", "Wet Hide", "<p>While underwater, the [[lookup @name lowercase]] takes the Hide action.</p>");
   assert.deepEqual([wet.system.definition.effects ?? [], wet.system.definition.requires, /^not automated \(utility/.test(wet.flags.wildpath.conversion.notes[0])],
     [[], undefined, true]);
-  // "you can Hide as a bonus action" in a lightly obscured area, after another sentence's "While".
+  // "you can Hide as a bonus action" in a lightly obscured area, after another sentence's "While": where its Token is
+  // obscured at all (Q59; Q118 (a) default: Heavily Obscured too), which relaxes Hide's own place requirement.
   const [mantle] = legacy("testMantle000001", "Leafy Cape", "<p>While worn, this cape is a focus. While you are in an area that is "
     + "&Reference[lightlyobscured], you can &Reference[hide] as a bonus action even when watched.</p>");
-  assert.deepEqual(shape([mantle]), [["Leafy Cape", "bonus-action", ["hidden"], notBright, []]]);
+  assert.deepEqual(shape([mantle]), [["Leafy Cape", "bonus-action", ["hidden"], {oneOf: {path: "obscured", values: ["lightly", "heavily"]}}, []]]);
+  // A "While" that is not the place adds to Hide's own; a move that may end in a Hide is not gated by it (a Weretiger's Prowl).
+  const [raging] = legacy("testRageHide0001", "Rage Hide", "<p>While your Rage is active, you can take the Hide action as a bonus action.</p>");
+  assert.deepEqual(raging.system.definition.requires.all[0], hidePlace);
+  assert.ok(raging.system.definition.requires.all[1].hasCondition);
+  const [prowl] = legacy("testProwlHide001", "Prowl", "<p>The cat moves up to its Speed without provoking Opportunity Attacks. It can take the "
+    + "Hide action afterward.</p>");
+  assert.deepEqual([prowl.system.definition.effects.map(effect => effect.id), prowl.system.definition.requires],
+    [["dashing", "disengaged", "hidden"], undefined]);
 
-  // Help: its attack half (Distracted), never Assist (its user's skills); the check half is noted.
-  const [helper] = legacy("testHelper000001", "Ready Hand", "<p>The aide is attentive; the aide can take the &Reference[Help] action as a bonus action.</p>");
-  assert.deepEqual([helper.system.definition.effects[0].slug, helper.system.definition.range.type, helper.flags.wildpath.conversion.notes],
-    ["distracted", "reach", ["common action: Help on an ability check (Assist), as this Action's cost, is by hand"]]);
+  // Help: its attack half (Distracted), and in a 2014 text its check half, 2014 Help (Q119 (a) default: any check, any
+  // distance, another creature not a foe) at the same cost, offered as its turn ends (Q61: `turnEndOffer`).
+  const helpText = "<p>The aide is attentive; the aide can take the &Reference[Help] action as a bonus action.</p>";
+  const [helper, assist, ...more] = legacy("testHelper000001", "Ready Hand", helpText);
+  assert.deepEqual([helper.system.definition.effects[0].slug, helper.system.definition.range.type, helper.flags.wildpath.conversion.notes,
+    helper.flags.wildpath.turnEndOffer, more.length], ["distracted", "reach", [], undefined, 0]);
+  const assisted = assist.system.definition;
+  assert.equal(validateActionDefinition(assisted).ok, true);
+  assert.deepEqual([assist.name, assist.flags.wildpath.turnEndOffer, assisted.costs.allOf, assisted.range, assisted.targeting,
+    assisted.effects[0].endsWhen, assisted.effects[0].duration.expiry, assisted.effects[0].ruleElements[0].data],
+  ["Ready Hand (Assist)", true, [{capability: "bonus-action", amount: 1}], {type: "special"},
+    {type: "single", required: true, count: 1, notHostile: true, notSelf: true}, "checks", "sourceTurnStart", {domains: ["check"], mode: "advantage"}]);
+  // A 2024 text's check half would be the common Assist (its user's own skills): by hand, noted.
+  const [modern, ...none] = legacy("testHelper000002", "Ready Hand", helpText, {source: {license: "", rules: "2024"}});
+  assert.deepEqual([none.length, modern.flags.wildpath.conversion.notes],
+    [0, ["common action: Help on an ability check (Assist), as this Action's cost, is by hand"]]);
 
-  // The SRD's Fast Hands: Use an Object's own paragraph is Utilize, its magic item by hand; its checks are unchanged.
+  // The SRD's Fast Hands: Use an Object's own paragraph is Utilize, and its "or take the Magic action to use a magic item"
+  // the choice it adds to its creature's magic item Actions (Q63, Q121's default: not a spell, nor a weapon's attack, nor a
+  // feature's); its checks are unchanged.
   const fast = convertItem(feature("testFastHands001", "Fast Hands", "fast-hands", "<p>As a Bonus Action, you can do one of the following.</p>"
     + "<p><strong>Sleight of Hand.</strong> Make a Dexterity (Sleight of Hand) check to pick a lock or disarm a trap with Thieves' Tools or to "
     + "pick a pocket.</p><p><strong>Use an Object.</strong> Take the Utilize action, or take the Magic action to use a magic item that requires "
@@ -1551,18 +2259,27 @@ test("an activity whose own text takes common actions is those actions at its co
     check: {ability: "dex", associated: ["slt"], dc: {}}}), b: bonus("Use an Object")})).items;
   const use = fast.find(item => item.name === "Fast Hands (Use an Object)");
   assert.deepEqual([use.system.definition.costs.allOf[0].capability, use.system.definition.targeting, use.flags.wildpath.conversion.notes],
-    ["bonus-action", {type: "self"}, ["common action: the Magic action of a magic item, as this Action's cost, is by hand"]]);
-  assert.equal(fast.find(item => item.name === "Fast Hands (Sleight of Hand)").system.definition.effects?.length ?? 0, 0);
+    ["bonus-action", {type: "self"}, []]);
+  assert.deepEqual(use.flags.wildpath.choiceFor, {actions: {all: [{tagsAll: ["magical", "cost:action"], notTagsAny: ["spell", "attack:weapon", "check"]},
+    {equals: {path: "grantedBy.type", value: "gear"}}]}, choice: {id: "fast-hands", type: "select-one", label: "Fast Hands", required: true,
+    defaultValue: "no", options: [{id: "no", label: "WILDPATH.PROMPT.No", value: "no"}, {id: "bonus-action", label: "WILDPATH.RESOURCES.BonusAction",
+      value: "bonus-action", effects: [{type: "replace-cost", from: "action", to: "bonus-action"}]}]}});
+  const sleight = fast.find(item => item.name === "Fast Hands (Sleight of Hand)");
+  assert.deepEqual([sleight.system.definition.effects?.length ?? 0, sleight.flags.wildpath.choiceFor], [0, undefined], "only the Action whose text says so");
 
-  // Rage of the Wilds' Eagle (tabled): Disengage and Dash while raging, from its paragraph's "While your Rage is active".
+  // Rage of the Wilds (Q62): Eagle (tabled) is kept as its own Disengage and Dash, but only in a Rage that took Eagle; its
+  // choice, on Rage, rides each Action it keeps; Bear's passive activity is that choice's, neither an Action nor a note.
   const wilds = convertItem(feature("testRageWilds001", "Rage of the Wilds", "rage-of-the-wilds", "<p><strong>Bear.</strong> While your Rage is "
     + "active, you resist damage.</p><p><strong>Eagle.</strong> When you activate your Rage, you can take the Disengage and Dash actions as part "
     + "of it. While your Rage is active, you can take a Bonus Action to take both of those actions.</p>",
-  {a: activity("utility", {_id: "actBear", name: "Bear", activation: {type: "", override: false}}), b: bonus("Eagle")})).items;
-  const eagle = wilds.find(item => item.name === "Rage of the Wilds (Eagle)");
+  {a: activity("utility", {_id: "actBear", name: "Bear", activation: {type: "", override: false}}), b: bonus("Eagle")}));
+  assert.deepEqual([wilds.items.map(item => item.name), wilds.notes], [["Rage of the Wilds (Eagle)"], []]);
+  const [eagle] = wilds.items;
   assert.deepEqual([eagle.system.definition.effects.map(effect => effect.id), eagle.system.definition.requires, eagle.flags.wildpath.conversion.notes],
-    [["disengaged", "dashing"], {hasCondition: "raging"},
-      ["common action: Eagle's Disengage and Dash as the Rage starts, and one option per Rage, are by hand"]]);
+    [["disengaged", "dashing"], {hasCondition: "rage-eagle"}, []]);
+  const {choiceFor} = eagle.flags.wildpath;
+  assert.deepEqual([choiceFor.identifier, choiceFor.keepsActions, choiceFor.choice.options.map(option => option.value), choiceFor.choice.defaultValue],
+    ["rage", undefined, ["bear", "eagle", "wolf"], "bear"]);
 
   // Negatives: Monk's Focus' Flurry of Blows (no effects) never reads Patient Defense's paragraph; "to pour", "and moves
   // away", "If you issue no commands" and a text that never names its activity among several stay as they were.
@@ -1655,6 +2372,37 @@ test("a feature used as its creature hits, by its text, is offered on its own hi
   assert.ok(still.flags.wildpath.conversion.notes.some(note => /passive or triggered/.test(note)), "nothing about a hit");
 });
 
+test("Gathered Swarm (Q56): its save moves the creature hit where its user aims it, and a third offer moves its user, one use a turn", () => {
+  const swarm = (move) => ({_id: "testGatheredSw01", name: "Gathered Swarm", type: "feat", effects: [], system: {source: SRD,
+    description: {value: "<p>Once on each of your turns, you can cause the swarm to assist you in one of the following ways, immediately "
+      + "after you hit a creature with an attack:</p><ul><li>The attack's target takes 1d6 Piercing damage from the swarm.</li><li>The "
+      + "attack's target must succeed on a Strength saving throw against your spell save DC or be moved by the swarm up to 15 feet "
+      + `horizontally in a direction of your choice.</li><li>${move}</li></ul>`},
+    activities: {
+      a: activity("damage", {_id: "actswarmdamage01", name: "Swarm Damage", activation: {type: "special", condition: "", override: false},
+        damage: {parts: [{number: 1, denomination: 6, types: ["piercing"], bonus: ""}]}}),
+      b: activity("save", {_id: "actswarmsave0001", name: "Swarm Push", activation: {type: "special", condition: "", override: false},
+        save: {ability: ["str"], dc: {calculation: "spellcasting", formula: ""}}, damage: {onSave: "none", parts: []}})}}});
+  const converted = convertItem(swarm("You are moved by the swarm 5 feet horizontally to an unoccupied space of your choice."));
+  const actions = converted.items.filter(item => item.type === "action");
+  for ( const item of actions ) valid(item);
+  assert.deepEqual(actions.map(item => [item.name, item.system.definition.targeting, item.system.definition.push ?? null]), [
+    ["Gathered Swarm (Swarm Damage)", {type: "single", required: true, count: 1}, null],
+    ["Gathered Swarm (Move)", {type: "self"}, {distance: 5, choose: "space"}],
+    ["Gathered Swarm (Swarm Push)", {type: "single", required: true, count: 1}, {distance: 15, choose: "space"}]],
+  "damage, the ranger's own move, and the save's push it aims");
+  const triggers = actions.map(item => item.system.ruleElements.find(rule => rule.type === "Trigger").data);
+  assert.deepEqual(triggers.map(trigger => [trigger.event, trigger.once, trigger.onceKey, trigger.ownTurn]),
+    actions.map(() => ["attack.hit", "turn", "gathered-swarm", true]), "one of the three, once on each of its turns");
+  assert.equal(actions.some(item => item.flags.wildpath.reactionPolicy === "always"), false, "each is asked, so it can be aimed");
+  assert.deepEqual(actions.flatMap(item => item.flags.wildpath.conversion.notes).filter(note => note.includes("rolled (save)")), [],
+    "its move is automated");
+  // "The swarm moves you 5 feet horizontally ..." reads the same; a text without the move gives no third offer.
+  assert.deepEqual(convertItem(swarm("The swarm moves you 5 feet horizontally to an unoccupied space of your choice.")).items
+    .find(item => item.name === "Gathered Swarm (Move)")?.system.definition.push, {distance: 5, choose: "space"});
+  assert.equal(convertItem(swarm("You gain temporary hit points.")).items.some(item => item.name === "Gathered Swarm (Move)"), false);
+});
+
 test("a passive hit rider's own wider wording: an Unarmed Strike, the first creature, after, within N feet, a named Item's extra damage", () => {
   const damage = (name, extra={}) => activity("damage", {_id: `act${name.replace(/\W/gu, "")}`.slice(0, 16), name,
     activation: {type: "", condition: "", override: false}, range: {units: "self", override: false},
@@ -1668,15 +2416,35 @@ test("a passive hit rider's own wider wording: an Unarmed Strike, the first crea
     + "can deal extra damage.</p>", [damage("")]));
   assert.deepEqual([harm.match.tagsAll, harm.once, harm.onceKey, harm.ownTurn], [["unarmed"], "turn", "hand-of-harm", undefined],
     "once per turn: any turn");
-  const fury = offers(feature("testDivineFury01", "Divine Fury", "<p>On each of your turns while your Rage is active, the first creature you hit "
-    + "with a weapon or an Unarmed Strike takes extra damage.</p>", [damage("Necrotic Fury"), damage("Radiant Fury")]));
-  assert.deepEqual(fury.map(data => [data.match.tagsAll, data.once, data.onceKey, data.whileStatus, data.ownTurn]),
-    [[["weapon"], "turn", "divine-fury", "raging", true], [["weapon"], "turn", "divine-fury", "raging", true]],
-    "one use a turn between them, while raging, on its own turns");
+  // 2024 Divine Fury (Q52): one automatic offer whose type its user picks on that hit, its two activities differing only in
+  // their type (one die's faces written "6").
+  const radiant = damage("Radiant Fury");
+  radiant.damage.parts[0] = {...radiant.damage.parts[0], denomination: "6", types: ["radiant"]};
+  const furyText = "<p>You can channel divine power into your strikes. On each of your turns while your Rage is active, the first creature "
+    + "you hit with a weapon or an Unarmed Strike takes extra damage. You choose the type each time.</p>";
+  const furyItems = convertItem(feature("testDivineFury01", "Divine Fury", furyText, [damage("Necrotic Fury"), radiant])).items
+    .filter(item => item.type === "action");
+  assert.deepEqual(furyItems.map(item => [item.name, item.flags.wildpath.reactionPolicy, item.system.definition.configuration
+    .map(choice => [choice.type, choice.required, choice.allowedDamageTypes])]),
+  [["Divine Fury", "always", [["damage-type", true, ["necrotic", "radiant"]]]]], "one Action, used on the hit, its type chosen then");
+  const [fury] = furyItems.map(item => item.system.ruleElements.find(rule => rule.type === "Trigger").data);
+  assert.deepEqual([fury.match.tagsAll, fury.once, fury.onceKey, fury.whileStatus, fury.ownTurn], [["weapon"], "turn", "divine-fury", "raging", true],
+    "one use a turn, while raging, on its own turns");
+  // Its sentence's "can": still asked. Siblings with another formula: an Action each.
+  const asked = convertItem(feature("testFirstCan0001", "First Can", "<p>The first creature you hit with a weapon on each of your turns can "
+    + "take extra damage.</p>", [damage("Necrotic"), damage("Radiant", {damage: {parts: [{number: 2, denomination: 6, types: ["radiant"],
+    bonus: ""}]}})])).items.filter(item => item.type === "action");
+  assert.deepEqual(asked.map(item => [item.name, item.flags.wildpath.reactionPolicy]), [["First Can (Necrotic)", undefined],
+    ["First Can (Radiant)", undefined]]);
   const [strike] = offers(feature("testPsiStrike001", "Psi Strike", "<p>Once on each of your turns, immediately after you hit a target within 30 "
     + "feet of you with an attack and deal damage to it with a weapon, you can deal force damage.</p>", [damage("")]));
   assert.deepEqual([strike.match.tagsAll, strike.triggerPredicate, strike.ownTurn], [["weapon"], {atMost: {path: "toTarget.{self}.distance",
     value: 30}}, true]);
+  // Lunar Form (Q58): any attack while its creature is in Wild Shape (the status Wild Shape's transform gives), not Polymorph.
+  const [lunar] = offers(feature("testLunarForm001", "Lunar Form", "<p>Once per turn, you can deal extra damage to a target you hit with a "
+    + "Wild Shape form's attack.</p>", [damage("")]));
+  assert.deepEqual([lunar.match.tagsAll, lunar.whileStatus, lunar.once, lunar.ownTurn], [[], "wild-shape", "turn", undefined],
+    "any hit, once per turn on any turn, only while in Wild Shape");
   for ( const text of ["After you hit a creature with an attack, the swarm can pierce it.", "When you attack a creature and hit it with a weapon, "
     + "you can deal an extra 2d6.", "When you attack and hit a creature with a weapon, you can deal an extra 2d6."] ) {
     assert.equal(offers(feature("testAfterHit0001", "After Hit", `<p>${text}</p>`, [damage("")])).length, 1, text);
@@ -1687,6 +2455,19 @@ test("a passive hit rider's own wider wording: an Unarmed Strike, the first crea
     {oneOf: {path: "event.data.action.identifier", values: ["psychic-blades", "psychic-blade"]}}]);
   assert.deepEqual(offers(feature("testRendMind0002", "Rend Mind", "<p>When you deal Sneak Attack damage with your Psychic Blades, it makes a "
     + "save.</p>", [damage("")]))[0].triggerPredicate.oneOf.values, ["psychic-blades", "psychic-blade"]);
+  // 2024 Rend Mind's free use and its Psionic Energy use (Q53): both may be taken on one hit (one key, 2 uses, no once a
+  // turn), and the free use's own pool comes back on its text's Long Rest.
+  const mind = rest => feature("testRendMind0003", "Rend Mind", "<p>When you use your Psychic Blades to deal Sneak Attack damage to a creature, "
+    + `it makes a save. Once you use this feature, you can’t do so again until you finish a ${rest} unless you expend three Psionic Energy `
+    + "Dice.</p>", [damage("Rend Mind (Free)", {uses: {spent: 0, max: "1", recovery: []}, consumption: {targets: [{type: "activityUses", value: "1"}]}}),
+    damage("Rend Mind")]);
+  assert.deepEqual(offers(mind("Long Rest")).map(data => [data.once, data.onceKey, data.uses]),
+    [[undefined, "rend-mind", 2], [undefined, "rend-mind", 2]], "both on one hit, one after the other");
+  const recovery = rest => convertItem(mind(rest)).items.flatMap(item => item.system.ruleElements)
+    .find(rule => rule.type === "GrantResource")?.data.recovery;
+  assert.deepEqual([recovery("Long Rest"), recovery("Short or Long Rest"), recovery("turn")], ["longRest", "shortRest", "none"],
+    "its text's rest, none without one");
+  assert.deepEqual([rend[0].onceKey, rend[0].uses], [undefined, undefined], "one answering activity shares nothing");
   // Still noted, never offered: an Action (End Vibrations), a hit only its dnd5e condition names (Envenom Weapons, Mighty Swarm),
   // a "deal" with no Item, another creature's later damage, a creature type's threshold, a utility.
   const noted = [
@@ -2068,7 +2849,7 @@ test("a save's success making its creature immune for a while is an Unaffected e
   const presence = mummy("Each creature must succeed on a DC 19 Wisdom saving throw or become frightened for 1 minute. If a creature's saving "
     + "throw is successful or the effect ends for it, the creature is immune to the dragon's Frightful Presence for the next 24 hours.");
   assert.ok(immuneOf(presence));
-  assert.ok(presence.flags.wildpath.conversion.notes.includes("save: immunity once its effect ends is by hand"));
+  assert.equal(presence.flags.wildpath.conversion.notes.some(note => /immunity/u.test(note)), false);
   const goats = mummy("Each creature must succeed on a DC 15 Wisdom saving throw or have the Frightened condition. The Frightened creature "
     + "repeats the save at the end of each of its turns. Once it succeeds on the save, a creature is immune to this effect for the next 24 hours.");
   assert.ok(goats.flags.wildpath.conversion.notes.includes("save: immunity after a later repeated save's success is by hand"));
@@ -2083,6 +2864,16 @@ test("a save's success making its creature immune for a while is an Unaffected e
   assert.deepEqual(owners[0].ruleElements[0].data.actions.tagsAll, [`id:${ofMummy.id}`, "creature:mummy"]);
   assert.ok(unaffectingRule(owners, ofMummy), "the Mummy's own glare");
   assert.equal(unaffectingRule(owners, ofLord), null, "not the Mummy Lord's");
+  assert.equal(ofMummy.targeting.eligible, undefined, "no sight in its words: any creature");
+  // A 2024 stat block's "one creature the mummy can see" (Q127 default): only a target its user sees. "A point the dragon can
+  // see" names no target, and dnd5e's tag before the colon (`<em>...</em>:`) is read alike.
+  const sightOf = header => convertItem(feat("testGlare0000002", "Dreadful Glare", `<p><em>Wisdom Saving Throw</em>: DC 11, ${header}.</p>`
+    + "<p>Failure: The target has the Frightened condition.</p>", {a: activity("save", save)}), {creature: {name: "Mummy"}}).items[0].system.definition;
+  const sees = sightOf("one creature the [[lookup @name lowercase]]{monster} can see within 60 feet");
+  assert.deepEqual(sees.targeting.eligible, {equals: {path: "seenBySource", value: true}});
+  assert.equal(validateActionDefinition(sees).ok, true);
+  assert.equal(sightOf("each creature in a 20-foot-radius Sphere centered on a point the [[lookup @name lowercase]]{monster} can see within "
+    + "90 feet").targeting.eligible, undefined);
   // A summon whose text has a save and its immunity (the Goat of Terror's rider): neither is converted, so it is noted.
   const goat = convertItem({_id: "testGoatTerror01", name: "Goat of Terror", type: "equipment", effects: [], system: {source: SRD,
     type: {value: "wondrous"}, activation: {type: "action"}, description: {value: "<p>Each Hostile creature must succeed on a DC 15 Wisdom "
@@ -2091,6 +2882,54 @@ test("a save's success making its creature immune for a while is an Unaffected e
       level: {min: null, max: null}}], bonuses: {}, summon: {mode: ""}})}}},
   {creatures: {goat000000000001: "Compendium.wildpath.srd-creatures.Actor.goat000000000001"}}).items.find(item => item.system.definition?.summon);
   assert.ok(goat.flags.wildpath.conversion.notes.includes("save: the save it describes, and the immunity its success gives, are by hand"));
+});
+
+test("immunity once a failed save's effect ends is a marker whose ending gives it (saveImmunity, gap F3 read-presence)", () => {
+  const saveOf = (ability, effects) => ({save: {ability: [ability], dc: {calculation: "", formula: "13"}}, damage: {parts: []}, effects});
+  const conditions = [{_id: "afraid", name: "Frightened", statuses: ["frightened"], duration: {value: 1, units: "minute"}},
+    {_id: "taken", name: "Incapacitated", statuses: ["incapacitated"]}];
+  const convert = (text, applied, creature) => convertItem({_id: "testPresence0001", name: "Test Presence", type: "feat", effects: conditions,
+    system: {source: SRD, description: {value: text}, activities: {a: activity("save", saveOf("wis", applied))}}}, creature ? {creature} : {}).items[0];
+  const markerOf = item => item.system.definition.effects.find(effect => effect.endsWhen);
+  // 2014 wording, in our own words: the success's immunity as before, and a marker on a failure ending with its Frightened.
+  const presence = convert("<p>Each creature of the beast's choice within 90 feet must succeed on a DC 13 Wisdom saving throw or be "
+    + "frightened for 1 minute. If a creature's saving throw is successful or the effect ends for it, the creature is immune to the beast's "
+    + "Test Presence for the next 24 hours.</p>", [{_id: "afraid", onSave: false}], {name: "Test Beast"});
+  const definition = presence.system.definition;
+  const marker = markerOf(presence);
+  assert.deepEqual([marker.name, marker.saveOutcomePolicy, marker.endsWhen], ["Test Presence", "failure", {when: "statusEnds", status: ["frightened"]}]);
+  const [rule] = marker.ruleElements;
+  assert.deepEqual([rule.type, rule.data.event, rule.data.action.costs], ["Trigger", "effect.ended", {allOf: []}]);
+  const [given] = rule.data.action.effects;
+  assert.equal(given.saveOutcomePolicy, undefined, "its creature failed already");
+  assert.deepEqual([given.duration, given.ruleElements[0].data.actions], [{value: 24, units: "hours"},
+    {tagsAll: [`id:${definition.id}`, "creature:test-beast"], notTagsAny: ["attack"]}]);
+  assert.equal(definition.effects.filter(effect => effect.saveOutcomePolicy === "success").length, 1, "the success's own immunity");
+  assert.equal(presence.flags.wildpath.conversion.notes.some(note => /immunity/u.test(note)), false);
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.equal(validateActionDefinition(normalizeActionDefinition(rule.data.action)).ok, true);
+  // A possession whose ending makes its target immune, beside a success saying so too.
+  const possession = convert("<p>Failure: The target has the Incapacitated condition and is possessed. When the possession ends, the "
+    + "target is immune to this spirit's Test Presence for 24 hours.</p><p>Success: The target is immune to this spirit's Test Presence for 24 "
+    + "hours.</p>", [{_id: "taken", onSave: false}]);
+  assert.deepEqual(markerOf(possession).endsWhen.status, ["incapacitated"]);
+  // Misses: no condition its failure gives (nothing to watch), and no period in the ending's sentence: still by hand.
+  const unwatched = convert("<p>Each creature must succeed on a DC 13 Wisdom saving throw or be marked. If its saving throw is successful or "
+    + "the effect ends for it, the creature is immune to this Test Presence for the next 24 hours.</p>", []);
+  assert.equal(markerOf(unwatched), undefined);
+  assert.ok(unwatched.flags.wildpath.conversion.notes.includes("save: immunity once its effect ends is by hand"));
+  const unbounded = convert("<p>Each creature must succeed on a DC 13 Wisdom saving throw or be frightened. When the effect ends, it is immune "
+    + "to this Test Presence.</p>", [{_id: "afraid", onSave: false}]);
+  assert.equal(markerOf(unbounded), undefined);
+  assert.ok(unbounded.flags.wildpath.conversion.notes.includes("save: immunity once its effect ends is by hand"));
+  // The wording, through the shared fixture runner: what the marker watches, or none.
+  assertReads(text => markerOf(convert(`<p>${text}</p>`, [{_id: "afraid", onSave: false}]))?.endsWhen, {
+    reads: [{name: "2014 effect ends", text: "If its saving throw is successful or the effect ends for it, the creature is immune to this "
+      + "Test Presence for the next 24 hours.", expected: {when: "statusEnds", status: ["frightened"]}},
+    {name: "after it ends", text: "On a failed save it is frightened. It is immune to this Test Presence for 1 hour after the fear ends.",
+      expected: {when: "statusEnds", status: ["frightened"]}}],
+    misses: [{name: "success only", text: "Success: The target is immune to this Test Presence for 24 hours."},
+      {name: "ends, no immunity", text: "On a failed save it is frightened until the effect ends."}]});
 });
 
 test("a summoned spirit's turn aura and death burst in the books' wording (Whispering Aura, Stony Lethargy, Death Throes)", () => {
@@ -2104,7 +2943,8 @@ test("a summoned spirit's turn aura and death burst in the books' wording (Whisp
   const whisper = ruleOf(passive("testWhisperAura1", "Whispering Aura", "<p>At the start of each of the spirit’s turns, the spirit emits "
     + "psionic energy if it doesn’t have the Incapacitated condition.</p><p>Wisdom Saving Throw: DC equals your spell save DC, each creature "
     + "(other than you) within 5 feet of the spirit. Failure: 2d6 Psychic damage.</p>", psychic));
-  assert.deepEqual([whisper.data.event, whisper.data.around, whisper.data.predicate], ["turn.started", {radius: 5, affects: "others"},
+  // "(other than you)": every other creature there but its summoner (Q76).
+  assert.deepEqual([whisper.data.event, whisper.data.around, whisper.data.predicate], ["turn.started", {radius: 5, affects: "others", notSummoner: true},
     {missingCondition: "incapacitated"}]);
   // 2014: "provided that the aberration isn't incapacitated" (a dnd5e reference), its size in a lookup's place.
   const tasha = ruleOf(passive("testWhisperAura2", "Whispering Aura", "<p>At the start of each of the aberration’s turns, each creature "
@@ -2155,21 +2995,80 @@ test("a summoned spirit's turn aura and death burst in the books' wording (Whisp
     save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}},
     damage: {onSave: "half", parts: [{number: 2, denomination: 10, types: ["fire"], bonus: ""}]}}));
   assert.deepEqual([throes.data.event, throes.data.around], ["creature.died", {radius: 10, affects: "others"}]);
+  // "or the spell ends": the same burst again as its twin on creature.dismissed, and no note left by hand.
+  const throesDocument = passive("testDeathThroes1", "Death Throes", "<p>When the spirit drops to 0 Hit Points or the spell ends, the "
+    + "spirit explodes.</p><p>Dexterity Saving Throw: DC equals your spell save DC, each creature in a 10-foot Emanation originating from "
+    + "the spirit. Failure: 2d10 Fire damage. Success: Half damage.</p>", {range: {units: "self", override: false},
+    target: {template: {type: "radius", size: "10"}, affects: {type: "creature"}, override: false},
+    damage: {onSave: "half", parts: [{number: 2, denomination: 10, types: ["fire"], bonus: ""}]}});
+  const [died, dismissed, ...rest] = convertItem(throesDocument).items[0].system.ruleElements;
+  assert.deepEqual([dismissed.id, dismissed.data.event, rest.length], [`${died.id}-dismissed`, "creature.dismissed", 0]);
+  assert.deepEqual({...dismissed.data, event: died.data.event}, died.data, "the same burst, only its event differs");
+  assert.deepEqual(convertItem(throesDocument).items[0].flags.wildpath.conversion.notes.filter(note => /spell ends/u.test(note)), []);
+  // A death burst alone (a mephit's) has no twin.
+  const burst = passive("testDeathBurst01", "Death Burst", "<p>The mephit explodes when it dies. Each creature within 5 feet of it must "
+    + "make a Dexterity saving throw, taking 2d6 fire damage on a failed save.</p>", {target: {template: {type: "radius", size: "5"},
+    affects: {type: "creature"}, override: false}, damage: {onSave: "half", parts: [{number: 2, denomination: 6, types: ["fire"], bonus: ""}]}});
+  assert.deepEqual(convertItem(burst).items[0].system.ruleElements.map(rule => rule.data.event), ["creature.died"]);
+  assertReads(spellEndsToo, {reads: [
+    {text: "When the spirit drops to 0 Hit Points or the spell ends, the spirit explodes.", expected: true},
+    {text: "When the guardian dies, or when the spell ends, it bursts into sparks.", expected: true}
+  ], misses: [
+    {name: "a death alone", text: "The mephit explodes when it dies."},
+    {name: "the spell ending alone", text: "When the spell ends, the bead explodes."},
+    {name: "another creature's death", text: "When a creature you can see drops to 0 Hit Points or the spell ends, you can move."}
+  ]});
 
-  // What the Trigger does not check stays a note; "can target it" asks its controller (`use`).
+  // What the Trigger does not check stays a note; "can target it" asks its controller (`use`). "(other than you)" is read.
   const notesOf = document => convertItem(document).items[0].flags.wildpath.conversion.notes;
   assert.deepEqual(notesOf(passive("testWhisperAura1", "Whispering Aura", "<p>At the start of each of the spirit’s turns, the spirit emits "
     + "psionic energy.</p><p>Wisdom Saving Throw: each creature (other than you) within 5 feet of the spirit. Failure: 2d6 Psychic damage.</p>",
-  psychic)), ['trigger: "(other than you)" is by hand']);
-  // 2014's comma form too.
-  assert.deepEqual(notesOf(passive("testWhisperAura4", "Whispering Aura", "<p>Any creature, other than you, that starts its turn within 5 "
-    + "feet of the spirit must succeed on a Wisdom saving throw or take 2d6 psychic damage.</p>", psychic)), ['trigger: ", other than you," is by hand']);
+  psychic)), []);
+  // 2014's comma form too, on another's turn (Tasha's Festering Aura).
+  const festering = passive("testFesterAura01", "Festering Aura", "<p>Any creature, other than you, that starts its turn within 5 "
+    + "feet of the spirit must succeed on a Wisdom saving throw or take 2d6 psychic damage.</p>", psychic);
+  assert.deepEqual([ruleOf(festering).data.around, notesOf(festering)], [{radius: 5, affects: "others", on: "others", notSummoner: true}, []]);
+  // "lose Concentration" reaches a turn aura's Trigger and a picked creature's (turnOwnTrigger) as their save's failure.
+  const shaking = ruleOf(passive("testFesterAura02", "Shaking Aura", "<p>Any creature that starts its turn within 5 feet of the spirit must "
+    + "succeed on a Wisdom saving throw or take 2d6 psychic damage and lose Concentration.</p>", psychic));
+  const jolt = ruleOf(passive("testHoundBite002", "Jolt", "<p>At the start of each of your turns, the hound jolts one enemy within 5 feet of "
+    + "it. That enemy must succeed on a Wisdom saving throw or take 4d8 Psychic damage and lose Concentration.</p>", psychic));
+  assert.deepEqual([shaking.data.around.radius, shaking.data.action.ends, jolt.data.action.targetChoice, jolt.data.action.ends],
+    [5, {concentration: true, on: "failure"}, {from: "around"}, {concentration: true, on: "failure"}]);
   assert.deepEqual(stony.data.action.configuration.map(choice => [choice.id, choice.options.map(option => option.value)]),
     [["use", ["use", "decline"]]]);
   assert.equal(throes.data.action.configuration, undefined, "Death Throes is no choice");
   const heard = ruleOf(passive("testWhisperAura3", "Whispering Aura", "<p>At the start of each of the spirit’s turns, each creature within 5 "
     + "feet of the spirit that can hear it must succeed on a Wisdom saving throw or take 2d6 Psychic damage.</p>", psychic));
   assert.deepEqual([heard.data.event, heard.data.action.configuration], ["turn.started", undefined], "its own turn's \"can\" is no choice");
+});
+
+test("a summoned spirit's poisoning turn aura sparing its summoner is read whole (Festering Aura, gap read-spirit-aura)", () => {
+  // Synthetic wording in the books' two shapes; `name` picks the FAILURE_TEXT_COMPLETE row (another name keeps its note).
+  const convert = ({name, text}) => convertItem({_id: "testFesterAura09", name, type: "feat", effects: [], system: {source: SRD,
+    description: {value: `<p>${text}</p>`}, activities: {a: activity("save", {activation: {type: "", override: false},
+      range: {units: "", override: false}, target: {template: {type: ""}, affects: {type: "creature"}, override: false},
+      save: {ability: ["con"], dc: {calculation: "spellcasting", formula: ""}}, damage: {parts: []}})}}}).items[0];
+  // What the Trigger does when nothing of it is left by hand: whom it spares, what a failure gives and until when.
+  const read = fixture => {
+    const item = convert(fixture);
+    const rule = item.system.ruleElements?.[0];
+    if ( item.flags.wildpath.conversion.notes.length || !rule?.data.around?.notSummoner ) return null;
+    return [rule.data.event, rule.data.around.radius, rule.data.action.effects.map(({conditionId, duration}) => [conditionId, duration])];
+  };
+  const poisoned = radius => ["turn.started", radius, [["poisoned", {value: 1, units: "rounds", expiry: "turnStart"}]]];
+  assertReads(read, {
+    reads: [
+      {name: "2014 commas", expected: poisoned(10), text: {name: "Festering Aura", text: "Any creature, other than you, that starts its "
+        + "turn within 10 feet of the husk must succeed on a Constitution saving throw or be poisoned until the start of its next turn."}},
+      {name: "2024 parentheses", expected: poisoned(10), text: {name: "Festering Aura", text: "Constitution Saving Throw: any creature "
+        + "(other than you) that starts its turn in a 10-foot Emanation originating from the husk. Failure: The creature has the "
+        + "Poisoned condition until the start of its next turn."}}],
+    misses: [
+      {name: "another name keeps its note", text: {name: "Rotting Aura", text: "Any creature, other than you, that starts its turn within "
+        + "10 feet of the husk must succeed on a Constitution saving throw or be poisoned until the start of its next turn."}},
+      {name: "no summoner spared", text: {name: "Festering Aura", text: "Any creature that starts its turn within 10 feet of the husk "
+        + "must succeed on a Constitution saving throw or be poisoned until the start of its next turn."}}]});
 });
 
 test("a feature's own turn start: on those a grapple binds to it, one around it its controller picks, or itself (around.condition, from: around)", () => {
@@ -2247,7 +3146,8 @@ test("a feature's own turn start: on those a grapple binds to it, one around it 
   assert.deepEqual(tree.notes, ['"Vitality Surge" is passive or triggered: not automated', 'trigger: "when your Rage ends, they vanish" is by hand']);
 
   // "if you start your turn with the Charmed or Frightened condition, you can expend a die and end every effect on yourself giving
-  // you those conditions": itself, while it has either, at its die's cost. Tasha's wording names them by reference.
+  // you those conditions": itself, while it has either, at its die's cost, ending each whole effect giving one (Q68). Tasha's
+  // wording names them by reference.
   const pool = {type: "itemUses", value: "1", target: "Compendium.x.Item.psionicPower0001"};
   const end = data => activity("utility", {activation: {type: "", override: false}, range: {units: "self", override: false},
     target: {template: {}, affects: {type: "self"}, override: false}, consumption: {targets: [pool]}, ...data});
@@ -2257,8 +3157,8 @@ test("a feature's own turn start: on those a grapple binds to it, one around it 
     {names: {psionicPower0001: "Psionic Power"}});
     const [guard] = rules(mind);
     assert.deepEqual([guard.data.predicate, guard.data.around, guard.data.action.targeting, guard.data.action.costs,
-      guard.data.action.effects.map(effect => [effect.conditionId, effect.levels])], [{any: [{hasCondition: "charmed"}, {hasCondition: "frightened"}]},
-      undefined, {type: "self"}, {allOf: [{capability: "psionic-power", amount: 1}]}, [["charmed", -1], ["frightened", -1]]], words);
+      guard.data.action.effects, guard.data.action.ends], [{any: [{hasCondition: "charmed"}, {hasCondition: "frightened"}]},
+      undefined, {type: "self"}, {allOf: [{capability: "psionic-power", amount: 1}]}, undefined, {statuses: ["charmed", "frightened"]}], words);
   }
 
   // Left by hand: a start it can't fully read, a removal it isn't told of, a heal on its user, a heal in an Emanation.
@@ -2373,8 +3273,10 @@ test("a repeated save whose failure deals damage (repeatDamage), and Disadvantag
     activities: {a: saveActivity([], {effects: [{_id: "testMarker000001", onSave: false}]})},
     effects: [{_id: "testMarker000001", name: "Test Mark", changes: [], duration: {seconds: 60}}]});
   const against = marked("has Disadvantage on attack rolls against you for the duration");
-  assert.deepEqual(against.items[0].system.definition.effects[0].ruleElements, []);
-  assert.ok(against.notes.includes('effect: "Test Mark" marks its creature only; its rules are by hand'));
+  // "against you": only its attacks on the Action's user, the effect's source (effectTextRules), not all its attacks.
+  assert.deepEqual(against.items[0].system.definition.effects[0].ruleElements.map(rule => [rule.data, rule.predicate]),
+    [[{domains: ["attack"], mode: "disadvantage"}, {equals: {path: "attack.fromTarget.test-mark", value: true}}]]);
+  assert.ok(against.notes.includes('effect: "Test Mark" takes source-disadvantage, test-mark from its words; anything else they say is by hand'));
   assert.deepEqual(marked("has Disadvantage on attack rolls that rely on sight").items[0].system.definition.effects[0].ruleElements, []);
   assert.deepEqual(marked("has Disadvantage on attack rolls if it can see you").items[0].system.definition.effects[0].ruleElements, []);
   assert.deepEqual(marked("has Disadvantage on attack rolls and saving throws for the duration").items[0].system.definition.effects[0]
@@ -2391,7 +3293,7 @@ test("an effect's words: Advantage or Disadvantage on named rolls, the next atta
       activities: {a: activity("save", {save: {ability: ["wis"], dc: {calculation: "spellcasting", formula: ""}}, damage: {parts: []},
         effects: [{_id: "testRollEffect01", onSave: false}]})}}}, {licensed: () => true});
     const [effect] = item.items[0].system.definition.effects;
-    return {effect, rolls: effect.ruleElements.map(rule => [rule.id, rule.data.domains, rule.data.mode]),
+    return {effect, item, rolls: effect.ruleElements.map(rule => [rule.id, rule.data.domains, rule.data.mode]),
       notes: item.notes.filter(note => note.startsWith("effect: "))};
   };
   const words = 'effect: "Test Words" takes advantage from its words; anything else they say is by hand';
@@ -2399,9 +3301,16 @@ test("an effect's words: Advantage or Disadvantage on named rolls, the next atta
   const athlete = told("<p>For the next 10 minutes, you have advantage on Strength (Athletics) and Dexterity (Acrobatics) checks; you can "
     + "carry twice as much weight as normal.</p>");
   assert.deepEqual([athlete.rolls, athlete.notes], [[["advantage", ["check.athletics", "check.acrobatics"], "advantage"]], [words]]);
+  // "You and the chosen creatures" (Watcher's Will, Q66): the same effect on its user too, who spends no target on itself.
   const watcher = told("<p>For 1 minute, you and the chosen creatures have advantage on Intelligence, Wisdom, and Charisma saving throws.</p>");
-  assert.deepEqual([watcher.rolls, watcher.notes], [[["advantage", ["save.intellect", "save.wits", "save.presence"], "advantage"]], [words]],
-    "its own share of \"you and the chosen creatures\" is by hand");
+  assert.deepEqual([watcher.rolls, watcher.notes], [[["advantage", ["save.intellect", "save.wits", "save.presence"], "advantage"]], []]);
+  const [onTarget, onUser] = watcher.item.items[0].system.definition.effects;
+  assert.deepEqual([onTarget.appliesTo, onUser.id, onUser.appliesTo, onUser.saveOutcomePolicy, onUser.ruleElements, onUser.duration],
+    [undefined, "effect-2", "source", undefined, onTarget.ruleElements, onTarget.duration], "its user's copy, whatever the target's save");
+  assert.equal(watcher.item.items[0].system.definition.targeting.count, 1, "no target spent on its user");
+  assert.equal(validateActionDefinition(watcher.item.items[0].system.definition).ok, true);
+  const chosen = told("<p>For 1 minute, the chosen creatures have advantage on Wisdom saving throws.</p>");
+  assert.equal(chosen.item.items[0].system.definition.effects.length, 1, "only its targets: no copy");
   assert.deepEqual(told("<p>You have advantage on [[/check ability=str]] checks and [[/save ability=str]] saving throws.</p>").rolls,
     [["advantage", ["check.might", "save.might"], "advantage"]]);
   assert.deepEqual(told("<p>You are blessed with an otherworldly presence, gaining advantage on all Charisma checks.</p>").rolls,
@@ -2416,13 +3325,18 @@ test("an effect's words: Advantage or Disadvantage on named rolls, the next atta
     assert.deepEqual([sap.rolls, sap.effect.duration, sap.effect.endsWhen, sap.notes], [[["next-attack", ["attack"], "disadvantage"]],
       {value: 1, units: "rounds", expiry: "sourceTurnStart"}, "attacks", []], owner);
   }
-  // From the failed save's words; what else they say (its other face) is noted by hand.
+  // From the failed save's words, which end at "On a successful save" (a coin's other face after it is its own activity
+  // in dnd5e's data). The damage before it is the Action's own only when it rolls damage, which this one does not, so
+  // that stays by hand (read-turnrel's damage-first case is in dnd5e-converter-turn-relative-reads).
   const coin = told("", {text: "<p>On a failed save, the target takes 2d4 Psychic damage and has Disadvantage on the next attack roll it "
     + "makes before the end of its next turn. On a successful save, the target takes half as much damage only. Tails. You take 1d4 Psychic "
     + "damage.</p>"});
   const nextWords = 'effect: "Test Words" takes next-attack from its words; anything else they say is by hand';
   assert.deepEqual([coin.rolls, coin.effect.duration, coin.effect.endsWhen, coin.notes], [[["next-attack", ["attack"], "disadvantage"]],
     {value: 1, units: "rounds", expiry: "turnEnd"}, "attacks", [nextWords]]);
+  // What else the failure itself says is still noted by hand.
+  assert.deepEqual(told("", {text: "<p>On a failed save, the target has Disadvantage on the next attack roll it makes before the end of its "
+    + "next turn. It glows faintly.</p>"}).notes, [nextWords]);
   // A failed save's other sentences count toward the note (Mind Whip's choice of a move, an action or a bonus action).
   assert.deepEqual(told("", {text: "<p>On a failed save, the target can't take Reactions until the end of its next turn. Moreover, on its next "
     + "turn, it must choose whether it gets a move, an action, or a bonus action.</p>"}).notes,
@@ -2454,11 +3368,16 @@ test("an effect's words: Advantage or Disadvantage on named rolls, the next atta
   // This turn only.
   assert.deepEqual(told("<p>You have Advantage on the next attack roll you make this turn.</p>").effect.duration,
     {value: 0, units: "turns", expiry: "turnEnd"});
-  // Until its bearer's Long Rest, beside a rule read; ending when used again is by hand. Not alone (Bastion of Law's ward).
+  // Until its bearer's Long Rest, beside a rule read; used again, the giver's earlier one ends (Q64), so nothing is by hand.
+  // Not alone (Bastion of Law's ward).
   const blessed = told("<p>You have Advantage on Dexterity (Stealth) checks. This blessing lasts until the caster finishes a Long Rest or they "
     + "use this feature again.</p>");
-  assert.deepEqual([blessed.rolls, blessed.effect.restsLeft, blessed.effect.duration, blessed.notes],
-    [[["advantage", ["check.stealth"], "advantage"]], 1, undefined, [words]]);
+  assert.deepEqual([blessed.rolls, blessed.effect.restsLeft, blessed.effect.replacesEarlier, blessed.effect.duration, blessed.notes],
+    [[["advantage", ["check.stealth"], "advantage"]], 1, true, undefined, []]);
+  assert.equal(validateActionDefinition(blessed.item.items[0].system.definition).ok, true);
+  // A Long Rest alone replaces nothing, and its sentence stays by hand.
+  const rested = told("<p>You have Advantage on Dexterity (Stealth) checks. This blessing lasts until the caster finishes a Long Rest.</p>");
+  assert.deepEqual([rested.effect.restsLeft, rested.effect.replacesEarlier, rested.notes], [1, undefined, [words]]);
   const ward = told("<p>The ward absorbs the damage. It lasts until you finish a Long Rest.</p>");
   assert.deepEqual([ward.rolls, ward.effect.restsLeft, ward.notes], [[], undefined, ['effect: "Test Words" marks its creature only; its rules are by hand']]);
 
@@ -2524,6 +3443,77 @@ test("what hitting a creature with a melee attack costs the attacker answers tha
   assert.deepEqual(form.system.ruleElements[0].data, {kind: "reaction", event: "attack.hit",
     match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}});
   assert.equal(form.flags.wildpath.reactionPolicy, "always");
+});
+
+test("a 2014 utility whose text rolls what a melee hit on it costs is that retaliation, its other damage sentences riding it", () => {
+  assertReads(retaliationDamageOf, {reads: [
+    {name: "an enricher, its name a lookup", text: "Any creature that touches the [[lookup @name lowercase]] or hits it with a melee attack while "
+      + "within 5 feet of it takes [[/damage 1d6 type=fire]] damage.", expected: {number: 1, denomination: 6, bonus: "", types: ["fire"]}},
+    {name: "plain dice and 2014's ft.", text: "The wisp glows. A creature that hits the wisp with a melee attack while within 5 ft. of it takes "
+      + "4 (1d8) Lightning damage.", expected: {number: 1, denomination: 8, bonus: "", types: ["lightning"]}},
+    {name: "an enricher's type by position", text: "A creature that touches the spirit or hits it with a melee attack while within 5 feet of it "
+      + "takes [[/damage 1d10 fire]] damage.", expected: {number: 1, denomination: 10, bonus: "", types: ["fire"]}}],
+  misses: [
+    {name: "no melee hit", text: "A creature that ends its turn within 5 feet of the wisp takes 4 (1d8) fire damage."},
+    {name: "no damage type", text: "A creature that hits the wisp with a melee attack while within 5 feet of it takes 4 (1d8) extra damage."},
+    {name: "a hit with no dice", text: "A creature that touches the wisp or hits it with a melee attack while within 5 feet of it takes fire damage."}]});
+
+  const source = {license: "", rules: "2014", book: "A 2014 book"};
+  const convert = (id, name, text) => convertItem({_id: id, name, type: "feat", effects: [], system: {source, description: {value: `<p>${text}</p>`},
+    activities: {a: activity("utility", {activation: {type: "", override: false}})}}}, {licensed: () => true}).items;
+  const reaction = {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}};
+  const notes = item => item.flags.wildpath.conversion.notes;
+
+  const [shell, ...extra] = convert("testHotShell0001", "Hot Shell", "Any creature that touches the [[lookup @name lowercase]] or hits it "
+    + "with a melee attack while within 5 feet of it takes [[/damage 1d6 type=fire]] damage.");
+  assert.equal(extra.length, 0);
+  assert.deepEqual([shell.type, shell.system.definition.costs, shell.system.definition.damage[0].damageType, shell.flags.wildpath.reactionPolicy],
+    ["action", {allOf: []}, "fire", "always"]);
+  assert.deepEqual(shell.system.ruleElements.map(rule => rule.data), [reaction]);
+  assert.equal(validateActionDefinition(normalizeActionDefinition(shell.system.definition)).ok, true);
+  assert.deepEqual(notes(shell), [], "no passive note");
+
+  const [skin] = convert("testCinderSkin01", "Cinder Skin", "At the start of each of the imp's turns, each creature within 10 feet of it takes "
+    + "7 (2d6) fire damage, and loose paper near it smoulders. A creature that touches the imp or hits it with a melee attack while within 10 "
+    + "feet of it takes 7 (2d6) fire damage.");
+  const [hit, aura] = skin.system.ruleElements;
+  assert.deepEqual(hit.data, reaction);
+  assert.deepEqual([aura.data.event, aura.data.around, aura.data.action.damage[0].expression, aura.data.action.label],
+    ["turn.started", {radius: 10, affects: "others"}, {type: "dice", number: 2, faces: 6}, "Cinder Skin"]);
+  assert.notEqual(aura.data.action.id, skin.system.definition.id, "its own Action id");
+  assert.equal(validateActionDefinition(normalizeActionDefinition(aura.data.action)).ok, true);
+  assert.deepEqual(notes(skin), ['"Cinder Skin": what else a damage sentence of its says is by hand']);
+
+  // Its carried area and occupancy are a feature's beside the Action: the runtime reads neither on an Action item.
+  const [ember, trait, ...more] = convert("testEmberBody001", "Ember Body", "The wisp can slip through a crack 1 inch wide. A creature that "
+    + "touches the wisp or hits it with a melee attack while within 5 ft. of it takes 4 (1d8) fire damage. The wisp can enter a hostile "
+    + "creature's space and stop there. The first time it enters a creature's space on a turn, that creature takes 4 (1d8) fire damage and "
+    + "starts smouldering.");
+  assert.equal(more.length, 0);
+  assert.equal(ember.system.definition.damage[0].expression.faces, 8);
+  assert.deepEqual(ember.system.ruleElements.map(rule => rule.data), [reaction]);
+  assert.deepEqual([trait.type, trait.name, trait.system.ruleElements.map(rule => rule.type)], ["feature", "Ember Body", ["Modifier", "CarriedArea"]]);
+  assert.notEqual(trait._id, ember._id);
+  const [occupancy, area] = trait.system.ruleElements;
+  assert.deepEqual([area.data.area.persistence.includesSpace, area.data.area.persistence.triggers[0].mover,
+    area.data.area.persistence.triggers[0].action.damage[0].damageType], [true, "anchor", "fire"]);
+  assert.deepEqual(occupancy.data.domains, ["occupancy.enter.hostile"], "2014's hostile creature's space");
+  // The crack it slips through is no part: noted, as is the smouldering.
+  assert.deepEqual(notes(ember), ['"Ember Body": what else its text says is by hand', '"Ember Body": what else a damage sentence of its says is by hand']);
+
+  // A turn aura with a save is not read as damage without one.
+  const [saved, ...savedMore] = convert("testSavedAura001", "Saved Aura", "A creature that touches the imp or hits it with a melee attack "
+    + "while within 5 feet of it takes 3 (1d6) fire damage. At the start of each of the imp's turns, each creature within 10 feet of it must "
+    + "succeed on a DC 12 Constitution saving throw or take 7 (2d6) fire damage.");
+  assert.equal(savedMore.length, 0);
+  assert.deepEqual(saved.system.ruleElements.map(rule => rule.data), [reaction]);
+  assert.deepEqual(notes(saved), ['"Saved Aura": a damage its text gives beside its retaliation is by hand']);
+
+  // Without a melee hit sentence it stays a passive utility.
+  const [aura2014] = convert("testCinderOnly01", "Cinder Aura", "At the start of each of the imp's turns, each creature within 10 feet of it "
+    + "takes 7 (2d6) fire damage.");
+  assert.equal(aura2014.type, "feature");
+  assert.equal(notes(aura2014).some(note => /passive or triggered/u.test(note)), true);
 });
 
 // Synthetic spells in dnd5e 6.x's shape whose effect answers a melee hit on its creature (carriedRetaliation).
@@ -2719,8 +3709,12 @@ test("an empty effect known by its name gets its 2024 rules (Barkskin, a Morning
   assert.deepEqual([next.endsWhen, next.ruleElements[0].data], ["attacks", {domains: ["attack"], mode: "disadvantage"}]);
   assert.deepEqual(rulesOf("testSeeInvisib01", "see-invisibility", "See Invisibility").ruleElements[0].data,
     {sense: "seeInvisibility", range: 5280});
-  assert.deepEqual(rulesOf("testProtection01", "protection-from-evil-and-good", "Protected").ruleElements[0].predicate.oneOf.path,
-    "attack.attackerType");
+  const protectedRules = rulesOf("testProtection01", "protection-from-evil-and-good", "Protected").ruleElements;
+  assert.deepEqual(protectedRules[0].predicate.oneOf.path, "attack.attackerType");
+  // "can't ... gain the Charmed or Frightened conditions from them" (gap-analysis fw-area-wards): refused, not suppressOnly.
+  const charmWard = protectedRules.find(rule => rule.type === "ConditionImmunity");
+  assert.deepEqual([charmWard.data.conditions, charmWard.data.from.oneOf.values, charmWard.data.suppressOnly],
+    [["charmed", "frightened"], ["aberration", "celestial", "elemental", "fey", "fiend", "undead"], undefined]);
   assert.deepEqual(rulesOf("testChillTouch01", "chill-touch", "Blocked Healing").ruleElements[0].data, {resources: ["healing"], maximum: 0});
   const aim = rulesOf("testAimAdvantag1", "aim", "Aiming: Attack Advantage");
   assert.deepEqual([aim.endsWhen, aim.ruleElements[0].data.mode], ["attacks", "advantage"]);
@@ -2834,10 +3828,21 @@ test("a 2014 save's failure in its own words: against a DC, of its source, until
   // "Each creature within 30 feet of it must" with no target of its own but that range: an emanation around its user.
   assert.deepEqual([dread.system.definition.range, dread.system.definition.area], [{type: "self"}, {shape: "emanation", size: {value: 30, unit: "ft"}}]);
   assert.deepEqual(notesOf(convert("Dreadful Scream", howl)), [], "every word of its failure is read");
-  // One that qualifies its creatures first, a target of its own, or a range that differs stays one chosen target.
-  for ( const [text, extra] of [[howl.replace("of it must", "of it that can hear it must"), {}], [howl, {target: {value: 1, type: "creature"}}],
+  assert.equal(dread.system.definition.targeting.eligible, undefined, "no qualifier: every creature in it");
+  // One that qualifies its creatures (a Vrock's Stunning Screech, Q74): the emanation, and only those its qualifiers admit.
+  const screech = convert("Stunning Screech", howl.replace("of it must", "of it that can hear it and that isn't a demon must"));
+  assert.deepEqual([screech.system.definition.area?.shape, screech.system.definition.targeting], ["emanation", {type: "area",
+    eligible: {all: [{missingCondition: "deafened"}, {not: {any: [{equals: {path: "actor.system.details.type", value: "demon"}},
+      {equals: {path: "actor.system.details.subtype", value: "demon"}}]}}]}}]);
+  assert.equal(validateActionDefinition(screech.system.definition).ok, true);
+  assert.deepEqual(convert("Stunning Screech", howl.replace("of it must", "of it that can hear it and that isn’t a demon must"))
+    .system.definition.targeting, screech.system.definition.targeting, "dnd5e's curly apostrophe alike");
+  assert.deepEqual(convert("Dread Howl", howl.replace("of it must", "of it that can hear it must")).system.definition.targeting.eligible,
+    {missingCondition: "deafened"});
+  // A qualifier it can't read, a target of its own, or a range that differs stays one chosen target.
+  for ( const [text, extra] of [[howl.replace("of it must", "of it that is flying must"), {}], [howl, {target: {value: 1, type: "creature"}}],
     [howl, {range: {value: 60, units: "ft"}}]] ) {
-    assert.equal(convert("Dread Howl", text, extra).system.definition.area, undefined, JSON.stringify(extra));
+    assert.equal(convert("Dread Howl", text, extra).system.definition.area, undefined, `${text.slice(30, 70)} ${JSON.stringify(extra)}`);
   }
 
   // An enricher's label, "until the end of <its source>'s next turn", and 2014's "fails the saving throw by 5 or more".
@@ -2846,14 +3851,17 @@ test("a 2014 save's failure in its own words: against a DC, of its source, until
     + "&amp;Reference[frightened]{frightened} until the end of the beast's next turn. If the target fails the saving throw by 5 or more, it "
     + "is also &amp;Reference[paralyzed]{paralyzed} for the same duration.")),
   [["frightened", "failure", sourceTurn], ["paralyzed", {failedBy: 5}, sourceTurn]]);
-  // A 2014 Mummy's Dreadful Glare: its fear, paralysis and immunity are read; only the target seeing the mummy is by hand.
+  // A 2014 Mummy's Dreadful Glare: its fear, paralysis and immunity are read, and only a target that sees the mummy (Q75).
   const glare = convert("Dreadful Glare", "If the target can see the mummy, it must succeed on a DC 11 Wisdom saving throw against this "
     + "magic or become frightened until the end of the mummy's next turn. If the target fails the saving throw by 5 or more, it is also "
     + "paralyzed for the same duration. A target that succeeds on the saving throw is immune to the Dreadful Glare of all mummies (but not "
     + "mummy lords) for the next 24 hours.");
   assert.deepEqual(effectsOf(glare).slice(0, 2), [["frightened", "failure", sourceTurn], ["paralyzed", {failedBy: 5}, sourceTurn]]);
-  assert.deepEqual(notesOf(glare), ["save: the target seeing its user is by hand"]);
-  assert.equal(noteReason(notesOf(glare)[0]), "save: the target seeing its user (by hand)");
+  assert.deepEqual([notesOf(glare), glare.system.definition.targeting.eligible], [[], {equals: {path: "seesSource", value: true}}]);
+  // Its whole 2014 text: "The mummy targets one creature it can see": the mummy must see it too.
+  assert.deepEqual(convert("Dreadful Glare", "The mummy targets one creature it can see within 60 feet of it. If the target can see the mummy, "
+    + "it must succeed on a DC 11 Wisdom saving throw against this magic or become frightened until the end of the mummy's next turn.")
+    .system.definition.targeting.eligible, {all: [{equals: {path: "seesSource", value: true}}, {equals: {path: "seenBySource", value: true}}]});
   assert.deepEqual(effectsOf(convert("Dust", "The target must succeed on a Constitution saving throw or be &amp;Reference[blinded]{blinded} "
     + "until the end of the creature's next turn.")), [["blinded", "failure", {value: 1, units: "rounds", expiry: "turnEnd"}]]);
   assert.deepEqual(effectsOf(convert("Spit", "The target must succeed on a Constitution saving throw or be poisoned until the start of its "
@@ -2871,7 +3879,8 @@ test("a 2014 save's failure in its own words: against a DC, of its source, until
   assert.deepEqual(choice.effects, [{type: "keepEffect", effectIds: ["effect-1", "effect-2"],
     keep: {"effect-option-1": ["effect-1"], "effect-option-2": ["effect-2"]}}]);
   assert.equal(validateActionDefinition(twist.system.definition).ok, true);
-  assert.deepEqual(notesOf(twist), ["save: a failure gives charmed, frightened (its text); the rest is by hand"]);
+  // Every word of its failure is read (FAILURE_TEXT_COMPLETE, gap F2).
+  assert.deepEqual(notesOf(twist), []);
   // "is" alone is no condition's verb ("is cursed", "is restrained" in a plain sentence).
   for ( const said of ["cursed", "restrained"] ) {
     assert.equal(convert("Hex Word", `On a failed save, the target is ${said}.`).system.definition.effects, undefined, said);
@@ -3043,8 +4052,8 @@ test("reactions by their 2024 trigger: Shield and Parry when hit, Counterspell w
   const [dodge] = convertItem({...parry, _id: "testUncannyDodg1", name: "Uncanny Dodge", system: {...parry.system, identifier: "uncanny-dodge",
     description: {value: "<p>Halve the attack's damage against you.</p>"}}}).items;
   assert.deepEqual([reacts(dodge).event, dodge.system.definition.effects[0].ruleElements[0], dodge.system.definition.effects[0].endsWhen],
-    ["attack.hit", {schemaVersion: 1, id: "halved", type: "GrantResistance", data: {damageTypes: []}}, "attacked"],
-    "halving that attack's damage: resistance to all of it until the attack is over");
+    ["attack.hit", {schemaVersion: 1, id: "halved", type: "GrantResistance", data: {damageTypes: [], wholeHit: true}}, "attacked"],
+    "halving that attack's damage: resistance to all of it, over the hit's total, until the attack is over");
   const [rebuke] = convertItem(reactionSpell("testHellishRebk1", "hellish-rebuke", "Hellish Rebuke",
     {a: activity("save", {activation: {type: "reaction", override: false}, save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}},
       damage: {parts: [{number: 2, denomination: 10, types: ["fire"]}]}})})).items;
@@ -3069,6 +4078,14 @@ test("reactions that change an attack aimed at a creature: Disadvantage on it, i
       {atMost: {path: "toSource.{self}.distance", value: 30}}]}});
   assert.deepEqual([flare.system.definition.rider, flare.system.definition.targeting, notes(flare)], [{addRollMode: "disadvantage"}, {type: "self"}, []]);
   assert.equal(validateActionDefinition(flare.system.definition).ok, true);
+  // The 2014 text (Q46): "when you are attacked by a creature" is an attack on itself only; its blinded immunity is by hand.
+  const legacyFlare = one("warding-flare", "Warding Flare", "When you are attacked by a creature within 30 feet of you that you can see, "
+    + "you can use your reaction to impose disadvantage on the attack roll. An attacker that can’t be blinded is immune to this feature.");
+  assert.deepEqual([reacts(legacyFlare).match, reacts(legacyFlare).triggerPredicate, notes(legacyFlare)],
+    [{phase: "interrupt", notSourceTokenId: "{self}", targetTokenId: "{self}"}, reacts(flare).triggerPredicate,
+      ["reaction: an attacker that can't be blinded is immune is by hand"]]);
+  assert.equal(reacts(one("warding-flare", "Warding Flare", "When a creature you can see within 30 feet of you makes an attack roll, you can "
+    + "impose Disadvantage on it.")).match.targetTokenId, undefined, "the 2024 text: any attack roll");
   const dodge = one("shadowy-dodge", "Shadowy Dodge");
   assert.deepEqual([reacts(dodge).match.targetTokenId, reacts(dodge).triggerPredicate, notes(dodge)],
     ["{self}", declared, ["reaction: the teleport after it is by hand"]]);
@@ -3098,12 +4115,37 @@ test("reactions that change an attack aimed at a creature: Disadvantage on it, i
   // Only a hostile creature's attack asks (Q46), here and for Glorious Defense.
   const hostile = {equals: {path: "toSource.{self}.hostile", value: true}};
   assert.deepEqual(reacts(shield).triggerPredicate.all.at(-1), hostile);
-  // Redirect Attack: an ally (not hostile) within 5 feet, the same roll; its swap by hand. The Bicuspid: hit instead.
+  // Redirect Attack: an ally (not hostile) within 5 feet, the same roll. The Bicuspid: hit instead.
   const redirect = one("redirect-attack", "Redirect Attack");
-  assert.deepEqual([redirect.system.definition.rider.redirectDamage, notes(redirect)],
-    [{to: "chosen", range: 5, sameRoll: true, notHostile: true}, ["reaction: swapping places is by hand"]]);
+  assert.deepEqual([redirect.system.definition.rider.redirectDamage, redirect.system.definition.rider.swap, notes(redirect)],
+    [{to: "chosen", range: 5, sameRoll: true, notHostile: true}, undefined, []]);
+  // Q49: its text's "swap places" makes the two trade places (`rider.swap`), the 2014 and 2024 wordings alike; nothing by hand.
+  for ( const text of ["The two goblins swap places, and the chosen goblin becomes the target instead.",
+    "The goblin boss and that ally swap places, and the ally becomes the target of the attack instead."] ) {
+    const swapping = one("redirect-attack", "Redirect Attack", text);
+    assert.deepEqual([swapping.system.definition.rider.swap, notes(swapping).filter(note => /swap/u.test(note))], [true, []]);
+    assert.equal(validateActionDefinition(swapping.system.definition).ok, true);
+  }
+  assert.equal(one("arrow-catching-shield", "Arrow-Catching Shield", "They swap places.").system.definition.rider.swap, undefined,
+    "only a redirect to a creature it picks swaps with it");
   assert.deepEqual(one("golden-goblin-bicuspid", "Golden Goblin Bicuspid").system.definition.rider.redirectDamage,
     {to: "chosen", range: 5, notHostile: true});
+  // Q47: the sizes its text allows the creature picked become `eligible` on size (the 2024 Goblin Boss); "another goblin"
+  // stays the GM's pick (Q111's default), noted.
+  const smallOrMedium = one("redirect-attack", "Redirect Attack", "The goblin boss chooses a Small or Medium ally within 5 feet of itself. "
+    + "The goblin boss and that ally swap places, and the ally becomes the target of the attack instead.");
+  assert.deepEqual(smallOrMedium.system.definition.rider.redirectDamage, {to: "chosen", range: 5, sameRoll: true, notHostile: true,
+    eligible: {oneOf: {path: "size", values: ["small", "medium"]}}});
+  assert.equal(validateActionDefinition(smallOrMedium.system.definition).ok, true);
+  // dnd5e keeps the 2024 stat block's words on its activity's target ("a Small or Medium ally"), read the same way.
+  assert.deepEqual(one("redirect-attack", "Redirect Attack", "", {target: {affects: {type: "ally", count: "1", special: "a Small or Medium ally"}}})
+    .system.definition.rider.redirectDamage.eligible, {oneOf: {path: "size", values: ["small", "medium"]}});
+  const goblin = one("golden-goblin-bicuspid", "Golden Goblin Bicuspid", "When you are hit by an attack, another goblin within 5 feet of you "
+    + "is hit instead.");
+  assert.deepEqual([goblin.system.definition.rider.redirectDamage.eligible, notes(goblin)],
+    [undefined, ["reaction: the creature picked being another goblin is by hand (Q111)"]]);
+  assert.equal(one("arrow-catching-shield", "Arrow-Catching Shield", "a Medium creature").system.definition.rider.redirectDamage.eligible,
+    undefined, "only a redirect to a creature it picks reads sizes");
 
   // Glorious Defense: its Charisma modifier (at least 1) off the hit's roll, on the attacker wherever it is; no Damage Action.
   const {items: gloryItems} = feature("glorious-defense", "Glorious Defense", "", {roll: {formula: "max(1,@abilities.cha.mod)"}});
@@ -3111,8 +4153,13 @@ test("reactions that change an attack aimed at a creature: Disadvantage on it, i
   assert.equal(gloryItems.length, 1, "no Cutting Words (Damage) Action");
   assert.deepEqual([glory.system.definition.range, glory.system.definition.rider.attackPenalty], [{type: "special"},
     {dice: {type: "constant", value: 0}, bonus: {type: "max", terms: [{type: "constant", value: 1}, {type: "ability-modifier", ability: "presence"}]}}]);
-  assert.deepEqual([reacts(glory).event, glory.system.ruleElements.filter(rule => rule.type === "Trigger").length, notes(glory)],
-    ["attack.hit", 1, ["reaction: the attack after a miss is by hand"]]);
+  // "If the attack misses": one attack at the attacker (its target) once that attack missed, nothing by hand.
+  assert.deepEqual([reacts(glory).event, glory.system.ruleElements.filter(rule => rule.type === "Trigger").length, notes(glory),
+    glory.system.definition.uses], ["attack.hit", 1, [], [{action: "common:opportunity", target: "same", when: "missed"}]]);
+  // Only a reaction its row gives a use: one whose follow-up is no Action (a teleport after it) has none.
+  assertReads(identifier => one(identifier, "Test Reaction").system.definition.uses, {
+    reads: [{name: "an attack after a miss", text: "glorious-defense", expected: [{action: "common:opportunity", target: "same", when: "missed"}]}],
+    misses: [{name: "a teleport after it", text: "shadowy-dodge"}, {name: "a penalty alone", text: "cutting-words"}]});
   assert.deepEqual(reacts(glory).triggerPredicate.all.at(-1), hostile);
   assert.equal(validateActionDefinition(glory.system.definition).ok, true);
   // Illusory Self: the hit on it misses for certain (Mirror Image's decoy, a constant).
@@ -3139,9 +4186,11 @@ test("Command's five commands and Bestow Curse's curses: chosen when used, appli
     ["Approach", "Drop", "Flee", "Grovel", "Halt"]);
   assert.deepEqual(effects.find(effect => effect.conditionId).conditionId, "prone", "Grovel: Prone");
   assert.deepEqual(effects.at(-1).ruleElements[0].data, {resources: ["movement", "action", "bonus"], maximum: 0}, "Halt");
-  // Approach, Drop and Flee are statuses the movement authority and the runtime enforce; their turn's caps.
-  assert.deepEqual(effects.filter(effect => effect.slug).map(effect => [effect.slug, effect.ruleElements.flatMap(rule => rule.data.resources)]),
-    [["commanded-approach", ["action", "bonus"]], ["commanded-drop", ["movement", "action", "bonus"]], ["commanded-flee", []]]);
+  // Approach, Drop and Flee are statuses the movement authority and the runtime enforce; their turn's caps, and the way
+  // each must move from its commander (Compel).
+  assert.deepEqual(effects.filter(effect => effect.slug).map(effect => [effect.slug, effect.ruleElements.flatMap(rule => rule.data.resources ?? []),
+    effect.ruleElements.filter(rule => rule.type === "Compel").map(rule => rule.data.move)]),
+  [["commanded-approach", ["action", "bonus"], ["toward"]], ["commanded-drop", ["movement", "action", "bonus"], []], ["commanded-flee", [], ["away"]]]);
   assert.equal(effects.filter(effect => (effect.name === "Commanded: Grovel")).length, 1, "Grovel ends its turn too");
   assert.ok(effects.every(effect => effect.saveOutcomePolicy === "failure"));
   assert.equal(validateActionDefinition(command.system.definition).ok, true);
@@ -3235,9 +4284,9 @@ test("a save its text repeats as the creature takes damage (Dominate Person, Hid
     "spell:dominate-person"])], "damage.taken");
   assert.deepEqual(groups.map(group => advantage({tags: group.tags})), [["advantage"], []], "not on Dominate Person's save");
   assert.deepEqual(advantage({tags}), [], "nor on its own save at a turn's end");
-  assert.deepEqual(laughter.notes, ["effect: its creature can't end Prone on itself, which is by hand"]);
+  assert.deepEqual(laughter.notes, ["effect: its creature can't end prone on itself, which is by hand"], "no Prone row to lock");
   assert.deepEqual(converted("<p>It can’t end the Prone condition on itself.</p>").notes,
-    ["effect: its creature can't end Prone on itself, which is by hand"], "a curly apostrophe (the premium books)");
+    ["effect: its creature can't end prone on itself, which is by hand"], "a curly apostrophe (the premium books)");
   // 2014 Tasha's Hideous Laughter: its turn's repeat and the damage-triggered save's Advantage too.
   const laughter2014 = converted("<p>At the end of each of its turns, and each time it takes damage, the target can make another Wisdom"
     + " saving throw. The target has advantage on the saving throw if it's triggered by damage. On a success, the spell ends.</p>");
@@ -3247,6 +4296,25 @@ test("a save its text repeats as the creature takes damage (Dominate Person, Hid
   assert.deepEqual(laughter2014.notes, []);
   assert.equal(converted("<p>Each time it takes damage, it makes another Wisdom saving throw, taking 1d6 on a failure.</p>").items[0]
     .system.definition.effects[0].repeatOnDamage, undefined, "nothing ends on a success");
+});
+
+test("lockedCondition: a condition its creature can't end itself locks its row (Hideous Laughter's Prone)", () => {
+  assertReads(lockedCondition, {reads: [
+    {name: "Hideous Laughter", text: "It can't end the Prone condition on itself.", expected: "prone"},
+    {name: "a curly apostrophe (the premium books)", text: "It can’t end the Prone condition on itself.", expected: "prone"}
+  ], misses: [
+    {name: "another creature's ending", text: "It can't end the Prone condition on another creature."},
+    {name: "a repeated save ending it", text: "It repeats the save, ending the Prone condition on itself on a success."},
+    {name: "empty", text: ""}
+  ]});
+  const laughter = convertItem({...trip, _id: "testLockedProne1", type: "spell", system: {...trip.system, level: 1,
+    description: {value: "<p>It can't end the Prone condition on itself.</p>"}}});
+  valid(laughter.items[0]);
+  assert.deepEqual(laughter.items[0].system.definition.effects.map(effect => [effect.conditionId, effect.metadata?.locked]),
+    [["prone", true]]);
+  assert.deepEqual(laughter.notes, [], "no note once its row is locked");
+  const trip2 = convertItem(trip);
+  assert.equal(trip2.items[0].system.definition.effects[0].metadata?.locked, undefined, "a Prone it may end is not locked");
 });
 
 test("a 2014 spell a document casts or carries is the converted 2024 spell of its name", () => {
@@ -3271,16 +4339,20 @@ test("a 2014 spell a document casts or carries is the converted 2024 spell of it
   assert.deepEqual(cast.items.filter(item => item.type === "action").map(item => item.name), ["Test Book: Hold Monster", "Test Book: Hideous Laughter",
     "Test Book: Hold Monster (Fiends Only)"], "the 2024 spell, never a 2014 one of that name; a limited cast keeps its activity's name");
   assert.equal(cast.notes.some(note => /not found among the converted spells/.test(note)), false);
-  assert.equal(cast.notes.includes("cast: \"Hold Monster (Fiends Only)\" is the whole spell; its limit is by hand"), true);
-  const [held] = cast.items.filter(item => item.type === "action");
+  assert.equal(cast.notes.some(note => note.includes("its limit is by hand")), false, "its creature-type limit is read");
+  const [held, , fiends] = cast.items.filter(item => item.type === "action");
+  assert.deepEqual(fiends.system.definition.targeting.eligible, {equals: {path: "actor.system.details.type", value: "fiend"}});
+  assert.equal(held.system.definition.targeting.eligible, undefined, "the unlimited cast takes any creature");
   valid(held);
   assert.equal(held.system.definition.effects[0].repeatSave, "turnEnd");
   assert.deepEqual(held.system.definition.save.dc, {value: 20}, "the item's own DC its text gives, not its user's");
 
-  // A spell cast as a rest finishes is no Action (free and unlimited as one): it stays by hand.
+  // A spell cast as a rest finishes is no Action (free and unlimited as one). Hold Monster aims at a creature, which an
+  // automatic Trigger cannot (it would hold its own reader): it stays by hand, with nothing in its stead.
   const resting = convertItem({...book, system: {...book.system, activities: {a: {...book.system.activities.a,
     activation: {type: "longRest", override: true}, consumption: {targets: []}}}}}, own);
-  assert.equal(resting.items.some(item => (item.type === "action") && item.system.definition.effects?.length), false);
+  assert.equal(resting.items.some(item => item.type === "action"), false);
+  assert.equal(JSON.stringify(resting.items).includes("rest.completed"), false);
   assert.equal(resting.notes.includes("cast: Hold Monster is cast as a longRest finishes, which is by hand"), true);
 
   // A 2014 stat block's copy (no activities): the 2024 spell, cast as the copy is (its preparation and uses a day).
@@ -3302,9 +4374,10 @@ test("a 2014 spell a document casts or carries is the converted 2024 spell of it
   assert.equal(innate.system.definition.costs.allOf.some(cost => cost.capability === "hold-monster"), true, "one of its uses");
   assert.deepEqual(innate.system.ruleElements[0].data.maximum, {type: "constant", value: 3});
 
-  // A restricted copy names no 2024 spell and stays as it was.
+  // A copy restricted to its caster is that spell on itself alone (gap F2): its restriction kept as its targeting.
   const [self] = fiend([copy({preparation: {mode: "innate"}}, "Hold Monster (Self Only)")]).actor.items;
-  assert.deepEqual([self.name, self.system.definition.effects], ["Hold Monster (Self Only)", undefined]);
+  assert.deepEqual([self.name, self.system.definition.range, self.system.definition.targeting],
+    ["Hold Monster (Self Only)", {type: "self"}, {type: "self"}]);
 });
 
 test("a paladin's auras are auras: Protection to saves, Courage and Devotion to conditions, for allies in range", () => {
@@ -3333,6 +4406,18 @@ test("class features' dnd5e changes: a critical range, Advantage on Initiative a
   assert.deepEqual(rules([{key: "system.attributes.init.roll.mode", mode: 2, value: "1"}]), [["RollMode", {domains: ["initiative"], mode: "advantage"}]]);
   assert.deepEqual(rules([{key: "system.attributes.concentration.roll.mode", mode: 2, value: "1"}]),
     [["RollMode", {domains: ["concentration"], mode: "advantage"}]], "Eldritch Mind");
+  // A bonus or penalty on Concentration saves alone (Bladesong, Synaptic Static), not a ruleless note.
+  // Each fixture's text is the change's value, added (mode 2) unless it says otherwise.
+  const concentrationBonus = value => rules([{key: "system.attributes.concentration.bonuses.save", mode: 2, value}]);
+  assertReads(concentrationBonus, {none: [], reads: [
+    {name: "Bladesong", text: "@abilities.int.mod", expected: [["Modifier", {domains: ["concentration"], modifierType: "untyped",
+      valueExpression: {type: "ability-modifier", ability: "intellect"}}]]},
+    {name: "Synaptic Static", text: "-1d4", expected: [["Modifier", {domains: ["concentration"], modifierType: "untyped",
+      valueExpression: {type: "subtract", left: {type: "constant", value: 0}, right: {type: "dice", number: 1, faces: 4}}}]]}
+  ], misses: [{name: "a blank value", text: ""}]});
+  const notes = [];
+  assert.deepEqual(effectRules({name: "Feature", changes: [{key: "system.attributes.concentration.bonuses.save", mode: 5, value: "3"}]}, notes), []);
+  assert.match(notes[0] ?? "", /not converted/u, "an override is not a bonus: noted");
   assert.deepEqual(rules([{key: "system.attributes.hp.bonuses.overall", mode: 2, value: "@classes.sorcerer.levels"}])[0][1].domains,
     ["resources.health.max"], "Draconic Resilience");
   assert.deepEqual(rules([{key: "system.attributes.hp.bonuses.level", mode: 2, value: "2"}])[0][1].valueExpression,
@@ -3375,9 +4460,13 @@ test("an Item whose passive effect dnd5e left blank takes its skill roll mode fr
   const cloak = {...boots, _id: "testElvenCloak01", name: "Test Cloak", system: {...boots.system, identifier: "test-cloak", description: {value:
     "<p>While you wear this cloak, Wisdom (Perception) checks made to see you have Disadvantage, and you have Advantage on Dexterity (Stealth) checks.</p>"}}};
   const converted = convertItem(cloak);
-  assert.deepEqual(converted.items.find(item => item.type === "gear").system.ruleElements.map(rule => rule.data.domains), [["check.stealth"]]);
-  assert.equal(converted.notes.length, 1, "others' checks against it are noted, not dropped");
-  assert.match(converted.notes[0], /^text: "While you wear this cloak/u);
+  assert.deepEqual(converted.items.find(item => item.type === "gear").system.ruleElements.map(rule => [rule.data.domains, rule.data.mode]),
+    [[["check.stealth"], "advantage"], [["perceived"], "disadvantage"]], "others' checks to perceive it: its `perceived` Disadvantage");
+  assert.deepEqual(converted.notes, []);
+  // A sentence of Advantage it still can't read is noted, not dropped.
+  const odd = convertItem({...boots, _id: "testOddCloak0001", name: "Odd Cloak", system: {...boots.system, identifier: "odd-cloak", description: {value:
+    "<p>While you wear this cloak, creatures that hear you have Disadvantage.</p>"}}});
+  assert.match(odd.notes[0], /^text: "While you wear this cloak/u);
 });
 
 test("a change on a class's scale reads its table: Rage's damage (Strength-based melee), Unarmored Movement", async () => {
@@ -3406,6 +4495,7 @@ test("Wild Shape: a Bonus Action, its transformation by the 2014 rules (limits, 
   assert.deepEqual(transform.limits.rows, {2: {cr: 0.25, fly: false, swim: false}, 4: {cr: 0.5, fly: false, swim: true},
     8: {cr: 1, fly: true, swim: true}});
   assert.equal(transform.temporaryHealth, "form");
+  assert.equal(transform.status, "wild-shape", "its creature's status while the form lasts (Q58)");
   assert.deepEqual(shape.system.ruleElements.find(rule => rule.type === "GrantResource").data,
     {resourceId: "wild-shape", label: "Wild Shape", maximum: {type: "constant", value: 2}, recovery: "shortRest"});
   assert.equal(validateActionDefinition(shape.system.definition).ok, true);
@@ -3638,6 +4728,14 @@ test("weapon enchantments: Sacred Weapon (no longer passive) and Shillelagh pick
   assert.equal(converted.length, 1, "its Spellcasting Attack is the weapon's own, now");
   assert.deepEqual(converted[0].system.definition.configuration.at(-1).optionsFrom, {type: "weapons", melee: true, bases: ["club", "quarterstaff"]});
   assert.equal(validateActionDefinition(converted[0].system.definition).ok, true);
+  // "You touch a nonmagical weapon" (Magic Weapon): a nonmagical one only (Q109).
+  const magicWeapon = convertItem({...shillelagh, _id: "testMagicWeapon1", name: "Magic Weapon", system: {...shillelagh.system,
+    identifier: "magic-weapon", level: 2, description: {value: "<p>You touch a nonmagical weapon. Until the spell ends, that weapon becomes a magic weapon.</p>"},
+    activities: {a: activity("enchant", {activation: {type: "bonus", override: false}})}}}).items[0];
+  assert.deepEqual(magicWeapon.system.definition.configuration.at(-1).optionsFrom, {type: "weapons", magical: false});
+  // "becomes a magic weapon": its effect makes the weapon magical while it lasts; Shillelagh's (2024) does not.
+  assert.deepEqual([magicWeapon.system.definition.effects[0].magicWeapon, converted[0].system.definition.effects[0].magicWeapon],
+    ["{{weapon}}", undefined]);
 });
 
 test("Reckless Attack: a free Action whose effect (reckless) gives Advantage on Strength attacks and on attacks against it", () => {
@@ -3701,6 +4799,24 @@ test("Brutal Strike: its own Actions, a reckless Strength attack's rider and two
   for ( const item of [strike, forceful, hamstring] ) assert.equal(validateActionDefinition(item.system.definition).ok, true, item.name);
 });
 
+test("an attack's \"one of the following effects:\" with an effect for only some: each its user's choice, the first that keeps one preselected", () => {
+  // A Warrior Commander's Greatsword (Q65, Q122): Sap or Maneuver, Sap only when chosen.
+  const sap = {_id: "testSapEffect001", name: "Disadvantage", changes: [], duration: {}, transfer: false,
+    description: "<p>The target has Disadvantage on its next attack roll before the start of the attacking creature’s next turn.</p>"};
+  const sword = text => convertItem({...weapon, _id: "testGreatsword01", name: "Greatsword", effects: [sap], system: {...weapon.system,
+    description: {value: text}, activities: {a: {...weapon.system.activities.a, effects: [{_id: sap._id}]}}}}).items[0].system.definition;
+  const listed = sword("<p>Hit: 12 Slashing damage. The commander also creates one of the following effects:</p><p class=\"feature-trait\"><em>"
+    + "<strong>Sap</strong></em>. The target has Disadvantage on its next attack roll before the start of the commander's next turn.</p>"
+    + "<p class=\"feature-trait\"><em><strong>Maneuver</strong></em>. One ally who can see the commander can take a Reaction to move.</p>");
+  const choice = listed.configuration.find(entry => entry.id === "effect-choice");
+  assert.deepEqual([choice.options.map(option => option.label), choice.defaultValue, choice.effects],
+    [["Sap", "Maneuver"], "effect-option-1", [{type: "keepEffect", effectIds: ["effect-1"], keep: {"effect-option-1": ["effect-1"],
+      "effect-option-2": []}}]]);
+  assert.equal(validateActionDefinition(listed).ok, true);
+  assert.equal((sword("<p>Hit: 12 Slashing damage, and the target has Disadvantage on its next attack roll.</p>").configuration ?? [])
+    .some(entry => entry.id === "effect-choice"), false, "a Greatsword without the list: its effect on every hit");
+});
+
 test("summons chosen by Challenge Rating (Find Familiar) and counted by formula (Animate Dead) or by creature (Dancing Lights)", () => {
   const creatures = {mmSkeleton000000: "Compendium.x.Actor.skeleton", mmZombie00000000: "Compendium.x.Actor.zombie",
     tinyLight: "Compendium.x.Actor.tiny", mediumLight: "Compendium.x.Actor.medium"};
@@ -3712,6 +4828,16 @@ test("summons chosen by Challenge Rating (Find Familiar) and counted by formula 
     [{count: "1", cr: "0", types: ["beast"], uuid: "x.mmBat"}]), {beasts}).items;
   assert.deepEqual(familiar.system.definition.configuration.find(choice => choice.id === "summon-creature").options.map(option => option.id),
     ["Compendium.x.Actor.owl", "Compendium.x.Actor.bat"], "CR 0 Beasts only");
+  // 2014 Conjure Animals (Q30): one kind, as many as the lowest-CR option it meets gives, whatever the profiles' order.
+  const herd = [{uuid: "Compendium.x.Actor.wolf", name: "Wolf", cr: 0.25}, {uuid: "Compendium.x.Actor.boar", name: "Giant Boar", cr: 2}];
+  const options = [["1", "2"], ["2", "1"], ["4", "0.5"], ["8", "0.25"]].map(([count, cr]) => ({count: `${count} * floor((@item.level - 1) / 2)`,
+    cr, types: ["beast"], uuid: ""}));
+  for ( const profiles of [options, [...options].reverse()] ) {
+    const [animals] = convertItem(spell("testConjureAnim1", "Conjure Animals", 3, {mode: "cr"}, profiles), {beasts: herd}).items;
+    const counts = animals.system.definition.summon.counts.map(entry => [entry.actorRef,
+      valueExpressions.evaluateValueExpression(entry.count, {castLevel: 3}).value, valueExpressions.evaluateValueExpression(entry.count, {castLevel: 9}).value]);
+    assert.deepEqual(counts, [["Compendium.x.Actor.wolf", 8, 32], ["Compendium.x.Actor.boar", 1, 4]], profiles[0].cr);
+  }
   const [dead] = convertItem(spell("testAnimateDead1", "Animate Dead", 3, {mode: ""},
     [{count: "1 + @scaling.increase * 2", uuid: "x.mmSkeleton000000"}, {count: "1 + @scaling.increase * 2", uuid: "x.mmZombie00000000"}]), {creatures}).items;
   const expression = dead.system.definition.summon.counts.find(entry => entry.actorRef === "Compendium.x.Actor.skeleton").count;
@@ -3863,15 +4989,20 @@ test("monk: a Flurry of Blows that dnd5e records as an attack only refills the s
   assert.equal(validateActionDefinition(definition).ok, true);
 });
 
-test("weapon hit extras: Divine Strike's two types, Primal Strike's choice and Lifedrinker answer any weapon hit, once a turn", async () => {
+test("weapon hit extras: Divine Strike's type choice, Primal Strike's choice and Lifedrinker answer any weapon hit, once a turn", async () => {
   const fs = await import("node:fs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8")).system;
-  for ( const [prefix, key] of [["blessed-strikes-divine-strike-radiant", "divine-strike"], ["blessed-strikes-divine-strike-necrotic", "divine-strike"],
-    ["elemental-fury-primal-strike", "primal-strike"], ["lifedrinker-damage", "lifedrinker"]] ) {
+  const files = prefix => fs.readdirSync("packs/_source/srd-items").filter(file => file.startsWith(prefix));
+  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${files(prefix)[0]}`, "utf8")).system;
+  for ( const [prefix, key] of [["blessed-strikes-divine-strike", "divine-strike"], ["elemental-fury-primal-strike", "primal-strike"],
+    ["lifedrinker-damage", "lifedrinker"]] ) {
     const {data} = read(prefix).ruleElements.find(rule => rule.type === "Trigger");
     assert.deepEqual([data.match.tagsAll, data.once, data.onceKey], [["weapon"], "turn", key], prefix);
   }
+  // Its Necrotic and Radiant activities are one offer, still asked, with a type choice (Q116's default).
+  assert.equal(files("blessed-strikes-divine-strike").length, 1);
+  assert.deepEqual(read("blessed-strikes-divine-strike").definition.configuration[0].allowedDamageTypes, ["necrotic", "radiant"]);
+  assert.equal(JSON.parse(fs.readFileSync(`packs/_source/srd-items/${files("blessed-strikes-divine-strike")[0]}`, "utf8")).flags.wildpath
+    .reactionPolicy, undefined);
   assert.deepEqual(read("elemental-fury-primal-strike").definition.configuration[0].allowedDamageTypes, ["cold", "fire", "lightning", "thunder"]);
   assert.deepEqual(read("rage-phbbrbRage000000").definition.effects.map(effect => effect.slug), ["raging"]);
 });
@@ -4006,10 +5137,11 @@ test("succeed instead on a failed save is a test offer: Ring of Evasion and Scar
     {any: [{tagsAll: ["school:necromancy"]}, {equals: {path: "save.sourceType", value: "undead"}}]});
   assert.deepEqual([scarab.type, scarab.flags.wildpath.testOffer.reaction, scarab.flags.wildpath.testOffer.pool, scarab.flags.wildpath.testOffer.unlessStatus],
     ["feature", true, "scarab-of-protection", "unconscious"]);
-  // Its Spell Resistance while worn; its crumbling stays by hand.
+  // Its Spell Resistance while worn; its crumbling at its last charge is its pool's Trigger on the feature (wave E C9).
   assert.deepEqual(scarabGear.system.ruleElements.map(rule => [rule.type, rule.predicate ?? null, rule.data.domains]),
     [["RollMode", {tagsAny: ["spell"]}, ["save"]], ["Modifier", null, ["defense.ac"]]]);
-  assert.deepEqual(scarabGear.flags.wildpath.conversion.notes, ["Preservation: the scarab crumbling to powder when its last charge is spent is by hand"]);
+  assert.deepEqual(scarabGear.flags.wildpath.conversion.notes, []);
+  assert.deepEqual(scarab.system.ruleElements.map(rule => [rule.type, rule.data.event ?? null]), [["GrantResource", null], ["Trigger", "pool.changed"]]);
 
   // 2024 Mage Slayer (PHB): Guarded Mind once per Short Rest, on an Intelligence, Wisdom or Charisma save, no Reaction.
   const {items: [slayer], ok} = convertItem({_id: "testMageSlayer01", name: "Mage Slayer", type: "feat", img: "icons/svg/item-bag.svg", effects: [],
@@ -4036,6 +5168,17 @@ test("succeed instead on a failed save is a test offer: Ring of Evasion and Scar
   assert.ok(converted.some(item => item.type === "action"), "its other activity is an Action");
   assert.deepEqual([offering?.type, new Set(converted.map(item => item._id)).size, gear.flags.wildpath.grants.includes(offering?._id)],
     ["feature", converted.length, true]);
+
+  // Tasha's Mind Sharpener (synthetic data): a failed Concentration save succeeds instead, for its Reaction and a charge.
+  const {items: sharpener} = convertItem({_id: "testMindSharpen1", name: "Mind Sharpener", type: "equipment", img: "icons/svg/item-bag.svg",
+    effects: [], system: {source: SRD, identifier: "mind-sharpener",
+      description: {value: "<p>A charged trinket that steadies its wearer's focus.</p>"},
+      uses: {max: "4", spent: 0, recovery: [{period: "dawn", type: "formula", formula: "1d4"}]},
+      activities: {a: activity("utility", {name: "Steady", activation: {type: "reaction"}, consumption: {targets: [{type: "itemUses", value: "1"}]}})}}});
+  const sharpenerOffer = sharpener.find(item => item.flags.wildpath.testOffer);
+  assert.deepEqual([sharpener.some(item => item.type === "action"), sharpenerOffer?.type, sharpenerOffer?.flags.wildpath.testOffer],
+    [false, "feature", {tests: ["save"], succeed: true, reaction: true, unlessStatus: "unconscious",
+      predicate: {equals: {path: "save.concentration", value: true}}, pool: "mind-sharpener"}], "no free Action: only the offer");
 });
 
 test("dice, a bonus or a reroll on a failed d20 test as test-offer rows: by activity name, beside other Actions, a scale's .die", () => {
@@ -4091,8 +5234,30 @@ test("dice, a bonus or a reroll on a failed d20 test as test-offer rows: by acti
   assert.deepEqual(offerOf(convert("magical-guidance", {a: guidance})), {tests: ["check"], reroll: true, pool: "font-of-magic"});
   const talisman = convert("protection-of-the-talisman", {a: passive("actTalisman00001", "", {roll: {formula: "1d4"}, ...spends("")})},
     {max: "@prof", recovery: [{period: "lr", type: "recoverAll"}]});
-  assert.deepEqual([offerOf(talisman), notesOf(talisman)], [{tests: ["save"], pool: "protection-of-the-talisman",
-    faces: {type: "constant", value: 4}}, ["talisman: offered to its warlock; another creature wearing it is by hand"]]);
+  // Its wearer's, whoever has its warlock's "talisman" effect (Q34): no note.
+  assert.deepEqual([offerOf(talisman), notesOf(talisman), talisman.length], [{tests: ["save"], givenStatus: "talisman", heldUntilGiven: true,
+    pool: "protection-of-the-talisman", faces: {type: "constant", value: 4}}, [], 1]);
+  // Pact of the Talisman gives that effect to a touched creature, free (Q100 (a) default), one wearer at a time (Q64's part).
+  const pact = convert("pact-of-the-talisman", {a: passive("actPactTalisman1", "", {roll: {formula: "1d4"}, ...spends("")})},
+    {max: "@prof", recovery: [{period: "lr", type: "recoverAll"}]});
+  const give = pact.find(item => item.type === "action");
+  assert.deepEqual([offerOf(pact), notesOf(pact)], [{tests: ["check"], givenStatus: "talisman", heldUntilGiven: true,
+    pool: "pact-of-the-talisman", faces: {type: "constant", value: 4}}, []]);
+  assert.deepEqual([give.name, give.system.definition.costs, give.system.definition.range.type, give.system.definition.targeting.count,
+    give.system.definition.effects.map(effect => [effect.slug, effect.replacesEarlier, effect.duration])],
+  ["pact-of-the-talisman (Give Talisman)", {allOf: []}, "touch", 1, [["talisman", true, undefined]]]);
+  assert.equal(validateActionDefinition(give.system.definition).ok, true);
+  assert.equal(normalizeActionDefinition(give.system.definition).effects[0].replacesEarlier, true, "kept as it is read");
+
+  // Ambush, Commanding Presence, Tactical Assessment: a Superiority Die on a check whatever it shows (Q101 (e) default).
+  const maneuver = identifier => offerOf(convert(identifier, {a: passive(`act${identifier.replace(/-/g, "").slice(0, 10)}`.padEnd(16, "0"), "",
+    {roll: {formula: "@scale.battle-master.superiority.die"}, ...spends("phbftrCombatSupe")})}));
+  const ambush = maneuver("ambush");
+  assert.deepEqual([ambush.tests, ambush.anyResult, ambush.unlessStatus, ambush.pool, ambush.faces?.rows, ambush.predicate],
+    [["check"], true, ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"], "combat-superiority", {3: 8, 10: 10}, {any: [{equals: {path: "check.skill", value: "stealth"}},
+      {equals: {path: "check.initiative", value: true}}]}]);
+  assert.deepEqual([maneuver("commanding-presence").predicate.oneOf.values, maneuver("tactical-assessment").predicate.oneOf.values],
+    [["intimidation", "performance", "persuasion"], ["history", "investigation", "insight"]]);
 });
 
 test("a foe's success as test-offer rows (`side`): Bend Luck, Cosmic Omen, Runic Shield, and gear's Astromancy Archive and Guardian Emblem", () => {
@@ -4110,15 +5275,27 @@ test("a foe's success as test-offer rows (`side`): Bend Luck, Cosmic Omen, Runic
   const bend = convert("bend-luck", {a: reaction("actBendLuck00001", "Bend Luck", {roll: {formula: "1d4"}, ...spends("phbscrFontOfMagi")})});
   assert.deepEqual([bend.map(item => item.type), offerOf(bend), notesOf(bend)], [["feature"], {tests: ["check", "save", "attack"], reaction: true,
     others: true, side: "both", pool: "font-of-magic", faces: {type: "constant", value: 4}}, []]);
-  // Cosmic Omen: the 2024 Weal and Woe activities and Tasha's one (which spends nothing) are one offer from its own uses.
-  const omen = {tests: ["check", "save", "attack"], pool: "cosmic-omen", faces: {type: "constant", value: 6}, reaction: true, range: 30, side: "both"};
-  const omenNote = ["Cosmic Omen: Weal and Woe are both offered; keeping to the one this Long Rest's roll gave is by hand"];
+  // Cosmic Omen: the 2024 Weal and Woe activities and Tasha's one (which spends nothing) are one offer from its own uses,
+  // each side only while its druid has the status its Long Rest roll gave (Q69).
+  const omen = {tests: ["check", "save", "attack"], pool: "cosmic-omen", faces: {type: "constant", value: 6}, reaction: true, range: 30, side: "both",
+    whileStatus: {allies: "cosmic-omen-weal", foes: "cosmic-omen-woe"}};
   const weal = convert("cosmic-omen", {a: reaction("actWeal000000001", "Weal (Even)", {roll: {formula: "1d6"}, ...spends("")}),
     b: reaction("actWoe0000000001", "Woe (Odd)", {roll: {formula: "1d6"}, ...spends("")})}, {uses: daily, name: "Cosmic Omen"});
   const tashas = convert("cosmic-omen", {a: reaction("actOmen000000001", "", {roll: {formula: "1d6"}})}, {uses: daily, name: "Cosmic Omen"});
   for ( const items of [weal, tashas] ) {
-    assert.deepEqual([items.map(item => item.type), offerOf(items), [...new Set(notesOf(items))]], [["feature"], omen, omenNote]);
-    assert.deepEqual(items[0].system.ruleElements.map(rule => rule.data.resourceId), ["cosmic-omen"], "the pool it names is its own");
+    assert.deepEqual([items.map(item => item.type), offerOf(items), [...new Set(notesOf(items))]], [["feature"], omen, []]);
+    const rules = items[0].system.ruleElements;
+    assert.deepEqual(rules.map(rule => rule.data.resourceId ?? rule.data.event), ["cosmic-omen", "rest.completed"], "its own pool, and its roll");
+    // Each Long Rest rolls a d6 with no choice and keeps Weal on an even number, Woe on an odd one, for one Long Rest.
+    const roll = rules[1].data;
+    assert.deepEqual([roll.kind, roll.predicate, roll.action.draw, roll.action.costs], ["automation",
+      {equals: {path: "event.data.restType", value: "longRest"}}, {choiceId: "omen", formula: "1d6"}, {allOf: []}]);
+    assert.deepEqual(roll.action.effects.map(effect => [effect.id, effect.slug, effect.restsLeft]),
+      [["weal", "cosmic-omen-weal", 1], ["woe", "cosmic-omen-woe", 1]]);
+    const omenChoice = roll.action.configuration[0];
+    assert.deepEqual(omenChoice.options.map(option => [option.range, omenChoice.effects[0].keep[option.id]]),
+      [[[1, 1], ["woe"]], [[2, 2], ["weal"]], [[3, 3], ["woe"]], [[4, 4], ["weal"]], [[5, 5], ["woe"]], [[6, 6], ["weal"]]]);
+    assert.equal(validateActionDefinition(roll.action).ok, true, JSON.stringify(validateActionDefinition(roll.action).errors));
   }
   // Runic Shield: a foe's hit on another creature within 60 feet rerolled, measured to that creature, from its uses.
   const shield = convert("runic-shield", {a: reaction("actShield0000001", "", spends(""))}, {uses: daily});
@@ -4137,6 +5314,26 @@ test("a foe's success as test-offer rows (`side`): Bend Luck, Cosmic Omen, Runic
   {type: "equipment", uses: {max: "3", recovery: [{period: "dawn", type: "formula", formula: "1d3"}]}, name: "Astromancy Archive"});
   assert.deepEqual([archive.map(item => item.type).sort(), offerOf(archive)], [["action", "feature", "gear"],
     {tests: ["check", "save", "attack"], reaction: true, range: 30, side: "both", pool: "astromancy-archive", faces: {type: "constant", value: 4}}]);
+  // Flash of Genius ("you or a creature you can see within 30 feet"), allies only: its sight asked of an ally too (`seen`, Q125).
+  assert.deepEqual(offerOf(convert("flash-of-genius", {a: reaction("actFlash00000001", "", spends(""))}, {uses: daily})),
+    {tests: ["check", "save"], pool: "flash-of-genius", reaction: true, range: 30, addAbility: "intellect", seen: true});
+});
+
+test("Restore Balance is a roll-mode offer before the d20 (`rollModeOffer`, Q72), paid from its own uses and its Reaction", () => {
+  const convert = (identifier, activities) => convertItem({_id: "testRestoreBal00", name: "Restore Balance", type: "feat",
+    img: "icons/svg/sun.svg", effects: [], system: {source: SRD, identifier, type: {value: "class"}, description: {value: "<p>Text.</p>"},
+      uses: {max: "@prof", recovery: [{period: "lr", type: "recoverAll"}]}, activities}}, {}).items;
+  const items = convert("restore-balance", {a: {...activity("utility", {activation: {type: "reaction", override: false},
+    consumption: {targets: [{type: "itemUses", value: "1", target: ""}]}}), _id: "actRestoreBal001"}});
+  assert.deepEqual(items.map(item => item.type), ["feature"], "no Action to use by hand");
+  assert.deepEqual(items[0].flags.wildpath.rollModeOffer, {tests: ["attack", "check", "save"], range: 60, reaction: true, side: "both",
+    pool: "restore-balance"});
+  assert.equal(items[0].flags.wildpath.testOffer, undefined);
+  assert.deepEqual([items[0].system.ruleElements.map(rule => rule.data.resourceId), items[0].flags.wildpath.conversion.notes],
+    [["restore-balance"], []]);
+  // Another reaction is untouched.
+  const other = convert("another-reaction", {a: {...activity("utility", {activation: {type: "reaction", override: false}}), _id: "actOther00000001"}});
+  assert.equal(other.some(item => item.flags.wildpath.rollModeOffer), false);
 });
 
 test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerful Build", async () => {
@@ -4168,8 +5365,8 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const taxed = read("resurrection-taxing-cast-").system.definition.effects.find(effect => effect.name === "Spell Taxed");
   assert.deepEqual([taxed.appliesTo, taxed.restsLeft, taxed.duration, taxed.ruleElements.map(rule => rule.type)],
     ["source", 1, undefined, ["RollMode", "Forbid"]], "on its caster until a Long Rest: no spells, Disadvantage on D20 Tests");
-  assert.deepEqual(read("magic-jar-cast-").system.definition.effects.map(effect => effect.conditionId), ["silenced"],
-    "dnd5e's silenced status is the Silenced condition");
+  assert.deepEqual(read("magic-jar-cast-").system.definition.effects.map(effect => effect.conditionId ?? effect.name), ["Magic Jar"],
+    "Magic Jar's row gives its own state, not dnd5e's catatonic Silenced (wave D MJ1)");
   const confused = read("confusion-phbspl");
   assert.deepEqual([confused.system.definition.effects[0].drawsAtTurnStart, confused.flags.wildpath.conversion.notes],
     ["Compendium.wildpath.srd-tables.RollTable.phbsplConfusionB", []], "Confusion draws its behavior table each turn");
@@ -4184,11 +5381,15 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const cube = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/gelatinous-cube-mmGelatinousCube.json", "utf8"));
   const engulf = cube.items.find(item => item.name === "Engulf (Save)").system.definition;
   assert.deepEqual([engulf.targeting.type, engulf.range.type], ["single", "special"], "the engulfed creature saves, not the cube");
-  assert.deepEqual(engulf.effects.map(effect => effect.conditionId ?? effect.slug), ["coverTotal", "restrained", "suffocating"],
-    "an engulfed creature can't breathe");
+  assert.deepEqual(engulf.effects.map(effect => effect.conditionId ?? effect.slug), ["coverTotal", "restrained", "suffocating", "engulf-barred-components"],
+    "an engulfed creature can't breathe, nor cast a Verbal spell");
   assert.deepEqual(["raise-dead-phbspl", "shining-smite-phbspl", "potion-of-healing-dmg"].map(prefix => read(prefix).system.definition)
     .map(({targeting, range}) => [targeting.type, range.type]), [["single", "special"], ["single", "special"], ["single", "touch"]],
   "Raise Dead's dead creature, a smite's creature hit; a potion is drunk or given within 5 feet, never healing one anywhere");
+  // Scrying's save (dnd5e's "any" target at self range) is its target's, wherever it is, on the spell, an item's and a creature's cast.
+  assert.deepEqual([read("scrying-secondhand-and-picture-phbspl").system.definition, read("crystal-ball-scrying-1").system.definition,
+    hag.items.find(item => item.name === "Scrying").system.definition].map(({targeting, range}) => [targeting.type, range.type]),
+  [["single", "special"], ["single", "special"], ["single", "special"]], "the scried creature saves, not its caster");
   assert.deepEqual(read("energy-bow-attack-").system.definition.damage[0].expression, {type: "dice", number: 1, faces: 8},
     "a magic weapon with no damage of its own has its base weapon's (a longbow)");
   const burst = read("sorcerous-burst-").system.definition;
@@ -4199,16 +5400,101 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual([terrain("web-phbspl"), terrain("grease-phbspl"), terrain("speak-with-plants-phbspl")],
     [{types: ["web"]}, {types: []}, null]);
   assert.deepEqual(read("entangle-phbspl").system.definition.area.persistence.triggers, [], "Entangle lasts for its terrain alone");
+  // Earthquake and the Earth Ring's copy: the save again as its caster's turn ends, on the ground only; its Prone outlasts it.
+  // Its fissures first (once in the area's life), then the structures' GM card, then the save (wave D EQ3).
+  for ( const prefix of ["earthquake-cast-phbspl", "earth-ring-of-elemental-command-earthquake-"] ) {
+    const {area: {persistence}, effects, gmPrompt} = read(prefix).system.definition;
+    assert.deepEqual([persistence.elevation, persistence.triggers.map(trigger => [trigger.on, trigger.turnOf, trigger.once,
+      trigger.action.effects?.[0].conditionId ?? Object.keys(trigger.action).find(key => ["opens", "gmPrompt"].includes(key))]),
+    effects.map(effect => effect.concentration)], [{bottom: 0, top: 0}, [[["turn.ended"], "source", "area", "opens"],
+      [["turn.ended"], "source", undefined, "gmPrompt"], [["turn.ended"], "source", undefined, "prone"]], [undefined]], prefix);
+    const {opens} = persistence.triggers[0].action;
+    assert.deepEqual([opens.count, opens.width, opens.persistence.walls, opens.persistence.dispellable, opens.persistence.elevation,
+      opens.persistence.triggers[0].action.gmPrompt[0].action.fall], [{type: "dice", number: 1, faces: 6}, {value: 10, unit: "ft"}, "open",
+      false, {bottom: 0, top: 0}, {}], prefix);
+    assert.deepEqual(gmPrompt.map(entry => [entry.for, entry.action.tags.includes("affects:objects"), entry.action.damage[0].expression]),
+      [["picked", true, {type: "constant", value: 50}], ["picked", true, {type: "dice", number: 12, faces: 6}]], prefix);
+    assert.deepEqual(persistence.triggers[1].action.gmPrompt, gmPrompt, prefix);
+    assert.equal(persistence.oncePerTurn, undefined, prefix);
+    assert.ok(read(prefix).flags.wildpath.conversion.notes.includes("collapse: what else its sentence says is by hand"), prefix);
+  }
+  assert.ok(!read("earth-ring-of-elemental-command-earthquake-").flags.wildpath.conversion.notes.some(note => note.includes("passive")));
+  // The Thunderous Greatclub's Earthquake is an instant area: no openings and no structures read (by hand).
+  const club = read("thunderous-greatclub-earthquake-save-").system.definition;
+  assert.deepEqual([club.gmPrompt, club.area.persistence], [undefined, undefined]);
+  // What breaks concentration: Earthquake, its copy and Sleet Storm on a failed save (Sleet Storm's triggers only); the
+  // Tarrasque's World-Shaking Movement on every creature in it; not the Greatclub's Earthquake, whose second save does it.
+  const failed = {concentration: true, on: "failure"};
+  const ends = definition => [definition.ends, definition.area?.persistence?.triggers?.map(trigger => trigger.action.ends)];
+  const tarrasque = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/tarrasque-mmTarrasque00000.json", "utf8"));
+  assert.deepEqual(["earthquake-cast-phbspl", "earth-ring-of-elemental-command-earthquake-", "sleet-storm-phbspl",
+    "thunderous-greatclub-earthquake-save-"].map(prefix => ends(read(prefix).system.definition)),
+  // Earthquake's openings and structures triggers end nothing; its save's does.
+  [[failed, [undefined, undefined, failed]], [failed, [undefined, undefined, failed]], [undefined, [failed, failed]], [undefined, undefined]]);
+  const shaking = tarrasque.items.find(item => item.name === "World-Shaking Movement").system.definition;
+  assert.deepEqual([shaking.ends, shaking.effects.map(effect => [effect.conditionId, effect.maxSize])], [{concentration: true}, [["prone", "medium"]]],
+    "only a Medium or smaller creature is knocked Prone");
+  // Wall of Ice's Panels: a lasting wall of 10-foot sections (AC 12, 30 Hit Points, Cold, Poison and Psychic immune, Fire
+  // vulnerable), each leaving Frigid Air, a crossing a Constitution save once a turn whose 5d6 grows 1d6 a slot (wave D WI1).
+  // Its Globe, and the item and creature casts that keep only the Globe, have none (Q143).
+  const panels = read("wall-of-ice-create-panels-");
+  const {blocks, sections} = panels.system.definition.area.persistence;
+  const [frigid] = sections.leaves.triggers;
+  assert.deepEqual([blocks, sections.size, sections.ac, sections.hp, sections.ruleElements.map(rule => [rule.type, rule.data.damageTypes]),
+    frigid.on, frigid.once, frigid.action.label, frigid.action.save.ability, frigid.action.damage[0].expression],
+  [["move", "sight"], 10, 12, 30, [["GrantImmunity", ["cold", "poison", "psychic"]], ["GrantVulnerability", ["fire"]]],
+    ["area.entered", "area.exited"], "turn", "Frigid Air", "fortitude", {type: "dice", number: 5, faces: 6}]);
+  assert.deepEqual(panels.system.definition.configuration[0].effects.map(effect => [effect.componentIds[0], effect.dice.number]),
+    [["damage-1", 2], ["leaves-damage-1", 1]]);
+  assert.deepEqual([panels.system.definition.costs.allOf, panels.flags.wildpath.conversion.notes], [[{capability: "action", amount: 1}], []]);
+  assert.equal(validateActionDefinition(panels.system.definition).ok, true);
+  // (By file id: each cast's Panels file shares its name's start.)
+  assert.deepEqual(["wall-of-ice-create-globe-", "staff-of-frost-wall-of-ice-98mq", "water-ring-of-elemental-command-wall-of-ice-igwh"]
+    .map(prefix => read(prefix).system.definition.area), Array(3).fill({shape: "radial", size: {value: 10, unit: "ft"}}));
+  // Those casts keep the Panels too, as another cast of the spell spending the same charges.
+  for ( const [prefix, id] of [["staff-of-frost-wall-of-ice-", "98mq"], ["water-ring-of-elemental-command-wall-of-ice-", "igwh"]] ) {
+    const [globe, castPanels] = [read(`${prefix}${id}`), read(`${prefix}create-panels-`)];
+    assert.deepEqual(castPanels.system.definition.costs, globe.system.definition.costs, prefix);
+    assert.deepEqual(castPanels.system.definition.area.persistence.sections.size, 10, prefix);
+    assert.ok(![globe, castPanels].some(item => item.flags.wildpath.conversion.notes.some(note => note.startsWith("cast: only"))), prefix);
+  }
+  // Nine Scrying casts on a Crystal Ball, at will as its first is; a creature's other cast spends its once a day (a Lich's
+  // Dimension Door (damage)); a Helm of Brilliance's spends the spell's gem, and its Prismatic Spray's later Violet save, which
+  // spends no slot, none; a Druid's Moonbeam (Move) is its cast's later use, moving the area that cast leaves. A potion that
+  // gives "the effect of" Detect Thoughts keeps Probe Deeper by hand.
+  assert.equal(fs.readdirSync("packs/_source/srd-items").filter(file => /^crystal-ball-scrying-/.test(file)).length, 9);
+  const creature = file => JSON.parse(fs.readFileSync(`packs/_source/srd-creatures/${file}.json`, "utf8")).items;
+  const lich = creature("lich-mmLich0000000000");
+  assert.deepEqual(lich.find(item => item.name === "Dimension Door (damage)").system.definition.costs,
+    lich.find(item => item.name === "Dimension Door").system.definition.costs);
+  assert.deepEqual(["helm-of-brilliance-prismatic-spray-violet-save-wis-", "helm-of-brilliance-wall-of-fire-create-ring-"].map(prefix =>
+    read(prefix).system.definition.costs.allOf.at(-1).capability), ["action", "helm-of-brilliance-ruby"]);
+  const druid = creature("druid-mmDruid000000000");
+  const [moonbeam, move] = ["Moonbeam", "Moonbeam (Move)"].map(name => druid.find(item => item.name === name).system.definition);
+  assert.deepEqual([move.moveArea.of, move.costs], [moonbeam.id, {allOf: [{capability: "action", amount: 1}]}], "no use of its own");
+  // A potion's drinker probes deeper too, only while the potion's Detect Thoughts marker lasts.
+  assert.deepEqual(read("potion-of-mind-reading-detect-thoughts-8c00").flags.wildpath.conversion.notes.filter(note => note.startsWith("cast: only")), []);
+  assert.deepEqual(read("potion-of-mind-reading-detect-thoughts-probe-deeper").system.definition.requires.all[0], {hasCondition: "detect-thoughts"});
+  // A Brass Dragon's 1/day Detect Thoughts probes deeper on a later turn without spending another (its text's "on your next turn").
+  const probe = creature("adult-brass-dragon-mmAdultBrassDrag").find(item => item.name === "Detect Thoughts (Probe Deeper)").system.definition;
+  assert.deepEqual([probe.costs, probe.metadata.followUp, probe.requires.all[0]], [{allOf: [{capability: "action", amount: 1}]}, true,
+    {hasCondition: "detect-thoughts"}], "only while its cast's marker lasts");
   // Escapes the text names: Web's hold ends on leaving its webs; Iron Bands' passive Break Check is its Restrained's DC 20.
   assert.deepEqual(read("web-phbspl").system.definition.area.persistence.triggers[0].action.effects[0].metadata,
     {escapeDC: "save", escapeSkills: ["athletics"], endsWhen: "leavesArea"});
   assert.deepEqual(read("entangle-phbspl").system.definition.effects[0].metadata, {escapeDC: "save", escapeSkills: ["athletics"]});
-  assert.deepEqual(read("iron-bands-throw-bands-").system.definition.effects[0].metadata, {escapeDC: 20, escapeSkills: ["athletics"],
-    escapeByOthers: true}, "a creature that can touch the bands may break them (Free)");
-  assert.deepEqual(read("iron-bands-1j4").flags.wildpath.conversion.notes, ["escape: what its check does besides freeing it is by hand"],
-    "its item destroyed and its 24-hour lockout are by hand");
-  assert.ok(read("falling-net-trigger-1-4-").flags.wildpath.conversion.notes.includes("escape: destroying what holds it is by hand"),
-    "reducing the Net to 0 Hit Points is no check");
+  const bands = read("iron-bands-throw-bands-").system.definition.effects[0].metadata;
+  assert.deepEqual([bands.escapeDC, bands.escapeSkills, bands.escapeByOthers], [20, ["athletics"], true],
+    "a creature that can touch the bands may break them (Free)");
+  assert.deepEqual(Object.keys(bands.escapeAdds), ["escape", "free"], "a failed try locks its attempter out (wave E C7)");
+  assert.deepEqual([read("iron-bands-1j4").flags.wildpath.conversion.notes, bands.escapeItem], [[], "destroy"],
+    "its item destroyed once its creature escapes (wave E C9)");
+  const sprung = read("falling-net-trigger-1-4-");
+  assert.ok(!sprung.flags.wildpath.conversion.notes.includes("escape: destroying what holds it is by hand"),
+    "reducing the Net to 0 Hit Points is its body's (wave E C7)");
+  assert.deepEqual(sprung.system.definition.area.persistence.triggers[0].action.effects[0].metadata.holder,
+    {name: "Net", ac: 10, hp: 5, ruleElements: [{schemaVersion: 1, id: "holder-immunity", type: "GrantImmunity",
+      data: {damageTypes: ["bludgeoning", "poison", "psychic"]}}]});
   assert.deepEqual(read("freedom-of-movement-phbspl").system.definition.effects[0].ruleElements
     .filter(rule => rule.data.domains?.[0]?.startsWith("terrain")).map(rule => rule.data), [{domains: ["terrain.ignore"],
     modifierType: "untyped", value: 1}], "it ignores all Difficult Terrain");
@@ -4252,6 +5538,26 @@ test("senses: creatures', species' and effects' Darkvision, Blindsight, Tremorse
     [["GrantSense", "truesight", 30]]);
   assert.deepEqual(read("srd-items", "devil-s-sight-").system.ruleElements.map(rule => rule.data), [{sense: "devilsSight", range: 120}],
     "Devil's Sight is its own sense (it sees through magical Darkness), not Darkvision");
+});
+
+test("senses: \"blind beyond this radius\" becomes a blindBeyond limit at its Blindsight's range, without its by-hand note", () => {
+  assertReads(text => blindBeyondRange({ranges: {blindsight: 30}, special: text}), {reads: [
+    {text: "Blind beyond this radius", expected: 30},
+    {text: "(blind beyond this radius.)", expected: 30}
+  ], misses: [
+    {name: "more than the limit", text: "blind beyond this radius; it smells blood within 1 mile"},
+    {name: "another special sense", text: "sees through illusions within 10 feet"},
+    {name: "no text", text: ""}
+  ]});
+  assert.equal(blindBeyondRange({special: "Blind beyond this radius"}), null, "no Blindsight range to limit it to");
+  const construct = special => convertActor({_id: "plateguard000001", name: "Plate Guard", type: "npc", items: [], system: {source: SRD,
+    details: {cr: 1}, abilities: {}, attributes: {hp: {max: 30}, movement: {walk: "25"}, ac: {calc: "flat", flat: 18},
+      senses: {ranges: {blindsight: 60}, special}}, traits: {size: "med"}}});
+  const limited = construct("Blind beyond this radius");
+  assert.deepEqual(limited.actor.items.find(item => item.name === "Traits").system.ruleElements
+    .filter(rule => rule.type === "GrantSense").map(rule => rule.data), [{sense: "blindsight", range: 60}, {sense: "blindBeyond", range: 60}]);
+  assert.ok(!limited.notes.some(note => note.startsWith("senses:")));
+  assert.ok(construct("smells blood").notes.includes("senses: \"smells blood\" by hand"), "other text keeps its note");
 });
 
 test("languages convert: a background's choices and a creature's own, with its free text and Telepathy", async () => {
@@ -4347,7 +5653,8 @@ test("a one-turn effect ends where its 2024 text says, whatever dnd5e's data say
   assert.deepEqual(textBoundExpiry(oneTurn, ghoul), {value: 1, units: "turns", expiry: "turnEnd"});
   assert.deepEqual(textBoundExpiry({value: 1, units: "rounds", expiry: "turnEnd"}, "it can't take Reactions until the start of its next turn"),
     {value: 1, units: "rounds", expiry: "turnStart"});
-  assert.equal(textBoundExpiry(oneTurn, "until the end of your next turn"), oneTurn, "the caster's turn is not the target's");
+  assert.deepEqual(textBoundExpiry(oneTurn, "until the end of your next turn"), {value: 1, units: "turns", expiry: "sourceTurnEnd"},
+    "the caster's turn is not the target's: its source's");
   assert.equal(textBoundExpiry(oneTurn, "until the start of its next turn, then until the end of its next turn"), oneTurn,
     "two boundaries: the data stands");
   const minute = {value: 10, units: "rounds", expiry: "turnStart"};
@@ -4359,16 +5666,19 @@ test("a Failure by 5 or More section: the conditions only it names, how long, an
   const homunculus = "Failure: The target has the Poisoned condition until the end of the homunculus's next turn. Failure by 5 or More: "
     + "The target has the &amp;Reference[Poisoned apply=false] condition for 1 minute. While Poisoned, the target has the "
     + "&amp;Reference[Unconscious apply=false] condition, which ends early if the target takes any damage.";
-  assert.deepEqual(failureByMargin(homunculus), {by: 5, only: ["unconscious"], duration: {value: 1, units: "minutes"}, endsOnDamage: true});
   const pseudodragon = "Failure: 5 (2d4) Poison damage, and the target has the Poisoned condition for 1 hour. Failure by 5 or More: While "
     + "Poisoned, the target also has the Unconscious condition, which ends early if the target takes damage or a creature wakes it.";
-  assert.deepEqual(failureByMargin(pseudodragon), {by: 5, only: ["unconscious"], duration: {value: 1, units: "hours"}, endsOnDamage: true});
-  assert.equal(failureByMargin("Failure: The target has the Prone condition."), null);
-  // 2014: "If the target fails the saving throw by 5 or more, it is also paralyzed" (its own time, else the failure's).
-  assert.deepEqual(failureByMargin("If the target fails the saving throw by 5 or more, it is also &amp;Reference[paralyzed]{paralyzed} for "
-    + "the same duration."), {by: 5, only: ["paralyzed"], duration: null, endsOnDamage: false});
-  assert.equal(failureByMargin("If the target fails the saving throw by 5 or more, it is also confused."), null, "no condition");
-  assert.equal(failureByMargin("If the target fails the saving throw by 5 or more, the target also ages 1d4 years."), null);
+  assertReads(failureByMargin, {none: null, reads: [
+    {name: "homunculus", text: homunculus, expected: {by: 5, only: ["unconscious"], duration: {value: 1, units: "minutes"}, endsOnDamage: true}},
+    {name: "pseudodragon", text: pseudodragon, expected: {by: 5, only: ["unconscious"], duration: {value: 1, units: "hours"}, endsOnDamage: true}},
+    // 2014: "If the target fails the saving throw by 5 or more, it is also paralyzed" (its own time, else the failure's).
+    {name: "2014 wording", text: "If the target fails the saving throw by 5 or more, it is also &amp;Reference[paralyzed]{paralyzed} for "
+      + "the same duration.", expected: {by: 5, only: ["paralyzed"], duration: null, endsOnDamage: false}}
+  ], misses: [
+    {name: "no margin", text: "Failure: The target has the Prone condition."},
+    {name: "no condition", text: "If the target fails the saving throw by 5 or more, it is also confused."},
+    {name: "no condition, another rider", text: "If the target fails the saving throw by 5 or more, the target also ages 1d4 years."}
+  ]});
 });
 
 test("an activity reads its own paragraph: a staff's Magic action is not a hit offer because another property says \"when you hit\"", () => {
@@ -4510,11 +5820,14 @@ test("Fiendish Resilience: once per rest, an Action choosing a damage type other
 });
 
 test("can't regain Hit Points while Poisoned or cursed: a cap on healing, only while the creature has that condition", async () => {
-  assert.deepEqual(healingBlockedWhile("Failure: The target has the Poisoned condition. While Poisoned, the target can't regain Hit Points."),
-    ["poisoned"]);
-  assert.deepEqual(healingBlockedWhile("Until this poison ends, the target can’t regain Hit Points."), ["poisoned"]);
-  assert.deepEqual(healingBlockedWhile("While cursed, the target can't regain Hit Points, its Hit Point maximum doesn't return."), ["cursed"]);
-  assert.deepEqual(healingBlockedWhile("The troll can't regain Hit Points if it took acid damage."), [], "its own trait is not a target's");
+  assertReads(healingBlockedWhile, {none: [], reads: [
+    {text: "Failure: The target has the Poisoned condition. While Poisoned, the target can't regain Hit Points.", expected: ["poisoned"]},
+    {text: "Until this poison ends, the target can’t regain Hit Points.", expected: ["poisoned"]},
+    {text: "While cursed, the target can't regain Hit Points, its Hit Point maximum doesn't return.", expected: ["cursed"]}
+  ], misses: [
+    {name: "its own trait is not a target's", text: "The troll can't regain Hit Points if it took acid damage."},
+    {name: "no healing clause", text: "Failure: The target has the Poisoned condition for 1 minute."}
+  ]});
   const {resourceCapsFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const cap = [{ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", predicate: {hasCondition: "poisoned"},
     data: {resources: ["healing"], maximum: 0}}]}];
@@ -4608,7 +5921,8 @@ test("the books' silent features, first batch: movement equal to Speed, Advantag
   assert.match(narrative.join(" "), /narrative/u);
 });
 
-test("the books' silent features, second batch: third-person saves, Fey Ancestry's sleep, ranged feats, thrown weapons, Sacred Weapon", () => {
+test("the books' silent features, second batch: third-person saves, Fey Ancestry's sleep, ranged feats, thrown weapons, Sacred Weapon", async () => {
+  const fs = await import("node:fs");
   const feat = (identifier, name, description="<p>Rule text.</p>") => ({_id: `${identifier.replace(/-/g, "")}`.padEnd(16, "0").slice(0, 16),
     name, type: "feat", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD, identifier, activities: {}, description: {value: description}}});
   const rules = document => convertItem(document).items[0].system.ruleElements;
@@ -4622,6 +5936,31 @@ test("the books' silent features, second batch: third-person saves, Fey Ancestry
     [["cover.ignored", 2, ["weapon", "ranged"]]]);
   assert.deepEqual(rules(feat("spell-sniper", "Spell Sniper")).map(rule => [rule.data.domains[0], rule.data.value]),
     [["cover.ignored", 2], ["range.spell", 60]]);
+  // The 2024 feats' "within 5 feet of an enemy doesn't impose Disadvantage" (synthetic wording) lifts close combat's for their attacks.
+  const melee = "<p>Close Quarters. Being within 5 feet of an enemy doesn't impose Disadvantage on these attack rolls.</p>";
+  const lift = rule => rule.data.domains[0] === "enemyNear.ignored";
+  assert.deepEqual(rules(feat("sharpshooter", "Sharpshooter", melee)).filter(lift).map(rule => [rule.id, rule.data.value, rule.predicate.tagsAll]),
+    [["sharpshooter-close-combat", 1, ["weapon", "ranged"]]]);
+  assert.deepEqual(rules(feat("spell-sniper", "Spell Sniper", melee)).filter(lift).map(rule => rule.predicate.tagsAll), [["spell", "attack"]]);
+  // Crossbow Expert (synthetic wording): 2014's lifts it for every ranged attack roll; 2024's, for crossbows only, is by hand.
+  const crossbows = text => convertItem(feat("crossbow-expert", "Crossbow Expert", text)).items[0];
+  const of2014 = crossbows("<p>Being within 5 feet of a hostile creature doesn't impose disadvantage on your ranged attack rolls.</p>");
+  assert.deepEqual(of2014.system.ruleElements.map(rule => [rule.id, rule.data.domains[0], rule.predicate.tagsAll]),
+    [["crossbow-expert-close-combat", "enemyNear.ignored", ["ranged"]]]);
+  const of2024 = crossbows("<p>Being within 5 feet of an enemy doesn't impose Disadvantage on your attack rolls with Crossbows.</p>");
+  assert.deepEqual(of2024.system.ruleElements, []);
+  assert.match(of2024.flags.wildpath.conversion.notes.join(" "), /crossbow attacks only is by hand/u);
+  // A save that ignores partial cover by its own words: its own Action's `cover.ignored` 2; not a conditional one, nor an attack.
+  const described = (document, text) => ({...document, system: {...document.system, description: {value: text}}});
+  const ownCover = document => convertItem(document).items.find(item => item.type === "action").system.ruleElements
+    .filter(rule => rule.data?.domains?.includes("cover.ignored")).map(rule => rule.data.value);
+  assert.deepEqual([ownCover(described(burst, "<p>The target gains no benefit from Half Cover or Three-Quarters Cover for this save.</p>")),
+    ownCover(described(burst, "<p>The target gains no benefit from cover for this saving throw.</p>")),
+    ownCover(described(burst, "<p>Against your sworn enemy, your target gains no benefit from Half Cover or Three-Quarters Cover.</p>")),
+    ownCover(described(bolt, "<p>The target gains no benefit from Half Cover or Three-Quarters Cover for this save.</p>"))],
+  [[2], [2], [], []]);
+  assert.deepEqual(JSON.parse(fs.readFileSync("packs/_source/srd-items/sacred-flame-phbsplSacredFlam.json", "utf8")).system.ruleElements
+    .map(rule => [rule.data.domains[0], rule.data.value]), [["cover.ignored", 2]], "SRD Sacred Flame");
   assert.deepEqual(rules(feat("thrown-weapon-fighting", "Thrown Weapon Fighting")).map(rule => rule.predicate.tagsAll), [["ranged", "thrown"]]);
   const javelin = convertItem({...weapon, _id: "testJavelin00001", name: "Test Javelin", system: {...weapon.system, properties: ["thr"]}}).items
     .find(item => item.type === "action");
@@ -4644,6 +5983,19 @@ test("Sentinel: Opportunity Attacks on a Disengage or a hit on another creature 
   assert.deepEqual([halt.match.tagsAll, halt.action.effects[0].ruleElements[0].data], [["opportunity"], {resources: ["movement"], maximum: 0}]);
   const attack = commonAction({items: []}, "opportunity").system.definition;
   assert.equal(attack.tags.includes("opportunity"), true, "an Opportunity Attack says it is one");
+});
+
+test("War Caster: its reactive spell is a Trigger offering each one-action single-target spell as an Opportunity Attack, cast with the Reaction (Q8)", () => {
+  const feat = {_id: "warcasterfeat000", name: "War Caster", type: "feat", img: "icons/svg/item-bag.svg", effects: [],
+    system: {source: SRD, identifier: "war-caster", type: {value: "feat"}, activities: {}, description: {value: "<p>Rule text.</p>"}}};
+  const {items, notes} = convertItem(feat);
+  assert.equal(items.length, 1, "no Action Item to use by hand");
+  const trigger = items[0].system.ruleElements.find(rule => rule.type === "Trigger").data;
+  assert.deepEqual([trigger.kind, trigger.event, trigger.asOpportunity, trigger.replaceCost],
+    ["reaction", "movement.transition-proposed", true, {from: "action", to: "reaction"}]);
+  assert.deepEqual(trigger.eachAction.all, [{tagsAll: ["spell", "cost:action"]}, {equals: {path: "action.targeting.count", value: 1}}],
+    "one creature, whatever its targeting type (Eldritch Blast's one beam is \"multiple\")");
+  assert.ok(notes.some(note => /several rays or darts .* is by hand/.test(note)), "a multi-ray spell at that creature is by hand");
 });
 
 test("Slasher: two reactions of one feat, Hamstring on a Slashing hit once a turn, and its Critical Hit rider", () => {
@@ -4758,7 +6110,7 @@ test("silent class features and feats become rules: Eldritch Hex, Eldritch Strik
   assert.deepEqual([struck.event, struck.match.tagsAll, struck.policy], ["attack.hit", ["weapon"], "always"]);
   const [mark] = struck.action.effects;
   assert.deepEqual([mark.slug, mark.endsWhen, mark.ruleElements[0].data, mark.ruleElements[0].predicate.all[1]],
-    ["eldritch-struck", "savedBySource", {domains: ["save"], mode: "disadvantage"},
+    ["eldritch-struck", {when: "savedBySource", actions: {tagsAny: ["spell"]}}, {domains: ["save"], mode: "disadvantage"},
       {equals: {path: "save.fromSource.eldritch-struck", value: true}}]);
 
   const focus = feat("fanatical-focus", "Fanatical Focus");
@@ -4789,7 +6141,11 @@ test("silent class features and feats become rules: Eldritch Hex, Eldritch Strik
     ["Aura", 30, "allies", true, ["frightened"]]);
 
   const twinkling = feat("twinkling-constellations", "Twinkling Constellations");
-  assert.deepEqual([silent(twinkling.notes), twinkling.notes.some(note => /Fly Speed.*by hand/u.test(note))], [false, true]);
+  // The Dragon's Fly Speed while Starry Form's Dragon status is on; changing constellation each turn stays by hand.
+  assert.deepEqual([silent(twinkling.notes), twinkling.notes.some(note => /Fly Speed/u.test(note)), twinkling.notes.some(note => /changing constellation/u.test(note))],
+    [false, false, true]);
+  assert.deepEqual(twinkling.items[0].system.ruleElements.map(({type, predicate, data}) => ({type, predicate, data})), [{type: "GrantMovement",
+    predicate: {hasCondition: "starry-form-dragon"}, data: {mode: "fly", distance: 20, hover: true}}]);
 
   const wrath = feat("genies-wrath", "Genie's Wrath");
   assert.equal(silent(wrath.notes), false);
@@ -4829,8 +6185,42 @@ test("Unaffected (plan 7.10): a spell is tagged by itself; immunity to named spe
     [["Unaffected", {tagsAny: ["spell:spell-a", "spell:spell-c-two", "spell:zeds-spell-d"]}]],
     "by each linked spell's identity (an apostrophe dropped, as dnd5e's identifiers drop it), from any spell pack; other links are not spells");
   assert.deepEqual(rules(feat("spell-immunity", "Spell Immunity", "<p>Immune to three spells.</p>")), [], "none linked: by hand");
-  assert.deepEqual(rules(feat("telepathic-shroud", "Telepathic Shroud", "<p>Rule text.</p>")).map(rule => [rule.type, rule.data.actions]),
-    [["Unaffected", {tagsAll: ["school:divination"]}]]);
+  const shroud = convertItem(feat("telepathic-shroud", "Telepathic Shroud", "<p>Rule text.</p>")).items[0];
+  assert.deepEqual(shroud.system.ruleElements.map(rule => [rule.type, rule.data.actions]),
+    [["Unaffected", {tagsAny: ["school:divination", "mind-reading"]}]], "Divination spells and other thought reading");
+  assert.ok(!shroud.flags.wildpath.conversion.notes.some(note => /mind-reading/u.test(note)), "nothing of it is by hand");
+  // Thought reading (synthetic wording): a non-spell Action reading a creature's thoughts is tagged `mind-reading`.
+  assertReads(readsThoughts, {
+    reads: [{text: "The creature magically reads the surface thoughts of one creature it can see within 60 feet of it.", expected: true},
+      {text: "It reads the target's thoughts until the end of its next turn.", expected: true},
+      {text: "The ooze can read the thoughts of a creature touching it.", expected: true},
+      {text: "Choose a creature within 30 feet. You learn what is most on the target's mind right now.", expected: true}],
+    misses: [{name: "a sense that does not read", text: "You sense thinking creatures nearby, though you don't read the thoughts."},
+      {name: "the ward's own text", text: "It is immune to any effect that would read its thoughts or sense its emotions."},
+      {name: "the ward with another verb first", text: "The flumph is immune to any effect that would sense its emotions or read its thoughts."},
+      {name: "unable to read", text: "It is unable to read the thoughts of constructs."},
+      {name: "cannot read", text: "Its thoughts cannot be read; others cannot read its thoughts."},
+      {name: "thoughts without reading", text: "It speaks its thoughts telepathically to a creature within 120 feet."}]});
+  const reader = (identifier, name, activities, text) => {
+    const document = feat(identifier, name, `<p>${text}</p>`);
+    return convertItem({...document, system: {...document.system, activities}}).items[0];
+  };
+  const glance = reader("mind-glance", "Mind Glance", {glance: {_id: "glance", type: "utility", activation: {type: "action"}}},
+    "The creature magically reads the surface thoughts of one creature within 60 feet of it.");
+  assert.ok(glance.system.definition.tags.includes("mind-reading"), "its Action is tagged");
+  assert.equal(unaffectingRule([{ruleElements: shroud.system.ruleElements}], glance.system.definition)?.id, "telepathic-shroud",
+    "the shroud leaves its bearer unaffected by it");
+  const speak = reader("mind-speech", "Mind Speech", {speak: {_id: "speak", type: "utility", activation: {type: "action"}}},
+    "It speaks telepathically to one creature within 60 feet of it.");
+  assert.ok(!(speak.system.definition.tags ?? []).includes("mind-reading"), "other telepathy is not tagged");
+  // Only the activity whose own paragraph reads thoughts is tagged, not the item's other Action.
+  const tricks = feat("mind-tricks", "Mind Tricks", "<p>Mind Push. The creature shoves one creature within 5 feet of it.</p>"
+    + "<p>Mind Glance. The creature magically reads the surface thoughts of one creature within 60 feet of it.</p>");
+  const tagsOf = convertItem({...tricks, system: {...tricks.system, activities: {
+    push: {_id: "push", name: "Mind Push", type: "utility", activation: {type: "action"}},
+    glance: {_id: "glance", name: "Mind Glance", type: "utility", activation: {type: "bonus"}}}}})
+    .items.map(item => [item.name, (item.system.definition.tags ?? []).includes("mind-reading")]);
+  assert.deepEqual(tagsOf, [["Mind Tricks (Mind Push)", false], ["Mind Tricks (Mind Glance)", true]]);
   // Beast Spells: an Allow lifting the transformed Forbid, but for a costly Material component (2024) or any (2014).
   const beast = text => convertItem(feat("beast-spells", "Beast Spells", `<p>${text}</p>`)).items[0];
   const costly = beast("Cast in form, except a spell that has a Material component with a cost specified.");
@@ -4902,8 +6292,8 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
   assert.deepEqual(anyOf(actions("adult-brass-dragon")["Scorching Ray"])[0], ["multiattack-replace", "multiattack-rend"]);
   // A spell's later use is a Magic action, not a cast that replaces an attack (Cloud Giant's Telekinesis (Again)).
   assert.deepEqual(actions("cloud-giant")["Telekinesis (Again)"].system.definition.costs, {allOf: [{capability: "action", amount: 1}]});
-  // A spell named by the ability casting it (a Succubus's Charm: Dominate Person).
-  assert.deepEqual(anyOf(actions("succubus")["Dominate Person"])[0], ["multiattack-charm-or-draining-kiss"]);
+  // A spell named by the ability casting it (a Succubus's Charm: Dominate Person), spending the Charm's Recharge 5-6 use.
+  assert.deepEqual(anyOf(actions("succubus")["Dominate Person"])[0], ["multiattack-charm-or-draining-kiss", "charm"]);
   // Half its summoner's Proficiency Bonus, rounded up, of an Action without an attack roll (an Avatar of Death's Reaping Scythe).
   const avatar = actions("avatar-of-death");
   assert.deepEqual(avatar.Multiattack.system.ruleElements[0].data.maximum, {type: "divide", numerator: {type: "controller-proficiency-bonus"},
@@ -4972,6 +6362,16 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
   // A listed cast dnd5e leaves without uses ("1/Day Each: ... Zone of Truth", Adult Silver Dragon) has its list's.
   assert.ok(actions("adult-silver-dragon")["Zone of Truth"].system.definition.costs.allOf
     .some(cost => cost.capability === "spellcasting-phbsplzoneoftrut"));
+  // Ice Knife, which SRD 5.2.1 prints and dnd5e leaves unlicensed, cast by both silver dragons (Q18.1), and in place of one Rend:
+  // the ancient's Multiattack links its cast activity, named by its spell. Not shipped on its own (Q90's default).
+  for ( const dragon of ["adult-silver-dragon", "ancient-silver-dragon"] ) {
+    assert.deepEqual(actions(dragon)["Ice Knife"].system.definition.costs.anyOf.map(option => option.map(cost => cost.capability)),
+      [["multiattack-replace", "multiattack-rend"], ["action"]], dragon);
+    assert.equal(realGapNotes(actions(dragon).Multiattack.flags.wildpath.conversion.notes).length, 0, dragon);
+  }
+  assert.equal(fs.readdirSync("packs/_source/srd-items").some(file => file.startsWith("ice-knife")), false);
+  assert.ok(actions("dryad").Multiattack.system.definition.restores.some(entry => entry.resourceId === "multiattack-charm-monster"),
+    "\"to cast\" a linked activity: its spell, not any spell");
   // A consumable's cast that dnd5e leaves spending nothing uses the item up; the length its text gives is by hand.
   const oil = read("srd-items", "oil-of-slipperiness-grease");
   assert.ok(oil.system.definition.costs.allOf.some(cost => cost.capability === "oil-of-slipperiness"));
@@ -5113,8 +6513,9 @@ test("a potion's gained effect is its drinker's: no save, only its quoted option
   assert.equal(reduced.system.definition.targeting.notHostile, true, "still given only to a willing creature");
   assert.deepEqual(reduced.flags.wildpath.conversion.notes, []);
   const enlarged = drink("enlarge", "1d4 hours");
-  assert.deepEqual(shape(enlarged), [undefined, undefined, [["Enlarged", 60, undefined]]], "a rolled length keeps the spell's");
-  assert.deepEqual(enlarged.flags.wildpath.conversion.notes, ["cast: its 1d4 hours (its text) is by hand; it lasts as the spell does"]);
+  assert.deepEqual(enlarged.system.definition.effects.map(entry => entry.duration), [{value: {type: "dice", number: 1, faces: 4},
+    units: "hours"}], "a rolled length is its dice, rolled as it lands (Potion of Diminution)");
+  assert.deepEqual(enlarged.flags.wildpath.conversion.notes, []);
   assert.equal(drink(null, null, `You can drink it to spread it, duplicating the effect of the ${link} spell there for 8 hours.`)
     .system.definition.save?.ability, "fortitude", "duplicating it in an area (an oil's Grease) is no creature gaining it: its save stays");
 });
@@ -5145,6 +6546,19 @@ test("an item's cast takes the spell's own casting time unless it overrides it, 
     "an overridden activation is the item's");
 });
 
+test("durationExpression: a dnd5e duration only a ValueExpression gives, at the cast level read when cast; never a plain number", () => {
+  assertReads(durationExpression, {reads: [
+    {name: "Magic Circle's hour more a slot level", text: "@item.level - 2",
+      expected: {type: "subtract", terms: [{type: "context", path: "castLevel"}, {type: "constant", value: 2}]}},
+    {name: "Quivering Palm's days by Monk level", text: "@classes.monk.levels", expected: {type: "class-level", class: "monk"}},
+    {name: "a potion's rolled hours", text: "1d4", expected: {type: "dice", number: 1, faces: 4}}
+  ], misses: [
+    {name: "a plain number needs no expression", text: "10"},
+    {name: "empty", text: ""},
+    {name: "what WildPath can't read", text: "@flags.custom.length"}
+  ]});
+});
+
 test("a potion that harms its drinker may be given to any creature (Potion of Poison)", () => {
   const poison = convertItem({_id: "testPotionPois01", name: "Test Poison", type: "consumable", effects: [], system: {source: SRD,
     type: {value: "potion"}, properties: ["mgc"], uses: {max: "1", spent: 0, recovery: []}, description: {value: "<p>If you drink this "
@@ -5155,7 +6569,7 @@ test("a potion that harms its drinker may be given to any creature (Potion of Po
   assert.deepEqual([poison.range.type, poison.targeting], ["touch", {type: "single", required: true, count: 1, selfIfNone: true}]);
 });
 
-test("an Action on \"a willing creature\" never targets one hostile to its user; one that may take an unwilling one, or harms it, may", () => {
+test("an Action on \"a willing creature\" never targets one hostile to its user; one that may take an unwilling one, or harms it, may", async () => {
   const targeting = (text, act={}) => convertItem(carrier({id: "testWillingSpl01", name: "Test Ward", text: `<p>${text}</p>`,
     effects: [shieldEffect("ward", "Warded", "fire")], activities: {a: activity("utility", {range: {units: "touch", override: true},
       target: {override: true, template: {}, affects: {type: "creature", count: "1"}}, effects: [{_id: "ward"}], ...act})}}))
@@ -5169,6 +6583,27 @@ test("an Action on \"a willing creature\" never targets one hostile to its user;
   assert.equal(targeting("A willing creature you touch carries your message; the target makes a Wisdom saving throw.",
     {type: "save", save: {ability: "wis", dc: {calculation: "spellcasting"}}, damage: {parts: []}}).notHostile, undefined,
   "Dream: its willing creature is the messenger, its target may be a foe");
+  // "another creature": never its user (wave D CO1 review), whom "a willing creature" does not leave out.
+  assert.equal(targeting("You touch another creature that is willing.").notSelf, true, "Warding Bond");
+  assert.equal(targeting("You touch a willing creature.").notSelf, undefined, "Mage Armor may ward its caster");
+  const fs = await import("node:fs");
+  assert.equal(JSON.parse(fs.readFileSync("packs/_source/srd-items/warding-bond-phbsplWardingBon.json", "utf8")).system.definition.targeting.notSelf, true);
+});
+
+test("selfSpreadPerLevel reads a self spell's more willing creatures per slot level and the distance they must be within", () => {
+  const with10 = {range: {type: "ranged", normal: {value: 10, unit: "ft"}}, notHostile: true};
+  assertReads(selfSpreadPerLevel, {reads: [
+    {name: "2024", text: "You can target up to three willing creatures (including yourself) for each spell slot level above 7. The "
+      + "creatures must be within 10 feet of you when you cast the spell.", expected: {perLevel: 3, perLevelWith: with10}},
+    {name: "2014 wording, synthetic", text: "you can target up to two willing creatures (including you) for each slot level above 5th. "
+      + "The creatures must be within 30 feet of you.", expected: {perLevel: 2, perLevelWith: {...with10,
+      range: {type: "ranged", normal: {value: 30, unit: "ft"}}}}}
+  ], misses: [
+    {name: "no distance", text: "You can target up to three willing creatures (including yourself) for each spell slot level above 7."},
+    {name: "not its user too", text: "You can target up to three willing creatures for each spell slot level above 7. The creatures "
+      + "must be within 10 feet of you."},
+    {name: "one additional creature", text: "You can target one additional creature for each spell slot level above 1."}
+  ]});
 });
 
 test("a higher slot grows each spell as its text says, read from dnd5e's scaling modes", async () => {
@@ -5243,6 +6678,21 @@ test("a higher slot grows each spell as its text says, read from dnd5e's scaling
     + "you) for each spell slot level above 7.", data: {effects: [{_id: "e"}]},
     effects: [{_id: "e", name: "Ethereal", transfer: false, statuses: [], system: {changes: []}}]}).items;
   assert.ok(notes(ether).includes("upcast: the more targets its text gives for each slot level above its own are by hand"));
+  // With the distance its creatures must be within, a self spell's upcast is read: three willing creatures a level above
+  // 7, its caster one of them, within 10 feet; at its own level it is still its caster's alone.
+  const [border] = spell({name: "Border", level: 7, type: "utility", count: "", text: "You can target up to three willing creatures "
+    + "(including yourself) for each spell slot level above 7. The creatures must be within 10 feet of you when you cast the spell.",
+  data: {range: {units: "self", override: true}, target: {override: true, template: {}, affects: {type: "self"}}, effects: [{_id: "b"}]},
+  effects: [{_id: "b", name: "Bordered", transfer: false, statuses: [], system: {changes: []}}]}).items;
+  const tenFeet = {type: "ranged", normal: {value: 10, unit: "ft"}};
+  assert.deepEqual(slotEffects(border), [{type: "scaleTargets", levelChoiceId: "spell-slot", baseLevel: 7, perLevel: 3, range: tenFeet,
+    notHostile: true}]);
+  assert.deepEqual(border.system.definition.targeting, {type: "self"});
+  assert.equal(notes(border).some(note => note.startsWith("upcast:")), false);
+  assert.deepEqual([at(border, 7).targeting.type, at(border, 7).range.type], ["self", "self"]);
+  const border9 = at(border, 9);
+  assert.deepEqual([border9.targeting.type, border9.targeting.count, border9.targeting.refinementPolicy.minSelections,
+    border9.targeting.notHostile, border9.range.type, border9.range.normal], ["multiple", 6, 1, true, "ranged", tenFeet.normal], "six at 9th level, as few as one");
 
   // Jump: the more creatures its text gives, though its count is "1".
   const [jump] = spell({name: "Jump", level: 1, type: "utility", count: "1",
@@ -5363,6 +6813,56 @@ test("a rolled table with a result it cannot read stays its user's choice, noted
   assert.deepEqual([follow.items[0].system.definition.draw, follow.notes.some(note => note.startsWith("draw:"))], [undefined, false]);
 });
 
+test("a counted repeated save (countedRepeat): its timing, own ability, counts, failed condition and damage per failure", () => {
+  const petrified = [{id: "failed-1", type: "condition", conditionId: "petrified"}];
+  const d = (number, faces, damageType) => [{id: "repeat-damage-1", expression: {type: "dice", number, faces}, damageType}];
+  assertReads(countedRepeat, {reads: [
+    {name: "SRD Burnt Othur Fumes", text: "A creature subjected to Burnt Othur Fumes must succeed on a DC 13 Constitution saving throw or take"
+      + " 10 (3d6) Poison damage, and it must repeat the save at the start of each of its turns. On each successive failed save, the creature"
+      + " takes 3 (1d6) Poison damage. After three successful saves, the poison ends.",
+    expected: {repeatSave: "turnStart", successes: 3, damage: d(1, 6, "poison")}},
+    {name: "SRD Prismatic Indigo row", text: "<p><em>Failed Save:</em> The target has the &amp;Reference[Restrained] condition and makes a"
+      + " [[/save con]] saving throw at the end of each of its turns. If it successfully saves three times, the condition ends. If it fails"
+      + " three times, it has the &amp;Reference[Petrified] condition until it is freed by an effect like the <em>Greater Restoration</em> spell.</p>",
+    expected: {repeatSave: "turnEnd", ability: "fortitude", successes: 3, failures: 3, failed: petrified}},
+    // Synthetic, in a 2014 book's manner: the ability's full name, two successes, acid on each failure.
+    {name: "synthetic venom", text: "The victim makes a Constitution saving throw at the end of each of its turns. On each failed save, the"
+      + " victim takes 2 (1d4) acid damage. After two successful saves, the venom ends.",
+    expected: {repeatSave: "turnEnd", ability: "fortitude", successes: 2, damage: d(1, 4, "acid")}}],
+  misses: [
+    {name: "a plain repeat (Hold Person)", text: "At the end of each of its turns, the target repeats the save, ending the spell on itself on a success."},
+    {name: "Flesh to Stone's spell-long Petrified", text: "A Restrained target makes another Constitution saving throw at the end of each of its"
+      + " turns. If it successfully saves against this spell three times, the spell ends. If it fails its saves three times, it is turned to"
+      + " stone and has the Petrified condition for the duration."},
+    {name: "a count with no turn boundary", text: "After three successful saves, the poison ends."}]});
+});
+
+test("Prismatic Spray's Indigo repeats its Con save to three of a kind; its follow-up save is no Action of its own", () => {
+  const indigo = ["Indigo", "The target has the &amp;Reference[Restrained] condition and makes a [[/save con]] saving throw at the end of"
+    + " each of its turns. If it successfully saves three times, the condition ends. If it fails three times, it has the"
+    + " &amp;Reference[Petrified] condition."];
+  const table = rays(RAY_RESULTS.map(row => ((row[0] === "Indigo") ? indigo : row)));
+  const followed = {...spray, system: {...spray.system, activities: {...spray.system.activities, b: activity("save", {_id: "actIndigo",
+    name: "Indigo Save (Con)", save: {ability: "con", dc: {calculation: "spellcasting", formula: ""}}, damage: {onSave: "half", parts: []}})}}};
+  const converted = convertItem(followed, {rollTables: {testRays00000001: table}});
+  const actions = converted.items.filter(item => item.type === "action");
+  assert.deepEqual(actions.map(item => item.name), ["Test Spray (Cast)"], "the follow-up save is the effect's own repeat now");
+  const definition = actions[0].system.definition;
+  valid(actions[0]);
+  const restrained = definition.effects.find(effect => effect.conditionId === "restrained");
+  assert.deepEqual([restrained.repeatSave, restrained.metadata.repeatSave], ["turnEnd",
+    {ability: "fortitude", successes: 3, failures: 3, failed: [{id: "failed-1", type: "condition", conditionId: "petrified"}]}]);
+  assert.equal(definition.effects.find(effect => effect.conditionId === "blinded").repeatSave, undefined, "Violet's is not counted");
+  // A second row naming the Restrained with a count replaces that effect again, never Violet's Blinded after it.
+  const twice = convertItem(followed, {rollTables: {testRays00000001: rays(RAY_RESULTS.map(row => ((row[0] === "Indigo")
+    || (row[0] === "Red") ? [row[0], indigo[1]] : row)))}}).items.find(item => item.name === "Test Spray (Cast)").system.definition;
+  assert.deepEqual(twice.effects.map(effect => effect.conditionId).filter(Boolean), ["restrained", "blinded"]);
+  // A row reading no counted repeat leaves its follow-up save an Action, as before.
+  const kept = convertItem(followed, {rollTables: {testRays00000001: rays(RAY_RESULTS.map(row => ((row[0] === "Indigo")
+    ? ["Indigo", "The target has the &amp;Reference[Restrained] condition."] : row)))}});
+  assert.equal(kept.items.filter(item => item.type === "action").length, 2);
+});
+
 /**
  * A synthetic gazer (dnd5e's shape, not a copy of any book): "Gaze Rays" rolls 1d4 among numbered save activities, listed
  * out of order; its Multiattack uses it three times and a Legendary Action uses it once.
@@ -5448,6 +6948,97 @@ test("numbered results of a roll: the roll's Action draws one, each option using
   assert.deepEqual(skull.items.find(item => item.name === "Fire Ray").system.definition.costs.anyOf[0], [{capability: "multiattack-fire-ray", amount: 1}]);
 });
 
+// Synthetic drawn results in our own words, in the shape of a 2024 stat block's numbered rays (no book's text).
+const STAGED = "<p><em>First Failure:</em> The target has the &amp;Reference[Restrained apply=false] condition and repeats the save at the end"
+  + " of its next turn if it is still Restrained, ending the effect on itself on a success.</p><p><em>Second Failure:</em> The target has the"
+  + " &amp;Reference[Petrified apply=false] condition instead of the Restrained condition.</p>";
+const LULLED = "<p><em>Failure:</em> 9 (2d8) Psychic damage, and the target has the &amp;Reference[Charmed apply=false] condition for 1 hour"
+  + " or until it takes damage.</p><p><em>Success:</em> Half damage only.</p>";
+const untag = html => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+test("drawn-result clauses: two stages are a counted repeat, an ending on damage is endsWhen, a duration's unit is read, and none leaves the draw note", () => {
+  assertReads(stagedFailure, {reads: [{name: "two stages", text: untag(STAGED), expected: {condition: "restrained", repeatSave: "turnEnd",
+    failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: "petrified"}]}}],
+  misses: [{name: "a second failure not replacing the first", text: untag(STAGED.replace(" instead of the Restrained condition", ""))},
+    {name: "no repeat between them", text: "First Failure: The target has the Restrained condition. Second Failure: The target has the"
+      + " Petrified condition instead of the Restrained condition."}]});
+  assertReads(endsOnDamageOf, {none: [], reads: [{name: "a while or damage", text: untag(LULLED), expected: ["charmed"]},
+    {name: "its while as dnd5e's lookups", text: "the target has the Charmed condition for [[lookup @duration.value activity=x]]"
+      + " [[lookup @duration.units activity=x]] or until it takes damage.", expected: ["charmed"]}],
+    misses: [{name: "another ending beside damage", text: "The target has the Unconscious condition for 1 hour, until it takes damage, or until"
+      + " a creature within 5 feet of it takes an action to wake it."}, {name: "no damage ending", text: "the target has the Charmed condition for 1 hour."}]});
+
+  const ray = (id, name, ability, extra={}) => activity("save", {_id: id, name, range: {value: "120", units: "ft", override: false},
+    save: {ability: [ability], dc: {calculation: "", formula: "12"}}, damage: {onSave: "none", parts: []}, ...extra});
+  const halfDamage = type => ({onSave: "half", parts: [{number: 2, denomination: 8, bonus: "", types: [type]}]});
+  const glare = ({staged=STAGED, lulled=LULLED}={}) => ({_id: "testGlareRays001", name: "Glare Rays", type: "feat", system: {source: SRD,
+    description: {value: "<p>The glarer randomly shoots one of the following rays at a target it can see within 120 feet of itself (roll"
+    + ` 1d4):</p><p><strong>1: Lull Ray.</strong></p><p><em>Wisdom Saving Throw:</em> DC 12.</p>${lulled}`
+    + "<p><strong>2: Hold Ray.</strong></p><p><em>Constitution Saving Throw:</em> DC 12.</p><p><em>Failure:</em> The target has the"
+    + " &amp;Reference[Paralyzed apply=false] condition and repeats the save at the end of each of its turns, ending the effect on itself on a"
+    + " success. After 1 minute, it succeeds automatically.</p>"
+    + `<p><strong>3: Stone Ray.</strong></p><p><em>Constitution Saving Throw:</em> DC 12.</p>${staged}`
+    + "<p><strong>4: Sap Ray.</strong></p><p><em>Constitution Saving Throw:</em> DC 12.</p><p><em>Failure:</em> 9 (2d8) Poison damage, and"
+    + " the target has the &amp;Reference[Poisoned apply=false] condition until the end of its next turn. While Poisoned, the target can't"
+    + " regain Hit Points.</p><p><em>Success:</em> Half damage only.</p>"},
+  activities: {
+    a: ray("actLull", "1: Lull Ray", "wis", {damage: halfDamage("psychic"), effects: [{_id: "lull", onSave: false}]}),
+    b: ray("actHold", "2: Hold Ray", "con", {effects: [{_id: "hold", onSave: false}]}),
+    c: ray("actStone", "3: Stone Ray", "con", {effects: [{_id: "stoneFirst", onSave: false}, {_id: "stone", onSave: false}]}),
+    d: ray("actSap", "4: Sap Ray", "con", {damage: halfDamage("poison"), effects: [{_id: "sap", onSave: false}]}),
+    r: activity("utility", {_id: "actRoll", name: "Roll 1d4", range: {value: "120", units: "ft", override: false}})}},
+  effects: [{_id: "lull", name: "Charmed", statuses: ["charmed"]},
+    {_id: "hold", name: "Paralyzed", statuses: ["paralyzed"], duration: {value: 1, units: "minutes"}},
+    // dnd5e's 1-turn stages, which would end the first before its repeat.
+    ...[["stoneFirst", "Restrained"], ["stone", "Petrified"]].map(([_id, name]) => ({_id, name, statuses: [name.toLowerCase()],
+      duration: {value: 1, units: "turns", expiry: "turnStart"}})),
+    {_id: "sap", name: "Poisoned", statuses: ["poisoned"]}]});
+  const rays = text => {
+    const {actor} = convertActor(gazer([glare(text)], "Test Glarer"));
+    return ["1: Lull Ray", "2: Hold Ray", "3: Stone Ray", "4: Sap Ray"].map(name => actor.items.find(item => item.name === `Glare Rays (${name})`));
+  };
+  const [lull, hold, stone, sap] = rays();
+  for ( const item of [lull, hold, stone, sap] ) valid(item);
+  // None says more than its Action reads, so none carries the draw's by-hand note.
+  assert.deepEqual([lull, hold, stone, sap].map(item => item.flags.wildpath.conversion.notes), [[], [], [], []]);
+  // "for 1 hour" its untimed dnd5e effect leaves out is read onto the row beside the ending on damage.
+  assert.deepEqual(lull.system.definition.effects.map(effect => [effect.conditionId, effect.metadata?.endsWhen, effect.duration]),
+    [["charmed", ["damaged"], {value: 1, units: "hours"}]]);
+  // "After 1 minute, it succeeds automatically": its effect's own minute.
+  assert.deepEqual(hold.system.definition.effects.map(effect => [effect.repeatSave, effect.duration?.value, effect.duration?.units]),
+    [["turnEnd", 1, "minutes"]]);
+  // Its effect untimed, that sentence is its minute; a Lull worded with dnd5e's lookups lasts its activity's while.
+  const lookedUp = LULLED.replace("for 1 hour", "for [[lookup @duration.value activity=actLull]] [[lookup @duration.units activity=actLull]]");
+  const timedGlare = glare({lulled: lookedUp});
+  timedGlare.system.activities.a.duration = {value: "8", units: "hour"};
+  timedGlare.effects.find(effect => effect._id === "hold").duration = {};
+  const {actor: timed} = convertActor(gazer([timedGlare], "Test Glarer"));
+  const [timedLull, timedHold] = ["1: Lull Ray", "2: Hold Ray"].map(name => timed.items.find(item => item.name === `Glare Rays (${name})`));
+  assert.deepEqual(timedHold.system.definition.effects.map(effect => effect.duration), [{value: 1, units: "minutes"}]);
+  assert.deepEqual(timedLull.system.definition.effects.map(effect => [effect.metadata?.endsWhen, effect.duration]),
+    [[["damaged"], {value: 8, units: "hours"}]]);
+  assert.deepEqual([timedLull, timedHold].map(item => item.flags.wildpath.conversion.notes), [[], []]);
+  // "While Poisoned, the target can't regain Hit Points": the cap beside its Poisoned.
+  assert.deepEqual(sap.system.definition.effects.map(effect => effect.conditionId ?? effect.slug), ["poisoned", "no-healing-while-poisoned"]);
+  // The Restrained repeats once at its turn's end: a success ends it, a failure gives Petrified instead (the counted repeat
+  // Prismatic Spray's Indigo already runs, its failures 1), with no option between them and no 1-turn duration.
+  const definition = stone.system.definition;
+  assert.deepEqual(definition.effects, [{id: "effect-1", type: "condition", conditionId: "restrained", saveOutcomePolicy: "failure",
+    repeatSave: "turnEnd", metadata: {repeatSave: {failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: "petrified"}]}}}]);
+  assert.equal(definition.configuration, undefined);
+  // Its wording otherwise (no repeat between the stages): both rows stay its user's option, the second failure and the draw by hand.
+  const [, , unread] = rays({staged: STAGED.replace(" and repeats the save at the end of its next turn if it is still Restrained, ending the"
+    + " effect on itself on a success", "")});
+  assert.deepEqual(unread.system.definition.effects.map(effect => effect.conditionId), ["restrained", "petrified"]);
+  assert.deepEqual(unread.flags.wildpath.conversion.notes, ["save: a second failure's outcome is by hand",
+    "draw: what else its result's text says is by hand"]);
+  // An ending beside damage (a creature waking it) is not read: that ray keeps the draw's note.
+  const [woken] = rays({lulled: LULLED.replace(" for 1 hour or until it takes damage.", " for 1 hour, until it takes damage, or until a"
+    + " creature takes an action to wake it.")});
+  assert.equal(woken.system.definition.effects[0].metadata?.endsWhen, undefined);
+  assert.deepEqual(woken.flags.wildpath.conversion.notes, ["draw: what else its result's text says is by hand"]);
+});
+
 test("a reaction cancelling a spell as it is cast (Ioun Stone of Absorption, Rod of Absorption, Staff of the Magi) is a counter with no save, paid by its level", async () => {
   const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
   const castLevel = {type: "context", path: "event.data.castLevel"};
@@ -5524,4 +7115,409 @@ test("a reaction cancelling a spell as it is cast (Ioun Stone of Absorption, Rod
     assert.equal(trigger(other), undefined, text);
     assert.equal(other.system.definition.counters, undefined, text);
   }
+});
+
+test("Antimagic Field is a 10-foot emanation its caster is in, not dispellable, holding Antimagic and Winked Out (wave D AM1)", async () => {
+  const field = (identifier, name="Test Field") => ({_id: "testAntimagic001", name, type: "spell", effects: [], system: {source: SRD, identifier,
+    level: 8, school: "abj", preparation: {mode: "prepared"}, properties: ["vocal", "somatic", "material", "concentration"],
+    activation: {type: "action"}, range: {units: "self"}, duration: {value: "1", units: "hour"},
+    target: {template: {type: "radius", size: "10", units: "ft"}, affects: {type: "any"}},
+    activities: {a: activity("utility", {name: "", duration: {units: "inst"}, target: {template: {}, affects: {}, prompt: true, override: false}})}}});
+  const [item] = convertItem(field("antimagic-field")).items;
+  const definition = item.system.definition;
+  assert.deepEqual(validateActionDefinition(definition).errors, []);
+  assert.deepEqual([definition.range, definition.targeting, definition.area.shape, definition.area.size],
+    [{type: "self"}, {type: "area"}, "emanation", {value: 10, unit: "ft"}]);
+  const {triggers, ...persistence} = definition.area.persistence;
+  assert.deepEqual(persistence, {duration: {unit: "round", value: 600}, concentration: true, includesAnchor: true, dispellable: false},
+    "1 hour of concentration; its caster inside it (Q138 (a)); Dispel Magic has no effect on it");
+  assert.equal(definition.concentration, undefined, "the area holds the concentration");
+  assert.deepEqual(triggers.map(trigger => [trigger.on, trigger.action.id, trigger.action.tags]), [
+    [["area.entered"], "action:srd-test-field:lasting", ["school:abjuration", "spell:antimagic-field"]],
+    [["area.entered"], "action:srd-test-field:lasting-summons", ["school:abjuration", "spell:antimagic-field"]]],
+    "its triggers carry the spell's identity but not `spell` or `magical`: another field neither bars nor silences them");
+  const [antimagic, winked] = triggers.map(trigger => trigger.action.effects[0]);
+  assert.deepEqual([antimagic, winked].map(effect => [effect.name, effect.slug, effect.metadata, effect.saveOutcomePolicy]),
+    [["Antimagic", "antimagic", {endsWhen: "leavesArea"}, undefined], ["Winked Out", "winked-out", {endsWhen: "leavesArea"}, undefined]],
+    "both held while in it whatever happens (heldOnly)");
+  assert.deepEqual(antimagic.ruleElements.map(rule => rule.type), ["Forbid", "Unaffected", "Suppress"]);
+  assert.deepEqual(winked.ruleElements.map(rule => [rule.type, rule.data]), [["Unaffected", {actions: {}}], ["Forbid", {actions: {}}],
+    ["ResourceCap", {resources: ["movement"], maximum: 0}]]);
+  assert.equal(triggers[0].action.targeting, undefined, "Antimagic on everyone in it");
+  assert.deepEqual(triggers[1].action.targeting, {eligible: {atLeast: {path: "summon.castLevel", value: 0}}}, "Winked Out on an ongoing spell's summon");
+  assert.equal(item.flags.wildpath.conversion.notes.length, 1);
+  assert.match(item.flags.wildpath.conversion.notes[0], /^Antimagic Field: .* are by hand$/u, "the utility and concentration notes are gone");
+  // What the field's parts miss is named for the GM: an untagged feature's Magic action, a creature appearing in it, auras.
+  for ( const gap of ["feature's Magic action", "teleporting into it", "appears in it", "an aura's rules crossing its edge", "transformations"] ) {
+    assert.ok(item.flags.wildpath.conversion.notes[0].includes(gap), gap);
+  }
+  // Its row is keyed on the spell, not on its shape: another self-centred utility spell stays a manual Action.
+  const other = convertItem(field("test-field")).items[0];
+  assert.equal(other.system.definition.area, undefined);
+  assert.match(other.flags.wildpath.conversion.notes[0], /^not automated \(utility\b/u);
+  // The SRD document, as reconverted.
+  const fs = await import("node:fs");
+  const srd = JSON.parse(fs.readFileSync("packs/_source/srd-items/antimagic-field-phbsplAntimagicF.json", "utf8"));
+  assert.deepEqual(validateActionDefinition(srd.system.definition).errors, []);
+  assert.deepEqual([srd.system.definition.area.persistence.includesAnchor, srd.system.definition.area.persistence.dispellable,
+    srd.system.definition.area.persistence.triggers.length], [true, false, 2]);
+  assert.equal(srd.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")), false);
+});
+
+test("Simulacrum copies a touched Beast or Humanoid, and a spell lasting until dispelled has a dispellable summon (wave D SI1)", async () => {
+  const simulacrum = identifier => ({_id: "testSimulacrum01", name: "Test Copy", type: "spell", effects: [], system: {source: SRD, identifier,
+    level: 7, school: "ill", preparation: {mode: "prepared"}, properties: ["vocal", "somatic", "material"],
+    activation: {type: "hour", value: 12}, range: {units: "touch"}, duration: {value: "", units: "disp"},
+    target: {affects: {type: "creature", count: "1"}, template: {}},
+    activities: {a: activity("utility", {name: "Create Simulacrum", duration: {units: "inst", override: false}})}}});
+  const [item] = convertItem(simulacrum("simulacrum")).items;
+  const definition = item.system.definition;
+  assert.deepEqual(validateActionDefinition(definition).errors, []);
+  assert.deepEqual([definition.range, definition.targeting], [{type: "touch", distance: {value: 5, unit: "ft"}},
+    {type: "single", required: true, count: 1, eligible: {oneOf: {path: "actor.system.details.type", values: ["beast", "humanoid"]}}}]);
+  const {rules, ...summon} = definition.summon;
+  assert.deepEqual(summon, {copyTarget: {pools: {"spell-slot": "full", "heroic-inspiration": "empty"}}, limit: 1, initiative: "own",
+    leavesAtDeath: true, system: {details: {type: "construct"}, dyingMode: "dies"}, dispellable: true},
+    "full slots, no Heroic Inspiration (Q137 (b)); its own Initiative though it acts on its caster's turn (Q32); gone at 0 Hit Points, on a recast and when dispelled");
+  assert.deepEqual(rules.map(rule => [rule.type, rule.data]), [
+    ["Modifier", {domains: ["resources.health.max.multiplier"], modifierType: "untyped", value: 0.5}],
+    ["Forbid", {actions: {tagsAny: ["spell:simulacrum", "rest", "level-up", "restore:spell-slot"]}}],
+    ["ResourceCap", {resources: ["healing"], maximum: 0}]], "half Hit Points; no recast, rest, level or slot back (Q92 (h)); no healing");
+  assert.equal(item.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")), false);
+  assert.ok(item.flags.wildpath.conversion.notes.some(note => /^Simulacrum: its repair .* is by hand$/u.test(note)));
+  // Its row is keyed on the spell: another utility spell lasting until dispelled stays a manual Action, with no summon.
+  const other = convertItem(simulacrum("test-copy")).items[0];
+  assert.equal(other.system.definition.summon, undefined);
+  assert.match(other.flags.wildpath.conversion.notes[0], /^not automated \(utility\b/u);
+
+  // The `disp` reader: any spell's summon lasting until dispelled, not a timed one, nor an activity whose own duration is
+  // instantaneous (Secret Chest's recalled chest), nor a magic item's.
+  const creatures = {flame00000000001: "Compendium.wildpath.srd-creatures.Actor.flame00000000001"};
+  const summoning = ({type="spell", duration={value: "", units: "disp"}, own={override: false}}={}) => convertItem({_id: "testFlame0000001",
+    name: "Test Flame", type, system: {source: SRD, ...((type === "spell") ? {level: 2, preparation: {mode: "prepared"}} : {type: {value: "wondrous"}}),
+      activation: {type: "action"}, range: {units: "touch"}, duration, activities: {a: activity("summon", {profiles: [{_id: "p1",
+        uuid: "Compendium.dnd5e.actors24.Actor.flame00000000001", count: "", level: {min: null, max: null}}], bonuses: {}, summon: {mode: ""},
+        duration: {units: "inst", ...own}})}}}, {creatures}).items.find(entry => entry.system.definition?.summon)?.system.definition.summon;
+  assert.equal(summoning().dispellable, true);
+  assert.equal(summoning({duration: {value: "1", units: "hour"}}).dispellable, undefined, "a timed one is lasting already");
+  assert.equal(summoning({own: {override: true}}).dispellable, undefined);
+  assert.equal(summoning({type: "equipment"}).dispellable, undefined);
+
+  // The SRD documents, as reconverted.
+  const fs = await import("node:fs");
+  const read = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${name}.json`, "utf8")).system.definition;
+  assert.deepEqual(validateActionDefinition(read("simulacrum-phbsplSimulacrum")).errors, []);
+  assert.deepEqual(["simulacrum-phbsplSimulacrum", "continual-flame-phbsplContinualF", "programmed-illusion-phbsplProgrammed",
+    "secret-chest-recall-chest-1q6to4q1bfrook00"].map(name => read(name).summon.dispellable), [true, true, true, undefined]);
+  assert.equal(read("simulacrum-phbsplSimulacrum").summon.leavesAtDeath, true);
+});
+
+test("Magic Jar is converted from the possession parts, a possession is tagged and a ward says so (wave D MJ1)", async () => {
+  const {automationTriggers} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const {forbiddingRule, resourceCapsFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const jar = identifier => convertItem({_id: "testMagicJar0001", name: "Test Jar", type: "spell", effects: [{_id: "catatonic", name: "Catatonic",
+    statuses: ["silenced"]}], system: {source: SRD, identifier, level: 6, school: "nec", preparation: {mode: "prepared"},
+    properties: ["vocal", "somatic", "material"], activation: {type: "minute", value: 1}, range: {units: "self"}, duration: {value: "", units: "disp"},
+    target: {affects: {}, template: {}}, activities: {
+      a: activity("utility", {_id: "cast", name: "Cast and Transfer Soul", effects: [{_id: "catatonic"}]}),
+      b: activity("save", {_id: "possess", name: "Possess Humanoid", sort: 1, range: {value: "100", units: "ft", override: true},
+        target: {affects: {count: "1", type: "creature"}, template: {}, override: true},
+        save: {ability: ["cha"], dc: {calculation: "spellcasting", formula: ""}}, damage: {parts: []}}),
+      c: activity("utility", {_id: "return", name: "Return from Host", sort: 2})}}}).items;
+  const byName = (items, name) => items.find(item => item.name.includes(name)).system.definition;
+  const items = jar("magic-jar");
+  const [cast, possess, back] = ["Cast", "Possess", "Return"].map(name => byName(items, name));
+  for ( const definition of [cast, possess, back] ) assert.deepEqual(validateActionDefinition(definition).errors, []);
+
+  // Cast: a gear Item as the container, bound one at a time, and the caster's soul in it.
+  assert.deepEqual(cast.requires, {not: {hasCondition: "magic-jar-vessel"}}, "not again while its soul is in a container");
+  assert.deepEqual(cast.configuration.at(-1).optionsFrom, {type: "gear", kinds: ["other"]});
+  // No `limit`: an older binding passing it would end as a real ending, its Trigger ending the new cast's state.
+  assert.deepEqual([cast.enchant.choiceId, cast.enchant.key, cast.enchant.limit], ["vessel", "magic-jar", undefined]);
+  assert.deepEqual(cast.enchant.effects[0].ruleElements[0].data.action.ends, {statuses: ["magic-jar-vessel"]}, "the container lost ends the soul's state");
+  const [soul] = cast.effects;
+  assert.deepEqual([cast.effects.length, soul.type, soul.statuses], [1, "effect", ["magic-jar-vessel"]], "no Silenced (Possess has a Verbal component)");
+  // In the container: no movement or Reaction and no Action but Magic Jar's; in a host none of that.
+  const owners = [{ruleElements: soul.ruleElements}];
+  const jarred = {conditions: ["magic-jar-vessel"]};
+  const hosted = {conditions: ["magic-jar-vessel", "magic-jar-possessing"]};
+  assert.deepEqual(resourceCapsFromRuleElements(owners, jarred), {movement: 0, reaction: 0});
+  assert.deepEqual(resourceCapsFromRuleElements(owners, hosted), {});
+  assert.ok(forbiddingRule(owners, {id: "action:fire-bolt", tags: ["spell", "spell:fire-bolt"]}, jarred), "another spell");
+  assert.ok(forbiddingRule(owners, {id: "common:dash", tags: []}, jarred), "a common Action");
+  assert.equal(forbiddingRule(owners, possess, jarred), null, "Possess Humanoid");
+  assert.equal(forbiddingRule(owners, {id: "action:fire-bolt", tags: ["spell", "spell:fire-bolt"]}, hosted), null, "its own spells in a host");
+  // Its Triggers: a Trigger's Action skips its own `requires` (an authority Action), so each is gated by its Trigger's predicate.
+  const fired = (type, context, data={}) => automationTriggers({id: "caster", items: [], effects: []}, {type, data}, context,
+    [{id: "soul", name: "Magic Jar", system: {ruleElements: soul.ruleElements}}]).map(entry => entry.id.split(":").at(-1));
+  // Every ending of the spell ends its container's binding too, so a container kept after it is none.
+  assert.deepEqual(fired("effect.ended", {conditions: [], form: {distance: null}}), ["magic-jar.container-released"],
+    "in the container: the soul just goes home");
+  assert.deepEqual(fired("effect.ended", {conditions: ["magic-jar-possessing"], form: {distance: 60}}),
+    ["magic-jar.soul-returns", "magic-jar.container-released"]);
+  assert.deepEqual(fired("effect.ended", {conditions: ["magic-jar-possessing"], form: {distance: null}}),
+    ["magic-jar.soul-returns", "magic-jar.container-released"], "unmeasured is not far");
+  assert.deepEqual(fired("effect.ended", {conditions: ["magic-jar-possessing"], form: {distance: 105}}),
+    ["magic-jar.soul-returns", "magic-jar.body-too-far", "magic-jar.container-released"], "past 100 feet of its body: back, then Dead");
+  assert.deepEqual(fired("form.dropped", {}, {formRef: "Actor.host", died: true, distance: 100}), ["magic-jar.host-died"]);
+  assert.deepEqual(fired("form.dropped", {}, {formRef: "Actor.host", died: true}), ["magic-jar.host-died"]);
+  assert.deepEqual(fired("form.dropped", {}, {formRef: "Actor.host", died: true, distance: 110}), ["magic-jar.host-died-far"]);
+  // A host that fell Unconscious (it makes death saves) did not die: the soul is back in the container, nothing more.
+  assert.deepEqual(fired("form.dropped", {}, {formRef: "Actor.host", died: false, distance: 30}), [], "an Unconscious host");
+  assert.deepEqual(fired("form.dropped", {}, {formRef: "Actor.host", died: false, distance: 110}), [], "an Unconscious host far away");
+  const rule = id => soul.ruleElements.find(entry => entry.id === id).data.action;
+  assert.deepEqual(rule("magic-jar.container-released").ends, {enchantments: ["magic-jar"]});
+  assert.deepEqual(rule("magic-jar.soul-returns").transform, {revert: true});
+  assert.deepEqual([rule("magic-jar.host-died").save.ability, rule("magic-jar.host-died").effects],
+    ["presence", [{id: "effect-1", type: "condition", conditionId: "dead", saveOutcomePolicy: "failure"}]], "its own spellcasting DC, Dead on a failure");
+  assert.deepEqual(rule("magic-jar.host-died-far").effects, [{id: "effect-1", type: "condition", conditionId: "dead"}]);
+
+  // Possess Humanoid: a seen Humanoid's body, standing in its place, its soul Trapped; the caster's own statistics but those.
+  assert.ok(possess.tags.includes("possession"));
+  assert.deepEqual(possess.requires.all.slice(0, 2), [{hasCondition: "magic-jar-vessel"}, {not: {hasCondition: "magic-jar-possessing"}}]);
+  assert.deepEqual(possess.targeting.eligible.all[1], {equals: {path: "actor.system.details.type", value: "humanoid"}});
+  assert.deepEqual([possess.swap, possess.transform.formFrom, possess.transform.copies, possess.transform.hitPoints, possess.transform.inPlace,
+    possess.transform.status, possess.transform.keepItemTypes.includes("gear")], [true, "target", [], "form", true, "magic-jar-possessing", false]);
+  assert.deepEqual(possess.effects.map(effect => [effect.conditionId ?? effect.name, effect.saveOutcomePolicy]),
+    [["trapped", "failure"], ["Magic Jar: resisted", "success"]]);
+  // Return from Host: only in a host within 100 feet of the container.
+  assert.deepEqual(back.transform, {revert: true});
+  const returns = (conditions, distance) => evaluatePredicate(back.requires, {conditions, form: {distance}}).ok;
+  assert.deepEqual([returns(["magic-jar-possessing"], 100), returns(["magic-jar-possessing"], 105), returns(["magic-jar-possessing"], null),
+    returns([], 0)], [true, false, true, false]);
+  assert.equal(items.find(item => item.name.includes("Return")).flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")), false);
+  assert.ok(items.flatMap(item => item.flags.wildpath.conversion.notes).some(note => note.includes("returning from the container to your body")),
+    "the spell's other way out of the container is in its note");
+  // Its rows are keyed on the spell: another identifier keeps dnd5e's catatonic Silenced and a manual Return.
+  const other = jar("test-jar");
+  assert.deepEqual(byName(other, "Cast").effects.map(effect => effect.conditionId), ["silenced"], "dnd5e's silenced status is the Silenced condition");
+  assert.equal(byName(other, "Return").transform, undefined);
+
+  // The possession reader: a save whose failure possesses (2024 "Failure: ... is possessed", 2014 "or be possessed").
+  const possession = (text, data={save: {ability: ["cha"], dc: {calculation: "", formula: "13"}}, damage: {parts: []}}) => convertItem({
+    _id: "testPossession01", name: "Possession", type: "feat", effects: [], system: {source: SRD, description: {value: `<p>${text}</p>`},
+      activities: {a: activity(data.save ? "save" : "utility", data)}}}).items[0].system.definition.tags ?? [];
+  assert.ok(possession("Charisma Saving Throw: DC 13. Failure: The target is possessed by the ghost.").includes("possession"));
+  assert.ok(possession("One Humanoid must succeed on a DC 13 Charisma saving throw or be possessed by the ghost.").includes("possession"));
+  assert.equal(possession("Charisma Saving Throw: DC 13. Failure: The target has the Charmed condition. A possessed creature is calm.")
+    .includes("possession"), false, "not another sentence's");
+  assert.equal(possession("Failure: The target is possessed.", {}).includes("possession"), false, "no save");
+  // The ward reader: an effect whose words say its creature "can't be possessed", given without a save.
+  const ward = (description, save=null) => convertItem({_id: "testWard00000001", name: "Test Ward", type: "spell", effects: [{_id: "ward",
+    name: "Warded", description, changes: []}], system: {source: SRD, level: 1, preparation: {mode: "prepared"}, activation: {type: "action"},
+    range: {units: "touch"}, target: {affects: {count: "1", type: "creature"}, template: {}}, activities: {a: activity(save ? "save" : "utility",
+      {effects: [{_id: "ward"}], ...(save ? {save, damage: {parts: []}} : {})})}}}).items[0].system.definition.effects?.[0]?.ruleElements ?? [];
+  assert.deepEqual(ward("<p>The target also can’t be possessed by or gain the Charmed condition from them.</p>").at(-1),
+    {schemaVersion: 1, id: "unpossessed", type: "Unaffected", data: {actions: {tagsAny: ["possession"]}}});
+  assert.equal(ward("<p>If the target is already possessed, it has Advantage.</p>").some(entry => entry.type === "Unaffected"), false);
+  assert.equal(ward("<p>The target can't be possessed.</p>", {ability: ["wis"], dc: {calculation: "spellcasting", formula: ""}})
+    .some(entry => entry.type === "Unaffected"), false, "not what a failed save gives");
+
+  // The SRD documents, as reconverted.
+  const fs = await import("node:fs");
+  const read = (pack, name) => JSON.parse(fs.readFileSync(`packs/_source/${pack}/${name}.json`, "utf8"));
+  const srd = name => read("srd-items", name).system.definition;
+  for ( const name of ["magic-jar-cast-and-transfer-soul-phbsplMagicJar00", "magic-jar-possess-humanoid-1h80c37180kn4d00",
+    "magic-jar-return-from-host-1hhzxs68t4eky000"] ) assert.deepEqual(validateActionDefinition(srd(name)).errors, []);
+  assert.deepEqual(srd("magic-jar-possess-humanoid-1h80c37180kn4d00").effects.map(effect => effect.conditionId ?? effect.name),
+    ["incapacitated", "Trapped Soul", "trapped", "Magic Jar: resisted"], "dnd5e's Incapacitated and still body, and Trapped");
+  const ghost = read("srd-creatures", "ghost-mmGhost000000000").items.find(item => item.name === "Possession").system.definition;
+  assert.deepEqual(ghost.tags, ["possession", "creature:ghost"]);
+  assert.deepEqual(ghost.targeting.eligible, {all: [{equals: {path: "seenBySource", value: true}},
+    {equals: {path: "actor.system.details.type", value: "humanoid"}}]}, "one Humanoid it sees (dnd5e's \"Humanioid\")");
+  for ( const name of ["protection-from-evil-and-good-phbEvilAndGoodPr", "staff-of-the-magi-protection-from-evil-and-good-7a0v9i1fj0ckk000"] ) {
+    const protectedBy = [{ruleElements: srd(name).effects[0].ruleElements}];
+    assert.ok(unaffectingRule(protectedBy, ghost), `${name}: a Ghost's Possession`);
+    assert.ok(unaffectingRule(protectedBy, srd("magic-jar-possess-humanoid-1h80c37180kn4d00")), `${name}: Magic Jar's`);
+    assert.equal(unaffectingRule(protectedBy, srd("magic-jar-return-from-host-1hhzxs68t4eky000")), null);
+  }
+});
+
+test("A capturing object's passive save is a lasting emanation that traps, and its tally uses become Free or nothing (wave D MI1)", async () => {
+  const fs = await import("node:fs");
+  const passive = {type: "special", value: null, override: false, condition: "Sees it"};
+  const tally = (name, value) => activity("utility", {_id: `act${name}`, name, activation: {type: "", override: false},
+    consumption: {targets: [{type: "itemUses", value, target: ""}]}});
+  const object = (text, activities) => ({_id: "testCapture00001", name: "Test Idol", type: "equipment", effects: [], system: {source: SRD,
+    identifier: "test-idol", type: {value: "wondrous"}, properties: ["mgc"], uses: {spent: 0, max: "12", recovery: []},
+    description: {value: text}, activities}});
+  const full = "<p>Any creature other than you that sees it while within 20 feet of the idol must succeed on a DC 14 Wisdom saving throw"
+    + " or be trapped inside it. Constructs, Oozes, and Undead succeed on the save automatically.</p><p>You can take a Magic action to free"
+    + " one creature trapped in the idol. The freed creature appears in the unoccupied space nearest to the idol.</p><p>If the idol is"
+    + " destroyed, all creatures it contains are freed.</p>";
+  const save = activity("save", {_id: "actSave", name: "", activation: passive, save: {ability: "wis", dc: {calculation: "", formula: "14"}}});
+  const converted = convertItem(object(full, {a: save, b: tally("Add Prisoner", "1"), c: tally("Free Prisoner", "-1")}));
+  const [gearItem, activate, free, ...rest] = converted.items;
+  assert.deepEqual([gearItem.type, activate.name, free.name, rest.length], ["gear", "Test Idol (Activate)", "Test Idol (Free Prisoner)", 0],
+    "the tally that adds a prisoner is no Action: the Trapped effects count them");
+  for ( const item of [activate, free] ) {
+    assert.deepEqual(validateActionDefinition(item.system.definition).errors, [], item.name);
+    assert.deepEqual(item.system.definition.costs, {allOf: []}, `${item.name}: its GM's, used from its own Token as a trap is`);
+    assert.deepEqual(item.system.ruleElements, [], `${item.name}: no 12-use pool`);
+  }
+  assert.equal(gearItem.flags.wildpath.grants, undefined, "carried, it brings no trapping aura around its carrier");
+  const definition = activate.system.definition;
+  const {triggers, ...persistence} = definition.area.persistence;
+  assert.deepEqual([definition.range, definition.targeting, definition.area.shape, definition.area.size, persistence],
+    [{type: "self"}, {type: "area"}, "emanation", {value: 20, unit: "ft"}, {duration: null, concentration: false, endsWhen: "sourceDies"}]);
+  assert.deepEqual(definition.tags, ["magical"]);
+  const [trigger] = triggers;
+  assert.deepEqual(trigger.on, ["area.entered", "turn.started"]);
+  assert.deepEqual([trigger.action.costs, trigger.action.save, trigger.action.targeting], [{allOf: []}, {ability: "wits", dc: {value: 14}},
+    {eligible: {all: [{equals: {path: "seesSource", value: true}},
+      {not: {oneOf: {path: "actor.system.details.type", values: ["construct", "ooze", "undead"]}}}]}}]);
+  assert.deepEqual(trigger.action.effects, [{id: "trapped", type: "condition", conditionId: "trapped", saveOutcomePolicy: "failure",
+    metadata: {returns: "source", endsWhen: "sourceDies"}}]);
+  assert.deepEqual([free.system.definition.range, free.system.definition.targeting, free.system.definition.effects, free.system.definition.restores],
+    [{type: "special"}, {type: "single", required: true, count: 1, sourceCondition: "trapped"},
+      [{id: "freed", type: "condition", conditionId: "trapped", levels: -1}], undefined], "Free reaches only its own prisoner and gives no use back");
+  assert.deepEqual(converted.notes, ["capture: its Actions are its GM's, used from its own object Token (where its user must be to activate it, "
+    + "and the action that costs, are by hand); deactivating it (delete its area), Advantage for a creature that knows its nature, sparing its "
+    + "user, a thirteenth prisoner freeing one at random, and talking to a prisoner are by hand"], "no passive or utility note is left");
+
+  // Only what its text says: no sight, no spared types, no landing beside it and nothing ending with it.
+  const bare = convertItem(object("<p>Each creature within 10 feet of the idol must succeed on a DC 14 Wisdom saving throw or be trapped.</p>",
+    {a: save})).items.find(item => item.type === "action").system.definition;
+  assert.deepEqual([bare.area.size.value, bare.area.persistence.endsWhen, bare.area.persistence.triggers[0].action.targeting,
+    bare.area.persistence.triggers[0].action.effects[0].metadata], [10, undefined, undefined, undefined]);
+
+  // The qualifiers after its reach are read as a 2014 aura's are (aroundEligible); one not read leaves the sentence unread.
+  const eligibleOf = text => convertItem(object(text, {a: save})).items.find(item => item.type === "action")?.system.definition.area
+    ?.persistence.triggers[0].action.targeting?.eligible;
+  assert.deepEqual(eligibleOf("<p>Each creature within 30 feet of the gem that can see it and that isn't an undead must succeed on a DC 14"
+    + " Wisdom saving throw or be trapped.</p>"), {all: [{equals: {path: "seesSource", value: true}}, {not: {any: [
+      {equals: {path: "actor.system.details.type", value: "undead"}}, {equals: {path: "actor.system.details.subtype", value: "undead"}}]}}]});
+  for ( const text of ["<p>Each creature within 30 feet of the gem that is evil must succeed on a DC 14 Wisdom saving throw or be trapped.</p>",
+    "<p>Any creature you choose within 30 feet of the gem must succeed on a DC 14 Wisdom saving throw or be trapped.</p>"] ) {
+    assert.deepEqual(convertItem(object(text, {a: save})).notes, ['"save" is passive or triggered: not automated'], text);
+  }
+
+  // Not a capture: a save its user takes an action for (an Iron Flask's), or a passive save without the sentence, stays as it was.
+  const active = convertItem(object(full, {a: activity("save", {name: "", save: {ability: "wis", dc: {formula: "14"}}})})).items
+    .find(item => item.type === "action").system.definition;
+  assert.equal(active.area, undefined);
+  assert.deepEqual(convertItem(object("<p>A creature must succeed on a DC 14 Wisdom saving throw or be trapped.</p>", {a: save})).notes,
+    ['"save" is passive or triggered: not automated']);
+
+  // The SRD Mirror of Life Trapping, reconverted.
+  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
+    .find(file => file.startsWith(prefix))}`, "utf8"));
+  const mirror = read("mirror-of-life-trapping-activate-").system.definition;
+  assert.deepEqual([mirror.costs, mirror.area.size.value, mirror.area.persistence.endsWhen], [{allOf: []}, 30, "sourceDies"]);
+  assert.equal(read("mirror-of-life-trapping-1bsx5q21rxcth800").flags.wildpath.grants, undefined);
+  const sprung = mirror.area.persistence.triggers[0].action;
+  assert.deepEqual([sprung.save, sprung.targeting.eligible, sprung.effects[0].metadata], [{ability: "presence", dc: {value: 15}},
+    {all: [{equals: {path: "seesSource", value: true}}, {not: {oneOf: {path: "actor.system.details.type", values: ["construct"]}}}]},
+    {returns: "source", endsWhen: "sourceDies"}]);
+  assert.equal(read("mirror-of-life-trapping-free-trapped-creature-").system.definition.targeting.sourceCondition, "trapped");
+  assert.equal(fs.readdirSync("packs/_source/srd-items").some(file => file.startsWith("mirror-of-life-trapping-add-")), false);
+});
+
+test("a spell holding another of its caster's spells is read from its wording: a spells choice, a second slot and a stored cast (wave D CO1)", async () => {
+  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+  const choose = "Choose a spell of level 3 or lower that you can cast, that has a casting time of an action, and that can target you.";
+  const rest = " You cast that spell—called the held spell—as part of casting <em>Test Hold</em>, expending spell slots for both, but the held"
+    + " spell doesn't come into effect. Instead, it takes effect when a certain trigger occurs.";
+  const again = " If you cast this spell again, the effect of another <em>Test Hold</em> spell on you ends.";
+  const hold = text => convertItem({_id: "testHoldSpell001", name: "Test Hold", type: "spell", img: "icons/svg/clockwork.svg", effects: [],
+    system: {source: SRD, identifier: "test-hold", level: 4, school: "abj", preparation: {mode: "prepared"}, properties: ["vocal"],
+      activation: {type: "minute", value: 10}, range: {units: "self"}, duration: {value: "10", units: "day"}, target: {affects: {type: "self"}, template: {}},
+      description: {value: `<p>${text}</p>`}, activities: {a: activity("enchant", {name: "Create Hold", activation: {type: "action", override: false}})}}}).items[0];
+  const item = hold(choose + rest + again);
+  const definition = item.system.definition;
+  assert.deepEqual(validateActionDefinition(definition).errors, []);
+  assert.deepEqual([definition.range, definition.targeting, definition.costs], [{type: "self"}, {type: "self"}, {allOf: []}]);
+  assert.deepEqual(definition.configuration.map(choice => choice.id), ["spell-slot", "stored-spell", "stored-slot"],
+    "its own slot first, so it is cast at its own level");
+  const [, chosen, slot] = definition.configuration;
+  assert.deepEqual(chosen.optionsFrom, {type: "spells", slotChoice: "stored-slot", actions: {all: [{atMost: {path: "spellLevel", value: 3}},
+    {tagsAll: ["cost:action"]}, {any: [{equals: {path: "targeting.type", value: "self"}}, {all: [{oneOf: {path: "targeting.type",
+      values: ["single", "multiple"]}}, {not: {equals: {path: "targeting.notSelf", value: true}}}]}]}]}});
+  assert.deepEqual([slot.cost.anyOf.length, slot.cost.anyOf[0], slot.metadata, slot.levelByResourceId["spell-slot.1"]], [10, [], {freeCastLevel: 0}, 1],
+    "a free option for a cantrip, then every slot");
+  assert.deepEqual(definition.effects, [{id: "test-hold", type: "effect", name: "Test Hold", img: "icons/svg/clockwork.svg", slug: "test-hold",
+    ruleElements: [], duration: {value: 10, units: "days"}, stack: "separate", replacesEarlier: true,
+    storedCast: {action: "{{stored-spell}}", level: "{{stored-slot}}"}}]);
+  assert.deepEqual(item.flags.wildpath.conversion.notes, ["activation: 10 minute is not an action-economy cost",
+    "stored spell: deciding that its trigger occurred is the GM's (Release on its effect, on its caster's sheet), the stored spell's own choices are asked then; ending it when its material component leaves its caster is by hand"]);
+
+  // The engine reads it: the caster's spells the qualifiers allow, each holding the second slot to its level, bound into the effect.
+  const spell = (id, level, {cost="action", targeting={type: "single"}}={}) => ({id, type: "action", name: id, system: {definition: {schemaVersion: 1,
+    id: `action:${id}`, tags: ["spell"], costs: {allOf: [{capability: cost, amount: 1}]}, targeting, metadata: {spellLevel: level},
+    configuration: [{id: "spell-slot", type: "resource", label: "Slot", required: true, cost: {anyOf: [[{capability: `spell-slot.${level}`, amount: 1}]]},
+      levelByResourceId: {[`spell-slot.${level}`]: level}}]}}});
+  const own = {id: "hold", type: "action", name: "Test Hold", system: {definition}};
+  const items = [own, spell("cure", 1), spell("fly", 3), spell("big", 4), spell("ball", 3, {targeting: {type: "area"}}),
+    spell("quick", 1, {cost: "bonus-action", targeting: {type: "self"}}), spell("bond", 2, {targeting: {type: "single", notSelf: true}})];
+  const actor = {items, system: {pools: []}};
+  for ( const entry of items ) entry.actor = actor;
+  const read = actionDefinitionFromItem(own).definition;
+  assert.deepEqual(read.configuration.find(choice => choice.id === "stored-spell").options.map(option => option.value), ["cure", "fly"],
+    "not above 3rd level, an area spell, a Bonus Action one nor one never targeting its caster");
+  const pools = [1, 2, 3, 4].map(level => ({id: `spell-slot.${level}`, label: `Level ${level}`, value: 1, max: 1}));
+  const configured = resolveActionConfiguration({definition: read, actorSystem: {resources: {action: {value: 1, max: 1}}, pools},
+    choices: {"spell-slot": {resourceId: "spell-slot.4"}, "stored-spell": "cure", "stored-slot": {resourceId: "spell-slot.2"}}});
+  assert.equal(configured.ok, true, JSON.stringify(configured.errors));
+  assert.equal(configured.configuration.castingLevel, 4);
+  assert.deepEqual(configured.configuration.effectiveDefinition.effects[0].storedCast, {action: "cure", level: 2});
+
+  // Without the recast sentence, a casting refreshes as any effect does; a qualifier the read does not know, or no
+  // second slot, leaves the spell unread.
+  const plain = hold(choose + rest).system.definition.effects[0];
+  assert.deepEqual([plain.stack, plain.replacesEarlier, plain.storedCast], [undefined, undefined, {action: "{{stored-spell}}", level: "{{stored-slot}}"}]);
+  for ( const text of [choose.replace("that can target you", "that deals damage") + rest, choose + rest.replace("expending spell slots for both", "expending a spell slot")] ) {
+    const unread = hold(text);
+    assert.equal(unread.system.definition.effects, undefined);
+    assert.match(unread.flags.wildpath.conversion.notes[0], /^not automated \(enchant\)/u);
+  }
+
+  // The SRD Contingency, as reconverted.
+  const fs = await import("node:fs");
+  const contingency = JSON.parse(fs.readFileSync("packs/_source/srd-items/contingency-phbsplContingenc.json", "utf8"));
+  assert.deepEqual(validateActionDefinition(contingency.system.definition).errors, []);
+  assert.deepEqual(contingency.system.definition.configuration.map(choice => choice.id), ["spell-slot", "stored-spell", "stored-slot"]);
+  assert.equal(contingency.system.definition.configuration[1].optionsFrom.actions.all[0].atMost.value, 5);
+  assert.deepEqual(contingency.system.definition.effects.map(effect => [effect.slug, effect.duration, effect.stack, effect.replacesEarlier]),
+    [["contingency", {value: 10, units: "days"}, "separate", true]]);
+  assert.equal(contingency.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")), false);
+});
+
+test("a stat block's AC: an unarmored calculation is its own formula, a flat AC with no value is none (gap read-flat-ac)", () => {
+  // A synthetic stat block: Dexterity 16 (+3), Wisdom 16 (+3), Constitution 12 (+1), no worn armor.
+  const shield = {_id: "shield0000000001", name: "Shield", type: "equipment", system: {source: SRD, equipped: true,
+    type: {value: "shield"}, armor: {value: 2}}};
+  const block = (ac, items=[]) => ({_id: "acblock000000001", name: "Warded Rogue", type: "npc", system: {source: SRD,
+    details: {cr: 1}, abilities: {dex: {value: 16}, con: {value: 12}, wis: {value: 16}}, attributes: {hp: {max: 20},
+      movement: {walk: "30"}, ac}, traits: {size: "med"}}, items});
+  // A flat or natural AC with no value types none (the runtime's unarmored AC stands) and says it is not the source's;
+  // every other read here has no AC note.
+  const read = ({ac, items}) => {
+    const converted = convertActor(block(ac, items));
+    const value = converted.actor.system.defenses.ac.value;
+    assert.deepEqual(converted.notes.filter(note => note.startsWith("AC:")),
+      value == null ? [`AC: "${ac.calc}" has no value, worked out as unarmored`] : []);
+    return value;
+  };
+  assertReads(read, {
+    reads: [
+      {name: "mage", text: {ac: {calc: "mage", flat: 16}}, expected: 16},
+      {name: "mage with a shield", text: {ac: {calc: "mage"}, items: [shield]}, expected: 18},
+      {name: "unarmored monk", text: {ac: {calc: "unarmoredMonk"}}, expected: 16},
+      {name: "unarmored barbarian", text: {ac: {calc: "unarmoredBarb"}}, expected: 14},
+      {name: "unarmored barbarian with a shield", text: {ac: {calc: "unarmoredBarb"}, items: [shield]}, expected: 16},
+      {name: "flat with a value", text: {ac: {calc: "flat", flat: 11}}, expected: 11}
+    ],
+    misses: [
+      {name: "a hazard's flat AC with no value", text: {ac: {calc: "flat"}}},
+      {name: "natural with a blank value", text: {ac: {calc: "natural", flat: ""}}}
+    ]
+  });
+  // A Shield ends a monk's Unarmored Defense (the effect read's wearing.shield: false): 10 + Agility + Shield, not 16 + 2.
+  assert.equal(convertActor(block({calc: "unarmoredMonk"}, [shield])).actor.system.defenses.ac.value, 15);
+  // An unknown calculation is still worked out from worn armor, and says so.
+  const custom = convertActor(block({calc: "custom", formula: "12"}));
+  assert.equal(custom.actor.system.defenses.ac.value, 13);
+  assert.ok(custom.notes.includes("AC: \"custom\" worked out as worn armor"));
 });

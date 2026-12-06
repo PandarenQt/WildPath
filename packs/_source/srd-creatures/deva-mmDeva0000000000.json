@@ -342,14 +342,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {
@@ -963,7 +956,8 @@
             "spell:commune",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [

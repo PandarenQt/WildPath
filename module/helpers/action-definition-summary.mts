@@ -30,8 +30,8 @@ export function summarizeActionDefinition(definition: Data | null | undefined,
     attack?: {type?: string; defenseKey?: string; properties?: string[]; proficient?: boolean}; save?: {ability?: string; dc?: {value?: number}};
     check?: {ability?: string; skill?: string; dc?: {value?: number}};
     damage?: Array<{expression?: DiceLike; damageType?: string}>; healing?: Array<{expression?: DiceLike}>;
-    effects?: Array<{type?: string; conditionId?: string; name?: string}>; transform?: {formRef?: string; choiceId?: string; revert?: boolean};
-    summon?: {actorRef?: string; choiceId?: string; count?: number; concentration?: boolean}; configuration?: unknown[];
+    effects?: Array<{type?: string; conditionId?: string; name?: string}>; transform?: {formRef?: string; choiceId?: string; formFrom?: string; revert?: boolean};
+    summon?: {actorRef?: string; choiceId?: string; copyTarget?: unknown; count?: number; concentration?: boolean}; configuration?: unknown[];
     stabilize?: boolean};
   const lines: Array<[string, string | null]> = [
     ["WILDPATH.BUILDER.Section.costs", costText(d.costs) ?? localize("WILDPATH.BUILDER.Costs.Free")],
@@ -43,7 +43,8 @@ export function summarizeActionDefinition(definition: Data | null | undefined,
     ["WILDPATH.BUILDER.Section.range", d.range?.type ? `${d.range.type} ${d.range.distance?.value ?? d.range.normal?.value ?? ""}${
       d.range.long?.value ? `/${d.range.long.value}` : ""} ft` : null],
     ["WILDPATH.BUILDER.Section.area", d.area?.shape
-      ? `${d.area.shape} ${d.area.size?.value ?? "?"} ft${d.area.persistence ? ", lasting" : ""}` : null],
+      ? `${d.area.shape} ${((d.area.size?.value != null) && (typeof d.area.size.value === "object")) ? amountText(d.area.size.value)
+        : (d.area.size?.value ?? "?")} ft${d.area.persistence ? ", lasting" : ""}` : null],
     ["WILDPATH.BUILDER.Summary.Attack", d.attack ? `${d.attack.type ?? "?"} vs ${d.attack.defenseKey ?? "ac"}${d.attack.properties?.length
       ? ` (${d.attack.properties.join(", ")})` : ""}${d.attack.proficient ? ", proficient" : ""}` : null],
     ["WILDPATH.BUILDER.Summary.Save", d.save ? `${d.save.ability ?? "?"} DC ${d.save.dc?.value ?? "?"}` : null],
@@ -56,8 +57,9 @@ export function summarizeActionDefinition(definition: Data | null | undefined,
       ? d.effects.map(entry => entry.name ?? entry.conditionId ?? entry.type ?? "?").join(", ") : null],
     ["WILDPATH.BUILDER.Summary.Choices", d.configuration?.length ? String(d.configuration.length) : null],
     ["WILDPATH.BUILDER.Summary.Transform", d.transform
-      ? (d.transform.revert ? "revert" : d.transform.formRef ?? `choice ${d.transform.choiceId}`) : null],
-    ["WILDPATH.BUILDER.Summary.Summon", d.summon ? `${d.summon.actorRef ?? `choice ${d.summon.choiceId}`} ×${d.summon.count ?? 1}${
+      ? (d.transform.revert ? "revert" : d.transform.formRef ?? (d.transform.formFrom ? "body of target" : `choice ${d.transform.choiceId}`)) : null],
+    ["WILDPATH.BUILDER.Summary.Summon", d.summon ? `${d.summon.actorRef ?? ((d.summon.copyTarget != null) ? "copy of target"
+      : `choice ${d.summon.choiceId}`)} ×${d.summon.count ?? 1}${
       d.summon.concentration ? ", concentration" : ""}` : null],
     ["WILDPATH.BUILDER.Summary.Stabilize", d.stabilize ? "dying targets" : null]
   ];

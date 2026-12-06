@@ -25,7 +25,36 @@
       "conversion": {
         "notes": []
       },
-      "metamagic": "twinned"
+      "metamagic": "twinned",
+      "castOption": {
+        "choice": {
+          "id": "metamagic",
+          "label": "WILDPATH.METAMAGIC.Choice",
+          "none": "WILDPATH.METAMAGIC.None"
+        },
+        "value": "twinned",
+        "order": 2,
+        "name": "WILDPATH.METAMAGIC.Name.twinned",
+        "label": "WILDPATH.METAMAGIC.Cost",
+        "cost": {
+          "capability": "font-of-magic",
+          "amount": 1
+        },
+        "effects": [
+          {
+            "type": "scale-targets",
+            "level": 1,
+            "baseLevel": 0
+          },
+          {
+            "type": "add-tags",
+            "tags": [
+              "metamagic",
+              "metamagic:twinned"
+            ]
+          }
+        ]
+      }
     }
   }
 }

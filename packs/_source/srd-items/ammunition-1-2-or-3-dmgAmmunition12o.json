@@ -27,6 +27,16 @@
       "targeting": {
         "type": "self"
       },
+      "effects": [
+        {
+          "id": "destroyed",
+          "type": "item",
+          "item": "granting",
+          "outcome": "destroy",
+          "appliesTo": "source",
+          "withPool": true
+        }
+      ],
       "configuration": [
         {
           "id": "item",
@@ -48,17 +58,20 @@
             {
               "id": "0",
               "label": "Ammunition +1",
-              "value": "0"
+              "value": "0",
+              "rarity": "uncommon"
             },
             {
               "id": "1",
               "label": "Ammunition +2",
-              "value": "1"
+              "value": "1",
+              "rarity": "rare"
             },
             {
               "id": "2",
               "label": "Ammunition +3",
-              "value": "2"
+              "value": "2",
+              "rarity": "veryRare"
             }
           ]
         }
@@ -106,7 +119,8 @@
                   ]
                 }
               }
-            ]
+            ],
+            "lostOnHit": true
           },
           {
             "name": "Ammunition +2",
@@ -146,7 +160,8 @@
                   ]
                 }
               }
-            ]
+            ],
+            "lostOnHit": true
           },
           {
             "name": "Ammunition +3",
@@ -186,7 +201,8 @@
                   ]
                 }
               }
-            ]
+            ],
+            "lostOnHit": true
           }
         ]
       },

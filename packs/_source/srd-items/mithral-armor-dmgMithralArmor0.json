@@ -21,6 +21,53 @@
           }
         ]
       },
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "self"
+      },
+      "configuration": [
+        {
+          "id": "item",
+          "type": "select-one",
+          "label": "Item",
+          "required": true,
+          "options": [],
+          "optionsFrom": {
+            "type": "gear",
+            "kinds": [
+              "medium",
+              "heavy"
+            ]
+          }
+        }
+      ],
+      "enchant": {
+        "choiceId": "item",
+        "key": "mithral-armor",
+        "effects": [
+          {
+            "name": "Mithral Armor",
+            "img": "systems/dnd5e/icons/spell-tiers/spell2.webp",
+            "ruleElements": [],
+            "dropsRules": [
+              {
+                "type": "Modifier",
+                "domain": "speed"
+              },
+              {
+                "type": "RollMode",
+                "domain": "check.stealth"
+              }
+            ]
+          }
+        ],
+        "limit": {
+          "type": "constant",
+          "value": 1
+        }
+      },
       "label": "Mithral Armor"
     },
     "ruleElements": []
@@ -39,9 +86,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (enchant): using it spends its cost; its description says the rest"
-        ]
+        "notes": []
       },
       "price": 400,
       "rarity": "uncommon"

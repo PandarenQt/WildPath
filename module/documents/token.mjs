@@ -37,6 +37,20 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
     this.object?.initializeLightSource?.();
   }
 
+  /**
+   * An unlinked Token is created with its ActorDelta in its source. Created with `delta: null` (what
+   * `Actor#getTokenDocument().toObject()` gives), Foundry V14's server keeps the delta apart from the Token it saves,
+   * so the next write to the delta drops what the first wrote: a summon's controllers and ownership were lost once its
+   * bonuses were written, and its Player could not move it (live QA round 1). Foundry's client relinks only its own copy.
+   * @inheritDoc
+   */
+  async _preCreate(data, options, user) {
+    const allowed = await super._preCreate(data, options, user);
+    if ( allowed === false ) return false;
+    if ( !this.actorLink && this.actorId && !this._source?.delta ) this.updateSource({delta: {}});
+    return allowed;
+  }
+
   async _preUpdate(changed, operation, user) {
     const runtime = movementRuntime();
     if ( runtime?.prepareReactionCheckpoints && !isStagedMovementWrite(this, operation, changed) ) {

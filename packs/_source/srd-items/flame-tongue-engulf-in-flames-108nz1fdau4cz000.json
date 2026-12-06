@@ -45,6 +45,7 @@
       "enchant": {
         "choiceId": "item",
         "key": "flame-tongue",
+        "attunement": true,
         "effects": [
           {
             "name": "Ablaze",

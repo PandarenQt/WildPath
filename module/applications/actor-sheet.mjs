@@ -5,13 +5,16 @@ import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
 import {actorProficiencyBonus, resolveActorCheckStatistic, resolveActorDefense} from "../helpers/combat-statistics.mjs";
 import {levelUp} from "./level-up.mjs";
+import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {sourceRefDocument} from "../helpers/effect-sources.mjs";
+import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
+import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
 import {fitsSpellChoice, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
+import {variantSelect} from "../helpers/variants.mjs";
 
 /** Item types whose drop opens the level-up dialog (G8): a class's first level, a species or background. */
 const LEVELLED = new Set(["class", "species", "background"]);
@@ -31,11 +34,11 @@ function languageKey(entry) {
   return LANGUAGE_KEYS.find(key => (key === entry.toLowerCase()) || (languageLabel(key).toLowerCase() === entry.toLowerCase())) ?? entry;
 }
 
-/** A language a rule gives, in words: "Telepathy 120 ft.", "Any language (spoken)", "Elvish (Telepathic Bond)". */
+/** A language a rule gives, in words: "Telepathy 120 ft.", "Any language (spoken)", "Any language (written)", "Elvish (Telepathic Bond)". */
 function grantedLanguageLabel(grant) {
   const name = languageLabel(grant.language);
   const ranged = Number(grant.range) > 0 ? game.i18n.format("WILDPATH.LANGUAGES.Ranged", {language: name, range: grant.range}) : name;
-  const notes = [grant.spokenOnly ? "WILDPATH.LANGUAGES.Spoken" : null, grant.bond ? "WILDPATH.LANGUAGES.Bond" : null].filter(Boolean)
+  const notes = [grant.spokenOnly ? "WILDPATH.LANGUAGES.Spoken" : null, grant.writtenOnly ? "WILDPATH.LANGUAGES.Written" : null, grant.bond ? "WILDPATH.LANGUAGES.Bond" : null].filter(Boolean)
     .map(note => game.i18n.localize(note));
   return notes.length ? `${ranged} (${notes.join(", ")})` : ranged;
 }
@@ -77,6 +80,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       toggleSpellChoice: WildPathActorSheet.#onToggleSpellChoice,
       rollTest: WildPathActorSheet.#onRollTest,
       deleteEffect: WildPathActorSheet.#onDeleteEffect,
+      releaseEffect: WildPathActorSheet.#onReleaseEffect,
       enlargeFacility: WildPathActorSheet.#onEnlargeFacility,
       bastionMap: WildPathActorSheet.#onBastionMap,
       foundBastion: WildPathActorSheet.#onFoundBastion,
@@ -179,16 +183,33 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       context.challengeOptions = Object.fromEntries(CHALLENGE_RATINGS.map(value => [String(value), challengeLabel(value)]));
       context.challenge = String(this.actor.system.details?.threat ?? 0);
     }
+    // Which kind its stat block is, when some of its Actions are one kind's only (variants.mjs: "Web Bolt (Spider Only)").
+    // The GM's to pick: a summon's kind is fixed as it is cast, so its owner may not switch it for another kind's Actions.
+    context.variantOptions = variantSelect(this.actor.items, game.i18n.localize("WILDPATH.SHEET.VariantNone"));
+    if ( context.variantOptions ) {
+      context.variant = String(this.actor.flags?.wildpath?.variant ?? "");
+      context.variantEditable = this.isEditable && game.user.isGM;
+    }
     // Where each effect came from, by name (never a raw uuid).
     for ( const entry of context.effects ?? [] ) {
       const effect = this.actor.effects.get(entry.id);
       const source = sourceRefDocument(effect?.flags?.wildpath?.conditionEffect?.sourceRef ?? effect?.origin,
         {fromUuidSync: uuid => fromUuidSync(uuid, {strict: false})});
       entry.sourceName = (source && (source !== this.actor)) ? (source.name ?? null) : null;
+      // A GM may release the cast it holds (Contingency), its title naming the stored spell, an Item of the effect's giver;
+      // not while it is suppressed (an Antimagic Field), as releaseStored refuses it then.
+      const stored = (game.user.isGM && !effect?.disabled && !effect?.isSuppressed) ? storedCastOf(effect) : null;
+      const giver = stored ? effectGiverActor(effect, uuid => fromUuidSync(uuid, {strict: false})) ?? this.actor : null;
+      const label = stored ? storedReleaseLabel(giver.items?.get(stored.action)?.name ?? stored.action, stored.level) : null;
+      entry.release = label ? game.i18n.format(label.label, label.labelData) : null;
     }
-    // An Item's enchantments (an Artificer's infusions), each of which can be ended.
-    for ( const row of context.gearItems ?? [] ) row.enchantments = [...(this.actor.items.get(row.id)?.effects ?? [])]
-      .filter(effect => effect.flags?.wildpath?.enchantment).map(effect => ({id: effect.id, name: effect.name}));
+    // An Item's enchantments (an Artificer's infusions, a Luck Blade on a weapon Action), each of which can be ended, and
+    // attuned when the binding needs it (Q43).
+    for ( const row of [...(context.gearItems ?? []), ...(context.actionItems ?? [])] ) {
+      row.enchantments = [...(this.actor.items.get(row.id)?.effects ?? [])].filter(effect => effect.flags?.wildpath?.enchantment)
+        .map(effect => ({id: effect.id, name: effect.name, attunement: effect.flags.wildpath.enchantment.attunement ?? null,
+          attuned: effect.flags.wildpath.enchantment.attunement === "attuned"}));
+    }
     // Items and effects whose rules can't be read (they are skipped): named, so they can be opened and fixed.
     // A spell choice that can't be read is skipped too (`spellChoices`), so its feature is named here.
     context.brokenRules = [...this.actor.items, ...this.actor.effects]
@@ -294,12 +315,19 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       return null;
     }
     const moved = item.parent?.uuid === this.actor.uuid;
+    // A class's level is barred where it starts (`level-up`), before the Item exists; levelUp also runs for a species's,
+    // a background's or a feat's own choices, which stay open.
+    if ( !moved && (item.type === "class") && this.actor.forbidsActivity(["level-up"]) ) return null;
     const created = await super._onDropItem(event, item);
     // An enchanted Item (an infusion) handed over from another creature this user owns moves, not copies: two copies
-    // would both count against its creator's limit.
+    // would both count against its creator's limit. Moving it ends none of its enchantments (`effect.ended`).
     const from = item.parent;
     if ( created && !moved && (from?.documentName === "Actor") && from.isOwner
-      && [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment) ) await item.delete();
+      && [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment) ) await item.delete({wildpath: {ended: false}});
+    // Attunement belongs to a creature: what arrives attuned needs attuning again (Q107 (a)'s default).
+    const unattuned = (created && !moved) ? unattunedOnArrival(created) : null;
+    if ( unattuned?.system ) await created.update(unattuned.system);
+    if ( unattuned?.effects.length ) await created.updateEmbeddedDocuments("ActiveEffect", unattuned.effects);
     if ( created && !moved && LEVELLED.has(created.type) ) {
       await levelUp(this.actor, created, {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0});
     }
@@ -356,6 +384,8 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
   /** @this {WildPathActorSheet} */
   static async #onRest(event, target) {
     const recovery = target.dataset.recovery;
+    // A barred rest spends no Hit Dice either.
+    if ( this.actor.forbidsActivity(restTags(recovery)) ) return;
     // A short rest first asks which Hit Dice to spend (2024); closing that dialog cancels the rest.
     if ( recovery === "shortRest" ) {
       const dice = await WildPathActorSheet.#askHitDice(this.actor);
@@ -418,6 +448,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
 
   /** @this {WildPathActorSheet} The next level of a class. */
   static async #onLevelUp(event, target) {
+    if ( this.actor.forbidsActivity(["level-up"]) ) return;
     const item = this.actor.items.get(target.dataset.itemId);
     if ( item ) await levelUp(this.actor, item, {level: (Number(item.system.levels) || 1) + 1});
   }
@@ -476,23 +507,28 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     if ( item ) await item.update({"system.active": !item.system.active});
   }
 
-  /** 2024: a creature is attuned to at most three magic items at once. */
   /** End one of an Item's enchantments (an infusion): only its own rules go. */
   static async #onEndEnchantment(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     await item?.effects?.get(target.dataset.effectId)?.delete();
   }
 
+  /**
+   * 2024: a creature is attuned to at most three magic items at once: an Item, or a binding on one (`data-effect-id`: a
+   * Luck Blade on a Longsword, Q43).
+   */
   static async #onToggleAttuned(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
-    if ( !item ) return;
-    const attuning = item.system.attunement === "required";
+    const binding = target.dataset.effectId ? item?.effects?.get(target.dataset.effectId) : null;
+    if ( !item || (target.dataset.effectId && !binding) ) return;
+    const attuning = (binding ? binding.flags?.wildpath?.enchantment?.attunement : item.system.attunement) === "required";
     // 2024: three, and more with its rules' `attunement.max` Modifiers (a Thief's Use Magic Device: four).
-    const max = 3 + (Math.trunc(Number(this.actor.getStatistic?.("attunement.max")?.totalModifier)) || 0);
-    if ( attuning && (this.actor.items.filter(entry => entry.system?.attunement === "attuned").length >= max) ) {
+    const max = ATTUNEMENT_SLOTS + (Math.trunc(Number(this.actor.getStatistic?.("attunement.max")?.totalModifier)) || 0);
+    if ( attuning && (attunedCount(this.actor.items) >= max) ) {
       return void ui.notifications.warn(game.i18n.format("WILDPATH.SHEET.AttuneLimit", {max}));
     }
-    await item.update({"system.attunement": attuning ? "attuned" : "required"});
+    const value = attuning ? "attuned" : "required";
+    await (binding ? binding.update({"flags.wildpath.enchantment.attunement": value}) : item.update({"system.attunement": value}));
   }
 
   /** @this {WildPathActorSheet} */
@@ -516,6 +552,12 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
   /** @this {WildPathActorSheet} */
   static async #onDeleteEffect(event, target) {
     await this.#effectFor(target)?.deleteDialog();
+  }
+
+  /** @this {WildPathActorSheet} */
+  static async #onReleaseEffect(event, target) {
+    const effect = this.#effectFor(target);
+    if ( effect ) await game.wildpath?.automation?.releaseStored?.(effect);
   }
 
   #effectFor(target) {

@@ -64,6 +64,8 @@ export interface PublicResolutionResult {
     readonly unaffected?: readonly PublicRef[];
     /** Whose damage another creature took instead (`to`: Arrow-Catching Shield). */
     readonly redirected?: readonly {readonly target?: PublicRef | null; readonly to?: PublicRef | null}[];
+    /** Each target given more than one of the Action's instances, and how many (Magic Missile's darts). */
+    readonly shares?: readonly {readonly target?: PublicRef | null; readonly count?: number}[];
     readonly effects?: readonly {readonly target?: PublicRef | null; readonly conditionId?: string | null; readonly name?: string | null;
       readonly removed?: boolean | null}[];
   };
@@ -87,6 +89,8 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
   immune: "WILDPATH.CHAT.Outcome.Immune",
   unaffected: "WILDPATH.CHAT.Outcome.Unaffected",
   redirected: "WILDPATH.CHAT.Outcome.Redirected",
+  share: "WILDPATH.CHAT.Outcome.Share",
+  shareHint: "WILDPATH.CHAT.Outcome.ShareHint",
   checkSuccess: "WILDPATH.CHAT.Outcome.CheckSuccess",
   checkFailure: "WILDPATH.CHAT.Outcome.CheckFailure"
 });
@@ -114,6 +118,8 @@ export interface ResolutionCardTarget {
   readonly unaffected?: {readonly label: string} | null;
   /** Who took its damage instead, by name ("Redirected to Catcher"). */
   readonly redirected?: {readonly label: string; readonly name: string} | null;
+  /** How many of the Action's instances were sent at it, when more than one ("×3": three darts); `hint` names the count. */
+  readonly share?: {readonly label: string; readonly hint: string; readonly count: number} | null;
   /** The conditions and effects the Action gave it (or ended): a condition's lang key, an effect's own name. */
   readonly effects?: readonly {readonly label: string; readonly conditionId: string | null; readonly removed: boolean}[];
 }
@@ -157,6 +163,7 @@ export function createResolutionCardViewModel(result: PublicResolutionResult,
       });
       const name = textOrNull(target.name);
       const redirectedTo = textOrNull((result.outcomes?.redirected ?? []).find(entry => sameTarget(entry.target, target))?.to?.name);
+      const share = (result.outcomes?.shares ?? []).find(entry => sameTarget(entry.target, target))?.count ?? 0;
       return {
         name,
         uuid: name ? textOrNull(target.uuid ?? target.actorRef) : null,
@@ -169,6 +176,7 @@ export function createResolutionCardViewModel(result: PublicResolutionResult,
         ...((result.outcomes?.unaffected ?? []).some(spared => sameTarget(spared, target))
           ? {unaffected: {label: CHAT_OUTCOME_KEYS.unaffected}} : {}),
         ...(redirectedTo ? {redirected: {label: CHAT_OUTCOME_KEYS.redirected, name: redirectedTo}} : {}),
+        ...((share > 1) ? {share: {label: CHAT_OUTCOME_KEYS.share, hint: CHAT_OUTCOME_KEYS.shareHint, count: share}} : {}),
         ...(effects.length ? {effects} : {})
       };
     }),

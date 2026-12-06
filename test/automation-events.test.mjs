@@ -268,10 +268,155 @@ test("an effect that ends runs only its own effect.ended Triggers, on the active
   assert.deepEqual([intents[0].action.id, intents[0].intent.actorRef, intents[0].intent.targetRefs],
     ["action:haste-ended", "Actor.pc", [{actorRef: "Actor.pc", tokenId: "token-pc", sceneId: "scene"}]], "on its creature, as its own Action, on a Scene the GM is not viewing");
   assert.deepEqual(await automation.onEffectDeleted(ended, {wildpath: {ended: false}}), [], "a rollback or replacement is no ending");
+  assert.deepEqual(await automation.onEffectDeleted(ended, {wildpath: {endsAfterCommit: true}}, "gm"), [],
+    "its own transaction's deletion waits for the commit");
+  assert.equal((await automation.onEffectDeleted(ended, {wildpath: {endsAfterCommit: true}}, "player")).length, 1,
+    "another client's transaction (a rest) runs it as it lands, as before");
+  intents.length = 1;
   const plain = {...effect("plain"), parent: actor, system: {ruleElements: hasted.ruleElements.filter(rule => rule.type !== "Trigger")}};
   assert.deepEqual(await automation.onEffectDeleted(plain, {}), [], "an effect with no effect.ended Trigger");
   assert.equal(intents.length, 1);
   const player = dispatcher("player");
   assert.deepEqual(await player.automation.onEffectDeleted(ended, {}), [], "only the active GM runs it");
   assert.equal(player.intents.length, 0);
+});
+
+test("a status newly gained runs its creature's effect.applied Triggers matching it, on the active GM (Prone Deficiency)", async () => {
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  // Hand-written: a trait answering Prone (the converter's conditionGainedRoll shape, without its draw).
+  const trait = {id: "trait", type: "feature", name: "Topple Weakness", system: {ruleElements: [{type: "Trigger", data: {kind: "automation",
+    event: "effect.applied", match: {tagsAny: ["status:prone"]}, action: {id: "action:topple", label: "Topple", costs: {allOf: []},
+      targeting: {type: "self"}, effects: [{id: "incapacitated", type: "condition", conditionId: "incapacitated"}]}}}]}};
+  const actor = {id: "npc", uuid: "Actor.npc", documentName: "Actor", items: [trait], effects: [], statuses: new Set(),
+    getActiveTokens: () => [], getDependentTokens: () => [{id: "token-npc", parent: {id: "scene"}}]};
+  const status = (id, statuses, extra={}) => ({id, statuses: new Set(statuses), disabled: false, parent: actor, ...extra});
+  const dispatcher = gm => {
+    const intents = [];
+    const resolveAction = async ({intent, action, sourceEvent}) => { intents.push({intent, action, sourceEvent}); return {ok: true}; };
+    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
+    return {intents, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}}, coordinator,
+      resolveAction, logger: {warn() {}}})};
+  };
+  const {intents, automation} = dispatcher("gm");
+  const prone = status("prone-a", ["prone"]);
+  actor.effects = [prone];
+  assert.equal((await automation.onEffectCreated(prone, {})).length, 1);
+  assert.deepEqual([intents[0].action.id, intents[0].intent.actorRef], ["action:topple", "Actor.npc"], "its own Action, on its creature");
+  // Unconscious brings Prone with it: one effect, two statuses, both newly gained.
+  const unconscious = status("unconscious", ["unconscious", "prone"]);
+  actor.effects = [unconscious];
+  assert.equal((await automation.onEffectCreated(unconscious, {})).length, 1);
+  intents.length = 0;
+  const second = status("prone-b", ["prone"]);
+  actor.effects = [prone, second];
+  assert.deepEqual(await automation.onEffectCreated(second, {}), [], "a second source's Prone is no new status (Q19)");
+  actor.effects = [{...prone, disabled: true}, second];
+  assert.equal((await automation.onEffectCreated(second, {})).length, 1, "a disabled effect's status was not had");
+  intents.length = 0;
+  actor.effects = [second];
+  assert.deepEqual(await automation.onEffectCreated(second, {wildpath: {rollback: true}}), [], "a rollback's restore is no new effect");
+  assert.deepEqual(await automation.onEffectCreated(second, {wildpath: {applied: false}}), [], "a ridden creature's condition moved to its body");
+  assert.deepEqual(await automation.onEffectCreated({...second, isSuppressed: true}, {}), [], "a suppressed (immune) Prone gives no status");
+  actor.effects = [{...prone, isSuppressed: true}, second];
+  assert.equal((await automation.onEffectCreated(second, {})).length, 1, "a suppressed effect's status was not had");
+  intents.length = 0;
+  actor.effects = [second];
+  const blinded = status("blinded", ["blinded"]);
+  actor.effects = [blinded];
+  assert.deepEqual(await automation.onEffectCreated(blinded, {}), [], "another status does not match");
+  assert.deepEqual(await automation.onEffectCreated(status("off", ["prone"], {disabled: true}), {}), [], "a disabled effect");
+  assert.deepEqual(await automation.onEffectCreated(status("item", ["prone"], {parent: trait}), {}), [], "an Item's own effect");
+  assert.equal(intents.length, 0);
+  const player = dispatcher("player");
+  actor.effects = [prone];
+  assert.deepEqual(await player.automation.onEffectCreated(prone, {}), [], "only the active GM runs it");
+  assert.equal(player.intents.length, 0);
+});
+
+test("an Item's enchantment that ends runs its effect.ended Triggers on its creator, not on the creature holding the Item", async () => {
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  // Hand-written: a binding whose ending ends a status on its creator (a soul vessel broken).
+  const ending = {type: "Trigger", data: {event: "effect.ended", action: {id: "action:vessel-lost", label: "Vessel Lost",
+    costs: {allOf: []}, targeting: {type: "self"}, ends: {statuses: ["vessel"]}}}};
+  const creature = (id, tokenId) => ({id, uuid: `Actor.${id}`, documentName: "Actor", items: [], effects: [], statuses: new Set(),
+    getActiveTokens: () => [], getDependentTokens: () => [{id: tokenId, parent: {id: "scene"}}]});
+  const wizard = creature("wizard", "token-wizard");
+  const holder = creature("fighter", "token-fighter");
+  const gem = {id: "gem", documentName: "Item", parent: holder};
+  const binding = (flags, ruleElements=[ending], parent=gem) => ({id: "binding", type: "effect", name: "Vessel", disabled: false, parent,
+    flags: {wildpath: flags}, system: {ruleElements}});
+  const enchanted = binding({enchantment: {key: "vessel", creatorRef: "Actor.wizard", at: 7}});
+  const dispatcher = (gm, found = {"Actor.wizard": wizard}, actors = []) => {
+    const intents = [];
+    const looked = [];
+    const resolveAction = async ({intent, action}) => { intents.push({intent, action}); return {ok: true}; };
+    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
+    return {intents, looked, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}, actors, scenes: []}, coordinator,
+      resolveAction, logger: {warn() {}}, fromUuid: uuid => { looked.push(uuid); return found[uuid] ?? null; }})};
+  };
+  const {intents, looked, automation} = dispatcher("gm");
+  assert.equal((await automation.onEffectDeleted(enchanted, {})).length, 1);
+  assert.deepEqual([intents[0].action.id, intents[0].intent.actorRef, intents[0].intent.targetRefs],
+    ["action:vessel-lost", "Actor.wizard", [{actorRef: "Actor.wizard", tokenId: "token-wizard", sceneId: "scene"}]], "on its creator");
+  assert.deepEqual(await automation.onEffectDeleted(enchanted, {wildpath: {ended: false}}), [], "a hand-over or replacement is no ending");
+  assert.deepEqual(await automation.onEffectDeleted(binding({}), {}), [], "an Item's own effect, naming no creator, runs nothing");
+  assert.deepEqual(await automation.onEffectDeleted(binding({enchantment: {key: "vessel", creatorRef: "Actor.wizard"}}, []), {}), [],
+    "a binding with no effect.ended Trigger");
+  assert.deepEqual(await automation.onEffectDeleted(binding(enchanted.flags.wildpath, [ending], {id: "gem", documentName: "Item", parent: null}), {}), [],
+    "a copy in the Items sidebar or a compendium is no binding on a creature");
+  assert.deepEqual([intents.length, looked], [1, ["Actor.wizard"]], "its creator looked up only for the one that ran");
+  // A copy left on another creature (dropped by a user not owning the first): the same key, creator and making.
+  const copyOn = (at) => ({items: [{id: "gem", effects: [{flags: {wildpath: {enchantment: {key: "vessel", creatorRef: "Actor.wizard", at}}}}]}]});
+  assert.deepEqual(await dispatcher("gm", undefined, [copyOn(7)]).automation.onEffectDeleted(enchanted, {}), [], "a duplicate going");
+  assert.equal((await dispatcher("gm", undefined, [copyOn(9)]).automation.onEffectDeleted(enchanted, {})).length, 1,
+    "another binding of the creator's with that key is no copy");
+  const gone = dispatcher("gm", {});
+  assert.deepEqual(await gone.automation.onEffectDeleted(enchanted, {}), [], "a creator that is gone");
+  const player = dispatcher("player");
+  assert.deepEqual(await player.automation.onEffectDeleted(enchanted, {}), [], "only the active GM runs it");
+  assert.deepEqual([player.intents.length, player.looked], [0, []]);
+});
+
+test("Magic Jar's vessel ending releases only its caster's container: the converted Trigger on its self target, on the active GM", async () => {
+  const fs = await import("node:fs");
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const jar = JSON.parse(fs.readFileSync("packs/_source/srd-items/magic-jar-cast-and-transfer-soul-phbsplMagicJar00.json", "utf8"));
+  const vessel = jar.system.definition.effects.find(effect => effect.statuses?.includes("magic-jar-vessel"));
+  const scene = {id: "scene", tokens: new Map()};
+  const caster = {id: "wizard", uuid: "Actor.wizard", documentName: "Actor", items: [], effects: [], statuses: new Set(),
+    getActiveTokens: () => [], getDependentTokens: () => [token]};
+  const token = {id: "token-wizard", parent: scene, actor: caster, actorLink: true};
+  scene.tokens.set(token.id, token);
+  const ended = {id: "vessel", type: "effect", name: vessel.name, disabled: false, statuses: new Set(vessel.statuses), parent: caster,
+    system: {ruleElements: structuredClone(vessel.ruleElements)}};
+  const unbound = [];
+  const binding = (id, creatorRef) => ({id, flags: {wildpath: {enchantment: {key: "magic-jar", creatorRef, at: 1}}}, async delete() { unbound.push(id); }});
+  const holder = {id: "fighter", items: [{id: "gem", effects: [binding("jar", "Actor.wizard"), binding("other-jar", "Actor.sorcerer")]}]};
+  const dispatcher = gm => {
+    const intents = [];
+    const resolveAction = async ({intent, action}) => { intents.push({intent, action}); return {ok: true}; };
+    const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
+    return {intents, automation: createFoundryAutomationDispatcher({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}, actors: [holder], scenes: []},
+      coordinator, resolveAction, logger: {warn() {}}})};
+  };
+  const player = dispatcher("gm2");
+  assert.deepEqual(await player.automation.onEffectDeleted(ended, {}), [], "a client not the active GM runs nothing");
+  assert.equal(player.intents.length, 0);
+  const {intents, automation} = dispatcher("gm");
+  await automation.onEffectDeleted(ended, {});
+  // Not possessing a body, so only the release runs (its soul-returns and body-too-far need its possessing status).
+  assert.deepEqual(intents.map(({action}) => action.id), ["action:srd-magic-jar-cast-and-transfer-soul:container-released"]);
+  const [{intent, action}] = intents;
+  assert.deepEqual(intent.targetRefs, [{actorRef: "Actor.wizard", tokenId: "token-wizard", sceneId: "scene"}]);
+  // The runtime's state for that intent: its source the caster's Token, its target the dispatcher's self.
+  const previous = globalThis.ChatMessage;
+  globalThis.ChatMessage = {create: async data => data};
+  try {
+    await endEffectsOnTargets({state: {actionDefinition: action.system.definition, source: {tokenRef: "Scene.scene.Token.token-wizard"}, targets: intent.targetRefs}},
+      {fromUuid: uuid => ((uuid === "Scene.scene.Token.token-wizard") ? token : null), game: {actors: [holder], scenes: []}});
+  } finally {
+    globalThis.ChatMessage = previous;
+  }
+  assert.deepEqual(unbound, ["jar"], "its caster's binding ends; another caster's stays");
 });

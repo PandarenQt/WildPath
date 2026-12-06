@@ -257,7 +257,7 @@ This wrapper can:
 
 - pause for required Action Configuration and resume with responses
 - revalidate supplied `ResolvedActionConfiguration`
-- pause for target selection or target refinement
+- pause for target refinement of offered candidates (a required target with none targeted or offered fails with `NO_TARGETS`)
 - pause for attack, save, or damage roll results
 - preserve completed stage ids across resume
 - resolve target, range, attack, save, damage, healing, effect, and payment stages through existing

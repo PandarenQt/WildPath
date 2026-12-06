@@ -984,7 +984,10 @@
             }
           },
           "targeting": {
-            "type": "area"
+            "type": "area",
+            "refinementPolicy": {
+              "requiresSelection": true
+            }
           },
           "area": {
             "shape": "radial",
@@ -1121,7 +1124,21 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  "attacks",
+                  "damages",
+                  {
+                    "when": "acts",
+                    "actions": {
+                      "tagsAny": [
+                        "cast"
+                      ]
+                    }
+                  }
+                ]
+              }
             }
           ],
           "metadata": {

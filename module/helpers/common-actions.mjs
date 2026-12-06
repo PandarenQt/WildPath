@@ -6,6 +6,7 @@
  */
 import { actionDefinitionActivationCost, actionDefinitionFromAction } from "./action-definitions.mjs";
 import { actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic } from "./combat-statistics.mjs";
+import { sourceRefDocument } from "./effect-sources.mjs";
 import { WILDPATH } from "../config.mjs";
 const definitionOf = actionDefinitionFromAction;
 const costOf = actionDefinitionActivationCost;
@@ -18,17 +19,29 @@ const TOUCH = { range: { type: "reach", distance: { value: 5, unit: "ft" } }, ta
 /** Grapple and Shove (2024): "no more than one size larger than you". */
 const GRAB = { ...TOUCH, targeting: { ...TOUCH.targeting, maxSizeAboveSource: 1 } };
 const UNTIL_TURN_END = { value: 0, units: "turns", expiry: "turnEnd" };
+/** Where 2024 Hide may be taken: Heavily Obscured, or no foe with a line to it at less than Three-Quarters Cover. */
+const HIDDEN_PLACE = { any: [{ equals: { path: "obscured", value: "heavily" } }, { not: { oneOf: { path: "coverFromFoes", values: ["none", "half"] } } }] };
 const UNTIL_NEXT_TURN = { value: 1, units: "rounds", expiry: "turnStart" };
 /** An Unarmed Strike's save DC: 8 + Might modifier + Proficiency Bonus. */
 const STRIKE_DC = { valueExpression: { type: "add", terms: [{ type: "constant", value: 8 }, { type: "ability-modifier", ability: "might" },
             { type: "proficiency-bonus" }] } };
 // 2024: the target saves with Might or Agility, its choice: the one it is likelier to pass (`abilities`, the runtime).
 const STRIKE_SAVE = { ability: "might", abilities: ["might", "agility"], dc: STRIKE_DC };
-// 2024 escape: a check against the escape DC of what grapples or restrains a creature; a success ends that condition.
+// 2024 escape: a check against the escape DC of a hold (any effect with `metadata.escapeDC`: a Grappled, a custom Net); a
+// success ends that hold (escapable, commonAction).
 const ESCAPE = { costs: ACTION, check: { skill: "athletics", dc: { value: 10 } },
     effects: [{ id: "escaped", type: "condition", conditionId: "grappled", levels: -1, checkOutcomePolicy: "success" }] };
 const strikeSave = (effect) => ({ ...GRAB, save: STRIKE_SAVE,
     effects: [{ id: "on-fail", type: "condition", saveOutcomePolicy: "failure", ...effect }] });
+/**
+ * Help's Assisted, on an ability check: Advantage on its bearer's next check in `domain`, ending with it or at the start of
+ * the helper's next turn (the 2024 Assist's skill, `check.{{skill}}`; the converter's 2014 Help, any `check`).
+ */
+export function assistedEffect(domain) {
+    return { id: "assisted", type: "effect", name: "Assisted", slug: "assisted", img: "icons/svg/upgrade.svg",
+        duration: { value: 1, units: "rounds", expiry: "sourceTurnStart" }, endsWhen: "checks",
+        ruleElements: [{ schemaVersion: 1, id: "assist-check", type: "RollMode", data: { domains: [domain], mode: "advantage" } }] };
+}
 /** Each common action: its lang key, icon and definition (without id and label, which `commonAction` adds). */
 const COMMON = {
     // 2024 Dash: "extra movement for the current turn ... equal to your Speed after applying any modifiers": its Speed
@@ -59,12 +72,17 @@ const COMMON = {
     // helper's skills, until the start of the helper's next turn (`endsWhen: "checks"`). Its skill is chosen when used.
     assist: { name: "WILDPATH.COMMON.Assist", img: "icons/svg/upgrade.svg", definition: { costs: ACTION,
             range: { type: "ranged", normal: { value: 30, unit: "ft" } }, targeting: { type: "single", required: true, count: 1 },
-            effects: [{ id: "assisted", type: "effect", name: "Assisted", slug: "assisted", img: "icons/svg/upgrade.svg",
-                    duration: { value: 1, units: "rounds", expiry: "sourceTurnStart" }, endsWhen: "checks",
-                    ruleElements: [{ schemaVersion: 1, id: "assist-check", type: "RollMode", data: { domains: ["check.{{skill}}"], mode: "advantage" } }] }] } },
-    hide: { name: "WILDPATH.COMMON.Hide", img: "icons/svg/cowled.svg", definition: { costs: ACTION, ...SELF,
+            effects: [assistedEffect("check.{{skill}}")] } },
+    // 2024 Hide: only while Heavily Obscured or behind Three-Quarters or Total Cover from every foe (Q118 (b) default; the
+    // place's `obscured` and `coverFromFoes`, foundry-v14-senses.mts placeContext). A feature's own place requirement
+    // replaces it (Nature's Mantle: Lightly Obscured), as the converter writes it. "Make note of your check's total, which is
+    // the DC for a creature to find you with a Wisdom (Perception) check": its Invisible keeps the total (`foundDC`, Q18.2).
+    // "The condition ends on you immediately after ... you make an attack roll, ... or you cast a spell with a Verbal
+    // component" (endsWhen); a sound louder than a whisper stays by hand.
+    hide: { name: "WILDPATH.COMMON.Hide", img: "icons/svg/cowled.svg", definition: { costs: ACTION, ...SELF, requires: HIDDEN_PLACE,
             check: { ability: "agility", skill: "stealth", dc: { value: 15 } },
-            effects: [{ id: "hidden", type: "condition", conditionId: "invisible", checkOutcomePolicy: "success" }] } },
+            effects: [{ id: "hidden", type: "condition", conditionId: "invisible", checkOutcomePolicy: "success", metadata: { foundDC: "check",
+                        endsWhen: ["attacks", { when: "acts", actions: { tagsAll: ["cast", "component:verbal"] } }] } }] } },
     grapple: { name: "WILDPATH.COMMON.Grapple", img: "icons/svg/anchor.svg", definition: { costs: ACTION, ...strikeSave({ conditionId: "grappled" }) } },
     // 2024 Shove: on a failed save, the target is pushed 5 feet away or has the Prone condition; one action for each.
     shove: { name: "WILDPATH.COMMON.Shove", img: "icons/svg/falling.svg", definition: { costs: ACTION, ...strikeSave({ conditionId: "prone" }) } },
@@ -73,9 +91,10 @@ const COMMON = {
     unarmed: { name: "WILDPATH.COMMON.UnarmedStrike", img: "icons/svg/combat.svg", definition: { costs: ACTION, ...TOUCH, tags: ["unarmed"],
             attack: { type: "melee", statistic: "weapon", defenseKey: "ac", proficient: true },
             damage: [{ id: "unarmed", expression: { type: "constant", value: 1 }, damageType: "bludgeoning", provenance: "weapon-base" }] } },
-    // 2024 Search, Study and Influence: the Action, then a check of one of its skills, which the GM judges (no DC).
+    // 2024 Search, Study and Influence: the Action, then a check of one of its skills, which the GM judges (no DC). A check of
+    // a skill it `finds` with also finds hidden creatures whose `foundDC` it meets (foundry-v14-search.mts).
     search: { name: "WILDPATH.COMMON.Search", img: "icons/svg/eye.svg", definition: { costs: ACTION, ...SELF,
-            metadata: { test: { skills: ["insight", "medicine", "perception", "survival"] } } } },
+            metadata: { test: { skills: ["insight", "medicine", "perception", "survival"], finds: ["perception"] } } } },
     study: { name: "WILDPATH.COMMON.Study", img: "icons/svg/book.svg", definition: { costs: ACTION, ...SELF,
             metadata: { test: { skills: ["arcana", "history", "investigation", "nature", "religion"] } } } },
     influence: { name: "WILDPATH.COMMON.Influence", img: "icons/svg/sound.svg", definition: { costs: ACTION, ...SELF,
@@ -85,17 +104,20 @@ const COMMON = {
     // A hold whose text lets another creature free its creature (`escapeByOthers`): the same check, by one within reach.
     // shortcut: 5 ft, not a longer reach; upgrade when range reads the creature's reach.
     free: { name: "WILDPATH.COMMON.Free", img: "icons/svg/net.svg", definition: { ...ESCAPE, ...TOUCH } },
+    // A hold left by spending movement instead (`metadata.escapeMove`: a dead swallower's corpse); its cost is the hold's feet.
+    slip: { name: "WILDPATH.COMMON.Slip", img: "icons/svg/wingfoot.svg", definition: { costs: { allOf: [] }, ...SELF } },
     // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
     utilize: { name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: { costs: ACTION, ...SELF } }
 };
 export const COMMON_ACTION_IDS = Object.freeze([...Object.keys(COMMON), "opportunity"]);
 /**
  * The creature's Opportunity Attack: its first melee attack Action, else its Unarmed Strike, costing its Reaction.
- * The weapon's own definition id is kept, so the weapon's own modifiers still count.
+ * The weapon's own definition id is kept, so the weapon's own modifiers still count. `meets` passes over an Action whose
+ * own `requires` does not hold (a Martial Arts strike while armored), so the next melee Action is taken.
  */
-function opportunityDefinition(actor) {
+function opportunityDefinition(actor, meets = () => true) {
     const weapon = [...(actor.items ?? [])].find(item => (item.type === "action") && (item.system?.active !== false)
-        && (definitionOf(item).definition?.attack?.type === "melee"));
+        && (definitionOf(item).definition?.attack?.type === "melee") && meets(definitionOf(item).definition));
     const definition = weapon ? definitionOf(weapon).definition : { schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) };
     // Tagged as one (Sentinel's Halt answers its hits).
     return { weapon: weapon?.name ?? null, definition: { ...definition, costs: { allOf: [{ capability: "reaction", amount: 1 }] },
@@ -107,25 +129,83 @@ export function effectGroupKey(effect) {
     return `${String(flag?.metadata?.actionDefinitionId ?? effect.id)}|${String(flag?.sourceRef ?? "")}`;
 }
 /**
- * What the creature can escape:its Grappled (else Restrained) condition with the highest escape DC, or null. The
- * skills it may roll (`metadata.escapeSkills`, Web's Athletics only; else Athletics or Acrobatics), and with
- * `metadata.escapeEndsAll` ("On a success, the spell ends": Ensnaring Strike) the ids of the other effects the same Action
- * gave it from the same source (effectGroupKey, as repeatSaveGroups), which a success ends too. With `byOthers`, only a
- * hold another creature may free it from (`metadata.escapeByOthers`: a Net's "the target or a creature within 5 feet").
+ * The ids of the other effects among `effects` that end with the hold `held` (its group, effectGroupKey), when it has
+ * `metadata.escapeEndsAll`; else none. Escape and Free use it, and a hold's body destroyed (foundry-v14-holders).
  */
-function escapable(actor, { byOthers = false } = {}) {
+export function endsWithHold(effects, held) {
+    if (held.flags?.wildpath?.conditionEffect?.metadata?.escapeEndsAll !== true)
+        return [];
+    return [...effects].filter(effect => (effect !== held) && effect.id && (effectGroupKey(effect) === effectGroupKey(held)))
+        .map(effect => effect.id);
+}
+/**
+ * What the creature can escape: each enabled effect with a finite escape DC (`metadata.escapeDC`) is a hold, a
+ * condition (a Grappled, a Restrained, a Blinded) or a custom effect (a hold of its own, without a status). Of one
+ * kind (a condition, else the effect itself) only the instance with the highest DC is escaped (one instance per source,
+ * Q19 (a)), the higher DC first (a Grappled first among equals). Each has the skills it may roll (`metadata.escapeSkills`, Web's Athletics
+ * only; else Athletics or Acrobatics), and with `metadata.escapeEndsAll` ("On a success, the spell ends": Ensnaring
+ * Strike) the ids of the other effects the same Action gave it from the same source (effectGroupKey, as
+ * repeatSaveGroups), which a success ends too; a custom hold, which no removal row can name, puts its own id first. With
+ * `byOthers`, only a hold another creature may free it from (`metadata.escapeByOthers`: a Net's "the target or a
+ * creature within 5 feet"). A hold `attempter` is barred from (a Forbid on `escape:<the hold's Action id>`: a lockout
+ * after a failed try) is left out, unless the Action itself is barred, which the bar then shows as forbidden.
+ */
+function escapable(actor, { byOthers = false, attempter = actor, query = {} } = {}) {
     const effects = [...(actor.effects ?? [])].filter(effect => !effect.disabled);
-    const held = effects.map(effect => ({ effect, metadata: effect.flags?.wildpath?.conditionEffect?.metadata ?? {},
-        conditionId: effect.system?.type ?? "", dc: Number(effect.flags?.wildpath?.conditionEffect?.metadata?.escapeDC) }))
-        .filter(entry => ["grappled", "restrained"].includes(entry.conditionId) && Number.isFinite(entry.dc))
+    const forbids = (tags) => Boolean(attempter.forbiddingRule?.({ ...query, tags }));
+    let whole; // asked only once a hold is found: the bar builds Escape and Free on every render
+    const barred = (actionId) => Boolean(actionId) && !(whole ??= forbids([])) && forbids([`escape:${String(actionId)}`]);
+    return effects.map(effect => ({ effect, metadata: effect.flags?.wildpath?.conditionEffect?.metadata ?? {},
+        conditionId: effect.system?.type ?? "", dc: effect.flags?.wildpath?.conditionEffect?.metadata?.escapeDC }))
+        // A number only: a hand-written null or "" (Number() makes 0) is no hold.
+        .filter((entry) => (typeof entry.dc === "number") && Number.isFinite(entry.dc))
         .filter(entry => !byOthers || (entry.metadata.escapeByOthers === true))
-        .sort((a, b) => ((a.conditionId === "grappled") ? 0 : 1) - ((b.conditionId === "grappled") ? 0 : 1) || (b.dc - a.dc))[0];
+        .filter(entry => !barred(entry.metadata.actionDefinitionId))
+        .sort((a, b) => (b.dc - a.dc) || (((a.conditionId === "grappled") ? 0 : 1) - ((b.conditionId === "grappled") ? 0 : 1)))
+        // Of one kind's holds only the highest DC's is escaped (Q19 (a)); the choice is across kinds (Q93 (a)).
+        .filter((held, index, all) => all.findIndex(other => (other.conditionId || other.effect) === (held.conditionId || held.effect)) === index)
+        .map(held => {
+        const skills = (held.metadata.escapeSkills ?? []).filter(skill => typeof skill === "string");
+        const group = endsWithHold(effects, held.effect);
+        return { effectId: held.effect.id ?? null, conditionId: held.conditionId, name: held.effect.name ?? "", dc: held.dc,
+            skills: skills.length ? skills : ["athletics", "acrobatics"], actionId: held.metadata.actionDefinitionId ?? null,
+            endsEffects: (!held.conditionId && held.effect.id) ? [held.effect.id, ...group] : group, adds: held.metadata.escapeAdds ?? {},
+            // `escapeItem: "destroy"` (Iron Bands): the Item that gave it (its origin, the giving Action) is destroyed on a success.
+            item: (held.metadata.escapeItem === "destroy")
+                ? { outcome: "destroy", origin: held.effect.flags?.wildpath?.conditionEffect?.originRef ?? held.effect.origin ?? null } : null };
+    });
+}
+/**
+ * The hold the creature can leave by spending movement (`metadata.escapeMove: {feet, sourceDead?}`), the cheapest first, or
+ * null: an enabled effect whose `feet` is a positive number and, with `sourceDead`, whose giver (its `sourceRef`) is dead
+ * or gone ("If the toad dies, ... can escape from the corpse using 5 feet of movement"); or a condition its creature's own
+ * `metadata.slipHolds: {feet, conditions}` names (Wormlike Movement's Grappled and Restrained). The ids it ends: its own, then
+ * its `escapeEndsAll` group (endsWithHold).
+ */
+function slippable(actor) {
+    const effects = [...(actor.effects ?? [])].filter(effect => !effect.disabled);
+    const deadGiver = (effect) => {
+        const ref = effect.flags?.wildpath?.conditionEffect?.sourceRef;
+        const giver = (ref ? sourceRefDocument(ref) : null);
+        const source = (giver?.actor ?? giver);
+        return !source || [...(source.effects ?? [])].some(each => !each.disabled && (each.system?.type === "dead"));
+    };
+    const feetOf = (move) => (((typeof move?.feet === "number") && (move.feet > 0)) ? move.feet : null);
+    // The creature's own power to slip a condition (`metadata.slipHolds: {feet, conditions}` on an effect it has: Revelation
+    // in Flesh's "spend 5 feet of movement to escape from nonmagical restraints or being Grappled").
+    // shortcut: any such condition, magical or not; upgrade when a hold records whether its source was magical.
+    const powers = effects.map(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.slipHolds)
+        .filter(power => feetOf(power) && Array.isArray(power.conditions));
+    const held = effects.flatMap(effect => {
+        const move = effect.flags?.wildpath?.conditionEffect?.metadata?.escapeMove;
+        const own = (feetOf(move) && ((move.sourceDead !== true) || deadGiver(effect))) ? [feetOf(move)] : [];
+        const granted = powers.filter(power => effect.system?.type && power.conditions.includes(effect.system.type)).map(power => feetOf(power));
+        return effect.id ? [...own, ...granted].map(feet => ({ effect, feet })) : [];
+    }).sort((a, b) => a.feet - b.feet)[0];
     if (!held)
         return null;
-    const skills = (held.metadata.escapeSkills ?? []).filter(skill => typeof skill === "string");
-    return { conditionId: held.conditionId, dc: held.dc, skills: skills.length ? skills : ["athletics", "acrobatics"],
-        endsEffects: (held.metadata.escapeEndsAll === true) ? effects.filter(effect => (effect !== held.effect)
-            && (effectGroupKey(effect) === effectGroupKey(held.effect)) && effect.id).map(effect => effect.id) : [] };
+    return { feet: held.feet, endsEffects: [held.effect.id, ...endsWithHold(effects, held.effect)],
+        adds: held.effect.flags?.wildpath?.conditionEffect?.metadata?.escapeAdds?.slip };
 }
 /** An Action ref naming a common action, `common:<id>`; its id, or null. */
 export function commonActionId(ref) {
@@ -136,13 +216,14 @@ export function commonActionId(ref) {
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action. Free needs `target`, the held creature it would free (its first target).
+ * Bonus Action. Free needs `target`, the held creature it would free (its first target). The Opportunity Attack takes
+ * only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, target = null } = {}) {
+export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, target = null, meets } = {}) {
     const creature = (actor ?? {});
     const flags = { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } };
     if (id === "opportunity") {
-        const { weapon, definition } = opportunityDefinition(creature);
+        const { weapon, definition } = opportunityDefinition(creature, meets);
         const name = `${localize("WILDPATH.COMMON.OpportunityAttack")}${weapon ? ` (${weapon})` : ""}`;
         return { id: "common-opportunity", uuid: "common:opportunity", type: "action", name, img: "icons/svg/sword.svg", flags,
             activationCost: costOf(definition), system: { active: true, definition: { ...definition, label: name } }, actor };
@@ -152,9 +233,14 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         return null;
     // Free: another creature's hold that allows it (`target`, the creature it would free; never itself, which Escapes).
     const other = target;
-    const held = (id === "escape") ? escapable(creature)
-        : ((id === "free") && other && (other.uuid !== creature.uuid)) ? escapable(other, { byOthers: true }) : null;
-    if (["escape", "free"].includes(id) && !held)
+    // The attempter (itself for Escape, the helper for Free) asks its Forbids about this Action and each hold.
+    const query = { ...entry.definition, id: `common:${id}` };
+    const holds = (id === "escape") ? escapable(creature, { query })
+        : ((id === "free") && other && (other.uuid !== creature.uuid)) ? escapable(other, { byOthers: true, attempter: creature, query }) : [];
+    if (["escape", "free"].includes(id) && !holds.length)
+        return null;
+    const slipped = (id === "slip") ? slippable(creature) : null;
+    if ((id === "slip") && !slipped)
         return null;
     // Assist: one of its skill proficiencies, chosen when used; none, no Assist.
     const skills = (id === "assist") ? Object.entries(creature.system?.skills ?? {})
@@ -167,16 +253,70 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     // What it applies came from its creature, as an Item's Action names its Actor: a Grapple's Grappled names its grappler.
     if (creature.uuid)
         definition.source = { type: "actor", ref: `uuid:${creature.uuid}`, uuid: creature.uuid };
-    if (held) {
+    if (holds.length) {
         // Whichever of its skills is better for it (2024 lets it choose Athletics or Acrobatics), against that escape DC: one
         // whose total floor reaches the DC can't fail (Indomitable Might's Athletics), else the larger bonus.
-        const bonus = (skill) => {
-            const statistic = resolveActorCheckStatistic(creature, { skill });
-            return (Number(statistic?.totalMinimum) >= held.dc) ? Infinity : (statistic?.totalModifier ?? -Infinity);
+        const escapeFrom = (held) => {
+            const bonus = (skill) => {
+                const statistic = resolveActorCheckStatistic(creature, { skill });
+                return (Number(statistic?.totalMinimum) >= held.dc) ? Infinity : (statistic?.totalModifier ?? -Infinity);
+            };
+            // What it escapes, a condition (Powerful Build reads `grappled`), else null (a custom hold).
+            return { skill: held.skills.reduce((best, skill) => (bonus(skill) > bonus(best) ? skill : best)), dc: { value: held.dc },
+                escapes: held.conditionId || null, ...(held.endsEffects.length ? { endsEffects: held.endsEffects } : {}),
+                ...(held.item ? { escapeItem: held.item } : {}) };
         };
-        definition.check = { skill: held.skills.reduce((best, skill) => (bonus(skill) > bonus(best) ? skill : best)), dc: { value: held.dc },
-            escapes: held.conditionId, ...(held.endsEffects.length ? { endsEffects: held.endsEffects } : {}) };
-        definition.effects[0].conditionId = held.conditionId;
+        // A success ends a condition hold alone, named by its effect id: another source's keeps holding it (Q19 (a)). A custom
+        // hold has no row: its own id in `check.endsEffects` ends it.
+        const removal = (held, id) => (held.conditionId ? [{ ...definition.effects[0], id,
+                conditionId: held.conditionId, ...(held.effectId ? { metadata: { effectId: held.effectId } } : {}) }] : []);
+        // What an attempt at a hold adds (`metadata.escapeAdds.<escape | free>`): effect rows (a failed try's lockout on its
+        // `appliesTo: "source"`) and damage to the attempter (`sourceDamage`: a puller's acid). Each of several holds' rows
+        // is prefixed by its option's id, so two holds never share a row id.
+        const added = (held, prefix) => {
+            const adds = held.adds[id];
+            const rows = (Array.isArray(adds?.effects) ? adds.effects : []).map((row, index) => (prefix
+                ? { ...structuredClone(row), id: `${prefix}:${String(row?.id ?? index)}` } : structuredClone(row)));
+            return { rows, damage: Array.isArray(adds?.sourceDamage) ? structuredClone(adds.sourceDamage) : [] };
+        };
+        definition.check = escapeFrom(holds[0]);
+        // The holds it may be used on, for Forbids and predicates (`escape:<the hold's Action id>`).
+        const tags = [...new Set(holds.filter(held => held.actionId).map(held => `escape:${String(held.actionId)}`))];
+        if (tags.length)
+            definition.tags = tags;
+        // Several holds: the player picks which, the highest DC preselected (Q93 (a) default). The required choice keeps that
+        // hold's removal (keep-effect; none for a custom hold) and sets its check (set-check); the base check is the hardest's.
+        if (holds.length > 1) {
+            const ids = holds.map((_held, index) => `escaped-${index + 1}`);
+            const holdName = (held) => (held.conditionId
+                ? localize(WILDPATH.CONDITIONS?.[held.conditionId]?.name ?? held.conditionId)
+                : held.name);
+            // An added row is kept with its hold's removal (keep-effect's `keep`); its damage is the option's add-source-damage.
+            const adds = holds.map((held, index) => added(held, ids[index]));
+            const addedIds = adds.map(add => add.rows.map(row => String(row.id)));
+            definition.effects = holds.flatMap((held, index) => [...removal(held, ids[index]), ...adds[index].rows]);
+            const keep = addedIds.flat().length ? { keep: Object.fromEntries(ids.map((value, index) => [value, [value, ...addedIds[index]]])) } : {};
+            definition.configuration = [{ id: "hold", type: "select-one", label: "WILDPATH.COMMON.EscapeHold", required: true,
+                    defaultValue: ids[0], effects: [{ type: "keep-effect", effectIds: [...ids, ...addedIds.flat()], ...keep }],
+                    options: holds.map((held, index) => ({ id: ids[index], value: ids[index], label: "WILDPATH.COMMON.EscapeHoldOption",
+                        labelData: { condition: holdName(held), dc: held.dc }, effects: [{ type: "set-check", check: escapeFrom(held) },
+                            ...(adds[index].damage.length ? [{ type: "add-source-damage", damage: adds[index].damage }] : [])] })) }];
+        }
+        else {
+            const { rows, damage } = added(holds[0], null);
+            definition.effects = [...removal(holds[0], "escaped"), ...rows];
+            if (damage.length)
+                definition.sourceDamage = damage;
+        }
+    }
+    // Slip: the hold's feet of movement, no check; the runtime deletes what it ends (endEffectsWhenEscaped), and its
+    // `escapeAdds.slip` rows apply (a corpse's exit, Prone).
+    if (slipped) {
+        definition.costs = { allOf: [{ capability: "movement", amount: slipped.feet }] };
+        definition.metadata = { endsEffects: slipped.endsEffects };
+        definition.effects = Array.isArray(slipped.adds?.effects) ? structuredClone(slipped.adds.effects) : [];
+        if (Array.isArray(slipped.adds?.sourceDamage))
+            definition.sourceDamage = structuredClone(slipped.adds.sourceDamage);
     }
     if (skills.length)
         definition.configuration = [{ id: "skill", type: "select-one", label: "WILDPATH.COMMON.AssistSkill", required: true,

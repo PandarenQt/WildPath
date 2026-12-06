@@ -34,7 +34,13 @@
         "type": "self"
       },
       "targeting": {
-        "type": "area"
+        "type": "area",
+        "eligible": {
+          "equals": {
+            "path": "actor.system.details.type",
+            "value": "beast"
+          }
+        }
       },
       "area": {
         "shape": "cone",
@@ -61,6 +67,13 @@
             "expiry": "turnStart"
           },
           "concentration": true
+        },
+        {
+          "id": "drops",
+          "type": "item",
+          "item": "held",
+          "outcome": "drop",
+          "saveOutcomePolicy": "failure"
         }
       ],
       "metadata": {
@@ -107,9 +120,7 @@
         "castBy": "Ring of Animal Influence"
       },
       "conversion": {
-        "notes": [
-          "cast: \"Fear (Affects Beasts Only)\" is the whole spell; its limit is by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

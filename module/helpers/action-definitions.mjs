@@ -1,31 +1,62 @@
-import {normalizeActivationCost} from "./action-economy.mjs";
+import {ECONOMY_CAPABILITIES, normalizeActivationCost} from "./action-economy.mjs";
 import {computeActivationCost} from "./actions.mjs";
 import {evaluatePredicate, PREDICATE_CODES} from "./predicates.mjs";
 import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
+import {RELATED_CREATURES} from "./related-creatures.mjs";
 import {
   DEFAULT_RULE_ELEMENT_REGISTRY,
   RULE_ELEMENT_CODES,
+  actionTags,
   serializeRuleElementDefinition,
   validateRuleElementDefinition
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
-import {simpleFormulaBounds} from "./rolls.mjs";
+import {diceRerollModifiers, simpleFormulaBounds} from "./rolls.mjs";
+import {attackProficient} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
-import {withMetamagic} from "./metamagic.mjs";
-import {fitsSpellChoice, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
+import {endsOn} from "./effect-sources.mjs";
+import {durationSeconds} from "./combat-timeline.mjs";
+import {freeSlotBranch, withCastOptions} from "./cast-options.mjs";
+import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
 
 /**
- * When a custom effect ends early: its creature is attacked, attacked by the creature that applied it, or attacks; or it
- * saves (`saves`), or saves against that creature's Action (`savedBySource`: Eldritch Strike).
+ * When an effect ends early (a custom effect's `endsWhen`, any row's `metadata.endsWhen`; effectEndings reads both): its
+ * creature is attacked, attacked by the creature that applied it, or attacks; or it saves (`saves`), or saves against
+ * that creature's Action (`savedBySource`: Eldritch Strike); it takes damage (`damaged`), leaves the area that gave it
+ * (`leavesArea`) or its giver dies (`sourceDies`); its creature's Action deals damage to another creature (`damages`),
+ * makes another creature save (`forcesSave`), or is one it used (`acts`: Invisibility's "casts a spell"); an Action
+ * restores Hit Points to it (`healed`); its creature's Temporary Hit Points reach 0 (`temporaryHealthGone`); its creature,
+ * or its giver (`of: "source"`), has none of `status` any more (`statusEnds`: "when your Rage ends"); its giver and its
+ * creature are on different planes (`sourceAway`: "until the aboleth ... is on a different plane"); its creature finished a
+ * move of at least `feet` along its route, a willing one only with `willing: true` (`moves`: Booming Blade's "willingly
+ * moves 5 feet or more").
  */
-export const CUSTOM_EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
-  "hits", "saves", "savedBySource", "checks"]);
+export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
+  "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
+  "temporaryHealthGone", "statusEnds", "sourceAway", "moves"]);
+
+/**
+ * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
+ * Action's tags, endsOn). Not `checks`: a check rolled from the sheet has no Action.
+ */
+export const ACTION_ENDINGS = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
+  "hits", "saves", "savedBySource", "damaged", "damages", "forcesSave", "acts", "healed"]);
 
 /**
  * When a creature an effect reached repeats the save that let it in (2024: "At the end of each of its turns, the target
  * repeats the save, ending the spell on itself on a success"): `turnEnd` or `turnStart` of its own turns.
  */
-export const REPEAT_SAVE_TIMINGS = Object.freeze(["turnEnd", "turnStart"]);
+/** The most lasting areas one use places (`area.persistence.count`), and the most the authority's sanitizer passes on. */
+export const MAX_AREA_PLACEMENTS = 21;
+export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
+
+/**
+ * An item row (`type: "item"`): which Item it acts on, `granting` (the Item this use belongs to, its user's own) or `held`
+ * (what each creature it reaches holds), and what happens to it, `destroy` (one fewer, gone at none), `drop` (unequipped)
+ * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit).
+ */
+export const ITEM_ROW_ITEMS = Object.freeze(["granting", "held"]);
+export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear"]);
 
 /** V14's ActiveEffect duration units and expiry events (CONST), for a custom effect's native duration. */
 export const CUSTOM_EFFECT_DURATION_UNITS = Object.freeze(["years", "months", "days", "hours", "minutes", "seconds", "rounds", "turns"]);
@@ -119,6 +150,9 @@ export function normalizeActionDefinition(rawDefinition={}, {
     costs: normalizeCostDefinition(definitionCost),
     // What a companion's Action also costs the controller commanding it (an Action, Bonus Action, movement...).
     controllerCosts: normalizeCostDefinition(raw.controllerCosts),
+    // Its controller's to take though it costs nothing (a spectral pack's free move when its caster moves): on the
+    // controller's bar, used with that controller as an Action with `controllerCosts` is (companions.md).
+    ...(raw.byController === true ? {byController: true} : {}),
     range: normalizeRangeDefinition(raw.range),
     targeting: normalizeTargetingDefinition(raw.targeting ?? raw.target),
     area: normalizeAreaDefinition(raw.area),
@@ -132,17 +166,37 @@ export function normalizeActionDefinition(rawDefinition={}, {
     effects: normalizeArray(raw.effects ?? raw.effectApplications ?? raw.effectApplicationDefinitions).map(normalizeEffectApplicationDefinition),
     duration: normalizeDurationDefinition(raw.duration),
     // The creature takes a form when the Action completes: a fixed `formRef`, the form a `choiceId` configuration
-    // choice picked, or `revert` to end its transformation (transformations: classes-and-spellcasting.md).
+    // choice picked, its target's body (`formFrom: "target"`), or `revert` to end its transformation; `copies` lists
+    // the form's Item types it copies, and `inPlace` puts a possessed body and its rider back in place when it ends
+    // (transformations: classes-and-spellcasting.md).
     transform: normalizePlainComponent(raw.transform),
     // Creatures the Action summons when it completes (companions.md): a fixed `actorRef` or a `choiceId`
     // configuration choice of creatures, `count`, and optionally `rounds`, `concentration`, `match` ({attacks, saves}: its
-    // summoner's spell attack and save DC) and `area` (the lasting area each creature carries).
+    // summoner's spell attack and save DC), `area` (the lasting area each creature carries) and `initiative` (whose combat
+    // turn it takes: "own", "summoner" or "none"; unset, its own when its creature acts) and `uncontrolled` (no one's: no
+    // controller, its own disposition), `leavesAtDeath` (its Tokens leave once it dies), `dispellable` (Dispel Magic
+    // ends it; unset, a lasting spell's) and `variantChoiceId` (the choice naming its stat block's kind: variants.mjs).
     summon: normalizePlainComponent(raw.summon),
     // Forced movement (areas.md): each creature it hits, or that fails its save, is pushed `distance` feet away from
     // its source, or pulled toward it (`toward`); only one no bigger than `maxSize` when it has one. `on: "success"`
     // pushes the creatures that succeed on its save instead. `choose`: its user picks where its one target lands
-    // ("space", "line"), within the Action's range too with `inRange`. With no save or attack it moves its targets.
+    // ("space", "line"), within the Action's range too with `inRange` (its user's own, on a self-targeted Action);
+    // `thrown` flies it there from its source whatever it rolls, the creatures on the landing targets too, and `seen`
+    // needs a landing its source sees. With no save or attack it moves its targets. `out` steps each out of the Action's
+    // area to the nearest free space beside it.
     push: normalizePlainComponent(raw.push),
+    // Drops the creatures it acts on (with a save, those that fail it) `feet` below where they stand, into an opening (an
+    // Earthquake's fissure, a pit), and they take the fall (areas.md).
+    ...(raw.fall ? {fall: normalizePlainComponent(raw.fall)} : {}),
+    // Openings across the lasting area that ran it (an Earthquake's fissures, areas.md "Openings"): {label?, count, depth,
+    // width, persistence}, each a lasting area of its own the GM confirms.
+    ...(raw.opens ? {opens: normalizePlainComponent(raw.opens)} : {}),
+    // Follow-ups the GM decides once it completes (action-definitions.md, "The GM's decision card"): [{for, action}], a
+    // button for each creature that failed its save ("failed") or one on the GM's own targets ("picked").
+    ...(normalizeArray(raw.gmPrompt).length ? {gmPrompt: normalizeArray(raw.gmPrompt).map(clonePlain)} : {}),
+    // Other Actions of its creature it uses once it completes, paying nothing (action-definitions.md "An Action that uses
+    // another"): [{action, target?, with?}], kept as written (a part's missing damage type is the used Action's).
+    ...(normalizeArray(raw.uses).length ? {uses: normalizeArray(raw.uses).map(clonePlain)} : {}),
     // Moves its creature's lasting area left by the Action `of` (its definition id) up to `distance` feet (areas.md).
     ...(raw.moveArea ? {moveArea: normalizePlainComponent(raw.moveArea)} : {}),
     // Teleports its own creature up to `distance` feet to a space it chooses (Misty Step, Dimension Door).
@@ -153,7 +207,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     ...(raw.scroll === true ? {scroll: true} : {}),
     // A choice filled by chance instead of by its user: a RollTable its use draws, whose result names the option (a Bag of
     // Tricks' creature: {table, choiceId}), or dice whose total falls in an option's `range` (Prismatic Spray's ray:
-    // {formula, choiceId, perTarget, noRepeat}, rolled by the pipeline's draw stage, for each creature with `perTarget`).
+    // {formula, choiceId, perTarget, noRepeat}, rolled by the pipeline's draw stage, for each creature with `perTarget`),
+    // or its user's pick, asked there once its creatures are known ({pick: true, choiceId, perTarget}: Conjure Celestial's light).
     ...(raw.draw ? {draw: normalizePlainComponent(raw.draw)} : {}),
     // Enchants one of its creature's Items (an Artificer's infusion: inventory.md): the Item its `choiceId` choice picked
     // gets the effect whose `level` range holds its creature's class level; at most `limit` with its `key` at once.
@@ -161,18 +216,32 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // Items its creature has while it lasts (a rest's choice: Circle of the Land Spells): the option its `choiceId` choice
     // picked, `options.<value>` rows keyed by `class` level, each row's Item uuids from that level (runtime grantChosenItems).
     ...(raw.grantItems ? {grantItems: normalizePlainComponent(raw.grantItems)} : {}),
+    // Spells held by gear (action-definitions.md "Spells gear holds"): `storeSpell: {choiceId, capacity}` puts the spell its
+    // `choiceId` choice picked, at its casting level, into the gear that brought this Action, while its held levels fit
+    // `capacity`; `held: {level}` marks a spell so held, which leaves its gear once cast (runtime storeHeldSpell, releaseHeldSpell).
+    ...(raw.storeSpell ? {storeSpell: normalizePlainComponent(raw.storeSpell)} : {}),
+    ...(raw.held ? {held: normalizePlainComponent(raw.held)} : {}),
+    // Its bonus to its spell save DCs, fixed in place of its creature's `dc.spell` (a spell cast with its storer's numbers).
+    ...(raw.spellDcBonus != null ? {spellDcBonus: raw.spellDcBonus} : {}),
     ...(raw.stabilize === true ? {stabilize: true} : {}),
+    // Its damage kills a creature it leaves at 0 Hit Points outright, no death saves (`true`: Disintegrate), or only one of
+    // these creature types (`{types}`: a Shadow Dragon's breath and a Humanoid); the dying adapter reads it.
+    ...(raw.killsAtZero != null ? {killsAtZero: normalizePlainComponent(raw.killsAtZero)} : {}),
+    // Its creature and its one target swap places once it resolves (Bait and Switch; adapters/foundry-v14-teleport).
+    ...(raw.swap === true ? {swap: true} : {}),
     // A reaction whose target failing its save cancels the Action that triggered it (2024 Counterspell); without a save,
     // its use cancels it (an Ioun Stone of Absorption). `wastes`: "any resources used to cast it are wasted", its slot too.
     ...(raw.counters === true ? {counters: true} : {}),
     ...(raw.wastes === true ? {wastes: true} : {}),
     // Effects it ends on its targets: those tagged (`tags`, Remove Curse's "curse") and spells up to a level (`spells`:
-    // a number, or "slot" for the level it is cast at; Dispel Magic).
+    // a number, or "slot" for the level it is cast at; Dispel Magic), or each whole effect giving a status (`statuses`);
+    // `concentration: true`, what they sustain (Earthquake); `on`, only on targets whose save failed or succeeded;
+    // `fromSource: true`, only effects its own user gave them (a Darkmantle detaching itself).
     ...(raw.ends ? {ends: normalizePlainComponent(raw.ends)} : {}),
     // What its creature must be for it to be used: a predicate on `{actorSystem, tags}` (Steady Aim: it has not moved
     // this turn). The authority refuses it otherwise, and the action bar greys it.
     ...(raw.requires ? {requires: clonePlain(raw.requires)} : {}),
-    // A reaction's changes to the Action it answers (reactions.md): {forgoDice, damage, forgoRollMode, addRollMode, tags, push}.
+    // A reaction's changes to the Action it answers (reactions.md): {forgoDice, damage, healing, forgoRollMode, addRollMode, tags, push}.
     ...(raw.rider ? {rider: normalizePlainComponent(raw.rider)} : {}),
     // Its own damage, moved to a creature within `range` of its target (Superior Hunter's Prey): {range}.
     ...(raw.retarget ? {retarget: normalizePlainComponent(raw.retarget)} : {}),
@@ -227,7 +296,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_COST, `restores.${index}`, "A restore names a pool and a whole amount of at least 1."));
     }
   });
-  validateTransform(definition.transform, errors);
+  validateTransform(definition, errors);
   const concentrationUnits = definition.concentration?.duration?.units;
   if ( concentrationUnits && !CUSTOM_EFFECT_DURATION_UNITS.includes(concentrationUnits) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "concentration.duration.units", `Unknown duration unit: ${concentrationUnits}`));
@@ -237,25 +306,81 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( definition.grantItems && ((typeof definition.grantItems.choiceId !== "string") || !isPlainObject(definition.grantItems.options)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "grantItems", "A grant names its choice and the Items of each option."));
   }
-  validatePush(definition.push, errors, definition.targeting);
+  if ( definition.storeSpell && !((typeof definition.storeSpell.choiceId === "string") && definition.storeSpell.choiceId
+    && Number.isInteger(definition.storeSpell.capacity) && (definition.storeSpell.capacity >= 1)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "storeSpell", "storeSpell is {choiceId, capacity: a whole number of 1 or more}."));
+  }
+  if ( definition.held && !(Number.isInteger(definition.held.level) && (definition.held.level >= 0) && (definition.held.level <= 9)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "held.level", "A held spell's level is a whole number from 0 to 9."));
+  }
+  if ( (definition.spellDcBonus != null) && !Number.isInteger(definition.spellDcBonus) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "spellDcBonus", "A fixed spell save DC bonus is a whole number."));
+  }
+  validatePush(definition.push, errors, definition.targeting, definition.targetChoice);
+  // No `feet`: as deep as the opening whose area ran it (its `depth`).
+  if ( definition.fall && (!isPlainObject(definition.fall) || ((definition.fall.feet != null) && !(Number(definition.fall.feet) > 0))) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "fall.feet",
+      "A fall drops its creature a positive number of feet, or as deep as the opening that ran it."));
+  }
+  validateOpens(definition.opens, errors);
+  validateGmPrompt(definition, errors);
+  // `ends.on`: only the targets whose save had that outcome; `ends.concentration`: what they sustain ends too.
+  if ( (definition.ends?.on != null) && !["failure", "success"].includes(definition.ends.on) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.on", "What an Action ends is on a failed or a successful save."));
+  }
+  if ( (definition.ends?.concentration != null) && (typeof definition.ends.concentration !== "boolean") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.concentration", "concentration is true or false."));
+  }
+  // `ends.fromSource`: only the effects its own user gave (a holder letting go).
+  if ( (definition.ends?.fromSource != null) && (typeof definition.ends.fromSource !== "boolean") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.fromSource", "fromSource is true or false."));
+  }
+  // `ends.summons`: a summoned creature it targets is dismissed.
+  if ( (definition.ends?.summons != null) && (typeof definition.ends.summons !== "boolean") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summons", "summons is true or false."));
+  }
+  if ( (definition.ends?.enchantments != null) && !(Array.isArray(definition.ends.enchantments)
+    && definition.ends.enchantments.every(key => (typeof key === "string") && key)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.enchantments", "enchantments is a list of enchantment keys."));
+  }
+  if ( (definition.killsAtZero != null) && (definition.killsAtZero !== true) && !(Array.isArray(definition.killsAtZero?.types)
+    && definition.killsAtZero.types.length && definition.killsAtZero.types.every(type => (typeof type === "string") && type)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "killsAtZero", "killsAtZero is true or {types: [creature types]}."));
+  }
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
+  validateUses(definition, errors, options);
   validateTargetChoice(definition.targetChoice, errors);
+  if ( definition.swap && ((definition.targeting?.type !== "single") || ((Number(definition.targeting.count) || 1) !== 1)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "swap", "A swap trades places with one target."));
+  }
+  if ( definition.rider?.swap && !definition.rider.redirectDamage ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.swap", "A rider's swap trades places with the creature its redirect picks."));
+  }
+  if ( (definition.rider?.saveOutcomePolicy != null)
+    && (!["failure", "success"].includes(definition.rider.saveOutcomePolicy) || !definition.save) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.saveOutcomePolicy",
+      "A rider's saveOutcomePolicy is \"failure\" or \"success\", on an Action with a save."));
+  }
   if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
   }
-  if ( definition.moveArea && (!definition.moveArea.of || !(Number(definition.moveArea.distance) > 0)) ) {
+  // `each: true` moves every area its creature left with `of` in turn (a use placing several: persistence.count).
+  if ( definition.moveArea && (!definition.moveArea.of || !(Number(definition.moveArea.distance) > 0)
+    || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "moveArea",
-      "Moving an area names the Action that left it (of) and a positive number of feet."));
+      "Moving an area names the Action that left it (of), a positive number of feet and, to move each it left, each: true."));
   }
   validatePredicateCandidates(definition, errors);
   validateTargeting(definition, errors);
-  validateArea(definition.area, errors);
+  validateArea(definition.area, errors, boundTokens(definition));
+  if ( !options.areaTrigger ) refuseAreaPathsOutsideTriggers(rawDefinition, errors);
   validateAttack(definition.attack, errors);
   validateSave(definition.save, errors);
   validateCheck(definition.check, errors);
   validateDamage(definition.damage, errors);
   validateHealing(definition.healing, errors);
+  if ( definition.rider?.healing != null ) validateRiderHealing(definition.rider.healing, errors);
   validateEffects(definition.effects, errors, options);
   validateRuleElements(definition.ruleElements, errors);
 
@@ -295,12 +420,12 @@ export function serializeActionDefinition(rawDefinition={}, options={}) {
 
 export function actionDefinitionFromItem(item, options={}) {
   const system = item?.system ?? {};
-  // Its range bonus before Metamagic, so Distant Spell doubles the longer range.
+  // Its range bonus before its cast options, so Distant Spell doubles the longer range.
   const actor = item?.actor ?? null;
   const stored = system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null;
-  const ranged = withHalfOnSuccess(withRangeBonus(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), actor);
-  const raw = withContributedChoices(withSummonLevels(withFreeCasts(withSpellChoices(withMetamagic(
-    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item);
+  const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
+  const raw = withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
+    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost
@@ -343,27 +468,86 @@ export function actionDefinitionFromItem(item, options={}) {
  * untouched; this is what the creature can pay now.
  */
 /**
- * A choice of one of its creature's own weapons (`optionsFrom: {type: "weapons", melee?, bases?}`: Magic Weapon,
+ * A choice of one of its creature's own weapons (`optionsFrom: {type: "weapons", melee?, bases?, magical?}`: Magic Weapon,
  * Shillelagh): its options are the weapons whose attacks the creature has, by the weapon's own Item id (the gear that
  * grants the attack, else the attack itself), worked out whenever the Action is read, so a forged id is never one.
+ * `each: "attack"` lists each attack by its own Action Item instead (a Dagger's and its thrown one's: what a used Action
+ * runs, `uses`); `proficient` only the attacks its creature is proficient with (`attackProficient`: True Strike).
  */
 function withOwnWeapons(raw, actor) {
   const choices = raw?.configuration;
   if ( !Array.isArray(choices) || !choices.some(choice => ["weapons", "gear"].includes(choice?.optionsFrom?.type)) ) return raw;
   const items = [...(actor?.items ?? [])];
-  const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon);
+  // An attack an Item binding gives (grantedBy and grantedByEffect) does not make its Item a weapon (infused armor).
+  const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon
+    && !(item.flags?.wildpath?.grantedBy && item.flags.wildpath.grantedByEffect));
+  // `magical: false` ("one nonmagical weapon"): none that is magical, even for a while (Q45, Q109). The Action's own
+  // enchantment key (the adapter's) does not count, so the Item it already binds can be picked again. Judged by the
+  // weapon (`weaponOf`), an attack listed by its own id too.
+  const key = raw.enchant ? String(raw.enchant.key ?? raw.id ?? "enchantment") : null;
+  const nonmagical = (choice, options, weaponOf=option => option.id) => ((choice.optionsFrom.magical === false)
+    ? options.filter(option => !magicalItem(weaponOf(option), {items, attacks, actor, key})) : options);
   return {...raw, configuration: choices.map(choice => {
-    if ( choice?.optionsFrom?.type === "gear" ) return {...choice, options: ownGear(items, attacks, choice.optionsFrom.kinds)};
+    if ( choice?.optionsFrom?.type === "gear" ) return {...choice, options: nonmagical(choice, ownGear(items, attacks, choice.optionsFrom.kinds))};
     if ( choice?.optionsFrom?.type !== "weapons" ) return choice;
-    const {melee=false, bases=[]} = choice.optionsFrom;
+    const {melee=false, bases=[], each=null, proficient=false} = choice.optionsFrom;
     const options = new Map();
+    const weapons = new Map();
     for ( const action of attacks ) {
       const attack = action.system.definition.attack;
-      if ( (melee && (attack.type !== "melee")) || (bases.length && !bases.includes(attack.weapon.base)) ) continue;
-      const id = action.flags?.wildpath?.grantedBy ?? action.id;
-      if ( !options.has(id) ) options.set(id, {id, value: id, label: items.find(item => item.id === id)?.name ?? action.name});
+      if ( (melee && (attack.type !== "melee")) || (bases.length && !bases.includes(attack.weapon.base))
+        || (proficient && !attackProficient(actor, attack)) ) continue;
+      const weapon = action.flags?.wildpath?.grantedBy ?? action.id;
+      const id = (each === "attack") ? action.id : weapon;
+      if ( options.has(id) ) continue;
+      weapons.set(id, weapon);
+      options.set(id, {id, value: id, label: items.find(item => item.id === id)?.name ?? action.name});
     }
-    return {...choice, options: [...options.values()]};
+    return {...choice, options: nonmagical(choice, [...options.values()], option => weapons.get(option.id))};
+  })};
+}
+
+/**
+ * Whether its creature's Item `id` is magical: an attack it grants is tagged `magical` (a magic item's), it carries an
+ * enchantment with another key than `key` (another template's binding, an infusion), or an enabled effect on its
+ * creature makes it a magic weapon (its effect's `magicWeapon`: Magic Weapon). An effect that only names the weapon in
+ * its rules (2024 Shillelagh, Sacred Weapon, Pact of the Blade) does not.
+ */
+export function magicalItem(id, {items, attacks, actor, key}) {
+  return attacks.some(action => ((action.flags?.wildpath?.grantedBy ?? action.id) === id) && (action.system.definition.tags ?? []).includes("magical"))
+    || [...(items.find(item => item.id === id)?.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment
+      && (String(effect.flags.wildpath.enchantment.key) !== key))
+    || [...(actor?.effects ?? [])].some(effect => !effect.disabled && (effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon === id));
+}
+
+/**
+ * A choice of one of its creature's own spells (`optionsFrom: {type: "spells", slotChoice?, actions?}`: Contingency's
+ * stored spell): its options are, by Item id, the spells it casts, worked out whenever the Action is read, so a forged
+ * id is never one. A spell is one when it is an active, prepared Action Item tagged `spell`, not this Action, cast (not a
+ * follow-up, `isFollowUp`) with a slot choice or as a cantrip, not brought by gear (a scroll's or a staff's cast, Q121's
+ * default), and passes `actions` over `actionFacts`. Read from stored definitions, so two such Actions never read each
+ * other. shortcut: an unmarked follow-up (Produce Flame's Hurl Fire, Dimension Door's damage, whose dnd5e activity spends a
+ * slot) is listed, upgrade when the converter marks one.
+ * With `slotChoice`, picking one holds that resource choice to its level (`require-level`): its own level or higher for a
+ * leveled spell, the choice's free option (level 0) for a cantrip.
+ */
+function withOwnSpells(raw, item) {
+  const choices = raw?.configuration;
+  if ( !Array.isArray(choices) || !choices.some(choice => choice?.optionsFrom?.type === "spells") ) return raw;
+  const items = [...(item?.actor?.items ?? [])];
+  const casts = items.filter(entry => (entry.type === "action") && (entry.id !== item.id) && (entry.system?.active !== false)
+    && !isUnprepared(entry) && entry.system?.definition?.tags?.includes("spell") && !isFollowUp(entry.system.definition)
+    && ((spellBaseLevel(entry.system.definition) !== null) || (Number(entry.system.definition.metadata?.spellLevel) === 0)));
+  return {...raw, configuration: choices.map(choice => {
+    if ( choice?.optionsFrom?.type !== "spells" ) return choice;
+    const {slotChoice=null, actions=null} = choice.optionsFrom;
+    return {...choice, options: casts.flatMap(spell => {
+      const facts = actionFacts(spell.system.definition, spell);
+      if ( (facts.grantedBy.type === "gear") || (actions && !evaluatePredicate(actions, facts).ok) ) return [];
+      const level = facts.spellLevel ? {min: facts.spellLevel} : {min: 0, max: 0};
+      return [{id: spell.id, value: spell.id, label: spell.name,
+        ...(slotChoice ? {effects: [{type: "require-level", levelChoiceId: slotChoice, ...level}]} : {})}];
+    })};
   })};
 }
 
@@ -384,42 +568,66 @@ function withRangeBonus(raw, item) {
 }
 
 /**
- * A creature that succeeds on its save against the Action takes half its damage rather than none, while its creature
- * has a `half-on-success` RollOutcome on `imposed.save` whose predicate holds for the Action's tags (2024 Potent
- * Cantrip: cantrips).
+ * A creature that succeeds against the Action takes half its damage rather than none, while its creature has a
+ * `half-on-success` RollOutcome whose predicate holds for the Action's tags (2024 Potent Cantrip: cantrips): on
+ * `imposed.save`, a creature that saves; on `attack` (or `attack.<statistic>`), a creature its attack misses (each of
+ * its damage parts without a `missOutcomePolicy` gets "half").
  */
 function withHalfOnSuccess(raw, actor) {
-  if ( !raw?.save || !(raw.damage ?? []).some(entry => entry?.saveOutcomePolicy?.success === "none") ) return raw;
-  if ( !(actor?.getRollOutcomes?.(["imposed.save"], {context: {tags: raw.tags ?? []}}) ?? [])
-    .some(outcome => outcome.outcome === "half-on-success") ) return raw;
-  return {...raw, damage: raw.damage.map(entry => ((entry?.saveOutcomePolicy?.success === "none")
-    ? {...entry, saveOutcomePolicy: {...entry.saveOutcomePolicy, success: "half"}} : entry))};
+  const halves = domains => (actor?.getRollOutcomes?.(domains, {context: {tags: raw.tags ?? []}}) ?? [])
+    .some(outcome => outcome.outcome === "half-on-success");
+  let halved = raw;
+  if ( raw?.save && (raw.damage ?? []).some(entry => entry?.saveOutcomePolicy?.success === "none") && halves(["imposed.save"]) ) {
+    halved = {...halved, damage: halved.damage.map(entry => ((entry?.saveOutcomePolicy?.success === "none")
+      ? {...entry, saveOutcomePolicy: {...entry.saveOutcomePolicy, success: "half"}} : entry))};
+  }
+  if ( raw?.attack && (raw.damage ?? []).some(entry => entry?.missOutcomePolicy == null)
+    && halves(["attack", `attack.${raw.attack.statistic ?? "weapon"}`]) ) {
+    halved = {...halved, damage: halved.damage.map(entry => ((entry?.missOutcomePolicy == null) ? {...entry, missOutcomePolicy: "half"} : entry))};
+  }
+  return halved;
 }
 
 /**
  * A choice another of its creature's features adds to the Action (`flags.wildpath.choiceFor: {identifier, choice}` on an
- * active feature: Restoring Touch's conditions on Lay on Hands), for the Actions whose source identifier it names, or the
- * spells it describes (`choiceFits`: Overchannel).
+ * active feature, or on one of its Actions: Restoring Touch's conditions on Lay on Hands, Fast Hands' Bonus Action on a
+ * magic item's), for the Actions whose source identifier it names, or that it describes (`choiceFits`: Overchannel).
  */
 function withContributedChoices(raw, item) {
-  const identifier = item?.flags?.wildpath?.source?.identifier;
   if ( !raw ) return raw;
-  // Once each: a feature held twice adds its choice once.
+  // Once each: a feature held twice, or carried by each of its Actions, adds its choice once.
   const seen = new Set((raw.configuration ?? []).map(entry => entry?.id));
   const added = [...(item?.actor?.items ?? [])].filter(feature => (feature?.system?.active !== false)
-    && choiceFits(feature?.flags?.wildpath?.choiceFor, raw, identifier)).map(feature => feature.flags.wildpath.choiceFor.choice)
+    && choiceFits(feature?.flags?.wildpath?.choiceFor, raw, item)).map(feature => feature.flags.wildpath.choiceFor.choice)
     .filter(choice => choice?.id && !seen.has(choice.id) && seen.add(choice.id));
   return added.length ? {...raw, configuration: [...(raw.configuration ?? []), ...clonePlain(added)]} : raw;
 }
 
 /**
- * Whether a feature's `choiceFor` names this Action: by its `identifier`, or by `spell: {lists?, minLevel?, damage?}`, a
- * spell on one of those class spell lists (`metadata.spellLists`), of at least that level (a cantrip's is 0), that deals
- * damage when `damage` (Overchannel's wizard spells of level 1+). shortcut: a spell on the list counts whichever class
- * prepared it; upgrade when spells record the class they are cast through.
+ * What a predicate over an Action reads (`choiceFor.actions`, a `spells` choice's `actions`): its tags (`actionTags`:
+ * `magical`, `cost:action`, `attack:weapon`...), the type of the Item that brought it (`grantedBy.type`: `gear` for a magic
+ * item's, `flags.wildpath.grantedBy`), its spell level (`spellLevel`: its slot choice's lowest, else its
+ * `metadata.spellLevel`, else 0), its `targeting` (`targeting.type`, `targeting.notSelf`) and the weapon mastery its creature
+ * uses with it (`mastery`, helpers/weapon-mastery.mts; null without one).
  */
-function choiceFits(choiceFor, raw, identifier) {
-  if ( choiceFor?.identifier ) return choiceFor.identifier === identifier;
+function actionFacts(raw, item) {
+  const grantedBy = item?.flags?.wildpath?.grantedBy;
+  const granter = grantedBy ? [...(item?.actor?.items ?? [])].find(entry => entry?.id === grantedBy) : null;
+  const targeting = (typeof raw?.targeting === "string") ? {type: raw.targeting} : (raw?.targeting ?? null);
+  return {tags: actionTags(raw), grantedBy: {type: granter?.type ?? null},
+    spellLevel: spellBaseLevel(raw) ?? (Number(raw?.metadata?.spellLevel) || 0), targeting, mastery: raw?.attack?.mastery ?? null};
+}
+
+/**
+ * Whether a feature's `choiceFor` names this Action: by its `identifier`; by `actions`, a predicate over what
+ * `actionFacts` says of it; or by `spell:
+ * {lists?, minLevel?, damage?}`, a spell on one of those class spell lists (`metadata.spellLists`), of at least that level
+ * (a cantrip's is 0), that deals damage when `damage` (Overchannel's wizard spells of level 1+). shortcut: a spell on the
+ * list counts whichever class prepared it; upgrade when spells record the class they are cast through.
+ */
+function choiceFits(choiceFor, raw, item) {
+  if ( choiceFor?.identifier ) return choiceFor.identifier === item?.flags?.wildpath?.source?.identifier;
+  if ( choiceFor?.actions ) return evaluatePredicate(choiceFor.actions, actionFacts(raw, item)).ok;
   const spell = choiceFor?.spell;
   if ( !spell || !(raw.tags ?? []).includes("spell") ) return false;
   const lists = spell.lists ?? [];
@@ -431,6 +639,20 @@ function choiceFits(choiceFor, raw, identifier) {
  * Options offered at its creature's level only (`option.level {min?, max?, class?}`: a Steel Defender from artificer
  * level 3, its improved form from 15), worked out whenever the Action is read. Without a creature, all of them.
  */
+/**
+ * An area whose size is a ValueExpression (`area.size.value`: an Emanation sized by a table on its creature's class
+ * level, 5 feet then 10) is that many feet for the Action's creature, worked out whenever the Action is read, so its
+ * placement, its preview and the authority's targets all see one number. Without a creature, or with a size its creature
+ * can't read (a class it lacks, and no `default`), it stays as written, and the area has no size.
+ */
+function withAreaSize(raw, actor) {
+  const written = raw?.area?.size?.value;
+  if ( !actor || !isPlainObject(written) ) return raw;
+  const size = evaluateValueExpression(written, {actor, actorSystem: actor.system});
+  if ( !size.ok || !Number.isFinite(Number(size.value)) ) return raw;
+  return {...raw, area: {...raw.area, size: {...raw.area.size, value: Math.max(0, Number(size.value))}}};
+}
+
 function withSummonLevels(raw, actor) {
   const choices = raw?.configuration;
   if ( !actor || !Array.isArray(choices) || !choices.some(choice => (choice?.options ?? []).some(option => option?.level)) ) return raw;
@@ -441,9 +663,26 @@ function withSummonLevels(raw, actor) {
 }
 
 /**
+ * Options offered by the rarity of the Item that brought the Action (`option.rarity`, the granting gear's
+ * `system.rarity`): a Rod of the Pact Keeper, Wand of the War Mage or Armor +1, +2 or +3 the GM made Rare offers only its
+ * Rare tier on every use (Q44, Q108 (a)). A choice none of whose options has that rarity, or gear with none set, keeps
+ * every option, its holder picking (Q108 (b)'s default). Options keep their values, so the chosen index is unchanged.
+ */
+function withGrantedRarity(raw, item) {
+  const choices = raw?.configuration;
+  const grantedBy = item?.flags?.wildpath?.grantedBy;
+  if ( !grantedBy || !Array.isArray(choices) || !choices.some(choice => (choice?.options ?? []).some(option => option?.rarity)) ) return raw;
+  const rarity = [...(item.actor?.items ?? [])].find(entry => entry?.id === grantedBy)?.system?.rarity;
+  if ( !rarity ) return raw;
+  return {...raw, configuration: choices.map(choice => (((choice?.options ?? []).some(option => option?.rarity === rarity))
+    ? {...choice, options: choice.options.filter(option => option.rarity === rarity)} : choice))};
+}
+
+/**
  * Its creature's Items of the given kinds, by Item id: what an Item enchantment (an infusion) may pick. `weapon`: each
  * weapon, as its attack names it (`weapon:<id>`: the gear granting the attack, else the attack's own Action, as an SRD
- * Dagger is); `armor`; `shield`; none: any of its gear and weapons.
+ * Dagger is); `armor`, or armor of a category (`light`, `medium`, `heavy`: its `system.armor`); `shield`; none: any of
+ * its gear and weapons.
  */
 function ownGear(items, attacks, kinds=[]) {
   const weapons = new Map();
@@ -453,7 +692,8 @@ function ownGear(items, attacks, kinds=[]) {
   }
   const kindOf = item => (weapons.has(item.id) ? "weapon" : (item.system?.armor === "shield") ? "shield" : item.system?.armor ? "armor" : "other");
   return [...new Set([...weapons.values(), ...items.filter(item => item.type === "gear")])]
-    .filter(item => !kinds?.length || kinds.includes(kindOf(item))).map(item => ({id: item.id, value: item.id, label: item.name}));
+    .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor)))
+    .map(item => ({id: item.id, value: item.id, label: item.name}));
 }
 
 /**
@@ -472,7 +712,7 @@ function withSpellChoices(raw, item) {
     const mark = spellChoiceMark(spellChoice, item);
     if ( (mark === null) || !fitsSpellChoice(spellChoice, raw) ) continue;
     const capability = spellChoicePool(spellChoice, mark, level);
-    if ( !capability ) slot = {...slot, cost: {anyOf: [...(slot.cost?.anyOf ?? []), []]}, metadata: {...(slot.metadata ?? {}), freeCastLevel: level}};
+    if ( !capability ) slot = freeSlotBranch(slot, level);
     else if ( pools.has(capability) ) slot = {...slot, cost: {anyOf: [...(slot.cost?.anyOf ?? []), [{capability, amount: 1}]]},
       levelByResourceId: {...(slot.levelByResourceId ?? {}), [capability]: level}};
   }
@@ -510,7 +750,7 @@ function withFreeCasts(raw, item) {
 /**
  * A spell a feature gave its creature, cast with the feature's own ability (`flags.wildpath.castingAbilities` on the
  * granting feature: Magic Initiate's Intelligence, Wisdom or Charisma): the best of them, for its spell attack, its save DC
- * and every spellcasting modifier in it that names no ability or class of its own.
+ * and every spellcasting modifier in it that names no ability or class of its own, and every `ability: "spellcasting"`.
  */
 export function withGrantedCastingAbility(raw, item) {
   const grantedBy = item?.flags?.wildpath?.grantedBy;
@@ -522,7 +762,9 @@ export function withGrantedCastingAbility(raw, item) {
     if ( Array.isArray(value) ) return value.map(pin);
     if ( !value || (typeof value !== "object") ) return value;
     const copy = Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, pin(entry)]));
-    return ((value.type === "spellcasting-modifier") && !value.ability && !value.class) ? {...copy, ability} : copy;
+    // An ability named "spellcasting" too (an attack it uses: `uses[].with.attack`), which would read the class's.
+    return (((value.type === "spellcasting-modifier") && !value.ability && !value.class) || (value.ability === "spellcasting"))
+      ? {...copy, ability} : copy;
   };
   const pinned = pin(raw);
   return raw.attack?.statistic === "spell" ? {...pinned, attack: {...pinned.attack, ability}} : pinned;
@@ -606,6 +848,15 @@ export function actionDefinitionActivationCost(definition) {
   };
 }
 
+/**
+ * Whether a creature's Action is its controller's to take: it costs its controller something (`controllerCosts`: a
+ * summoner's Bonus Action, a crew's Action), or its controller takes it for free (`byController`: a pack's move).
+ */
+export function controllerPaid(definition) {
+  const cost = actionDefinitionActivationCost({costs: definition?.controllerCosts});
+  return Boolean((definition?.byController === true) || cost.allOf?.length || cost.anyOf?.length);
+}
+
 /* -------------------------------------------- */
 
 export function actionDefinitionToResolverInput(definition, {
@@ -654,7 +905,7 @@ export function actionDefinitionToResolverInput(definition, {
       dc: resolveSaveDCDefinition(normalized.check.dc, evaluationContext), policy: normalized.check.policy ?? {}}, check) : check ?? null,
     damage: resolverRequestFromDamageDefinition(normalized, damage, evaluationContext),
     healing: resolverRequestFromHealingDefinition(normalized, healing, evaluationContext),
-    effects: resolverRequestFromEffectsDefinition(normalized, effects),
+    effects: resolverRequestFromEffectsDefinition(normalized, effects, evaluationContext),
     // Its damage to its own source, its rolled amounts kept (the pipeline's damage roll stage).
     ...(normalized.sourceDamage ? {sourceDamage: {components: normalized.sourceDamage.map((component, index) => damageComponentForResolver({
       component, index, runtimeComponents: normalizeArray(sourceDamage?.components), evaluationContext}))}} : {}),
@@ -779,8 +1030,18 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
     const index = resolved.findIndex(component => !entry.damageTypes?.length || entry.damageTypes.includes(component.damageType));
     if ( index >= 0 ) criticalDice.set(index, (criticalDice.get(index) ?? 0) + (Number(entry.dice) || 0));
   }
-  const components = resolved.map((component, index) => (criticalDice.get(index)
-    ? {...component, metadata: {...(component.metadata ?? {}), criticalDice: criticalDice.get(index)}} : component));
+  // Its own dice at their highest, unrolled (`maximumDice`: Sword of Sharpness against an object); its extras are rolled.
+  const maximized = index => (runtimeDamage?.maximumDice === true) && (index < own.length);
+  // The types its own parts may deal instead (`damageTypeOptions`: Exceptional Training's Force), its own type first, which
+  // the damage adjustment picks from for each creature (withChosenDamageTypes).
+  const typeOptions = (component, index) => {
+    const others = (index < own.length) ? normalizeArray(runtimeDamage?.damageTypeOptions).filter(type => type !== component.damageType) : [];
+    return others.length ? [component.damageType, ...others] : null;
+  };
+  const components = resolved.map((component, index) => ((criticalDice.get(index) || maximized(index) || typeOptions(component, index))
+    ? {...component, metadata: {...(component.metadata ?? {}), ...(criticalDice.get(index) ? {criticalDice: criticalDice.get(index)} : {}),
+      ...(maximized(index) ? {maximized: true} : {}),
+      ...(typeOptions(component, index) ? {damageTypeOptions: typeOptions(component, index)} : {})}} : component));
   return mergeResolverRequest({
     components,
     saveOutcomePolicy: firstDefined(definition.damage.map(component => component.outcomePolicy?.saveOutcomePolicy ?? component.saveOutcomePolicy)),
@@ -808,7 +1069,42 @@ function resolverRequestFromHealingDefinition(definition, runtimeHealing, evalua
   }, runtimeHealing && !runtimeHealing.components ? runtimeHealing : {...(runtimeHealing ?? {}), components});
 }
 
-function resolverRequestFromEffectsDefinition(definition, runtimeEffects) {
+/**
+ * A custom effect's content keys (what it does), kept as written on its committed effect's definition
+ * (`flags.wildpath.conditionEffect.definition`), where their readers find them while it lasts: the amount written into
+ * its rules (stampEffectAmount), the RollTable its creature draws as its turn starts (the automation dispatcher), the
+ * weapon it makes magical (magicalItem), the spell it holds for a later release (storedCast: Contingency), the Actions it
+ * gives its creature (grantedActions: WildPathActiveEffect#_onCreate, effectGrantedItems). Applied again
+ * with another value of one, it replaces the old effect (the commit resolver). A new content key a reader finds there
+ * joins this list beside its normalizeEffectApplicationDefinition line; its lifecycle keys (endsWhen, restsLeft) keep
+ * their own lines.
+ */
+export const CUSTOM_EFFECT_CONTENT_KEYS = Object.freeze(["amount", "drawsAtTurnStart", "grantedActions", "magicWeapon", "storedCast"]);
+
+function customEffectContent(effect) {
+  return Object.fromEntries(CUSTOM_EFFECT_CONTENT_KEYS.filter(key => effect[key]).map(key => [key, clonePlain(effect[key])]));
+}
+
+/**
+ * An effect row's repeated save (`metadata.repeatSave`): its timing, and whether its creature taking damage repeats it too
+ * (Dominate Person); a failed repeat's damage (`damage`), as configured: a higher slot's dice reach it
+ * (applyScaleDamageEffect). Its own `ability` and `dc` are kept, a `{valueExpression}` DC worked out on the Action's user
+ * as its own save DC is, so it is a number frozen as the effect lands (Searing Smite's Seared, whose Action has no save);
+ * the Action's save fills what it leaves out when it resolves (withRepeatSaves, action-pipeline-resolver.mjs). Its
+ * creature's spell save DC bonus (`dcBonus`: Innate Sorcery's `dc.spell`, which the runtime works out for a spell) adds to
+ * that expression, as to the Action's own save DC; a fixed DC (the Robe of Eyes' 11) is not raised.
+ */
+function repeatSaveMetadata(effect, evaluationContext, dcBonus=0) {
+  const own = isPlainObject(effect.metadata?.repeatSave) ? effect.metadata.repeatSave : null;
+  const repeat = (effect.repeatSave || effect.repeatOnDamage) ? {...(own ?? {}), ...(effect.repeatSave ? {timing: effect.repeatSave} : {}),
+    ...(effect.repeatOnDamage ? {onDamage: true} : {}), ...(effect.repeatDamage?.length ? {damage: clonePlain(effect.repeatDamage)} : {})} : own;
+  if ( !repeat ) return {};
+  if ( !isPlainObject(repeat.dc) ) return {repeatSave: repeat};
+  const dc = resolveSaveDCDefinition(repeat.dc, evaluationContext).value;
+  return {repeatSave: {...repeat, dc: Number.isFinite(dc) ? dc + (Number(dcBonus) || 0) : dc}};
+}
+
+function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evaluationContext) {
   if ( !definition.effects.length ) return runtimeEffects ?? null;
   const conditions = definition.effects
     .filter(effect => (effect.type === "condition") || (effect.type === "effect"))
@@ -821,13 +1117,18 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects) {
         // One that starts at several levels counts them down (Mirror Image's three duplicates).
         ...((effect.levels > 1) ? {stacking: true, maxLevel: effect.levels} : {stacking: false}),
         ruleElements: clonePlain(effect.ruleElements ?? []), duration: clonePlain(effect.duration ?? null),
-        ...(effect.endsWhen ? {endsWhen: effect.endsWhen} : {}),
+        ...(effect.statuses?.length ? {statuses: [...effect.statuses]} : {}),
+        ...(effect.endsWhen ? {endsWhen: clonePlain(effect.endsWhen)} : {}),
         // Applied again, a new one beside it rather than the old one refreshed (a second Dash: `stack: "separate"`).
         ...((effect.stack === "separate") ? {separate: true} : {}),
+        // Its new copy is told from its giver's earlier ones by its resolution (withResolutionIds, endReplacedEffects).
+        ...(effect.replacesEarlier ? {replacesEarlier: true} : {}),
         // Actor#rest reads it from the applied effect (Resurrection Sickness, a Hit Point drain).
         ...(effect.restsLeft ? {restsLeft: effect.restsLeft} : {}),
-        // Worked out for each creature as it lands, then written into its rules (stampEffectAmount).
-        ...(effect.amount ? {amount: clonePlain(effect.amount)} : {})}}} : {}),
+        // Its ending takes back the Temporary Hit Points it gave (endEffectsOnStatusChange's vanishing, the runtime).
+        ...(effect.temporaryHealthVanishes ? {temporaryHealthVanishes: true} : {}),
+        // Its amount is worked out for each creature as it lands, then written into its rules (stampEffectAmount).
+        ...customEffectContent(effect)}}} : {}),
       levels: ((effect.type === "effect") && !(effect.levels > 1)) ? 1 : effect.levels,
       saveOutcomePolicy: effect.application?.saveOutcomePolicy ?? effect.saveOutcomePolicy ?? null,
       duration: (effect.type === "effect") ? null : (effect.duration ?? definition.duration),
@@ -844,15 +1145,20 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects) {
         ...(effect.metadata ?? {}),
         actionDefinitionId: definition.id,
         effectDefinitionId: effect.id,
-        // Its timing, and whether its creature taking damage repeats it too (Dominate Person); the Action's save stamps the
-        // ability and DC when it resolves (action-pipeline-resolver.mjs).
-        // A failed repeat's damage too (`damage`), as configured: a higher slot's dice reach it (applyScaleDamageEffect).
-        ...((effect.repeatSave || effect.repeatOnDamage) ? {repeatSave: {...(effect.repeatSave ? {timing: effect.repeatSave} : {}),
-          ...(effect.repeatOnDamage ? {onDamage: true} : {}), ...(effect.repeatDamage?.length ? {damage: clonePlain(effect.repeatDamage)} : {})}} : {})
+        ...repeatSaveMetadata(effect, evaluationContext, runtimeEffects?.dcBonus)
       }
     }));
+  // Item rows (an Item destroyed or dropped) are records, not conditions: the same gates, applied once the Action is
+  // committed (the item-outcomes adapter).
+  const items = definition.effects.filter(effect => effect.type === "item").map(effect => ({id: effect.id, item: effect.item,
+    outcome: effect.outcome, saveOutcomePolicy: effect.application?.saveOutcomePolicy ?? effect.saveOutcomePolicy ?? null,
+    ...(effect.maxSize ? {maxSize: effect.maxSize} : {}), ...(effect.whenDamaged ? {whenDamaged: true} : {}),
+    ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}), ...(effect.withPool === true ? {withPool: true} : {}),
+    ...(effect.wear ? {wear: effect.wear} : {}),
+    metadata: {...(effect.metadata ?? {}), actionDefinitionId: definition.id, effectDefinitionId: effect.id}}));
   return mergeResolverRequest({
     conditions,
+    ...(items.length ? {items} : {}),
     metadata: {actionDefinitionId: definition.id}
   }, runtimeEffects);
 }
@@ -883,6 +1189,7 @@ function damageComponentForResolver({component, index, runtimeComponents, evalua
     tags: component.tags,
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
+    ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
     metadata: {
       ...(component.metadata ?? {}),
       ...(overlay.metadata ?? {}),
@@ -909,6 +1216,7 @@ function healingComponentForResolver({component, index, runtimeComponents, evalu
     // A rolled sum ("1d8 + 3", "2d8 + mod(wits)") keeps its expression for the dice and its flat part as a bonus.
     ...((amount == null) ? {bonus: rolledBonus(expression, evaluationContext), ...(dice ? {} : {expression: clonePlain(expression)})} : {}),
     healingType: component.healingType,
+    ...(component.divided ? {divided: true} : {}),
     source: component.source,
     tags: component.tags,
     metadata: {
@@ -982,12 +1290,48 @@ function costRequirementForPayment(requirement) {
   };
 }
 
-function validateTransform(transform, errors) {
+function validateTransform(definition, errors) {
+  const transform = definition.transform;
   if ( !transform ) return;
   const named = [typeof transform.formRef === "string" && transform.formRef, typeof transform.choiceId === "string"
-    && transform.choiceId, transform.revert === true].filter(Boolean);
+    && transform.choiceId, transform.revert === true, transform.formFrom != null].filter(Boolean);
   if ( named.length !== 1 ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform",
-    "A transform names exactly one of formRef, choiceId or revert."));
+    "A transform names exactly one of formRef, choiceId, formFrom or revert."));
+  // A possession: its user takes its one target's body when that target fails its save (with no save, always), so it
+  // is no Polymorph of its targets, and an attack's miss would not stop it.
+  // shortcut: limits are refused, as the authority's limits check reads a fixed or chosen form, not a declared target;
+  // upgrade that check to read the target when a possession needs Wild Shape-style limits.
+  if ( (transform.formFrom != null) && ((transform.formFrom !== "target") || (definition.targeting?.type !== "single")
+    || ((Number(definition.targeting.count) || 1) !== 1) || definition.attack || transform.targets || transform.limits) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.formFrom",
+      "formFrom is \"target\", on a one-target Action with no attack, without targets or limits."));
+  }
+  if ( (transform.copies !== undefined) && (!Array.isArray(transform.copies)
+    || transform.copies.some(type => (typeof type !== "string") || !type)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.copies", "A transform's copies is a list of Item types."));
+  }
+  // Its Challenge Rating cap: its user's own ("self"), or a fixed one (Animal Shapes' 4).
+  const challenge = transform.limits?.challenge;
+  if ( (challenge !== undefined) && (challenge !== "self") && !((typeof challenge === "number") && (challenge >= 0)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.limits.challenge",
+      "A transform's limits.challenge is \"self\" or a Challenge Rating of 0 or more."));
+  }
+  if ( (transform.status !== undefined) && ((typeof transform.status !== "string") || !transform.status) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.status", "A transform's status is a status id."));
+  }
+  // The body's own Hit Points are given back when it ends, so it is a target's body, never a stat block many share.
+  // shortcut: a fixed or chosen form (a Wild Shape that uses the beast's own Hit Points) is refused; give it a fresh
+  // pool each time, and no write back, when one needs it.
+  if ( (transform.hitPoints !== undefined) && ((transform.hitPoints !== "form") || (transform.formFrom !== "target")
+    || (transform.temporaryHealth != null)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.hitPoints",
+      "A transform's hitPoints is \"form\", with formFrom \"target\" and no temporaryHealth."));
+  }
+  // Its ending trades the body's Token and its user's back, so the Action's own swap must have traded them.
+  if ( (transform.inPlace !== undefined) && ((transform.inPlace !== true) || (transform.formFrom !== "target") || (definition.swap !== true)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "transform.inPlace",
+      "A transform's inPlace is true, with formFrom \"target\" on an Action that swaps."));
+  }
 }
 
 function validateEnchant(enchant, errors) {
@@ -997,14 +1341,30 @@ function validateEnchant(enchant, errors) {
   if ( !Array.isArray(enchant.effects) || !enchant.effects.length || enchant.effects.some(effect => !Array.isArray(effect?.ruleElements)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "enchant.effects", "An enchantment has effects, each with its rules."));
   }
+  // What a binding gives its Item's holder (Actions) and takes from its Item (its own rules of a type and domain).
+  (Array.isArray(enchant.effects) ? enchant.effects : []).forEach((effect, index) => {
+    if ( effect?.grantedActions != null ) validateGrantedActions(effect.grantedActions, `enchant.effects.${index}.grantedActions`, errors);
+    if ( (effect?.dropsRules != null) && !(Array.isArray(effect.dropsRules) && effect.dropsRules.every(drop => (typeof drop?.type === "string")
+      && drop.type && (typeof drop.domain === "string") && drop.domain)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `enchant.effects.${index}.dropsRules`,
+        "dropsRules is a list of {type, domain}: the Item's own rules it drops."));
+    }
+    if ( (effect?.lostOnHit != null) && (effect.lostOnHit !== true) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
+      `enchant.effects.${index}.lostOnHit`, "lostOnHit is true: the binding ends when a shot from its Item hits."));
+  });
 }
 
 function validateSummon(summon, errors) {
   if ( !summon ) return;
-  const named = [typeof summon.actorRef === "string" && summon.actorRef, typeof summon.choiceId === "string" && summon.choiceId]
-    .filter(Boolean);
+  const named = [typeof summon.actorRef === "string" && summon.actorRef, typeof summon.choiceId === "string" && summon.choiceId,
+    summon.copyTarget != null].filter(Boolean);
   if ( named.length !== 1 ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon",
-    "A summon names exactly one of actorRef or choiceId."));
+    "A summon names exactly one of actorRef, choiceId or copyTarget."));
+  validateSummonCopy(summon, errors);
+  // The configuration choice whose option names the kind of its stat block (variants.mjs: a Giant Insect's spider).
+  if ( (summon.variantChoiceId != null) && !((typeof summon.variantChoiceId === "string") && summon.variantChoiceId) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.variantChoiceId", "A summon's variantChoiceId names a configuration choice."));
+  }
   const count = summon.count ?? 1;
   if ( !Number.isInteger(count) || (count < 1) || (count > 20) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "summon.count", "A summon's count is a whole number from 1 to 20."));
@@ -1017,21 +1377,91 @@ function validateSummon(summon, errors) {
     || summon.fromKilled.types.some(type => (typeof type !== "string") || !type)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.fromKilled", "A summon's fromKilled is {types: [creature types]}."));
   }
+  // Every corpse of those types its area covers rises too, not only those it killed (a Death Tyrant's cone).
+  if ( (summon.fromKilled?.inArea != null) && (typeof summon.fromKilled.inArea !== "boolean") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.fromKilled.inArea", "A summon's fromKilled.inArea is true or false."));
+  }
+  // Whose combat turn it takes (Q32): its own Initiative, its summoner's (a controlled mount), or none; unset, by whether it acts.
+  if ( (summon.initiative != null) && !["own", "summoner", "none"].includes(summon.initiative) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.initiative", "A summon's initiative is own, summoner or none."));
+  }
+  // A commanded creature (a Primal Companion beast): what costs it its Action also costs its controller this, a cost shape.
+  if ( summon.controllerCosts != null ) validateCosts(summon.controllerCosts, errors, "summon.controllerCosts");
+  // `leavesAtDeath`: its Tokens leave once it dies (a Simulacrum); `dispellable`: Dispel Magic ends it (default: lasting).
+  for ( const key of ["uncontrolled", "leavesAtDeath", "dispellable"] ) {
+    if ( (summon[key] != null) && (typeof summon[key] !== "boolean") ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `summon.${key}`, `A summon's ${key} is true or false.`));
+    }
+  }
   // The lasting area each summoned creature carries (Flaming Sphere's flames): an emanation around it that lasts as it
   // does, so it has no concentration, duration or object of its own.
-  const area = summon.area;
-  if ( area == null ) return;
+  if ( summon.area == null ) return;
+  validateCarriedEmanation(summon.area, errors, "summon.area", ["duration", "onObject"],
+    ["A summon's carried area is an emanation.",
+      "A summon's carried area lasts as its summon does: no concentration, duration or onObject of its own."]);
+}
+
+/**
+ * An emanation a Token carries for as long as something else lasts (a summon, a rule's owner): `{shape: "emanation",
+ * size?, persistence?}`, with no concentration nor any of `lifetime` (persistence keys) of its own; then its persistence
+ * as any lasting area's. `reasons`: [not an emanation, a lifetime of its own].
+ */
+function validateCarriedEmanation(area, errors, path, lifetime, reasons) {
   if ( !isPlainObject(area) || (area.shape !== "emanation") ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "summon.area", "A summon's carried area is an emanation."));
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, path, reasons[0]));
     return;
   }
-  if ( area.size ) validateDistanceDefinition(area.size, "summon.area.size", errors);
+  if ( area.size ) validateDistanceDefinition(area.size, `${path}.size`, errors);
   const persistence = area.persistence ?? {};
-  if ( (persistence.concentration === true) || (persistence.duration != null) || (persistence.onObject != null) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "summon.area.persistence",
-      "A summon's carried area lasts as its summon does: no concentration, duration or onObject of its own."));
+  if ( (persistence.concentration === true) || lifetime.some(key => persistence[key] != null) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}.persistence`, reasons[1]));
   }
-  validateAreaPersistence(persistence, errors, "summon.area.persistence");
+  validateAreaPersistence(persistence, errors, `${path}.persistence`, "emanation");
+}
+
+/**
+ * The full check of a `CarriedArea` rule element (rule-elements.mjs checks its shape only, as this module imports that
+ * one): its `data.area` is an emanation with no lifetime of its own (it lasts as its owner counts: no concentration,
+ * duration, onObject, budget or endsWhen), a valid lasting area otherwise; and the rule has no `predicate` (put it on an
+ * effect to gate it). `{ok, errors}`, as validateActionDefinition. The areas adapter's ownAreas runs it before it makes
+ * anything, and the content-packs test over every pack Item.
+ */
+export function validateCarriedArea(rule) {
+  const errors = [];
+  if ( rule?.predicate != null ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "predicate", "A CarriedArea has no predicate: put it on an effect to gate it."));
+  }
+  validateCarriedEmanation(rule?.data?.area, errors, "data.area", ["duration", "onObject", "budget", "endsWhen"],
+    ["A CarriedArea's area is an emanation.",
+      "A CarriedArea lasts as its owner counts: no concentration, duration, onObject, budget or endsWhen of its own."]);
+  return {ok: !errors.length, errors};
+}
+
+/**
+ * A summon that copies its target (`copyTarget`: true or {pools: {<pool family>: "full" | "empty"}}) is one creature, and
+ * what it becomes (`rules`, rule elements on it; `system`, system data merged into it) is read for a copy only. `system`
+ * never sets `companion`: who controls it is set as it is placed, as for every summon.
+ */
+function validateSummonCopy(summon, errors) {
+  const fail = (path, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, path, message));
+  const copy = summon.copyTarget;
+  if ( (copy != null) && (copy !== true) && (!isPlainObject(copy) || ((copy.pools != null) && (!isPlainObject(copy.pools)
+    || Object.values(copy.pools).some(fill => !["full", "empty"].includes(fill))))) ) {
+    fail("summon.copyTarget", "A summon's copyTarget is true or {pools: {<pool family>: \"full\" or \"empty\"}}.");
+  }
+  // A copy changes only by its rules and system (it keeps its own summonLevel), so the level-scaled parts are refused, not ignored.
+  if ( (copy != null) && (((summon.count ?? 1) !== 1) || ["counts", "fromKilled", "bonuses", "match"].some(key => summon[key] != null)) ) {
+    fail("summon.copyTarget", "A summon copying its target is one creature changed by its rules and system: no count, counts, fromKilled, bonuses or match.");
+  }
+  if ( (copy == null) && ((summon.rules != null) || (summon.system != null)) ) {
+    fail("summon", "A summon's rules and system apply to a copy (copyTarget) only.");
+  }
+  if ( (summon.system != null) && (!isPlainObject(summon.system) || Object.hasOwn(summon.system, "companion")) ) {
+    fail("summon.system", "A summon's system is an object of system data, without companion.");
+  }
+  if ( summon.rules == null ) return;
+  if ( !Array.isArray(summon.rules) ) return fail("summon.rules", "A summon's rules are a list of rule elements.");
+  validateRuleElementList(summon.rules, "summon.rules", errors);
 }
 
 /** The creature sizes, smallest first: a `maxSize` names one. */
@@ -1041,7 +1471,20 @@ export const CREATURE_SIZE_ORDER = Object.freeze(["tiny", "small", "medium", "la
 export const isKeepEffect = effect => ["keepEffect", "keep-effect"].includes(effect?.type ?? effect?.kind);
 
 /**
- * A draw names one of its configuration choices and either a RollTable or dice. Each option of a rolled choice has a whole
+ * The lasting areas an Action's configuration reaches (a slot's dice, a kept trigger): its own area, what an opened
+ * section leaves (`sections.leaves`), what its spent budget leaves (`budget.leaves.persistence`), what an Action ending
+ * it leaves (`endsWhenReached[].leaves`) and a summon's carried area. Each has `triggers`.
+ */
+export const configuredAreaPersistences = definition => {
+  const own = definition?.area?.persistence;
+  return [own, own?.sections?.leaves, own?.budget?.leaves?.persistence, ...(Array.isArray(own?.endsWhenReached) ? own.endsWhenReached : []).map(entry => entry?.leaves),
+    definition?.summon?.area?.persistence]
+    .filter(persistence => Array.isArray(persistence?.triggers));
+};
+
+/**
+ * A draw names one of its configuration choices and either a RollTable, dice or its user's pick (`pick: true`, each option
+ * named by its id, no range). Each option of a rolled choice has a whole
  * `range` of results; `again` (more rolls, its own range rerolled) is a whole number from 1, and its range must leave some
  * result to land on, or it would reroll forever. `noRepeat: "turn"` (a formula draw only) rolls again on an option its
  * creature drew with this Action earlier in the combat turn; each of its options must be reachable, for the same reason. A rolled choice is never applied as a selection, so what its options do
@@ -1051,17 +1494,36 @@ function validateDraw(definition, errors) {
   const draw = definition.draw;
   if ( !draw ) return;
   const fail = message => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "draw", message));
-  if ( !draw.table === !draw.formula ) return fail("A draw has a table or a formula, not both.");
+  if ( (draw.pick != null) && (draw.pick !== true) ) return fail("A draw's pick is true.");
+  if ( [draw.table, draw.formula, draw.pick].filter(Boolean).length !== 1 ) return fail("A draw has one of a table, a formula and a pick.");
   const choice = definition.configuration.find(entry => entry?.id === draw.choiceId);
   if ( !choice ) return fail("A draw names the configuration choice it fills (choiceId).");
   if ( (draw.noRepeat != null) && ((draw.noRepeat !== "turn") || !draw.formula) ) {
     return fail("A draw's noRepeat is \"turn\", on a formula draw only.");
   }
-  if ( !draw.formula ) return;
-  const bounds = simpleFormulaBounds(draw.formula);
-  if ( !bounds ) return fail("A draw's formula is dice and whole numbers (1d8, 1d100).");
+  if ( draw.table ) return;
+  const bounds = draw.formula ? simpleFormulaBounds(draw.formula) : null;
+  if ( draw.formula && !bounds ) return fail("A draw's formula is dice and whole numbers (1d8, 1d100).");
   if ( !(choice.effects ?? []).every(isKeepEffect) || (choice.options ?? []).some(option => option?.effects?.length) ) {
     return fail("What a rolled draw's options do is its choice's keepEffect only.");
+  }
+  // shortcut: the draw stage keeps or drops the Action's own effects, damage, healing and save only (withDrawnParts), so a
+  // lasting area's trigger or its Action's row named only there would stay whatever is drawn; upgrade when a drawn option
+  // changes its area.
+  const own = new Set([...normalizeArray(definition.effects), ...normalizeArray(definition.damage), ...normalizeArray(definition.healing),
+    definition.save].map(entry => entry?.id));
+  const nested = new Set(configuredAreaPersistences(definition).flatMap(persistence => persistence.triggers)
+    .flatMap(trigger => [trigger, ...normalizeArray(trigger?.action?.effects), ...normalizeArray(trigger?.action?.damage),
+      ...normalizeArray(trigger?.action?.healing), trigger?.action?.save])
+    .map(entry => entry?.id).filter(Boolean));
+  if ( normalizeArray(choice.effects).flatMap(effect => normalizeArray(effect.effectIds)).some(id => nested.has(id) && !own.has(id)) ) {
+    return fail("A rolled draw keeps the Action's own effects and damage, not a lasting area's parts.");
+  }
+  // A picked option is named by its id (the answer), with no range or again.
+  if ( draw.pick ) {
+    if ( !(choice.options ?? []).length || (choice.options ?? []).some(option => (typeof option?.id !== "string") || !option.id
+      || (option.range != null) || (option.again != null)) ) return fail("Each option of a picked draw has an id, and no range or again.");
+    return;
   }
   for ( const option of choice.options ?? [] ) {
     const [lo, hi] = Array.isArray(option?.range) ? option.range : [];
@@ -1073,6 +1535,14 @@ function validateDraw(definition, errors) {
     if ( (lo <= bounds.min) && (hi >= bounds.max) ) return fail("An option rolling again must leave some result to land on.");
   }
 }
+
+/**
+ * Whether a used Action (an option's `useAction`) acts with no creature of its own to aim at: on its user, at nobody, or an
+ * instant Emanation from its user. The automation dispatcher runs such an Action whoever drew it; the converter keeps a
+ * table row's Action only then.
+ */
+export const runsUnaimed = definition => ["self", "none"].includes(definition?.targeting?.type)
+  || ((definition?.targeting?.type === "area") && (definition.area?.shape === "emanation") && (definition.area.persistence == null));
 
 /**
  * An option its dice draw may use another Action of its creature (`useAction`: that Action's definition id, a Beholder's
@@ -1091,9 +1561,113 @@ function validateUseAction(definition, errors) {
   }));
 }
 
-function validatePush(push, errors, targeting) {
+/**
+ * Other Actions it uses once it completes (`uses: [{action, target?, with?}]`, read through usedDefinition): `action` names
+ * another Action of its creature, never this one, or `{{<choice id>}}`, a `weapons` choice of this Action listing each
+ * attack (`each: "attack"`, so the bound value is an attack's own Action Item); `target` is "same" or "pick"; `when`, if
+ * given, is "missed" (only once the attack a reaction answers missed: reportReactionCompleted); `with` holds
+ * only `attack` ({ability}), `damage`, `effects` and `configuration`, the last three checked as an Action's own.
+ */
+function validateUses(definition, errors, {conditionDefinitions=null, effectDefinitions=null}={}) {
+  (definition.uses ?? []).forEach((use, index) => {
+    const path = `uses.${index}`;
+    const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, key ? `${path}.${key}` : path, message));
+    if ( !isPlainObject(use) ) return fail(null, "A use is an object naming the Action it uses (action).");
+    const token = /^\{\{(.+)\}\}$/.exec(String(use.action ?? ""))?.[1];
+    if ( (typeof use.action !== "string") || !use.action || (use.action === definition.id) ) fail("action", "A use names another Action (action).");
+    // Bound only by the choice's bindChoice (its token, else the choice's id), so a choice without one leaves it unbound.
+    else if ( token && !definition.configuration.some(choice => (choice?.optionsFrom?.type === "weapons") && (choice.optionsFrom.each === "attack")
+      && normalizeArray(choice.effects).some(effect => (effect?.type === "bindChoice") && ((effect.token ?? choice.id) === token))) ) {
+      fail("action", `{{${token}}} names a weapons choice of this Action listing each attack (each: "attack") that binds it (bindChoice).`);
+    }
+    if ( (use.target != null) && !["same", "pick"].includes(use.target) ) fail("target", "A use's target is \"same\" or \"pick\".");
+    if ( (use.when != null) && (use.when !== "missed") ) fail("when", "A use's when is \"missed\" (a reaction's attack it answers missed).");
+    if ( use.with == null ) return;
+    if ( !isPlainObject(use.with) ) return fail("with", "A use's with is an object.");
+    const other = Object.keys(use.with).find(key => !["attack", "damage", "effects", "configuration"].includes(key));
+    if ( other ) fail(`with.${other}`, `A use changes the used Action's attack, damage, effects or configuration, not ${other}.`);
+    const attack = use.with.attack;
+    if ( (attack != null) && (!isPlainObject(attack) || Object.keys(attack).some(key => key !== "ability")
+      || !["spellcasting", ...Object.keys(WILDPATH.ABILITIES)].includes(attack.ability)) ) {
+      fail("with.attack", "A use's attack sets its ability: \"spellcasting\" or an ability.");
+    }
+    const parts = validateActionDefinition({schemaVersion: ACTION_DEFINITION_SCHEMA_VERSION, id: `${definition.id}:use`, costs: {allOf: []},
+      damage: use.with.damage, effects: use.with.effects, configuration: use.with.configuration}, {conditionDefinitions, effectDefinitions});
+    for ( const entry of parts.errors ) errors.push({...entry, path: `${path}.with.${entry.path}`});
+  });
+}
+
+/**
+ * The Action `own` as another Action uses it (one `uses` entry, `use`): paying nothing for its turn's economy, so its
+ * economy costs are dropped (a limited pool's charge stays), its controllerCosts dropped and each restore of a pool its
+ * costs could pay from dropped (a free attack must not refill Extra Attack's pool; a Multiattack's own pool restore stays). `with` sets its attack's ability, appends damage (provenance
+ * "additional", untyped parts taking its first part's type) and effects, and prepends choices its user answers as it runs.
+ * "pick" aims it at one creature within its reach (5 ft unless it says more), else its long range, else its normal range,
+ * not an ally (`targetChoice.notAllied`); one targeting only itself or none stays on its own creature.
+ */
+export function usedDefinition(own, use={}) {
+  const pays = new Set(costRequirementEntries(own.costs).map(({requirement}) => requirement.capability));
+  const {controllerCosts: _controllerCosts, restores, ...rest} = own;
+  const kept = normalizeArray(restores).filter(entry => !pays.has(entry?.resourceId));
+  // Free of its turn's economy (an economy capability, or a pool it refills: Extra Attack's), not of a limited pool's charge
+  // (Hurl Hammer's): each way to pay keeps its other costs, and one needing none (a Multiattack's attack's Action) is free.
+  const economy = new Set([...Object.values(ECONOMY_CAPABILITIES), ...normalizeArray(restores).map(entry => entry?.resourceId)]);
+  const ways = (own.costs?.anyOf ?? [own.costs?.allOf ?? []]).map(way => normalizeArray(way).filter(cost => !economy.has(cost?.capability)));
+  const costs = ways.some(way => !way.length) ? {allOf: []} : ((ways.length === 1) ? {allOf: ways[0]} : {anyOf: ways});
+  const changes = use.with ?? {};
+  const type = own.damage?.[0]?.damageType;
+  const definition = {...rest, costs, ...(kept.length ? {restores: kept} : {}),
+    ...((own.attack && changes.attack?.ability) ? {attack: {...own.attack, ability: changes.attack.ability}} : {}),
+    damage: [...normalizeArray(own.damage), ...normalizeArray(changes.damage).map(part => ({provenance: "additional", ...clonePlain(part),
+      damageType: part.damageType ?? part.type ?? type}))],
+    effects: [...normalizeArray(own.effects), ...normalizeArray(changes.effects).map(clonePlain)],
+    configuration: [...normalizeArray(changes.configuration).map(clonePlain), ...normalizeArray(own.configuration)]};
+  // One acting only on its own creature (a Dodge) has nobody to pick.
+  if ( (use.target === "pick") && !["self", "none"].includes(own.targeting?.type) ) {
+    const range = own.range ?? {};
+    const reach = (range.type === "reach") ? (range.distance ?? range.normal) : (range.long ?? range.normal ?? range.distance);
+    definition.targetChoice = {from: "creatures", range: finiteNumber(reach?.value) ?? 5, notAllied: true};
+  }
+  return definition;
+}
+
+// Openings: how many and how deep (value expressions, dice included), how wide, and the lasting area each one is.
+function validateOpens(opens, errors) {
+  if ( opens == null ) return;
+  if ( !isPlainObject(opens) || (opens.count == null) || (opens.depth == null) || !(Number(opens.width?.value) > 0)
+    || !isPlainObject(opens.persistence) || ((opens.label != null) && (typeof opens.label !== "string")) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "opens",
+      "Openings have a count, a depth, a positive width and the lasting area each one is (persistence)."));
+    return;
+  }
+  validateValueExpressionShape(opens.count, "opens.count", errors);
+  validateValueExpressionShape(opens.depth, "opens.depth", errors);
+  validateAreaPersistence(opens.persistence, errors, "opens.persistence", "line");
+}
+
+// Each GM card entry is `failed` (on an Action with a save) or `picked`, with a valid inline Action.
+function validateGmPrompt(definition, errors) {
+  (definition.gmPrompt ?? []).forEach((prompt, index) => {
+    const path = `gmPrompt.${index}`;
+    if ( !["failed", "picked"].includes(prompt?.for) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `${path}.for`, "A GM card entry is for the creatures that failed (\"failed\") or the GM's targets (\"picked\")."));
+    } else if ( (prompt.for === "failed") && !definition.save ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `${path}.for`, "An entry for the creatures that failed needs the Action's save."));
+    }
+    const action = validateActionDefinition(prompt?.action ?? null);
+    if ( !action.ok ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `${path}.action`,
+      action.errors?.[0]?.reason ?? action.reason ?? "Invalid ActionDefinition."));
+  });
+}
+
+function validatePush(push, errors, targeting, targetChoice) {
   if ( !push ) return;
-  if ( !(Number(push.distance) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
+  // `out` steps its creature out of the area to the nearest free space beside it: no distance, direction or landing.
+  if ( push.out ) {
+    for ( const key of ["distance", "toward", "choose", "thrown"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push out of an area has no ${key}.`));
+    }
+  } else if ( !(Number(push.distance) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
     "A push moves its creature a positive number of feet."));
   if ( (push.maxSize != null) && !CREATURE_SIZE_ORDER.includes(push.maxSize) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.maxSize", `Unknown creature size: ${push.maxSize}`));
@@ -1104,13 +1678,25 @@ function validatePush(push, errors, targeting) {
   if ( (push.choose != null) && !["space", "line"].includes(push.choose) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push lands on a chosen space or on its line."));
   }
-  // Its user aims one creature's landing.
-  if ( (push.choose != null) && !((targeting?.type === "single") && ([1, null, undefined].includes(targeting.count))) ) {
+  // Its user aims one creature's landing: its one target's, or its own (a self-targeted Action: Gathered Swarm's move).
+  if ( (push.choose != null) && !((targeting?.type === "self")
+    || ((targeting?.type === "single") && ([1, null, undefined].includes(targeting.count)))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push moves one target."));
   }
-  if ( (push.inRange != null) && (typeof push.inRange !== "boolean") ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.inRange", "inRange is true or false."));
+  for ( const key of ["inRange", "thrown", "seen", "out"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `${key} is true or false.`));
   }
+  // A throw, and a landing its user must see, are where an aimed push lands on any space.
+  for ( const key of ["thrown", "seen"] ) if ( push[key] && (push.choose !== "space") ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `${key} needs choose "space".`));
+  }
+  // A throw moves its creature whatever it rolled: the creatures on its landing are its targets before any save, so a
+  // throw only on a failure (or success) is not built and is refused rather than ignored.
+  if ( push.thrown && (push.on != null) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.on",
+    "A thrown creature is thrown whatever its save."));
+  // Its offer aims the creature it acts on before it is used; one it picks later from creatures nearby cannot be aimed.
+  if ( push.choose && (["creatures", "around"].includes(targetChoice?.from)) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
+    "push.choose", "An aimed push moves a creature known when it is offered."));
 }
 
 function validateTargetChoice(choice, errors) {
@@ -1120,6 +1706,9 @@ function validateTargetChoice(choice, errors) {
   // Its creatures are the ones within `range`: no default distance stands in for a missing one.
   if ( (choice.from === "creatures") && !(Number(choice.range) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "targetChoice.range", "A reaction picking its creature names a positive number of feet."));
+  // Leaves out a creature on its creature's side (a used Action's "pick", usedDefinition).
+  if ( (choice.notAllied != null) && (typeof choice.notAllied !== "boolean") ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
+    "targetChoice.notAllied", "notAllied is true or false."));
 }
 
 function validateCosts(costs, errors, prefix="costs") {
@@ -1137,6 +1726,10 @@ function validateCosts(costs, errors, prefix="costs") {
 function validatePredicateCandidates(definition, errors) {
   const candidates = [
     {value: definition.targeting?.predicate, path: "targeting.predicate"},
+    {value: definition.targeting?.eligible, path: "targeting.eligible"},
+    {value: definition.rider?.redirectDamage?.eligible, path: "rider.redirectDamage.eligible"},
+    {value: definition.retarget?.eligible, path: "retarget.eligible"},
+    {value: definition.targetChoice?.eligible, path: "targetChoice.eligible"},
     {value: definition.targeting?.eligibilityPolicy?.predicate, path: "targeting.eligibilityPolicy.predicate"},
     {value: definition.targeting?.refinementPolicy?.predicate, path: "targeting.refinementPolicy.predicate"},
     {value: definition.targeting?.refinementPolicy?.selectionPredicate, path: "targeting.refinementPolicy.selectionPredicate"},
@@ -1149,9 +1742,19 @@ function validatePredicateCandidates(definition, errors) {
   for ( const candidate of candidates ) validatePredicate(candidate.value, candidate.path, errors);
 }
 
-function validatePredicate(predicate, path, errors) {
+/** The `{{token}}`s its own choices bind (bindChoice: its token, else the choice's id), each to its choice. */
+function boundTokens(definition) {
+  return new Map((definition.configuration ?? []).flatMap(choice => normalizeArray(choice?.effects)
+    .filter(effect => ["bindChoice", "bind-choice"].includes(effect?.type)).map(effect => [effect.token ?? choice.id, choice])));
+}
+
+function validatePredicate(predicate, path, errors, bound=null) {
   if ( predicate == null ) return;
-  const result = evaluatePredicate(predicate, {});
+  // A cast-time token standing alone (`"{{spell-slot}}"`, the level a slot casts at) is a number once one of its Action's
+  // choices binds it (`bound`); an unbound one stays a word, refused where a number belongs.
+  const tokens = bound?.size ? JSON.parse(JSON.stringify(predicate).replace(/"\{\{([\w-]+)\}\}"/gu,
+    (whole, token) => (bound.has(token) ? "0" : whole))) : predicate;
+  const result = evaluatePredicate(tokens, {});
   if ( result.code === PREDICATE_CODES.INVALID ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_PREDICATE, path, result.reason));
   }
@@ -1166,6 +1769,15 @@ function validateTargeting(definition, errors) {
   if ( (targeting.sourceCondition != null) && ((typeof targeting.sourceCondition !== "string") || !targeting.sourceCondition) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targeting.sourceCondition", "A held target names a condition id."));
   }
+  if ( (targeting.maxSize != null) && !CREATURE_SIZE_ORDER.includes(targeting.maxSize) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targeting.maxSize", `Unknown creature size: ${targeting.maxSize}`));
+  }
+  // Only an Action with several targets has targets after its first to measure from it.
+  if ( (targeting.within != null) && ((targeting.within?.anchor !== "first-target") || !(Number(targeting.within.feet) > 0)
+    || (targeting.type !== ACTION_TARGETING_TYPES.MULTIPLE)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targeting.within",
+      "targeting.within is {anchor: \"first-target\", feet}, a positive number, on an Action with several targets."));
+  }
   validateValueExpressionShape(targeting.count, "targeting.count", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.minSelections, "targeting.refinementPolicy.minSelections", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.maxSelections, "targeting.refinementPolicy.maxSelections", errors);
@@ -1173,42 +1785,315 @@ function validateTargeting(definition, errors) {
   validateValueExpressionShape(targeting.refinementPolicy?.maxChoices, "targeting.refinementPolicy.maxChoices", errors);
 }
 
-function validateArea(area, errors) {
+function validateArea(area, errors, bound=null) {
   if ( !area ) return;
   if ( !area.shape ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.shape", "AreaDefinition requires a semantic shape."));
   }
-  if ( area.size ) validateDistanceDefinition(area.size, "area.size", errors);
-  // How high it reaches (a Cylinder's height, a wall's; a circle on the ground is 0), areas.md.
-  if ( area.height ) validateDistanceDefinition(area.height, "area.height", errors);
-  if ( area.persistence ) validateAreaPersistence(area.persistence, errors);
+  // A size may be a ValueExpression, worked out for its creature as the Action is read (withAreaSize).
+  if ( isPlainObject(area.size?.value) ) validateValueExpressionShape(area.size.value, "area.size.value", errors);
+  else if ( area.size ) validateDistanceDefinition(area.size, "area.size", errors);
+  // How high it reaches (a Cylinder's height, a wall's; a circle on the ground is 0; negative reaches down), areas.md.
+  if ( area.height ) validateDistanceDefinition(area.height, "area.height", errors, {signed: true});
+  validateAreaWidth(area, errors);
+  if ( area.persistence ) validateAreaPersistence(area.persistence, errors, "area.persistence", area.shape, bound);
+}
+
+/**
+ * `area.width` (areas.md): a line's as before; a radial area's makes it hollow, so it is above 0 and below its size (a
+ * ring, a globe); a wall's is its thickness, above 0. Any other shape, or an area carried on an object (laid out again
+ * around it filled, areaFields), would ignore it, so it is refused there.
+ */
+function validateAreaWidth(area, errors) {
+  const width = area.width?.value;
+  if ( (width == null) || (area.shape === "line") ) return;
+  const fail = reason => errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.width.value", reason));
+  if ( !["radial", "wall"].includes(area.shape) ) return fail("Only a line, a radial area or a wall has a width.");
+  if ( area.persistence?.onObject != null ) return fail("An area carried on an object has no width.");
+  if ( !(Number(width) > 0) ) return fail("An area's width is a positive number of feet.");
+  if ( (area.shape === "radial") && !(Number(width) < Number(area.size?.value)) ) {
+    fail("A hollow radial area's width is below its size.");
+  }
+}
+
+/**
+ * An `area.*` context path (`area.ticks`) anywhere but in a lasting area's triggers: only the areas adapter writes one in,
+ * as it runs a trigger (fillContextPaths), so elsewhere it would roll 1 die or fail resolution. A persistence's triggers
+ * are skipped wherever it sits (`area`, `summon.area`, `opens`, `sections.leaves`); their Actions allow it (areaTrigger).
+ */
+function refuseAreaPathsOutsideTriggers(definition, errors) {
+  const walk = (node, path, parent) => {
+    if ( Array.isArray(node) ) return node.forEach((entry, index) => walk(entry, `${path}.${index}`, null));
+    if ( !isPlainObject(node) ) return;
+    if ( (node.type === "context") && String(node.path).startsWith("area.") ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_VALUE_EXPRESSION, path,
+        `${node.path} is known only in a lasting area's trigger.`));
+    }
+    for ( const [key, value] of Object.entries(node) ) {
+      if ( (key === "triggers") && ["persistence", "leaves"].includes(parent) ) continue;
+      walk(value, path ? `${path}.${key}` : key, key);
+    }
+  };
+  walk(definition, "", null);
 }
 
 /** Events a lasting area answers; each trigger's `action` resolves against the affected creature. */
-export const AREA_PERSISTENCE_EVENTS = Object.freeze(["area.entered", "area.exited", "area.moved", "turn.started", "turn.ended"]);
+export const AREA_PERSISTENCE_EVENTS = Object.freeze(["area.created", "area.entered", "area.exited", "area.moved", "area.rammed", "area.ended",
+  "turn.started", "turn.ended"]);
+
+/**
+ * When a lasting area ends early (`persistence.endsWhen`): its caster dies (`sourceDies`), or gets a condition that ends
+ * concentration (`sourceIncapacitated`: Incapacitated, Stunned, Paralyzed, Petrified, Unconscious or Dead), concentration or not.
+ * shortcut: an effect (EFFECT_ENDS_WHEN) has no such ending yet (Draconic Flight's, a 2024 Rage's are by hand); add it there,
+ * read in the same createActiveEffect hook (endConcentrationOnIncapacitation), when a document's effect is converted to it.
+ */
+export const AREA_ENDS_WHEN = Object.freeze(["sourceDies", "sourceIncapacitated"]);
+
+/** The senses walls raised on a lasting area's outline can stop (`persistence.blocks`), as a Wall document's fields. */
+/** A path with one of Foundry V14's image extensions (CONST.IMAGE_FILE_EXTENSIONS, tested as its hasFileExtension does). */
+const IMAGE_PATH = /\.(apng|avif|bmp|gif|jpe?g|png|svg|tiff|webp)(\?.*)?$/iu;
+export const AREA_WALL_SENSES =Object.freeze(["move", "sight", "light", "sound"]);
+/**
+ * The moves a lasting area's `bars` judge: a creature's own (voluntary), a push's, pull's, throw's or carry's (forced), and
+ * a teleport Action's landing (teleport).
+ */
+/**
+ * The keys a lasting area another leaves (a spent budget's, an ended area's) may not have: it stands alone as its caster's
+ * (the areas adapter's deriveArea), with no concentration, height, ending or walls of its own, and nothing that ends it in
+ * turn when reached, which would chain within the one reach that made it.
+ */
+const standaloneKeys = persistence => ["concentration", "elevation", "endsWhen", "dispellable", "budget", "blocks", "walls",
+  "sections", "onObject", "endsWhenReached"].filter(key => persistence[key] != null);
+
+const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
 
 /**
  * A lasting area: `{duration: {unit: "round", value}, concentration, oncePerTurn, elevation: {bottom, top},
- * triggers: [{on: [...events], once?: "turn", per?: feet, action: ActionDefinition}], light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
- * onObject?: <configuration choice id>, obscures?: "heavily", budget?: {damage}}`. Elevation is relative to the floor of the caster's Level; a
- * missing bound is open. `light` is shed from its center (Daylight, Darkness); when the `onObject` choice is chosen, the
- * area surrounds the Token at its center and follows it. `obscures` hides those in it from sight (Fog Cloud). A trigger on
+ * triggers: [{on: [...events], once?: "turn" | "area", per?: feet, turnOf?: "source", mover?: "anchor" | "creature", ticks?: {from?, to?},
+ * action?: ActionDefinition}], clock?: {at?: "turn.started" | "turn.ended", every?: {value, units}, ends?: ticks,
+ * resize?: {size?, top?, min?, max?}, drift?: {distance, carries?}},
+ * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
+ * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
+ * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
+ * blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
+ * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
+ * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
+ * `sections` makes a wall whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
+ * persistence (no duration, concentration, elevation, endsWhen, dispellable, budget, blocks, walls, sections or onObject of its own),
+ * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
+ * emanation (or an area cast on an object) surrounds inside it; `includesSpace` covers that Token's own cells instead, so a creature
+ * sharing its space is in it and the Token itself is not, and a trigger's `mover: "anchor"` answers entering or leaving only when
+ * that Token's step carries the area onto or off a creature, not when a creature steps in or out (Fire Form), and `mover: "creature"` the reverse (an Ooze Cube). `blocks` raises walls on a placed area's outline that stop those senses;
+ * `walls: "open"` hides the walls under a placed area instead, leaving their pieces outside it. Elevation is relative to the floor of the
+ * caster's Level; a missing bound is open. `light` is shed from its center (Daylight, Darkness); when the `onObject` choice is chosen, the
+ * area surrounds the Token at its center and follows it. `obscures: "heavily"` hides those in it from sight (Fog Cloud);
+ * "lightly" (Web) hides no one, but an Action's `requires` reads either as `obscured` (senses adapter: obscurityAt). A trigger on
  * `area.moved` acts on each step moved in the area; with `per` its damage is once for every `per` feet of it (Spike Growth).
+ * `area.rammed` acts on each creature whose space the creature carrying the area ends a move in (`occupancy.ram`: a
+ * Flaming Sphere rolled into a creature). `area.created` acts once, as the area comes into effect, on the creatures in it
+ * then (a fissure's save as it opens; one Action for all of them); `area.ended` once, as it ends for any reason, on the
+ * creatures it covered then (Delayed Blast Fireball's explosion), after everything it held has gone. `budget.springs`
+ * ends it once its triggers have sprung that often (a trigger with no `action` only springs it: a glyph stepped on),
+ * leaving `budget.leaves` around its center (Symbol's sphere: no concentration, elevation, endsWhen, dispellable, budget,
+ * blocks, walls, sections, onObject or endsWhenReached of its own; a duration of its own is allowed).
  */
-function validateAreaPersistence(persistence, errors, path="area.persistence") {
+function validateAreaPersistence(persistence, errors, path="area.persistence", shape=null, bound=null) {
   const fail = (at, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}${at}`, reason));
   if ( !isPlainObject(persistence) ) return fail("", "A lasting area must be a structured object.");
   const duration = persistence.duration;
-  if ( duration != null && !((duration.unit === "round") && Number.isInteger(Number(duration.value)) && (Number(duration.value) > 0)) ) {
-    fail(".duration", "A lasting area's duration is a positive whole number of rounds.");
+  // Or a ValueExpression of rounds worked out as it is placed (Magic Circle's hour more for each slot level above 3).
+  const expressed = isPlainObject(duration?.value) && (typeof duration.value.type === "string");
+  if ( duration != null && !((duration.unit === "round") && (expressed || (Number.isInteger(Number(duration.value)) && (Number(duration.value) > 0)))) ) {
+    fail(".duration", "A lasting area's duration is a positive whole number of rounds, or a ValueExpression of them.");
   }
-  // Whom its triggers affect: everyone in it (the default), or only its caster's enemies (Spirit Guardians).
-  if ( (persistence.affects != null) && (persistence.affects !== "enemies") ) fail(".affects", "A lasting area affects everyone or \"enemies\".");
-  if ( (persistence.obscures != null) && (persistence.obscures !== "heavily") ) fail(".obscures", "A lasting area obscures \"heavily\" or not at all.");
-  // It ends once its triggers have dealt this much damage in all (Guardian of Faith's 60).
+  // Whom its triggers and Difficult Terrain affect: everyone in it (the default), only its caster's enemies (Spirit
+  // Guardians), or only its caster and its allies ("you and your allies"); areaSpares in the hostility adapter.
+  if ( (persistence.affects != null) && !["enemies", "allies"].includes(persistence.affects) ) {
+    fail(".affects", "A lasting area affects everyone, \"enemies\" or \"allies\".");
+  }
+  // `false`: no Dispel Magic or light ends it (create keeps no cast level).
+  if ( (persistence.dispellable != null) && (typeof persistence.dispellable !== "boolean") ) {
+    fail(".dispellable", "A lasting area's dispellable is true or false.");
+  }
+  // `true`: the creature (or object) an attached area surrounds is inside it too (Antimagic Field; Q138 (a)).
+  if ( (persistence.includesAnchor != null) && (typeof persistence.includesAnchor !== "boolean") ) {
+    fail(".includesAnchor", "A lasting area's includesAnchor is true or false.");
+  } else if ( (persistence.includesAnchor === true) && (shape !== "emanation") && (persistence.onObject == null) ) {
+    fail(".includesAnchor", "Only an area that surrounds a creature or object includes it: an emanation, or one cast on an object.");
+  }
+  // `true`: an attached area also covers its anchor's own cells, for a creature sharing that space (areaFields).
+  const surrounds = (shape === "emanation") || (persistence.onObject != null);
+  if ( (persistence.includesSpace != null) && (typeof persistence.includesSpace !== "boolean") ) {
+    fail(".includesSpace", "A lasting area's includesSpace is true or false.");
+  } else if ( (persistence.includesSpace === true) && !surrounds ) {
+    fail(".includesSpace", "Only an area that surrounds a creature or object covers its space: an emanation, or one cast on an object.");
+  }
+  // How many of it one use places, each by its own clicks (a Ring of Shooting Stars' spheres): a whole number above 0, or
+  // a `{{choice}}` its Action binds (the number chosen). Only an Action's own placed area: not an emanation, one cast on
+  // an object, nor what an area leaves. At most MAX_AREA_PLACEMENTS (a bound choice's own max too), as many as the
+  // authority's sanitizer passes on, so a use is never refused after every click.
+  const count = persistence.count;
+  const countChoice = bound?.get?.(/^\{\{([\w-]+)\}\}$/u.exec(String(count))?.[1]);
+  const countMax = countChoice ? Number(countChoice.max) : count;
+  if ( (count != null) && !((Number.isInteger(count) && (count > 0)) || countChoice) ) {
+    fail(".count", "A lasting area's count is a whole number above 0, or a {{choice}} its Action binds.");
+  } else if ( (count != null) && !(countMax <= MAX_AREA_PLACEMENTS) ) {
+    fail(".count", `A lasting area's count (or its choice's max) is at most ${MAX_AREA_PLACEMENTS}.`);
+  } else if ( (count != null) && (surrounds || (path !== "area.persistence")) ) {
+    fail(".count", "Only an Action's own placed area comes several at once: not an emanation, one cast on an object, nor one an area leaves.");
+  }
+  // The rules its caster has while it lasts (the areas adapter's markSource): Conjure Minor Elementals' extra damage.
+  if ( (persistence.sourceRules != null) && !Array.isArray(persistence.sourceRules) ) {
+    fail(".sourceRules", "A lasting area's sourceRules are a list of RuleElements.");
+  } else if ( persistence.sourceRules ) validateRuleElementList(persistence.sourceRules, `${path}.sourceRules`, errors);
+  // What ends it when an Action's area reaches it (the areas adapter's reach): `actions` a Predicate on that Action's facts;
+  // `fields: "reached"` only the fields reached (not a wall's, whose walls stand on its outline, nor an attached area's,
+  // which go with its Token); `leaves` a lasting area standing alone over them as its caster's (as a spent budget's).
+  if ( (persistence.endsWhenReached != null) && !(Array.isArray(persistence.endsWhenReached) && persistence.endsWhenReached.every(entry => isPlainObject(entry)
+    && Object.keys(entry).every(key => ["actions", "fields", "leaves"].includes(key)) && isPlainObject(entry.actions)
+    && ((entry.fields == null) || (entry.fields === "reached")) && ((entry.leaves == null) || isPlainObject(entry.leaves)))) ) {
+    fail(".endsWhenReached", "A lasting area's endsWhenReached is a list of {actions: Predicate, fields?: \"reached\", leaves?: <lasting area>}.");
+  } else for ( const [index, entry] of (persistence.endsWhenReached ?? []).entries() ) {
+    validatePredicate(entry.actions, `${path}.endsWhenReached.${index}.actions`, errors, bound);
+    if ( (entry.fields === "reached") && (surrounds || (persistence.blocks != null)) ) {
+      fail(`.endsWhenReached.${index}.fields`, "Only a placed area without walls loses the fields reached: not an emanation, one cast on an object, nor a wall that blocks.");
+    }
+    if ( entry.leaves == null ) continue;
+    validateAreaPersistence(entry.leaves, errors, `${path}.endsWhenReached.${index}.leaves`, shape, bound);
+    const own = standaloneKeys(entry.leaves);
+    if ( own.length ) fail(`.endsWhenReached.${index}.leaves`, `What an ended area leaves stands alone as its caster's, so it has no ${own.join(", ")}.`);
+  }
+  // How deep it is in feet (a pit's floor): a `fall` with no feet that its trigger runs drops that far.
+  if ( (persistence.depth != null) && !(Number.isFinite(persistence.depth) && (persistence.depth > 0)) ) {
+    fail(".depth", "A lasting area's depth is a positive number of feet.");
+  }
+  // It ends when its caster dies or is Incapacitated (the areas adapter's endWithSource).
+  if ( (persistence.endsWhen != null) && !AREA_ENDS_WHEN.includes(persistence.endsWhen) ) {
+    fail(".endsWhen", `A lasting area ends with one of ${AREA_ENDS_WHEN.join(", ")} or not at all.`);
+  } else if ( (persistence.endsWhen === "sourceIncapacitated") && (persistence.concentration === true) ) {
+    // Its concentration ending would end it a second time, racing endWithSource for the same Region.
+    fail(".endsWhen", "A concentration area already ends when its caster is Incapacitated.");
+  }
+  // Walls stay where they are raised, so only a placed area has them: not an emanation, nor one cast on an object.
+  const blocks = persistence.blocks;
+  if ( (blocks != null) && !(Array.isArray(blocks) && blocks.length && blocks.every(sense => AREA_WALL_SENSES.includes(sense))) ) {
+    fail(".blocks", `A lasting area's walls block some of ${AREA_WALL_SENSES.join(", ")}.`);
+  } else if ( (blocks != null) && ((shape === "emanation") || (persistence.onObject != null)) ) {
+    fail(".blocks", "Only an area placed where it stays raises walls: not an emanation, nor one cast on an object.");
+  }
+  // Creatures kept from crossing its edge (Hallow's ward): those `who` holds for, by the `moves` listed, the `way` barred
+  // (the areas adapter's barredCrossing). Unlike `blocks` it judges creatures, so an emanation may have it too.
+  const bars = persistence.bars;
+  if ( (bars != null) && !isPlainObject(bars) ) fail(".bars", "A lasting area's bars are {who?, moves?, way?, pressed?, attacks?, unaffected?}.");
+  else if ( bars != null ) {
+    validatePredicate(bars.who, `${path}.bars.who`, errors, bound);
+    // The Actions (by their actionFacts) a creature it bars may not aim across its edge in a barred way (areaBarsReach), and
+    // those that leave the creature across it untouched (`unaffected`: Globe of Invulnerability's spells from outside).
+    validatePredicate(bars.attacks, `${path}.bars.attacks`, errors, bound);
+    validatePredicate(bars.unaffected, `${path}.bars.unaffected`, errors, bound);
+    // No moves at all only beside `attacks` or `unaffected`: a hedge creatures walk through but no one reaches across.
+    const reaching = (bars.attacks != null) || (bars.unaffected != null);
+    const someMoves = bars.moves?.length || reaching;
+    if ( (bars.moves != null) && !(Array.isArray(bars.moves) && someMoves && bars.moves.every(move => AREA_BAR_MOVES.includes(move))) ) {
+      fail(".bars.moves", `A lasting area bars some of ${AREA_BAR_MOVES.join(", ")} moves${reaching ? ", or none" : ""}.`);
+    }
+    if ( (bars.way != null) && !["in", "out", "both"].includes(bars.way) ) fail(".bars.way", "A lasting area bars crossing \"in\", \"out\" or \"both\".");
+    // "ends": it ends when its anchor's move carries its edge across a creature it bars (Antilife Shell); only an area
+    // that moves with a creature or object can press anyone.
+    if ( (bars.pressed != null) && (bars.pressed !== "ends") ) fail(".bars.pressed", "A lasting area's bars pressed is \"ends\".");
+    else if ( (bars.pressed != null) && (shape !== "emanation") && (persistence.onObject == null) ) {
+      fail(".bars.pressed", "Only an area that surrounds a creature or object is pressed: an emanation, or one cast on an object.");
+    }
+  }
+  // Object sections of a wall that stops movement (Wall of Ice): each a Token of AC `ac` and `hp` Hit Points per `size` feet.
+  // Its `img` must be one Foundry's Actor img and Token texture accept, or the sections' Actor cannot be made (raiseSections).
+  const sections = persistence.sections;
+  if ( sections != null ) {
+    if ( !isPlainObject(sections) || [sections.ac, sections.hp].some(value => !(Number.isInteger(value) && (value > 0)))
+      || !(Number.isFinite(sections.size) && (sections.size > 0))
+      || ((sections.ruleElements != null) && !Array.isArray(sections.ruleElements))
+      || ((sections.img != null) && !((typeof sections.img === "string") && IMAGE_PATH.test(sections.img))) ) {
+      fail(".sections", "A wall's sections are {size: feet, ac and hp: positive whole numbers, ruleElements?: [...], img?: an image path}.");
+    } else if ( (shape !== "wall") || !(Array.isArray(blocks) && blocks.includes("move")) ) {
+      fail(".sections", "Only a wall whose blocks stop movement (\"move\") has sections.");
+    }
+    if ( isPlainObject(sections) && Array.isArray(sections.ruleElements) ) {
+      validateRuleElementList(sections.ruleElements, `${path}.sections.ruleElements`, errors);
+    }
+    // What an opened section leaves in its space (Frigid Air): a lasting area of its own that lasts and stands as the wall.
+    if ( isPlainObject(sections) && (sections.leaves != null) ) {
+      validateAreaPersistence(sections.leaves, errors, `${path}.sections.leaves`, "wall", bound);
+      const own = ["duration", "concentration", "elevation", "endsWhen", "dispellable", "budget", "blocks", "walls", "sections", "onObject"]
+        .filter(key => isPlainObject(sections.leaves) && (sections.leaves[key] != null));
+      // Its clock may tick, but its end would end the wall (the areas adapter's end climbs to its parent), and it stands where
+      // its section did.
+      if ( isPlainObject(sections.leaves?.clock) && (sections.leaves.clock.ends != null) ) own.push("clock.ends");
+      if ( isPlainObject(sections.leaves?.clock) && (sections.leaves.clock.drift != null) ) own.push("clock.drift");
+      if ( own.length ) fail(".sections.leaves", `What a section leaves lasts and stands as its wall does, so it has no ${own.join(", ")}.`);
+    }
+  }
+  // "open": the walls under it are hidden while it lasts (the areas adapter's syncOpenedWalls), re-cut when it is moved.
+  const walls = persistence.walls;
+  if ( (walls != null) && (walls !== "open") ) fail(".walls", "A lasting area opens the walls under it (\"open\") or leaves them.");
+  else if ( (walls != null) && (blocks != null) ) fail(".walls", "A lasting area opens the walls under it or raises its own, not both.");
+  else if ( (walls != null) && ((shape === "emanation") || (persistence.onObject != null)) ) {
+    fail(".walls", "Only a placed area opens walls: not an emanation, nor one cast on an object.");
+  }
+  if ( (persistence.obscures != null) && !["heavily", "lightly"].includes(persistence.obscures) ) {
+    fail(".obscures", "A lasting area obscures \"heavily\", \"lightly\" or not at all.");
+  }
+  // It ends once its triggers have dealt `damage` in all (Guardian of Faith's 60), or have sprung `springs` times (a
+  // glyph's 1), each due trigger on a creature one spring; a spent springs area then `leaves` a radial area of its own at
+  // its center (Symbol's sphere; the areas adapter's springOut), with its caster, band, Level and cast level.
   const budget = persistence.budget;
-  if ( (budget != null) && !(isPlainObject(budget) && Number.isInteger(budget.damage) && (budget.damage > 0)) ) {
-    fail(".budget", "A lasting area's budget is {damage: a positive whole number}.");
+  const positive = value => (value == null) || (Number.isInteger(value) && (value > 0));
+  if ( (budget != null) && !(isPlainObject(budget) && Object.keys(budget).every(key => ["damage", "springs", "leaves"].includes(key))
+    && positive(budget.damage) && positive(budget.springs) && ((budget.damage ?? budget.springs) != null)
+    && ((budget.leaves == null) || (budget.springs != null))) ) {
+    fail(".budget", "A lasting area's budget is {damage?, springs?: positive whole numbers, one at least; leaves?: only with springs}.");
+  } else if ( budget?.leaves != null ) {
+    const leaves = budget.leaves;
+    if ( !isPlainObject(leaves) || (leaves.shape !== "radial") || !(Number(leaves.size?.value) > 0) || !isPlainObject(leaves.persistence) ) {
+      fail(".budget.leaves", "What a spent area leaves is {shape: \"radial\", size: {value: feet}, persistence}.");
+    } else {
+      validateAreaPersistence(leaves.persistence, errors, `${path}.budget.leaves.persistence`, "radial", bound);
+      const own = standaloneKeys(leaves.persistence);
+      if ( own.length ) fail(".budget.leaves.persistence", `What a spent area leaves stands alone as its caster's, so it has no ${own.join(", ")}.`);
+    }
+  }
+  // Its clock (the areas adapter's tickClock, and onWorldTime for a minute or more outside its caster's combat): one tick
+  // every `every` (a round by default) of its caster's turns, at `at`; never less than a round, as each caster turn counts
+  // a round and a shorter one would skip a single-tick stage. `ends`: it ends at that many ticks. `resize`: each tick an
+  // attached area's size changes by `size` feet (within `min`, 0 by default, and `max`) and its band's top by `top` feet.
+  // `drift`: each tick a placed area moves `distance` feet straight away from its caster, `carries` taking the creatures in
+  // it along (driftArea); not a wall that blocks (it stays where it was made), nor one barring the creatures it carries.
+  const clock = persistence.clock;
+  const resize = clock?.resize;
+  const drift = clock?.drift;
+  const feet = value => (value == null) || (Number.isFinite(value) && (value >= 0));
+  if ( (clock != null) && !(isPlainObject(clock) && Object.keys(clock).every(key => ["at", "every", "ends", "resize", "drift"].includes(key))
+    && ((clock.at == null) || ["turn.started", "turn.ended"].includes(clock.at))
+    && ((clock.every == null) || (durationSeconds(clock.every) >= 6)) && positive(clock.ends)) ) {
+    fail(".clock", "A lasting area's clock is {at?: \"turn.started\" or \"turn.ended\", every?: {value, units} of a round or more, "
+      + "ends?: a positive whole number of ticks, resize?, drift?}.");
+  } else if ( (drift != null) && !(isPlainObject(drift) && Object.keys(drift).every(key => ["distance", "carries"].includes(key))
+    && Number.isFinite(drift.distance) && (drift.distance > 0) && ((drift.carries == null) || (typeof drift.carries === "boolean"))) ) {
+    fail(".clock.drift", "An area's drift is {distance: feet a tick above 0, carries?: true or false}.");
+  } else if ( (drift != null) && (surrounds || (blocks != null)) ) {
+    fail(".clock.drift", "Only a placed area drifts: not an emanation, one cast on an object, nor a wall that blocks.");
+  } else if ( (drift?.carries === true) && (bars != null) ) {
+    fail(".clock.drift.carries", "An area that carries creatures along does not also bar them from crossing its edge.");
+  } else if ( (resize != null) && !(isPlainObject(resize) && Object.keys(resize).every(key => ["size", "top", "min", "max"].includes(key))
+    && ((resize.size ?? resize.top) != null) && [resize.size, resize.top].every(value => (value == null) || (Number.isFinite(value) && (value !== 0)))
+    && feet(resize.min) && feet(resize.max) && (((resize.min ?? resize.max) == null) || (resize.size != null))
+    && ((resize.min == null) || (resize.max == null) || (resize.min <= resize.max))) ) {
+    fail(".clock.resize", "An area's resize is {size?, top?: feet a tick other than 0, one at least; min?, max?: feet of 0 or more, "
+      + "only with size, min not above max}.");
+  } else if ( (resize?.size != null) && !surrounds ) {
+    fail(".clock.resize.size", "Only an area that surrounds a creature or object grows or shrinks: an emanation, or one cast on an object.");
+  } else if ( (resize?.top != null) && (persistence.elevation?.top == null) ) {
+    fail(".clock.resize.top", "Only an area whose band has a top (elevation.top) rises or sinks.");
   }
   // Difficult Terrain of some kinds (`{types: ["web"]}`), or of none named.
   const terrain = persistence.difficultTerrain;
@@ -1231,13 +2116,72 @@ function validateAreaPersistence(persistence, errors, path="area.persistence") {
     if ( !on.length || on.some(event => !AREA_PERSISTENCE_EVENTS.includes(event)) ) {
       fail(`.triggers.${index}.on`, `A lasting area answers ${AREA_PERSISTENCE_EVENTS.join(", ")}.`);
     }
-    if ( (trigger?.once != null) && (trigger.once !== "turn") ) {
-      fail(`.triggers.${index}.once`, "A lasting area's trigger is once a turn on its own record (\"turn\") or shares the area's.");
+    if ( (trigger?.once != null) && !["turn", "area"].includes(trigger.once) ) {
+      fail(`.triggers.${index}.once`,
+        "A lasting area's trigger is once a turn on its own record (\"turn\"), once in the area's life (\"area\") or shares the area's.");
+    }
+    // Its turn events are its caster's turn (Earthquake's save as the caster's turn ends), not those of a creature in it.
+    if ( (trigger?.turnOf != null) && (trigger.turnOf !== "source") ) {
+      fail(`.triggers.${index}.turnOf`, "A lasting area's trigger answers its caster's turn (\"source\") or the turn of each creature in it.");
+    }
+    // "anchor": its entering or leaving answers only its anchor's step onto or off a creature (the areas adapter's swept);
+    // "creature": only the creature's own step in or out.
+    if ( (trigger?.mover != null) && (!["anchor", "creature"].includes(trigger.mover) || !surrounds
+      || !on.every(event => ["area.entered", "area.exited"].includes(event))) ) {
+      fail(`.triggers.${index}.mover`,
+        "A trigger's mover is \"anchor\" or \"creature\", only on entering or leaving an emanation or an area cast on an object.");
     }
     if ( (trigger?.per != null) && !(Number.isFinite(Number(trigger.per)) && (Number(trigger.per) > 0)) ) {
       fail(`.triggers.${index}.per`, "A trigger repeats once for every positive number of feet.");
     }
-    const action = validateActionDefinition(trigger?.action ?? null);
+    // Its own name, which a choice's keepEffect lists to keep or drop it (one of a glyph's effects).
+    if ( (trigger?.id != null) && !((typeof trigger.id === "string") && trigger.id.trim()) ) {
+      fail(`.triggers.${index}.id`, "A trigger's id is a non-empty string, which a choice's keepEffect names.");
+    }
+    // shortcut: an Action giving what it holds only while in the area runs once per creature (the areas adapter's runGroup),
+    // so its caster's pick could not count across them; refused until a pick is made once for the group and then split.
+    if ( (trigger?.action?.targeting?.refinementPolicy != null)
+      && normalizeArray(trigger.action.effects).some(effect => endsOn(effect, "leavesArea")) ) {
+      fail(`.triggers.${index}.action.targeting.refinementPolicy`,
+        "A trigger whose Action gives an effect only while in the area (leavesArea) cannot also refine its targets.");
+    }
+    // Its end runs once, with the area gone (the areas adapter's onRegionDeleted): no once or per to count, no caster's turn,
+    // no area to step out of or fall into by its depth, and nothing given only while in it.
+    if ( on.includes("area.ended") ) {
+      const action = trigger?.action ?? {};
+      const refused = {once: trigger.once != null, per: trigger.per != null, turnOf: trigger.turnOf != null,
+        "action.push.out": Boolean(action.push?.out), "action.fall": (action.fall != null) && (action.fall?.feet == null),
+        "action.effects": normalizeArray(action.effects).some(effect => endsOn(effect, "leavesArea"))};
+      for ( const [key, bad] of Object.entries(refused) ) if ( bad ) fail(`.triggers.${index}.${key}`,
+        "An area's end (area.ended) acts once with the area gone: no once, per or turnOf, no push out of it, no fall without feet, no leavesArea effect.");
+    }
+    // Openings are laid once across the whole area: a trigger on the creatures in it would lay none while it is empty and
+    // a set for each creature it runs on alone, so `opens` rides a self-targeted trigger on its caster's turn.
+    if ( (trigger?.action?.opens != null) && !((trigger.action.targeting?.type === "self") && (trigger.turnOf === "source")
+      && on.length && on.every(event => ["turn.started", "turn.ended"].includes(event))) ) {
+      fail(`.triggers.${index}.action.opens`, "Openings ride a self-targeted trigger on its caster's turn (turnOf \"source\").");
+    }
+    // A stage of its area's life: while its clock has ticked `from` to `to` times (Storm of Vengeance's second round: 1 to 1).
+    const stage = trigger?.ticks;
+    const tickCount = value => (value == null) || (Number.isInteger(value) && (value >= 0));
+    if ( (stage != null) && !(isPlainObject(stage) && Object.keys(stage).every(key => ["from", "to"].includes(key))
+      && tickCount(stage.from) && tickCount(stage.to) && ((stage.from ?? 0) <= (stage.to ?? Infinity))) ) {
+      fail(`.triggers.${index}.ticks`, "A trigger's ticks are {from?, to?}: whole numbers from 0, from no more than to.");
+    } else if ( (stage != null) && (clock == null) ) {
+      fail(`.triggers.${index}.ticks`, "Only an area with a clock has ticks to gate a trigger on.");
+    }
+    // None: it only springs its area (a glyph stepped on), so only an area with springs to count may have one.
+    if ( trigger?.action == null ) {
+      if ( !Number.isInteger(budget?.springs) ) {
+        fail(`.triggers.${index}.action`, "A trigger runs an Action; only one of an area with springs (budget.springs) may just spring it.");
+      }
+      return;
+    }
+    // Its Action may read its area's age (`area.ticks`), which the areas adapter writes in as it runs. A token standing
+    // alone that its Action's choice binds (`"{{pieces}}"`: a count chosen) is a number once bound, as for a predicate.
+    const tokens = bound?.size ? JSON.parse(JSON.stringify(trigger.action).replace(/"\{\{([\w-]+)\}\}"/gu,
+      (whole, token) => (bound.has(token) ? "1" : whole))) : trigger.action;
+    const action = validateActionDefinition(tokens, {areaTrigger: true});
     if ( !action.ok ) fail(`.triggers.${index}.action`, action.errors?.[0]?.reason ?? action.reason ?? "Invalid ActionDefinition.");
   });
 }
@@ -1265,6 +2209,17 @@ function validateSave(save, errors) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.dc", "SaveDefinition requires a DC source."));
   }
   validateValueExpressionShape(save.dc?.valueExpression ?? save.dc?.expression, "save.dc.valueExpression", errors);
+  // The save skips a rule it cannot read without a word, so its outcomes' own data is checked here, where a typo fails.
+  (save.rollOutcomes ?? []).forEach((definition, index) => {
+    const validation = validateRuleElementDefinition(definition, {index});
+    const rule = validation.ruleElement;
+    const domains = [rule?.data?.domains ?? rule?.data?.domain ?? []].flat();
+    const reason = !validation.ok ? (validation.reason ?? validation.code)
+      : (rule.type !== "RollOutcome") ? "save.rollOutcomes holds RollOutcome rules only."
+      : !domains.every(domain => (domain === "save") || String(domain).startsWith("save.")) ? "A save's RollOutcome domains are save or save.<ability>."
+      : DEFAULT_RULE_ELEMENT_REGISTRY.get("RollOutcome")(rule, {}).reason;
+    if ( reason ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT, `save.rollOutcomes.${index}`, reason));
+  });
 }
 
 /** The acting creature's own ability check against a DC (2024: stabilizing, hiding, escaping a grapple). */
@@ -1287,12 +2242,41 @@ function validateDamage(components, errors, prefix="damage") {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.expression`, "Damage component requires a ValueExpression."));
     }
     validateValueExpressionShape(component.expression, `${path}.expression`, errors);
+    // Only an Action's own damage reads its event's type (the pipeline's withEventDamageType).
+    if ( (component.damageTypeFrom != null) && ((component.damageTypeFrom !== "event") || (prefix !== "damage")) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE_TYPE, `${path}.damageTypeFrom`,
+        "damageTypeFrom is \"event\", on an Action's own damage."));
+    }
+    const miss = component.missOutcomePolicy;
+    if ( (miss != null) && !["half", "none", "full"].includes(miss) && !(Number.isFinite(miss) && (miss >= 0)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.missOutcomePolicy`,
+        "missOutcomePolicy is \"half\", \"none\", \"full\" or a multiplier of 0 or more."));
+    }
   });
 }
 
-function validateHealing(components, errors) {
+/**
+ * A reaction rider's healing (`rider.healing`): entries in the healing contract, each healing the user of the Action it
+ * rides (`appliesTo: "source"`), never that Action's targets.
+ * shortcut: no pick (`appliesTo.from`), as an Action asks one pick ("healing-choice") and its own entry may ask it; upgrade
+ * with a prompt id per entry. No heal for the reactor when it is not that user; upgrade with the reactor's snapshot.
+ */
+function validateRiderHealing(entries, errors) {
+  if ( !Array.isArray(entries) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_HEALING, "rider.healing", "A rider's healing is a list of healing entries."));
+    return;
+  }
+  const components = entries.map(normalizeHealingDefinition);
+  validateHealing(components, errors, "rider.healing");
   components.forEach((component, index) => {
-    const path = `healing.${index}`;
+    if ( component.appliesTo !== "source" ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_HEALING, `rider.healing.${index}.appliesTo`,
+      "A rider's healing heals the user of the Action it rides (appliesTo \"source\")."));
+  });
+}
+
+function validateHealing(components, errors, prefix="healing") {
+  components.forEach((component, index) => {
+    const path = `${prefix}.${index}`;
     if ( !component.healingType ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_HEALING, `${path}.healingType`, "Healing component requires a healing type."));
     }
@@ -1316,16 +2300,21 @@ function validateHealing(components, errors) {
     if ( (component.saveOutcomePolicy != null) && (!own || !["failure", "success"].includes(component.saveOutcomePolicy)) ) {
       fail("saveOutcomePolicy", "A healing saveOutcomePolicy is \"failure\" or \"success\", beside an appliesTo.");
     }
+    // Divided among its targets, so never one creature's own healing.
+    if ( (component.divided != null) && ((typeof component.divided !== "boolean") || own) ) {
+      fail("divided", "A healing component's divided is true or false, and never beside an appliesTo.");
+    }
   });
   // shortcut: one pick ("healing-choice") per Action; upgrade with a prompt id per entry when one Action needs two.
   if ( components.filter(component => component.appliesTo?.from).length > 1 ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_HEALING, "healing", "Only one healing component may pick its creature (appliesTo.from)."));
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_HEALING, prefix, "Only one healing component may pick its creature (appliesTo.from)."));
   }
 }
 
-function validateEffects(effects, errors, {conditionDefinitions=null, effectDefinitions=null}={}) {
+function validateEffects(effects, errors, {conditionDefinitions=null, effectDefinitions=null, prefix="effects"}={}) {
   effects.forEach((effect, index) => {
-    const path = `effects.${index}`;
+    const path = `${prefix}.${index}`;
+    validateHoldMetadata(effect.metadata, `${path}.metadata`, errors, {conditionDefinitions, effectDefinitions});
     if ( (effect.maxSize != null) && !CREATURE_SIZE_ORDER.includes(effect.maxSize) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.maxSize`, `Unknown creature size: ${effect.maxSize}`));
     }
@@ -1333,6 +2322,34 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.repeatSave`,
         `An effect's save is repeated at: ${REPEAT_SAVE_TIMINGS.join(", ")}.`));
     }
+    // Its own repeated save's DC (repeatSaveMetadata): a number, or `{valueExpression}` worked out as it lands.
+    const ownDC = effect.metadata?.repeatSave?.dc;
+    if ( (ownDC != null) && !Number.isFinite(ownDC) && !(isPlainObject(ownDC) && (ownDC.valueExpression != null)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.dc`,
+        "A repeated save's dc is a number or {valueExpression}."));
+    }
+    if ( isPlainObject(ownDC) ) validateValueExpressionShape(ownDC.valueExpression, `${path}.metadata.repeatSave.dc.valueExpression`, errors);
+    // Its repeated save's tally (the dispatcher's tallyRepeatSave): `successes` end it (1 when unsaid), `failures` end it
+    // too, giving `failed` (effect rows its creature gets: Prismatic Spray's Indigo Petrified).
+    const counted = effect.metadata?.repeatSave;
+    for ( const key of ["successes", "failures"] ) {
+      if ( (counted?.[key] != null) && !(Number.isInteger(counted[key]) && (counted[key] >= 1)) ) {
+        errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.${key}`,
+          "A repeated save's count is a whole number of at least 1."));
+      }
+    }
+    if ( counted?.failed != null ) {
+      if ( !Array.isArray(counted.failed) || !counted.failures ) {
+        errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.failed`,
+          "A repeated save's failed is a list of effects, beside its failures."));
+      } else validateEffects(counted.failed, errors, {conditionDefinitions, effectDefinitions, prefix: `${path}.metadata.repeatSave.failed`});
+    }
+    // The domains whose Long Rest countdowns (restsLeft) it holds while it lasts (a Mummy's curse: Actor#rest).
+    const holds = effect.metadata?.holdsRests;
+    if ( (holds != null) && !(Array.isArray(holds) && holds.length && holds.every(domain => typeof domain === "string" && domain)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.holdsRests`, "holdsRests is a list of domains."));
+    }
+    validateEndsWhen(effect.metadata?.endsWhen, `${path}.metadata.endsWhen`, errors);
     // The damage a failed repeat of its save deals (Phantasmal Killer): only beside a save repeated at a turn boundary (one
     // its damage repeated would repeat on that damage again).
     if ( effect.repeatDamage?.length ) {
@@ -1341,6 +2358,7 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
       validateDamage(effect.repeatDamage, errors, `${path}.repeatDamage`);
     }
     if ( effect.type === "effect" ) return validateCustomEffect(effect, path, errors);
+    if ( effect.type === "item" ) return validateItemRow(effect, path, errors);
     if ( effect.type === "condition" ) {
       if ( !effect.conditionId ) {
         errors.push(error(ACTION_DEFINITION_CODES.MISSING_EFFECT_REFERENCE, `${path}.conditionId`, "Condition effect requires a condition id."));
@@ -1351,7 +2369,100 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     }
     // An effect by reference is not applied when an Action runs, so it is refused rather than silently dropped.
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.type`,
-      `Effects are a condition or a custom effect; "${effect.type}" is not supported.`));
+      `Effects are a condition, a custom effect or an item row; "${effect.type}" is not supported.`));
+  });
+}
+
+/**
+ * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`), and only `granting` is
+ * destroyed, so no Action deletes another creature's equipment outright (wear ends it only at its stated limit). Nothing
+ * lasts, so no duration or concentration. `wear` is on a held row that wears, and names at least one kind, each limit a
+ * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at.
+ */
+function validateItemRow(effect, path, errors) {
+  const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
+  if ( !ITEM_ROW_ITEMS.includes(effect.item) ) fail("item", `An item row's item is one of: ${ITEM_ROW_ITEMS.join(", ")}.`);
+  if ( !ITEM_ROW_OUTCOMES.includes(effect.outcome) ) fail("outcome", `An item row's outcome is one of: ${ITEM_ROW_OUTCOMES.join(", ")}.`);
+  if ( (effect.item === "granting") && (effect.appliesTo !== "source") ) fail("appliesTo", "A granting item row applies to its source.");
+  if ( (effect.outcome === "destroy") && (effect.item === "held") ) fail("item", "Only the granting Item is destroyed.");
+  if ( effect.duration || effect.concentration ) fail("duration", "An item row has no duration or concentration.");
+  if ( (effect.withPool !== undefined) && ((effect.withPool !== true) || (effect.item !== "granting") || (effect.outcome !== "destroy")) ) {
+    fail("withPool", "withPool is true, on a granting item row that destroys.");
+  }
+  const {wear} = effect;
+  const limits = isPlainObject(wear) ? Object.entries(wear) : [];
+  if ( (effect.outcome === "wear") !== (wear !== undefined) ) fail("wear", "wear is on an item row whose outcome is wear, and only there.");
+  else if ( (wear !== undefined) && ((effect.item !== "held") || !limits.length
+    || limits.some(([kind, limit]) => !["armor", "weapon"].includes(kind) || !Number.isInteger(limit) || (limit < 1))) ) {
+    fail("wear", "wear is on a held row: {armor?, weapon?}, at least one, each a whole number of 1 or more.");
+  }
+}
+
+/**
+ * A hold's own keys in an effect row's metadata (action-definitions.md "Escape"), each optional:
+ * - `escapeAdds: {escape?, free?, slip?}`, what an attempt at it adds, each `{effects?: [effect rows], sourceDamage?: [damage]}`,
+ *   validated as an Action's own rows and damage, as the built Escape, Free or Slip carries them;
+ * - `escapeMove: {feet, sourceDead?}`, the hold left by spending that much movement (Slip), with `sourceDead: true` only
+ *   once its giver is dead (a swallower's corpse);
+ * - `slipHolds: {feet, conditions}`, the bearer's own power to leave a hold of those conditions by spending that much
+ *   movement (Slip; Wormlike Movement);
+ * - `escapeItem: "destroy"`, the Item it came from destroyed when it is escaped (Iron Bands);
+ * - `holder: {name?, ac, hp, img?, ruleElements?}`, a body that holds it (wave E A17 makes it a Token): a wall section's
+ *   keys without `size`.
+ */
+function validateHoldMetadata(metadata, path, errors, options) {
+  const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
+  const adds = metadata?.escapeAdds;
+  if ( adds != null ) {
+    if ( !isPlainObject(adds) || Object.keys(adds).some(key => !["escape", "free", "slip"].includes(key)) ) {
+      fail("escapeAdds", "What an escape adds is {escape?, free?, slip?}.");
+    } else for ( const [key, add] of Object.entries(adds) ) {
+      if ( !isPlainObject(add) || Object.keys(add).some(part => !["effects", "sourceDamage"].includes(part))
+        || [add.effects, add.sourceDamage].some(list => (list != null) && !Array.isArray(list)) ) {
+        fail(`escapeAdds.${key}`, "What an attempt adds is {effects?: [effect rows], sourceDamage?: [damage]}.");
+        continue;
+      }
+      const rows = (add.effects ?? []).map(normalizeEffectApplicationDefinition);
+      validateEffects(rows, errors, {...options, prefix: `${path}.escapeAdds.${key}.effects`});
+      // A top-level row's predicate is checked by validatePredicateCandidates, which these rows join only once built.
+      rows.forEach((row, index) => validatePredicate(row.predicate, `${path}.escapeAdds.${key}.effects.${index}.predicate`, errors));
+      validateDamage((add.sourceDamage ?? []).map(normalizeDamageDefinition), errors, `${path}.escapeAdds.${key}.sourceDamage`);
+    }
+  }
+  const move = metadata?.escapeMove;
+  if ( (move != null) && (!isPlainObject(move) || !((typeof move.feet === "number") && (move.feet > 0) && Number.isFinite(move.feet))
+    || Object.keys(move).some(key => !["feet", "sourceDead"].includes(key)) || ((move.sourceDead != null) && (typeof move.sourceDead !== "boolean"))) ) {
+    fail("escapeMove", "A hold left by moving is {feet: a positive number, sourceDead?: true or false}.");
+  }
+  const slip = metadata?.slipHolds;
+  if ( (slip != null) && (!isPlainObject(slip) || !((typeof slip.feet === "number") && (slip.feet > 0) && Number.isFinite(slip.feet))
+    || !Array.isArray(slip.conditions) || !slip.conditions.length || slip.conditions.some(id => (typeof id !== "string") || !id)
+    || Object.keys(slip).some(key => !["feet", "conditions"].includes(key))) ) {
+    fail("slipHolds", "A power to slip a hold by moving is {feet: a positive number, conditions: [condition ids]}.");
+  }
+  if ( (metadata?.escapeItem != null) && (metadata.escapeItem !== "destroy") ) {
+    fail("escapeItem", "What an escape does to the Item a hold came from is \"destroy\".");
+  }
+  const holder = metadata?.holder;
+  if ( holder == null ) return;
+  // shortcut: repeats validateAreaPersistence's `sections` check (lane A's) without `size`; share one helper once both lanes land.
+  if ( !isPlainObject(holder) || [holder.ac, holder.hp].some(value => !(Number.isInteger(value) && (value > 0)))
+    || ((holder.name != null) && (typeof holder.name !== "string"))
+    || ((holder.ruleElements != null) && !Array.isArray(holder.ruleElements))
+    || ((holder.img != null) && !((typeof holder.img === "string") && IMAGE_PATH.test(holder.img))) ) {
+    fail("holder", "A hold's holder is {name?: text, ac and hp: positive whole numbers, ruleElements?: [...], img?: an image path}.");
+  } else if ( holder.ruleElements ) validateRuleElementList(holder.ruleElements, `${path}.holder.ruleElements`, errors);
+}
+
+/** Rule elements the engine knows, each valid (a custom effect's, a wall section's, a copy summon's), each reported at `<path>.<index>`. */
+function validateRuleElementList(ruleElements, path, errors) {
+  ruleElements.forEach((ruleElement, index) => {
+    const validation = validateRuleElementDefinition(ruleElement, {index});
+    if ( !validation.ok ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT, `${path}.${index}`, validation.reason ?? validation.code));
+    } else if ( !DEFAULT_RULE_ELEMENT_REGISTRY.has(validation.ruleElement.type) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT, `${path}.${index}`, `Unknown RuleElement type: ${ruleElement.type}`));
+    }
   });
 }
 
@@ -1361,20 +2472,24 @@ function validateCustomEffect(effect, path, errors) {
   if ( effect.slug && Object.hasOwn(WILDPATH.CONDITIONS, effect.slug) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.slug`, `"${effect.slug}" is a built-in condition.`));
   }
-  (effect.ruleElements ?? []).forEach((ruleElement, ruleIndex) => {
-    const validation = validateRuleElementDefinition(ruleElement, {index: ruleIndex});
-    if ( !validation.ok ) {
-      errors.push(error(ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT, `${path}.ruleElements.${ruleIndex}`, validation.reason ?? validation.code));
-    } else if ( !DEFAULT_RULE_ELEMENT_REGISTRY.has(validation.ruleElement.type) ) {
-      errors.push(error(ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT, `${path}.ruleElements.${ruleIndex}`,
-        `Unknown RuleElement type: ${ruleElement.type}`));
-    }
-  });
-  if ( (effect.endsWhen != null) && !CUSTOM_EFFECT_ENDS_WHEN.includes(effect.endsWhen) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.endsWhen`,
-      `A custom effect ends early only when: ${CUSTOM_EFFECT_ENDS_WHEN.join(", ")}.`));
+  // A built-in condition is its own effect, with its own rules, so it is not one of these.
+  if ( (effect.statuses != null) && (!Array.isArray(effect.statuses)
+    || effect.statuses.some(status => !status || (typeof status !== "string") || Object.hasOwn(WILDPATH.CONDITIONS, status))) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.statuses`, "A custom effect's statuses are its own status ids, not conditions."));
   }
+  validateRuleElementList(effect.ruleElements ?? [], `${path}.ruleElements`, errors);
+  validateEndsWhen(effect.endsWhen, `${path}.endsWhen`, errors);
   if ( effect.amount ) validateEffectAmount(effect.amount, `${path}.amount`, errors);
+  // The normalizer keeps only `true`.
+  if ( effect.temporaryHealthVanishes && (effect.amount?.temporaryHealth !== true) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.temporaryHealthVanishes`,
+      "temporaryHealthVanishes needs amount: {temporaryHealth: true} (the pool it gave)."));
+  }
+  if ( (effect.storedCast != null) && !validStoredCast(effect.storedCast) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.storedCast`,
+      "A stored cast is {action, level}: an Action Item id, and a level from 0 to 9 (either may be a {{choice}} token)."));
+  }
+  if ( effect.grantedActions != null ) validateGrantedActions(effect.grantedActions, `${path}.grantedActions`, errors);
   const duration = effect.duration;
   if ( duration && duration.units && !CUSTOM_EFFECT_DURATION_UNITS.includes(duration.units) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.duration.units`, `Unknown duration unit: ${duration.units}`));
@@ -1385,12 +2500,93 @@ function validateCustomEffect(effect, path, errors) {
 }
 
 /**
+ * A custom effect's `grantedActions`: Item data as a Spell Scroll carries (`{name, type?: "action", img?, system:
+ * {definition, ruleElements?}}`). Only their shape is checked here: a definition may still hold its cast's
+ * `{{choice}}` tokens (a `{{damage-type-1}}` damage type), so each is checked whole once bound, as it becomes its
+ * creature's Item (effectGrantedItems).
+ */
+function validateGrantedActions(grantedActions, path, errors) {
+  if ( !Array.isArray(grantedActions) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, path, "grantedActions is a list of Action Item data."));
+    return;
+  }
+  grantedActions.forEach((entry, index) => {
+    const at = `${path}.${index}`;
+    if ( !isPlainObject(entry) || (typeof entry.name !== "string") || !entry.name.trim() ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${at}.name`, "A granted Action needs a name."));
+      return;
+    }
+    if ( (entry.type != null) && (entry.type !== "action") ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${at}.type`, "A granted Action's type is \"action\"."));
+    }
+    if ( !isPlainObject(entry.system?.definition) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${at}.system.definition`, "A granted Action needs its definition."));
+    }
+    const rules = entry.system?.ruleElements;
+    if ( (rules != null) && !Array.isArray(rules) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${at}.system.ruleElements`, "A granted Action's RuleElements are a list."));
+    } else if ( rules ) validateRuleElementList(rules, `${at}.system.ruleElements`, errors);
+  });
+}
+
+/**
+ * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
+ * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
+ * ACTION_ENDINGS value; `status` (required) and `of` only on `statusEnds`; `feet` (0 or more) and `willing` (a boolean)
+ * only on `moves`. An object's other keys are refused until an ending reads them.
+ */
+function validateEndsWhen(endsWhen, path, errors) {
+  if ( endsWhen == null ) return;
+  const list = Array.isArray(endsWhen);
+  (list ? endsWhen : [endsWhen]).forEach((ending, index) => {
+    const at = list ? `${path}.${index}` : path;
+    const when = isPlainObject(ending) ? ending.when : ending;
+    const keys = isPlainObject(ending) ? Object.keys(ending) : [];
+    const filtered = keys.includes("actions") && ACTION_ENDINGS.includes(when);
+    const watched = when === "statusEnds";
+    const moves = when === "moves";
+    if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
+      || (["status", "of"].includes(key) && watched) || (["feet", "willing"].includes(key) && moves))) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds; feet and willing only on moves).`));
+      return;
+    }
+    if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
+      && [undefined, true, false].includes(ending?.willing)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "moves is {when: \"moves\", feet?: a number of 0 or more, willing?: a boolean}."));
+      return;
+    }
+    const statuses = [ending?.status ?? []].flat();
+    if ( watched && !(statuses.length && statuses.every(status => status && (typeof status === "string"))
+      && [undefined, "self", "source"].includes(ending.of)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
+        "statusEnds is {when: \"statusEnds\", status: a status id or a list of them, of?: \"self\" | \"source\"}."));
+      return;
+    }
+    if ( filtered && !isPlainObject(ending.actions) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_PREDICATE, `${at}.actions`, "An ending's actions is a predicate on the acting Action's tags."));
+    } else if ( filtered ) validatePredicate(ending.actions, `${at}.actions`, errors);
+  });
+}
+
+/** A stored cast's `{action, level}`, written with a choice's `{{token}}` or as bound (an Item id, a whole level 0-9). */
+function validStoredCast(stored) {
+  const token = value => (typeof value === "string") && /^\{\{[^{}]+\}\}$/.test(value);
+  return isPlainObject(stored) && (typeof stored.action === "string") && (stored.action.trim() !== "")
+    && (token(stored.level) || (Number.isInteger(stored.level) && (stored.level >= 0) && (stored.level <= 9)));
+}
+
+/**
  * An effect's amount, worked out for each creature as it lands: the damage its Action dealt it (`damage`: "all", or the
- * damage types counted), or dice its Action's user rolls (`formula`); at most `cap` (a ValueExpression over that creature).
+ * damage types counted), dice its Action's user rolls (`formula`), or the Temporary Hit Points its Action gave it
+ * (`temporaryHealth: true`); at most `cap` (a ValueExpression over that creature).
  */
 function validateEffectAmount(amount, path, errors) {
   const fail = message => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, path, message));
-  if ( (amount.damage == null) === (amount.formula == null) ) return fail("An effect's amount is its damage taken or a formula, not both.");
+  if ( [amount.damage, amount.formula, amount.temporaryHealth].filter(value => value != null).length !== 1 ) {
+    return fail("An effect's amount is one of its damage taken, a formula or the Temporary Hit Points given.");
+  }
+  if ( (amount.temporaryHealth != null) && (amount.temporaryHealth !== true) ) return fail("An effect's temporaryHealth amount is true.");
   if ( (amount.damage != null) && (amount.damage !== "all")
     && !(Array.isArray(amount.damage) && amount.damage.length && amount.damage.every(type => typeof type === "string")) ) {
     return fail("An effect's damage amount is \"all\" or a list of damage types.");
@@ -1477,6 +2673,9 @@ function validateExpressionShape(expression) {
       return validateExpressionShape(expression.value);
     case "dice":
       return validateDiceExpressionShape(expression);
+    case "related":
+      return RELATED_CREATURES.includes(expression.creature) ? validateExpressionShape(expression.value)
+        : {ok: false, reason: `Related ValueExpression requires a creature (${RELATED_CREATURES.join(", ")}).`};
     case "table": {
       const rows = Object.entries(isPlainObject(expression.rows) ? expression.rows : {});
       if ( !rows.length || rows.some(([threshold]) => !Number.isFinite(Number(threshold))) ) {
@@ -1514,6 +2713,11 @@ function validateDiceExpressionShape(expression) {
   const faces = finiteNumber(expression.faces ?? expression.sides);
   if ( number == null || faces == null || number < 0 || faces <= 0 ) {
     return {ok: false, reason: "Dice ValueExpression requires non-negative dice count and positive faces."};
+  }
+  // `reroll`: a die showing that number or lower is rolled once more (rolls.mjs diceRerollModifiers); one every face would
+  // reroll is meaningless.
+  if ( (expression.reroll != null) && !(Number.isInteger(expression.reroll) && (expression.reroll >= 1) && (expression.reroll < faces)) ) {
+    return {ok: false, reason: "Dice ValueExpression reroll must be a whole number from 1 to one less than its faces."};
   }
   return validateExpressionShape(expression.bonus ?? 0);
 }
@@ -1608,17 +2812,26 @@ function normalizeTargetingDefinition(targeting) {
     // How many sizes larger than its source a target may be (2024 Grapple and Shove: one).
     ...(Number.isFinite(Number(targeting.maxSizeAboveSource)) && (targeting.maxSizeAboveSource !== null)
       ? {maxSizeAboveSource: Number(targeting.maxSizeAboveSource)} : {}),
+    // The largest size a target may be ("You can try to move a Huge or smaller creature": Telekinesis).
+    ...(targeting.maxSize != null ? {maxSize: targeting.maxSize} : {}),
     // A target may not be hostile to its source ("a willing creature": Heightened Focus' carry).
     ...(targeting.notHostile === true ? {notHostile: true} : {}),
     // ... nor its source itself (Help aids another creature).
     ...(targeting.notSelf === true ? {notSelf: true} : {}),
     // ... and has this condition from its source (Reel: "each creature Grappled by it").
     ...(targeting.sourceCondition != null ? {sourceCondition: targeting.sourceCondition} : {}),
+    // ... and passes this predicate over what the Scene says of it (`seesSource`, `seesLitSource`, `seenBySource`,
+    // `conditions`, `actor.system.details`): Dreadful Glare's "If the target can see the mummy". The Foundry runtime reads
+    // it (ineligibleTarget): a target failing it is refused, an area or an automatic trigger leaves it out.
+    ...(targeting.eligible != null ? {eligible: clonePlain(targeting.eligible)} : {}),
     // ... and is its source when none is chosen (a potion drunk unless given to another).
     ...(targeting.selfIfNone === true ? {selfIfNone: true} : {}),
     // Its count may go to one creature more than once, each a separate hit ("direct them to hit one creature or several"),
     // with its own attack roll when it has an attack ("Make a separate attack roll for each beam").
     ...(targeting.repeatable === true ? {repeatable: true} : {}),
+    // Its targets after the first are measured from that first target, not from its user ({anchor: "first-target", feet}:
+    // Chain Lightning's bolts "within 30 feet of the first target"; the range stage, targeting.md "Anchors").
+    ...(targeting.within != null ? {within: clonePlain(targeting.within)} : {}),
     metadata: clonePlain(targeting.metadata ?? {}) ?? {}
   };
 }
@@ -1630,6 +2843,8 @@ function normalizeAreaDefinition(area) {
     shape: stringOrNull(area.shape ?? area.type),
     size: normalizeDistanceDefinition(area.size ?? area.radius ?? area.length),
     width: normalizeDistanceDefinition(area.width),
+    // A Cylinder's height (0 a circle on the ground: Earthquake), which areaHeights reads; without it a radial is a Sphere.
+    ...(area.height != null ? {height: normalizeDistanceDefinition(area.height)} : {}),
     placement: clonePlain(area.placement ?? area.placementPolicy ?? null),
     persistence: clonePlain(area.persistence ?? null),
     targetPolicy: clonePlain(area.targetPolicy ?? null),
@@ -1664,8 +2879,12 @@ function normalizeDamageDefinition(component={}, index=0) {
     source: clonePlain(component.source ?? null),
     tags: normalizeStrings(component.tags),
     metadata: clonePlain(component.metadata ?? {}) ?? {},
+    // Its type from the event its reaction answers (`"event"`), `damageType` its fallback; kept only when written.
+    ...((component.damageTypeFrom != null) ? {damageTypeFrom: component.damageTypeFrom} : {}),
     ...(component.ignoreResistance === true ? {ignoreResistance: true} : {}),
-    ...(component.ignoreImmunity === true ? {ignoreImmunity: true} : {})
+    ...(component.ignoreImmunity === true ? {ignoreImmunity: true} : {}),
+    // What a creature its attack missed takes of it ("half": Acid Arrow's splash); kept only when written.
+    ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {})
   };
 }
 
@@ -1683,6 +2902,8 @@ function normalizeHealingDefinition(component={}, index=0) {
     ...((component.appliesTo != null) ? {appliesTo: clonePlain(component.appliesTo)} : {}),
     ...(share ? {amount: share} : {}),
     ...((component.saveOutcomePolicy != null) ? {saveOutcomePolicy: component.saveOutcomePolicy} : {}),
+    // One total its user divides among the creatures it heals (Mass Heal), absent on ordinary healing.
+    ...((component.divided != null) ? {divided: component.divided} : {}),
     id: stringOrDefault(component.id ?? component.slug, `healing:${index}`),
     expression: clonePlain(expression),
     healingType: stringOrDefault(component.healingType ?? component.type, "healing"),
@@ -1711,15 +2932,30 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
     checkOutcomePolicy: stringOrNull(effect.checkOutcomePolicy),
     ...(type === "effect" ? {name: stringOrNull(effect.name), img: stringOrNull(effect.img), slug: stringOrNull(effect.slug),
       ruleElements: normalizeArray(effect.ruleElements).map(clonePlain),
+      // Statuses its creature also has while it lasts, beside its own (an option chosen as Rage starts: `rage-eagle`).
+      ...(normalizeArray(effect.statuses).length ? {statuses: normalizeArray(effect.statuses).map(String)} : {}),
       // It ends after the next attack against its creature (Help, Guiding Bolt), else with its duration.
-      ...(effect.endsWhen ? {endsWhen: String(effect.endsWhen)} : {}),
+      ...(effect.endsWhen ? {endsWhen: clonePlain(effect.endsWhen)} : {}),
       ...((effect.stack === "separate") ? {stack: "separate"} : {}),
+      // Given again, the copies its giver gave before end, on any creature (Blessing of the Trickster: endReplacedEffects).
+      ...((effect.replacesEarlier === true) ? {replacesEarlier: true} : {}),
       // It ends after this many of its creature's Long Rests (Resurrection Sickness): Actor#rest.
       ...((Number.isInteger(effect.restsLeft) && (effect.restsLeft > 0)) ? {restsLeft: effect.restsLeft} : {}),
+      // As it ends, the Temporary Hit Points it gave (its `amount.temporaryHealth`) go too (Armor of Agathys).
+      ...((effect.temporaryHealthVanishes === true) ? {temporaryHealthVanishes: true} : {}),
       // A number worked out as it lands, which its rules read as `{type: "context", path: "amount"}` (a Hit Point drain).
       ...(effect.amount ? {amount: clonePlain(effect.amount)} : {}),
       // A RollTable its creature draws as each of its turns starts (Confusion's behavior): the automation dispatcher.
-      ...(effect.drawsAtTurnStart ? {drawsAtTurnStart: String(effect.drawsAtTurnStart)} : {})} : {}),
+      ...(effect.drawsAtTurnStart ? {drawsAtTurnStart: String(effect.drawsAtTurnStart)} : {}),
+      // The weapon it makes magical while it lasts (Magic Weapon's `{{weapon}}`): a nonmagical-only choice leaves it out.
+      ...(effect.magicWeapon ? {magicWeapon: String(effect.magicWeapon)} : {}),
+      // A spell its creature holds while it lasts, to be cast later at that level (Contingency's `{action: "{{stored-spell}}",
+      // level: "{{stored-slot}}"}`, bound to the chosen spell's Item id and slot level).
+      ...(effect.storedCast ? {storedCast: clonePlain(effect.storedCast)} : {}),
+      // The Actions its creature may use while it lasts (Dragon's Breath's Exhale): effectGrantedItems.
+      ...(effect.grantedActions ? {grantedActions: clonePlain(effect.grantedActions)} : {})} : {}),
+    ...(type === "item" ? {item: stringOrNull(effect.item), outcome: stringOrNull(effect.outcome),
+      ...(effect.withPool !== undefined ? {withPool: effect.withPool} : {}), ...(effect.wear !== undefined ? {wear: clonePlain(effect.wear)} : {})} : {}),
     ...(effect.repeatSave ? {repeatSave: String(effect.repeatSave)} : {}),
     ...(effect.repeatOnDamage === true ? {repeatOnDamage: true} : {}),
     ...(normalizeArray(effect.repeatDamage).length ? {repeatDamage: normalizeArray(effect.repeatDamage).map(normalizeDamageDefinition)} : {}),
@@ -1755,11 +2991,12 @@ function normalizeDistanceDefinition(value) {
   return clonePlain(value);
 }
 
-function validateDistanceDefinition(distance, path, errors) {
+function validateDistanceDefinition(distance, path, errors, {signed=false}={}) {
   if ( !distance ) return;
   const hasValue = distance.value != null;
-  if ( hasValue && (!Number.isFinite(Number(distance.value)) || Number(distance.value) < 0) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}.value`, "Distance values must be non-negative finite numbers."));
+  if ( hasValue && (!Number.isFinite(Number(distance.value)) || (!signed && (Number(distance.value) < 0))) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}.value`,
+      signed ? "Distance values must be finite numbers." : "Distance values must be non-negative finite numbers."));
   }
 }
 
@@ -1790,6 +3027,7 @@ function diceFromExpression(expression) {
   return {
     number: Math.max(Math.floor(finiteNumber(expression.number ?? expression.count) ?? 0), 0),
     faces: Math.max(Math.floor(finiteNumber(expression.faces ?? expression.sides) ?? 0), 0),
+    ...(diceRerollModifiers(expression).length ? {modifiers: diceRerollModifiers(expression)} : {}),
     formula: expression.formula ?? null,
     metadata: clonePlain(expression.metadata ?? {}) ?? {}
   };

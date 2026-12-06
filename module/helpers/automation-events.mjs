@@ -19,6 +19,9 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   ACTION_DECLARED: "action.declared",
   // A creature's own Action, used by a user, once it has committed (an automatic Trigger's follow-up: Beguiling Magic).
   ACTION_COMPLETED: "action.completed",
+  // Its creature cast a spell ("when you cast", Q24): a completed cast, or one a counter stopped once its casting began
+  // (tagged `countered`), which never reports action.completed ("after you cast").
+  ACTION_CAST: "action.cast",
   ACTION_VALIDATED: "action.validated",
   TARGETS_SELECTED: "targets.selected",
   PAYMENT_REQUIRED: "payment.required",
@@ -35,6 +38,9 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   // A push or pull an Action is about to make, before its Tokens move (Dwarven Plate shortens it). Not "movement.*":
   // Action reaction services drop those (foundry-v14-reaction-services).
   PUSH_APPLIED: "push.applied",
+  // A reaction's reduction (`rider.reduceDamage`) took damage off a creature, once that damage is planned (Deflect Attacks'
+  // Redirect when it reached 0). Apart from damage.applied, which lists only creatures still taking some.
+  DAMAGE_REDUCED: "damage.reduced",
   HEALING_APPLIED: "healing.applied",
   EFFECT_APPLIED: "effect.applied",
   // An effect deleted for any reason but a rollback or its replacement: its own Triggers run on its creature (Haste's lethargy).
@@ -51,6 +57,9 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   ROUND_STARTED: "round.started",
   ROUND_ENDED: "round.ended",
   REST_COMPLETED: "rest.completed",
+  // A creature's pool changed or overfilled through a committed payment or restore (`{resourceId, from, to, past}`): a
+  // wand's last charge spent (`to` 0), a Staff of the Magi absorbing past its maximum (`past` 1 or more).
+  POOL_CHANGED: "pool.changed",
   // World time the GM moved on: a Trigger with `every: {value, units}` runs once per interval it covered (Ring of Regeneration).
   TIME_ELAPSED: "time.elapsed"
 });
@@ -146,7 +155,7 @@ export function createTriggerDefinition({
 /**
  * How a creature answers a reaction it is offered (Baldur's Gate 3's reaction settings), stored on the reaction's
  * Action Item as `flags.wildpath.reactionPolicy`: `ask` (the default) prompts its controller, `always` uses it at
- * once, and `never` leaves it out.
+ * once, and `never` leaves it out. A turn-end offer (`turnEndOffer`, documents/combat.mjs) reads it too.
  */
 export const REACTION_POLICIES = Object.freeze(["ask", "always", "never"]);
 

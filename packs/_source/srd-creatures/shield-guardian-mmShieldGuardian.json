@@ -364,10 +364,16 @@
             ]
           },
           "range": {
-            "type": "self"
+            "type": "ranged",
+            "normal": {
+              "value": 5,
+              "unit": "ft"
+            }
           },
           "targeting": {
-            "type": "self"
+            "type": "single",
+            "required": true,
+            "count": 1
           },
           "effects": [
             {
@@ -392,13 +398,60 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnStart"
               }
             }
           ],
+          "targetChoice": {
+            "from": "trigger-target"
+          },
           "label": "Protection"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "reaction",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "notSourceTokenId": "{self}"
+              },
+              "triggerPredicate": {
+                "all": [
+                  {
+                    "atMost": {
+                      "path": "toTarget.{self}.distance",
+                      "value": 5
+                    }
+                  },
+                  {
+                    "not": {
+                      "equals": {
+                        "path": "toTarget.{self}.self",
+                        "value": true
+                      }
+                    }
+                  },
+                  {
+                    "equals": {
+                      "path": "toSource.{self}.hostile",
+                      "value": true
+                    }
+                  },
+                  {
+                    "equals": {
+                      "path": "toTarget.{self}.controlledBy",
+                      "value": true
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

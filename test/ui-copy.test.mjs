@@ -227,7 +227,7 @@ test("every WILDPATH key in lang/en.json is shown somewhere", () => {
   const text = ["wildpath.mjs", "system.json", "scripts/content/dnd5e-to-wildpath.mjs", ...sourceFiles("module/"), ...sourceFiles("templates/")]
     .map(file => readFileSync(new URL(file, root), "utf8")).join("\n");
   // A prefix the code completes (`WILDPATH.X.${id}`, "WILDPATH.X." + id) covers every key under it.
-  const prefixes = new Set([...text.matchAll(/(WILDPATH(?:\.[A-Za-z0-9]+)+\.)(?=[$"'`])/gu)].map(match => match[1]));
+  const prefixes = new Set([...text.matchAll(/(WILDPATH(?:\.\w+)+\.)(?=[$"'`])/gu)].map(match => match[1]));
   const keys = [];
   const walk = (node, path) => Object.entries(node).forEach(([key, value]) =>
     (typeof value === "string") ? keys.push(`${path}.${key}`) : walk(value, `${path}.${key}`));
@@ -238,8 +238,8 @@ test("every WILDPATH key in lang/en.json is shown somewhere", () => {
 
 test("a select showing lang keys localizes them", () => {
   // These lists are labels already (Challenge Ratings, die sizes, localized domain names, recharge rows and the shared
-  // Bastions to join, named by their members).
-  const ready = new Set(["challengeOptions", "progression.hitDice", "row.appliesToChoices", "../ctx.recharge", "bastionInfo.join"]);
+  // Bastions to join, named by their members, and a stat block's kinds, named by its data).
+  const ready = new Set(["challengeOptions", "progression.hitDice", "row.appliesToChoices", "../ctx.recharge", "bastionInfo.join", "variantOptions"]);
   const bare = sourceFiles("templates/").flatMap(file => [...readFileSync(new URL(file, root), "utf8")
     .matchAll(/\{\{selectOptions\s+([^\s}]+)([^}]*)\}\}/gu)]
     .filter(([, list, rest]) => !/localize=true/u.test(rest) && !ready.has(list)).map(([call]) => `${file}: ${call}`));

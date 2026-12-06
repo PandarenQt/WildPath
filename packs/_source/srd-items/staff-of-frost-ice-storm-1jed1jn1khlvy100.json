@@ -6,7 +6,7 @@
   "img": "icons/magic/water/projectile-ice-chunks-salvo.webp",
   "system": {
     "active": true,
-    "description": "<p>Hail falls in a 20-foot-radius, 40-foot-high Cylinder centered on a point within range. Each creature in the Cylinder makes a Dexterity saving throw. A creature takes 2d10 Bludgeoning damage and 4d6 Cold damage on a failed save or half as much damage on a successful one.</p><p>Hailstones turn ground in the Cylinder into DifficultTerrain until the end of your next turn.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The Bludgeoning damage increases by 1d10 for each spell slot level above 4.</p>",
+    "description": "<p>Hail falls in a 20-foot-radius, 40-foot-high Cylinder centered on a point within range. Each creature in the Cylinder makes a Dexterity saving throw. A creature takes 2d10 Bludgeoning damage and 4d6 Cold damage on a failed save or half as much damage on a successful one.</p><p>Hailstones turn ground in the Cylinder into Difficult Terrain until the end of your next turn.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The Bludgeoning damage increases by 1d10 for each spell slot level above 4.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-staff-of-frost-ice-storm",
@@ -46,6 +46,10 @@
         "shape": "radial",
         "size": {
           "value": 20,
+          "unit": "ft"
+        },
+        "height": {
+          "value": 40,
           "unit": "ft"
         }
       },
@@ -132,6 +136,99 @@
                 }
               ]
             }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "staff-of-frost-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "staff-of-frost"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:staff-of-frost-last-charge",
+            "label": "Staff of Frost",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Staff of Frost",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "destroyed"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ]
           }
         }
       }

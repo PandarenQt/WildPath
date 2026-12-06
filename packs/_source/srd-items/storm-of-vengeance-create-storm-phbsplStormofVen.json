@@ -6,7 +6,7 @@
   "img": "icons/magic/lightning/bolt-cloud-sky-white.webp",
   "system": {
     "active": true,
-    "description": "<p>A churning storm cloud forms for the duration, centered on a point within range and spreading to a radius of 300 feet. Each creature under the cloud when it appears must succeed on a Constitution saving throw or take 2d6 Thunder damage and have the Deafened condition for the duration.</p><p>At the start of each of your later turns, the storm produces different effects, as detailed below.</p><p><strong>Turn 2.</strong> Acidic rain falls. Each creature and object under the cloud takes 4d6 Acid damage.</p><p><strong>Turn 3.</strong> You call six bolts of lightning from the cloud to strike six different creatures or objects beneath it. Each target makes a Dexterity saving throw, taking 10d6 Lightning damage on a failed save or half as much damage on a successful one.</p><p><strong>Turn 4.</strong> Hailstones rain down. Each creature under the cloud takes 2d6 Bludgeoning damage.</p><p><strong>Turns 5–10.</strong> Gusts and freezing rain assail the area under the cloud. Each creature there takes 1d6 Cold damage. Until the spell ends, the area is DifficultTerrain and HeavilyObscured, ranged attacks with weapons are impossible there, and strong wind blows through the area.</p>",
+    "description": "<p>A churning storm cloud forms for the duration, centered on a point within range and spreading to a radius of 300 feet. Each creature under the cloud when it appears must succeed on a Constitution saving throw or take 2d6 Thunder damage and have the Deafened condition for the duration.</p><p>At the start of each of your later turns, the storm produces different effects, as detailed below.</p><p><strong>Turn 2.</strong> Acidic rain falls. Each creature and object under the cloud takes 4d6 Acid damage.</p><p><strong>Turn 3.</strong> You call six bolts of lightning from the cloud to strike six different creatures or objects beneath it. Each target makes a Dexterity saving throw, taking 10d6 Lightning damage on a failed save or half as much damage on a successful one.</p><p><strong>Turn 4.</strong> Hailstones rain down. Each creature under the cloud takes 2d6 Bludgeoning damage.</p><p><strong>Turns 5–10.</strong> Gusts and freezing rain assail the area under the cloud. Each creature there takes 1d6 Cold damage. Until the spell ends, the area is Difficult Terrain and Heavily Obscured, ranged attacks with weapons are impossible there, and strong wind blows through the area.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-storm-of-vengeance-create-storm",
@@ -35,10 +35,6 @@
           "value": 300,
           "unit": "ft"
         },
-        "height": {
-          "value": 0,
-          "unit": "ft"
-        },
         "persistence": {
           "duration": {
             "unit": "round",
@@ -48,7 +44,181 @@
           "difficultTerrain": {
             "types": []
           },
-          "triggers": []
+          "clock": {},
+          "oncePerTurn": false,
+          "triggers": [
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "ticks": {
+                "from": 1,
+                "to": 1
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:turn-2-acid-rain",
+                "label": "Turn 2: Acid Rain",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 4,
+                      "faces": 6
+                    },
+                    "damageType": "acid",
+                    "provenance": "spell-base"
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "ticks": {
+                "from": 2,
+                "to": 2
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:turn-3-lightning",
+                "label": "Turn 3: Lightning",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 10,
+                      "faces": 6
+                    },
+                    "damageType": "lightning",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ],
+                "targeting": {
+                  "type": "multiple",
+                  "count": 6,
+                  "refinementPolicy": {
+                    "requiresSelection": true,
+                    "minSelections": 6
+                  }
+                }
+              }
+            },
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "ticks": {
+                "from": 3,
+                "to": 3
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:turn-4-hailstones",
+                "label": "Turn 4: Hailstones",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 6
+                    },
+                    "damageType": "bludgeoning",
+                    "provenance": "spell-base"
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "turn.started"
+              ],
+              "turnOf": "source",
+              "ticks": {
+                "from": 4
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-storm-of-vengeance-create-storm:turn-5-gusts-and-rain",
+                "label": "Turn 5+: Gusts and Rain",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:storm-of-vengeance"
+                ],
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 1,
+                      "faces": 6
+                    },
+                    "damageType": "cold",
+                    "provenance": "spell-base"
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
       "save": {
@@ -147,7 +317,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: what else its description says is by hand"
+        ]
       }
     }
   }

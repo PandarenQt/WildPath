@@ -4,6 +4,7 @@ import {
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
+import {hitDiceSpend} from "../helpers/spellcasting.mjs";
 import {pushable, pushedTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
@@ -56,6 +57,7 @@ import {
 } from "../helpers/automation-events.mjs";
 import {
   ROLL_AUTHORITY,
+  ROLL_MODES,
   ROLL_TYPES,
   bonusDiceRequest,
   createD20RollRequest,
@@ -74,8 +76,9 @@ import {
   attackEvents,
   commitPlannedActionResult,
   conditionEffectTargetsForRequest,
+  dealsDamageOnMiss,
   finalTargetRefs,
-  naturalShown,
+  gateShown,
   resolveActionDamage,
   resolveActionEffects,
   resolveActionHealing,
@@ -91,11 +94,14 @@ import {
   shouldResolveTargets
 } from "./action-resolver.mjs";
 import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
+import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
-import {createActorHealingMutationPlan} from "./durability-resolver.mjs";
+import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {resolveActionTargets} from "./target-resolver.mjs";
+import {formatFormula} from "../helpers/formula.mjs";
+import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
+import {effectEndings} from "../helpers/effect-sources.mjs";
 import {resolveDamageTargets} from "./damage-resolver.mjs";
 import {resolveHealingTargets} from "./healing-resolver.mjs";
 import {ATTACK_DEFAULT_POLICY, isNaturalCriticalHit, resolveAttackTargets} from "./attack-resolver.mjs";
@@ -124,6 +130,7 @@ export const ACTION_PIPELINE_STAGE_IDS = Object.freeze({
   REACTION_AFTER_CHECK_OUTCOME: "action.reaction.after-check-outcome",
   REACTION_BEFORE_DAMAGE: "action.reaction.before-damage",
   REACTION_AFTER_DAMAGE: "action.reaction.after-damage",
+  REACTION_AFTER_DAMAGE_REDUCED: "action.reaction.after-damage-reduced",
   REACTION_BEFORE_PUSH: "action.reaction.before-push",
   SAVE_ROLL: "action.save-roll",
   SAVE_OUTCOME: "action.save-outcome",
@@ -265,6 +272,8 @@ export function createActionResolutionPipeline({reactions=false}={}) {
   if ( reactions ) stages.push(createBeforeDamageReactionStage());
   stages.push(createDamageStage());
   if ( reactions ) stages.push(createDamageReactionStage());
+  // "If you reduce the damage to 0" (Deflect Attacks' Redirect): once a reaction's reduction is in its planned damage.
+  if ( reactions ) stages.push(createDamageReducedReactionStage());
   // "If an effect moves you against your will" (Dwarven Plate): once a reaction's push is set too (Forceful Blow).
   if ( reactions ) stages.push(createBeforePushReactionStage());
   stages.push(
@@ -282,14 +291,57 @@ export function createActionResolutionPipeline({reactions=false}={}) {
  * A target its rules leave untouched by this Action (`Unaffected`, found by the runtime: `context.unaffected`) stays
  * targeted, so the Action is still spent, but is excluded from what it does: no attack, save, damage or effect.
  */
-function withoutUnaffected(resolution, unaffected=[]) {
+function withoutUnaffected(resolution, unaffected=[], dropped=[]) {
   const keys = new Set(normalizeArray(unaffected).map(rollModeTargetKey));
-  if ( !resolution.ok || !keys.size ) return resolution;
-  const spared = target => keys.has(rollModeTargetKey(target));
+  // A reflection that missed (reflectionLands): its user was never its target, so it leaves without a trace.
+  const gone = new Set(normalizeArray(dropped).map(rollModeTargetKey));
+  if ( !resolution.ok || !(keys.size || gone.size) ) return resolution;
+  const spared = target => keys.has(rollModeTargetKey(target)) || gone.has(rollModeTargetKey(target));
   return {...resolution,
     refinement: {...resolution.refinement, finalTargets: (resolution.refinement?.finalTargets ?? []).filter(target => !spared(target))},
-    targetContexts: (resolution.targetContexts ?? []).map(context => (spared(context.target ?? context)
-      ? {...context, excluded: true, resolutionState: "excluded", unaffected: true} : context))};
+    targetContexts: (resolution.targetContexts ?? []).filter(context => !gone.has(rollModeTargetKey(context.target ?? context)))
+      .map(context => (spared(context.target ?? context) ? {...context, excluded: true, resolutionState: "excluded", unaffected: true} : context))};
+}
+
+/**
+ * Whether an Action reflected onto its user reaches it (`context.reflected`, found by the runtime: an `Unaffected` rule's
+ * `reflect` on a creature it was aimed at, its user then prepared as a target too): it does when a reflecting creature's
+ * chance lands (its `formula`, a RollRequest its controller answers, at least `atLeast`) or that creature has none.
+ * Until each roll is answered, `{stage}`; then `{state}` with the rolls recorded and `dropped`: its user, when none landed.
+ */
+function reflectionLands(state, input) {
+  const reflected = normalizeArray(input.context?.reflected).filter(entry => entry?.target);
+  let current = state;
+  let lands = false;
+  for ( const entry of reflected ) {
+    if ( entry.formula === undefined ) { lands = true; continue; }
+    const by = entry.by ?? {};
+    const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.TARGETING,
+      requestId: requestIdFor(current, `reflect:${by.tokenId ?? by.id}`), formula: entry.formula, targets: [by],
+      label: entry.label ?? null, input, targetKey: rollModeTargetKey(by), chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
+      reason: "A creature rolls whether it turns the Action on its user."});
+    if ( rolled.stage ) return {stage: rolled.stage};
+    current = rolled.state;
+    if ( rolled.total >= Number(entry.atLeast) ) lands = true;
+  }
+  return {state: current, dropped: (reflected.length && !lands) ? [reflected[0].target] : []};
+}
+
+/**
+ * The targeting of an Action reflected onto its user (`context.reflected`): its user is kept from a refinement prompt
+ * (`undisclosed`), so the prompt neither reveals the reflection nor shares instances with it, and takes the reflecting
+ * creatures' shares of the Action's instances (`sharesOf`: Magic Missile's darts at a Tarrasque all turn on its caster).
+ */
+function withReflectedUser(targeting, reflected) {
+  const entries = normalizeArray(reflected).filter(entry => entry?.target);
+  if ( !entries.length || !targeting?.candidates?.length ) return targeting;
+  const userKey = rollModeTargetKey(entries[0].target);
+  const byKeys = new Set(entries.map(entry => rollModeTargetKey(entry.by)));
+  const user = targeting.candidates.find(candidate => rollModeTargetKey(candidate) === userKey);
+  if ( !user ) return targeting;
+  const by = targeting.candidates.filter(candidate => byKeys.has(rollModeTargetKey(candidate))).map(candidate => String(candidate.id));
+  return {...targeting, candidates: targeting.candidates.map(candidate => ((candidate === user) ? {...candidate, undisclosed: true} : candidate)),
+    refinementPolicy: {...(targeting.refinementPolicy ?? {}), sharesOf: {[String(user.id)]: by}}};
 }
 
 const TARGETED_STAGE_IDS = new Set([ACTION_PIPELINE_STAGE_IDS.DRAW, ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME,
@@ -302,12 +354,47 @@ const TARGETED_STAGE_IDS = new Set([ACTION_PIPELINE_STAGE_IDS.DRAW, ACTION_PIPEL
  * its payment and lasting effects stand, but nothing is rolled against, saved, damaged or affected.
  */
 function skippedWithoutTargets(stage) {
+  // `from: "area"` healing may go to a creature its user left out of the area's targets (healingEarned: Land's Aid, Q77).
+  const heals = [ACTION_PIPELINE_STAGE_IDS.HEALING_ROLL, ACTION_PIPELINE_STAGE_IDS.HEALING].includes(stage.id);
   return {...stage, run(state, ...rest) {
     const resolution = state.results?.targetResolution;
-    const nobody = !!resolution && !normalizeArray(resolution.targetContexts ?? resolution.targets)
-      .some(context => (context?.selected !== false) && !context?.excluded);
-    return nobody ? continueResolutionStage({state, data: {skipped: "no-targets"}}) : stage.run(state, ...rest);
+    const covered = heals && (coveredCandidates(resolution).length > 0)
+      && normalizeArray((state.configuration?.effectiveDefinition ?? state.actionDefinition)?.healing).some(entry => entry?.appliesTo?.from === "area");
+    // Its user's own Item rows (Retributive Strike's staff destroyed with nobody near) still happen: the effects stage then
+    // runs them alone (ownItemRows).
+    const nobody = targetedNobody(state);
+    const owns = nobody && (stage.id === ACTION_PIPELINE_STAGE_IDS.EFFECTS) && (ownItemRows(preparedResolverInput(state).effects, state) !== null);
+    return (nobody && !covered && !owns) ? continueResolutionStage({state, data: {skipped: "no-targets"}}) : stage.run(state, ...rest);
   }};
+}
+
+/** Whether its targets resolved to nobody (an area that caught no one, every target set aside). */
+function targetedNobody(state) {
+  const resolution = state.results?.targetResolution;
+  return !!resolution && !normalizeArray(resolution.targetContexts ?? resolution.targets)
+    .some(context => (context?.selected !== false) && !context?.excluded);
+}
+
+/**
+ * Only its item rows on its own user (`appliesTo: "source"`), no condition, or null when it has none. A row its draw keeps
+ * is left out: with nobody targeted nothing was drawn (the draw stage is skipped too).
+ */
+function ownItemRows(effects, state) {
+  const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
+  const choice = definition?.draw ? normalizeArray(definition.configuration).find(entry => entry?.id === definition.draw.choiceId) : null;
+  const drawn = new Set(normalizeArray(choice?.effects).filter(isKeepEffect).flatMap(effect => normalizeArray(effect.effectIds)));
+  const items = normalizeArray(effects?.items).filter(entry => (entry?.appliesTo === "source") && !drawn.has(entry.id));
+  return items.length ? {...effects, conditions: [], condition: null, items} : null;
+}
+
+/**
+ * The eligible creatures its targeting found (an area's: those it covered), chosen or left out by its user's refinement,
+ * never one set aside (`excluded`: Unaffected).
+ */
+function coveredCandidates(resolution) {
+  const setAside = new Set(normalizeArray(resolution?.targetContexts).filter(context => context?.excluded).map(context => context.target?.id));
+  return normalizeArray(resolution?.refinement?.physicalCandidates)
+    .filter(candidate => (candidate?.eligibility?.ok !== false) && !setAside.has(candidate?.id));
 }
 
 /* -------------------------------------------- */
@@ -383,7 +470,8 @@ export async function executeStagedActionResolution(options={}) {
     events: actionResult.events,
     results: {
       ...committing.results,
-      actionResult
+      actionResult,
+      ...((actionResult.ok && committing.results?.zeroHp) ? {zeroHp: committedZeroHp(committing.results.zeroHp, actionResult.mutationPlans)} : {})
     },
     errors: actionResult.ok ? committing.errors : [...committing.errors, ...actionResult.errors]
   }), {
@@ -459,6 +547,7 @@ const REACTION_STAGE_BY_TIMING = Object.freeze({
   [REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME, checkSucceededReactionEvent],
   [REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE]: [ACTION_PIPELINE_STAGE_IDS.REACTION_BEFORE_DAMAGE, damageComingReactionEvent],
   [REACTION_WINDOW_TIMINGS.AFTER_DAMAGE]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE, damageTakenReactionEvent],
+  [REACTION_WINDOW_TIMINGS.AFTER_DAMAGE_REDUCED]: [ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE_REDUCED, damageReducedReactionEvent],
   [REACTION_WINDOW_TIMINGS.BEFORE_PUSH]: [ACTION_PIPELINE_STAGE_IDS.REACTION_BEFORE_PUSH, pushComingReactionEvent]
 });
 
@@ -570,12 +659,11 @@ function damageComingReactionEvent(state) {
   }), input.durability?.redirectsByTarget, state.results?.attackResolution ?? null,
   {...(input.policies?.attack ?? {}), ...(input.attack?.policy ?? {})});
   const dealt = (damageResolution?.results ?? []).filter(result => result.ok && ((Number(result.total) || 0) > 0));
-  const damaged = eachCreatureOnce(dealt.map(result => result.target));
+  const damaged = hitOnlyWhenHit(state, eachCreatureOnce(dealt.map(result => result.target)));
   if ( !damaged.length ) return null;
   // What a reaction may ask of it: an attack roll's hit (`hit`: Deflect Attacks, Interception), and its damage types
   // (`damage:<type>`: Deflect Attacks' bludgeoning, piercing or slashing).
-  const types = dealt.flatMap(result => Object.entries(result.byDamageType ?? {}).filter(([, amount]) => Number(amount) > 0)
-    .map(([type]) => `damage:${type}`));
+  const damageTypes = dealtTypes(dealt);
   return createAutomationEvent({
     id: `event:${state.id}:damage-coming`,
     type: AUTOMATION_EVENT_TYPES.DAMAGE_APPLIED,
@@ -583,15 +671,28 @@ function damageComingReactionEvent(state) {
     source: state.actionContext?.source ?? input.source ?? state.source ?? null,
     targets: damaged,
     // A Critical Hit is one too (Slasher's Enhanced Critical); its attack's kind (Arrow-Catching Shield: a ranged one).
-    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), ...attackKindTags(state, input),
-      ...(state.results?.attackResolution?.hits?.length ? ["hit"] : []),
-      ...((state.results?.attackResolution?.hits ?? []).some(hit => hit.outcome === "criticalHit") ? ["critical"] : []), ...types]),
+    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), ...attackEventTags(state, input),
+      ...damageTypes.map(type => `damage:${type}`)]),
     data: {
       action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
       ...targetRelations(input, damaged),
+      damageTypes,
       timing: REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE
     }
   });
+}
+
+/**
+ * The damage events' targets without a creature the attack only missed while it hit another (a ray's half on a miss,
+ * missOutcomePolicy): their `hit` tag is the Action's (attackEventTags), so a missed creature would be offered a
+ * reaction to being hit (Deflect Energy). A total miss carries no `hit`, so its missed creatures stay.
+ * shortcut: the missed creature then gets no reaction to its half (Stone's Endurance) either; upgrade with per-target tags.
+ */
+function hitOnlyWhenHit(state, targets) {
+  const {hits=[], misses=[]} = state.results?.attackResolution ?? {};
+  if ( !hits.length || !misses.length ) return targets;
+  const among = (entries, target) => entries.some(entry => sameTargetRefs(targetLookupRefs(entry.target), targetLookupRefs(target)));
+  return targets.filter(target => among(hits, target) || !among(misses, target));
 }
 
 /**
@@ -602,6 +703,39 @@ function damageComingReactionEvent(state) {
 function attackKindTags(state, input) {
   const attack = state.actionDefinition?.attack;
   return [attack?.type ?? input.attack?.type, attack?.statistic ?? input.attack?.statistic].filter(tag => typeof tag === "string" && tag);
+}
+
+/**
+ * What an Action's attack shows on every event it makes (attack.hit/miss, damage.applied before and after), so a rider
+ * keyed on one fact reads it the same on each: its kind (attackKindTags); `hit` and `critical` (any hit a Critical Hit:
+ * Slasher's Enhanced Critical); each extra damage rule riding it (`extra:<rule id>`: Cunning Strike's Sneak Attack, a
+ * slaying weapon's natural-20 rule), one gated on the d20 (`natural`) only when a hit showed it; a rider's tags
+ * (`brutal-strike`); its weapon (`weapon:<id>`, `input.attack.weaponId`: a binding's own hit rider answers
+ * `weapon:{{host}}`, Nine Lives Stealer's Life Stealing), the piece of ammunition it fires (`weapon:<id>` too,
+ * `input.attack.ammunitionId`: a magic piece's rider) and each working binding on them (`enchanted:<key>`,
+ * `input.attack.enchantments`), all from actionCombatStatistics. An Action with no attack roll gives only its extras'
+ * and riders' tags.
+ */
+function attackEventTags(state, input) {
+  const hits = state.results?.attackResolution?.hits ?? [];
+  return [...attackKindTags(state, input), hits.length ? "hit" : null,
+    input.attack?.weaponId ? `weapon:${input.attack.weaponId}` : null,
+    input.attack?.ammunitionId ? `weapon:${input.attack.ammunitionId}` : null,
+    ...normalizeArray(input.attack?.enchantments).map(key => `enchanted:${key}`),
+    hits.some(hit => hit.outcome === "criticalHit") ? "critical" : null,
+    ...normalizeArray(input.damage?.extraComponents).map(component => ((component.metadata?.ruleId && gateShown(component, hitsRidden(component, hits)))
+      ? `extra:${component.metadata.ruleId}` : null)),
+    ...normalizeArray(input.riderTags)].filter(Boolean);
+}
+
+/**
+ * The damage types damage results dealt, in component order, each once (`data.damageTypes` on every damage event:
+ * what `damageTypeFrom: "event"` takes). Apart from the event's `damage:<type>` tags, which follow the Action's own (a
+ * spell's static `damage:acid` beside a Chromatic Orb cast as fire).
+ */
+function dealtTypes(results) {
+  return uniqueStrings(results.flatMap(result => Object.entries(result?.byDamageType ?? {})
+    .filter(([, amount]) => Number(amount) > 0).map(([type]) => type)));
 }
 
 /** Each creature once, however many of the Action's hits are on it (Magic Missile's darts, Scorching Ray's rays). */
@@ -620,14 +754,14 @@ function createBeforePushReactionStage() {
 /**
  * `push.applied` in its `before` phase: its targets are the creatures the Action's push (or a reaction's, `riderPush`)
  * will move, as the forced-movement adapter picks them (not its source, none above its `maxSize`). A reaction may
- * shorten it (Dwarven Plate's `rider.reducePush`). Null when it pushes nobody.
- * shortcut: like the damage windows, a creature the same Action drops to 0 Hit Points is still asked; upgrade with an
- * incapacitation check in reaction discovery.
+ * shorten it (Dwarven Plate's `rider.reducePush`). Null when it pushes nobody. A creature the same Action drops to 0 Hit
+ * Points pays as Incapacitated (actionReactionDiscoveryOptions).
  */
 function pushComingReactionEvent(state) {
   const input = preparedResolverInput(state);
   const spec = state.actionDefinition?.push ?? input.riderPush;
-  if ( !(Number(spec?.distance) > 0) ) return null;
+  // A throw flies over the ground (Q42): nothing along it shortens it.
+  if ( !(Number(spec?.distance) > 0) || spec.thrown ) return null;
   const source = state.actionContext?.source ?? input.source ?? state.source ?? null;
   const candidates = pushedTargets(state, state.actionDefinition ?? {})
     .filter(target => target && !(source?.tokenId && (target.tokenId === source.tokenId)));
@@ -677,20 +811,102 @@ export function damageTaken(state) {
 }
 
 function damageTakenReactionEvent(state) {
-  const damaged = damagedTargetsOf(state);
+  const damaged = hitOnlyWhenHit(state, damagedTargetsOf(state));
   if ( !damaged.length ) return null;
   const input = preparedResolverInput(state);
+  // Each creature's Hit Points join its relation (`relations.{self}.health`), the first's also at the top, as targetSize.
+  const related = targetRelations(input, damaged);
+  for ( const target of damaged ) {
+    const entry = related.relations?.[target?.tokenId ?? target?.id];
+    const health = damagedHealth(state, target);
+    if ( entry && health ) entry.health = health;
+  }
+  const health = damagedHealth(state, damaged[0]);
   return createAutomationEvent({
     id: `event:${state.id}:damage-taken`,
     type: AUTOMATION_EVENT_TYPES.DAMAGE_APPLIED,
     phase: AUTOMATION_EVENT_PHASES.INTERRUPT,
     source: state.actionContext?.source ?? input.source ?? state.source ?? null,
     targets: damaged,
-    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), ...attackKindTags(state, input)]),
+    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), ...attackEventTags(state, input)]),
     data: {
       action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
-      ...targetRelations(input, damaged),
+      ...related,
+      ...(health ? {health} : {}),
+      // Only in data: its tags never carried `damage:<type>`, and Triggers already match them.
+      damageTypes: dealtTypes(damagePlans(state).filter(entry => planTaken(entry.plan) > 0)
+        .map(entry => entry.plan.metadata?.originalDamageResult)),
       timing: REACTION_WINDOW_TIMINGS.AFTER_DAMAGE
+    }
+  });
+}
+
+/**
+ * `{from, to, max}`: the Hit Points of `target` across this damage, its first plan's `from` and its last plan's `to`,
+ * since a second result on it builds on the first (a slaying rider's "N Hit Points or fewer after taking this damage":
+ * `event.data.health.to`). Null when it has no plan.
+ */
+function damagedHealth(state, target) {
+  const refs = targetLookupRefs(target);
+  const plans = damagePlans(state).filter(entry => sameTargetRefs(targetLookupRefs(entry.target), refs)).map(entry => entry.plan);
+  return plans.length ? {from: plans[0].from, to: plans.at(-1).to, max: plans.at(-1).max} : null;
+}
+
+function createDamageReducedReactionStage() {
+  return createActionPipelineReactionStage({
+    id: ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE_REDUCED,
+    timing: REACTION_WINDOW_TIMINGS.AFTER_DAMAGE_REDUCED,
+    eventSelector: damageReducedReactionEvent
+  });
+}
+
+/**
+ * `damage.reduced`, once the Action's damage is planned: its targets are the creatures a reaction's reduction took damage
+ * off (riderDurability's entries, which carry their reactor `by` and its Action `actionId`), its source the creature
+ * dealing it. `data.reducers.<reactor Token id>` is `{target, to, actionId}`: whom it reduced and the damage that creature
+ * still takes from it (planTaken: Temporary Hit Points it loses count, so they never make it 0), read by the reactor's own
+ * Trigger as `reducers.{self}` (Deflect Attacks' Redirect when `to` is 0, a homebrew ward on any reduction). Tags as the
+ * damage events' (attackEventTags) and the reduced damage's types (`damage:<type>`; `data.damageTypes` in component
+ * order: what `damageTypeFrom: "event"` takes). A zeroed creature is not one of damage.applied's targets. Null when no
+ * reaction reduced anything.
+ */
+function damageReducedReactionEvent(state) {
+  // Read before the input is rebuilt (preparedResolverInput keeps durability as it is): almost no Action has one.
+  const byId = new Map(Object.values(state.input?.durability?.reductionsByTarget ?? {}).flat()
+    .filter(reduction => reduction?.by).map(reduction => [reduction.id, reduction]));
+  if ( !byId.size ) return null;
+  const input = preparedResolverInput(state);
+  const reducers = {};
+  const reduced = [];
+  const results = [];
+  for ( const entry of damagePlans(state) ) {
+    const applied = normalizeArray(entry.plan?.metadata?.damageAdjustments)
+      .filter(application => byId.has(application?.id) && (Number(application.appliedAmount) > 0));
+    if ( !applied.length ) continue;
+    reduced.push(entry.target);
+    for ( const application of applied ) {
+      const {by, actionId} = byId.get(application.id);
+      reducers[by] = {target: entry.target?.tokenId ?? null, to: planTaken(entry.plan), actionId: actionId ?? null};
+    }
+    results.push(entry.plan.metadata.originalDamageResult);
+  }
+  const targets = eachCreatureOnce(reduced);
+  if ( !targets.length ) return null;
+  const damageTypes = dealtTypes(results);
+  return createAutomationEvent({
+    id: `event:${state.id}:damage-reduced`,
+    type: AUTOMATION_EVENT_TYPES.DAMAGE_REDUCED,
+    phase: AUTOMATION_EVENT_PHASES.INTERRUPT,
+    source: state.actionContext?.source ?? input.source ?? state.source ?? null,
+    targets,
+    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), ...attackEventTags(state, input),
+      ...damageTypes.map(type => `damage:${type}`)]),
+    data: {
+      action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
+      ...targetRelations(input, targets),
+      reducers,
+      damageTypes,
+      timing: REACTION_WINDOW_TIMINGS.AFTER_DAMAGE_REDUCED
     }
   });
 }
@@ -911,18 +1127,21 @@ function createTargetingStage() {
         state = updateResolutionState(state, {input});
       }
 
-      const targeting = input.targeting;
+      const targeting = withReflectedUser(input.targeting, input.context?.reflected);
       if ( !accepted && needsTargetInput({targeting, targets: input.targets ?? []}) ) {
-        const refinement = needsTargetRefinement(targeting);
-        const offered = refinement ? targetingWithDefaultSelection(state, input, targeting) : targeting;
+        // A required target with no creature targeted and no candidates offered: a chooser would open empty and could
+        // only confirm nothing (its answer is decisions about offered candidates), so it is refused here instead.
+        if ( !needsTargetRefinement(targeting) ) return failResolutionStage({state, code: TARGET_RESOLVER_CODES.NO_TARGETS,
+          reason: TARGET_RESOLVER_CODES.NO_TARGETS});
+        const offered = targetingWithDefaultSelection(state, input, targeting);
         return waitResolutionStage({
           state,
           request: createResolutionRequest({
-            id: requestIdFor(state, refinement ? "target-refinement" : "targets"),
+            id: requestIdFor(state, "target-refinement"),
             resolutionId: state.id,
             stageId: ACTION_PIPELINE_STAGE_IDS.TARGETING,
-            type: refinement ? RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT : RESOLUTION_REQUEST_TYPES.TARGET_SELECTION,
-            expectedResponseType: refinement ? "target-refinement" : "target-selection",
+            type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT,
+            expectedResponseType: "target-refinement",
             payload: {
               actionDefinitionId: state.actionDefinition?.id ?? null,
               targeting: offered,
@@ -932,12 +1151,10 @@ function createTargetingStage() {
             },
             validation: {
               required: targeting?.required === true,
-              refinement
+              refinement: true
             }
           }),
-          reason: refinement
-            ? "Target refinement is required before action resolution can continue."
-            : "Target selection is required before action resolution can continue."
+          reason: "Target refinement is required before action resolution can continue."
         });
       }
 
@@ -953,6 +1170,9 @@ function createTargetingStage() {
         });
       }
 
+      const reflection = reflectionLands(state, input);
+      if ( reflection.stage ) return reflection.stage;
+      state = reflection.state;
       const targetResolution = withoutUnaffected(resolveActionTargets({
         source: actionContext.source,
         targetSet: targeting?.targetSet ?? actionContext.targetSet,
@@ -964,7 +1184,7 @@ function createTargetingStage() {
         context: {action: actionContext.action, ...(targeting?.context ?? {})},
         required: targeting?.required ?? false,
         metadata: targeting?.metadata ?? {}
-      }), input.context?.unaffected);
+      }), input.context?.unaffected, reflection.dropped);
       if ( !targetResolution.ok ) {
         return failActionPlanningStage({
           state,
@@ -1050,7 +1270,8 @@ function createRangeStage() {
       }
 
       const checks = [];
-      const failures = [];
+      let failures = [];
+      const footprints = new Map();
       for ( const targetContext of targetContexts.filter(context => context.selected !== false && !context.excluded) ) {
         const targetFootprint = targetFootprintForContext(input, targetContext);
         if ( !targetFootprint ) {
@@ -1076,7 +1297,12 @@ function createRangeStage() {
           range
         };
         checks.push(check);
+        footprints.set(check, targetFootprint);
         if ( !check.ok ) failures.push(check);
+      }
+      const within = (state.configuration?.effectiveDefinition ?? state.actionDefinition)?.targeting?.within;
+      if ( within && (checks.length > 1) && !failures.some(failure => failure.code === ACTION_PIPELINE_CODES.RANGE_UNAVAILABLE) ) {
+        failures = anchoredRangeFailures({checks, footprints, feet: Number(within.feet), gridDistance});
       }
 
       if ( failures.length ) {
@@ -1128,6 +1354,7 @@ function createRangeStage() {
  * Each roll is a RollRequest its user's dice policy answers, kept in `input.drawn` so a resumed stage never rolls it again.
  * With `noRepeat: "turn"`, a total landing on an option its creature drew with this Action earlier in the combat turn
  * (`services.drawnThisTurn`, kept in `input.drawExcluded` so a resumed stage reads the same) is rolled again (Q25).
+ * With `pick` its user picks the option instead (pickForTargets), and its parts reach those creatures the same way.
  */
 function createDrawStage() {
   return createResolutionPipelineStage({
@@ -1135,7 +1362,7 @@ function createDrawStage() {
     run(state, services={}) {
       const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
       const draw = definition?.draw;
-      const choice = draw?.formula ? (definition.configuration ?? []).find(entry => entry?.id === draw.choiceId) : null;
+      const choice = (draw?.formula || draw?.pick) ? (definition.configuration ?? []).find(entry => entry?.id === draw.choiceId) : null;
       if ( !choice || state.results?.drawResolution ) return continueResolutionStage({state});
       const targets = normalizeArray(state.results?.targetResolution?.targetContexts)
         .filter(context => (context?.selected !== false) && !context?.excluded).map(context => context.target ?? context);
@@ -1146,6 +1373,14 @@ function createDrawStage() {
       const drawn = {...(input.drawn ?? {})};
       let current = state;
       for ( const [key, group] of groups ) {
+        // Picked by its user instead (`pick`: Conjure Celestial's light for each creature): one answer, kept as the option's id.
+        if ( draw.pick ) {
+          if ( drawn[key] ) continue;
+          const picked = pickForTargets(current, {choice, targets: group, key, input: {...input, drawn}});
+          if ( picked.stage ) return picked.stage;
+          drawn[key] = [picked.id];
+          continue;
+        }
         while ( !drawnOptions(choice, drawn[key] ?? [], excluded).done ) {
           const count = (drawn[key] ?? []).length;
           const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.DRAW, formula: draw.formula, targets: group,
@@ -1164,7 +1399,8 @@ function createDrawStage() {
       const repeats = {};
       const byTarget = {};
       for ( const [key, group] of groups ) {
-        const options = drawnOptions(choice, drawn[key] ?? [], excluded).options;
+        const options = draw.pick ? normalizeArray(choice.options).filter(option => option?.id === drawn[key]?.[0])
+          : drawnOptions(choice, drawn[key] ?? [], excluded).options;
         byTarget[key] = options.map(option => option.id);
         const refs = draw.perTarget ? group.flatMap(target => targetLookupRefs(target)) : true;
         const seen = new Set();
@@ -1182,13 +1418,14 @@ function createDrawStage() {
 }
 
 /**
- * One number its Action's user rolls for `targets` (a draw's d8 for a creature, an effect's rolled amount): a RollRequest
- * its dice policy answers (physical dice too), named for its creature when there is one. Until it is answered,
+ * One number its Action's user rolls for `targets` (a draw's d8 for a creature, an effect's rolled amount; `chooser`, another
+ * roller: a reflecting creature's controller): a RollRequest its dice policy answers (physical dice too), named for its
+ * creature when there is one. Until it is answered,
  * `{stage}`: the stage waits, keeping `input`. Then `{total, state}`, the roll recorded. A bad answer fails the stage.
  */
-function rollForTargets(current, {stageId, requestId, formula, targets, label, input, targetKey, reason}) {
+function rollForTargets(current, {stageId, requestId, formula, targets, label, input, targetKey, reason, chooser}) {
   const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-  const rollRequest = rollRequestFromAcceptedResponse(accepted, () => drawRollRequest(current, targets, formula, requestId));
+  const rollRequest = rollRequestFromAcceptedResponse(accepted, () => drawRollRequest(current, targets, formula, requestId, chooser));
   if ( !accepted ) return {stage: waitResolutionStage({
     state: updateResolutionState(current, {input, rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
     request: createResolutionRequest({id: requestId, resolutionId: current.id, stageId,
@@ -1204,6 +1441,34 @@ function rollForTargets(current, {stageId, requestId, formula, targets, label, i
   return {total: Number(normalized.result.total), state: updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, rollRequest),
     rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "draw-roll", semanticType: normalized.result.type,
       rollRequest, rollResult: normalized.result, roll: rollResultToResolverRoll(normalized.result), targetKey}]})};
+}
+
+/**
+ * The option its Action's user picks for `targets` (a picked draw: one creature's, or every creature's without
+ * `perTarget`), asked of its source's controller as a choice naming the creature. Until it is answered, `{stage}`: the
+ * stage waits, keeping `input`. Then `{id}`, the option picked; an answer naming no option fails the stage.
+ */
+function pickForTargets(current, {choice, targets, key, input}) {
+  const requestId = requestIdFor(current, `draw:${key}`);
+  const options = normalizeArray(choice.options).map(option => ({value: option?.id, label: option?.label ?? option?.id}));
+  const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+  if ( accepted ) {
+    const value = accepted.response?.value?.choices?.[choice.id] ?? accepted.response?.value;
+    if ( options.some(option => option.value === value) ) return {id: value};
+    return {stage: failResolutionStage({state: current, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+      reason: `${choice.label ?? "A pick"} names none of its options.`, errors: [{requestId, value: clonePlain(value ?? null)}]})};
+  }
+  const name = (targets.length === 1) ? (targets[0]?.name ?? targets[0]?.target?.name ?? null) : null;
+  // A creature with no public name (a GM-hidden Token) is picked for by the GM: the caster's player could not tell
+  // which creature the pick is for, and the prompt would give the hidden creature away.
+  const chooser = ((targets.length === 1) && !name) ? ROLL_AUTHORITY.GM : ROLL_AUTHORITY.SOURCE_CONTROLLER;
+  return {stage: waitResolutionStage({state: updateResolutionState(current, {input}), request: createResolutionRequest({id: requestId,
+    resolutionId: current.id, stageId: ACTION_PIPELINE_STAGE_IDS.DRAW, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice",
+    chooser, authority: {kind: chooser},
+    payload: {id: choice.id, type: "select-one", required: true, options, defaultValue: options[0]?.value ?? null,
+      ...(name ? {label: "WILDPATH.PROMPT.PickFor", labelData: {name}} : {label: choice.label ?? choice.id})},
+    metadata: {title: choice.label ?? "WILDPATH.PROMPT.Title.Default"}}),
+    reason: `${choice.label ?? "A pick"} is chosen before the Action resolves.`})};
 }
 
 /**
@@ -1232,10 +1497,10 @@ function drawKeptParts(choice, option) {
 }
 
 /** A draw's roll, its user's to roll (the dice policy may prompt for physical dice), named for its creature. */
-function drawRollRequest(state, targets, formula, requestId) {
+function drawRollRequest(state, targets, formula, requestId, chooser=ROLL_AUTHORITY.SOURCE_CONTROLLER) {
   return createDamageRollRequest({id: requestId, resolutionId: state.id, type: ROLL_TYPES.CUSTOM, formula,
     source: state.source ?? state.input?.source ?? null, target: (targets.length === 1) ? targets[0] : null,
-    chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, authority: {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
+    chooser, authority: {kind: chooser},
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "draw"}});
 }
 
@@ -1279,11 +1544,22 @@ function withDrawnParts(input, drawResolution, choice) {
   });
   const components = kept ? [...kept, ...copies] : null;
   // Nothing left of a kind is none of it, as a check that removes all of it leaves none (preparedResolverInput).
+  // Item rows the same way: effects are none only when neither conditions nor item rows are left.
   const conditions = Array.isArray(input.effects?.conditions) ? drawnFor(input.effects.conditions) : null;
+  const items = Array.isArray(input.effects?.items) ? drawnFor(input.effects.items) : null;
+  const effects = (conditions || items) ? {...input.effects, ...(conditions ? {conditions} : {}), ...(items ? {items} : {})} : null;
+  // Healing and the save are kept per creature the same way (Conjure Celestial's Healing Light, or Searing Light's save):
+  // healing by its components' refs, the save (by its definition's `id`) rolled only by the creatures that drew it.
+  const healing = Array.isArray(input.healing?.components) ? drawnFor(input.healing.components) : null;
+  const saveRefs = parts[input.save?.context?.saveDefinition?.id];
+  const save = (!input.save || !saveRefs || (saveRefs === true)) ? undefined
+    : (saveRefs.length ? {...input.save, targetRefs: [...new Set(saveRefs)]} : null);
   return {...input,
+    ...(healing ? {healing: healing.length ? {...input.healing, components: healing} : null} : {}),
+    ...((save !== undefined) ? {save} : {}),
     ...(components ? {damage: components.length ? {...input.damage, components,
       ...(copies.length ? {extraComponents: [...normalizeArray(input.damage.extraComponents), ...copies]} : {})} : null} : {}),
-    ...(conditions ? {effects: conditions.length ? {...input.effects, conditions} : null} : {})};
+    ...(effects ? {effects: (conditions?.length || items?.length) ? effects : null} : {})};
 }
 
 /** The acting creature's own ability check, rolled by its controller like an attack (2024: no contest). */
@@ -1295,7 +1571,8 @@ function createCheckRollStage() {
       const requestId = requestIdFor(state, "check-roll");
       const accepted = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
       if ( accepted ) {
-        const rollRequest = rollRequestFromAcceptedResponse(accepted, () => checkRollRequestForState(state, input));
+        const rollRequest = rollRequestFromAcceptedResponse(accepted, () => checkRollRequestForState(state, input,
+          {mode: firstRollMode(input.check?.rollModeCancelled)}));
         const normalized = normalizeRollResponseValue(accepted.response.value, {request: rollRequest,
           completedRequestIds: completedRollRequestIds(state)});
         if ( !normalized.ok ) return failResolutionStage({state, code: normalized.code, reason: normalized.reason,
@@ -1313,9 +1590,14 @@ function createCheckRollStage() {
         });
       }
       if ( !input.check || hasRollTotal(input.check.roll) ) return continueResolutionStage({state: updateResolutionState(state, {input})});
-      const rollRequest = checkRollRequestForState(state, input);
+      const before = rollModeCancel(state, input, {offer: input.check.rollModeOffer, mode: input.check.rollMode,
+        sources: input.check.rollModeSources, key: "check", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
+      if ( before.wait ) return before.wait;
+      const checked = before.cancelled ? {...input, check: {...input.check, rollModeCancelled: before.cancelled}} : input;
+      const rollRequest = checkRollRequestForState(state, checked, {mode: firstRollMode(before.cancelled)});
       return waitResolutionStage({
-        state: updateResolutionState(state, {rollRequests: appendRollRequest(state.rollRequests, rollRequest)}),
+        state: updateResolutionState(state, {...(before.cancelled ? {input: checked} : {}),
+          rollRequests: appendRollRequest(state.rollRequests, rollRequest)}),
         request: createResolutionRequest({
           id: rollRequest.id,
           resolutionId: state.id,
@@ -1355,6 +1637,7 @@ function createCheckOutcomeStage() {
       const reroll = inspirationReroll(state, foretold, {offer: input.check.inspiration, failed: !checkResolution.success, key: "check",
         roll: foretold.check.roll, judged: judgedTest([checkResolution], foretold.check.roll),
         stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_OUTCOME, rollKind: "check",
+        paid: new Set(rollModeCancelPayments(input).flatMap(spentPaths)),
         makeRollRequest: (suffix, bonus=0, rollMode=null) => checkRollRequestForState(state, input, {suffix, bonus, rollMode})});
       if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
       if ( !reroll.roll && !portent.payment ) return continueResolutionStage({
@@ -1395,6 +1678,8 @@ function createAttackRollStage() {
     run(state) {
       const input = preparedResolverInput(state);
       // Several hits that each roll their own attack (Scorching Ray's rays at one creature or several).
+      // shortcut: their rolls get no roll-mode offer before the d20 (rollModeCancel); upgrade to one per ray when a
+      // document needs it.
       const instances = input.attack ? attackInstances(state) : [];
       if ( instances.length ) return requestInstanceAttacks(state, input, instances);
       const requestId = requestIdFor(state, "attack-roll");
@@ -1403,7 +1688,8 @@ function createAttackRollStage() {
         type: RESOLUTION_REQUEST_TYPES.ROLL
       });
       if ( accepted ) {
-        const rollRequest = rollRequestFromAcceptedResponse(accepted, () => attackRollRequestForState(state, input));
+        const rollRequest = rollRequestFromAcceptedResponse(accepted, () => attackRollRequestForState(state, input,
+          {mode: firstRollMode(input.attack?.rollModeCancelled)}));
         const normalized = normalizeRollResponseValue(accepted.response.value, {
           request: rollRequest,
           completedRequestIds: completedRollRequestIds(state)
@@ -1459,12 +1745,22 @@ function createAttackRollStage() {
         });
       }
 
-      const rollRequest = attackRollRequestForState(state, input);
+      const attack = input.attack;
+      const before = rollModeCancel(state, input, {offer: attack.rollModeOffer, mode: attack.rollMode ?? attack.advantageState ?? attack.roll?.mode,
+        sources: attack.rollModeSources, forgone: attack.forgoneRollModes, key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, targets: input.targets ?? [],
+        paid: new Set(rollModeCancelPayments({check: input.check}).flatMap(spentPaths))});
+      // Extra damage gated on the mode (Sneak Attack, `metadata.rollModes`) is judged on the mode its hit is rolled with
+      // (gateShown), so this cancel, as a rider's added or forgone mode, decides it for this d20; a reroll keeps the attack's
+      // own mode (Q72: the cancel is for that roll only), and the gate then follows the reroll's mode.
+      if ( before.wait ) return before.wait;
+      const attacking = before.cancelled ? {...input, attack: {...attack, rollModeCancelled: before.cancelled}} : input;
+      const rollRequest = attackRollRequestForState(state, attacking, {mode: firstRollMode(before.cancelled)});
       return waitResolutionStage({
         state: updateResolutionState(state, {
+          ...(before.cancelled ? {input: attacking} : {}),
           rollRequests: appendRollRequest(state.rollRequests, rollRequest)
         }),
-        request: attackRollResolutionRequest(state, input, rollRequest, input.targets ?? []),
+        request: attackRollResolutionRequest(state, attacking, rollRequest, input.targets ?? []),
         reason: "Attack roll result is required before action resolution can continue."
       });
     }
@@ -1621,7 +1917,7 @@ function createAttackOutcomeStage() {
       const resolveAttack = roll => resolveAttackTargets({
         roll,
         targetContexts: attackInstanceContexts(withAttackBonuses(withOutcomeOverrides(attack.targetContexts
-          ?? state.results?.targetResolution?.targetContexts ?? [], attack.outcomesByTarget), attack.bonusByTarget),
+          ?? state.results?.targetResolution?.targetContexts ?? [], attack.outcomesByTarget), attack),
         attack.rolls && [roll, ...attack.rolls.slice(1)]),
         targets: attack.targets ?? (state.results?.targetResolution ? [] : actionContext.targets),
         defense: attack.defense ?? null,
@@ -1650,6 +1946,7 @@ function createAttackOutcomeStage() {
         critical: attackResolution.hits.some(hit => hit.critical),
         naturalCritical: attackResolution.hits.some(hit => isNaturalCriticalHit(hit.roll?.die, attackPolicy)),
         failed: !attackResolution.hits.length, key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME, rollKind: "attack",
+        paid: new Set(rollModeCancelPayments(input).flatMap(spentPaths)),
         makeRollRequest: (suffix, bonus=0, rollMode=null) => attackRollRequestForState(state, input, {suffix, bonus, rollMode})}) : {};
       if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
       if ( reroll.roll ) {
@@ -1720,7 +2017,8 @@ function createSaveRollStage() {
         type: RESOLUTION_REQUEST_TYPES.ROLL
       });
       if ( accepted ) {
-        const rollRequest = rollRequestFromAcceptedResponse(accepted, () => saveRollRequestForState(state, input));
+        const rollRequest = rollRequestFromAcceptedResponse(accepted, () => saveRollRequestForState(state, input,
+          {mode: firstRollMode(input.save?.rollModeCancelledByTarget?.[rollModeTargetKey(firstRollTarget(input))])}));
         const normalized = normalizeRollResponseValue(accepted.response.value, {
           request: rollRequest,
           completedRequestIds: completedRollRequestIds(state)
@@ -1776,9 +2074,13 @@ function createSaveRollStage() {
         });
       }
 
-      const rollRequest = saveRollRequestForState(state, input);
+      const before = saveRollModeCancels(state, input, [firstRollTarget(input)]);
+      if ( before.wait ) return before.wait;
+      const cancelled = before.input.save.rollModeCancelledByTarget?.[rollModeTargetKey(firstRollTarget(input))];
+      const rollRequest = saveRollRequestForState(state, before.input, {mode: firstRollMode(cancelled)});
       return waitResolutionStage({
         state: updateResolutionState(state, {
+          ...(cancelled ? {input: before.input} : {}),
           rollRequests: appendRollRequest(state.rollRequests, rollRequest)
         }),
         request: createResolutionRequest({
@@ -1816,6 +2118,10 @@ function createSaveRollStage() {
  * that target's context by the outcome stage.
  */
 function requestPerTargetSaves(state, input, targets) {
+  // Each roll-mode offer is decided before any save is asked for.
+  const before = saveRollModeCancels(state, input, targets);
+  if ( before.wait ) return before.wait;
+  input = before.input;
   let current = state;
   let save = {...input.save, rollsByTarget: {...(input.save.rollsByTarget ?? {})}};
   // Every missing save is asked for at once: players roll side by side, and the GM gets the monsters' together.
@@ -1826,9 +2132,10 @@ function requestPerTargetSaves(state, input, targets) {
     const suffix = index === 0 ? "save-roll" : `save-roll:${index + 1}`;
     const requestId = requestIdFor(current, suffix);
     const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
+    const mode = firstRollMode(save.rollModeCancelledByTarget?.[rollModeTargetKey(target)]);
     const rollRequest = accepted
-      ? rollRequestFromAcceptedResponse(accepted, () => saveRollRequestForState(current, input, {target, suffix}))
-      : saveRollRequestForState(current, input, {target, suffix});
+      ? rollRequestFromAcceptedResponse(accepted, () => saveRollRequestForState(current, input, {target, suffix, mode}))
+      : saveRollRequestForState(current, input, {target, suffix, mode});
     if ( !accepted ) {
       current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, rollRequest)});
       waiting.push(createResolutionRequest({
@@ -1886,9 +2193,11 @@ function requestPerTargetSaves(state, input, targets) {
 
 function selectedSaveTargets(state, input) {
   const contexts = state.results?.targetResolution?.targetContexts;
-  if ( contexts?.length ) return contexts.filter(context => (context.selected !== false) && !context.excluded)
-    .map(context => context.target ?? context);
-  return normalizeArray(input.targets);
+  const selected = contexts?.length ? contexts.filter(context => (context.selected !== false) && !context.excluded)
+    .map(context => context.target ?? context) : normalizeArray(input.targets);
+  // A save only some creatures drew (withDrawnParts: `save.targetRefs`) is rolled by those alone.
+  const refs = Array.isArray(input.save?.targetRefs) ? input.save.targetRefs : null;
+  return refs ? selected.filter(target => sameTargetRefs(targetLookupRefs(target), refs)) : selected;
 }
 
 /** The Token a target (a ref, a candidate, or a candidate's target) stands for: how the runtime keys per-target data. */
@@ -1958,12 +2267,17 @@ function withOutcomeOverrides(entries, outcomesByTarget) {
   });
 }
 
-/** Target contexts with the runtime's bonus against each of them (keyed by Token: high ground) added as an override. */
-function withAttackBonuses(entries, bonusByTarget) {
-  if ( !bonusByTarget ) return entries;
+/**
+ * Target contexts with the runtime's bonuses for each of them (keyed by Token) added as overrides: to the attack roll
+ * against it (`bonusByTarget`: high ground) and to its defense (`defenseBonusByTarget`: its cover's +2 or +5 AC).
+ */
+function withAttackBonuses(entries, {bonusByTarget=null, defenseBonusByTarget=null}={}) {
+  if ( !bonusByTarget && !defenseBonusByTarget ) return entries;
   return normalizeArray(entries).map(entry => {
-    const value = Number(bonusByTarget[rollModeTargetKey(entry?.target ?? entry)]) || 0;
-    return value ? {...entry, overrides: [...(entry?.overrides ?? []), {type: "attack-bonus", value}]} : entry;
+    const key = rollModeTargetKey(entry?.target ?? entry);
+    const added = [["attack-bonus", bonusByTarget], ["defense-bonus", defenseBonusByTarget]]
+      .map(([type, byTarget]) => ({type, value: Number(byTarget?.[key]) || 0})).filter(override => override.value);
+    return added.length ? {...entry, overrides: [...(entry?.overrides ?? []), ...added]} : entry;
   });
 }
 
@@ -2073,9 +2387,15 @@ function withoutSpentEffect(input, payment) {
     ...(Array.isArray(input.damage.extraComponents) ? {extraComponents: kept(input.damage.extraComponents)} : {})}};
 }
 
-/** What a payment (or an option's) spends, per payer: `${payerRef}:${path}` for each path its plan updates. */
-function spentPaths({payerRef=null, plan=null}={}) {
-  return Object.keys(plan?.updates ?? {}).map(path => `${payerRef}:${path}`);
+/**
+ * What a payment (or an option's) spends, per payer: `${payerRef}:${path}` for each path its plan updates, and
+ * `effect:${id}` for an effect it deletes (an added die's `payment`: Bardic Inspiration is spent once).
+ */
+function spentPaths(entry={}) {
+  const {payerRef=null, plan=null} = entry;
+  const deleted = entry.payment ?? entry;
+  const effectId = ((deleted?.type === "conditionEffect") && (deleted.action === "delete")) ? deleted.existingEffectId : null;
+  return [...Object.keys(plan?.updates ?? {}).map(path => `${payerRef}:${path}`), ...(effectId ? [`effect:${effectId}`] : [])];
 }
 
 function inspirationReroll(state, input, {offer: offered, failed, key, stageId, rollKind, makeRollRequest, targets=[], roll: original=null,
@@ -2083,11 +2403,12 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   // An option only for one natural (Halfling Luck's 1) is offered only when the d20 shows it.
   const natural = Number(original?.natural ?? original?.die) || 0;
   // A creature's own options (its own offer's, or `failedOnly` beside a monster offer) only when the roll failed; a foe's
-  // (`succeededOnly`) only on a rolled success. A critical hit made normal only on one (`criticalOnly`), dice taken off
-  // never from a natural one's (it hits anyway). An option spending what its payer already spent in this stage (`paid`:
-  // the same pool or its Reaction) is not asked again.
+  // (`succeededOnly`) only on a rolled success; one for any result (`anyResult`: Ambush) whatever it shows. A critical hit
+  // made normal only on one (`criticalOnly`), dice taken off never from a natural one's (it hits anyway). An option
+  // spending what its payer already spent in this stage (`paid`: the same pool or its Reaction) is not asked again.
   const offer = offered ? {...offered, options: (offered.options ?? []).filter(option => (!(Number(option.natural) > 0)
-    || (Number(option.natural) === natural)) && (option.succeededOnly ? (!failed && !automatic) : (failed || !(option.failedOnly || offered.own)))
+    || (Number(option.natural) === natural)) && (option.succeededOnly ? (!failed && !automatic)
+      : (failed || option.anyResult || !(option.failedOnly || offered.own)))
     && (!option.criticalOnly || critical) && !(option.addDice?.subtract && naturalCritical) && !spentPaths(option).some(path => paid.has(path)))}
     : offered;
   if ( !offer?.options?.length ) return {};
@@ -2152,9 +2473,12 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
   if ( Number(option.setNatural) > 0 ) {
     const natural = Number(option.setNatural);
-    const before = Number(original?.natural ?? original?.die) || 0;
-    const roll = {...(original ?? {}), natural, die: natural, d20: natural, total: (Number(original?.total) || 0) - before + natural,
-      modifiers: [...(original?.modifiers ?? []), {id: "set-natural", value: natural - before, label: option.label ?? null}]};
+    // Its total counted the d20 at its floor (Trance of Order), and counts the new one at it too.
+    const floor = Number(original?.naturalMinimum) || 0;
+    const before = Math.max(Number(original?.natural ?? original?.die) || 0, floor);
+    const change = Math.max(natural, floor) - before;
+    const roll = {...(original ?? {}), natural, die: natural, d20: natural, total: (Number(original?.total) || 0) + change,
+      modifiers: [...(original?.modifiers ?? []), {id: "set-natural", value: change, label: option.label ?? null}]};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key,
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
@@ -2213,6 +2537,102 @@ function offerDeciders(offer) {
     others.get(key).options.push(option);
   }
   return [own, ...others.values()].filter(decider => decider.options.length);
+}
+
+/**
+ * Before the d20 (Q72): a roll's roll-mode offer (`offer`, the runtime's withRollModeOffers: 2024 Restore Balance), asked
+ * only when the roll's `mode` is Advantage or Disadvantage (the owner's answer: either, whoever rolls), each decider in
+ * turn (offerDeciders), never for what its payer already spent (`paid`, an earlier stage's cancel included: one Reaction
+ * cancels once per Action). A cancel taken makes this d20 roll normally; a reroll of it keeps the roll's own mode
+ * (its caller passes the normal mode to the first request only). Its record (`{mode, name, payment}`) goes on the roll's
+ * input, so the payment stage pays it. Returns `{wait}` while asked, `{cancelled}` once one is taken, else `{}`. The
+ * answers are read again on each run, in the same order.
+ * An option that adds a mode (`add`: Lucky, Storm Rune) is one more source beside the roll's own `sources` (combined
+ * source for source), offered on any roll whose mode it would change; its record's `rolled` is the mode this d20 is
+ * requested with (firstRollMode). Each later decider is still asked while one of its options would change the mode as
+ * the earlier answers left it (a foe's Lucky after its attacker's own), each one taken after the first kept in `more`.
+ */
+function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], key, stageId, targets=[], paid=new Set()}) {
+  const cancels = normalizeRollMode(mode);
+  // What the d20 would roll with now (`now`, from `base`'s sources): each option taken changes it for the deciders after.
+  let now = cancels;
+  let base = normalizeArray(sources ?? [mode].filter(Boolean));
+  const spent = new Set(paid);
+  const rolledWith = option => (option.add ? combineRollModes([...base, option.add]) : ROLL_MODES.NORMAL);
+  // A mode a rider forwent on this roll (Brutal Strike's Advantage) is not added back to it.
+  const refused = new Set(normalizeArray(forgone).map(normalizeRollMode));
+  const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add)))
+    : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
+    && !spentPaths(option).some(path => spent.has(path));
+  const options = normalizeArray(offer?.options).filter(open);
+  if ( !options.length ) return {};
+  const id = "roll-mode-offer";
+  const taken = [];
+  for ( const [round, entry] of offerDeciders({...offer, options}).entries() ) {
+    // A later decider (a foe's Lucky after its attacker's) is asked about the roll as the earlier answers left it.
+    const decider = {...entry, options: entry.options.filter(open)};
+    if ( !decider.options.length ) continue;
+    const modal = (now === ROLL_MODES.ADVANTAGE) || (now === ROLL_MODES.DISADVANTAGE);
+    const choiceId = requestIdFor(state, round ? `${id}:${key}:${round}` : `${id}:${key}`);
+    const chosen = getResolutionResponse(state, {requestId: choiceId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    if ( !chosen ) return {wait: waitResolutionStage({
+      state: updateResolutionState(state, {input}),
+      request: createResolutionRequest({id: choiceId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE,
+        expectedResponseType: "choice", chooser: decider.chooser, authority: decider.authority ?? {kind: decider.chooser},
+        payload: {id, label: `WILDPATH.ROLLMODEOFFER.${modal ? ((now === ROLL_MODES.ADVANTAGE) ? "Advantage" : "Disadvantage") : "Normal"}`,
+          labelData: {name: offer.rollerName ?? ""},
+          options: [...decider.options.map(entry => ({value: entry.value, label: entry.label})),
+            {value: "keep", label: "WILDPATH.ROLLMODEOFFER.Keep"}],
+          defaultValue: "keep", targets},
+        metadata: {title: "WILDPATH.ROLLMODEOFFER.Title"}}),
+      reason: "A d20's Advantage or Disadvantage may be cancelled before it is rolled."
+    })};
+    const value = chosen.response?.value;
+    const option = decider.options.find(entry => entry.value === (value?.choices?.[id] ?? value));
+    if ( !option ) continue;
+    const payment = option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null;
+    taken.push({name: option.name ?? null, ...(option.add ? {add: option.add} : {}), payment});
+    for ( const path of spentPaths(payment ?? {}) ) spent.add(path);
+    now = rolledWith(option);
+    // A cancel leaves no source behind; an added mode is one more.
+    base = option.add ? [...base, option.add] : [];
+  }
+  if ( !taken.length ) return {};
+  // The first taken is the record; any after it (`more`) are paid beside it (rollModeCancelPayments).
+  const [first, ...more] = taken;
+  return {cancelled: {mode: cancels, ...first, ...(taken.some(entry => entry.add) ? {rolled: now} : {}),
+    ...(more.length ? {more} : {})}};
+}
+
+/** The mode a d20 is first requested with after its roll-mode offer (rollModeCancel): normal, or an added mode's. */
+function firstRollMode(record) {
+  return record ? (record.rolled ?? ROLL_MODES.NORMAL) : null;
+}
+
+/**
+ * Each saver's roll-mode offer (`save.rollModeOfferByTarget`), decided in turn before any of them rolls, a payer asked
+ * once (rollModeCancel). `{wait}`, or `{input}` with what was cancelled (`save.rollModeCancelledByTarget`).
+ */
+function saveRollModeCancels(state, input, targets) {
+  let save = input.save;
+  // What the check's or attack's cancel spent counts; the savers' own are added as they are taken.
+  const paid = new Set(rollModeCancelPayments({check: input.check, attack: input.attack}).flatMap(spentPaths));
+  for ( const target of targets ) {
+    const key = rollModeTargetKey(target);
+    const before = rollModeCancel(state, input, {offer: save.rollModeOfferByTarget?.[key], mode: saveRollMode(save, key),
+      sources: save.rollModeSourcesByTarget?.[key], key: `save:${key}`, stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, targets: [target], paid});
+    if ( before.wait ) return before;
+    if ( !before.cancelled ) continue;
+    save = {...save, rollModeCancelledByTarget: {...(save.rollModeCancelledByTarget ?? {}), [key]: before.cancelled}};
+    for ( const path of rollModeCancelPayments({check: {rollModeCancelled: before.cancelled}}).flatMap(spentPaths) ) paid.add(path);
+  }
+  return {input: (save === input.save) ? input : {...input, save}};
+}
+
+/** What its roll-mode offers taken cost (rollModeCancel), each its payer's: on its check, its attack and each saver's. */
+function rollModeCancelPayments(input) {
+  return [input.check?.rollModeCancelled, input.attack?.rollModeCancelled, ...Object.values(input.save?.rollModeCancelledByTarget ?? {})]
+    .flatMap(entry => [entry, ...(entry?.more ?? [])]).map(entry => entry?.payment).filter(Boolean);
 }
 
 /**
@@ -2310,15 +2730,19 @@ function createSaveOutcomeStage() {
       // creature's own offer turned into a success (`succeeded`, by target: Ring of Evasion), whatever is worked out again.
       const succeeded = {};
       const succeededPayments = [];
-      const contextsFor = rollsByTarget => withOutcomeOverrides(withOutcomeOverrides(withOutcomeOverrides(withTargetSaveRolls(input.save.targetContexts
-        ?? state.results?.targetResolution?.targetContexts ?? [], rollsByTarget), input.save.outcomesByTarget),
+      // A save only some creatures drew (`save.targetRefs`) skips the rest, as its roll stage does (selectedSaveTargets).
+      const refs = Array.isArray(input.save.targetRefs) ? input.save.targetRefs : null;
+      const drewSave = entry => !refs || sameTargetRefs(targetLookupRefs(entry?.target ?? entry), refs);
+      const contextsFor = rollsByTarget => withOutcomeOverrides(withOutcomeOverrides(withOutcomeOverrides(withTargetSaveRolls(
+        normalizeArray(input.save.targetContexts ?? state.results?.targetResolution?.targetContexts)
+          .map(entry => drewSave(entry) ? entry : {...entry, selected: false}), rollsByTarget), input.save.outcomesByTarget),
         input.save.evasionByTarget), succeeded);
       let targetContexts = contextsFor(input.save.rollsByTarget);
       const resolveSaves = contexts => resolveSaveTargets({
         roll: input.save.roll,
         targetContexts: contexts,
-        targets: withTargetSaveRolls(input.save.targets ?? (state.results?.targetResolution ? [] : actionContext.targets),
-          input.save.rollsByTarget),
+        targets: withTargetSaveRolls(normalizeArray(input.save.targets ?? (state.results?.targetResolution ? [] : actionContext.targets))
+          .filter(drewSave), input.save.rollsByTarget),
         dc: input.save.dc ?? null,
         dcKey: input.save.dcKey ?? "save",
         saveKey: input.save.saveKey ?? input.save.ability ?? null,
@@ -2353,8 +2777,8 @@ function createSaveOutcomeStage() {
       // Each offer's payment was planned from the same snapshot, so one payer spends one pool or Reaction once in this
       // stage (a Bend Luck sorcerer is not asked for a second foe's save on one Fireball); what it pays from elsewhere
       // (its own Heroic Inspiration) is still asked. shortcut: a pool with uses for two is asked once; upgrade to a
-      // running balance when a document needs both.
-      const paid = new Set();
+      // running balance when a document needs both. What a payer spent cancelling a save's mode before its d20 counts too.
+      const paid = new Set(rollModeCancelPayments(input).flatMap(spentPaths));
       for ( const result of saveResolution.ok ? [...saveResolution.failures, ...saveResolution.successes] : [] ) {
         const target = result.targetContext?.target ?? result.target;
         const key = rollModeTargetKey(result.target);
@@ -2365,7 +2789,7 @@ function createSaveOutcomeStage() {
           makeRollRequest: (suffix, bonus=0, rollMode=null) => saveRollRequestForState(state, input, {target, suffix, bonus, rollMode})});
         if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
         for ( const path of spentPaths(reroll.payment ?? {}) ) paid.add(path);
-        if ( reroll.roll ) rerolls.push({...reroll, rollKey: saveTargetKey(target)});
+        if ( reroll.roll ) rerolls.push({...reroll, rollKey: saveTargetKey(target), targetKey: key});
         if ( reroll.succeed ) {
           succeeded[key] = {type: "succeed-instead", name: reroll.name};
           if ( reroll.payment ) succeededPayments.push(reroll.payment);
@@ -2377,6 +2801,8 @@ function createSaveOutcomeStage() {
         targetContexts = contextsFor(input.save.rollsByTarget);
         saveResolution = resolveSaves(targetContexts);
       }
+      // A kept die is judged on the roll with it, before Legendary Resistance turns a failure into a success.
+      const rolledFailures = saveResolution.failures ?? [];
       // Legendary Resistance: a target that fails may succeed instead, spending a use of its own pool.
       const legendary = saveResolution.ok ? legendaryResistanceChoices(state, input, saveResolution) : {chosen: []};
       if ( legendary.wait ) return legendary.wait;
@@ -2403,10 +2829,12 @@ function createSaveOutcomeStage() {
           type: "saveResolved",
           saveResolution
         }],
-        // Each use is paid by the creature that succeeded instead, in the Action's transaction; so is each reroll's point.
+        // Each use is paid by the creature that succeeded instead, in the Action's transaction; so is each reroll's point,
+        // but for one kept when its save still fails (`refundOnFail`), as a check's and an attack's are.
         mutationPlans: [...legendary.chosen.map(key => ({type: "resourcePayment", resolver: "ResourceResolver",
           plan: input.save.legendaryByTarget[key].plan, payerRef: input.save.legendaryByTarget[key].payerRef})),
-          ...rerolls.map(reroll => reroll.payment).filter(Boolean), ...succeededPayments],
+          ...rerolls.filter(reroll => !(reroll.refundOnFail && rolledFailures.some(result => rollModeTargetKey(result.target) === reroll.targetKey)))
+            .map(reroll => reroll.payment).filter(Boolean), ...succeededPayments],
         data: {saveResolution}
       });
 
@@ -2442,7 +2870,7 @@ function createHealingRollStage() {
  * its own roll (a physical total can be typed per type, and resistance lands on the right part). A component's flat
  * part ("1d8 + 3") rolls with it. Damage also: a critical hit doubles each component's dice, the creature's damage
  * modifier (`damage.modifierTotal`: ability modifier and bonuses) is added once, to the first weapon component or
- * else the first component, and nothing rolls when every attack missed.
+ * else the first component, and nothing rolls when every attack missed, unless its damage deals some on a miss.
  */
 function createComponentRollStage({id, kind, rollType, request}) {
   return createResolutionPipelineStage({
@@ -2452,9 +2880,10 @@ function createComponentRollStage({id, kind, rollType, request}) {
       const retarget = (kind === "damage") ? retargeted(state, services) : null;
       if ( retarget?.stop ) return retarget.stop;
       if ( retarget?.state ) state = retarget.state;
+      if ( kind === "damage" ) state = withoutUnshownModeExtras(state);
       const input = preparedResolverInput(state);
       const resolves = kind === "damage" ? shouldResolveDamage(input.damage) : shouldResolveHealing(input.healing);
-      if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state)) ) {
+      if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state) && !dealsDamageOnMiss(input.damage)) ) {
         const own = (kind === "damage") ? sourceDamageRolls(state, input, id) : ownHealingRolls(state, services, input, id);
         if ( own?.stop ) return own.stop;
         return continueResolutionStage({state: updateResolutionState(own?.state ?? state, {input: {...input, ...own?.patch}})});
@@ -2486,6 +2915,22 @@ function createComponentRollStage({id, kind, rollType, request}) {
 }
 
 /**
+ * Its state without the extra damage gated on a roll mode (`metadata.rollModes`) none of its hits was rolled with
+ * (gateShown), so a Sneak Attack a Warding Flare took away is not rolled. One gated on the d20 (`natural`) is still
+ * rolled and then left out.
+ */
+function withoutUnshownModeExtras(state) {
+  const extras = state.input?.damage?.extraComponents;
+  const gated = component => Array.isArray(component?.metadata?.rollModes);
+  if ( !Array.isArray(extras) || !extras.some(gated) ) return state;
+  const hits = state.results?.attackResolution?.hits ?? [];
+  const kept = extras.filter(component => !gated(component)
+    || gateShown({metadata: {rollModes: component.metadata.rollModes}}, hitsRidden(component, hits)));
+  return (kept.length === extras.length) ? state
+    : updateResolutionState(state, {input: {...state.input, damage: {...state.input.damage, extraComponents: kept}}});
+}
+
+/**
  * Its damage dealt to its own source (`sourceDamage`), rolled once the Action's own damage is: never doubled by a critical
  * hit, maximized or rolled again. Rolled even when every attack missed. `{patch, state}`, `{stop}`, or null without any.
  */
@@ -2511,6 +2956,19 @@ function ownHealingEarned(state, input, component) {
 }
 
 /**
+ * ownHealingEarned, but `from: "area"` healing is earned by every creature the area covered (coveredCandidates), those its
+ * user left out of the targets too (`refinementPolicy`: "each creature of your choice"), so it comes though none was chosen
+ * (Q77, Q105 (b)); one an outcome earns, or a share of the damage dealt, is still earned by its targets.
+ */
+function healingEarned(state, input, component) {
+  const covered = ((component.appliesTo?.from === "area") && !component.saveOutcomePolicy && !component.share)
+    ? coveredCandidates(state.results?.targetResolution).map(candidate => (((typeof candidate.target === "object") && candidate.target)
+      ? candidate.target : candidate))
+    : [];
+  return covered.length ? covered : ownHealingEarned(state, input, component);
+}
+
+/**
  * Its healing for its own user or one creature its user picks (`ownHealing`), for each entry some creature earned
  * (ownHealingEarned): the creature picked first (`appliesTo.from`), so no die is rolled for nobody; `"target"`, one within
  * `range` feet of the first creature that earned it, never that creature (Q78), its user first with `includeSelf`;
@@ -2524,7 +2982,7 @@ function ownHealingRolls(state, services, input, id) {
   const to = {};
   let durability = input.durability;
   for ( const component of components.filter(entry => entry.appliesTo?.from) ) {
-    const earned = ownHealingEarned(state, input, component);
+    const earned = healingEarned(state, input, component);
     if ( !earned.length ) continue;
     const source = state.source?.tokenId ?? null;
     const spec = (component.appliesTo.from === "target")
@@ -2540,7 +2998,7 @@ function ownHealingRolls(state, services, input, id) {
     durability = withCandidateDurability(durability ?? {}, choice.candidate);
   }
   const heals = component => ((component.appliesTo === "source") ? !!input.source : !!to[component.id])
-    && ownHealingEarned(state, input, component).length > 0;
+    && healingEarned(state, input, component).length > 0;
   // Rolled ones stay listed (rollEachComponent skips them), so each keeps its request id when resumed.
   const rollable = components.filter(component => !component.share && heals(component));
   const merged = values => ({components: components.map(component => values.components.find(entry => entry.id === component.id) ?? component)});
@@ -2560,7 +3018,12 @@ function ownHealingRolls(state, services, input, id) {
  * shortcut: Empowered Spell and a damage-die reroll (Piercer) reroll only the first hit's; upgrade if one should reach each.
  */
 function instanceHitRolls(state, input, values, {id, rollType}) {
-  const further = instanceHits(state).slice(1);
+  // A missed ray whose damage deals some on a miss (Potent Cantrip) rolls its own too, after the hits: the Action's own
+  // roll is the first hit's, or the first miss's when none hit.
+  // shortcut: a missed roll still rolls the extra damage riding a hit, which the miss then leaves out; upgrade if it matters.
+  const missed = dealsDamageOnMiss(input.damage) ? normalizeArray(state.results?.attackResolution?.misses)
+    .filter(miss => Number.isInteger(miss?.targetContext?.instance)) : [];
+  const further = [...instanceHits(state), ...missed].slice(1);
   if ( !further.length ) return null;
   let current = state;
   let byInstance = {...(values.byInstance ?? {})};
@@ -2599,19 +3062,26 @@ function unrolledDamage(state) {
  * Each component without an amount rolled, one request at a time. Damage the Action maximizes (`metadata.maximized`:
  * Overchannel) is not rolled: each of its dice is at its highest. `{values, state}` once all have one, else `{stop}`.
  * `hit`: the hit it is the damage of (its critical, its target); `store(values)`: what to keep of it while it waits.
+ * Healing paid with Hit Point Dice (`metadata.hitDie: {count, minimum?}`, spend-amount's stamp) reads its creature's Hit
+ * Die outcomes (`context.hitDie: {maximum, factor}`): unrolled at its highest under `maximum`, and its amount floored at
+ * `minimum` per die, then multiplied by `factor`, as a rest's spend is (hitDiceSpend). Damage paid with them is not.
  */
 function rollEachComponent(state, input, {id, kind, rollType, request, values, hit=null, store=null}) {
   let current = state;
   const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
   const maximized = (kind === "damage") && (definition?.metadata?.maximized === true);
+  const outcomes = input.context?.hitDie ?? {};
   for ( ;; ) {
     const components = values?.components ?? [];
     const index = components.findIndex(component => component?.amount == null);
     if ( index < 0 ) return {values, state: current};
+    const hitDie = ((kind === "healing") || (kind === "ownHealing")) ? components[index].metadata?.hitDie : null;
     const requestId = requestIdFor(current, index ? `${request}:${index}` : request);
     const build = () => componentRollRequestForState(current, input, {kind, rollType, requestId, index, values, hit});
     const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-    if ( !accepted && !maximized ) {
+    // One component its creature's rules maximize (`metadata.maximized`: a RollOutcome `maximum` on its damage).
+    const highest = maximized || ((kind === "damage") && (components[index].metadata?.maximized === true));
+    if ( !accepted && !highest && !(hitDie && (outcomes.maximum === true)) ) {
       const rollRequest = build();
       return {stop: waitResolutionStage({
         state: updateResolutionState(current, {input: {...input, ...(store ? store(values) : {[kind]: values})},
@@ -2638,7 +3108,10 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
     if ( !normalized.ok ) return {stop: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
       errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
       data: {requestId, rollRequest, validation: normalized.validation}})};
-    const [rolled] = rollResultToDamageComponents({result: normalized.result, components: [components[index]]});
+    let [rolled] = rollResultToDamageComponents({result: normalized.result, components: [components[index]]});
+    // Set once with its amount, so a resumed state never floors or doubles it again. Its flat part is in the total already.
+    if ( hitDie ) rolled = {...rolled, amount: hitDiceSpend(Number(hitDie.count) || 0, 0, 0,
+      {minimum: Number(hitDie.minimum) || 0, factor: Number(outcomes.factor) || 1}).healing(rolled.amount)};
     // The damage modifier rolled with this component's dice; it must not be added again to its amount.
     const modifierRolled = (kind !== "sourceDamage") && (index === modifierComponentIndex(values));
     values = {...values, components: components.map((component, i) => (i === index ? rolled : component)),
@@ -2727,6 +3200,9 @@ function createDamageStage() {
         durability: preparePlanningDurabilityOptions(state.input?.durability, services.targetActors, services.snapshotActor,
           services.damageProfileOf)
       };
+      const picked = oneTargetParts(state, input, "damage", ACTION_PIPELINE_STAGE_IDS.DAMAGE);
+      if ( picked.stop ) return picked.stop;
+      if ( picked.part ) input.damage = picked.part;
       if ( !shouldResolveDamage(input.damage) && !sourceDamageComponents(input).length ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
@@ -2830,6 +3306,132 @@ function withSourceDamage(damageResolution, input, actionContext) {
   return {...damageResolution, ok: damageResolution.ok && own.ok, results: [...normalizeArray(damageResolution.results), ...own.results], totals};
 }
 
+/**
+ * Its targets' healing with each `divided` component (Mass Heal's 700 Hit Points, Preserve Life's pool) split as its user
+ * chooses among the creatures it heals: its rolled or fixed total asked of its source's controller once rolled, a whole
+ * number for each creature (an even split among its source's side offered), adding up to no more than the total; each
+ * share becomes that creature's own component (`metadata.targetRefs`), its healing bonus added, and a creature given none
+ * is not healed. One creature takes it all
+ * unasked. `{healing}`, or `{stop}` while asked or when the answer is not a split of the total.
+ */
+function dividedHealing(state, input) {
+  const components = normalizeArray(input.healing?.components);
+  if ( !components.some(component => component?.divided) ) return {healing: input.healing};
+  const contexts = normalizeArray(input.healing?.targetContexts ?? state.results?.targetResolution?.targetContexts)
+    .filter(context => (context?.selected !== false) && !context?.excluded && (context?.resolutionState !== "excluded"));
+  if ( contexts.length < 2 ) return {healing: input.healing};
+  const targets = contexts.map(context => context.target ?? context);
+  const options = targets.map(target => ({value: rollModeTargetKey(target), label: target?.name ?? target?.target?.name ?? null}));
+  // A creature with no public name (a GM-hidden Token) would be given away to a player's prompt: the GM divides it then.
+  const chooser = options.some(option => !option.label) ? ROLL_AUTHORITY.GM : ROLL_AUTHORITY.SOURCE_CONTROLLER;
+  // The even split offered goes to those on its source's side (as Careful Spell's ticks), so a foe in its area gets none.
+  const side = input.source?.disposition ?? state.source?.disposition ?? "friendly";
+  const allies = options.filter((option, index) => (targets[index]?.disposition ?? targets[index]?.target?.disposition) === side);
+  // A healing bonus (Disciple of Life's, already in its component's amount) goes to each creature healed, not into the pool.
+  const bonusAt = (input.healing?.modifierApplied && Number.isFinite(input.healing?.modifierTotal))
+    ? modifierComponentIndex(input.healing) : -1;
+  const split = [];
+  for ( const [at, component] of components.entries() ) {
+    if ( !component?.divided ) {
+      split.push(component);
+      continue;
+    }
+    const bonus = (at === bonusAt) ? input.healing.modifierTotal : 0;
+    const total = Math.max(Math.trunc((Number(component.amount) || 0) - bonus), 0);
+    const id = `healing-shares:${component.id}`;
+    const requestId = requestIdFor(state, id);
+    const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    if ( !answer ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
+      id: requestId, resolutionId: state.id, stageId: ACTION_PIPELINE_STAGE_IDS.HEALING, type: RESOLUTION_REQUEST_TYPES.CHOICE,
+      expectedResponseType: "choice", chooser, authority: {kind: chooser},
+      payload: {id, type: "shares", label: "WILDPATH.PROMPT.HealingShares", labelData: {total}, max: total, required: true, options,
+        defaultValue: Object.fromEntries(options.map(option => [option.value, allies.includes(option)
+          ? Math.floor(total / allies.length) + ((allies.indexOf(option) < (total % allies.length)) ? 1 : 0) : 0]))},
+      metadata: {title: "WILDPATH.PROMPT.Title.Default"}}), reason: "Its user divides its healing among its targets."})};
+    const given = answer.response?.value?.choices?.[id] ?? answer.response?.value;
+    const shares = options.map(option => Number(given?.[option.value] ?? 0));
+    if ( !given || (typeof given !== "object") || Object.keys(given).some(key => !options.some(option => option.value === key))
+      || shares.some(share => !Number.isInteger(share) || (share < 0)) || (shares.reduce((sum, share) => sum + share, 0) > total) ) {
+      return {stop: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+        reason: `The shares must be whole numbers adding up to no more than ${total}.`, errors: [{requestId, value: clonePlain(given ?? null)}]})};
+    }
+    const {divided: _divided, ...own} = component;
+    split.push(...targets.flatMap((target, index) => (shares[index] > 0) ? [{...own, amount: Math.max(shares[index] + bonus, 0),
+      metadata: {...(own.metadata ?? {}), targetRefs: targetLookupRefs(target)}}] : []));
+  }
+  // Every share none: nothing for its targets to resolve.
+  return {healing: split.length ? {...input.healing, components: split} : null};
+}
+
+/**
+ * Its damage or healing (`collection`) with each part only one creature gets (`metadata.oneTarget`: a held die added to a
+ * spell, Magical Inspiration's "choose a target affected by the spell") kept for that creature (`metadata.targetRefs`):
+ * its user's pick, asked once the part is rolled, among the creatures it targets; the GM's when one has no public name,
+ * as dividedHealing. One creature takes it unasked. It is dealt once: the copies a repeatable attack's further hits rolled
+ * (`byInstance`) are dropped, and the part goes with its creature's first hit; its critical copy (`oneTargetOf`,
+ * withCriticalDice) follows the pick, left out when that creature was not critically hit. `{part}` (the collection), or
+ * `{stop}` while asked.
+ * shortcut: a target its attack missed is offered too (its part then lands nowhere); upgrade by offering only those hit.
+ */
+function oneTargetParts(state, input, collection, stageId) {
+  const part = input[collection];
+  const components = normalizeArray(part?.components);
+  const one = component => component?.metadata?.oneTarget || component?.metadata?.oneTargetOf;
+  if ( !components.some(one) ) return {part};
+  const byInstance = part.byInstance ? Object.fromEntries(Object.entries(part.byInstance).map(([instance, values]) => [instance,
+    {...values, components: normalizeArray(values?.components).filter(component => !one(component))}])) : null;
+  const targets = normalizeArray(part?.targetContexts ?? state.results?.targetResolution?.targetContexts)
+    .filter(context => (context?.selected !== false) && !context?.excluded && (context?.resolutionState !== "excluded"))
+    .map(context => context.target ?? context);
+  if ( targets.length < 2 ) return {part: {...part, ...(byInstance ? {byInstance} : {})}};
+  // Only a creature its other parts reach may take it (a drawn ray's: Prismatic Spray's Indigo deals none), and damage as
+  // that creature's own first part's type (its ray's), so it adds to the damage that creature takes.
+  const others = components.filter(component => !one(component));
+  const ownParts = refs => others.filter(component => !Array.isArray(component.metadata?.targetRefs)
+    || sameTargetRefs(refs, component.metadata.targetRefs));
+  const reached = others.length ? targets.filter(target => ownParts(targetLookupRefs(target)).length) : targets;
+  const typed = (component, refs) => {
+    const type = (collection === "damage") ? ownParts(refs)[0]?.damageType : null;
+    return {...component, ...(type ? {damageType: type} : {}), metadata: {...component.metadata, targetRefs: refs}};
+  };
+  const options = reached.map(target => ({value: rollModeTargetKey(target), label: target?.name ?? target?.target?.name ?? null}));
+  const chooser = options.some(option => !option.label) ? ROLL_AUTHORITY.GM : ROLL_AUTHORITY.SOURCE_CONTROLLER;
+  const kept = [];
+  const picks = new Map();
+  for ( const component of components ) {
+    if ( !one(component) ) {
+      kept.push(component);
+      continue;
+    }
+    if ( component.metadata.oneTargetOf ) {
+      const refs = picks.get(component.metadata.oneTargetOf);
+      if ( refs && sameTargetRefs(refs, normalizeArray(component.metadata.targetRefs)) ) kept.push(typed(component, refs));
+      continue;
+    }
+    // None reached: it lands nowhere; one: that creature takes it unasked.
+    if ( !reached.length ) continue;
+    const id = `one-target:${component.id}`;
+    const requestId = requestIdFor(state, id);
+    const answer = (reached.length === 1) ? null : getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    if ( !answer && (reached.length > 1) ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
+      id: requestId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice", chooser,
+      authority: {kind: chooser}, payload: {id, type: "select-one", required: true, label: "WILDPATH.PROMPT.OneTarget",
+        labelData: {name: component.metadata.sourceName ?? "", amount: Number(component.amount) || 0}, options, defaultValue: options[0].value},
+      metadata: {title: "WILDPATH.TARGET_CHOICE.Title"}}), reason: "Its user chooses the creature this part goes to."})};
+    const index = answer ? options.findIndex(option => option.value === choiceAnswer(answer, id)) : 0;
+    if ( index < 0 ) return {stop: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+      reason: "The creature chosen is none of its targets.", errors: [{requestId, value: clonePlain(answer.response?.value ?? null)}]})};
+    const refs = targetLookupRefs(reached[index]);
+    picks.set(component.id, refs);
+    const picked = typed(component, refs);
+    // Its creature's first hit is a further one (another creature's was the Action's own roll): it rides that hit's damage.
+    const first = instanceHits(state).find(hit => sameTargetRefs(targetLookupRefs(hit.target), refs))?.targetContext?.instance;
+    if ( byInstance?.[first] ) byInstance[first] = {...byInstance[first], components: [...byInstance[first].components, picked]};
+    else kept.push(picked);
+  }
+  return {part: {...part, components: kept, ...(byInstance ? {byInstance} : {})}};
+}
+
 function createHealingStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.HEALING,
@@ -2839,17 +3441,23 @@ function createHealingStage() {
         durability: preparePlanningDurabilityOptions(state.input?.durability, services.targetActors, services.snapshotActor,
           services.damageProfileOf)
       };
+      const picked = oneTargetParts(state, input, "healing", ACTION_PIPELINE_STAGE_IDS.HEALING);
+      if ( picked.stop ) return picked.stop;
+      if ( picked.part ) input.healing = picked.part;
       const own = ownHealing(state, input);
       if ( !shouldResolveHealing(input.healing) && !own.results.length ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
+      // Worked out again from its user's answer on each run, so `input` keeps the undivided total.
+      const divided = dividedHealing(state, input);
+      if ( divided.stop ) return divided.stop;
       const planning = ensureActionPlanningResult(state, input);
       if ( planning.failed ) return planning.failed;
       const {actionContext} = planning;
       let {actionResult} = planning;
 
-      const targetHealing = shouldResolveHealing(input.healing) ? resolveActionHealing({
-        healing: input.healing,
+      const targetHealing = shouldResolveHealing(divided.healing) ? resolveActionHealing({
+        healing: divided.healing,
         targetResolution: state.results?.targetResolution ?? null,
         actionContext
       }) : null;
@@ -2866,7 +3474,7 @@ function createHealingStage() {
       }
 
       const targetDurability = targetHealing ? resolveHealingDurability({
-        healing: input.healing,
+        healing: divided.healing,
         durability: input.durability,
         healingResolution: targetHealing,
         actionContext
@@ -2922,18 +3530,24 @@ function createHealingStage() {
 }
 
 /**
- * Effects whose save is repeated (Hold Person) carry the save they repeat: its ability and the DC it resolved to, so the
- * creature rolls the same save at the end of each of its turns (foundry-v14-automation-dispatcher.mts).
+ * Effects whose save is repeated (Hold Person) carry the save they repeat, so the creature rolls the same save at the end
+ * of each of its turns (foundry-v14-automation-dispatcher.mts). Each entry keeps its own ability and DC (the Robe of
+ * Eyes' DC 11, a DC its user's statistics gave as it lands: repeatSaveMetadata) and takes what it leaves out from its
+ * Action's save, the ability and the DC that save resolved to. One still without an ability or a DC is left as it is.
  */
 function withRepeatSaves(effects, save, saveResolution, tags=[]) {
-  const ability = save?.ability ?? save?.saveKey ?? null;
-  const dc = finiteNumber(save?.dc?.value ?? saveResolution?.results?.[0]?.dc?.value);
-  if ( !effects?.conditions?.some(entry => entry?.metadata?.repeatSave) || !ability || (dc == null) ) return effects;
+  if ( !effects?.conditions?.some(entry => entry?.metadata?.repeatSave) ) return effects;
+  const actionAbility = save?.ability ?? save?.saveKey ?? null;
+  const actionDC = finiteNumber(save?.dc?.value ?? saveResolution?.results?.[0]?.dc?.value);
   // Its Action's tags too, so the repeated save is still against a spell (Magic Resistance) or a magical effect.
   const kept = uniqueStrings(normalizeArray(tags).filter(tag => typeof tag === "string"));
-  return {...effects, conditions: effects.conditions.map(entry => (entry?.metadata?.repeatSave
-    ? {...entry, metadata: {...entry.metadata, repeatSave: {...entry.metadata.repeatSave, ability, dc, ...(kept.length ? {tags: kept} : {})}}}
-    : entry))};
+  return {...effects, conditions: effects.conditions.map(entry => {
+    const repeat = entry?.metadata?.repeatSave;
+    const ability = repeat?.ability ?? actionAbility;
+    const dc = finiteNumber(repeat?.dc) ?? actionDC;
+    return (repeat && ability && (dc != null))
+      ? {...entry, metadata: {...entry.metadata, repeatSave: {...repeat, ability, dc, ...(kept.length ? {tags: kept} : {})}}} : entry;
+  })};
 }
 
 /**
@@ -2948,31 +3562,99 @@ function withEscapeDCs(effects, save, saveResolution) {
 }
 
 /**
+ * A condition found against the check that gave it (`metadata.foundDC: "check"`: 2024 Hide's "make note of your check's
+ * total, which is the DC for a creature to find you") keeps that check's judged total, which a search must meet
+ * (foundry-v14-search.mts).
+ */
+function withFoundDCs(effects, checkResolution) {
+  const total = finiteNumber(checkResolution?.total);
+  if ( !effects?.conditions?.some(entry => entry?.metadata?.foundDC === "check") || (total == null) ) return effects;
+  return {...effects, conditions: effects.conditions.map(entry => ((entry?.metadata?.foundDC === "check")
+    ? {...entry, metadata: {...entry.metadata, foundDC: total}} : entry))};
+}
+
+/** An entry lowering a condition's level (Greater Restoration's Exhaustion -1) ends part of an effect it did not make. */
+const reducesCondition = entry => Number(entry?.levels) < 0;
+
+/**
  * A spell's effects carry the level it was cast at (`metadata.spellLevel`), for what ends spells by level (Dispel
- * Magic): its slot's, else the spell's own.
+ * Magic): its slot's, else the spell's own. Not a reduction's, which would make the levels left its own.
  */
 function withSpellLevel(effects, state) {
   if ( !effects?.conditions?.length ) return effects;
   const level = castLevelOf(state);
   if ( level == null ) return effects;
-  return {...effects, conditions: effects.conditions.map(entry => ({...entry, metadata: {...(entry?.metadata ?? {}), spellLevel: level}}))};
+  return {...effects, conditions: effects.conditions.map(entry => (reducesCondition(entry) ? entry
+    : {...entry, metadata: {...(entry?.metadata ?? {}), spellLevel: level}}))};
 }
 
 /**
- * An effect that ends when its creature takes damage (Knock Out: `metadata.endsWhen: "damaged"`) remembers the
- * resolutions that applied it (`metadata.resolutionIds`: this one and its ancestors), so the damage of the very hit that
- * brought it does not end it (endEffectsWhenDamaged). So does one that ends when its creature is attacked (`endsWhen`:
- * Stunning Strike's success, applied by a reaction to the very attack that would otherwise spend it: endEffectsWhenAttacked).
+ * Every effect an Action commits carries that Action's tags beside its own (`metadata.tags`, a union: a converter's
+ * `curse` stays): what a `Suppress` rule matches it by (a spell's `spell`, a magic item's `magical`) and what
+ * `ends: {tags}` ends. Not a reduction's (withSpellLevel).
+ */
+function withSourceTags(effects, tags) {
+  const own = uniqueStrings(normalizeArray(tags).filter(tag => typeof tag === "string"));
+  if ( !effects?.conditions?.length || !own.length ) return effects;
+  return {...effects, conditions: effects.conditions.map(entry => (reducesCondition(entry) ? entry : {...entry,
+    metadata: {...(entry?.metadata ?? {}),
+      tags: uniqueStrings([...normalizeArray(entry?.metadata?.tags).filter(tag => typeof tag === "string"), ...own])}}))};
+}
+
+/**
+ * An effect with an ending (effectEndings: its own `endsWhen` or its `metadata.endsWhen`) remembers the resolutions
+ * that applied it (`metadata.resolutionIds`: this one and its ancestors), so the Action that brought it does not end it:
+ * the damage of the very hit that brought Knock Out's Unconscious (`damaged`, endEffectsWhenDamaged), or the very attack
+ * Stunning Strike's success answers (`attacked`, endEffectsWhenAttacked).
  * So does one sustained by concentration: casting it again refreshes it in place, and the caster's earlier concentration,
  * ending once this Action completes, must not end it (endEarlierConcentration).
  */
 function withResolutionIds(effects, state) {
-  const remembers = entry => (entry?.metadata?.endsWhen === "damaged") || Boolean(entry?.concentration)
-    || Boolean((entry?.definition ?? entry?.conditionDefinitions?.[entry?.conditionId])?.endsWhen);
+  const remembers = entry => {
+    const definition = entry?.definition ?? entry?.conditionDefinitions?.[entry?.conditionId];
+    return Boolean(entry?.concentration) || Boolean(definition?.replacesEarlier) || (effectEndings({definition, metadata: entry?.metadata}).length > 0);
+  };
   if ( !effects?.conditions?.some(remembers) ) return effects;
   const ids = [state.id, ...normalizeArray(state.ancestry).map(entry => entry?.id)].filter(Boolean);
   return {...effects, conditions: effects.conditions.map(entry => (remembers(entry)
     ? {...entry, metadata: {...(entry.metadata ?? {}), resolutionIds: ids}} : entry))};
+}
+
+/**
+ * An effect's duration whose `value` is a ValueExpression, worked out as it lands on a creature (resolveActionEffects'
+ * `durationOf`; one landing on nobody is never worked out nor rolled): Quivering Palm's days by Monk level, Magic Circle's
+ * hours by cast level, read with its user (`actorSystem`) and the level it was cast at (`{type: "context", path:
+ * "castLevel"}`). A lone dice expression (a Potion of Diminution's 1d4 hours) is rolled once for the effect by its user
+ * (`duration:<effect>` in `drawn`, as an amount's dice; one not rolled yet joins `missing` once). One that can't be read,
+ * or is not above 0 (a rolled total too), joins `unread`. A custom effect's duration is on its definition, a condition's
+ * on its entry. shortcut: dice beside other terms ("1d4 + level") can't be read; upgrade by rolling each dice term.
+ */
+function effectDurations(state, input, drawn, missing, unread) {
+  const work = (duration, request) => {
+    const value = duration?.value;
+    if ( !value || (typeof value !== "object") ) return duration;
+    const key = `duration:${request.id}`;
+    if ( value.type === "dice" ) {
+      if ( !(key in drawn) ) {
+        if ( !missing.some(entry => entry.key === key) ) missing.push({key, target: null, formula: formatFormula(value),
+          label: request.conditionDefinitions?.[request.conditionId]?.name ?? request.id});
+        return {...duration, value: 1};
+      }
+      const total = Number(drawn[key]) || 0;
+      if ( !(total > 0) ) unread.push(request.id);
+      return {...duration, value: total};
+    }
+    const worked = evaluateValueExpression(value, {actorSystem: input.actorSystem ?? null, castLevel: castLevelOf(state)});
+    if ( !(worked.ok && (worked.value > 0)) ) unread.push(request.id);
+    return {...duration, value: worked.ok ? worked.value : 0};
+  };
+  const expressed = duration => Boolean(duration?.value) && (typeof duration.value === "object");
+  return (request, conditionDefinitions) => {
+    const own = conditionDefinitions?.[request.conditionId];
+    return {duration: expressed(request.duration) ? work(request.duration, request) : request.duration,
+      conditionDefinitions: expressed(own?.duration)
+        ? {...conditionDefinitions, [request.conditionId]: {...own, duration: work(own.duration, request)}} : conditionDefinitions};
+  };
 }
 
 function createEffectStage() {
@@ -2980,7 +3662,10 @@ function createEffectStage() {
     id: ACTION_PIPELINE_STAGE_IDS.EFFECTS,
     run(state, services={}) {
       const input = preparedResolverInput(state);
-      if ( !shouldResolveEffects(input.effects) ) return continueResolutionStage({
+      // With nobody targeted it runs only its user's own item rows (skippedWithoutTargets); a condition on its user is
+      // still skipped there, as before.
+      const effects = targetedNobody(state) ? ownItemRows(input.effects, state) : input.effects;
+      if ( !shouldResolveEffects(effects) ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
       const planning = ensureActionPlanningResult(state, input);
@@ -2993,30 +3678,39 @@ function createEffectStage() {
       const drawn = {...(state.input?.drawn ?? {})};
       const missing = [];
       const amountOf = effectAmounts(state, services, drawn, missing);
+      const unread = [];
+      const durationOf = effectDurations(state, input, drawn, missing, unread);
       const resolve = () => resolveActionEffects({
-        effects: withResolutionIds(withSpellLevel(withEscapeDCs(withRepeatSaves(input.effects, input.save,
+        effects: withResolutionIds(withSourceTags(withSpellLevel(withFoundDCs(withEscapeDCs(withRepeatSaves(effects, input.save,
           state.results?.saveResolution ?? null, state.actionDefinition?.tags), input.save, state.results?.saveResolution ?? null),
-          state), state),
+          state.results?.checkResolution ?? null), state), state.actionDefinition?.tags), state),
         targetResolution: state.results?.targetResolution ?? null,
         attackResolution: state.results?.attackResolution ?? null,
         saveResolution: state.results?.saveResolution ?? null,
         actionContext,
         // Who its damage reached (an effect `whenDamaged` is only theirs).
         damagedTargets: damagedTargetsOf(state),
-        amountOf
+        amountOf,
+        durationOf
       });
       let effectResolution = resolve();
+      // A duration its creature or cast can't give (a Monk level on a creature with none), or a roll of 0 or less, fails
+      // rather than lasting forever.
+      const unreadable = () => failActionPlanningStage({state, input, actionResult, stage: ACTION_RESOLUTION_STAGES.EFFECTS,
+        code: ACTION_RESOLVER_CODES.EFFECTS_FAILED, reason: "EFFECT_DURATION_UNREADABLE", data: {effectIds: [...new Set(unread)]}});
+      if ( unread.length ) return unreadable();
       let current = state;
       while ( missing.length ) {
         const {key, target, formula, label} = missing[0];
         const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.EFFECTS, requestId: requestIdFor(current, key), formula,
-          targets: [target], label, input: {...(state.input ?? {}), drawn}, targetKey: key, reason: `${label} is rolled as it lands.`});
+          targets: target ? [target] : [], label, input: {...(state.input ?? {}), drawn}, targetKey: key, reason: `${label} is rolled as it lands.`});
         if ( rolled.stage ) return rolled.stage;
         drawn[key] = rolled.total;
         current = rolled.state;
         missing.length = 0;
         effectResolution = resolve();
       }
+      if ( unread.length ) return unreadable();
       if ( !effectResolution.ok ) {
         return failActionPlanningStage({
           state,
@@ -3043,7 +3737,7 @@ function createEffectStage() {
         state: stateWithActionResult(current, {
           input: {...input, drawn},
           actionResult,
-          results: {effectResolution}
+          results: {effectResolution, ...(effectResolution.itemOutcomes?.length ? {itemOutcomes: effectResolution.itemOutcomes} : {})}
         }),
         data: {
           mutationPlanCount: effectResolution.mutationPlans.length
@@ -3055,7 +3749,8 @@ function createEffectStage() {
 
 /**
  * How much of an effect's `amount` each creature gets: the damage its Action dealt it (`damage`: "all", or the types
- * counted), Temporary Hit Points it lost included as damagedTargetsOf counts them; or its `formula`, rolled for it once
+ * counted), Temporary Hit Points it lost included as damagedTargetsOf counts them; the Temporary Hit Points its Action
+ * gave it (`temporaryHealth`, temporaryHealthGiven); or its `formula`, rolled for it once
  * (`amount:<effect>:<token>` in `drawn`; one not rolled yet joins `missing` and is none for now). At most `cap`,
  * worked out on that creature as it is now (Harm: its Hit Point maximum less 1); a cap that can't be read is none.
  * shortcut: its stored health above the lowered maximum stays stored (derived data clamps it, and the next damage or
@@ -3076,12 +3771,25 @@ function effectAmounts(state, services, drawn, missing) {
         return null;
       }
       amount = Number(drawn[key]) || 0;
-    } else amount = damageDealt(state, [target], spec.damage);
+    } else if ( spec.temporaryHealth ) amount = temporaryHealthGiven(state, target);
+    else amount = damageDealt(state, [target], spec.damage);
     if ( spec.cap == null ) return amount;
     const system = systemsNow() ? resolveTargetLookupValue(systemsNow(), target) : null;
     const cap = system ? evaluateValueExpression(spec.cap, {actorSystem: system, amount}) : null;
     return cap?.ok ? Math.min(amount, cap.value) : null;
   };
+}
+
+/**
+ * The Temporary Hit Points this Action gave `target`: the pool its healing plan set (`temporary.to`) where that raised it,
+ * else 0 (a larger pool it already had stays, and is not this Action's to take back: `temporaryHealthVanishes`).
+ */
+function temporaryHealthGiven(state, target) {
+  return (state.mutationPlans ?? []).filter(entry => ["healing", "durabilityHealing"].includes(entry?.type) && (entry.plan?.ok !== false)
+    && sameEffectTarget(entry.target, target)).reduce((given, entry) => {
+    const temporary = entry.plan?.temporary;
+    return ((Number(temporary?.to) || 0) > (Number(temporary?.from) || 0)) ? Math.max(given, Number(temporary.to)) : given;
+  }, 0);
 }
 
 /**
@@ -3108,7 +3816,7 @@ function ownHealing(state, input) {
   const plans = [];
   for ( const component of normalizeArray(input.ownHealing?.components) ) {
     const recipient = (component.appliesTo === "source") ? input.source : input.ownHealingTo?.[component.id];
-    const earned = recipient ? ownHealingEarned(state, input, component) : [];
+    const earned = recipient ? healingEarned(state, input, component) : [];
     if ( !earned.length ) continue;
     const worked = component.share ? evaluateValueExpression(component.expression, {amount: damageDealt(state, earned, component.share.damage)})
       : {ok: true, value: component.amount};
@@ -3153,6 +3861,11 @@ function createConcentrationStage() {
 
       let current = state;
       const rolled = {...(concentration.rolled ?? {})};
+      // What a payer already spent in this Action (a save's reroll, an attack's, a mode cancelled) counts too: every
+      // offer was planned from one snapshot, so one Heroic Inspiration, Reaction or added die pays once per Action.
+      const paid = new Set([...normalizeArray(current.results?.actionResult?.mutationPlans)
+        .filter(plan => ["resourcePayment", "conditionEffect"].includes(plan?.type)), ...rollModeCancelPayments(input),
+      ...Object.values(rolled).map(entry => entry.payment ?? {})].flatMap(spentPaths));
       for ( const [index, check] of planningChecks.checkRequests.entries() ) {
         if ( rolled[check.id] ) continue;
         const requestId = requestIdFor(current, `concentration:${index + 1}`);
@@ -3189,18 +3902,36 @@ function createConcentrationStage() {
           errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
           data: {requestId, rollRequest, validation: normalized.validation}
         });
-        rolled[check.id] = {total: normalized.result.total, natural: normalized.result.natural};
+        // Its offers, as on any save (inspirationReroll): asked before its roll is recorded, so a resumed stage records
+        // it once. Each payer spends one pool or Reaction once in this stage, as the save stage's do.
+        const roll = rollResultToResolverRoll(normalized.result);
+        const offer = concentration.offersBySource?.[check.sourceRef];
+        const reroll = offer ? inspirationReroll(current, {...input, concentration: {...concentration, rolled}}, {offer,
+          failed: concentrationBroken(check, roll), key: `concentration:${index + 1}`, roll, paid,
+          stageId: ACTION_PIPELINE_STAGE_IDS.CONCENTRATION, rollKind: "concentration", targets: [check.target],
+          makeRollRequest: (suffix, extra=0, rollMode=null) => concentrationRollRequest(current, check, requestIdFor(current, suffix),
+            {extra, rollMode})}) : {};
+        if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
+        for ( const path of spentPaths(reroll.payment ?? {}) ) paid.add(path);
+        // The failed save succeeds instead (`succeed`: Mind Sharpener), else it is judged on the new roll.
+        // Its payment is kept with it, so a later check's wait keeps it; its point is kept when the save still fails
+        // (`refundOnFail`), as on a save.
+        const final = reroll.roll ?? roll;
+        const pays = reroll.payment && !(reroll.refundOnFail && !reroll.succeed && concentrationBroken(check, final));
+        rolled[check.id] = {total: final.total, natural: final.natural, ...(reroll.succeed ? {maintained: true} : {}),
+          ...(pays ? {payment: reroll.payment} : {})};
         current = updateResolutionState(current, {
           rollRequests: appendRollRequest(current.rollRequests, rollRequest),
           rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "concentration-roll",
             semanticType: normalized.result.type, rollRequest, rollResult: normalized.result,
-            roll: rollResultToResolverRoll(normalized.result), targetKey: check.targetRef}]
+            roll, targetKey: check.targetRef}]
         });
+        if ( reroll.rollResult ) current = withRerolls(current, [{...reroll, rollResult: {...reroll.rollResult, targetKey: check.targetRef}}]);
       }
 
       const checks = resolveConcentrationCheckResults({
         checkRequests: planningChecks.checkRequests,
-        results: planningChecks.checkRequests.map(check => ({requestId: check.id, ...rolled[check.id]}))
+        results: planningChecks.checkRequests.map(check => concentrationResult(check, rolled[check.id]))
       });
       const lifecycle = normalizeArray(concentration.dependents).map(dependent => planEffectLifecycle({
         target: dependent.target,
@@ -3215,10 +3946,12 @@ function createConcentrationStage() {
       // Its own concentration effects, planned by the effects stage, are never created.
       const kept = startedLost ? {...planning.actionResult, mutationPlans: planning.actionResult.mutationPlans.filter(plan => !plan?.concentration)}
         : planning.actionResult;
+      // What its offers cost, each paid by its payer in the Action's transaction.
+      const payments = Object.values(rolled).map(entry => entry.payment).filter(Boolean);
       const actionResult = addResolutionStep(kept, {
         stage: ACTION_RESOLUTION_STAGES.EFFECTS,
         consequences: [{type: "concentrationResolved", checks}],
-        mutationPlans,
+        mutationPlans: [...mutationPlans, ...payments],
         data: {concentration: checks}
       });
       return continueResolutionStage({
@@ -3231,6 +3964,17 @@ function createConcentrationStage() {
       });
     }
   });
+}
+
+/** A Concentration check's result as ConcentrationResolver reads it: its roll, or kept outright (`maintained`). */
+function concentrationResult(check, entry) {
+  return {requestId: check.id, total: entry?.total, natural: entry?.natural, ...(entry?.maintained ? {maintained: true} : {})};
+}
+
+/** Whether `roll` loses the concentration `check` tests, as ConcentrationResolver judges it. */
+function concentrationBroken(check, roll) {
+  return resolveConcentrationCheckResults({checkRequests: [check], results: [concentrationResult(check, roll)]})
+    .decisions[0]?.outcome === CONCENTRATION_OUTCOMES.BROKEN;
 }
 
 /**
@@ -3272,10 +4016,15 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
   const records = [];
   let rewarded = false;
   const mutationPlans = [];
+  // What this Action's rescues spent already, per payer and path: a use several creatures share (an effect's giver's,
+  // `poolOf: "source"`) or one creature's second drop in it (another ray) is there only while its pool holds it.
+  const spent = new Map();
+  const spentKey = (payment, entry) => `${payment.payerRef}:${entry.path}`;
+  const affordable = payment => (payment?.plan?.payments ?? []).every(entry => !Number.isFinite(entry.from)
+    || ((entry.from - (spent.get(spentKey(payment, entry)) ?? 0)) >= (entry.from - entry.to)));
   for ( const entry of entries ) {
     const plan = entry.plan;
-    if ( (entry.type !== "durabilityDamage") || !plan || !(plan.from > 0) || (plan.to !== 0)
-      || ((Number(plan.overflow) || 0) >= (Number(plan.max) || 0)) ) {
+    if ( (entry.type !== "durabilityDamage") || !plan || !dropsToZero(plan) ) {
       mutationPlans.push(entry);
       continue;
     }
@@ -3284,7 +4033,7 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
     const byType = plan.metadata?.damageResult?.byDamageType ?? {};
     const barred = (rule?.notOn ?? []).some(reason => ((reason === "critical") ? critical.has(key) : (Number(byType[reason]) > 0)));
     let kept = false;
-    if ( rule && !barred ) {
+    if ( rule && !barred && (!rule.payment || affordable(rule.payment)) ) {
       if ( rule.mode === "save" ) {
         if ( !rolled[key] ) {
           const requestId = requestIdFor(current, `zero-hp:${key}`);
@@ -3319,8 +4068,12 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
           // A Phase begins once the damage commits (its flag set on `actorUuid`).
           ...(rule.flag ? {flag: rule.flag, actorUuid: rule.actorUuid ?? null} : {})});
       }
+      for ( const payment of rule.payment?.plan?.payments ?? [] ) {
+        if ( Number.isFinite(payment.from) ) spent.set(spentKey(rule.payment, payment), (spent.get(spentKey(rule.payment, payment)) ?? 0) + (payment.from - payment.to));
+      }
+      // Paid only if the damage as it commits still drops it (executeActionMutationTransaction's whenDropped).
       if ( rule.payment ) plans.push({type: "resourcePayment", resolver: "ResourceResolver", plan: rule.payment.plan,
-        payerRef: rule.payment.payerRef});
+        payerRef: rule.payment.payerRef, whenDropped: {targets: [clonePlain(entry.target)]}});
     }
     if ( kept ) {
       const to = Math.min(rule.hitPoints, Number(plan.max) || rule.hitPoints);
@@ -3334,14 +4087,37 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
       const reward = createActorHealingMutationPlan(input.actorSystem ?? {}, {healingResult: {total: amount,
         byHealingType: {temporary: amount}}, target: input.source ?? null});
       if ( reward?.ok ) {
+        // Given only if a creature it may come from is still at 0 once the damage commits, rebased on its health then.
+        // shortcut: no reward is planned when none dropped at planning, so a drop only the commit makes gives none; plan
+        // it with every eligible creature listed if that shows in play.
+        const eligible = entries.filter(other => (other.type === "durabilityDamage") && other.plan
+          && (!onReduce.hostileOnly || (onReduce.hostileKeys ?? []).includes(rollModeTargetKey(other.target))));
         plans.push({type: "durabilityHealing", resolver: "DurabilityResolver", targetRef: onReduce.sourceRef,
-          target: clonePlain(input.source ?? null), plan: reward});
+          target: clonePlain(input.source ?? null), plan: reward,
+          whenDropped: {targets: eligible.map(other => clonePlain(other.target)), down: true}});
         records.push({targetKey: key, name: onReduce.name, temporaryHitPoints: amount});
       }
     }
   }
   return {durabilityResolution: {...durabilityResolution, mutationPlans}, plans, records, state: current,
     rolled: Object.keys(rolled).length ? rolled : null};
+}
+
+/**
+ * Its zeroHp records as the commit left them (each damage plan rebased on its creature's health then): one kept up whose
+ * damage no longer drops it was not kept (no ward ends, no phase begins, the card shows none), and Dark One's Blessing's
+ * record goes with a reward its whenDropped left out.
+ */
+function committedZeroHp(records, mutationPlans) {
+  const plans = normalizeArray(mutationPlans);
+  const rewarded = plans.some(entry => (entry?.type === "durabilityHealing") && entry.whenDropped);
+  return records.flatMap(record => {
+    if ( Object.hasOwn(record, "temporaryHitPoints") ) return rewarded ? [record] : [];
+    if ( record.kept !== true ) return [record];
+    const own = plans.filter(entry => (entry?.type === "durabilityDamage") && entry.plan && (rollModeTargetKey(entry.target) === record.targetKey));
+    const kept = !own.length || own.some(({plan}) => keptUp(plan));
+    return [kept ? record : {...record, kept: false, hitPoints: 0}];
+  });
 }
 
 /**
@@ -3402,6 +4178,7 @@ function sameCreature(left, right) {
 /** The save a creature makes to stay up at 0 Hit Points (Relentless Rage, Undead Fortitude), asked of its controller. */
 function zeroHpRollRequest(state, target, rule, requestId) {
   const bonus = Number.isFinite(rule.saveBonus) ? rule.saveBonus : null;
+  const floor = naturalMinimumRequest(rule.naturalMinimum);
   return createD20RollRequest({
     id: requestId,
     resolutionId: state.id,
@@ -3413,26 +4190,36 @@ function zeroHpRollRequest(state, target, rule, requestId) {
     target: state.source ?? null,
     chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
     authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
-    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus},
+    ...(floor.definition ? {definition: floor.definition} : {}),
+    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...floor.expected},
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "zero-hp", ability: rule.ability}
   });
 }
 
-function concentrationRollRequest(state, check, requestId) {
+/**
+ * A Concentration save's roll: its bonus and its bonus dice (Bless, Synaptic Static's 1d4 off: `check.saveDice`). A
+ * reroll an offer gives may add its own `extra` bonus or `rollMode` (Countercharm's Advantage, a source beside its own).
+ */
+function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=null}={}) {
   // The DC stays on the authority (the chooser projection never sends it); the roller sees a plain save.
-  const bonus = Number.isFinite(check.saveBonus) ? check.saveBonus : null;
+  const bonus = Number.isFinite(check.saveBonus) ? check.saveBonus + extra : (extra || null);
+  const dice = bonusDiceRequest(check.saveDice, {known: bonus != null, value: bonus});
+  // Its d20's floor (Starry Form's Dragon: `check.naturalMinimum`), its bonus dice kept.
+  const floor = naturalMinimumRequest(check.naturalMinimum, dice.definition);
+  const mode = rollMode ? combineRollModes([check.rollMode, rollMode].filter(Boolean)) : check.rollMode;
   return createD20RollRequest({
     id: requestId,
     resolutionId: state.id,
     type: ROLL_TYPES.SAVING_THROW,
     modifier: bonus ?? 0,
     modifiers: bonus == null ? [] : [{id: "save-modifier", value: bonus}],
-    ...(check.rollMode ? {rollMode: check.rollMode} : {}),
+    ...(mode ? {rollMode: mode} : {}),
     source: check.target,
     target: state.source ?? null,
     chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
     authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
-    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus},
+    ...((floor.definition ?? dice.definition) ? {definition: floor.definition ?? dice.definition} : {}),
+    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...(dice.expected ?? {}), ...floor.expected},
     // Rolled as a save (its save modes apply), named on the card as what it is.
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "concentration", ability: check.ability,
       labelKey: "WILDPATH.CHAT.Roll.Concentration"}
@@ -3558,7 +4345,9 @@ function createPaymentStage() {
           resolver: "ResourceResolver",
           plan: controllerPayment.mutationPlan,
           payerRef: input.controller.actorRef
-        }] : []), ...oncePerTurnPlans(state.metadata?.once)],
+        }] : []), ...oncePerTurnPlans(state.metadata?.once),
+        // A roll's mode cancelled before its d20 (Restore Balance), paid by the creature that cancelled it.
+        ...rollModeCancelPayments(input)],
         data: {
           paymentPlan: payment.paymentPlan,
           discovery: payment.discovery,
@@ -3567,27 +4356,38 @@ function createPaymentStage() {
         }
       });
 
+      // A rider gated on its own save (`saveOutcomePolicy`: "failure" for a Goblin Hexer's Jinx) does nothing, and rolls
+      // nothing, unless some creature it targeted had that outcome; its Reaction is still spent.
+      const gate = state.actionDefinition?.rider?.saveOutcomePolicy;
+      const own = (gate && !state.results?.saveResolution?.[(gate === "success") ? "successes" : "failures"]?.length)
+        ? null : state.actionDefinition?.rider;
       // Cutting Words: its die is rolled once it is paid for, and that much comes off the attack it answers. Stone's
       // Endurance: its roll comes off the damage of the attack it answers.
-      const penalty = riderRoll(state, input, state.actionDefinition?.rider?.attackPenalty, "penalty");
+      const penalty = riderRoll(state, input, own?.attackPenalty, "penalty");
       if ( penalty?.wait ) return penalty.wait;
-      const reduction = riderRoll(state, input, state.actionDefinition?.rider?.reduceDamage, "reduction");
+      const reduction = riderRoll(state, input, own?.reduceDamage, "reduction");
       if ( reduction?.wait ) return reduction.wait;
       // Cutting Words on a damage roll: its die comes off that roll.
-      const damagePenalty = riderRoll(state, input, state.actionDefinition?.rider?.damagePenalty, "damage-penalty");
+      const damagePenalty = riderRoll(state, input, own?.damagePenalty, "damage-penalty");
       if ( damagePenalty?.wait ) return damagePenalty.wait;
       // Mirror Image: its dice for the duplicates; at `atLeast` or more, the hit on its creature lands on a duplicate.
-      const decoy = riderRoll(state, input, state.actionDefinition?.rider?.missChance, "miss-chance");
+      const decoy = riderRoll(state, input, own?.missChance, "miss-chance");
       if ( decoy?.wait ) return decoy.wait;
       // Cloud Rune, Protective Bond: the creature that takes the damage instead, its creature's pick when there are several.
-      const redirect = redirectChoice(state, services, state.actionDefinition?.rider?.redirectDamage);
+      const redirect = redirectChoice(state, services, own?.redirectDamage);
       if ( redirect?.wait ) return redirect.wait;
-      const rider = state.actionDefinition?.rider
-        ? {...clonePlain(state.actionDefinition.rider), ...(penalty ? {attackPenalty: penalty.total} : {}),
+      // Nobody may take it (Q47: the one who could moved or fell since it was offered): it fails before it is paid for, so
+      // its Reaction and its item's use are not spent, and the Action it answers goes on unchanged.
+      if ( own?.redirectDamage && (typeof services?.redirectCandidates === "function") && !redirect?.candidate ) {
+        return failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING, code: ACTION_RESOLVER_CODES.TARGETING_FAILED,
+          reason: "No creature can take the damage instead."});
+      }
+      const rider = own
+        ? {...clonePlain(own), ...(penalty ? {attackPenalty: penalty.total} : {}),
           ...(reduction ? {reduceDamage: reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
           ...(redirect?.candidate ? {redirectTo: redirect.candidate} : {}),
-          ...(decoy ? {missChance: {...clonePlain(state.actionDefinition.rider.missChance), total: decoy.total,
-            missed: decoy.total >= (Number(state.actionDefinition.rider.missChance.atLeast) || 1),
+          ...(decoy ? {missChance: {...clonePlain(own.missChance), total: decoy.total,
+            missed: decoy.total >= (Number(own.missChance.atLeast) || 1),
             // The reaction that made the decoy, so only its own effect loses a duplicate (spendDecoys).
             from: state.actionDefinition.id ?? null,
             // Its creature, keyed as the attack keys its targets.
@@ -3831,6 +4631,28 @@ function gridDistanceFromInput(input) {
     ?? null;
 }
 
+/**
+ * `targeting.within: {anchor: "first-target", feet}` (Chain Lightning): one target, its first, is in the Action's range,
+ * and every other is within `feet` of it, whatever its distance from the user. The first is any target that makes this so
+ * (the order Foundry keeps targets in is its user's clicks, which need not be the bolt's order), its range check its own,
+ * the others' checks marked as measured from it. None: the range checks' own failures, else the first target farther
+ * than `feet` from the first one. Mutates the others' checks; returns the failures.
+ */
+function anchoredRangeFailures({checks, footprints, feet, gridDistance}) {
+  const apart = (a, b) => footprintDistance(footprints.get(a), footprints.get(b)) * gridDistance;
+  const first = checks.find(check => check.ok && checks.every(other => (other === check) || (apart(check, other) <= feet)));
+  if ( !first ) {
+    const sourceFailures = checks.filter(check => !check.ok);
+    if ( sourceFailures.length ) return sourceFailures;
+    const far = checks.find(check => apart(checks[0], check) > feet);
+    return [{...far, ok: false, code: ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE, distance: apart(checks[0], far), band: null,
+      anchor: "first-target"}];
+  }
+  for ( const check of checks ) if ( check !== first ) Object.assign(check, {ok: true, code: ACTION_PIPELINE_CODES.OK,
+    band: "anchor", anchor: "first-target", distance: apart(first, check)});
+  return [];
+}
+
 function rangeBandForDistance(range, distance) {
   const type = range?.type ?? "special";
   if ( type === "self" ) {
@@ -3872,6 +4694,14 @@ function damageComponentsHaveAmounts(components=[]) {
   return !entries.length || entries.every(component => component?.amount != null);
 }
 
+/**
+ * Whether a creature its attack missed takes some of the shared damage roll (missOutcomePolicy, no roll per ray): a
+ * critical then doubles the dice only for the creatures it critically hit (withCriticalDice), never the shared roll.
+ */
+function missesShareRoll(state, input) {
+  return !instanceHits(state).length && !!state.results?.attackResolution?.misses?.length && dealsDamageOnMiss(input.damage);
+}
+
 function attackResolvedAsOnlyMisses(state) {
   const attackResolution = state.results?.attackResolution;
   return !!attackResolution && !attackResolution.hits?.length && !!attackResolution.misses?.length;
@@ -3885,7 +4715,8 @@ function componentRollRequestForState(state, input, {kind, rollType, requestId, 
   // With a roll per hit (Scorching Ray's rays), each hit's damage is critical on its own: the Action's own roll is the first's.
   const hits = hit ? [hit] : (instanceHits(state).length ? instanceHits(state).slice(0, 1) : (state.results?.attackResolution?.hits ?? []));
   const critical = (kind === "damage") && !component.metadata?.subtract
-    && ((hits.length && hits.every(entry => entry.outcome === "criticalHit")) || (input.damage?.critical === true));
+    && ((hits.length && hits.every(entry => entry.outcome === "criticalHit") && (hit || !missesShareRoll(state, input)))
+      || (input.damage?.critical === true));
   // ... and a rule's extra dice on top (Piercer: `metadata.criticalDice`).
   const more = critical ? (Number(component.metadata?.criticalDice) || 0) : 0;
   const rolled = !critical ? component : {...component,
@@ -3923,8 +4754,10 @@ function oncePerTurnPlans(once) {
  */
 function onceUsePlans(damage, damageResolution, attackResolution) {
   if ( !(damageResolution?.results ?? []).some(result => (Number(result.total) || 0) > 0) ) return [];
+  // Only a miss's damage (Potent Cantrip's half): no hit dealt the extra.
+  if ( attackResolution && !attackResolution.hits?.length ) return [];
   // And its weapon's dice rolled twice (Savage Attacker), and its dice rerolled (Piercer's Puncture).
-  return [...(damage?.extraComponents ?? []).filter(component => naturalShown(component, hitsRidden(component, attackResolution?.hits ?? []))),
+  return [...(damage?.extraComponents ?? []).filter(component => gateShown(component, hitsRidden(component, attackResolution?.hits ?? []))),
     damage?.bestOfTwo ?? null, ...normalizeArray(damage?.rerollDice)]
     .filter(component => component?.once?.key && component.once?.turn)
     .map(component => {
@@ -3960,7 +4793,7 @@ function withFixedModifier(damage) {
 
 /**
  * A critical hit doubles the dice for the creature it hit only. With every hit one, the shared roll is doubled
- * (componentRollRequestForState); with only some, each unrolled component's dice (and a rule's extra critical dice) are
+ * (componentRollRequestForState); with only some, or a missed creature taking some of it (missesShareRoll), each unrolled component's dice (and a rule's extra critical dice) are
  * rolled once more as their own component, kept for the creatures critically hit (`metadata.targetRefs`), so the others
  * take the shared roll alone. They are extra damage (`extraComponents`), so the input rebuilt from the definition after each
  * roll keeps them, and are added once (`criticalSplit`).
@@ -3969,7 +4802,8 @@ function withCriticalDice(state, input, damage) {
   const hits = state.results?.attackResolution?.hits ?? [];
   const critical = hits.filter(hit => hit.outcome === "criticalHit");
   // A roll per hit (Scorching Ray) already makes each hit's own damage critical.
-  if ( !critical.length || (critical.length === hits.length) || (input.damage?.critical === true) || damage?.criticalSplit
+  if ( !critical.length || ((critical.length === hits.length) && !missesShareRoll(state, input)) || (input.damage?.critical === true)
+    || damage?.criticalSplit
     || instanceHits(state).length ) return damage;
   // Only the refs no other hit creature shares: unlinked copies of one Actor share its id, not their Token's.
   const others = new Set(hits.filter(hit => hit.outcome !== "criticalHit").flatMap(hit => targetLookupRefs(hit.target)));
@@ -3983,10 +4817,12 @@ function withCriticalDice(state, input, damage) {
     if ( !refs.length || (!component.dice && !dice.length) ) return [];
     const more = Number(component.metadata?.criticalDice) || 0;
     const {expression: _expression, bonus: _bonus, ...rest} = component;
+    // A part one creature gets keeps its critical dice for the creature picked for it (`oneTargetOf`: oneTargetParts).
+    const {oneTarget, ...metadata} = component.metadata ?? {};
     return [{...rest, id: `${component.id ?? "damage"}:critical`,
       ...(component.dice ? {dice: {...component.dice, number: (Number(component.dice.number) || 1) + more}}
         : {expression: withMoreDice({type: "add", terms: dice}, more)}),
-      metadata: {...(component.metadata ?? {}), targetRefs: refs}}];
+      metadata: {...metadata, ...(oneTarget ? {oneTargetOf: component.id} : {}), targetRefs: refs}}];
   });
   return {...damage, components: [...normalizeArray(damage?.components), ...extras],
     extraComponents: [...normalizeArray(damage?.extraComponents), ...extras], criticalSplit: true};
@@ -4095,7 +4931,35 @@ function reactionOptionsForState(state, services={}) {
   };
 }
 
+/** The economy resources an Incapacitated creature has none of (config.mjs's INCAPACITATED `ResourceCap`). */
+const INCAPACITATED_ECONOMY = new Set(["action", "bonus", "reaction"].map(key => ACTOR_RESOURCE_TO_ECONOMY_ID[key]));
+
+/**
+ * A creature the Action's planned damage leaves at 0 Hit Points pays, in the windows that follow (after the damage, a
+ * reduction, a push), as its Incapacitated will once committed: no Action, Bonus Action or Reaction, so a reaction
+ * costing one is not offered, and a free Trigger of its own still is. One a rule keeps up (Relentless Endurance) has its
+ * kept Hit Points in its plan. Before the damage is planned no creature is dropped.
+ * shortcut: the cap is the Incapacitated one, not read from the condition its dying applies; upgrade if a 0 Hit Points
+ * condition ever caps otherwise.
+ */
 function actionReactionDiscoveryOptions({state, services, event, timing}) {
+  const discovery = reactionDiscoveryOptions({state, services, event, timing});
+  const dropped = new Set((discovery?.triggers ?? []).filter(trigger => droppedByAction(state, trigger))
+    .map(trigger => trigger.reaction?.actorId ?? trigger.owner?.actorId).filter(Boolean));
+  if ( !dropped.size ) return discovery;
+  const resourcesByActor = {...(discovery.resourcesByActor ?? {})};
+  for ( const actorId of dropped ) resourcesByActor[actorId] = (resourcesByActor[actorId] ?? [])
+    .map(resource => (INCAPACITATED_ECONOMY.has(resource.id) ? {...resource, current: 0} : resource));
+  return {...discovery, resourcesByActor};
+}
+
+/** Whether the Action's planned damage leaves a trigger's creature at 0 Hit Points. */
+function droppedByAction(state, trigger) {
+  const owner = trigger?.owner ?? trigger?.reaction ?? {};
+  return damagedHealth(state, {tokenId: owner.tokenId ?? undefined, uuid: owner.actorId ?? undefined})?.to === 0;
+}
+
+function reactionDiscoveryOptions({state, services, event, timing}) {
   const options = reactionOptionsForState(state, services);
   if ( typeof options.discover === "function" ) {
     return options.discover({state: createResolutionState(state), services, event, timing}) ?? {};
@@ -4171,6 +5035,8 @@ function actionDeclaredReactionEvent(state) {
       // create an area of effect"; three darts at one creature are one).
       castLevel: castLevelOf(state),
       area: state.actionDefinition?.targeting?.type === "area",
+      // Where it is placed (the authority's canvas points, its first the origin), which a reactor's `toArea` measures to.
+      ...(normalizeArray(input.context?.areaPoints).length ? {areaPoints: clonePlain(input.context.areaPoints)} : {}),
       targetCount: eachCreatureOnce(normalizeArray(input.targets ?? state.targets)).length,
       timing: REACTION_WINDOW_TIMINGS.AFTER_ACTION_DECLARED
     }
@@ -4194,12 +5060,7 @@ function attackOutcomeReactionEvent(state) {
     phase: AUTOMATION_EVENT_PHASES.INTERRUPT,
     source: state.actionContext?.source ?? input.source ?? state.source ?? null,
     targets: eachCreatureOnce(attackResults.map(result => result.target)),
-    // Its kind (attackKindTags), its extra damage's rules (`extra:sneak-attack`: Cunning Strike), and a rider's tags (`brutal-strike`).
-    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), outcome, ...attackKindTags(state, input),
-      // One gated on the d20 (`natural`) only when a hit showed it.
-      ...normalizeArray(input.damage?.extraComponents).map(component => ((component.metadata?.ruleId && naturalShown(component, hitsRidden(component, hits)))
-        ? `extra:${component.metadata.ruleId}` : null)),
-      ...normalizeArray(input.riderTags)].filter(Boolean)),
+    tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), outcome, ...attackEventTags(state, input)]),
     data: {
       action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
       attackResolution,
@@ -4218,7 +5079,8 @@ function attackOutcomeReactionEvent(state) {
 export function createActionReactionChildState({parentState, candidate, baseChildState, services={}}) {
   const reactionOptions = reactionOptionsForState(parentState, services);
   const custom = reactionOptions.createChildState;
-  if ( typeof custom === "function" ) return custom({parentState, candidate, baseChildState});
+  // Its services too: the child adds the Actors its commit reaches (a concentration's holders) to their `targetActors`.
+  if ( typeof custom === "function" ) return custom({parentState, candidate, baseChildState, services});
   const actionDefinition = candidate.actionDefinition ?? candidate.action ?? null;
   if ( !actionDefinition ) return baseChildState;
   const actorSystem = actorSystemForReactionCandidate(candidate, reactionOptions.actorSystemsByActor);
@@ -4286,9 +5148,9 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
   const before = state.results.attackResolution;
   const after = resolveAttackTargets({
     roll: attack.roll,
-    // The same per-target overrides as the first resolution (critical-on-hit, high ground), and each hit's own roll.
+    // The same per-target overrides as the first resolution (critical-on-hit, high ground, cover), and each hit's own roll.
     targetContexts: attackInstanceContexts(withAttackBonuses(withOutcomeOverrides(attack.targetContexts
-      ?? state.results?.targetResolution?.targetContexts ?? [], attack.outcomesByTarget), attack.bonusByTarget), attack.rolls),
+      ?? state.results?.targetResolution?.targetContexts ?? [], attack.outcomesByTarget), attack), attack.rolls),
     targets: attack.targets ?? (state.results?.targetResolution ? [] : actionContext.targets),
     defense: attack.defense ?? null,
     defenseKey: attack.defenseKey ?? "ac",
@@ -4463,6 +5325,12 @@ function riderPatch(state, rider, {window, childState}) {
     {actorSystem: input.actorSystem ?? null}).damage?.components ?? []) : [];
   // Planned once here: later planning keeps a component's planned dice, and the rider's definitions keep its own.
   const components = [...normalizeArray(damage.components).map(lessDice), ...added];
+  // Its healing for the Action's user (`rider.healing`: Sword of Life Stealing's Temporary Hit Points equal to the Necrotic
+  // dealt), own healing (`appliesTo: "source"`) planned as the definition's own is; carried in `riderOwnHealing`, which
+  // preparedResolverInput adds back after each rebuild from the definition.
+  const healing = normalizeArray(rider.healing).map((entry, index) => ({...clonePlain(entry), id: `rider:${childState?.id ?? "rider"}:healing:${index}`}));
+  const ownHealing = healing.length ? (actionDefinitionToResolverInput({schemaVersion: 1, id: "rider", healing},
+    {actorSystem: input.actorSystem ?? null}).ownHealing?.components ?? []) : [];
   const extras = normalizeArray(damage.extraComponents);
   const durability = riderDurability(input, rider, childState);
   // Its attack's roll mode, its parts in turn so they combine on one rider: an item written before `forgoRollMode` with
@@ -4489,6 +5357,7 @@ function riderPatch(state, rider, {window, childState}) {
         components: lessRolledDamage(damage.components, rider.damagePenalty)}} : {}),
       ...(attack !== input.attack ? {attack} : {}),
       ...(rider.tags?.length ? {riderTags: uniqueStrings([...(input.riderTags ?? []), ...rider.tags])} : {}),
+      ...(ownHealing.length ? {riderOwnHealing: [...normalizeArray(input.riderOwnHealing), ...ownHealing]} : {}),
       ...(rider.push ? {riderPush: clonePlain(rider.push)} : {}),
       // Dwarven Plate: that many feet off the push on its own creature (adapters/foundry-v14-forced-movement).
       ...((Number(rider.reducePush) > 0) && childState?.source?.tokenId ? {pushReduction: {...(input.pushReduction ?? {}),
@@ -4496,6 +5365,10 @@ function riderPatch(state, rider, {window, childState}) {
       // Protective Bond: its creature teleports beside the creature it protects (adapters/foundry-v14-teleport).
       ...((rider.teleportNextTo && childState?.source?.tokenId && protectedTokenId(childState))
         ? {riderTeleport: {tokenId: childState.source.tokenId, nextTo: protectedTokenId(childState)}} : {}),
+      // Redirect Attack: its creature and the creature its redirect picked swap places once the Action it answers resolves;
+      // a redirect to itself (a bodyguard) swaps with the creature it protects. Keyed by its creature, as several may swap.
+      ...((rider.swap && swapPartner(childState, rider)) ? {riderSwap: {...(input.riderSwap ?? {}),
+        [childState.source.tokenId]: swapPartner(childState, rider)}} : {}),
       ...(durability !== input.durability ? {durability} : {})
     },
     results: {}
@@ -4520,18 +5393,29 @@ function withAddedRollMode(attack, mode, childState) {
 /**
  * An attack without any source of `mode` (`rider.forgoRollMode`: Brutal Strike's "forgo any Advantage", every source of
  * it, Q112), each hit's own sources too (Scorching Ray's rays); another source's Disadvantage stays (Warding Flare's, Q51).
+ * The mode is kept in `forgoneRollModes`, so a pre-d20 offer (Lucky, Storm Rune) cannot add it back.
  */
 function withoutRollMode(attack, mode) {
   const kept = sources => sources.filter(source => normalizeRollMode(source?.mode ?? source) !== normalizeRollMode(mode));
   const sources = kept(attack.rollModeSources ?? [attack.rollMode].filter(Boolean));
   const byTarget = attack.rollModeSourcesByTarget;
   return {...attack, rollMode: combineRollModes(sources), rollModeSources: sources,
+    forgoneRollModes: uniqueStrings([...normalizeArray(attack.forgoneRollModes), normalizeRollMode(mode)]),
     ...(byTarget ? {rollModeSourcesByTarget: Object.fromEntries(Object.entries(byTarget).map(([key, list]) => [key, kept(list)]))} : {})};
 }
 
 /** The creature a reaction protects (`rider.protects: "target"`: Interception, Cloud Rune): the first its event damages. */
 function protectedTokenId(childState) {
   return normalizeArray(childState?.sourceEvent?.targets)[0]?.tokenId ?? null;
+}
+
+/** Who a rider's `swap` trades places with: the creature its redirect picked, else (picked itself) the one it protects. */
+function swapPartner(childState, rider) {
+  const own = childState?.source?.tokenId;
+  const picked = rider.redirectTo?.target?.tokenId;
+  if ( !picked ) return null;
+  const partner = (picked !== own) ? picked : protectedTokenId(childState);
+  return (own && partner && (partner !== own)) ? partner : null;
 }
 
 /**
@@ -4543,9 +5427,11 @@ function riderDurability(input, rider, childState) {
   let durability = input.durability;
   if ( !durability ) return durability;
   const protectedId = (rider.protects === "target") ? protectedTokenId(childState) : null;
+  // Its reactor and Action (`by`, `actionId`) name it in damage.reduced (damageReducedReactionEvent); planning ignores them.
   if ( Number(rider.reduceDamage) > 0 ) durability = withDamageReduction(durability,
     protectedId ?? childState?.source?.tokenId ?? childState?.source?.actorId ?? null,
-    {id: `rider:${childState?.id ?? "rider"}`, type: "flat", amount: Number(rider.reduceDamage)});
+    {id: `rider:${childState?.id ?? "rider"}`, type: "flat", amount: Number(rider.reduceDamage),
+      by: childState?.source?.tokenId ?? null, actionId: childState?.actionDefinition?.id ?? null});
   if ( rider.redirectTo?.target ) durability = withRedirect(durability, protectedId ?? protectedTokenId(childState), rider.redirectTo,
     rider.redirectDamage);
   return durability;
@@ -4601,7 +5487,8 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
     moved.add(from);
     const {sameRollAgainst, ...to} = redirect;
     const hit = rollAgainst(from);
-    // The roll without the first target's own bonuses (its cover, high ground): the new creature's cover is in its AC.
+    // The roll without the first target's own roll bonuses (high ground, its `attacked` Modifiers); cover is never in the
+    // roll (it raises the target's AC), so the new creature's cover is in its AC alone.
     const ownBonus = normalizeArray(hit?.targetContext?.overrides).filter(override => override?.type === "attack-bonus")
       .reduce((sum, override) => sum + (Number(override.value) || 0), 0);
     const total = Number(hit?.total ?? hit?.attackTotal ?? hit?.roll?.total) - ownBonus;
@@ -4618,7 +5505,10 @@ function redirectedDamage(damageResolution, redirectsByTarget, attackResolution=
  * within `range` of it (of the Token `around`, when given) other than itself, the attacker and the creature it protects
  * (`chosen`: Cloud Rune), its controller's pick when there are several. The runtime finds them
  * (`services.redirectCandidates`). `exclude` replaces those three; `includeSelf` offers its own creature first; `notHostile`
- * offers none hostile to its creature (the Golden Goblin Bicuspid's "an ally"). `prompt` names the request and its text.
+ * offers none hostile to its creature (the Golden Goblin Bicuspid's "an ally"); `notAllied`, none of its allies (a used
+ * Action's "pick", Q148 default); `eligible`, only those its predicate admits,
+ * judged from its creature (ineligibleTarget's facts: the 2024 Goblin Boss's "a Small or Medium ally", Q47; a `retarget`'s
+ * or `targetChoice`'s own `eligible` too). `prompt` names the request and its text.
  * `tokenIds` offers only those Tokens (the creatures an automatic Trigger prepared). `{candidate}`, `{wait}`, or null.
  */
 function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS.PAYMENT, prompt=REDIRECT_PROMPT) {
@@ -4630,8 +5520,8 @@ function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS
   const own = () => normalizeArray(services.redirectCandidates({tokenIds: [reactor], ...cover}));
   const candidates = (spec.tokenIds ? normalizeArray(services.redirectCandidates({tokenIds: spec.tokenIds, ...cover}))
     : (spec.to === "self") ? own() : [...(spec.includeSelf ? own() : []),
-    ...normalizeArray(services.redirectCandidates({...cover, around: spec.around ?? reactor, range: Number(spec.range) || 5,
-      notHostile: spec.notHostile === true, exclude: spec.exclude ?? [event.source?.tokenId, normalizeArray(event.targets)[0]?.tokenId, reactor].filter(Boolean)}))])
+    ...normalizeArray(services.redirectCandidates({...cover, around: spec.around ?? reactor, viewer: reactor, range: Number(spec.range) || 5,
+      notHostile: spec.notHostile === true, ...(spec.notAllied ? {notAllied: true} : {}), ...(spec.eligible ? {eligible: spec.eligible} : {}), exclude: spec.exclude ?? [event.source?.tokenId, normalizeArray(event.targets)[0]?.tokenId, reactor].filter(Boolean)}))])
     .filter(candidate => !spec.only || spec.only.includes(candidate.target.tokenId));
   if ( candidates.length < 2 ) return candidates.length ? {candidate: candidates[0]} : null;
   const requestId = requestIdFor(state, prompt.id);
@@ -4662,10 +5552,11 @@ const HEALING_CHOICE_PROMPT = Object.freeze({...TARGET_CHOICE_PROMPT, id: "heali
 
 /**
  * A reaction's target picked as it is used (`targetChoice.from: "creatures"`: 2024 Potent Spellcasting's "itself or a
- * creature within 60 feet"): any creature within `range` feet of its own creature, itself too with `includeSelf`, its
- * controller's pick when there are several (`redirectChoice`'s prompt). The fixed ones ("self", "trigger-source",
- * "trigger-target") are the runtime's, when it builds the reaction's child. `from: "around"`: one of the creatures its
- * automatic Trigger prepared as targets (those its `around` reaches: "one enemy within 5 feet of it"). `{state}` with that
+ * creature within 60 feet"): any creature within `range` feet of its own creature, itself too with `includeSelf`, none of
+ * its allies with `notAllied` (a used Action's "pick"), its controller's pick when there are several (`redirectChoice`'s
+ * prompt). The fixed ones ("self", "trigger-source", "trigger-target") are the runtime's, when it builds the reaction's child. `from: "around"`: one of the creatures its
+ * automatic Trigger prepared as targets (those its `around` reaches: "one enemy within 5 feet of it"; an Action the
+ * authority runs picks its "creatures" so too: runAuthorityAction). `{state}` with that
  * creature its one target, `{stop}` (a choice to wait for, or failing when nobody is in range), or null.
  */
 function chosenTarget(state, services) {
@@ -4676,7 +5567,7 @@ function chosenTarget(state, services) {
   const prepared = state.actionDefinition?.save ? state.input?.save?.rollModesByTarget ?? null : null;
   const where = (spec.from === "around")
     ? {tokenIds: normalizeArray(state.input?.targets).map(target => target?.tokenId).filter(Boolean)}
-    : {range: spec.range, includeSelf: spec.includeSelf === true, exclude: []};
+    : {range: spec.range, includeSelf: spec.includeSelf === true, exclude: [], eligible: spec.eligible, notAllied: spec.notAllied};
   const choice = redirectChoice(state, services, {...where, ...(prepared ? {only: Object.keys(prepared)} : {})},
     ACTION_PIPELINE_STAGE_IDS.TARGETING, TARGET_CHOICE_PROMPT);
   if ( choice?.wait ) return {stop: choice.wait};
@@ -4711,7 +5602,7 @@ function retargeted(state, services) {
   // It only answers a hit (its Trigger checks the mark and once a turn): used from the sheet, it has nothing to move.
   if ( !state.sourceEvent ) return {stop: failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING,
     code: ACTION_RESOLVER_CODES.TARGETING_FAILED, reason: "Only as a reaction."})};
-  const choice = redirectChoice(state, services, {range: spec.range, around: from}, ACTION_PIPELINE_STAGE_IDS.DAMAGE_ROLL);
+  const choice = redirectChoice(state, services, {range: spec.range, around: from, eligible: spec.eligible}, ACTION_PIPELINE_STAGE_IDS.DAMAGE_ROLL);
   if ( choice?.wait ) return {stop: choice.wait};
   if ( !choice?.candidate ) return {stop: failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING,
     code: ACTION_RESOLVER_CODES.TARGETING_FAILED, reason: "No other creature within range."})};
@@ -4854,21 +5745,38 @@ function withCheckOutcome(definition, checkResolution) {
     effects: (definition.effects ?? []).filter(applies), stabilize: definition.stabilize === true && checkResolution.success === true};
 }
 
+/**
+ * Its damage components marked `damageTypeFrom: "event"` take the first damage type the event its reaction answers
+ * dealt (`data.damageTypes`: damage.reduced's, either damage.applied phase's; never its tags, which list the Action's
+ * static ones first), else keep their own `damageType` (Deflect Attacks' Redirect deals the type the attack dealt).
+ * Worked out at every rebuild, so resistances, the card and hooks all see it.
+ * shortcut: the first type only when the event dealt several (Q153 default); upgrade by feeding the event's types to a
+ * damage-type configuration choice.
+ */
+function withEventDamageType(definition, event) {
+  const type = normalizeArray(event?.data?.damageTypes)[0];
+  if ( !type || !definition?.damage?.some(component => component?.damageTypeFrom === "event") ) return definition;
+  return {...definition, damage: definition.damage.map(component => ((component?.damageTypeFrom === "event")
+    ? {...component, damageType: type} : component))};
+}
+
 function preparedResolverInput(state) {
   const input = state.input ?? {};
   const effective = state.configuration?.effectiveDefinition ?? state.actionDefinition;
-  const definition = withCheckOutcome(effective, state.results?.checkResolution);
+  const definition = withEventDamageType(withCheckOutcome(effective, state.results?.checkResolution), state.sourceEvent);
   if ( !definition ) return clonePlain(input) ?? {};
   // A kind the check removed entirely must not come back from the input earlier stages carried over.
   const removed = kind => !!effective?.[kind]?.length && !definition[kind]?.length;
+  // Nor one its configuration removed (a declined "you can"): the runtime prepared its roll from the Action as written.
+  const unconfigured = kind => (state.configuration?.baseDefinition?.[kind] && !effective?.[kind]) ? null : input[kind];
   const prepared = actionDefinitionToResolverInput(definition, {
     actorSystem: input.actorSystem,
     source: input.source,
     targets: input.targets ?? [],
     targeting: input.targeting,
-    attack: input.attack,
-    save: input.save,
-    check: input.check,
+    attack: unconfigured("attack"),
+    save: unconfigured("save"),
+    check: unconfigured("check"),
     damage: removed("damage") ? null : input.damage,
     sourceDamage: input.sourceDamage,
     healing: removed("healing") ? null : input.healing,
@@ -4877,12 +5785,17 @@ function preparedResolverInput(state) {
     context: input.context ?? {},
     policies: input.policies ?? {}
   });
+  // A rider's healing for its Action's user (`input.riderOwnHealing`, riderPatch) follows the definition's own, each as
+  // rolled when it was (its copy in `ownHealing`), as a rider's damage rides `damage.extraComponents`.
+  const rolledOwn = id => normalizeArray(input.ownHealing?.components).find(component => component?.id === id);
+  const riderOwn = normalizeArray(input.riderOwnHealing).map(component => rolledOwn(component.id) ?? component);
 
   return withDrawnParts({
     ...input,
     ...prepared,
     // Read from the definition alone: an entry the check removed must not come back from the input carried over.
-    ownHealing: prepared.ownHealing ?? null,
+    ownHealing: riderOwn.length ? {...(prepared.ownHealing ?? {}), components: [...normalizeArray(prepared.ownHealing?.components), ...riderOwn]}
+      : (prepared.ownHealing ?? null),
     actorSystem: input.actorSystem,
     action: input.action,
     source: input.source,
@@ -4974,15 +5887,18 @@ function targetingWithDefaultSelection(state, input, targeting) {
 function needsTargetRefinement(targeting) {
   if ( !targeting ) return false;
   const policy = targeting.refinementPolicy ?? {};
-  if ( policy.requiresSelection === true ) return !(targeting.decisions ?? []).length;
   const candidates = targeting.candidates ?? targeting.targetSet?.candidates ?? [];
+  // An area that caught no one has no one to choose among ("each creature of your choice in" it).
+  if ( policy.requiresSelection === true ) return !!candidates.length && !(targeting.decisions ?? []).length;
   if ( !candidates.length || (targeting.decisions ?? []).length ) return false;
   const min = positiveLimit(policy.minSelections ?? policy.minChoices);
   if ( (policy.defaultSelection ?? TARGET_DEFAULT_SELECTION.ALL) === TARGET_DEFAULT_SELECTION.NONE && min ) return true;
   const max = finiteNumber(policy.maxSelections ?? policy.maxChoices);
-  // Fewer creatures than instances, but more than one: how they share them is its user's to say.
+  // Fewer creatures than instances, but more than one: how they share them is its user's to say (one whose share is
+  // others', `sharesOf`, not counted).
   const instances = finiteNumber(policy.instances);
-  if ( (instances != null) && (candidates.length > 1) && (candidates.length < instances) ) return true;
+  const sharing = candidates.filter(candidate => !policy.sharesOf?.[candidate.id]).length;
+  if ( (instances != null) && (sharing > 1) && (sharing < instances) ) return true;
   return max != null && candidates.length > max;
 }
 
@@ -5022,6 +5938,7 @@ function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: r
   const attack = input.attack ?? {};
   const modifier = withRerollBonus(rollModifierInfo(attack, ["attackBonus", "modifierTotal", "totalModifier", "modifier", "bonus"]), rerollBonus);
   const bonus = bonusDiceRequest(attack.dice, modifier);
+  const floor = naturalMinimumRequest(attack.naturalMinimum, bonus.definition);
   return createD20RollRequest({
     id: requestIdFor(state, suffix),
     resolutionId: state.id,
@@ -5041,6 +5958,8 @@ function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: r
       modifierTotal: modifier.known ? modifier.value : null
     },
     ...bonus,
+    ...(floor.definition ? {definition: floor.definition,
+      expected: {...(bonus.expected ?? {validateTotalFromNatural: modifier.known, modifierTotal: modifier.known ? modifier.value : null}), ...floor.expected}} : {}),
     metadata: {
       actionDefinitionId: state.actionDefinition?.id ?? null,
       rollKind: "attack",
@@ -5051,29 +5970,40 @@ function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: r
   });
 }
 
-function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rerollBonus=0, rollMode=null}={}) {
+/**
+ * A d20 counted as at least `minimum` (Reliable Talent, Trance of Order): `min<N>` on the d20 of `definition` (its bonus
+ * dice kept), and `expected.naturalMinimum`, so a typed natural is raised to it and an attack's natural 1 is not a miss.
+ * Empty without a minimum over 1.
+ */
+function naturalMinimumRequest(minimum, definition=null) {
+  const floor = (Number(minimum) > 1) ? Math.trunc(minimum) : null;
+  if ( !floor ) return {};
+  const dice = (definition?.dice ?? [{id: "d20", number: 1, faces: 20, purpose: "d20"}])
+    .map(die => ((die.purpose === "d20") ? {...die, modifiers: [`min${floor}`]} : die));
+  return {definition: {...(definition ?? {}), dice}, expected: {naturalMinimum: floor}};
+}
+
+function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rerollBonus=0, rollMode=null, mode=null}={}) {
   const check = input.check ?? {};
   const modifier = withRerollBonus(rollModifierInfo(check, ["checkBonus", "modifierTotal", "totalModifier", "modifier", "bonus"]), rerollBonus);
   const bonus = bonusDiceRequest(check.dice, modifier);
-  // Reliable Talent: the d20 counts as at least its minimum (`min10` on the die; a typed natural is raised to it).
-  const minimum = (Number(check.naturalMinimum) > 1) ? Math.trunc(check.naturalMinimum) : null;
-  const dice = minimum ? (bonus.definition?.dice ?? [{id: "d20", number: 1, faces: 20, purpose: "d20"}])
-    .map(die => ((die.purpose === "d20") ? {...die, modifiers: [`min${minimum}`]} : die)) : null;
+  const floor = naturalMinimumRequest(check.naturalMinimum, bonus.definition);
   return createD20RollRequest({
     id: requestIdFor(state, suffix),
     resolutionId: state.id,
     type: check.skill ? ROLL_TYPES.SKILL_CHECK : ROLL_TYPES.ABILITY_CHECK,
     modifier: modifier.value,
-    rollMode: rerollMode(check, check.rollMode, rollMode),
+    // Its first d20 with its mode cancelled (`mode`: rollModeCancel), never a reroll.
+    rollMode: rerollMode(check, mode ?? check.rollMode, rollMode),
     visibility: check.visibility ?? input.context?.messageMode,
     dc: check.dc ?? null,
     source: state.source ?? input.source ?? null,
     chooser: check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
     authority: check.authority ?? {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
     modifiers: modifier.known ? [{id: "check-modifier", value: modifier.value}] : [],
-    ...(bonus.definition || dice ? {definition: {dice: dice ?? bonus.definition.dice}} : {}),
+    ...((floor.definition ?? bonus.definition) ? {definition: {dice: (floor.definition ?? bonus.definition).dice}} : {}),
     expected: {validateTotalFromNatural: modifier.known, modifierTotal: modifier.known ? modifier.value : null, ...(bonus.expected ?? {}),
-      ...(minimum ? {naturalMinimum: minimum} : {}), ...((Number(check.totalMinimum) > 1) ? {totalMinimum: Math.trunc(check.totalMinimum)} : {})},
+      ...floor.expected, ...((Number(check.totalMinimum) > 1) ? {totalMinimum: Math.trunc(check.totalMinimum)} : {})},
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "check", ability: check.ability ?? null,
       skill: check.skill ?? null}
   });
@@ -5086,7 +6016,7 @@ function saveRollMode(save, key, extra=null) {
   return combineRollModes([...(save.rollModeSourcesByTarget?.[key] ?? [own].filter(Boolean)), extra]);
 }
 
-function saveRollRequestForState(state, input, {target=null, suffix="save-roll", bonus=0, rollMode=null}={}) {
+function saveRollRequestForState(state, input, {target=null, suffix="save-roll", bonus=0, rollMode=null, mode=null}={}) {
   const save = input.save ?? {};
   // Each target adds its own save bonus, which the runtime keys by Token.
   const targetBonus = save.modifiersByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))];
@@ -5095,6 +6025,7 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
   const modifier = bonus ? {known: known.known, value: (Number(known.value) || 0) + bonus} : known;
   const dice = bonusDiceRequest(save.diceByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.dice, modifier);
   const totalMinimum = save.totalMinimumByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))];
+  const floor = naturalMinimumRequest(save.naturalMinimumByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))], dice.definition);
   return createD20RollRequest({
     id: requestIdFor(state, suffix),
     resolutionId: state.id,
@@ -5103,7 +6034,8 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
     formula: save.formula ?? save.rollFormula ?? null,
     // Each target rolls with its own advantage or disadvantage, which the runtime keys by Token; a reroll's own mode
     // (Countercharm's Advantage) is one more source, cancelling source for source.
-    rollMode: saveRollMode(save, rollModeTargetKey(target ?? firstRollTarget(input)), rollMode),
+    // Its first d20 with its mode cancelled (`mode`: rollModeCancel), never a reroll.
+    rollMode: mode ?? saveRollMode(save, rollModeTargetKey(target ?? firstRollTarget(input)), rollMode),
     // Saves keep `system` visibility: the roller's own message mode decides (see withRollerVisibility).
     dc: save.dc ?? null,
     source: target ?? firstRollTarget(input) ?? state.source ?? input.source ?? null,
@@ -5111,12 +6043,14 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
     chooser: save.chooser ?? ROLL_AUTHORITY.TARGET_CONTROLLER,
     authority: save.authority ?? {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
     modifiers: save.modifiers ?? (modifier.known ? [{id: "save-modifier", value: modifier.value}] : []),
-    // Each target's own bonus dice (Bless) and total floor (Indomitable Might), keyed by Token like its bonus.
-    ...(dice.definition ? {definition: dice.definition} : {}),
+    // Each target's own bonus dice (Bless), d20 floor (Trance of Order) and total floor (Indomitable Might), keyed by
+    // Token like its bonus.
+    ...((floor.definition ?? dice.definition) ? {definition: floor.definition ?? dice.definition} : {}),
     expected: {
       validateTotalFromNatural: modifier.known,
       modifierTotal: modifier.known ? modifier.value : null,
       ...(dice.expected ?? {}),
+      ...floor.expected,
       ...((Number(totalMinimum) > 1) ? {totalMinimum: Math.trunc(totalMinimum)} : {})
     },
     metadata: {

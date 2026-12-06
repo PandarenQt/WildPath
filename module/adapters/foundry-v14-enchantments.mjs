@@ -1,14 +1,18 @@
 /**
  * Item enchantments (an Artificer's infusions, Tasha's): an Action with `enchant` puts an effect on the Item its creature
  * picked (`enchant.choiceId`). The effect transfers to whoever holds the Item: its rules count while the Item is
- * equipped (and attuned when it needs it: WildPathActiveEffect#isSuppressed), and `{{host}}` in them is that Item
+ * equipped (and attuned when it or its binding needs it: itemEffectSuppressed), and `{{host}}` in them is that Item
  * (`hostedRules`: an infused weapon's `weapon:{{host}}` attacks). Each names its creator and key
  * (`flags.wildpath.enchantment`); the same key on that Item is replaced, and past `limit` with that key the creator's
- * oldest ends, wherever its Item now is.
+ * oldest ends, wherever its Item now is. An effect may also give the Item's holder Actions (`grantedActions`: Item data,
+ * effectGrantedItems) and drop rules of the Item's own (`dropsRules`: keptItemRules), both kept on the binding's flag, and
+ * be lost on its Item's hit (`lostOnHit`: a magic piece of ammunition, ended by a hit from its stack: foundry-v14-ammunition).
  */
+import { sourceTags } from "../helpers/effect-sources.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { planeOf } from "./foundry-v14-creature-tokens.mjs";
 /** The effect whose level range holds `level` (the first with none when nothing matches). */
 export function enchantEffectFor(effects, level) {
     const inRange = (effect) => !effect.level || (((effect.level.min ?? 0) <= level) && (level <= (effect.level.max ?? Infinity)));
@@ -22,7 +26,7 @@ export function enchantmentsPastLimit(existing, limit) {
  * Every Item effect in the world with `key` made by `creatorRef`: its Item and when it was made. An unlinked Token's
  * creature counts only the Items its base Actor doesn't have (the rest it inherits, and they are counted there).
  */
-function enchantmentsOf(game, key, creatorRef) {
+export function enchantmentsOf(game, key, creatorRef) {
     const holders = [...(game.actors ?? [])].map((actor) => ({ actor }));
     for (const scene of game.scenes ?? [])
         for (const token of scene.tokens ?? []) {
@@ -48,7 +52,8 @@ export function enchantedObjectsWithin(token, feet) {
         return [];
     const grid = Number(scene.grid?.distance) || 5;
     return [...(scene.tokens ?? [])].flatMap((holder) => {
-        const to = holder.actor ? adapter.tokenToFootprint(holder) : null;
+        // Not one held on another plane (planeOf: an Ethereal creature's, or anyone's but its own for a Banished one).
+        const to = (holder.actor && (planeOf(holder.actor) === planeOf(token.actor))) ? adapter.tokenToFootprint(holder) : null;
         if (!to?.ok || !to.footprint || ((footprintDistance(from.footprint, to.footprint) * grid) > feet))
             return [];
         return [...(holder.actor.items ?? [])].flatMap((item) => [...(item.effects ?? [])]
@@ -80,10 +85,11 @@ export function createFoundryEnchantments({ game, logger = console }) {
         if (!effect)
             return null;
         const key = String(spec.key ?? state?.actionDefinition?.id ?? "enchantment");
-        // One with its key per Item: a new one replaces it.
+        // One with its key per Item: a new one replaces it, which is no ending (its `effect.ended` does not run). A fresh
+        // options object each time: Foundry writes into it.
         const same = [...(item.effects ?? [])].filter((entry) => entry.flags?.wildpath?.enchantment?.key === key).map((entry) => entry.id);
         if (same.length)
-            await item.deleteEmbeddedDocuments("ActiveEffect", same);
+            await item.deleteEmbeddedDocuments("ActiveEffect", same, { wildpath: { ended: false } });
         if (spec.limit != null) {
             const limit = Number(evaluateValueExpression(spec.limit, { actor, actorSystem: actor.system }).value) || 1;
             const existing = enchantmentsOf(game, key, actor.uuid).sort((a, b) => a.at - b.at);
@@ -99,9 +105,19 @@ export function createFoundryEnchantments({ game, logger = console }) {
         // A spell's keeps its level, so Dispel Magic can end it (the slot it was cast with, else the spell's own).
         const tags = (state?.actionDefinition?.tags ?? []);
         const spellLevel = tags.includes("spell") ? Number(state?.configuration?.castingLevel ?? state?.actionDefinition?.metadata?.spellLevel) : NaN;
+        // Brought by gear that needs attunement (Armor of Resistance, put on a base armor): the binding counts only while that
+        // gear is attuned on the binding's creature, so the creature attunes once, to the gear (Q43 (b)).
+        const gear = actor.items?.get?.(String(options?.action?.flags?.wildpath?.grantedBy ?? ""));
         const [created] = await item.createEmbeddedDocuments("ActiveEffect", [{ name: effect.name, ...(effect.img ? { img: effect.img } : {}),
                 type: "effect", transfer: true, origin: state?.action?.uuid ?? null, system: { ruleElements: effect.ruleElements },
-                flags: { wildpath: { enchantment: { key, creatorRef: actor.uuid, at: Date.now(), ...(Number.isFinite(spellLevel) ? { spellLevel } : {}) } } } }]);
+                flags: { wildpath: { enchantment: { key, creatorRef: actor.uuid, at: Date.now(), ...(Number.isFinite(spellLevel) ? { spellLevel } : {}),
+                            // What it comes from, for a `Suppress` (sourceTags): its Action's tags and the gear granting that Action.
+                            tags: [...new Set([...tags, ...sourceTags(options?.action, actor)])],
+                            // A magic item needing attunement whose base Item has none (a Luck Blade on a Longsword): the binding is attuned on
+                            // its own, and each new one starts unattuned (Q43, Q107 (a)).
+                            ...(spec.attunement ? { attunement: "required" } : {}), ...(gear?.system?.attunement ? { attunedWith: gear.id } : {}),
+                            ...(effect.grantedActions?.length ? { grantedActions: effect.grantedActions } : {}),
+                            ...(effect.dropsRules?.length ? { dropsRules: effect.dropsRules } : {}), ...(effect.lostOnHit ? { lostOnHit: true } : {}) } } } }]);
         return created ?? null;
     }
     return { afterResolution };

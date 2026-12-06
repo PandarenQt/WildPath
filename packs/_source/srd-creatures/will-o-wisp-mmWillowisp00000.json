@@ -102,7 +102,17 @@
       "system": {
         "active": true,
         "description": "<p>The will-o'-wisp sheds Bright Light in a 20-foot radius and Dim Light for an additional 20 feet.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "illumination-light",
+            "type": "GrantLight",
+            "data": {
+              "bright": 20,
+              "dim": 40
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -131,7 +141,7 @@
       "img": "icons/magic/death/undead-ghost-scream-teal.webp",
       "system": {
         "active": true,
-        "description": "<p>The will-o'-wisp can move through other creatures and objects as if they were Difficult. It takes  damage if it ends its turn inside an object.</p>",
+        "description": "<p>The will-o'-wisp can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.</p>",
         "ruleElements": [
           {
             "schemaVersion": 1,
@@ -264,7 +274,13 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
           },
           "save": {
             "ability": "fortitude",

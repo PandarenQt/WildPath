@@ -49,6 +49,11 @@
           },
           "concentration": true,
           "obscures": "heavily",
+          "clock": {
+            "drift": {
+              "distance": 10
+            }
+          },
           "triggers": [
             {
               "on": [
@@ -102,6 +107,15 @@
                       "failure": "full"
                     }
                   }
+                ]
+              }
+            }
+          ],
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "wind"
                 ]
               }
             }
@@ -232,7 +246,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: what else its description says is by hand"
+        ]
       }
     }
   }

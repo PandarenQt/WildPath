@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {censusNotes, convertActor, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {barredComponentsOf, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {conditionImmunitiesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {conditionImmunitiesFromRuleElements, forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {noteReason, realGapNotes} from "../module/helpers/conversion-notes.mjs";
 
@@ -181,10 +182,14 @@ test("a talisman burns its holder at the end of its turn by creature type; a Rob
   const robe = convertItem(doc("equipment", "Robe of Eyes", "robe-of-eyes", {type: {value: "wondrous"}, activities: {
     a: passive("save", {name: "Light Save", save: {ability: "con", dc: {formula: "11"}}}),
     b: passive("save", {_id: "actdaylight", name: "Daylight Save", save: {ability: "con", dc: {formula: "15"}}})}}));
-  const [light] = robe.items[0].system.ruleElements;
+  const [light, daylight] = robe.items[0].system.ruleElements;
   assert.deepEqual([light.data.kind, light.data.policy, light.data.match.tagsAll], ["reaction", "always", ["spell:light"]]);
   assert.deepEqual(light.data.action.effects[0].metadata.repeatSave, {timing: "turnEnd", ability: "fortitude", dc: 11});
-  assert.deepEqual(robe.notes, ["\"Daylight Save\" is passive or triggered: not automated"], "Daylight's 5 feet stays by hand");
+  // Daylight's area placed within 5 feet of its wearer (toArea, wave E B14), whoever it targets.
+  assert.deepEqual([daylight.data.match, daylight.data.triggerPredicate, daylight.data.action.effects[0].metadata.repeatSave.dc],
+    [{phase: "interrupt", tagsAll: ["spell:daylight"]}, {atMost: {path: "toArea.{self}.distance", value: 5}}, 15]);
+  assert.deepEqual(robe.notes, ["trigger: a Daylight its wearer casts within 5 feet of it is by hand"],
+    "Daylight's 5 feet is automated, but for its wearer's own cast");
 });
 
 test("a swallower's damage at the start of each of its turns, which dnd5e leaves without an activation, is its condition's", () => {
@@ -402,6 +407,114 @@ test("an activation-less hazard is set by the GM as a lasting area: its template
   assert.equal(actions(fungus)[0]?.system.definition.area?.persistence, undefined);
 });
 
+test("a rolling hazard others can only check against is still a hazard: its radius, its Difficult Terrain and its failure's condition", () => {
+  const boulder = (text, extra={}) => convertItem(doc("equipment", "Test Boulder", "test-boulder", {description: {value: text}, activities: {
+    a: passive("save", {_id: "actboulder", save: {ability: ["dex"], dc: {calculation: "", formula: "14"}},
+      damage: {onSave: "none", parts: [{number: 4, denomination: 10, types: ["bludgeoning"]}]}}),
+    b: activity("check", {_id: "actbrake", name: "Brake", check: {ability: "str", skill: "ath", dc: {calculation: "", formula: "18"}}}), ...extra}}));
+  const TEXT = "<p>A 10-foot-radius boulder rolls down the hall. Creatures can climb over it, treating it as &amp;Reference[Difficult Terrain]. "
+    + "When the boulder enters a creature's space for the first time on a turn, that creature must succeed on a DC 14 Dexterity saving throw "
+    + "or take 22 (4d10) Bludgeoning damage and have the &amp;Reference[Prone apply=false] condition.</p>";
+  const rolled = boulder(TEXT);
+  const [trap, brake] = actions(rolled);
+  valid(trap);
+  const {area, costs, range} = trap.system.definition;
+  assert.deepEqual([costs, range, area.shape, area.size.value, area.persistence.difficultTerrain, area.persistence.triggers[0].on],
+    [{allOf: []}, {type: "special"}, "radial", 10, {types: []}, ["area.entered"]]);
+  assert.deepEqual(area.persistence.triggers[0].action.effects, [{id: "effect-1", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]);
+  assert.deepEqual(brake.system.definition.check.dc, {value: 18}, "the check stays its own Action");
+  assert.deepEqual(rolled.notes, ["hazard: what else its description says is by hand", "save: a failure gives prone (its text); the rest is by hand"]);
+  // Its gear keeps the document's id, which it held while the save was passive; the trap takes its own.
+  const gear = rolled.items.find(item => item.type === "gear");
+  assert.equal(gear._id, "testboulder00000");
+  assert.notEqual(trap._id, gear._id);
+  assertReads(text => actions(boulder(text))[0]?.system.definition.area?.persistence.triggers[0].action.effects, {
+    reads: [{name: "a condition after its damage", text: TEXT, expected: [{id: "effect-1", type: "condition", conditionId: "prone",
+      saveOutcomePolicy: "failure"}]},
+    // A time its sentence gives stays on it (failedSaveOutcome), so the condition does not outlast it.
+    {name: "a timed condition", text: TEXT.replace("Prone apply=false] condition", "Poisoned apply=false] condition for 1 minute"),
+      expected: [{id: "effect-1", type: "condition", conditionId: "poisoned", saveOutcomePolicy: "failure", duration: {value: 1, units: "minutes"}}]}],
+    // The damage alone gives no condition; a sentence naming no condition gives none.
+    misses: [{name: "damage only", text: TEXT.replace(" and have the &amp;Reference[Prone apply=false] condition", "")}]});
+  // "can" before "treating it as" is the creatures' move, not a caster's choice; a caster's "can turn ... into" stays none.
+  assertReads(text => actions(boulder(text))[0]?.system.definition.area?.persistence.difficultTerrain, {
+    reads: [{name: "treating it as", text: TEXT, expected: {types: []}}],
+    misses: [{name: "a caster's choice", text: TEXT.replace("Creatures can climb over it, treating it as", "You can turn the hall into")}]});
+  // An Action used on its own (not a check against it) still keeps it from being a hazard.
+  assert.equal(actions(boulder(TEXT, {c: activity("utility", {_id: "actpush", name: "Push"})}))
+    .some(item => item.system.definition.area?.persistence), false);
+});
+
+test("a hazard touched or waded into is set like one entered, takes no damage on a success unless halved, and forbids spells as its words say", () => {
+  // Synthetic wording in the shape of the DMG hazards' (a thorn hedge, a cursed pool), dnd5e's onSave "half" as its data has.
+  const hazard = (text, effects=[], extra={}) => convertItem(doc("feat", "Test Hazard", "test-hazard", {description: {value: text}, activities: {
+    a: passive("save", {_id: "actthorns", save: {ability: ["int"], dc: {calculation: "", formula: "14"}},
+      damage: {onSave: "half", parts: [{number: 2, denomination: 8, types: ["psychic"]}]}, effects: effects.map(effect => ({_id: effect._id, onSave: false}))}),
+    ...extra}}, effects));
+  const area = text => actions(hazard(text))[0]?.system.definition.area?.persistence?.triggers[0].on;
+  const HEDGE = "<p>Whenever a creature comes into contact with the hedge for the first time on a turn, it must succeed on a DC 14 Intelligence "
+    + "saving throw or take 9 (2d8) Psychic damage.</p>";
+  const POOL = "<p>A creature that enters the pool or starts its turn in the pool makes a DC 14 Intelligence saving throw, taking 9 (2d8) Psychic "
+    + "damage on a failure.</p>";
+  assertReads(area, {
+    reads: [{name: "contact on a turn", text: HEDGE, expected: ["area.entered"]},
+      {name: "in contact, not into it", text: HEDGE.replace("comes into contact", "comes in contact"), expected: ["area.entered"]},
+      {name: "entering or starting a turn in it", text: POOL, expected: ["area.entered", "turn.started"]},
+      {name: "the first-time wording still", text: POOL.replace("enters the pool or starts its turn in the pool", "enters the pool for the first time on a turn"),
+        expected: ["area.entered"]}],
+    // Contact without a turn's first time, and entering without a turn starting there, say neither.
+    misses: [{name: "contact at any time", text: HEDGE.replace(" for the first time on a turn", "")},
+      {name: "entering alone", text: POOL.replace(" or starts its turn in the pool", "")}]});
+  const hedge = hazard(HEDGE, [], {b: passive("utility", {_id: "actplace", name: "Place Hedge", target: {template: {type: "line", size: "10", width: "5"}, affects: {}}})});
+  const [set] = actions(hedge);
+  valid(set);
+  assert.deepEqual([set.system.definition.area.shape, set.system.definition.area.size.value, set.system.definition.area.width?.value],
+    ["line", 10, 5], "its placing line is its area");
+  const success = text => actions(hazard(text))[0]?.system.definition.area.persistence.triggers[0].action.damage[0].saveOutcomePolicy.success;
+  assertReads(success, {
+    // "must succeed ... or take" is no damage on a success, whatever dnd5e's onSave.
+    reads: [{name: "or take", text: HEDGE, expected: "none"}, {name: "on a failure only", text: POOL, expected: "none"},
+      {name: "halved", text: POOL.replace("on a failure", "on a failure or half as much damage on a success"), expected: "half"},
+      {name: "half the damage", text: POOL.replace("on a failure", "on a failure or half the damage on a success"), expected: "half"},
+      {name: "Success: Half damage", text: POOL.replace("</p>", " Success: Half damage.</p>"), expected: "half"}],
+    misses: [{name: "not a hazard", text: HEDGE.replace(" for the first time on a turn", "")}]});
+  // Its failure's "can't cast spells or take the Magic action": Befuddled's Forbid on the effect it gives.
+  const blank = {_id: "effpool000000000", name: "Test Pool Curse", type: "base", transfer: false, statuses: [], changes: [],
+    duration: {seconds: 864000}, description: ""};
+  const curse = text => actions(hazard(text, [blank]))[0]?.system.definition.area.persistence.triggers[0].action.effects?.[0]?.ruleElements;
+  const CURSED = POOL.replace("on a failure.", "on a failed save. On a failed save, the creature also can't cast spells or take the Magic action for 10 days.");
+  assertReads(curse, {
+    reads: [{name: "no spells or Magic action", text: CURSED, expected: [{schemaVersion: 1, id: "no-spells-or-magic", type: "Forbid",
+      data: {actions: {tagsAny: ["spell", "magical"]}}}]}],
+    misses: [{name: "only spells", text: CURSED.replace(" or take the Magic action", "")},
+      {name: "a ward saying it can", text: CURSED.replace("also can't cast spells", "can still cast spells")}],
+    none: []});
+  // "An affected creature can ... without suffering any additional effects": its effect marks it, and the trigger leaves a
+  // marked creature out, so one already cursed is not saved, damaged or cursed again as each turn starts in it.
+  const SPARED = CURSED.replace("</p>", " An affected creature can wade in the pool without suffering any additional effects.</p>");
+  const sprung = text => actions(hazard(text, [blank]))[0]?.system.definition.area.persistence.triggers[0].action;
+  assertReads(text => sprung(text)?.targeting?.eligible, {
+    reads: [{name: "an affected creature spared", text: SPARED, expected: {missingCondition: "test-hazard-affected"}}],
+    misses: [{name: "no such words", text: CURSED}, {name: "an unaffected one", text: SPARED.replace("An affected creature", "A creature")}]});
+  assert.deepEqual([sprung(SPARED).effects[0].statuses, sprung(CURSED).effects[0].statuses], [["test-hazard-affected"], undefined],
+    "its effect carries the mark only when spared");
+  valid(actions(hazard(SPARED, [blank]))[0]);
+});
+
+test("any damaging save whose sentence gives a condition with its damage gets it, not another activity's", () => {
+  const SENTENCE = "<p>A creature that drinks it must succeed on a DC 13 Constitution saving throw or take 2 (1d4) Poison damage and have the Poisoned condition.</p>";
+  const tonic = (text, extra={}) => convertItem(doc("consumable", "Test Tonic", "test-tonic", {description: {value: text}, activities: {
+    a: activity("save", {_id: "acttonic", save: {ability: ["con"], dc: {calculation: "", formula: "13"}},
+      damage: {onSave: "none", parts: [{number: 1, denomination: 4, types: ["poison"]}]}}), ...extra}}));
+  assertReads(text => actions(tonic(text)).find(item => item.system.definition.save?.ability === "fortitude")?.system.definition.effects, {
+    reads: [{name: "a condition after its damage", text: SENTENCE,
+      expected: [{id: "effect-1", type: "condition", conditionId: "poisoned", saveOutcomePolicy: "failure"}]}],
+    misses: [{name: "damage only", text: SENTENCE.replace(" and have the Poisoned condition", "")},
+      // The sentence names another save's ability and damage: its condition is that save's.
+      {name: "another activity's sentence", text: SENTENCE.replace("Constitution", "Wisdom").replace("Poison damage", "Psychic damage")}]});
+});
+
+
 test("a golem made over days is still summoned, spending the manual's one use (its long activation is informational)", () => {
   const golem = name => activity("summon", {_id: `act${name.toLowerCase()}`, name: `Create ${name} Golem`, activation: {type: "special"},
     profiles: [{count: "", uuid: `Compendium.dnd5e.actors24.Actor.${name.toLowerCase()}`}]});
@@ -435,11 +548,16 @@ test("Summon Dragon: its caster chooses a Shared Resistance; the spirit's own ac
   assert.deepEqual(shared.notes, []);
 
   const companion = convertItem(doc("feat", "Dragon Companion", "dragon-companion", {uses: {max: "1", recovery: [{period: "lr", type: "recoverAll"}]},
+    description: {value: "<p>You can cast @UUID[Compendium.dnd5e.spells24.Item.phbsplSummonDrag]{Summon Dragon} once without a spell slot.</p>"
+      + "<p>Whenever you start casting the spell, you can modify it so that it doesn't require Concentration. If you do so, the spell's"
+      + " duration becomes 1 minute for that casting.</p>"},
     activities: {a: passive("utility", {name: "Expend Use"})}}));
   const [feature] = companion.items;
   assert.deepEqual(feature.flags.wildpath.freeCast, {spells: ["summon-dragon"], resourceId: "free-cast.dragon-companion"});
   assert.deepEqual(feature.system.ruleElements.map(rule => rule.data.resourceId), ["free-cast.dragon-companion"], "its dnd5e uses are this pool");
-  assert.deepEqual(companion.notes, ["free cast: Summon Dragon without Concentration (1 minute) is by hand"]);
+  // Its cast without Concentration is its cast option (gap framework 4); only its cast without a Material component is by hand.
+  assert.deepEqual(feature.flags.wildpath.castOption.effects, [{type: "set-duration", duration: {value: 1, units: "minutes"}, concentration: false}]);
+  assert.deepEqual(companion.notes, ["free cast: Summon Dragon without a Material component is by hand"]);
   assert.equal(noteReason(companion.notes[0]), "free cast: an option of its cast (by hand)");
 });
 
@@ -450,8 +568,10 @@ test("Robe of Scintillating Colors: its light and Disadvantage on its wearer, th
       b: activity("utility", {_id: "acthues", name: "Display Dazzling Hues", consumption: {targets: [{type: "itemUses", value: "1"}]},
         target: {template: {type: "radius", size: "30"}, affects: {type: "self"}}})}}, [{_id: "stun", name: "Stunned", statuses: ["stunned"]}]));
   const hues = actions(robe).find(item => item.name.endsWith("(Display Dazzling Hues)"));
-  const {save, area, effects} = hues.system.definition;
+  const {save, area, effects, targeting} = hues.system.definition;
   assert.deepEqual([save, area.shape, area.size.value], [{ability: "wits", dc: {value: 15}}, "emanation", 30]);
+  // "each creature in the Bright Light that can see you" (Q75): only one that sees its wearer, lit by the robe, saves.
+  assert.deepEqual(targeting.eligible, {equals: {path: "seesLitSource", value: true}});
   assert.deepEqual(effects.map(effect => [effect.conditionId ?? effect.appliesTo, effect.duration]),
     [["stunned", {value: 1, units: "rounds", expiry: "sourceTurnEnd"}], ["source", {value: 1, units: "rounds", expiry: "sourceTurnEnd"}]]);
   assert.deepEqual(effects[1].ruleElements.map(rule => rule.type), ["GrantLight", "RollMode"]);
@@ -572,9 +692,12 @@ test("a summoned creature's move its summoner pays for (an Arcane Eye's Move); a
       traits: {size: "med"}}});
   const move = doc("feat", "Move", "move", {description: {value: "<p>As a Bonus Action, you can move the eye up to 30 feet in any direction.</p>"},
     activities: {a: activity("utility", {activation: {type: "bonus", condition: "Bonus Action used by summoner"}})}});
-  const eye = convertActor(creature("Arcane Eye", move)).actor.items.find(item => item.name === "Move").system.definition;
+  const eyeActor = convertActor(creature("Arcane Eye", move)).actor;
+  const eye = eyeActor.items.find(item => item.name === "Move").system.definition;
   assert.deepEqual([eye.costs, eye.controllerCosts], [{allOf: []}, {allOf: [{capability: "bonus-action", amount: 1}]}]);
-  assert.deepEqual(eye.effects[0].ruleElements[0].data, {domains: ["speed.dash"], modifierType: "untyped", value: 1}, "its Speed's worth: a Dash");
+  assert.deepEqual(eye.effects[0].ruleElements.map(rule => rule.data), [{domains: ["resources.movement.max"], modifierType: "untyped",
+    value: 30}], "30 feet of movement, and no ram");
+  assert.equal(eyeActor.system.resources.movement.base, 0, "no Speed of its own: it moves only when its summoner moves it (Q99 (c))");
   const aura = doc("feat", "Darkness Aura", "darkness-aura", {activities: {a: activity("utility", {range: {units: "self"},
     target: {template: {type: "radius", size: "15", units: "ft"}, affects: {}}, duration: {units: "minute", value: "10", concentration: true}})}});
   const dark = convertActor(creature("Darkmantle", aura)).actor.items.find(item => item.name === "Darkness Aura").system.definition;
@@ -610,12 +733,75 @@ test("a spell's damage at the start of each turn grows with a higher slot, as a 
   assert.deepEqual(realGapNotes(strike.notes), []);
 });
 
+test("a starting count dnd5e rolls with a one-use passive activity is its pool's rolled start (a Necklace of Fireballs' beads)", () => {
+  const necklace = (spent, determine={}) => convertItem(doc("equipment", "Test Necklace", "test-necklace", {uses: {max: "9", spent, recovery: []},
+    activities: {
+      a: passive("utility", {_id: "actdetermine", name: "Determine Number of Beads", uses: {max: "1", spent: 0, recovery: []},
+        consumption: {targets: [{type: "itemUses", value: "-1d6 - 3", target: ""}, {type: "activityUses", value: "1"}]}, ...determine}),
+      b: activity("utility", {_id: "actthrow", name: "Throw Bead", consumption: {targets: [{type: "itemUses", value: "1", target: ""}]}})}}));
+  const rolled = necklace(9);
+  const [throwBead] = actions(rolled);
+  assert.deepEqual(actions(rolled).map(item => item.name), ["Test Necklace (Throw Bead)"], "the roll is no use of its own");
+  assert.deepEqual(throwBead.system.ruleElements[0].data.current,
+    {type: "add", terms: [{type: "dice", number: 1, faces: 6}, {type: "constant", value: 3}]});
+  assert.equal(rolled.notes.some(note => note.includes("Determine Number of Beads")), false);
+  assert.equal(actions(necklace(0))[0].system.ruleElements[0].data.current, undefined, "uses not starting spent: starts full");
+  assert.equal(actions(necklace(9, {activation: {type: "action", override: false}}))[0].system.ruleElements[0].data.current, undefined,
+    "an activated give-back is a use, not its start");
+
+  // Uses starting full, never regained, that a utility use doing nothing else spends dice of (a Deck of Illusions' missing
+  // cards): its maximum less those dice. Recovered uses, or a use doing more, keep their start.
+  const deck = (identifier, {recovery=[], count={}}={}) => convertItem(doc("equipment", "Test Deck", identifier, {uses: {max: "34", spent: 0, recovery},
+    activities: {
+      a: activity("utility", {_id: "actcount", name: "Count Number of Cards", uses: {max: "1", spent: 0, recovery: []},
+        consumption: {targets: [{type: "itemUses", value: "1d20 - 1", target: ""}]}, ...count}),
+      b: activity("utility", {_id: "actdraw", name: "Draw Card", consumption: {targets: [{type: "itemUses", value: "1", target: ""}]}})}}));
+  const counted = deck("test-deck");
+  assert.deepEqual(actions(counted).map(item => item.name), ["Test Deck (Draw Card)"]);
+  assert.deepEqual(actions(counted)[0].system.ruleElements[0].data.current, {type: "subtract", terms: [{type: "constant", value: 34},
+    {type: "subtract", terms: [{type: "dice", number: 1, faces: 20}, {type: "constant", value: 1}]}]});
+  assert.equal(actions(deck("test-deck", {recovery: [{period: "dawn", type: "recoverAll"}]})).length, 2, "regained uses: a use of its own");
+  assert.equal(actions(deck("test-deck", {count: {effects: [{_id: "x"}]}})).length, 2, "a use doing more is a use");
+  // Where dnd5e's spend misses the text's range, the text's count (Marvelous Pigments' 1d4 pots).
+  assert.deepEqual(actions(deck("marvelous-pigments"))[0].system.ruleElements[0].data.current, {type: "dice", number: 1, faces: 4});
+});
+
+test("an activity's own paragraph saying \"when you hit\" stays a hit offer beside its activation's condition", () => {
+  const band = convertItem(doc("equipment", "Searing Band", "searing-band", {description: {value:
+    "Searing Strike. When you hit a creature with a weapon, the target takes an extra 1d6 Fire damage."},
+  activities: {a: activity("damage", {name: "Searing Strike", activation: {type: "special", condition: "Hit a creature"},
+    damage: {parts: [{number: 1, denomination: 6, types: ["fire"]}]}})}}));
+  assert.ok(band.items.some(item => (item.system.ruleElements ?? []).some(rule => (rule.type === "Trigger") && (rule.data.event === "attack.hit"))),
+    "its paragraph is the whole text, from its first letter, and still its own");
+});
+
 test("an item's summon adds its wielder's ability (a Dancing Sword's Strength) to its attacks' damage", () => {
   const sword = convertItem(doc("weapon", "Dancing Sword", "dancing-sword", {activities: {a: activity("summon", {name: "Activate Sword: Stength",
     profiles: [{uuid: "Compendium.dnd5e.actors24.Actor.dmgDancingSword0"}], summon: {mode: ""}, bonuses: {attackDamage: "@mod"}})}}),
   {creatures: {dmgDancingSword0: "Compendium.wildpath.srd-creatures.Actor.dmgDancingSword0"}});
   assert.deepEqual(actions(sword)[0].system.definition.summon.bonuses, {attackDamage: {type: "ability-modifier", ability: "might"}});
   assert.deepEqual(realGapNotes(sword.notes), []);
+});
+
+test("a summon's Hit Points set from its summoner's current ones (Split: half the original's, rounded down)", () => {
+  const split = (hp, text="") => convertItem(doc("feat", "Split", "split", {description: {value: text}, activities: {a: activity("summon", {name: "Split",
+    profiles: [{uuid: "Compendium.dnd5e.actors24.Actor.mmBlackPudding00", count: "2"}], summon: {mode: ""}, bonuses: {hp}})}}),
+  {creatures: {mmBlackPudding00: "Compendium.wildpath.srd-creatures.Actor.mmBlackPudding00"}});
+  const own = {type: "context", path: "summon.hp"};
+  const current = {type: "resource-current", resource: "health"};
+  assertReads(hp => actions(split(hp))[0].system.definition.summon.bonuses?.hp, {reads: [
+    {name: "Split", text: "-@summon.attributes.hp.value + floor(@attributes.hp.value / 2)", expected: {type: "subtract",
+      terms: [{type: "divide", numerator: current, denominator: {type: "constant", value: 2}, round: "floor"}, own]}},
+    {name: "a copy with its summoner's Hit Points", text: "-@summon.attributes.hp.value + @attributes.hp.value",
+      expected: {type: "subtract", terms: [current, own]}}],
+  misses: [{name: "a lone negative term", text: "-@summon.attributes.hp.value"}, {name: "an unread path", text: "@details.cr"}]});
+  const converted = split("-@summon.attributes.hp.value + floor(@attributes.hp.value / 2)");
+  valid(actions(converted)[0]);
+  assert.deepEqual(realGapNotes(converted.notes), [], "no \"what it gains\" note");
+  // What the bonus leaves undone stays an honest note: the original is not removed nor the copies shrunk.
+  const splitting = split("-@summon.attributes.hp.value + floor(@attributes.hp.value / 2)",
+    "<p>The ooze splits into two new oozes, each a size smaller, sharing its Hit Points.</p>");
+  assert.deepEqual(realGapNotes(splitting.notes), ["summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"]);
 });
 
 test("Fire Opal Flames enchant a weapon and leave the helm's other uses; a Dagger of Venom's coating; an Oathbow's sworn enemy", () => {
@@ -627,6 +813,51 @@ test("Fire Opal Flames enchant a weapon and leave the helm's other uses; a Dagge
   assert.deepEqual(flames.effects[0].ruleElements.map(rule => [rule.type, rule.predicate ?? null]),
     [["ExtraDamage", {tagsAny: ["weapon:{{weapon}}"]}], ["GrantLight", null]]);
   assert.ok(actions(helm).some(item => item.name.includes("Explosive Emanation")), "its other uses stay");
+  // Q18 5: its gems are four pools, rolled once (Q92 (c)), spent by its casts and needed by its powers; its emanation deals one
+  // Radiant per gem left, once, and is no hit offer though its text says "When you hit with an attack using the blazing weapon".
+  // A second Action of the spell (as Wall of Fire's Ring) spends its gem too; a later use spending no slot (as Prismatic
+  // Spray's Indigo save) is carried at its own cost.
+  const ball = (name, data={}) => activity("save", {_id: `act${name}`, name, save: {ability: "dex", dc: {calculation: "spellcasting"}},
+    damage: {onSave: "half", parts: [{number: 8, denomination: 6, types: ["fire"]}]}, ...data});
+  const fireball = doc("spell", "Fireball", "fireball", {level: 3, activities: {a: ball(""), b: ball("Twin"),
+    c: ball("Later", {consumption: {spellSlot: false, targets: []}})}});
+  fireball._id = "phbsplFireball00";
+  const gems = convertItem(doc("equipment", "Helm of Brilliance", "helm-of-brilliance", {attunement: "required", description: {value:
+    "<p><strong>Fire Opal Flames.</strong> When you hit with an attack using the blazing weapon, the target takes an extra 1d6 Fire damage.</p>"
+    + "<p><strong>Taking Fire Damage.</strong> On a roll of 1, the helm emits beams of light from its remaining gems and is then destroyed.</p>"},
+  activities: {
+    a: activity("enchant", {name: "Fire Opal Flames", effects: [{_id: "flames"}]}),
+    b: activity("cast", {_id: "actcastfire", spell: {uuid: "Compendium.dnd5e.spells24.Item.phbsplFireball00", level: "3",
+      challenge: {save: 18, override: true}}}),
+    c: activity("save", {_id: "actblast", name: "Explosive Emanation", activation: {type: "special", condition: "Take Fire damage from failing a saving throw"},
+      save: {ability: "dex", dc: {formula: "17"}}, target: {override: false, template: {type: "radius", size: "60", units: "ft"}, affects: {type: "creature"}},
+      damage: {onSave: "half", parts: [{number: null, denomination: null, bonus: "@scaling", types: ["radiant"]}]}})}},
+  [{_id: "flames", name: "Burst Into Flames", type: "enchantment"},
+    {_id: "rubyeffect000000", name: "Ruby Resistance", transfer: true, changes: [{key: "system.traits.dr.value", mode: 2, value: "fire"}]}]),
+  {spells: {phbsplFireball00: fireball}});
+  const [gear] = gems.items;
+  const pools = gear.system.ruleElements.filter(rule => rule.type === "GrantResource").map(rule => rule.data);
+  assert.deepEqual(pools.map(pool => [pool.resourceId, pool.maximum, pool.current.number, pool.current.faces, pool.recovery]),
+    [["helm-of-brilliance-diamond", 10, 1, 10, "none"], ["helm-of-brilliance-ruby", 20, 2, 10, "none"],
+      ["helm-of-brilliance-fire-opal", 30, 3, 10, "none"], ["helm-of-brilliance-opal", 40, 4, 10, "none"]]);
+  assert.deepEqual(gear.system.ruleElements.find(rule => rule.type === "GrantResistance").predicate,
+    {poolLeft: "helm-of-brilliance-ruby"}, "Ruby Resistance while it has a ruby");
+  const cast = actions(gems).find(item => item.name === "Helm of Brilliance: Fireball").system.definition;
+  assert.deepEqual(cast.costs.allOf.at(-1), {capability: "helm-of-brilliance-fire-opal", amount: 1}, "a fire opal per Fireball");
+  assert.deepEqual(actions(gems).find(item => item.name === "Helm of Brilliance: Fireball (Twin)").system.definition.costs.allOf.at(-1),
+    {capability: "helm-of-brilliance-fire-opal", amount: 1});
+  assert.deepEqual(actions(gems).find(item => item.name === "Helm of Brilliance: Fireball (Later)").system.definition.costs,
+    {allOf: [{capability: "action", amount: 1}]});
+  assert.deepEqual(actions(gems).find(item => item.name.includes("Fire Opal")).system.definition.requires,
+    {poolLeft: "helm-of-brilliance-fire-opal"});
+  const blast = actions(gems).find(item => item.name.includes("Explosive Emanation"));
+  valid(blast);
+  assert.deepEqual(blast.system.definition.damage[0].expression.terms.map(term => [term.type, term.resource]),
+    pools.map(pool => ["resource-current", pool.resourceId]));
+  assert.deepEqual(blast.system.definition.damage[0].saveOutcomePolicy, {success: "none", failure: "full"}, "struck by a beam or not");
+  assert.deepEqual(blast.system.definition.costs.allOf, [{capability: "helm-of-brilliance-explosive-emanation", amount: 1}], "once");
+  assert.equal(blast.system.ruleElements.some(rule => rule.type === "Trigger"), false, "no reaction to its wearer's every hit");
+  assert.deepEqual(realGapNotes(blast.flags.wildpath.conversion.notes).map(noteReason).length, 1, "its d20 and destruction by hand");
   const dagger = convertItem(doc("weapon", "Dagger of Venom", "dagger-of-venom", {description: {value: "<p>You can take a Bonus Action to "
     + "magically coat the blade with poison.</p>"}, activities: {
     a: activity("enchant", {name: "Coat Blade with Poison", activation: {type: "bonus"}, effects: [{_id: "coat"}]}),
@@ -715,6 +946,108 @@ test("Tree Stride teleports as far as both of its distances; Fey Step takes its 
   assert.deepEqual(stride.notes, []);
 });
 
+test("a teleport taking one willing creature of its choice within 5 feet along takes it (gap F3, read-movement)", () => {
+  // Synthetic wordings in the Dire Worg's Warp Step's shape (dnd5e lookups, or the words they stand for).
+  const definitionOf = (affects={type: "willing", count: "1", special: "within 5 feet"}) => text => {
+    const result = convertItem(doc("feat", "Warp Step", "warp-step", {description: {value: `<p>${text}</p>`}, activities: {a: activity("utility", {
+      activation: {type: "bonus"}, range: {value: "30", units: "ft"}, target: {override: false, template: {}, affects}})}}));
+    return actions(result)[0]?.system.definition;
+  };
+  const near = affects => text => {
+    const definition = definitionOf(affects)(text);
+    return definition?.teleport?.withTargets ? [definition.teleport, definition.targeting, definition.range] : null;
+  };
+  const taken = [{distance: 30, withTargets: true}, {type: "single", required: false, count: 1, notHostile: true, notSelf: true},
+    {type: "ranged", normal: {value: 5, unit: "ft"}}];
+  assertReads(near(), {
+    reads: [
+      {name: "lookups", text: "The hound teleports, along with [[lookup @target.affects.labels.statblock activity=x]] of its choice within "
+        + "[[lookup @target.affects.special activity=x]] of it, up to [[lookup @range.value activity=x]] feet to a space it can see.", expected: taken},
+      {name: "words", text: "The hound teleports, along with one willing creature of its choice within 5 feet of it, up to 30 feet.", expected: taken}],
+    misses: [
+      {name: "alone", text: "The hound teleports up to 30 feet to an unoccupied space it can see."},
+      {name: "farther", text: "The hound teleports, along with one willing creature of its choice within 10 feet of it, up to 30 feet."}]});
+  // More creatures, or farther ones, stay by hand: no teleport read at all, not one leaving the creature behind.
+  assert.equal(definitionOf()("The hound teleports, along with one willing creature of its choice within 10 feet of it, up to 30 feet.")
+    ?.teleport, undefined, "10 feet in words");
+  const lookups = "The hound teleports, along with [[lookup @target.affects.labels.statblock activity=x]] of its choice within "
+    + "[[lookup @target.affects.special activity=x]] of it, up to [[lookup @range.value activity=x]] feet.";
+  assert.equal(definitionOf({type: "willing", count: "2", special: "within 5 feet"})(lookups)?.teleport, undefined, "two creatures");
+  assert.equal(definitionOf({type: "willing", count: "1", special: "within 10 feet"})(lookups)?.teleport, undefined, "10 feet");
+});
+
+test("a use giving its user a Speed for a while is that Speed's effect, behind a dim-light requirement (gap F3, read-movement)", () => {
+  // Synthetic wordings in the shape of Steps of Night and Psi-Powered Leap (our own words).
+  const convert = (text, effects=[]) => convertItem(doc("feat", "Night Flight", "night-flight", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("utility", {activation: {type: "bonus"}, effects})}}));
+  const read = text => {
+    const definition = actions(convert(text))[0].system.definition;
+    return definition.effects ? [definition.requires ?? null, definition.effects[0].duration, definition.effects[0].ruleElements[0].data] : null;
+  };
+  const speed = {type: "context", path: "actorSystem.resources.movement.max"};
+  assertReads(read, {
+    reads: [
+      {name: "dim light, a minute", text: "As a bonus action when you are in dim light or darkness, you can magically give yourself a flying speed "
+        + "equal to your walking speed for 1 minute.", expected: [{not: {equals: {path: "inBrightLight", value: true}}}, {value: 1, units: "minutes"},
+        {mode: "fly", distance: speed}]},
+      {name: "twice, this turn", text: "You leap with your mind. You gain a flying speed equal to twice your walking speed until the end of the current turn.",
+        expected: [null, {value: 0, units: "turns", expiry: "turnEnd"}, {mode: "fly", distance: {type: "multiply", terms: [{type: "constant", value: 2}, speed]}}]},
+      {name: "2024 casing", text: "You gain a Swim Speed equal to your Speed for 10 minutes.", expected: [null, {value: 10, units: "minutes"},
+        {mode: "swim", distance: speed}]}],
+    misses: [
+      {name: "no duration", text: "You gain a flying speed equal to your walking speed."},
+      {name: "another condition", text: "While you are raging, you gain a climbing speed equal to your walking speed for 1 minute."},
+      {name: "a number", text: "You gain a flying speed of 30 feet for 1 minute."},
+      {name: "a qualifier after it", text: "You gain a climbing speed equal to your walking speed for 1 hour, but only on ice."},
+      {name: "another clause before it", text: "You take 1d10 necrotic damage and gain a flying speed equal to your walking speed for 1 minute."}]});
+  assert.deepEqual(convert("You gain a flying speed equal to your walking speed for 1 minute.").notes, []);
+  assert.deepEqual(convert("You gain a flying speed equal to your walking speed for 1 minute. You can use this trait a number of times equal to "
+    + "your proficiency bonus, and you regain all expended uses when you finish a long rest.").notes, []);
+  // Another rule beside the grant is by hand, not dropped.
+  assert.deepEqual(convert("You gain a flying speed equal to your walking speed for 1 minute. While you fly, you have resistance to radiant damage.")
+    .notes, ["speed: the rest of its text is by hand"]);
+  // Another way to pay for it again stays by hand; a use with an effect of its own is that effect's, not this read's.
+  assert.deepEqual(convert("You gain a flying speed equal to twice your walking speed until the end of the current turn. You can't do so again until "
+    + "you finish a Short Rest, unless you expend a Psionic Energy die to do so.").notes,
+  ["cost: taking it again by spending what its text names instead of its use is by hand"]);
+  const withEffect = actions(convert("You gain a flying speed equal to your walking speed for 1 minute.", [{_id: "nofx0000000000000"}]))[0];
+  assert.notEqual(withEffect.system.definition.effects?.[0]?.ruleElements?.[0]?.type, "GrantMovement");
+});
+
+test("a used utility on a trait moving through creatures is that trait; an effect that only hovers takes its text's fly Speed (gap F3, read-movement)", () => {
+  const passage = activation => convertItem(doc("feat", "Phase Through", "phase-through", {description: {value: "<p>The spirit can move through "
+    + "other creatures and objects as if they were difficult terrain.</p>"}, activities: {a: activity("utility", {activation: {type: activation}})}}));
+  for ( const activation of ["action", ""] ) {
+    const result = passage(activation);
+    assert.deepEqual(actions(result), [], activation || "passive");
+    assert.deepEqual(result.items[0].system.ruleElements.map(rule => rule.data.domains[0]), ["occupancy.pass", "occupancy.difficult"]);
+    assert.deepEqual(result.notes, [], activation || "passive");
+  }
+  // One spending a use or lasting a while is a limited form, not always-on passage: it keeps its Action and by-hand note.
+  const text = {value: "<p>You become ghostly. You can move through other creatures and objects as if they were difficult terrain.</p>"};
+  for ( const [name, system, data] of [["a use", {uses: {max: "1", recovery: [{period: "lr"}]}}, {consumption: {targets: [{type: "itemUses", value: "1"}]}}],
+    ["uses alone", {uses: {max: "1", recovery: [{period: "lr"}]}}, {}], ["a minute", {}, {duration: {value: "1", units: "minute"}}]] ) {
+    const result = convertItem(doc("feat", "Ghost Form", "ghost-form", {description: text, ...system,
+      activities: {a: activity("utility", {activation: {type: "bonus"}, ...data})}}));
+    assert.equal(actions(result).length, 1, name);
+    assert.match(result.notes[0], /^not automated/u, name);
+  }
+  // A utility on a trait saying nothing of creatures' spaces is still its own Action.
+  assert.equal(actions(convertItem(doc("feat", "Phase Out", "phase-out", {description: {value: "<p>The spirit fades from sight.</p>"},
+    activities: {a: activity("utility")}}))).length, 1);
+
+  const ring = text => convertItem(doc("equipment", "Wind Band", "wind-band", {type: {value: "ring"}, description: {value: `<p>${text}</p>`}},
+    [{_id: "windbandhover000", name: "Wind Band", transfer: true, disabled: false, changes: [{key: "system.attributes.movement.hover", value: "1", mode: 5}]}]));
+  assertReads(text => ring(text).items[0].system.ruleElements.find(rule => rule.type === "GrantMovement")?.data, {
+    reads: [
+      {name: "2024", text: "While wearing this ring, you have a Fly Speed equal to your Speed and can hover.",
+        expected: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}, hover: true}},
+      {name: "2014", text: "While wearing this ring, you have a flying speed equal to your walking speed and can hover.",
+        expected: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}, hover: true}}],
+    misses: [{name: "a number", text: "While wearing this ring, you have a Fly Speed of 30 feet and can hover."}]});
+  assert.deepEqual(ring("You can hover.").notes, ["effect: \"Wind Band\" hovers without a fly Speed of its own, not converted"]);
+});
+
 test("a form that loses a Speed, a toggled form effect, a swallow with no save, and Elixir of Health's conditions and contagions", () => {
   const self = {override: false, template: {}, affects: {type: "self"}};
   const succubus = convertItem(doc("feat", "Shape-Shift", "shape-shift", {description: {value: "<p>Its game statistics are the same in each form, except "
@@ -751,6 +1084,23 @@ test("Expeditious Retreat: its cast is a Dash and its marker; the Bonus Action D
   valid(again);
   assert.equal(evaluatePredicate(again.system.definition.requires, {conditions: ["expeditious-retreat"]}).ok, true);
   assert.equal(evaluatePredicate(again.system.definition.requires, {conditions: []}).ok, false);
+  // A Hide again keeps 2024 Hide's own place requirement beside the marker (Q118 (b) default).
+  const veil = convertItem(doc("spell", "Veil Step", "veil-step", {level: 1, preparation: {mode: "prepared"}, duration: {value: "1", units: "minute"},
+    activation: {type: "bonus"}, description: {value: "<p>You take the Hide action, and until the spell ends, you can take that action again as a "
+      + "Bonus Action.</p>"}, activities: {a: activity("utility", {activation: {type: "bonus"}})}}));
+  const [, hideAgain] = actions(veil);
+  assert.deepEqual(hideAgain.system.definition.requires.all[1], {hasCondition: "veil-step"});
+  assert.deepEqual(Object.keys(hideAgain.system.definition.requires.all[0]), ["any"], "Hide's own: Heavily Obscured or cover");
+  valid(hideAgain);
+});
+
+test("a feature letting its creature Hide where 2024 Hide's own requirement would not is noted by hand (Naturally Stealthy)", () => {
+  const stealthy = convertItem(doc("feat", "Naturally Stealthy", "naturally-stealthy", {description: {value: "<p>You can take the &amp;Reference[Hide] action "
+    + "even when you are obscured only by a creature that is at least one size larger than you.</p>"}}));
+  const mask = convertItem(doc("feat", "Mask of the Wild", "mask-of-the-wild", {description: {value: "<p>You can attempt to hide even when you are "
+    + "only lightly obscured by foliage, heavy rain, falling snow, mist, and other natural phenomena.</p>"}}));
+  for ( const result of [stealthy, mask] ) assert.deepEqual(realGapNotes(result.notes).map(noteReason), ["common action: what else its text adds (by hand)"]);
+  assert.deepEqual(convertItem(doc("feat", "Lurker", "lurker", {description: {value: "<p>You take the Hide action.</p>"}})).notes, []);
 });
 
 test("Gloves of Missile Snaring take 1d10 + Dexterity off a ranged weapon's hit; Attack Deflection's +5 AC is read from its text", () => {
@@ -870,9 +1220,10 @@ test("an enchantment that only makes its base item into the document it is on le
 });
 
 // A magic item made from a base item: its one enchantment, which dnd5e leaves no activation, carries every other activity.
-const madeFrom = ({name="Test Blade", identifier="test-blade", type="weapon", effects, others={}, activation=""}) => doc(type, name, identifier, {
-  properties: ["mgc"], description: {value: "<p>When you hit a creature with an attack using this magic weapon, the target must succeed on a DC 15 "
-    + "Constitution saving throw or be unable to regain Hit Points.</p>"},
+const madeFrom = ({name="Test Blade", identifier="test-blade", type="weapon", effects, others={}, activation="",
+  text="When you hit a creature with an attack using this magic weapon, the target must succeed on a DC 15 Constitution saving throw or be "
+    + "unable to regain Hit Points."}) => doc(type, name, identifier, {
+  properties: ["mgc"], description: {value: `<p>${text}</p>`},
   activities: {...others, e: passive("enchant", {_id: "actenchant", name, activation: {type: activation, override: false},
     effects: effects.filter(entry => !entry.type).map(({_id, riders}) => ({_id, riders: {activity: Object.values(others).map(entry => entry._id), effect: [], item: [], ...riders}}))})}},
 effects.map(({_id, name: effectName=name, changes, type: effectType="enchantment"}) => ({_id, name: effectName, type: effectType, transfer: true,
@@ -880,31 +1231,71 @@ effects.map(({_id, name: effectName=name, changes, type: effectType="enchantment
 const enchantOf = result => actions(result).find(item => item.system.definition.enchant)?.system.definition ?? null;
 
 test("a magic item made from a base item is its enchantment's template, with what its enchantment carries", () => {
-  const bonus = [["name", "{} of Testing"], ["system.properties", "mgc", "add"], ["system.magicalBonus", 2, "upgrade"]];
+  const bonus = [["name", "{} of Testing"], ["system.properties", "mgc", "add"], ["system.magicalBonus", 2, "upgrade"], ["system.attunement", "required"]];
   const luck = passive("utility", {_id: "actluck", name: "Luck"});
-  const blade = convertItem(madeFrom({effects: [{_id: "bladeenchant0000", changes: bonus}], others: {a: luck}}));
+  const wish = activity("utility", {_id: "actwish", name: "Wish", activation: {type: "action"}});
+  const blade = convertItem(madeFrom({effects: [{_id: "bladeenchant0000", changes: bonus}], others: {a: luck, b: wish}}));
   const enchant = enchantOf(blade);
   assert.deepEqual([enchant.costs, enchant.configuration[0].optionsFrom, enchant.enchant.limit],
     [{allOf: []}, {type: "gear", kinds: ["weapon"]}, {type: "constant", value: 1}]);
   assert.deepEqual(enchant.enchant.effects[0].ruleElements.map(rule => [rule.data.domains[0], rule.data.value, rule.predicate.tagsAny[0]]),
     [["attack", 2, "weapon:{{host}}"], ["damage", 2, "weapon:{{host}}"]]);
   assert.equal(blade.notes.includes("\"Test Blade\" is passive or triggered: not automated"), false);
+  // A base weapon has no attunement of its own: its binding is attuned (Q43 (b)), and what it carries is used only through
+  // that binding (Q43 (c)).
+  assert.equal(enchant.enchant.attunement, true);
+  assert.deepEqual(actions(blade).find(item => item.name.includes("Wish")).system.definition.requires,
+    {equals: {path: "enchantments.test-blade", value: true}});
   assert.ok(blade.notes.includes("\"Luck\" is passive or triggered: not automated"), "its other activities stay its own");
   valid(actions(blade).find(item => item.system.definition.enchant));
   // Not one with an activation of its own (an Oathbow's), nor one whose riders leave an activity out.
   assert.equal(enchantOf(convertItem(madeFrom({effects: [{_id: "bladeenchant0000", changes: bonus, riders: {activity: []}}], others: {a: luck}}))), null);
+  // Yet an Oathbow's binding, which needs attunement, gates what the bow carries as a template's does (Swear Oath).
+  const oathDoc = madeFrom({name: "Test Bow", identifier: "test-bow", activation: "action",
+    effects: [{_id: "bladeenchant0000", changes: bonus}], others: {b: wish}});
+  oathDoc.system.attunement = "required";
+  const oath = convertItem(oathDoc);
+  assert.equal(enchantOf(oath).enchant.attunement, true);
+  assert.deepEqual(actions(oath).find(item => item.name.includes("Wish")).system.definition.requires,
+    {equals: {path: "enchantments.test-bow", value: true}});
+  // Flame Tongue's attunement sits on a template restating the weapon itself, beside Engulf in Flames: Engulf's binding
+  // stands for the item, so it carries the attunement, and nothing is noted.
+  const flameDoc = doc("weapon", "Test Blade", "test-blade", {attunement: "required", properties: ["mgc"], activities: {
+    t: passive("enchant", {_id: "acttemplate", name: "Test Blade", effects: [{_id: "templateenchant0", riders: {activity: ["actengulf"], effect: [], item: []}}]}),
+    e: activity("enchant", {_id: "actengulf", name: "Engulf", activation: {type: "bonus", override: false}, restrictions: {type: "weapon"},
+      effects: [{_id: "ablazeenchant000", riders: {activity: [], effect: [], item: []}}]})}}, [
+    {_id: "templateenchant0", name: "Test Blade", type: "enchantment", system: {changes: [{key: "name", value: "Test Blade {}", type: "override"},
+      {key: "system.properties", value: "mgc", type: "add"}, {key: "system.attunement", value: "required", type: "override"}]}},
+    {_id: "ablazeenchant000", name: "Ablaze", type: "enchantment", system: {changes: [{key: "system.damage.parts", value: [["2d6", "fire"]], type: "add"}]}}]);
+  const flame = convertItem(flameDoc);
+  assert.equal(enchantOf(flame).enchant.attunement, true);
+  assert.equal(flame.notes.includes("Test Blade: Requires Attunement is by hand"), false);
+  // Without the template's attunement, nothing carries it.
+  flameDoc.effects[0].system.changes.pop();
+  assert.equal("attunement" in enchantOf(convertItem(flameDoc)).enchant, false);
+  // An attunement no enchantment restates converts to nothing on its binding, which is noted.
+  const tongueDoc = madeFrom({activation: "bonus", effects: [{_id: "bladeenchant0000", changes: bonus.slice(0, 3)}]});
+  tongueDoc.system.attunement = "required";
+  const tongue = convertItem(tongueDoc);
+  assert.equal("attunement" in enchantOf(tongue).enchant, false);
+  assert.ok(tongue.notes.includes("Test Blade: Requires Attunement is by hand"));
+  assert.equal(oath.notes.includes("Test Bow: Requires Attunement is by hand"), false, "not when its binding carries it");
 
   // What its enchantment brings along rides on it, not on the gear (Luck Blade's +1 to saves; a Rod of the Pact Keeper's
   // +1, +2 or +3, one of them, never all three on the rod at once).
-  const tier = value => ({_id: `pactkeeper${value}000000`, name: `Pact Keeper +${value}`, changes: [["name", `{} +${value}`]],
+  const tier = value => ({_id: `pactkeeper${value}000000`, name: `Pact Keeper +${value}`, changes: [["name", `{} +${value}`],
+    ["system.rarity", ["uncommon", "rare", "veryRare"][value - 1]], ["system.attunement", "required"]],
     riders: {effect: [`pactbonus${value}0000000`]}});
   const bonusOf = value => ({_id: `pactbonus${value}0000000`, name: `Pact Keeper Bonus: +${value}`, type: "base",
     changes: [["system.bonuses.rsak.attack", value, "add"], ["system.bonuses.spell.dc", value, "add"]]});
   const rod = convertItem(madeFrom({name: "Test Rod", identifier: "test-rod", type: "equipment", effects: [tier(1), tier(2), tier(3), bonusOf(1),
-    bonusOf(2), bonusOf(3)], others: {a: passive("utility", {_id: "actregain", name: "Regain Spell Slot"})}}));
+    bonusOf(2), bonusOf(3)], others: {a: activity("utility", {_id: "actregain", name: "Regain Spell Slot"})}}));
   const rodEnchant = enchantOf(rod);
-  assert.deepEqual(rodEnchant.configuration.find(choice => choice.id === "enchantment").options.map(option => option.label),
-    ["Pact Keeper +1", "Pact Keeper +2", "Pact Keeper +3"]);
+  assert.deepEqual(rodEnchant.configuration.find(choice => choice.id === "enchantment").options.map(option => [option.label, option.rarity]),
+    [["Pact Keeper +1", "uncommon"], ["Pact Keeper +2", "rare"], ["Pact Keeper +3", "veryRare"]], "each tier its rarity (Q44)");
+  // Gear: its own attunement, which its granted Actions already need; no second one on the binding, nor a binding gate.
+  assert.equal("attunement" in rodEnchant.enchant, false);
+  assert.equal(actions(rod).find(item => item.name.includes("Regain")).system.definition.requires, undefined);
   assert.deepEqual(rodEnchant.enchant.effects.map(effect => effect.ruleElements.map(rule => rule.data.value)), [[1, 1], [2, 2], [3, 3]]);
   assert.deepEqual(rod.items.find(item => item.type === "gear").system.ruleElements, [], "none of them is the rod's own");
 
@@ -912,16 +1303,116 @@ test("a magic item made from a base item is its enchantment's template, with wha
   const blessing = convertItem(doc("feat", "Test Blessing", "test-blessing", {activities: {e: passive("enchant", {restrictions: {type: "weapon"},
     effects: [{_id: "blessingench0000"}]})}}, [{_id: "blessingench0000", name: "Test Blessing", type: "enchantment",
     system: {changes: [{key: "system.magicalBonus", value: 1, type: "upgrade"}]}}]));
-  assert.deepEqual([enchantOf(blessing).configuration[0].optionsFrom.kinds, enchantOf(blessing).enchant.limit], [["weapon"], {type: "constant", value: 1}]);
+  assert.deepEqual([enchantOf(blessing).configuration[0].optionsFrom, enchantOf(blessing).enchant.limit],
+    [{type: "gear", kinds: ["weapon"]}, {type: "constant", value: 1}], "no magical key without its text's word");
 
-  // The qualifiers a template can't read are noted (Rod of the Pact Keeper's, Blessing of Weapon Enhancement's).
+  // The qualifiers a template can't read are noted (Rod of the Pact Keeper's); "one nonmagical weapon" is read (Q45).
   const pact = convertItem(madeFrom({name: "Rod of the Pact Keeper", identifier: "rod-of-the-pact-keeper", type: "equipment",
     effects: [tier(1), bonusOf(1)], others: {a: passive("utility", {_id: "actregain", name: "Regain Spell Slot"})}}));
-  assert.ok(pact.notes.includes("Rod of the Pact Keeper: Warlock spells only, and the rod's own tier (its holder picks +1, +2 or +3), are by hand"));
+  assert.ok(pact.notes.includes("Rod of the Pact Keeper: Warlock spells only is by hand"));
   const enhance = convertItem(doc("feat", "Blessing of Weapon Enhancement", "blessing-of-weapon-enchantment", {activities: {e: passive("enchant",
-    {name: "Enhance Weapon", restrictions: {type: "weapon"}, effects: [{_id: "blessingench0000"}]})}}, [{_id: "blessingench0000",
+    {name: "Enhance Weapon", restrictions: {type: "weapon"}, effects: [{_id: "blessingench0000"}]})},
+  description: {value: "<p>You can use a Magic action to touch one nonmagical weapon.</p>"}}, [{_id: "blessingench0000",
     name: "Blessing", type: "enchantment", system: {changes: [{key: "system.magicalBonus", value: 1, type: "upgrade"}]}}]));
-  assert.ok(enhance.notes.includes("Blessing of Weapon Enhancement: a nonmagical weapon only is by hand"));
+  assert.deepEqual(enchantOf(enhance).configuration[0].optionsFrom, {type: "gear", kinds: ["weapon"], magical: false});
+  assert.ok(!enhance.notes.some(note => /nonmagical/u.test(note)), "no longer by hand");
+  valid(actions(enhance).find(item => item.system.definition.enchant));
+});
+
+test("an enchantment already applied to a stat block's weapon is the weapon's own +N and magic (gap read-restated)", () => {
+  const applied = (name, changes, extra={}) => ({_id: `${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16), name, type: "enchantment",
+    transfer: true, system: {changes: changes.map(([key, value, type="add"]) => ({key, value, type}))}, ...extra});
+  const plus = bonus => applied(`Weapon +${bonus}`, [["name", `{} +${bonus}`, "override"], ["system.magicalBonus", bonus],
+    ["system.rarity", "rare", "override"], ["system.description.value", "<p>More words.</p>"], ["system.properties", "mgc"]]);
+  const horn = (effects, system={}) => doc("weapon", "Test Horn", "test-horn", {properties: ["ver"],
+    damage: {base: {number: 1, denomination: 8, types: ["piercing"], custom: {enabled: false}}}, ...system,
+    activities: {a: activity("attack", {attack: {type: {value: "melee", classification: "weapon"}}, damage: {includeBase: true, parts: []}})}},
+    effects);
+  const read = document => {
+    const folded = foldAppliedEnchantments(document);
+    return folded === document ? null : {magicalBonus: folded.system.magicalBonus, armor: folded.system.armor?.magicalBonus,
+      properties: folded.system.properties, effects: folded.effects.length};
+  };
+  assertReads(read, {reads: [
+    {name: "a +2 added", text: horn([plus(2)]), expected: {magicalBonus: 2, armor: undefined, properties: ["ver", "mgc"], effects: 0}},
+    {name: "an upgrade keeps the higher", text: horn([applied("Up", [["system.magicalBonus", 1, "upgrade"]])], {magicalBonus: 2}),
+      expected: {magicalBonus: 2, armor: undefined, properties: ["ver"], effects: 0}},
+    {name: "armor", text: doc("equipment", "Test Plate", "test-plate", {armor: {value: 18}}, [applied("Armor +1",
+      [["system.armor.magicalBonus", 1, "upgrade"], ["system.price.value", 100]])]),
+    expected: {magicalBonus: undefined, armor: 1, properties: [], effects: 0}}],
+  misses: [
+    {name: "a change it can't fold (a Damaged -1)", text: horn([applied("Damaged", [["activities[attack].attack.bonus", -1]])])},
+    {name: "one its own activity applies (a template)", text: doc("weapon", "Test Template", "test-template",
+      {activities: {e: passive("enchant", {effects: [{_id: "Weapon10000000000"}]})}}, [{...plus(1), _id: "Weapon10000000000"}])},
+    {name: "a property removal (a stat block spell's Spell Changes)", text: doc("spell", "Test Spell", "test-spell",
+      {properties: ["vocal", "somatic", "material"]}, [applied("Spell Changes", [["system.properties", "-material"]])])},
+    {name: "a +N with a property removal", text: horn([applied("Mixed", [["system.magicalBonus", 1], ["system.properties", "-ver"]])])},
+    {name: "a disabled one", text: horn([{...plus(1), disabled: true}])},
+    {name: "a base effect", text: horn([{...plus(1), type: "base"}])}]});
+
+  const converted = convertItem(horn([plus(2)]), {creature: {name: "Goat", itemNames: {}, modifier: () => 3, proficiency: 3, challenge: 5,
+    passive: () => 10}});
+  assert.deepEqual(converted.notes, [], "nothing by hand: no name, rarity, text, bonus or properties change noted");
+  const [first] = actions(converted);
+  assert.ok(first.system.definition.tags.includes("magical"));
+  // Each attack's own +2 alone (its Versatile two-handed copy too): no enchantment rule for whoever holds it.
+  assert.deepEqual(converted.items.map(item => (item.system.ruleElements ?? []).map(rule => [rule.id, rule.data.value])),
+    [[["magic-attack", 2], ["magic-damage", 2]], [["magic-attack", 2], ["magic-damage", 2]]]);
+});
+
+test("a poisoner's dose applied to a weapon is a coat spending a dose, its save DC's ability picked as used; its poison ignores Resistance", () => {
+  assertReads(ignoredResistanceOf, {reads: [
+    {text: "When you make a damage roll that deals Acid damage, it ignores Resistance to Acid damage.", expected: "acid"},
+    {text: "when you make a damage roll that deals poison damage, it ignores resistance to poison damage", expected: "poison"}],
+  misses: [{text: "The blade ignores Resistance to Slashing damage."},
+    {text: "When you make a damage roll that deals Fire damage, it ignores Resistance to Cold damage."},
+    {text: "When you make a damage roll that deals Sonic damage, it ignores Resistance to Sonic damage."}]});
+  // Synthetic wording and dnd5e's shape: a brew refilling the feat's uses, an enchantment of two options each riding its save.
+  const save = (id, name, calculation) => passive("save", {_id: id, name, consumption: {targets: [{type: "activityUses", value: "1"}]},
+    uses: {spent: 0, max: "1", recovery: []}, target: {override: false, template: {}, affects: {count: "1", type: "creature"}},
+    damage: {onSave: "none", parts: [{number: 2, denomination: 8, types: ["poison"]}]}, save: {ability: "con", dc: {calculation, formula: ""}}});
+  const feat = text => doc("feat", "Test Venomcraft", "test-venomcraft", {uses: {max: "@prof", spent: 0, recovery: []}, description: {value: text},
+    activities: {
+      a: activity("utility", {_id: "actbrew00000000", name: "Brew", activation: {type: "hour", value: 1}, consumption: {targets: [{type: "itemUses", value: "-@prof"}]}}),
+      b: activity("enchant", {_id: "actapply0000000", name: "Apply Dose", activation: {type: "bonus"},
+        effects: [{_id: "venomdex00000000", riders: {activity: ["actsavedex00000"]}}, {_id: "venomint00000000", riders: {activity: ["actsaveint00000"]}}]}),
+      c: save("actsavedex00000", "Dose Save (Dexterity)", "dex"), d: save("actsaveint00000", "Dose Save (Intelligence)", "int")}},
+  [{_id: "venomdex00000000", name: "Dosed (Dex)", type: "enchantment", system: {changes: [{key: "name", value: ", Dosed", type: "add"}]}},
+    {_id: "venomint00000000", name: "Dosed (Int)", type: "enchantment", system: {changes: [{key: "name", value: ", Dosed", type: "add"}]}}]);
+  const potent = "<p>When you make a damage roll that deals Poison damage, it ignores Resistance to Poison damage.</p>";
+  const words = "<p>As a Bonus Action you may apply a poison dose to a weapon you hold. Struck by it, a creature must succeed on a "
+    + "Constitution saving throw or take 2d8 Poison damage and have the Poisoned condition until the end of your next turn.</p>";
+  const fixed = "<p>The DC adds the modifier of the ability increased by this feat.</p>";
+  const venom = convertItem(feat(potent + words + fixed));
+  const picked = "coat: picking the save DC of the ability this feat increased is by hand";
+  assert.ok(venom.notes.includes(picked), "the feat's own ability is the player's pick");
+  assert.equal(convertItem(feat(potent + words)).notes.includes(picked), false, "no note when the options are free");
+  const apply = actions(venom).find(item => item.name === "Test Venomcraft (Apply Dose)");
+  valid(apply);
+  const coat = apply.system.definition;
+  assert.deepEqual(coat.costs.allOf, [{capability: "bonus-action", amount: 1}, {capability: "test-venomcraft", amount: 1}], "a dose spent");
+  assert.deepEqual(coat.configuration[0].options.map(option => [option.label, option.value]),
+    [["Dose Save (Dexterity)", "effect-1"], ["Dose Save (Intelligence)", "effect-2"]]);
+  assert.deepEqual(coat.configuration[0].effects, [{type: "keepEffect", effectIds: ["effect-1", "effect-2"]}]);
+  const strikes = coat.effects.map(effect => effect.ruleElements[0].data);
+  assert.deepEqual(strikes.map(strike => [strike.event, strike.action.id, strike.action.save.dc.valueExpression.terms.at(-1).ability]),
+    [["attack.hit", "action:srd-test-venomcraft-apply-dose:coat", "agility"], ["attack.hit", "action:srd-test-venomcraft-apply-dose:coat-2", "intellect"]]);
+  assert.deepEqual(strikes[1].action.effects.map(effect => [effect.conditionId, effect.duration.expiry]), [["poisoned", "sourceTurnEnd"]]);
+  assert.deepEqual(coat.effects.map(effect => effect.endsWhen), ["hits", "hits"]);
+  assert.equal(venom.notes.some(note => note.includes("Dose Save")), false, "its saves are the coat's");
+  assert.deepEqual(venom.items.filter(item => item.type === "feature").map(item => item.system.ruleElements.map(rule => rule.data)),
+    [[{outcome: "ignore-resistance", domains: ["damage"], damageTypes: ["poison"]}]], "beside its Actions");
+  // Without the coating wording (or the potent sentence) the enchantment and saves stay as they were.
+  const plain = convertItem(feat("<p>As a Bonus Action you may etch a sigil onto a weapon you hold.</p>"));
+  assert.equal(actions(plain).find(item => item.name === "Test Venomcraft (Apply Dose)").system.definition.effects, undefined);
+  assert.ok(plain.notes.includes("\"Dose Save (Dexterity)\" is passive or triggered: not automated"));
+  assert.equal(plain.items.some(item => item.type === "feature"), false);
+  // 2014 wording with no enchantment: no use applies its dose, so its save stays by hand; its potent poison is the feature's.
+  const old = convertItem(doc("feat", "Test Venomcraft", "test-venomcraft", {description: {value: potent.toLowerCase() + words},
+    activities: {a: passive("save", {save: {ability: ["con"], dc: {calculation: "", formula: "14"}},
+      damage: {onSave: "half", parts: [{number: 2, denomination: 8, types: ["poison"]}]}})}}));
+  assert.deepEqual(old.items.map(item => [item.type, item.system.ruleElements.map(rule => rule.data.outcome)]), [["feature", ["ignore-resistance"]]]);
+  assert.ok(old.notes.some(note => note.includes("is passive or triggered")));
 });
 
 test("a template's later enchantment that only adds to its name is an add-on by hand, not a choice (Hammer of Thunderbolts)", () => {
@@ -972,7 +1463,9 @@ test("a magic weapon's own save answers the hits its enchantment's extra damage 
 });
 
 test("a slayer's weapon deals its extra dice to its creature type (Giant Slayer, Dragon Slayer); Attack vs Giant is its own", () => {
-  const giant = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", effects: [{_id: "giantenchant0000",
+  const text = "When you hit a Giant with this weapon, the Giant takes an extra 2d6 damage of the weapon’s type and must succeed on a DC 15 "
+    + "Strength saving throw or have the Prone condition.";
+  const giant = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", text, effects: [{_id: "giantenchant0000",
     changes: [["system.magicalBonus", 1, "upgrade"]]}], others: {a: activity("attack", {_id: "actgiant", name: "Attack vs Giant",
     attack: {type: {value: "melee", classification: "weapon"}}})}}));
   assert.deepEqual(actions(giant).map(item => item.name), ["Giant Slayer (Giant Slayer)"], "its Attack vs Giant is gone");
@@ -981,17 +1474,46 @@ test("a slayer's weapon deals its extra dice to its creature type (Giant Slayer,
   const of = targetType => ({tags: ["weapon:sword"], attack: {targetType}});
   const bound = JSON.parse(JSON.stringify(extra.predicate).replaceAll("{{host}}", "sword"));
   assert.deepEqual([evaluatePredicate(bound, of("giant")).ok, evaluatePredicate(bound, of("dragon")).ok], [true, false]);
-  assert.ok(giant.notes.includes("Giant Slayer: a Giant's DC 15 Strength save or Prone on a hit is by hand"));
+  assert.equal(giant.notes.some(note => note.startsWith("Giant Slayer")), false, "its save is its hit rider (W2)");
   // A save its enchantment carries answers the hits its text's extra damage rode: only a Giant's.
-  const prone = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", effects: [{_id: "giantenchant0000",
+  const prone = convertItem(madeFrom({name: "Giant Slayer", identifier: "giant-slayer", text, effects: [{_id: "giantenchant0000",
     changes: [["system.magicalBonus", 1, "upgrade"]]}], others: {a: passive("save", {_id: "actprone", name: "Prone Save",
     save: {ability: ["str"], dc: {calculation: "", formula: "15"}}, damage: {parts: []}})}}));
-  assert.deepEqual(actions(prone).find(item => item.system.definition.save).system.ruleElements.find(rule => rule.type === "Trigger")
-    .data.match.tagsAll, ["extra:giant-slayer-giant"]);
+  assert.equal(actions(prone).some(item => item.system.definition.save), false, "its passive save is its binding's inline rider (W2)");
+  assert.deepEqual(actions(prone).flatMap(item => item.system.ruleElements).find(rule => rule.type === "Trigger").data.match.tagsAll,
+    ["extra:giant-slayer-giant"]);
   const dragon = convertItem(doc("weapon", "Dragon Slayer", "dragon-slayer", {activities: {e: activity("enchant", {effects: [{_id: "dragonenchant000"}]})}},
     [{_id: "dragonenchant000", name: "Dragon Slayer", type: "enchantment", system: {changes: [{key: "system.magicalBonus", value: 1, type: "upgrade"}]}}]));
   assert.deepEqual(enchantOf(dragon).enchant.effects[0].ruleElements.find(rule => rule.type === "ExtraDamage").predicate.all[1],
     {equals: {path: "attack.targetType", value: "dragon"}});
+});
+
+test("maximizesAgainstObjects: \"attack an object ... maximize your weapon damage dice\" is its binding's RollOutcome maximum against an object", () => {
+  assertReads(maximizesAgainstObjects, {
+    reads: [{name: "SRD 5.2", text: "When you attack an object with this magic weapon and hit, maximize your weapon damage dice against "
+      + "the target.", expected: true},
+    {name: "2014", text: "When you attack an object with this magic sword and hit, maximize your weapon damage dice against the target.",
+      expected: true}],
+    misses: [{name: "a creature's 20", text: "When you attack a creature with this weapon and roll a 20 on the d20 for the attack roll, "
+      + "that target takes an extra 14 Slashing damage."},
+    {name: "maximized without an object", text: "When you hit with this weapon, maximize your weapon damage dice."}]});
+  const words = "When you attack an object with this magic weapon and hit, maximize your weapon damage dice against the target.";
+  const sharp = convertItem(doc("weapon", "Sword of Sharpness", "sword-of-sharpness", {description: {value: `<p>${words}</p>`},
+    activities: {e: activity("enchant", {name: "Sword of Sharpness", effects: [{_id: "sharpenchant0000"}]})}},
+  [{_id: "sharpenchant0000", name: "Sword of Sharpness", type: "enchantment", system: {changes: []}}]));
+  const rule = enchantOf(sharp).enchant.effects[0].ruleElements.find(entry => entry.type === "RollOutcome");
+  assert.deepEqual([rule.id, rule.data], ["sword-of-sharpness-object-maximum", {domains: ["damage.weapon"], outcome: "maximum"}]);
+  const bound = JSON.parse(JSON.stringify(rule.predicate).replaceAll("{{host}}", "sword"));
+  const of = (targetType, tags=["weapon:sword"]) => ({tags, attack: {targetType}});
+  assert.deepEqual([of("object"), of("humanoid"), of("object", ["weapon:axe"])].map(context => evaluatePredicate(bound, context).ok),
+    [true, false, false], "an object, with this weapon");
+  assert.ok(!sharp.notes.some(note => note.includes("against an object")), "no by-hand note");
+  // A weapon of its own (not a template): the rule rides its attack.
+  const own = convertItem(doc("weapon", "Test Blade", "test-blade", {description: {value: `<p>${words.replace("magic weapon", "magic sword")}</p>`},
+    type: {value: "martialM", baseItem: "longsword"}, damage: {base: {number: 1, denomination: 8, types: ["slashing"]}},
+    activities: {a: activity("attack", {attack: {type: {value: "melee", classification: "weapon"}}, damage: {includeBase: true, parts: []}})}}));
+  assert.deepEqual(actions(own)[0].system.ruleElements.find(entry => entry.type === "RollOutcome")?.predicate,
+    {equals: {path: "attack.targetType", value: "object"}});
 });
 
 test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \"roll a 20\" (Q84), else noted", () => {
@@ -1009,24 +1531,30 @@ test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \
     expression: {type: "constant", value: 15}, damageType: "necrotic", natural: 20}]);
   const bound = JSON.parse(JSON.stringify(drain.predicate).replaceAll("{{host}}", "sword"));
   const of = (targetType, tags=["weapon:sword"]) => ({tags, attack: {targetType}});
-  assert.deepEqual([of("humanoid"), of("construct"), of("undead"), of("humanoid", ["weapon:axe"])].map(context => evaluatePredicate(bound, context).ok),
-    [true, false, false, false]);
+  // "attack a creature": not an object either.
+  assert.deepEqual([of("humanoid"), of("construct"), of("undead"), of("humanoid", ["weapon:axe"]), of("object")]
+    .map(context => evaluatePredicate(bound, context).ok), [true, false, false, false, false]);
   assert.equal(life.notes.some(note => note.startsWith("not automated")), false);
-  assert.ok(life.notes.includes("drain: its user's Temporary Hit Points equal to the Necrotic damage taken on a 20 are by hand"));
+  assert.equal(life.notes.some(note => note.startsWith("drain:")), false, "its Temporary Hit Points are its hit rider (W4)");
   valid(actions(life)[0]);
   assert.deepEqual(actions(life)[0].system.definition.costs, {allOf: []}, "binding it is free (Q43), though dnd5e gives an Action");
-  // The text's type over dnd5e's ("14d1[necrotic]" is 14), and no creature spared.
+  // The text's type over dnd5e's ("14d1[necrotic]" is 14), and no creature spared, only an object ("attack a creature").
   const sharp = natural(enchanted("Sword of Sharpness", "sword-of-sharpness", "When you attack a creature with this weapon and roll a 20 "
     + "on the d20 for the attack roll, that target takes an extra 14 Slashing damage and gains 1 Exhaustion level.",
   [["activities[attack].damage.critical.bonus", "14d1[necrotic]"]]));
-  assert.deepEqual([sharp.data.expression.value, sharp.data.damageType, sharp.predicate], [14, "slashing", {tagsAny: ["weapon:{{host}}"]}]);
+  assert.deepEqual([sharp.data.expression.value, sharp.data.damageType, sharp.predicate], [14, "slashing", {all: [{tagsAny: ["weapon:{{host}}"]},
+    {not: {oneOf: {path: "attack.targetType", values: ["object"]}}}]}]);
+  // A 20 on any attack (not "attack a creature"): an object takes it too.
+  const any = natural(enchanted("Test Blade", "test-blade", "When you roll a 20 on the attack roll with this weapon, the target takes an "
+    + "extra 7 Slashing damage.", [["activities[attack].damage.critical.bonus", "7[slashing]"]]));
+  assert.deepEqual(any.predicate, {tagsAny: ["weapon:{{host}}"]});
   // Vorpal Sword's 30 is for a creature it can't behead: noted, its +3 kept.
   const vorpal = enchanted("Vorpal Sword", "vorpal-sword", "When you attack a creature that has at least one head with this weapon and "
     + "roll a 20 on the d20 for the attack roll, you cut off one of the creature's heads. Such a creature instead takes an extra 30 "
     + "Slashing damage from the hit.", [["system.magicalBonus", 3, "upgrade"], ["activities[attack].damage.critical.bonus", 30]]);
   assert.equal(natural(vorpal), null);
   assert.equal(enchantOf(vorpal).enchant.effects[0].ruleElements.length, 2, "its +3");
-  assert.ok(vorpal.notes.includes("damage: dnd5e's extra \"30\" on a Critical Hit is by hand"));
+  assert.equal(vorpal.notes.some(note => note.startsWith("damage: dnd5e's extra")), false, "its 30 is its offered option");
 
   // A weapon's own attacks: each Action its own amount, its id the weapon's.
   const weapon = (name, identifier, words, bonuses, types=["bludgeoning"], properties=[]) => convertItem(doc("weapon", name, identifier, {
@@ -1040,7 +1568,7 @@ test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \
   assert.deepEqual(own(mace).map(([, rule]) => [rule.id, rule.data, rule.predicate]), [
     ["mace-of-smiting-natural-20", {domains: ["damage"], expression: {type: "constant", value: 7}, damageType: "bludgeoning", natural: 20}, undefined],
     ["mace-of-smiting-natural-20", {domains: ["damage"], expression: {type: "constant", value: 14}, damageType: "bludgeoning", natural: 20}, undefined]]);
-  assert.ok(mace.notes.includes("Mace of Smiting: a Construct at 25 Hit Points or fewer after a 20's damage being destroyed is by hand"));
+  assert.equal(mace.notes.some(note => note.startsWith("Mace of Smiting")), false, "its destroying is its hit rider (W3)");
   // An untyped bonus takes the text's type; another weapon's rule is its own (its `extra:` tag).
   const axe = own(weapon("Axe of the Dwarvish Lords", "axe-of-the-dwarvish-lords", "When you attack a creature with the axe and roll a 20 "
     + "on the d20 for the attack roll, the axe deals an extra 20 Slashing damage.", [["Attack", "20"]], ["slashing"]))[0][1];
@@ -1149,18 +1677,22 @@ test("a summon's second roll its creature does to those near it is the area its 
   assert.deepEqual([kept.persistence.oncePerTurn, kept.persistence.triggers.map(({on, once}) => [on, once])],
     [false, [[["turn.started"], undefined], [["area.entered"], "turn"]]]);
 
-  // "you can force that creature": its caster's enemies, noted; no "half as much" in it or the next sentence: none on a success.
+  // "you can force that creature": its caster's enemies, asked directly; "a creature you can see": only those its caster sees
+  // (its trigger's targeting.eligible, Q30); no "half as much" in it or the next sentence: none on a success.
   const pack = summoning("test-pack", "A test pack appears. Whenever a creature you can see enters a space within 10 feet of the pack or ends "
     + "its turn there, you can force that creature to make a Dexterity saving throw. On a failed save, the creature takes 3d10 Slashing damage. "
     + "A creature makes this save only once per turn.",
   {save: {ability: ["dex"], dc: {calculation: "spellcasting"}}, damage: {onSave: "half", parts: [{number: 3, denomination: 10, types: ["slashing"]}]}},
   {level: 3});
   const packed = actions(pack)[0].system.definition.summon.area;
-  assert.equal(packed.persistence.affects, "enemies");
+  assert.deepEqual([packed.persistence.affects, packed.persistence.triggers[0].action.targeting], ["enemies",
+    {type: "single", eligible: {equals: {path: "seenBySource", value: true}}}]);
+  assert.equal(validateActionDefinition(actions(pack)[0].system.definition).ok, true);
   assert.deepEqual([packed.persistence.oncePerTurn, packed.persistence.triggers.map(({on}) => on)], [undefined, [["turn.ended", "area.entered"]]],
     "\"only once per turn\": one trigger on the area's shared record");
   assert.deepEqual(packed.persistence.triggers[0].action.damage[0].saveOutcomePolicy, {success: "none", failure: "full"});
-  assert.ok(pack.notes.some(note => note.startsWith("area: its caster's choice")));
+  assert.deepEqual(pack.notes, [], "nothing of whom it reaches is by hand");
+  assert.equal(kept.persistence.triggers[0].action.targeting, undefined, "no \"you can see\": every creature in reach");
 
   // Without that wording the save stays an Action of its own, and a summon without match.saves keeps its creature's DCs.
   const plain = summoning("test-plain", "A test spirit appears. You can make it attack.", fire, {match: {attacks: true}});
@@ -1169,7 +1701,7 @@ test("a summon's second roll its creature does to those near it is the area its 
   assert.deepEqual(actions(plain)[0].system.definition.summon.match, {attacks: true});
 });
 
-test("a spell-made creature: its feature its spell's area carries is its spell's; a Bonus Action its caster should pay is noted", () => {
+test("a spell-made creature: its feature its spell's area carries is its spell's; its own Bonus Action is its own (Q32)", () => {
   const text = "A test warden appears. Any enemy that moves to a space within 10 feet of the warden for the first time on a turn or starts "
     + "its turn there makes a Dexterity saving throw, taking 20 Radiant damage on a failed save or half as much damage on a successful one. "
     + "The warden vanishes when it has dealt a total of 60 damage. As a Bonus Action on your later turns, you can move the warden.";
@@ -1190,12 +1722,119 @@ test("a spell-made creature: its feature its spell's area carries is its spell's
   const feature = made.actor.items.find(item => item.name === "Guarded Area");
   assert.deepEqual([feature.system.ruleElements, feature.flags.wildpath.conversion.notes], [[], []],
     "its save and its damage pool are the spell's area and budget");
-  assert.ok(made.notes.includes("Strike: summon: its Bonus Action should be its summoner's; today it acts on its own turn at no cost to its "
-    + "caster (by hand)"));
+  // It acts on its own turn at its own Initiative with its own Bonus Action (Q32): nothing by hand.
+  assert.equal(made.notes.some(note => note.includes("summoner's")), false);
   assert.equal(made.notes.some(note => note.startsWith("Guarded Area")), false);
   const own = warden("<p>A warden of its own.</p>", [guarded, strike]);
   assert.ok(own.notes.some(note => note.includes("is passive or triggered")), "not made by the spell: its own, by hand as before");
   assert.equal(own.notes.some(note => note.includes("summoner's")), false);
+});
+
+test("a sphere's caster-paid Roll moves and rams, its spell's area answering the ram; a pack's free Move waits for its caster (Q33)", () => {
+  const save = {save: {ability: ["dex"], dc: {calculation: "spellcasting"}}, damage: {onSave: "half", parts: [{number: 2, denomination: 6,
+    types: ["fire"]}]}};
+  const ram = "If you move the sphere into a creature's space, that creature makes the save against the sphere, and the sphere stops moving "
+    + "for the turn.";
+  const spellText = "A test sphere appears. Any creature that ends its turn within 5 feet of the sphere makes a Dexterity saving throw, taking "
+    + `2d6 Fire damage on a failed save or half as much damage on a successful one. As a Bonus Action, you can move the sphere up to 30 feet. ${ram}`;
+  const spell = doc("spell", "Test Sphere", "test-sphere", {level: 2, preparation: {mode: "prepared"}, properties: ["concentration"],
+    duration: {value: "1", units: "minute"}, range: {value: "60", units: "ft"}, description: {value: `<p>${spellText}</p>`}, activities: {
+      a: activity("summon", {profiles: [{count: "", uuid: "Compendium.dnd5e.actors24.Actor.orb"}], match: {saves: true}}),
+      b: activity("save", {_id: "actsave", sort: 1, ...save})}});
+  spell._id = "testSphereSpell0";
+  const triggers = actions(convertItem(spell, {creatures: {orb: "Compendium.wildpath.srd-creatures.Actor.orb"}}))[0].system.definition
+    .summon.area.persistence.triggers;
+  assert.deepEqual(triggers.map(({on}) => on), [["turn.ended"], ["area.rammed"]], "a creature it is rolled into saves too, as written");
+  assert.deepEqual(triggers[1].action, triggers[0].action, "the same save, at its caster's DC and its slot's dice");
+
+  const made = (id, items, madeBy) => convertActor({_id: id, name: "Test Summon", type: "npc", items, system: {source: SRD,
+    details: {cr: 0, biography: {value: `<p>@Embed[Compendium.dnd5e.spells24.Item.${madeBy._id} caption=false]</p>`}}, abilities: {},
+    attributes: {hp: {max: 1}, movement: {walk: "30"}, ac: {flat: 10}}, traits: {size: "sm"}}}, {spells: {[madeBy._id]: madeBy}});
+  const roll = doc("feat", "Roll", "roll", {description: {value: `<p>As a Bonus Action, you can move the sphere up to 30 feet, rolling it `
+    + `along the ground. ${ram}</p>`}, activities: {a: activity("save", {activation: {type: "bonus", condition: "Bonus Action used by summoner"},
+    target: {affects: {count: "1", type: "creature"}}, save: {ability: ["dex"], dc: {calculation: "", formula: "5"}}, damage: {parts: []}})}});
+  const sphere = made("testsphere000001", [roll], spell);
+  const rolled = sphere.actor.items.find(item => item.name === "Roll");
+  valid(rolled);
+  const definition = rolled.system.definition;
+  assert.deepEqual([definition.save, definition.targeting, definition.controllerCosts], [undefined, {type: "self"},
+    {allOf: [{capability: "bonus-action", amount: 1}]}], "no DC 5 save of its own: the ram's save is its spell's area");
+  assert.deepEqual(definition.effects[0].ruleElements.map(rule => rule.data.domains), [["resources.movement.max"], ["occupancy.ram"]]);
+  assert.deepEqual([definition.effects[0].ruleElements[0].data.value, definition.effects[0].duration], [30,
+    {value: 0, units: "turns", expiry: "turnEnd"}]);
+  assert.deepEqual(rolled.flags.wildpath.conversion.notes, [], "nothing by hand");
+  assert.equal(sphere.actor.system.resources.movement.base, 0, "it moves only when its caster rolls it (Q99 (c))");
+
+  const packText = "A test pack appears. You have Advantage on Strength saving throws while you're within 5 feet of the pack, and when you "
+    + "move on your turn, you can also move the pack up to 30 feet to an unoccupied space you can see.";
+  const packSpell = {...doc("spell", "Test Pack", "test-pack", {level: 3, description: {value: `<p>${packText}</p>`}, activities: {}}),
+    _id: "testPackSpell000"};
+  const pack = made("testpack00000001", [], packSpell);
+  const move = pack.actor.items.find(item => item.name === "Move");
+  valid(move);
+  const free = move.system.definition;
+  assert.deepEqual([free.byController, free.costs, free.controllerCosts, free.targeting], [true, {allOf: []}, undefined, {type: "self"}],
+    "free, and its caster's to take (on its caster's bar)");
+  assert.deepEqual(free.effects[0].ruleElements.map(rule => [rule.data.domains[0], rule.data.value]), [["resources.movement.max", 30]]);
+  assert.equal(pack.actor.system.resources.movement.base, 0, "the pack moves only with its caster");
+  const marker = `${free.id}:effect-1`;
+  const usable = ({ownTurn=true, spent=10, conditions=[]}={}) => evaluatePredicate(free.requires, {conditions,
+    controller: {ownTurn, actorSystem: {resources: {movement: {spent}}}}}).ok;
+  assert.deepEqual([usable(), usable({spent: 0}), usable({ownTurn: false}), usable({conditions: [marker]})], [true, false, false, false],
+    "once its caster has moved on its own turn, once a turn (its own marker)");
+  const plain = made("testplain0000001", [], {...packSpell, _id: "testPlainSpell00", system: {...packSpell.system,
+    description: {value: "<p>A test pack appears.</p>"}}});
+  assert.deepEqual([plain.actor.items.some(item => item.name === "Move"), plain.actor.system.resources.movement.base], [false, 30]);
+});
+
+test("a controlled mount keeps its rider's turn, and a commanded summon's caster-side Bonus Action use is its own Command (Q32, Q99)", () => {
+  const creatures = {spirit: "Compendium.wildpath.srd-creatures.Actor.spirit"};
+  const summoning = (identifier, text, extra={}) => convertItem(doc("spell", identifier, identifier, {level: 2,
+    preparation: {mode: "prepared"}, duration: {value: "1", units: "hour"}, range: {value: "30", units: "ft"},
+    description: {value: `<p>${text}</p>`}, activities: {a: activity("summon", {profiles: [{count: "",
+      uuid: "Compendium.dnd5e.actors24.Actor.spirit"}]}), ...extra}}), {creatures});
+  const steed = summoning("test-steed", "In combat, it shares your Initiative count, and it functions as a controlled mount while you ride it.");
+  assert.equal(actions(steed)[0].system.definition.summon.initiative, "summoner");
+  valid(actions(steed)[0]);
+  const plain = summoning("test-spirit", "In combat, it shares your Initiative count and takes its turn immediately after yours.");
+  assert.equal(actions(plain)[0].system.definition.summon.initiative, undefined, "it rolls its own when it acts");
+  const fey = summoning("test-fey", "As a Bonus Action on your later turns, you can teleport the spirit and make the attack.", {
+    b: activity("utility", {_id: "actteleport", sort: 1, name: "Teleport and Attack", activation: {type: "bonus", override: false}})});
+  assert.deepEqual(actions(fey).map(item => item.name), ["test-fey"], "its spirit's own Command, not a caster-side Bonus Action");
+  const hound = summoning("test-hound", "On your later turns, you can take a Magic action to move the hound up to 30 feet.", {
+    b: activity("utility", {_id: "actmove", sort: 1, name: "Move Hound"})});
+  assert.deepEqual(actions(hound).map(item => item.name), ["test-hound (summon)", "test-hound (Move Hound)"], "an Action of its caster's stays");
+});
+
+// Synthetic wording in this project's own words, shaped as the PHB's Primal Companion row (gap cluster fw-companion).
+const COMMAND_TEXT = "In combat, the wolf acts during your turn. It moves and reacts on its own, but the only action it takes is the Dodge"
+  + " action unless you take a Bonus Action to command it to take another action.";
+
+test("a summon commanded with its summoner's Bonus Action: its Actions cost that Bonus Action, its Command is no Action, it rolls its own Initiative", () => {
+  const companion = (text, extra={}) => convertItem(doc("feat", "Test Companion", "test-companion", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("summon", {profiles: [{count: "", uuid: "Compendium.dnd5e.actors24.Actor.wolf"}]}), ...extra}}),
+  {creatures: {wolf: "Compendium.wildpath.srd-creatures.Actor.wolf"}});
+  const summonOf = text => actions(companion(text))[0].system.definition.summon;
+  const BONUS = {allOf: [{capability: "bonus-action", amount: 1}]};
+  assertReads(text => summonOf(text).controllerCosts, {reads: [
+    {name: "a Bonus Action command", text: COMMAND_TEXT, expected: BONUS},
+    {name: "on its turn, used, a comma", text: "The only action it takes on its turn is the Dodge action, unless you use a bonus action on your"
+      + " turn to command it.", expected: BONUS}
+  ], misses: [
+    {name: "an action its summoner takes", text: COMMAND_TEXT.replace("a Bonus Action", "a Magic action")},
+    {name: "acting freely", text: "The wolf obeys your commands and takes its own turn."}
+  ]});
+  const commanded = companion(COMMAND_TEXT, {b: activity("utility", {_id: "actcommand", sort: 1, name: "Command",
+    activation: {type: "bonus", override: false}})});
+  assert.deepEqual(actions(commanded).map(item => item.name), ["Test Companion"], "the Command is the commanded Action's own cost");
+  const {summon} = actions(commanded)[0].system.definition;
+  assert.equal(summon.initiative, "own", "it rolls its own Initiative (Q32's scope), though its summoner pays for its commanded Actions");
+  valid(actions(commanded)[0]);
+  assert.ok(commanded.notes.some(note => note.startsWith("summon: its common actions (Dash, Help) need no command")));
+  const free = companion("The wolf obeys your commands.", {b: activity("utility", {_id: "actcommand", sort: 1, name: "Command",
+    activation: {type: "bonus", override: false}})});
+  assert.equal(actions(free).length, 2, "without the wording its Bonus Action use stays");
+  assert.equal(actions(free)[0].system.definition.summon.initiative, undefined);
 });
 
 test("match.saves: a class feature's summon matches its summoner's save DC too (Investment of the Chain Master)", () => {
@@ -1203,4 +1842,305 @@ test("match.saves: a class feature's summon matches its summoner's save DC too (
     uuid: "Compendium.dnd5e.actors24.Actor.orb"}], match: {attacks: true, saves: true}})}}),
   {creatures: {orb: "Compendium.wildpath.srd-creatures.Actor.orb"}});
   assert.deepEqual(actions(feat)[0].system.definition.summon.match, {attacks: true, saves: true});
+});
+const RUST = "The object takes a -1 penalty to the AC it offers (armor) or to its attack rolls (weapon). Armor is destroyed if the "
+  + "penalty reduces its AC to 10, and a weapon is destroyed if its penalty reaches -5.";
+const OOZE = "Nonmagical armor worn by the target takes a −1 penalty to the AC it offers. The armor is destroyed if the penalty "
+  + "reduces its AC to 10.";
+
+test("wearOf: what a text wears down on its target, and the limit each is gone at", () => {
+  assertReads(wearOf, {reads: [
+    {name: "Rust Monster's Antennae", text: RUST, expected: {armor: 10, weapon: 5}},
+    {name: "Gray Ooze's Pseudopod", text: OOZE, expected: {armor: 10}},
+    {name: "a weapon alone, an en dash", text: "A weapon is destroyed if its penalty reaches –3.", expected: {weapon: 3}}
+  ], misses: [
+    {name: "Corrosive Form: the weapon that hit it", text: "Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately "
+      + "after dealing damage to the gray ooze. The weapon is destroyed if the penalty reaches −5."},
+    {name: "a penalty with no limit", text: "The armor takes a -1 penalty to the AC it offers."},
+    {name: "empty", text: ""}
+  ]});
+});
+
+test("a save or attack that wears down its target's gear gets a wear item row, on a failed save or a hit, and no note", () => {
+  const antennae = convertItem(doc("feat", "Antennae", "antennae", {description: {value: `<p>${RUST}</p>`},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "11"}}, damage: {parts: []}})}}));
+  valid(actions(antennae)[0]);
+  assert.deepEqual(actions(antennae)[0].system.definition.effects, [{id: "effect-1", type: "item", item: "held", outcome: "wear",
+    wear: {armor: 10, weapon: 5}, saveOutcomePolicy: "failure"}]);
+  assert.deepEqual(antennae.notes, ["wear: which object it picks (worn armor is taken first, then a held weapon; one only carried is not) is by hand"],
+    "no longer rolled with the rest by hand; only the pick it does not make");
+  const metal = convertItem(doc("feat", "Antennae", "antennae", {description: {value: `<p>It targets one nonmagical metal object.</p><p>${RUST}</p>`},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "11"}}, damage: {parts: []}})}}));
+  assert.deepEqual(metal.notes, ["wear: its object being metal, and which object it picks (worn armor is taken first, then a held weapon; "
+    + "one only carried is not) are by hand"]);
+  const pseudopod = convertItem(doc("feat", "Pseudopod", "pseudopod", {description: {value: `<p>${OOZE}</p>`},
+    activities: {a: activity("attack", {attack: {type: {value: "melee", classification: "natural"}},
+      damage: {parts: [{number: 2, denomination: 8, types: ["acid"]}]}})}}));
+  valid(actions(pseudopod)[0]);
+  assert.deepEqual(actions(pseudopod)[0].system.definition.effects, [{id: "effect-1", type: "item", item: "held", outcome: "wear",
+    wear: {armor: 10}}], "an attack's rows land on a hit");
+  const plain = convertItem(doc("feat", "Antennae", "antennae", {description: {value: "<p>The object is touched.</p>"},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "11"}}, damage: {parts: []}})}}));
+  assert.equal(actions(plain)[0].system.definition.effects, undefined, "no wording, no row");
+});
+
+test("a poison's counted repeat (Burnt Othur Fumes): a marker its failure gives repeats the save, its passive damage folded in", () => {
+  const passive = {type: "", override: false, condition: ""};
+  const text = "<p>A creature subjected to Burnt Othur Fumes must succeed on a DC 13 Constitution saving throw or take 10 (3d6) Poison damage,"
+    + " and it must repeat the save at the start of each of its turns. On each successive failed save, the creature takes 3 (1d6) Poison"
+    + " damage. After three successful saves, the poison ends.</p>";
+  const fumes = (description, second={}) => convertItem(doc("consumable", "Burnt Othur Fumes", "burnt-othur-fumes", {description: {value: description},
+    activities: {a: activity("save", {name: "Use Poison", save: {ability: "con", dc: {formula: "13"}},
+      damage: {onSave: "none", parts: [{number: 3, denomination: 6, bonus: "", types: ["poison"]}]}}),
+    b: activity("damage", {_id: "actsuccessive", name: "Successive Failed Save Damage", activation: passive,
+      damage: {parts: [{number: 1, denomination: 6, bonus: "", types: ["poison"], ...second}]}})}}));
+  const converted = fumes(text);
+  const [used] = actions(converted);
+  assert.equal(validateActionDefinition(used.system.definition).ok, true);
+  assert.deepEqual(used.system.definition.effects, [{id: "effect-1", type: "effect", name: "Burnt Othur Fumes", ruleElements: [],
+    saveOutcomePolicy: "failure", repeatSave: "turnStart", repeatDamage: [{id: "repeat-damage-1", expression: {type: "dice", number: 1, faces: 6},
+      damageType: "poison"}], metadata: {repeatSave: {successes: 3}}}]);
+  assert.deepEqual(converted.notes.filter(note => note.includes("Successive")), [], "its passive damage is the repeat's");
+  // A passive damage of other dice is still its own, noted; text with no counted repeat gives no marker.
+  assert.equal(fumes(text, {denomination: 8}).notes.some(note => note.includes("Successive")), true);
+  const plain = fumes("<p>A creature subjected to it must succeed on a DC 13 Constitution saving throw or take 10 (3d6) Poison damage.</p>");
+  assert.equal(actions(plain)[0].system.definition.effects, undefined);
+});
+
+test("a made-from weapon's once-a-dawn reroll and a gear's set natural are test offers (Luck Blade's Luck, Clockwork Amulet)", () => {
+  // Luck Blade's Luck rides its binding: a reroll of a failed D20 Test from its activity's own pool (not the Wish's charges),
+  // never while Incapacitated, offered only while the binding gives its benefits; its "1d20" is the reroll, not a bonus.
+  const bonus = [["name", "Luck Blade ({})"], ["system.magicalBonus", 1, "upgrade"], ["system.attunement", "required"]];
+  const luck = passive("utility", {_id: "actluck", name: "Luck", roll: {formula: "1d20"}, consumption: {targets: [{type: "activityUses", value: "1"}]},
+    uses: {spent: 0, max: "1", recovery: [{period: "dawn", type: "recoverAll"}]}});
+  const wish = activity("utility", {_id: "actwish", name: "Wish", consumption: {targets: [{type: "itemUses", value: "1"}]}});
+  const bladeDoc = madeFrom({name: "Luck Blade", identifier: "luck-blade", effects: [{_id: "bladeenchant0000", changes: bonus}], others: {a: luck, b: wish}});
+  bladeDoc.system.uses = {spent: 0, max: "3", recovery: []};
+  const blade = convertItem(bladeDoc);
+  const offering = blade.items.find(item => item.flags.wildpath.testOffer);
+  assert.deepEqual(offering?.flags.wildpath.testOffer, {tests: ["check", "save", "attack"], reroll: true,
+    unlessStatus: ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious"], pool: "luck-blade-luck",
+    requires: {equals: {path: "enchantments.luck-blade", value: true}}});
+  assert.deepEqual(offering.system.ruleElements.map(rule => [rule.data.resourceId, rule.data.maximum.value, rule.data.recovery]),
+    [["luck-blade-luck", 1, "longRest"]], "its own pool, once per dawn");
+  assert.equal(blade.notes.some(note => note.includes("\"Luck\"")), false, "no longer by hand");
+  assert.equal(evaluatePredicate(offering.flags.wildpath.testOffer.requires, {enchantments: {"luck-blade": true}}).ok, true);
+  assert.equal(evaluatePredicate(offering.flags.wildpath.testOffer.requires, {enchantments: {}}).ok, false, "not without its binding");
+  // Another made-from weapon's Luck is not read.
+  const other = convertItem(madeFrom({effects: [{_id: "bladeenchant0000", changes: bonus}], others: {a: luck}}));
+  assert.equal(other.items.some(item => item.flags.wildpath.testOffer), false);
+  assert.ok(other.notes.includes("\"Luck\" is passive or triggered: not automated"));
+
+  // Clockwork Amulet: an attack roll's d20 becomes a 10, from the amulet's own once-a-dawn use, as a feature it brings.
+  const amuletOf = uses => convertItem(doc("equipment", "Clockwork Amulet", "clockwork-amulet", {type: {value: "trinket"}, uses,
+    activities: {a: passive("utility", {_id: "actforgo", name: "Forgo Roll", roll: {formula: "10"},
+      consumption: {targets: [{type: "itemUses", value: "1"}]}})}}));
+  const amulet = amuletOf({spent: 0, max: "1", recovery: [{period: "dawn", type: "recoverAll"}]});
+  const offer = amulet.items.find(item => item.flags.wildpath.testOffer);
+  assert.deepEqual([offer?.type, offer?.flags.wildpath.testOffer], ["feature", {tests: ["attack"], setNatural: 10, pool: "clockwork-amulet"}]);
+  assert.equal(amulet.notes.some(note => note.includes("Forgo Roll")), false);
+  // With no use to spend it is not offered for free: its text stays by hand.
+  const unlimited = amuletOf({spent: 0, max: "", recovery: []});
+  assert.equal(unlimited.items.some(item => item.flags.wildpath.testOffer), false);
+  assert.ok(unlimited.notes.some(note => note.startsWith("\"Forgo Roll\" is passive or triggered")));
+});
+
+// Session audit: what a save deals and gives on its own text where dnd5e's data disagrees, and two targets dnd5e leaves wide.
+test("a save's success follows its text: \"Success: Half damage\" halves, \"succeed ... or take\" with no half deals none", () => {
+  const saving = (text, onSave) => actions(convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "12"}}, damage: {onSave, parts: [{number: 3, denomination: 6, types: ["acid"]}]}})}})))[0]
+    .system.definition.damage[0].saveOutcomePolicy;
+  assert.deepEqual(saving("Dexterity Saving Throw: DC 12. Failure: 10 (3d6) Acid damage. Success: Half damage.", "none"), {success: "half", failure: "full"});
+  assert.deepEqual(saving("A creature must succeed on a DC 16 Constitution saving throw or take 3 (1d6) Poison damage.", "half"), {success: "none", failure: "full"});
+  assert.deepEqual(saving("Each creature makes a DC 12 Dexterity saving throw, taking 3d6 Acid damage on a failed save or half as much on a success.", "half"),
+    {success: "half", failure: "full"}, "its text halves");
+  assert.deepEqual(saving("A creature must succeed on a DC 16 Constitution saving throw or take 3 (1d6) Poison damage. A second saving throw ends it.", "half"),
+    {success: "half", failure: "full"}, "two saves: dnd5e's word stands");
+});
+
+test("an engulfed target's damage on its holder's turns is the holder's Trigger on each creature it restrains; with no hold row it stays by hand", () => {
+  const text = "<p>Failure: 10 (3d6) Acid damage, and the target is engulfed. An engulfed target can't cast spells with a Verbal component, has the"
+    + " Restrained condition, and takes 10 (3d6) Acid damage at the start of each of the cube's turns. Success: Half damage.</p>";
+  const save = (effects=[]) => activity("save", {save: {ability: "dex", dc: {formula: "12"}}, effects,
+    damage: {onSave: "none", parts: [{number: 3, denomination: 6, types: ["acid"]}]}});
+  const restrained = [{_id: "held", name: "Restrained", statuses: ["restrained"]}];
+  const engulf = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save([{_id: "held", onSave: false}])}},
+    restrained));
+  const [action] = actions(engulf);
+  assert.deepEqual(action.system.ruleElements.find(rule => rule.id === "test-engulf-held-damage")?.data, {kind: "automation", event: "turn.started",
+    around: {condition: "restrained", from: "it"}, action: {schemaVersion: 1, id: "action:test-engulf-held-damage", label: "Test Engulf",
+      costs: {allOf: []}, damage: [{id: "turn-1", expression: {type: "dice", number: 3, faces: 6}, damageType: "acid", provenance: "additional"}]}});
+  assert.ok(!engulf.notes.some(note => note.includes("start of each of its creature's turns")), "no longer by hand");
+  assert.ok(!engulf.notes.some(note => note.includes("can't cast")), "its Verbal bar is no longer by hand");
+  // The bar: a Forbid beside the hold's Restrained row, refusing a Verbal spell only while its creature is Restrained.
+  const bar = action.system.definition.effects.find(effect => effect.slug === "test-engulf-barred-components");
+  assert.deepEqual([bar?.saveOutcomePolicy, bar?.ruleElements], ["failure", [{schemaVersion: 1, id: "test-engulf-barred-components", type: "Forbid",
+    predicate: {hasCondition: "restrained"}, data: {actions: {tagsAny: ["component:verbal"]}}}]]);
+  const forbids = (tags, conditions) => forbiddingRule([{ruleElements: bar.ruleElements, source: {name: bar.name}}], {tags}, {conditions})?.name ?? null;
+  assert.equal(forbids(["spell", "component:verbal"], ["restrained"]), "Test Engulf (can't cast)");
+  assert.equal(forbids(["spell", "component:somatic"], ["restrained"]), null, "a silent spell is cast");
+  assert.equal(forbids(["spell", "component:verbal"], []), null, "escaped: no bar");
+  const unheld = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save()}}));
+  assert.ok(unheld.notes.includes("save: the damage the target takes at the start of each of its creature's turns is by hand"), "no hold to reach it by");
+  assert.ok(unheld.notes.includes("save: the spells the target can't cast are by hand"), "no condition to carry the bar");
+  const blinded = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save([{_id: "held", onSave: false}])}},
+    [{_id: "held", name: "Blinded", statuses: ["blinded"]}]));
+  assert.ok(blinded.notes.includes("save: the spells the target can't cast are by hand"), "a condition that is no hold does not carry the bar");
+  assert.ok(!JSON.stringify(blinded.items).includes("barred-components"));
+  assert.ok(!JSON.stringify(unheld.items).includes("held-damage"));
+  const mixed = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text.replace("10 (3d6) Acid damage at", "10 (3d6) Acid plus 7 (2d6) Fire damage at")},
+    activities: {a: save([{_id: "held", onSave: false}])}}, restrained));
+  assert.ok(mixed.notes.includes("save: the damage the target takes at the start of each of its creature's turns is by hand"), "two amounts: by hand, not one");
+  assert.ok(!JSON.stringify(mixed.items).includes("held-damage"));
+  const carried = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save([{_id: "held", onSave: false}]),
+    b: activity("damage", {_id: "actturn", activation: {type: "", override: false}, damage: {parts: [{number: 3, denomination: 6, types: ["acid"]}]}})}},
+  restrained));
+  assert.ok(!carried.notes.some(note => note.includes("start of each of its creature's turns")), "its own damage activity carries it");
+  assert.ok(!JSON.stringify(carried.items).includes("held-damage"), "a swallower's damage activity is its own Trigger, not doubled");
+});
+
+test("the spell components a held target can't cast with are read from its words", () => {
+  assertReads(barredComponentsOf, {none: [], reads: [
+    {name: "verbal", text: "An engulfed creature can't cast spells with a Verbal component and is Restrained.", expected: ["component:verbal"]},
+    {name: "curly apostrophe, two", text: "It can’t cast spells with a Somatic component, and it can't cast spells with a Material component.",
+      expected: ["component:somatic", "component:material"]}],
+  misses: [
+    {name: "no bar", text: "A held creature is Restrained and can't speak."},
+    {name: "a spell's own components", text: "Casting a spell that includes a Verbal component is impossible there."}]});
+});
+
+test("a held creature's damage at the start of each of its holder's turns is read from its words, never its own turns", () => {
+  assertReads(holderTurnDamageOf, {
+    reads: [
+      {name: "written", text: "A held creature is Restrained and takes 7 (2d6) Fire damage at the start of each of the furnace's turns.",
+        expected: {written: {number: 2, denomination: 6, bonus: "", types: ["fire"]}, own: false}},
+      {name: "its own activity's", text: "It takes [[/damage average]] damage at the start of each of the [[lookup @name lowercase]]{monster}'s turns.",
+        expected: {written: null, own: true}},
+      {name: "another activity's", text: "It takes [[/damage average activity=abc]] damage at the start of each of the vine's turns.",
+        expected: {written: null, own: false}},
+      {name: "two types: neither part", text: "A held creature is Restrained and takes 10 (3d6) Acid plus 10 (3d6) Fire damage at the start of each of the vine's turns.",
+        expected: {written: null, own: false}},
+      {name: "an earlier hit's amount: neither", text: "It takes 10 (3d6) Acid damage when held and takes 7 (2d6) Fire damage at the start of each of the vine's turns.",
+        expected: {written: null, own: false}}],
+    misses: [
+      {name: "its own turns", text: "A held creature takes 7 (2d6) Fire damage at the start of each of its turns."},
+      {name: "the target's", text: "The target takes 7 (2d6) Fire damage at the start of each of the target's turns."},
+      {name: "no damage", text: "It repeats the save at the start of each of the furnace's turns."}]});
+});
+
+test("a grapple's damage dnd5e fires at turn start, keyed to its holder's turns, is the holder's Trigger, not the target's effect", () => {
+  const whelm = text => convertItem(doc("feat", "Test Whelm", "test-whelm", {description: {value: `<p>${text}</p>`}, activities: {
+    a: activity("save", {save: {ability: "str", dc: {formula: "14"}}, effects: [{_id: "grab", onSave: false}], damage: {parts: []}}),
+    b: activity("damage", {_id: "actturn", name: "Damage: Start of Turn", activation: {type: "turnStart", override: false},
+      damage: {parts: [{number: 2, denomination: 8, types: ["bludgeoning"]}]}})}}, [{_id: "grab", name: "Grappled", statuses: ["grappled"]}]));
+  const held = whelm("Failure: the target has the Grappled condition. Until the grapple ends, it takes [[/damage average activity=actturn]] damage"
+    + " at the start of each of the [[lookup @name lowercase]]{monster}'s turns.");
+  const [action] = actions(held);
+  assert.equal(actions(held).length, 1, "the turn damage is no Action");
+  const rule = action.system.ruleElements.find(entry => entry.id === "test-whelm-held-damage");
+  assert.deepEqual([rule?.data.event, rule?.data.around, rule?.data.action.damage[0].expression, rule?.data.action.damage[0].damageType],
+    ["turn.started", {condition: "grappled", from: "it"}, {type: "dice", number: 2, faces: 8}, "bludgeoning"]);
+  assert.ok(!action.system.definition.effects.some(effect => effect.type === "effect"), "no turn damage on the target's own turns");
+  const own = whelm("Failure: the target has the Grappled condition. Until the grapple ends, it takes [[/damage average activity=actturn]] damage"
+    + " at the start of each of its turns.");
+  assert.ok(!JSON.stringify(own.items).includes("held-damage"), "its own turns keep the target's effect");
+  assert.equal(actions(own)[0].system.definition.effects.find(effect => effect.type === "effect").ruleElements[0].data.event, "turn.started");
+});
+
+test("an untimed condition a save's failure times in words lasts that long (a Sea Hag's Vile Appearance)", () => {
+  const frightened = text => actions(convertItem(doc("feat", "Test Glare", "test-glare", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {save: {ability: "wis", dc: {formula: "11"}}, effects: [{_id: "frightened", onSave: false}]})}},
+  [{_id: "frightened", name: "Frightened", statuses: ["frightened"]}])))[0].system.definition.effects.find(effect => effect.conditionId === "frightened");
+  assert.deepEqual(frightened("Wisdom Saving Throw: DC 11. Failure: The target has the Frightened condition until the start of its next turn.").duration,
+    {value: 1, units: "rounds", expiry: "turnStart"});
+  assert.equal(frightened("Wisdom Saving Throw: DC 11. Failure: The target has the Frightened condition.").duration, undefined);
+});
+
+test("a reaction for another creature hit near it targets that creature, not itself (a Shield Guardian's Protection)", () => {
+  const protection = condition => actions(convertItem(doc("feat", "Test Protection", "test-protection", {description: {value: "<p>The wearer gains a +5 bonus to AC.</p>"},
+    activities: {a: activity("utility", {activation: {type: "reaction", condition, override: false}, range: {units: "self", override: false},
+      effects: [{_id: "protected"}]})}}, [{_id: "protected", name: "Protected", changes: [{key: "system.attributes.ac.bonus", mode: 2, value: "5"}],
+    duration: {value: 1, units: "turns", expiry: "turnStart"}}])))[0];
+  const guarded = protection("An attack roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian");
+  assert.deepEqual([guarded.system.definition.range, guarded.system.definition.targeting, guarded.system.definition.targetChoice],
+    [{type: "ranged", normal: {value: 5, unit: "ft"}}, {type: "single", required: true, count: 1}, {from: "trigger-target"}]);
+  valid(guarded);
+  assert.deepEqual(guarded.flags.wildpath.conversion.notes, [], "nothing left by hand");
+  assert.deepEqual(protection("An attack roll hits the guardian").system.definition.targeting, {type: "self"});
+});
+
+// The Trigger a protected hit gets: offered on a hostile hit on that creature within those feet, "the wearer" being a
+// creature controlling it (synthetic wording, not book text).
+test("a reaction protecting a creature hit near it is offered on that hit, the wearer being its controller (a Shield Guardian's Protection)", () => {
+  const trigger = ([condition, response]) => {
+    const item = actions(convertItem(doc("feat", "Test Ward", "test-ward", {description: {value: `<p>${response}</p>`},
+      activities: {a: activity("utility", {activation: {type: "reaction", condition, override: false}, range: {units: "self", override: false}})}})))[0];
+    return item?.system.ruleElements.find(rule => rule.type === "Trigger")?.data ?? null;
+  };
+  const near = feet => [{atMost: {path: "toTarget.{self}.distance", value: feet}}, {not: {equals: {path: "toTarget.{self}.self", value: true}}},
+    {equals: {path: "toSource.{self}.hostile", value: true}}];
+  const hit = more => ({kind: "reaction", event: "attack.hit", match: {phase: "interrupt", notSourceTokenId: "{self}"}, triggerPredicate: {all: more}});
+  assertReads(trigger, {
+    reads: [
+      {name: "wearer", text: ["An attack roll hits the wearer of the sentinel's charm while the wearer is within 5 feet of the sentinel",
+        "The wearer gains a +3 bonus to AC until the sentinel's next turn starts."],
+      expected: hit([...near(5), {equals: {path: "toTarget.{self}.controlledBy", value: true}}])},
+      {name: "ally", text: ["An attack roll hits an ally of the knight within 10 feet of it", "That ally gains a +2 bonus to AC against it."],
+        expected: hit([...near(10), {equals: {path: "toTarget.{self}.hostile", value: false}}])},
+      {name: "creature other than", text: ["An attack roll hits a creature other than the knight within 5 feet of it", "That ally has Resistance to it."],
+        expected: hit(near(5))}
+    ],
+    misses: [
+      {name: "its own benefit", text: ["An attack roll hits the wearer within 5 feet of the knight", "The knight takes the damage instead."]},
+      {name: "its own hit", text: ["An attack roll hits the guardian", "The wearer gains a +5 bonus to AC."]},
+      {name: "no distance", text: ["An attack roll hits the wearer of the charm", "The wearer gains a +5 bonus to AC."]}
+    ]
+  });
+  // The wearer clause judged as the reaction provider's context gives it: only the controlled guardian's predicate holds.
+  const {triggerPredicate} = trigger(["An attack roll hits the wearer of the charm while the wearer is within 5 feet of it", "The wearer gains a +5 bonus to AC."]);
+  const context = controlledBy => ({toSource: {guard: {hostile: true}}, toTarget: {guard: {distance: 5, controlledBy}}});
+  const bound = JSON.parse(JSON.stringify(triggerPredicate).replaceAll("{self}", "guard"));
+  assert.equal(evaluatePredicate(bound, context(true)).ok, true, "its controller hit beside it");
+  assert.equal(evaluatePredicate(bound, context(false)).ok, false, "another creature hit beside it");
+});
+
+test("\"One creature of your choice in the Line\" is one creature in the area (a Decanter of Endless Water's Geyser)", () => {
+  const geyser = text => actions(convertItem(doc("feat", "Test Geyser", "test-geyser", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {range: {units: "self", override: false}, target: {override: false, template: {type: "line", size: "30", width: "1", units: "ft"}, affects: {}},
+      save: {ability: "str", dc: {formula: "13"}}, damage: {onSave: "none", parts: [{number: 1, denomination: 4, types: ["bludgeoning"]}]}})}})))[0].system.definition.targeting;
+  assert.deepEqual(geyser("Water gushes in a 30-foot Line. One creature of your choice in the Line must succeed on a DC 13 Strength saving throw or take 1d4 Bludgeoning damage."),
+    {type: "area", count: 1, refinementPolicy: {requiresSelection: true}});
+  assert.deepEqual(geyser("Each creature in the 30-foot Line must succeed on a DC 13 Strength saving throw or take 1d4 Bludgeoning damage."), {type: "area"});
+  assert.deepEqual(geyser("Each creature of your choice in the Line makes a saving throw. One creature of your choice in that area regains 1d4 Hit Points.").count,
+    undefined, "Land's Aid's heal is not its save's count");
+});
+
+// Session audit review: the reads above kept to the wording they mean.
+test("a save keeps dnd5e's half for other halving words and for damage dealt whatever the save, and a half beside no success is not a success's", () => {
+  const saving = (text, onSave, parts = [{number: 6, denomination: 6, types: ["fire"]}]) => actions(convertItem(doc("feat", "Test Burst", "test-burst",
+    {description: {value: `<p>${text}</p>`}, activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "14"}}, damage: {onSave, parts}})}})))[0]
+    .system.definition.damage.map(component => component.saveOutcomePolicy?.success);
+  for ( const halves of ["the damage is halved on a success.", "or half that amount on a success.", "(half on a success)."] ) {
+    assert.deepEqual(saving(`A creature must succeed on a DC 14 Dexterity saving throw or take 6d6 Fire damage; ${halves}`, "half"), ["half"], halves);
+  }
+  assert.deepEqual(saving("The target takes 2d6 Cold damage and must succeed on a DC 12 Constitution saving throw or take 2d6 Poison damage.", "half",
+    [{number: 2, denomination: 6, types: ["cold"]}, {number: 2, denomination: 6, types: ["poison"]}]), ["half", "half"], "dnd5e's half stands");
+  assert.deepEqual(saving("Dexterity Saving Throw: DC 14. Failure: 6d6 Fire damage. Success: The target takes no damage. Undead take half damage from it.", "none"),
+    ["none"], "a half beside no success");
+  assert.deepEqual(saving("Dexterity Saving Throw: DC 14. Failure: 3d6 Poison damage. Constructs take half the damage on a failure.", "none"), ["none"]);
+});
+
+test("each-creature wording with a one-creature rider stays every creature, and a self-benefit ally-hit reaction stays self", () => {
+  const cone = text => actions(convertItem(doc("feat", "Test Cone", "test-cone", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {range: {units: "self", override: false}, target: {override: false, template: {type: "cone", size: "60", units: "ft"}, affects: {}},
+      save: {ability: "dex", dc: {formula: "15"}}, damage: {onSave: "half", parts: [{number: 8, denomination: 6, types: ["fire"]}]}})}})))[0].system.definition.targeting;
+  assert.deepEqual(cone("Each creature in a 60-foot Cone makes a DC 15 Dexterity saving throw, taking 8d6 Fire damage on a failed save. One creature of your choice in the Cone also has the Blinded condition."),
+    {type: "area"});
+  assert.deepEqual(cone("Each creature in the Cone makes a save. You can then teleport one creature of your choice in the Cone up to 30 feet."), {type: "area"});
+  const parry = text => actions(convertItem(doc("feat", "Test Parry", "test-parry", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("utility", {activation: {type: "reaction", condition: "A creature hits an ally within 5 feet of the knight with an attack roll", override: false},
+      range: {units: "self", override: false}, effects: [{_id: "guard"}]})}}, [{_id: "guard", name: "Guard", changes: [], duration: {value: 1, units: "turns", expiry: "turnStart"}}])))[0]
+    .system.definition.targeting;
+  assert.deepEqual(parry("The knight takes the damage instead and has Resistance to it."), {type: "self"});
+  assert.deepEqual(parry("The ally gains a +2 bonus to AC against the attack.").type, "single");
 });

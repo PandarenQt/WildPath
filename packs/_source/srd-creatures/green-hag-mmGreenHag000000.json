@@ -124,7 +124,8 @@
             "spell:augury",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -202,7 +203,8 @@
             "component:verbal",
             "component:somatic",
             "component:material",
-            "component:costly-material"
+            "component:costly-material",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -400,7 +402,8 @@
             "spell:identify",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -575,10 +578,12 @@
             ]
           },
           "range": {
-            "type": "self"
+            "type": "special"
           },
           "targeting": {
-            "type": "self"
+            "type": "single",
+            "required": true,
+            "count": 1
           },
           "save": {
             "ability": "wits",
@@ -669,6 +674,895 @@
       }
     },
     {
+      "_id": "w4hzpzs6v7hv0000",
+      "_key": "!actors.items!mmGreenHag000000.w4hzpzs6v7hv0000",
+      "name": "Scrying (Secondhand and Garment)",
+      "type": "action",
+      "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You can see and hear a creature you choose that is on the same plane of existence as you. The target makes a Wisdom saving throw, which is modified (see the tables below) by how well you know the target and the sort of physical connection you have to it. The target doesn't know what it is making the save against, only that it feels uneasy.</p><table><thead><tr><td>Your Knowledge of the Target Is …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Secondhand (heard of the target)</td><td>+5</td></tr><tr><td>Firsthand (met the target)</td><td>+0</td></tr><tr><td>Extensive (know the target well)</td><td>−5</td></tr></tbody></table><table><thead><tr><td>You Have the Target's …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Picture or other likeness</td><td>−2</td></tr><tr><td>Garment or other possession</td><td>−4</td></tr><tr><td>Body part, lock of hair, or bit of nail</td><td>−10</td></tr></tbody></table><p>On a successful save, the target isn't affected, and you can't use this spell on it again for 24 hours.</p><p>On a failed save, the spell creates an Invisible, intangible sensor within 10 feet of the target. You can see and hear through the sensor as if you were there. The sensor moves with the target, remaining within 10 feet of it for the duration. If something can see the sensor, it appears as a luminous orb about the size of your fist.</p><p>Instead of targeting a creature, you can target a location you have seen. When you do so, the sensor appears at that location and doesn't move.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-coven-magic-scrying-secondhand-and-garment",
+          "tags": [
+            "spell",
+            "school:divination",
+            "spell:scrying",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "coven-magic-phbsplscrying000",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "special"
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "save": {
+            "ability": "wits",
+            "dc": {
+              "valueExpression": {
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "subtract",
+                    "terms": [
+                      {
+                        "type": "constant",
+                        "value": 11
+                      },
+                      {
+                        "type": "constant",
+                        "value": 5
+                      }
+                    ]
+                  },
+                  {
+                    "type": "constant",
+                    "value": 4
+                  }
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Scrying",
+              "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+              "ruleElements": [],
+              "duration": {
+                "value": 10,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "concentration": true
+            }
+          ],
+          "metadata": {
+            "spellLevel": 5
+          },
+          "label": "Scrying (Secondhand and Garment)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplScrying000",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "scrying",
+            "subtype": null,
+            "castBy": "Coven Magic"
+          },
+          "conversion": {
+            "notes": [
+              "activation: 10 minute is not an action-economy cost",
+              "save: a failure marks its creature (narrative)",
+              "\"Create Sensor\" is passive or triggered (narrative): not automated"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "_id": "1qwh2l81io5vdi00",
+      "_key": "!actors.items!mmGreenHag000000.1qwh2l81io5vdi00",
+      "name": "Scrying (Secondhand and Body Part)",
+      "type": "action",
+      "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You can see and hear a creature you choose that is on the same plane of existence as you. The target makes a Wisdom saving throw, which is modified (see the tables below) by how well you know the target and the sort of physical connection you have to it. The target doesn't know what it is making the save against, only that it feels uneasy.</p><table><thead><tr><td>Your Knowledge of the Target Is …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Secondhand (heard of the target)</td><td>+5</td></tr><tr><td>Firsthand (met the target)</td><td>+0</td></tr><tr><td>Extensive (know the target well)</td><td>−5</td></tr></tbody></table><table><thead><tr><td>You Have the Target's …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Picture or other likeness</td><td>−2</td></tr><tr><td>Garment or other possession</td><td>−4</td></tr><tr><td>Body part, lock of hair, or bit of nail</td><td>−10</td></tr></tbody></table><p>On a successful save, the target isn't affected, and you can't use this spell on it again for 24 hours.</p><p>On a failed save, the spell creates an Invisible, intangible sensor within 10 feet of the target. You can see and hear through the sensor as if you were there. The sensor moves with the target, remaining within 10 feet of it for the duration. If something can see the sensor, it appears as a luminous orb about the size of your fist.</p><p>Instead of targeting a creature, you can target a location you have seen. When you do so, the sensor appears at that location and doesn't move.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-coven-magic-scrying-secondhand-and-body-part",
+          "tags": [
+            "spell",
+            "school:divination",
+            "spell:scrying",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "coven-magic-phbsplscrying000",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "special"
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "save": {
+            "ability": "wits",
+            "dc": {
+              "valueExpression": {
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "subtract",
+                    "terms": [
+                      {
+                        "type": "constant",
+                        "value": 11
+                      },
+                      {
+                        "type": "constant",
+                        "value": 5
+                      }
+                    ]
+                  },
+                  {
+                    "type": "constant",
+                    "value": 10
+                  }
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Scrying",
+              "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+              "ruleElements": [],
+              "duration": {
+                "value": 10,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "concentration": true
+            }
+          ],
+          "metadata": {
+            "spellLevel": 5
+          },
+          "label": "Scrying (Secondhand and Body Part)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplScrying000",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "scrying",
+            "subtype": null,
+            "castBy": "Coven Magic"
+          },
+          "conversion": {
+            "notes": [
+              "activation: 10 minute is not an action-economy cost",
+              "save: a failure marks its creature (narrative)",
+              "\"Create Sensor\" is passive or triggered (narrative): not automated"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "_id": "ndfn6m19qnkci000",
+      "_key": "!actors.items!mmGreenHag000000.ndfn6m19qnkci000",
+      "name": "Scrying (Firsthand and Picture)",
+      "type": "action",
+      "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You can see and hear a creature you choose that is on the same plane of existence as you. The target makes a Wisdom saving throw, which is modified (see the tables below) by how well you know the target and the sort of physical connection you have to it. The target doesn't know what it is making the save against, only that it feels uneasy.</p><table><thead><tr><td>Your Knowledge of the Target Is …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Secondhand (heard of the target)</td><td>+5</td></tr><tr><td>Firsthand (met the target)</td><td>+0</td></tr><tr><td>Extensive (know the target well)</td><td>−5</td></tr></tbody></table><table><thead><tr><td>You Have the Target's …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Picture or other likeness</td><td>−2</td></tr><tr><td>Garment or other possession</td><td>−4</td></tr><tr><td>Body part, lock of hair, or bit of nail</td><td>−10</td></tr></tbody></table><p>On a successful save, the target isn't affected, and you can't use this spell on it again for 24 hours.</p><p>On a failed save, the spell creates an Invisible, intangible sensor within 10 feet of the target. You can see and hear through the sensor as if you were there. The sensor moves with the target, remaining within 10 feet of it for the duration. If something can see the sensor, it appears as a luminous orb about the size of your fist.</p><p>Instead of targeting a creature, you can target a location you have seen. When you do so, the sensor appears at that location and doesn't move.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-coven-magic-scrying-firsthand-and-picture",
+          "tags": [
+            "spell",
+            "school:divination",
+            "spell:scrying",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "coven-magic-phbsplscrying000",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "special"
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "save": {
+            "ability": "wits",
+            "dc": {
+              "valueExpression": {
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "subtract",
+                    "terms": [
+                      {
+                        "type": "constant",
+                        "value": 11
+                      },
+                      {
+                        "type": "constant",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "type": "constant",
+                    "value": 2
+                  }
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Scrying",
+              "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+              "ruleElements": [],
+              "duration": {
+                "value": 10,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "concentration": true
+            }
+          ],
+          "metadata": {
+            "spellLevel": 5
+          },
+          "label": "Scrying (Firsthand and Picture)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplScrying000",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "scrying",
+            "subtype": null,
+            "castBy": "Coven Magic"
+          },
+          "conversion": {
+            "notes": [
+              "activation: 10 minute is not an action-economy cost",
+              "save: a failure marks its creature (narrative)",
+              "\"Create Sensor\" is passive or triggered (narrative): not automated"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "_id": "rhmpmqh55cag0000",
+      "_key": "!actors.items!mmGreenHag000000.rhmpmqh55cag0000",
+      "name": "Scrying (Firsthand and Garment)",
+      "type": "action",
+      "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You can see and hear a creature you choose that is on the same plane of existence as you. The target makes a Wisdom saving throw, which is modified (see the tables below) by how well you know the target and the sort of physical connection you have to it. The target doesn't know what it is making the save against, only that it feels uneasy.</p><table><thead><tr><td>Your Knowledge of the Target Is …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Secondhand (heard of the target)</td><td>+5</td></tr><tr><td>Firsthand (met the target)</td><td>+0</td></tr><tr><td>Extensive (know the target well)</td><td>−5</td></tr></tbody></table><table><thead><tr><td>You Have the Target's …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Picture or other likeness</td><td>−2</td></tr><tr><td>Garment or other possession</td><td>−4</td></tr><tr><td>Body part, lock of hair, or bit of nail</td><td>−10</td></tr></tbody></table><p>On a successful save, the target isn't affected, and you can't use this spell on it again for 24 hours.</p><p>On a failed save, the spell creates an Invisible, intangible sensor within 10 feet of the target. You can see and hear through the sensor as if you were there. The sensor moves with the target, remaining within 10 feet of it for the duration. If something can see the sensor, it appears as a luminous orb about the size of your fist.</p><p>Instead of targeting a creature, you can target a location you have seen. When you do so, the sensor appears at that location and doesn't move.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-coven-magic-scrying-firsthand-and-garment",
+          "tags": [
+            "spell",
+            "school:divination",
+            "spell:scrying",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "coven-magic-phbsplscrying000",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "special"
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "save": {
+            "ability": "wits",
+            "dc": {
+              "valueExpression": {
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "subtract",
+                    "terms": [
+                      {
+                        "type": "constant",
+                        "value": 11
+                      },
+                      {
+                        "type": "constant",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "type": "constant",
+                    "value": 4
+                  }
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Scrying",
+              "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+              "ruleElements": [],
+              "duration": {
+                "value": 10,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "concentration": true
+            }
+          ],
+          "metadata": {
+            "spellLevel": 5
+          },
+          "label": "Scrying (Firsthand and Garment)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplScrying000",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "scrying",
+            "subtype": null,
+            "castBy": "Coven Magic"
+          },
+          "conversion": {
+            "notes": [
+              "activation: 10 minute is not an action-economy cost",
+              "save: a failure marks its creature (narrative)",
+              "\"Create Sensor\" is passive or triggered (narrative): not automated"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "_id": "qrsnud1nuzjnb000",
+      "_key": "!actors.items!mmGreenHag000000.qrsnud1nuzjnb000",
+      "name": "Scrying (Firsthand and Body Part)",
+      "type": "action",
+      "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You can see and hear a creature you choose that is on the same plane of existence as you. The target makes a Wisdom saving throw, which is modified (see the tables below) by how well you know the target and the sort of physical connection you have to it. The target doesn't know what it is making the save against, only that it feels uneasy.</p><table><thead><tr><td>Your Knowledge of the Target Is …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Secondhand (heard of the target)</td><td>+5</td></tr><tr><td>Firsthand (met the target)</td><td>+0</td></tr><tr><td>Extensive (know the target well)</td><td>−5</td></tr></tbody></table><table><thead><tr><td>You Have the Target's …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Picture or other likeness</td><td>−2</td></tr><tr><td>Garment or other possession</td><td>−4</td></tr><tr><td>Body part, lock of hair, or bit of nail</td><td>−10</td></tr></tbody></table><p>On a successful save, the target isn't affected, and you can't use this spell on it again for 24 hours.</p><p>On a failed save, the spell creates an Invisible, intangible sensor within 10 feet of the target. You can see and hear through the sensor as if you were there. The sensor moves with the target, remaining within 10 feet of it for the duration. If something can see the sensor, it appears as a luminous orb about the size of your fist.</p><p>Instead of targeting a creature, you can target a location you have seen. When you do so, the sensor appears at that location and doesn't move.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-coven-magic-scrying-firsthand-and-body-part",
+          "tags": [
+            "spell",
+            "school:divination",
+            "spell:scrying",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "coven-magic-phbsplscrying000",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "special"
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "save": {
+            "ability": "wits",
+            "dc": {
+              "valueExpression": {
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "subtract",
+                    "terms": [
+                      {
+                        "type": "constant",
+                        "value": 11
+                      },
+                      {
+                        "type": "constant",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "type": "constant",
+                    "value": 10
+                  }
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Scrying",
+              "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+              "ruleElements": [],
+              "duration": {
+                "value": 10,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "concentration": true
+            }
+          ],
+          "metadata": {
+            "spellLevel": 5
+          },
+          "label": "Scrying (Firsthand and Body Part)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplScrying000",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "scrying",
+            "subtype": null,
+            "castBy": "Coven Magic"
+          },
+          "conversion": {
+            "notes": [
+              "activation: 10 minute is not an action-economy cost",
+              "save: a failure marks its creature (narrative)",
+              "\"Create Sensor\" is passive or triggered (narrative): not automated"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "_id": "1gjd50212ggmd200",
+      "_key": "!actors.items!mmGreenHag000000.1gjd50212ggmd200",
+      "name": "Scrying (Extensive and Picture)",
+      "type": "action",
+      "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You can see and hear a creature you choose that is on the same plane of existence as you. The target makes a Wisdom saving throw, which is modified (see the tables below) by how well you know the target and the sort of physical connection you have to it. The target doesn't know what it is making the save against, only that it feels uneasy.</p><table><thead><tr><td>Your Knowledge of the Target Is …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Secondhand (heard of the target)</td><td>+5</td></tr><tr><td>Firsthand (met the target)</td><td>+0</td></tr><tr><td>Extensive (know the target well)</td><td>−5</td></tr></tbody></table><table><thead><tr><td>You Have the Target's …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Picture or other likeness</td><td>−2</td></tr><tr><td>Garment or other possession</td><td>−4</td></tr><tr><td>Body part, lock of hair, or bit of nail</td><td>−10</td></tr></tbody></table><p>On a successful save, the target isn't affected, and you can't use this spell on it again for 24 hours.</p><p>On a failed save, the spell creates an Invisible, intangible sensor within 10 feet of the target. You can see and hear through the sensor as if you were there. The sensor moves with the target, remaining within 10 feet of it for the duration. If something can see the sensor, it appears as a luminous orb about the size of your fist.</p><p>Instead of targeting a creature, you can target a location you have seen. When you do so, the sensor appears at that location and doesn't move.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-coven-magic-scrying-extensive-and-picture",
+          "tags": [
+            "spell",
+            "school:divination",
+            "spell:scrying",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "coven-magic-phbsplscrying000",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "special"
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "save": {
+            "ability": "wits",
+            "dc": {
+              "valueExpression": {
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "constant",
+                    "value": 11
+                  },
+                  {
+                    "type": "constant",
+                    "value": 5
+                  },
+                  {
+                    "type": "constant",
+                    "value": 2
+                  }
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Scrying",
+              "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+              "ruleElements": [],
+              "duration": {
+                "value": 10,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "concentration": true
+            }
+          ],
+          "metadata": {
+            "spellLevel": 5
+          },
+          "label": "Scrying (Extensive and Picture)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplScrying000",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "scrying",
+            "subtype": null,
+            "castBy": "Coven Magic"
+          },
+          "conversion": {
+            "notes": [
+              "activation: 10 minute is not an action-economy cost",
+              "save: a failure marks its creature (narrative)",
+              "\"Create Sensor\" is passive or triggered (narrative): not automated"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "_id": "bhp1xc1vfy0to000",
+      "_key": "!actors.items!mmGreenHag000000.bhp1xc1vfy0to000",
+      "name": "Scrying (Extensive and Garment)",
+      "type": "action",
+      "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You can see and hear a creature you choose that is on the same plane of existence as you. The target makes a Wisdom saving throw, which is modified (see the tables below) by how well you know the target and the sort of physical connection you have to it. The target doesn't know what it is making the save against, only that it feels uneasy.</p><table><thead><tr><td>Your Knowledge of the Target Is …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Secondhand (heard of the target)</td><td>+5</td></tr><tr><td>Firsthand (met the target)</td><td>+0</td></tr><tr><td>Extensive (know the target well)</td><td>−5</td></tr></tbody></table><table><thead><tr><td>You Have the Target's …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Picture or other likeness</td><td>−2</td></tr><tr><td>Garment or other possession</td><td>−4</td></tr><tr><td>Body part, lock of hair, or bit of nail</td><td>−10</td></tr></tbody></table><p>On a successful save, the target isn't affected, and you can't use this spell on it again for 24 hours.</p><p>On a failed save, the spell creates an Invisible, intangible sensor within 10 feet of the target. You can see and hear through the sensor as if you were there. The sensor moves with the target, remaining within 10 feet of it for the duration. If something can see the sensor, it appears as a luminous orb about the size of your fist.</p><p>Instead of targeting a creature, you can target a location you have seen. When you do so, the sensor appears at that location and doesn't move.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-coven-magic-scrying-extensive-and-garment",
+          "tags": [
+            "spell",
+            "school:divination",
+            "spell:scrying",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "coven-magic-phbsplscrying000",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "special"
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "save": {
+            "ability": "wits",
+            "dc": {
+              "valueExpression": {
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "constant",
+                    "value": 11
+                  },
+                  {
+                    "type": "constant",
+                    "value": 5
+                  },
+                  {
+                    "type": "constant",
+                    "value": 4
+                  }
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Scrying",
+              "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+              "ruleElements": [],
+              "duration": {
+                "value": 10,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "concentration": true
+            }
+          ],
+          "metadata": {
+            "spellLevel": 5
+          },
+          "label": "Scrying (Extensive and Garment)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplScrying000",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "scrying",
+            "subtype": null,
+            "castBy": "Coven Magic"
+          },
+          "conversion": {
+            "notes": [
+              "activation: 10 minute is not an action-economy cost",
+              "save: a failure marks its creature (narrative)",
+              "\"Create Sensor\" is passive or triggered (narrative): not automated"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "_id": "jqws3a7njgm40000",
+      "_key": "!actors.items!mmGreenHag000000.jqws3a7njgm40000",
+      "name": "Scrying (Extensive and Body Part)",
+      "type": "action",
+      "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You can see and hear a creature you choose that is on the same plane of existence as you. The target makes a Wisdom saving throw, which is modified (see the tables below) by how well you know the target and the sort of physical connection you have to it. The target doesn't know what it is making the save against, only that it feels uneasy.</p><table><thead><tr><td>Your Knowledge of the Target Is …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Secondhand (heard of the target)</td><td>+5</td></tr><tr><td>Firsthand (met the target)</td><td>+0</td></tr><tr><td>Extensive (know the target well)</td><td>−5</td></tr></tbody></table><table><thead><tr><td>You Have the Target's …</td><td>Save Modifier</td></tr></thead><tbody><tr><td>Picture or other likeness</td><td>−2</td></tr><tr><td>Garment or other possession</td><td>−4</td></tr><tr><td>Body part, lock of hair, or bit of nail</td><td>−10</td></tr></tbody></table><p>On a successful save, the target isn't affected, and you can't use this spell on it again for 24 hours.</p><p>On a failed save, the spell creates an Invisible, intangible sensor within 10 feet of the target. You can see and hear through the sensor as if you were there. The sensor moves with the target, remaining within 10 feet of it for the duration. If something can see the sensor, it appears as a luminous orb about the size of your fist.</p><p>Instead of targeting a creature, you can target a location you have seen. When you do so, the sensor appears at that location and doesn't move.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-coven-magic-scrying-extensive-and-body-part",
+          "tags": [
+            "spell",
+            "school:divination",
+            "spell:scrying",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "coven-magic-phbsplscrying000",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "special"
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "save": {
+            "ability": "wits",
+            "dc": {
+              "valueExpression": {
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "constant",
+                    "value": 11
+                  },
+                  {
+                    "type": "constant",
+                    "value": 5
+                  },
+                  {
+                    "type": "constant",
+                    "value": 10
+                  }
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Scrying",
+              "img": "icons/magic/perception/orb-crystal-ball-scrying-blue.webp",
+              "ruleElements": [],
+              "duration": {
+                "value": 10,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "concentration": true
+            }
+          ],
+          "metadata": {
+            "spellLevel": 5
+          },
+          "label": "Scrying (Extensive and Body Part)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplScrying000",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "scrying",
+            "subtype": null,
+            "castBy": "Coven Magic"
+          },
+          "conversion": {
+            "notes": [
+              "activation: 10 minute is not an action-economy cost",
+              "save: a failure marks its creature (narrative)",
+              "\"Create Sensor\" is passive or triggered (narrative): not automated"
+            ]
+          }
+        }
+      }
+    },
+    {
       "_id": "14kuodz8alyah000",
       "_key": "!actors.items!mmGreenHag000000.14kuodz8alyah000",
       "name": "Unseen Servant",
@@ -686,7 +1580,8 @@
             "spell:unseen-servant",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -763,7 +1658,7 @@
       "img": "icons/creatures/birds/corvid-call-sound-blue.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">The green hag can mimic animal sounds and humanoid voices. A creature that hears the sounds can tell they are imitations only with a successful ability check.</p>",
+        "description": "<p class=\"feature\">The green hag can mimic animal sounds and humanoid voices. A creature that hears the sounds can tell they are imitations only with a successful DC 14 Wisdom (Insight) check.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-mimicry",
@@ -1064,6 +1959,64 @@
       }
     },
     {
+      "_id": "26ipr03i7oyu0000",
+      "_key": "!actors.items!mmGreenHag000000.26ipr03i7oyu0000",
+      "name": "Dancing Lights (Move Lights)",
+      "type": "action",
+      "img": "icons/magic/light/light-candles-lit-white.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You create up to four torch-size lights within range, making them appear as torches, lanterns, or glowing orbs that hover for the duration. Alternatively, you combine the four lights into one glowing Medium form that is vaguely humanlike. Whichever form you choose, each light sheds Dim Light in a 10-foot radius.</p><p>As a Bonus Action, you can move the lights up to 60 feet to a space within range. A light must be within 20 feet of another light created by this spell, and a light vanishes if it exceeds the spell's range.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-spellcasting-dancing-lights-move-lights",
+          "tags": [
+            "spell",
+            "cantrip",
+            "school:illusion",
+            "spell:dancing-lights",
+            "component:verbal",
+            "component:somatic",
+            "component:material"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "bonus-action",
+                "amount": 1
+              }
+            ]
+          },
+          "metadata": {
+            "spellLevel": 0
+          },
+          "label": "Dancing Lights (Move Lights)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplDancingLig",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "dancing-lights",
+            "subtype": null,
+            "castBy": "Spellcasting"
+          },
+          "conversion": {
+            "notes": [
+              "not automated (utility, narrative): using it spends its cost; its description says the rest"
+            ]
+          }
+        }
+      }
+    },
+    {
       "_id": "1j9yt6tbd59ff000",
       "_key": "!actors.items!mmGreenHag000000.1j9yt6tbd59ff000",
       "name": "Disguise Self",
@@ -1071,7 +2024,7 @@
       "img": "icons/equipment/head/mask-carved-bird-grey-pink.webp",
       "system": {
         "active": true,
-        "description": "<p>You make yourself—including your clothing, armor, weapons, and other belongings on your person—look different until the spell ends. You can seem 1 foot shorter or taller and can appear heavier or lighter. You must adopt a form that has the same basic arrangement of limbs as you have. Otherwise, the extent of the illusion is up to you.</p><p>The changes wrought by this spell fail to hold up to physical inspection. For example, if you use this spell to add a hat to your outfit, objects pass through the hat, and anyone who touches it would feel nothing.</p><p>To discern that you are disguised, a creature must take the Study action to inspect your appearance and succeed on an DC @attributes.spell.dc Intelligence (Investigation) check check against your spell save DC.</p>",
+        "description": "<p>You make yourself—including your clothing, armor, weapons, and other belongings on your person—look different until the spell ends. You can seem 1 foot shorter or taller and can appear heavier or lighter. You must adopt a form that has the same basic arrangement of limbs as you have. Otherwise, the extent of the illusion is up to you.</p><p>The changes wrought by this spell fail to hold up to physical inspection. For example, if you use this spell to add a hat to your outfit, objects pass through the hat, and anyone who touches it would feel nothing.</p><p>To discern that you are disguised, a creature must take the Study action to inspect your appearance and succeed on an DC 12 Intelligence (Investigation) check against your spell save DC.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-spellcasting-disguise-self",
@@ -1189,7 +2142,21 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  "attacks",
+                  "damages",
+                  {
+                    "when": "acts",
+                    "actions": {
+                      "tagsAny": [
+                        "cast"
+                      ]
+                    }
+                  }
+                ]
+              }
             }
           ],
           "metadata": {
@@ -1227,7 +2194,7 @@
       "img": "icons/sundries/gaming/playing-cards.webp",
       "system": {
         "active": true,
-        "description": "<p>You create a sound or an image of an object within range that lasts for the duration. See the descriptions below for the effects of each. The illusion ends if you cast this spell again.</p><p>If a creature takes a Study action to examine the sound or image, the creature can determine that it is an illusion with a successful DC @attributes.spell.dc Intelligence (Investigation) check check against your spell save DC. If a creature discerns the illusion for what it is, the illusion becomes faint to the creature.</p><p><strong>Sound.</strong> If you create a sound, its volume can range from a whisper to a scream. It can be your voice, someone else's voice, a lion's roar, a beating of drums, or any other sound you choose. The sound continues unabated throughout the duration, or you can make discrete sounds at different times before the spell ends.</p><p><strong>Image.</strong> If you create an image of an object—such as a chair, muddy footprints, or a small chest—it must be no larger than a 5-foot Cube. The image can't create sound, light, smell, or any other sensory effect. Physical interaction with the image reveals it to be an illusion, since things can pass through it.</p>",
+        "description": "<p>You create a sound or an image of an object within range that lasts for the duration. See the descriptions below for the effects of each. The illusion ends if you cast this spell again.</p><p>If a creature takes a Study action to examine the sound or image, the creature can determine that it is an illusion with a successful DC 12 Intelligence (Investigation) check against your spell save DC. If a creature discerns the illusion for what it is, the illusion becomes faint to the creature.</p><p><strong>Sound.</strong> If you create a sound, its volume can range from a whisper to a scream. It can be your voice, someone else's voice, a lion's roar, a beating of drums, or any other sound you choose. The sound continues unabated throughout the duration, or you can make discrete sounds at different times before the spell ends.</p><p><strong>Image.</strong> If you create an image of an object—such as a chair, muddy footprints, or a small chest—it must be no larger than a 5-foot Cube. The image can't create sound, light, smell, or any other sensory effect. Physical interaction with the image reveals it to be an illusion, since things can pass through it.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-spellcasting-minor-illusion",

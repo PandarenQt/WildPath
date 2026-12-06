@@ -405,11 +405,17 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnStart"
               }
             }
           ],
-          "label": "Web Bolt (Spider Only)"
+          "label": "Web Bolt (Spider Only)",
+          "requires": {
+            "equals": {
+              "path": "actor.flags.wildpath.variant",
+              "value": "spider"
+            }
+          }
         },
         "ruleElements": []
       },
@@ -475,10 +481,21 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "poisoned",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "sourceTurnStart"
+              }
             }
           ],
-          "label": "Venomous Spew (Centipede Only)"
+          "label": "Venomous Spew (Centipede Only)",
+          "requires": {
+            "equals": {
+              "path": "actor.flags.wildpath.variant",
+              "value": "centipede"
+            }
+          }
         },
         "ruleElements": []
       },

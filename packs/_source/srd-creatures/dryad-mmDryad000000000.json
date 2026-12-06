@@ -154,7 +154,7 @@
       "img": "icons/skills/melee/strike-weapons-orange.webp",
       "system": {
         "active": true,
-        "description": "<p>The dryad makes one Vine Lash or Thorn Burst attack, and it can use Spellcasting to cast .</p>",
+        "description": "<p>The dryad makes one Vine Lash or Thorn Burst attack, and it can use Spellcasting to cast Charm Monster.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-multiattack-expand-use",
@@ -176,7 +176,7 @@
               "amount": 1
             },
             {
-              "resourceId": "multiattack-spells",
+              "resourceId": "multiattack-charm-monster",
               "amount": 1
             }
           ]
@@ -197,11 +197,11 @@
           },
           {
             "schemaVersion": 1,
-            "id": "multiattack-spells-uses",
+            "id": "multiattack-charm-monster-uses",
             "type": "GrantResource",
             "data": {
-              "resourceId": "multiattack-spells",
-              "label": "Multiattack (Spellcasting)",
+              "resourceId": "multiattack-charm-monster",
+              "label": "Multiattack (Charm Monster)",
               "maximum": 1,
               "current": 0,
               "recovery": "none",
@@ -406,19 +406,11 @@
             "component:material"
           ],
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-spells",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "action",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
             ]
           },
           "range": {
@@ -502,7 +494,7 @@
             "anyOf": [
               [
                 {
-                  "capability": "multiattack-spells",
+                  "capability": "multiattack-charm-monster",
                   "amount": 1
                 }
               ],
@@ -612,19 +604,11 @@
             "component:somatic"
           ],
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-spells",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "action",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
             ]
           },
           "metadata": {
@@ -664,7 +648,7 @@
       "img": "icons/magic/nature/root-vine-entangle-foot-green.webp",
       "system": {
         "active": true,
-        "description": "<p>Grasping plants sprout from the ground in a 20-foot square within range. For the duration, these plants turn the ground in the area into Difficultterrain. They disappear when the spell ends.</p><p>Each creature (other than you) in the area when you cast the spell must succeed on a Strength saving throw or have the Restrained condition until the spell ends. A Restrained creature can take an action to make a DC @attributes.spell.dc Strength (Athletics) check check against your spell save DC. On a success, it frees itself from the grasping plants and is no longer Restrained by them.</p>",
+        "description": "<p>Grasping plants sprout from the ground in a 20-foot square within range. For the duration, these plants turn the ground in the area into Difficult Terrain. They disappear when the spell ends.</p><p>Each creature (other than you) in the area when you cast the spell must succeed on a Strength saving throw or have the Restrained condition until the spell ends. A Restrained creature can take an action to make a DC 14 Strength (Athletics) check against your spell save DC. On a success, it frees itself from the grasping plants and is no longer Restrained by them.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-spellcasting-entangle",
@@ -676,27 +660,15 @@
             "component:somatic"
           ],
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-spells",
-                  "amount": 1
-                },
-                {
-                  "capability": "spellcasting-phbsplentangle00",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "action",
-                  "amount": 1
-                },
-                {
-                  "capability": "spellcasting-phbsplentangle00",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "spellcasting-phbsplentangle00",
+                "amount": 1
+              }
             ]
           },
           "range": {
@@ -805,7 +777,7 @@
       "img": "icons/creatures/mammals/humanoid-cat-skulking-teal.webp",
       "system": {
         "active": true,
-        "description": "<p>You radiate a concealing aura in a 30-foot Emanation for the duration. While in the aura, you and each creature you choose have a +10 bonus to Dexterity (Stealth) check checks and leave no tracks.</p>",
+        "description": "<p>You radiate a concealing aura in a 30-foot Emanation for the duration. While in the aura, you and each creature you choose have a +10 bonus to Dexterity (Stealth) checks and leave no tracks.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-spellcasting-pass-without-trace",
@@ -818,27 +790,15 @@
             "component:material"
           ],
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-spells",
-                  "amount": 1
-                },
-                {
-                  "capability": "spellcasting-phbsplpasswithou",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "action",
-                  "amount": 1
-                },
-                {
-                  "capability": "spellcasting-phbsplpasswithou",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "spellcasting-phbsplpasswithou",
+                "amount": 1
+              }
             ]
           },
           "range": {

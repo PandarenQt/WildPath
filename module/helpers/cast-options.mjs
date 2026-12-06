@@ -1,0 +1,247 @@
+/**
+ * Cast options (gap framework 4): what a feature or Item lets its creature do to a spell it casts, as data. An active
+ * Item's `flags.wildpath.castOption` (docs/architecture/classes-and-spellcasting.md, "Cast options"):
+ *
+ *     {choice?: string | {id, label?, none?}, value?, order?, name?, label?, labelFrom?,
+ *      cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
+ *
+ * Each spell Action its creature reads gets, per `choice` (default "cast-option"), a choice of None and the options that
+ * apply: `when` holds on its cast facts (castFacts), its `cost` pool holds the amount, and each effect can change this
+ * spell. A `slot: true` option is no choice of its own: its spell's slot choice may be left unpaid instead, cast at the
+ * spell's own level (a Ritual: RITUAL_CAST, every creature's). Metamagic is the first user (LEGACY_METAMAGIC).
+ * Seeking Spell is a test offer instead. A die its creature's effects hold for spells (`addDie.spell`) is a choice too
+ * (heldDiceChoices).
+ */
+import { combatTurnKey } from "./combat.mjs";
+import { durationSeconds } from "./combat-timeline.mjs";
+import { damageTypeKey } from "./damage-type-label.mjs";
+import { effectSpellDice, itemCounts } from "./effect-sources.mjs";
+import { evaluatePredicate } from "./predicates.mjs";
+import { actionFacts } from "./rule-elements.mjs";
+import { isFollowUp, RITUAL_CAST, spellBaseLevel } from "./spellcasting.mjs";
+import { evaluateValueExpression } from "./value-expressions.mjs";
+/** A use carrying this tag bars its creature's spells of level 1+ for the rest of the combat turn (recordQuickened). */
+export const NO_LEVELED_SPELL_AFTER = "no-leveled-spell-after";
+const SIX_TYPES = Object.freeze(["acid", "cold", "fire", "lightning", "poison", "thunder"]);
+const PRESENCE_COUNT = Object.freeze({ type: "max", terms: [{ type: "constant", value: 1 }, { type: "ability-modifier", ability: "presence" }] });
+const METAMAGIC = Object.freeze({ id: "metamagic", label: "WILDPATH.METAMAGIC.Choice", none: "WILDPATH.METAMAGIC.None" });
+// Each carries `metamagic` and `metamagic:<option>` once chosen (add-tags), which action.completed Triggers match.
+const used = (value, more = []) => ({ type: "add-tags", tags: ["metamagic", `metamagic:${value}`, ...more] });
+const metamagic = (value, order, amount, effects, more = {}, tags = []) => ({
+    choice: METAMAGIC, value, order, name: `WILDPATH.METAMAGIC.Name.${value}`, label: "WILDPATH.METAMAGIC.Cost", cost: { capability: "font-of-magic", amount },
+    effects: [...effects, used(value, tags)], ...more
+});
+/**
+ * The 2024 Metamagic options as cast options: what an Item's old `flags.wildpath.metamagic` id (written before
+ * castOption) stands for, and what the converter writes onto each option's feature.
+ * - Quickened: not after a level 1+ spell this turn; its tag NO_LEVELED_SPELL_AFTER bars one after it (the runtime's
+ *   `flags.wildpath.quickenedTurn`).
+ * - Distant: shortcut: no Distant Spell on a teleport, whose range is the reach to a creature it brings along; upgrade
+ *   when the landing picker reads the configured `teleport.distance`.
+ * - Heightened and Careful are asked when the save is rolled (action-pipeline-resolver.mjs); Empowered is a choice of its
+ *   own (2024: "even if you've already used a different Metamagic option").
+ */
+export const LEGACY_METAMAGIC = Object.freeze({
+    quickened: metamagic("quickened", 1, 2, [{ type: "replace-cost", from: "action", to: "bonus-action" }], { when: { not: { equals: { path: "slotSpellThisTurn", value: true } } } }, [NO_LEVELED_SPELL_AFTER]),
+    twinned: metamagic("twinned", 2, 1, [{ type: "scale-targets", level: 1, baseLevel: 0 }]),
+    transmuted: metamagic("transmuted", 3, 1, [{ type: "replace-damage-type", damageTypes: [...SIX_TYPES] }], { label: "WILDPATH.METAMAGIC.Transmuted", labelFrom: "WILDPATH.METAMAGIC.TransmutedFrom" }),
+    distant: metamagic("distant", 4, 1, [{ type: "scale-range", factor: 2, touch: { value: 30, unit: "ft" } }], { when: { notTagsAny: ["teleport"] } }),
+    extended: metamagic("extended", 5, 1, [{ type: "scale-duration", factor: 2, maxSeconds: 86400, concentrationAdvantage: true }], { when: { atLeast: { path: "lastsSeconds", value: 60 } } }),
+    heightened: metamagic("heightened", 6, 2, [{ type: "set-save", key: "heightened", value: true }]),
+    careful: metamagic("careful", 7, 1, [{ type: "set-save", key: "careful", value: PRESENCE_COUNT }]),
+    subtle: metamagic("subtle", 8, 1, [{ type: "remove-components" }]),
+    empowered: { choice: { id: "empowered", label: "WILDPATH.METAMAGIC.empowered", none: "WILDPATH.PROMPT.No" }, value: "empowered", order: 9,
+        label: "WILDPATH.METAMAGIC.Empowered", cost: { capability: "font-of-magic", amount: 1 },
+        effects: [{ type: "empower-damage", count: PRESENCE_COUNT }, used("empowered")] }
+});
+/** An Item's cast option while its rules count (itemCounts): its castOption, else the one its old `metamagic` id names. */
+export function castOptionOf(item, actor) {
+    const flags = item?.flags?.wildpath;
+    const option = flags?.castOption ?? LEGACY_METAMAGIC[String(flags?.metamagic ?? "")] ?? null;
+    return (option && itemCounts(item, actor)) ? option : null;
+}
+/**
+ * What a cast option's `when` sees: actionFacts' `tags` and `castLevel` (its bound level, else its own: options are
+ * offered before its slot is picked); `lastsSeconds`, its longest effect or concentration; `inCombat`; and
+ * `slotSpellThisTurn`, a spell slot spent by its creature this combat turn. withCastOptions adds its creature (`actor`).
+ */
+export function castFacts(raw, actor) {
+    const turn = combatTurnKey();
+    const lasting = [...(raw.effects ?? []).map((effect) => effect?.duration), raw.concentration?.duration].map(durationSeconds);
+    return { ...actionFacts(raw),
+        lastsSeconds: Math.max(0, ...lasting), inCombat: turn !== null, slotSpellThisTurn: (turn !== null) && (actor?.flags?.wildpath?.slotSpellTurn === turn) };
+}
+/** A spell Action's definition with the cast options its creature's Items give, and every creature's Ritual cast. */
+export function withCastOptions(raw, actor) {
+    if (!raw?.tags?.includes("spell"))
+        return raw;
+    const pools = new Map((actor?.system?.pools ?? []).map((pool) => [pool.id, Number(pool.value) || 0]));
+    const facts = castFacts(raw, actor);
+    // Each with its Item's id, the value of one that names none. shortcut: a slot option with a cost or effects is not
+    // offered, as its free branch would spend nothing; upgrade with a pool-paid branch (Psionic Sorcery).
+    const offered = [{ option: RITUAL_CAST, id: "ritual" }, ...[...(actor?.items ?? [])]
+            .map(item => ({ option: castOptionOf(item, actor), id: String(item?.id ?? item?._id ?? "cast-option") })).filter(entry => entry.option)]
+        .filter(({ option }) => !option.slot || (!option.cost && !option.effects?.length))
+        .filter(({ option }) => !option.cost || ((pools.get(option.cost.capability) ?? 0) >= Number(option.cost.amount ?? 1)))
+        // Its creature too, so `hasFeature` can name an Item it holds (a focus option's tool).
+        .filter(({ option }) => evaluatePredicate(option.when ?? null, { ...facts, actor }).ok)
+        .sort((a, b) => (Number(a.option.order) || 0) - (Number(b.option.order) || 0));
+    let definition = offered.some(({ option }) => option.slot) ? withFreeSlot(raw, spellBaseLevel(raw)) : raw;
+    const groups = new Map();
+    const known = new Set();
+    for (const { option, id } of offered.filter(entry => !entry.option.slot)) {
+        // An option two Items give (the same value, else the same data) is offered once.
+        const key = String(option.value ?? JSON.stringify(option));
+        if (known.has(key))
+            continue;
+        known.add(key);
+        const choice = (typeof option.choice === "string") ? { id: option.choice } : (option.choice ?? { id: "cast-option" });
+        if ((definition.configuration ?? []).some((entry) => entry?.id === choice.id))
+            continue;
+        const options = castOptionChoices(option, raw, actor, String(option.value ?? id));
+        if (!options.length)
+            continue;
+        const group = groups.get(choice.id) ?? { choice, options: [] };
+        group.options.push(...options);
+        groups.set(choice.id, group);
+    }
+    const held = heldDiceChoices(raw, actor);
+    if (!groups.size && !held.length)
+        return definition;
+    return { ...definition, configuration: [...(definition.configuration ?? []), ...[...groups.values()].map(({ choice, options }) => ({ id: choice.id,
+                type: "select-one", label: choice.label ?? "WILDPATH.CASTOPTION.Choice", required: true, defaultValue: "none",
+                options: [{ id: "none", label: choice.none ?? "WILDPATH.CASTOPTION.None", value: "none" }, ...options] })), ...held] };
+}
+/**
+ * A choice for each die its creature's effects let it add to a spell's damage or healing (`addDie.spell`, effectSpellDice:
+ * Magical Inspiration's Bardic Inspiration die): chosen, the die is one more part of the spell's damage (its first part's
+ * type as configured: add-damage, then its picked creature's own first part's: oneTargetParts), else of its targets' healing (not Temporary Hit Points), for one creature it reaches (`metadata.oneTarget`: its
+ * user picks among several, the damage and healing stages), and its tag `spent-effect:<effect id>` ends the effect once the
+ * spell completes (endEffectsOnActing). None on a spell that neither deals damage nor heals, nor on a follow-up of one
+ * already cast (no cast).
+ */
+function heldDiceChoices(raw, actor) {
+    if (isFollowUp(raw))
+        return [];
+    const damage = (raw.damage ?? [])[0];
+    const heals = (raw.healing ?? []).some((entry) => !entry?.appliesTo && (entry?.healingType !== "temporary"));
+    if (!damage && !heals)
+        return [];
+    return [...(actor?.effects ?? [])].flatMap((effect) => {
+        const dice = effectSpellDice(effect, actor);
+        if (!dice)
+            return [];
+        const id = `held-die:${effect.id}`;
+        const part = { id, expression: { type: "dice", ...dice }, metadata: { oneTarget: true, sourceName: effect.name ?? "" } };
+        const added = damage ? { type: "add-damage", damage: [{ ...part, provenance: "additional" }] }
+            : { type: "add-healing", healing: [part] };
+        return [{ id, type: "select-one", label: "WILDPATH.CASTOPTION.HeldDie", required: true, defaultValue: "none",
+                options: [{ id: "none", label: "WILDPATH.CASTOPTION.None", value: "none" }, { id: "add", value: "add",
+                        label: (dice.number > 1) ? "WILDPATH.INSPIRATION.AddDice" : "WILDPATH.INSPIRATION.AddDie", labelData: { name: effect.name ?? "", ...dice },
+                        effects: [added, { type: "add-tags", tags: [`spent-effect:${effect.id}`] }] }] }];
+    });
+}
+/** Its slot choice with a branch that spends nothing, once, cast at the spell's own level (freeSlotBranch). */
+function withFreeSlot(raw, level) {
+    const slot = (raw.configuration ?? []).find((entry) => entry?.id === "spell-slot");
+    if (!slot || !level)
+        return raw;
+    return { ...raw, configuration: raw.configuration.map((entry) => ((entry !== slot) ? entry : freeSlotBranch(entry, level))) };
+}
+/**
+ * A slot choice with a branch that spends nothing, cast at `level` (`metadata.freeCastLevel`), unless it has one: a
+ * Ritual's, a Spell Mastery spell's (action-definitions.mjs withSpellChoices).
+ */
+export function freeSlotBranch(slot, level) {
+    if ((slot.cost?.anyOf ?? []).some((branch) => !branch.length))
+        return slot;
+    return { ...slot, cost: { anyOf: [...(slot.cost?.anyOf ?? []), []] }, metadata: { ...(slot.metadata ?? {}), freeCastLevel: level } };
+}
+/**
+ * One cast option's choices for this spell, its effects worked out against the spell and its caster; none when one of
+ * its effects can't change this spell. A `replace-damage-type` with `damageTypes` and no `damageType` is one choice
+ * per listed type the spell deals and other listed type (Transmuted Spell).
+ */
+function castOptionChoices(option, raw, actor, value) {
+    const effects = [];
+    for (const effect of option.effects ?? []) {
+        const resolved = resolvedEffect(effect, raw, actor);
+        if (!resolved)
+            return [];
+        effects.push(resolved);
+    }
+    const cost = option.cost ? Number(option.cost.amount ?? 1) : null;
+    const count = effects.find(effect => Number.isFinite(effect.count))?.count;
+    // A lang key with its data; `<key>One` when its count (else its cost) is 1, a default key by its cost only
+    // (WILDPATH.CASTOPTION.CostOne). A data value that is a key is localized too.
+    const one = ((option.label ? (count ?? cost) : cost) === 1) ? "One" : "";
+    const labelled = (key, data = {}) => ({ label: `${key}${one}`,
+        labelData: { name: option.name ?? "", ...((cost === null) ? {} : { cost }), ...((count === undefined) ? {} : { count }), ...data } });
+    const paid = (list) => [...(option.cost ? [{ type: "add-cost", cost: { allOf: [{ capability: option.cost.capability, amount: cost }] } }] : []), ...list];
+    const listed = effects.findIndex(effect => (effect.type === "replace-damage-type") && Array.isArray(effect.damageTypes) && !effect.damageType);
+    if (listed < 0)
+        return [{ id: value, value, ...labelled(option.label ?? ((cost === null) ? "WILDPATH.CASTOPTION.Free" : "WILDPATH.CASTOPTION.Cost")),
+                effects: paid(effects) }];
+    const types = effects[listed].damageTypes;
+    const components = (raw.damage ?? []).filter((component) => types.includes(component?.damageType));
+    const from = [...new Set(components.map((component) => component.damageType))];
+    const swap = (source, type) => effects.map((effect, index) => ((index !== listed) ? effect : { type: "replace-damage-type",
+        damageType: type, componentIds: components.filter((component) => component.damageType === source).map((component) => component.id) }));
+    // One type dealt: one choice per other type; several (Prismatic Spray's rays): one per type dealt and other type.
+    return from.flatMap(source => types.filter(type => type !== source).map(type => {
+        const id = (from.length === 1) ? `${value}-${type}` : `${value}-${source}-${type}`;
+        const words = (from.length === 1) ? labelled(option.label ?? "WILDPATH.CASTOPTION.Cost", { type: damageTypeKey(type) })
+            : labelled(option.labelFrom ?? option.label ?? "WILDPATH.CASTOPTION.Cost", { from: damageTypeKey(source), type: damageTypeKey(type) });
+        return { id, value: id, ...words, effects: paid(swap(source, type)) };
+    }));
+}
+/** A cast option's effect for this spell, null when it can't change it. A value expression `count` or `value` is worked out. */
+function resolvedEffect(effect, raw, actor) {
+    // One that can't be worked out (a creature with no Presence score) is left out, so the effect's own default applies.
+    const resolved = { ...effect };
+    for (const key of ["count", "value"]) {
+        const expression = effect[key];
+        if (!expression || (typeof expression !== "object") || !("type" in expression))
+            continue;
+        const worked = evaluateValueExpression(expression, { actor, actorSystem: actor?.system });
+        if (worked.ok)
+            resolved[key] = Math.trunc(Number(worked.value) || 0);
+        else
+            delete resolved[key];
+    }
+    switch (effect.type) {
+        case "replace-cost":
+            return (raw.costs?.allOf ?? []).some((cost) => cost?.capability === effect.from) ? resolved : null;
+        case "scale-targets": {
+            // Without its own `perLevel`, as many more as its spell's slot adds (Twinned Spell).
+            if (Number(effect.perLevel) > 0)
+                return resolved;
+            const own = (raw.configuration ?? []).flatMap((choice) => choice?.effects ?? [])
+                .find((entry) => ["scaleTargets", "scale-targets"].includes(entry?.type));
+            // A self spell's added creatures keep what its own scaling says of them (Etherealness: willing, within 10 feet).
+            return own ? { ...resolved, perLevel: Number(own.perLevel) || 1,
+                ...(own.range ? { range: own.range } : {}), ...(own.notHostile ? { notHostile: true } : {}) } : null;
+        }
+        case "scale-range": {
+            // A range `factor` times as long; a touch spell's becomes `touch` (Distant Spell). It is a `set-range` once offered.
+            const range = raw.range;
+            if ((range?.type === "touch") && effect.touch)
+                return { type: "set-range", range: { type: "ranged", normal: { ...effect.touch } } };
+            if ((range?.type !== "ranged") || !(Number(range.normal?.value) > 0))
+                return null;
+            const longer = (distance) => (distance ? { ...distance, value: Number(distance.value) * (Number(effect.factor) || 1) } : distance);
+            return { type: "set-range", range: { ...range, normal: longer(range.normal), ...(range.long ? { long: longer(range.long) } : {}) } };
+        }
+        case "set-save":
+            return raw.save ? resolved : null;
+        case "empower-damage":
+            // Dice anywhere in its damage: a cantrip's table of dice too.
+            return (raw.damage ?? []).some((component) => JSON.stringify(component?.expression ?? {}).includes('"type":"dice"')
+                || /d\d/.test(String(component?.formula ?? ""))) ? resolved : null;
+        case "set-duration":
+            return ((raw.effects ?? []).some((entry) => entry?.concentration) || raw.summon?.concentration || raw.transform?.concentration
+                || raw.area?.persistence?.concentration || raw.concentration) ? resolved : null;
+        default:
+            return resolved;
+    }
+}

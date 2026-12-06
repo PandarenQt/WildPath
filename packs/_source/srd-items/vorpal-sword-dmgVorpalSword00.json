@@ -40,6 +40,7 @@
       "enchant": {
         "choiceId": "item",
         "key": "vorpal-sword",
+        "attunement": true,
         "effects": [
           {
             "name": "Vorpal Sword",
@@ -89,7 +90,105 @@
       },
       "label": "Vorpal Sword"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-head",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "enchanted:vorpal-sword"
+            ]
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.attackResults.0.roll.die",
+              "value": 20
+            }
+          },
+          "onceKey": "vorpal-sword",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-vorpal-sword-vorpal-sword:head",
+            "label": "Vorpal Sword (Cut Off a Head)",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "condition",
+                "conditionId": "dead"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-instead",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "enchanted:vorpal-sword"
+            ]
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.attackResults.0.roll.die",
+              "value": 20
+            }
+          },
+          "onceKey": "vorpal-sword",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-vorpal-sword-vorpal-sword:instead",
+            "label": "Vorpal Sword (Extra 30 Slashing)",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "rider": {
+              "damage": [
+                {
+                  "id": "instead",
+                  "expression": {
+                    "type": "constant",
+                    "value": 30
+                  },
+                  "damageType": "slashing"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
@@ -106,7 +205,7 @@
       },
       "conversion": {
         "notes": [
-          "damage: dnd5e's extra \"30\" on a Critical Hit is by hand"
+          "hit rider: whether a creature has a head, needs it, is too big or immune to losing it, and its Legendary Resistance, are its chooser's (by hand)"
         ]
       },
       "price": 200000,

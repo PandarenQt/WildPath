@@ -109,7 +109,8 @@
       "Movement": "Movement",
       "LegendaryAction": "Legendary Action",
       "LairAction": "Lair Action",
-      "ExtraAction": "Extra Action"
+      "ExtraAction": "Extra Action",
+      "Rolled": "{name} starts with {amount}"
     },
     "MODIFIERS": {
       "Untyped": "Untyped",
@@ -117,7 +118,8 @@
       "Ability": "Ability",
       "Item": "Item",
       "Status": "Status",
-      "Proficiency": "Proficiency"
+      "Proficiency": "Proficiency",
+      "Upgrade": "Upgrade"
     },
     "CHAT": {
       "Roll": {
@@ -126,6 +128,7 @@
         "Check": "Check",
         "Damage": "Damage",
         "TypedDamage": "{type} damage",
+        "NamedDamage": "{type} damage ({name})",
         "LessDamage": "Less damage",
         "Healing": "Healing",
         "Concentration": "Concentration save",
@@ -149,6 +152,8 @@
         "Immune": "Immune",
         "Unaffected": "Unaffected",
         "Redirected": "Redirected to {name}",
+        "Share": "×{count}",
+        "ShareHint": "Targeted {count} times",
         "CheckSuccess": "Check succeeded",
         "CheckFailure": "Check failed"
       }
@@ -187,6 +192,7 @@
       "beasts": "Beasts",
       "Ranged": "{language} {range} ft.",
       "Spoken": "spoken",
+      "Written": "written",
       "Bond": "bonded",
       "Tag": "Language",
       "Fonts": "Fonts for languages",
@@ -203,7 +209,8 @@
       "tremorsense": "Tremorsense",
       "truesight": "Truesight",
       "devilsSight": "Devil's Sight",
-      "seeInvisibility": "See Invisibility"
+      "seeInvisibility": "See Invisibility",
+      "blindBeyond": "Blind beyond"
     },
     "CONDITIONS": {
       "TurnDamage": "Condition damage",
@@ -251,7 +258,9 @@
         "Exhaustion2014": "Level 1: disadvantage on checks. 2: half Speed. 3: disadvantage on attacks and saves. 4: half Hit Point maximum. 5: Speed 0. 6: death.",
         "Burning": "1d4 Fire damage at the start of each of your turns, until the fire is put out.",
         "Cursed": "A curse is on you; its effect or text says what it does. Remove Curse ends it.",
-        "Ethereal": "You are on the Ethereal Plane: you and creatures that are not can't target each other.",
+        "Ethereal": "You are on the Ethereal Plane: you and creatures that are not can't target or affect each other, block each other's way or give each other cover.",
+        "Trapped": "You are held away from the scene: you can't act, and only the one holding you can reach you.",
+        "Banished": "You are sent away from the scene: you can still act, but only on yourself, and nobody else can reach you.",
         "CoverHalf": "+2 to your AC and Agility saves wherever you stand.",
         "CoverThreeQuarters": "+5 to your AC and Agility saves wherever you stand.",
         "CoverTotal": "You can't be targeted directly.",
@@ -266,6 +275,8 @@
       "Burning": "Burning",
       "Cursed": "Cursed",
       "Ethereal": "Ethereal",
+      "Trapped": "Trapped",
+      "Banished": "Banished",
       "CoverHalf": "Half Cover",
       "CoverThreeQuarters": "Three-Quarters Cover",
       "CoverTotal": "Total Cover",
@@ -274,11 +285,17 @@
     "PROMPT": {
       "Confirm": "Confirm",
       "PassBack": "Pass back to {name}",
+      "PickFor": "For {name}",
       "Configure": {
         "Title": "Use {name}",
         "Spends": "Spends",
         "Damage": "Damage",
         "Healing": "Healing",
+        "HealingDealt": {
+          "Whole": "The {types} damage dealt",
+          "Half": "Half the {types} damage dealt",
+          "Part": "Based on the {types} damage dealt"
+        },
         "Save": "Save",
         "Invalid": "These choices can't be used now.",
         "SaveDC": "{ability} DC {dc}"
@@ -286,11 +303,14 @@
       "Yes": "Yes",
       "No": "No",
       "NoResource": "No resource",
+      "FreeAtLevel": "Free, at level {level}",
       "Choice": "Choice",
       "Targets": "Targets",
       "TargetRefinement": "Keep these targets",
       "TargetShares": "Share {count} among these targets: at least 1 each, {count} in all (0 leaves one out)",
       "TargetNumber": "Target {number}",
+      "HealingShares": "Divide {total} among these creatures: {total} at most in all (0 leaves one out)",
+      "OneTarget": "{name} ({amount}): which creature gets it?",
       "Batch": {
         "Title": "Saving throws",
         "Hint": "Type the dice you rolled. Rows left empty are rolled for you.",
@@ -315,12 +335,32 @@
         "ReactionAvailable": "Reaction available"
       },
       "CastLevel": "Cast at level",
-      "UpcastDamage": "Higher slot adds damage to"
+      "UpcastDamage": "Higher slot adds damage to",
+      "CreatureTypes": "Creature types",
+      "HitPointDice": "Hit Point Dice"
+    },
+    "CREATURE_TYPES": {
+      "Aberration": "Aberration",
+      "Beast": "Beast",
+      "Celestial": "Celestial",
+      "Construct": "Construct",
+      "Dragon": "Dragon",
+      "Elemental": "Elemental",
+      "Fey": "Fey",
+      "Fiend": "Fiend",
+      "Giant": "Giant",
+      "Humanoid": "Humanoid",
+      "Monstrosity": "Monstrosity",
+      "Ooze": "Ooze",
+      "Plant": "Plant",
+      "Undead": "Undead"
     },
     "AREA": {
       "Concentrating": "Concentrating: {area}",
+      "Section": "{area}: section {number}",
       "PlaceRadial": "Click where the area is centered. Press Esc to cancel.",
       "PlaceFromEdge": "Click a corner on your Token's edge, then click the direction. Press Esc to cancel.",
+      "PlaceWall": "Click where the wall starts, then click the direction it runs. Press Esc to cancel.",
       "NoToken": "Place your Token on the scene to use this area.",
       "NothingToMove": "There is no area of yours on this scene to move.",
       "NoGrid": "Areas need a square or hex grid.",
@@ -335,7 +375,8 @@
     },
     "SUMMON": {
       "Place": "Click where each creature appears. Press Esc to cancel.",
-      "Level": "Summoned at level {level}"
+      "Level": "Summoned at level {level}",
+      "CopyName": "{name} ({action})"
     },
     "DYING": {
       "DeathSave": "Death Saving Throw"
@@ -347,7 +388,11 @@
       "Hint": "These items differ from the compendium they came from. Refreshing replaces their rules, Action, description and costs; names, images, uses, equipped and prepared stay as they are.",
       "Refresh": "Refresh {count} items",
       "UpToDate": "Every item matches its compendium.",
-      "Done": "Refreshed {count} items."
+      "Done": "Refreshed {count} items.",
+      "RemovedHint": "These items came from a compendium entry that no longer exists or is now a different kind of item, so they can no longer be refreshed. Remove them (and add the new entry again if you want it), or keep them as they are.",
+      "Remove": "Remove {count} items",
+      "RemoveConfirm": "Delete these {count} items? This cannot be undone.",
+      "RemoveDone": "Removed {count} items."
     },
     "INSPECTOR": {
       "Title": "Rules Inspector",
@@ -435,12 +480,18 @@
       "Utilize": "Utilize",
       "Escape": "Escape",
       "Free": "Free a Creature",
+      "Slip": "Slip Free",
+      "EscapeHold": "Which hold",
+      "EscapeHoldOption": "{condition} (DC {dc})",
       "Assist": "Help (a check)",
       "AssistSkill": "Which of your skills",
       "TooLarge": "That creature is more than one size larger: it can't be grappled or shoved.",
+      "TargetTooLarge": "Only a {size} or smaller creature.",
       "NotWilling": "Only a willing creature: not one hostile to you.",
       "NotSelf": "Only another creature: not yourself.",
+      "NotEligible": "That creature isn't a valid target for this action.",
       "NotHeld": "Only a creature {condition} by you.",
+      "NotMarked": "Only a creature you marked.",
       "ChooseSkill": "{name}: which skill?"
     },
     "SUNLIGHT": {
@@ -452,7 +503,9 @@
       "Water": "Water",
       "WaterHint": "Creatures standing here are in water, or underwater.",
       "RunningWater": "Running water",
-      "RunningWaterHint": "Creatures standing here are in running water, such as a river. Running water is also water."
+      "RunningWaterHint": "Creatures standing here are in running water, such as a river. Running water is also water.",
+      "LightlyObscured": "Lightly obscured",
+      "LightlyObscuredHint": "Creatures standing here are lightly obscured, such as by fog or foliage, even in bright light."
     },
     "LEGENDARY": {
       "Title": "Legendary Resistance",
@@ -483,6 +536,16 @@
       "Points": "{spent} of {budget} points spent (each score 8 to 15).",
       "OutOfRange": "Each score is 8 to 15."
     },
+    "CASTOPTION": {
+      "Choice": "Cast option",
+      "None": "None",
+      "Cost": "{name} (costs {cost})",
+      "CostOne": "{name} (costs 1)",
+      "Free": "{name}",
+      "NoConcentration": "{name}: no Concentration",
+      "Focus": "Spellcasting focus",
+      "HeldDie": "Add a die to one creature"
+    },
     "METAMAGIC": {
       "heightened": "Heightened Spell: which creature has Disadvantage on its save?",
       "careful": "Careful Spell: which creatures succeed on their saves?",
@@ -496,7 +559,7 @@
       "TransmutedFrom": "Transmuted Spell: {from} to {type} ({cost} points)",
       "TransmutedFromOne": "Transmuted Spell: {from} to {type} (1 point)",
       "EmpoweredOne": "Empowered Spell: reroll 1 damage die (1 point)",
-      "EmpoweredMany": "Empowered Spell: reroll up to {count} damage dice (1 point)",
+      "Empowered": "Empowered Spell: reroll up to {count} damage dice (1 point)",
       "Name": {
         "quickened": "Quickened Spell",
         "twinned": "Twinned Spell",
@@ -515,6 +578,26 @@
       "Title": "Choose a creature",
       "Choose": "The creature it acts on"
     },
+    "SEARCH": {
+      "Against": "Search against {name}",
+      "Found": "{name} finds {found}."
+    },
+    "GMPROMPT": {
+      "Card": "{action}: the GM decides what follows.",
+      "Failed": "{action}: {name}",
+      "Falls": "{name} falls ({action})",
+      "FallsFeet": "{name} falls {feet} ft ({action})",
+      "Picked": "{action}: targeted tokens",
+      "NoTargets": "Target the tokens first, then press \"{label}\" again.",
+      "Used": "Already run."
+    },
+    "OPENS": {
+      "Roll": "Roll {label}",
+      "Count": "{label}: how many",
+      "Depth": "{label}: how deep (feet)",
+      "Open": "Open {label}: {placed} of {count} ({depths} ft deep)",
+      "OpenHint": "Drag or delete the openings on the canvas first if you like."
+    },
     "PORTENT": {
       "Title": "Portent",
       "Offer": "{roller} rolled. Replace the d20 with one of {name}'s foretelling rolls?",
@@ -525,6 +608,15 @@
       "Rolled": "{name}: foretelling rolls {values}",
       "Replaced": "{name} foretold {value}: the total is {total}.",
       "Dice": "Portent"
+    },
+    "TESTOFFER": {
+      "DidFail": "Did the roll fail?",
+      "NowSucceeds": "The die adds {value}, making the total {total}. Does the roll succeed now?",
+      "Added": "{name} adds {value}: the total is {total}.",
+      "AddedKept": "{name} adds {value}: the total is {total}. The roll still fails, so nothing is spent.",
+      "NaturalSet": "{name} turns the d20 into a {natural}: the total is {total}.",
+      "Succeeded": "{name}: {roller}'s save succeeds instead.",
+      "RerolledWith": "rerolled with {name}"
     },
     "INSPIRATION": {
       "Title": "Heroic Inspiration",
@@ -576,20 +668,39 @@
       "ChoosePayer": "Whose point pays for the reroll?",
       "NoPoints": "{name} has no Heroic Inspiration left."
     },
+    "ROLLMODEOFFER": {
+      "Title": "Before the roll",
+      "Advantage": "{name} is about to roll a d20 with Advantage.",
+      "Disadvantage": "{name} is about to roll a d20 with Disadvantage.",
+      "Normal": "{name} is about to roll a d20.",
+      "Use": "{name}'s {feature}: it rolls normally",
+      "UseAdvantage": "{name}'s {feature}: give the roll Advantage",
+      "UseDisadvantage": "{name}'s {feature}: give the roll Disadvantage",
+      "Keep": "Let it roll"
+    },
     "TELEPORT": {
       "Place": "Click where you appear. Press Esc to cancel.",
       "OutOfRange": "That space is too far to teleport to.",
       "Occupied": "Another creature is in that space.",
       "OffScene": "That space is off the scene.",
-      "NoToken": "Place your Token on this scene to teleport."
+      "NoToken": "Place your Token on this scene to teleport.",
+      "Barred": "An area keeps this creature from moving there."
+    },
+    "STORED": {
+      "Release": "Release {name}",
+      "ReleaseAt": "Release {name} at level {level}",
+      "NotNow": "Not now"
     },
     "PUSH": {
       "Place": "Click where the creature goes. Press Esc to cancel.",
+      "PlaceReaction": "Click where the creature goes. Press Esc to not use the reaction.",
       "NoTarget": "Target one creature on this scene, with your Token on it too.",
+      "ReactionElsewhere": "Go to the scene with both creatures to choose where it lands. The reaction wasn't used.",
       "OutOfRange": "That space is too far to move the creature.",
       "OutOfReach": "That space is out of range.",
       "OffLine": "That space isn't straight toward or away from you.",
-      "Blocked": "Something is in the way to that space."
+      "Blocked": "Something is in the way to that space.",
+      "NotSeen": "You can't see that space."
     },
     "DISPEL": {
       "Choose": "{name}: which magical effect?",
@@ -601,6 +712,7 @@
       "OneTarget": "Choose one target: a creature or an area."
     },
     "MASTERY": {
+      "Own": "The weapon's own",
       "cleave": "Cleave",
       "graze": "Graze",
       "nick": "Nick",
@@ -706,6 +818,14 @@
         "disadvantage": ", disadvantage"
       }
     },
+    "KNOWN": {
+      "Line": "{name}: {list}",
+      "None": "{name}: no Immunities, Resistances or Vulnerabilities",
+      "Immune": "immune to {list}",
+      "Resistant": "resistant to {list}",
+      "Vulnerable": "vulnerable to {list}",
+      "All": "all damage"
+    },
     "ACTIONBAR": {
       "NoActions": "No actions",
       "Unavailable": "Not available now",
@@ -735,9 +855,9 @@
         "SpellsNinth": "9th level"
       },
       "Policy": {
-        "Ask": "Ask before using this reaction (click to use it automatically)",
-        "Always": "Use this reaction automatically (click to never use it)",
-        "Never": "Never use this reaction (click to ask again)"
+        "Ask": "Ask before using this when it is offered (click to use it automatically)",
+        "Always": "Use this automatically when it is offered (click to never use it)",
+        "Never": "Never use this when it is offered (click to ask again)"
       }
     },
     "ITEMSHEET": {
@@ -787,6 +907,16 @@
       },
       "Identified": "Identified",
       "UnidentifiedName": "Unidentified name",
+      "Rarity": "Rarity",
+      "RarityKind": {
+        "none": "None",
+        "common": "Common",
+        "uncommon": "Uncommon",
+        "rare": "Rare",
+        "veryRare": "Very rare",
+        "legendary": "Legendary",
+        "artifact": "Artifact"
+      },
       "Price": "Price (GP)"
     },
     "REST": {
@@ -937,10 +1067,12 @@
         "damageRanged": "Ranged damage",
         "damageWeapon": "Weapon damage",
         "damageSpell": "Spell damage",
-        "attacked": "Attack rolls against you"
+        "attacked": "Attack rolls against you",
+        "perceived": "Checks to perceive you"
       },
       "Issue": "Rule {n}: {text}",
       "Refused": "{name} was not changed. {problems}",
+      "Locked": "Only the GM can end {name}.",
       "ResourceLabelExample": "Spirit Points"
     },
     "BUILDER": {
@@ -1283,6 +1415,9 @@
       "Carried": "{weight} lb. carried",
       "Level": "Level",
       "Threat": "Threat",
+      "Variant": "Kind",
+      "VariantHint": "Which kind of creature this stat block is. Actions marked for another kind can't be used. Only the GM can change it.",
+      "VariantNone": "None chosen",
       "ShortRest": "Short Rest",
       "LongRest": "Long Rest",
       "Base": "Base value",
@@ -1342,6 +1477,7 @@
       },
       "Suppressed": "Suppressed",
       "EffectSource": "From {name}",
+      "Release": "Release",
       "Unarmored": "Unarmored",
       "Availability": {
         "Ready": "Ready",
@@ -1369,7 +1505,8 @@
     "TRANSFORMATION": {
       "Effect": "Transformed: {form}",
       "TooMighty": "{form} is beyond {target}'s Challenge Rating or level: no transformation.",
-      "BeyondChallenge": "{form} (CR {challenge}) is beyond your level or Challenge Rating ({rank})."
+      "BeyondChallenge": "{form} (CR {challenge}) is beyond your level or Challenge Rating ({rank}).",
+      "BeyondChallengeCap": "{form} (CR {challenge}) is above the highest Challenge Rating allowed ({cap})."
     },
     "SPELLCASTING": {
       "SlotPool": "Level {level} spell slots",
@@ -1397,7 +1534,11 @@
       "NotPrepared": "{name} is not prepared.",
       "CannotUse": "{name} can't be used right now.",
       "Unavailable": "{name}: {reason}",
-      "Unidentified": "Unidentified item"
+      "Unidentified": "Unidentified item",
+      "Destroyed": "{item} is destroyed.",
+      "Dropped": "{name} drops {item}.",
+      "WornDown": "{name}'s {item} is worn down (-{penalty}).",
+      "WornEffect": "Worn down (-{penalty})"
     },
     "REACTIONS": {
       "Decline": "Decline",
@@ -1426,20 +1567,28 @@
     "REFUSAL": {
       "Generic": "That can't be done right now. The GM can see why.",
       "Forbidden": "{name} can't do that: {by}.",
+      "AreaBarredReach": "{name} keeps that creature out of reach.",
       "Transformed": "A transformed creature can't cast spells.",
       "Gaseous": "{name} is a cloud of mist: it can't attack or cast spells.",
       "ArmorCasting": "{name} can't cast spells while wearing {by} without training in it.",
       "Quickened": "{name} cast a Quickened spell this turn: no other spell of level 1 or higher.",
       "Mythic": "{name}'s mythic actions are available once its mythic phase begins.",
       "Flee": "{name} was Commanded to flee: only Dash or Disengage.",
+      "CompelAway": "{effect}: it can't willingly move closer to its source.",
+      "CompelToward": "{effect}: it can't willingly move away from its source.",
+      "CompelWithin": "{effect}: it can't willingly move more than {feet} feet from its source.",
+      "CompelOutside": "{effect}: it can't willingly move within {feet} feet of its source.",
+      "CompelledNearest": "{name} must attack the nearest creature it can see.",
       "Equip": "{name} must be equipped to use this.",
       "EquipAttune": "{name} must be equipped and attuned to use this.",
       "Charmed": "A charmed creature can't harm its charmer.",
       "NoArea": "There is no area of yours to move.",
       "AreaAttached": "That area moves with its creature.",
+      "AreaFixed": "That area walls off its space and can't be moved.",
       "AreaTooFar": "The area moves at most {distance} feet.",
       "OptionUnavailable": "That choice isn't available for this creature.",
       "NeedsTarget": "Choose a target first.",
+      "TargetFirst": "Target a creature first, then use it again.",
       "TooManyTargets": "Too many targets are chosen.",
       "NotWilling": "That creature isn't willing.",
       "OutOfRange": "That target is out of range.",
@@ -1452,7 +1601,11 @@
       "Blocked": "Something blocks that path.",
       "CreatureInWay": "A hostile creature is in the way.",
       "OccupiedSpace": "A move can't end in another creature's space.",
-      "Ethereal": "A creature on the Ethereal Plane and one that is not can't target each other.",
+      "RamStops": "A ram ends its move in the first creature's space it enters.",
+      "AreaBarred": "An area keeps this creature from entering it.",
+      "AreaBarredOut": "An area keeps this creature from leaving it.",
+      "OtherPlane": "Creatures on different planes, such as the Ethereal Plane, can't target each other.",
+      "RemovedFromScene": "This creature is away from the scene: its actions can reach only itself.",
       "NoAmmunition": "Out of ammunition for that weapon.",
       "NoSaveDC": "This action has no save DC: the creature has no spellcasting ability or set DC for it.",
       "NoArmorClass": "The target has no Armor Class to attack against.",
@@ -1468,8 +1621,13 @@
     },
     "NOTICE": {
       "StepFailed": "WildPath: {step} failed. The console has the details.",
+      "ItemOutcomeFailed": "WildPath: {action} couldn't destroy, drop or wear down {item} (no Item to act on, or no GM connected). Do it by hand.",
+      "GrantedActionRefused": "WildPath: {effect} couldn't give {name} ({reason}).",
+      "GrantedActionNoGiver": "the creature that gave it is gone",
       "Step": {
         "AreaMove": "moving a lasting area",
+        "AreaClock": "a lasting area's clock",
+        "OpenSection": "opening a wall section",
         "Fall": "a fall",
         "StableRecovery": "a stable creature's recovery",
         "Size": "a change of size",
@@ -1482,18 +1640,47 @@
         "Ammunition": "Ammunition",
         "Contagion": "Contagion",
         "Carry": "carrying a creature",
+        "Ram": "a ram into a creature's space",
         "EffectEnded": "an effect ending",
+        "EffectApplied": "a trigger as a condition begins",
         "Interval": "a trigger as time passes",
-        "ActionCompleted": "a trigger after an action"
+        "ActionCompleted": "a trigger after an action",
+        "Control": "giving or ending control of a creature",
+        "Removed": "hiding or bringing back a creature held away from the scene",
+        "FormRelease": "giving a possessed body back its Hit Points",
+        "FormPlace": "putting a possessed body and its rider back in place",
+        "OwnAreas": "a creature's own carried areas",
+        "Holder": "placing or removing the object holding a creature"
       },
       "FormMissing": "WildPath: the form this Action names can't be found, so nothing was transformed.",
+      "FormGone": "WildPath: the body {name} took can't be found, so only {name}'s own Hit Points were restored.",
+      "FormPlaceTaken": "WildPath: {name} couldn't go back to the space it left (another creature stands there), so it and the body it rode stay where they are. Move them by hand.",
       "FormTooStrong": "{form} is beyond {name}'s Challenge Rating or level, so it wasn't transformed.",
       "CannotShapeShift": "{name} can't shape-shift, so it wasn't transformed.",
       "SummonNoToken": "WildPath: a summon needs its caster's Token on a Scene.",
       "SummonMissing": "WildPath: the creature this Action summons can't be found (is its compendium enabled?).",
+      "SummonNoTarget": "WildPath: {name} has no target on its caster's Scene to copy, so nothing was created.",
       "UsedActionFailed": "WildPath: {name} could not use {action} for the result it rolled (the Action or its target is missing, or it covers an area). Use it by hand.",
+      "UseFailed": "WildPath: {name} could not use {action} (no creature to act on in range, the Action is missing, or it covers an area). Use it by hand.",
+      "UseRefused": "WildPath: {name} could not use {action}: {reason}",
+      "HeldSpellFull": "WildPath: {gear} can't hold {name} at level {level}, so the spell was expended without effect.",
+      "ReleaseFailed": "WildPath: {name} could not release {action} (the stored spell is gone, it covers an area, or the creature holding it is not on this scene). Cast it by hand.",
       "SummonNone": "{name} summons no creature at this level.",
       "PushNoToken": "WildPath: a push needs its source's Token on a Scene.",
+      "FallNoToken": "WildPath: a fall needs its source's Token on a Scene, so nobody fell.",
+      "GmPromptNoToken": "WildPath: a GM decision card needs its source's Token on a Scene, so none was posted.",
+      "AuthorityNoTargets": "WildPath: {name} reached none of its creatures (gone, behind Total Cover, on another plane or Unaffected), so it did not run.",
+      "PushLanding": "WildPath: the space chosen for {name} by a reaction was no longer allowed, so it wasn't moved.",
+      "AreaNoRoom": "WildPath: there is no free space beside the area for {name}, so it stays where it is.",
+      "AreaFixed": "{name} walls off its space and can't be moved, so it was put back. End it and cast it again to place it elsewhere.",
+      "AreaLeavesNoCaster": "A section of {name} opened, but its caster's Token isn't on the Scene, so nothing was left in its space.",
+      "AreaDurationUnread": "WildPath: how long {name} lasts couldn't be worked out, so it lasts until it is ended.",
+      "AreaPressed": "{name} ended: a move carried its edge across a creature it keeps out or in.",
+      "AreaSpentNoCaster": "{name} was set off, but its caster's Token isn't on the Scene, so the area it leaves wasn't made.",
+      "OpensNoArea": "WildPath: {name} opens its openings across the area that runs it, and no area ran it, so nothing opened.",
+      "OpensNoCaster": "WildPath: {name} needs its caster's Token on the Scene, so nothing opened. Press the button again once it is back.",
+      "OpensNone": "WildPath: no {name} fits across the area, so nothing opened.",
+      "CarriedAreaInvalid": "WildPath: the carried area {rule} on {name} isn't valid, so it wasn't made. The console has the details.",
       "SocketFailed": "WildPath couldn't set up its multiplayer channel; players' Actions won't resolve. Reload the world.",
       "BrokenRules": "WildPath: some rules on {name} ({actor}) can't be read and are skipped. Open it to see which."
     },
@@ -1508,7 +1695,10 @@
       "FeatureShapes": "features' rules"
     },
     "COMBAT": {
-      "LairActions": "Top of the round: {names} may take a Lair Action."
+      "LairActions": "Top of the round: {names} may take a Lair Action.",
+      "TurnEndOfferTitle": "Before the turn ends",
+      "TurnEndOffer": "Use {name} before {creature}'s turn ends?",
+      "TurnEndOfferUsed": "{name} is being used. End {creature}'s turn again once it is done."
     },
     "AMMUNITION": {
       "Title": "Recover ammunition",

@@ -317,6 +317,27 @@ export interface ActionDefinition {
   readonly metadata: Readonly<Record<string, unknown>>;
   /** A reaction's target, picked as it is used (reactions.md). */
   readonly targetChoice?: ReactionTargetChoice | null;
+  /** Other Actions of its creature it uses once it completes, paying nothing (action-definitions.md, `usedDefinition`). */
+  readonly uses?: readonly ActionUse[];
+}
+
+export interface ActionUse {
+  /** A definition or Item id, `common:<id>`, or `{{<choice id>}}` naming a `weapons` choice with `each: "attack"`. */
+  readonly action: string;
+  /** "same": the using Action's completed targets (the default); "pick": one creature in the used Action's reach or range, not an ally. */
+  readonly target?: "same" | "pick";
+  /** "missed": a reaction's use, only once the attack it answers missed the creature its event names (Glorious Defense). */
+  readonly when?: "missed";
+  readonly with?: {
+    /** "spellcasting" or an ability id. */
+    readonly attack?: {readonly ability: string};
+    /** Appended, provenance "additional"; a part without a type takes the used Action's first part's. */
+    readonly damage?: readonly Readonly<Record<string, unknown>>[];
+    /** Appended as the used Action's own. */
+    readonly effects?: readonly Readonly<Record<string, unknown>>[];
+    /** Prepended: its user answers them as the used Action runs. */
+    readonly configuration?: readonly Readonly<Record<string, unknown>>[];
+  };
 }
 
 export interface ReactionTargetChoice {
@@ -325,6 +346,8 @@ export interface ReactionTargetChoice {
   readonly range?: number;
   /** Whether "creatures" offers the reacting creature too. */
   readonly includeSelf?: boolean;
+  /** Whether "creatures" leaves out a creature on the reacting creature's side (a used Action's "pick"). */
+  readonly notAllied?: boolean;
 }
 
 export type ActionChoiceType =
@@ -1042,12 +1065,18 @@ export interface DamageDefinition {
   /** It ignores its target's Resistance, or Immunity, to its type (Overchannel's backlash). */
   readonly ignoreResistance?: boolean;
   readonly ignoreImmunity?: boolean;
+  /** Its type is the first damage type of the event its reaction answers, `damageType` without one (Deflect Attacks' Redirect). */
+  readonly damageTypeFrom?: "event";
+  /** What a creature its attack missed takes of it, rounded down (Acid Arrow's splash: "half"); absent, nothing. */
+  readonly missOutcomePolicy?: "half" | "none" | "full" | number;
 }
 
 export interface HealingDefinition {
   readonly id: string;
   readonly expression: ValueExpression | null;
   readonly healingType: string;
+  /** Its total is divided among the creatures it heals as its user chooses (Mass Heal); absent, each gets all of it. */
+  readonly divided?: boolean;
   readonly targetPolicy: string;
   readonly predicate?: Predicate | null;
   readonly scaling?: Readonly<Record<string, unknown>>;
@@ -1348,6 +1377,8 @@ export interface DamageAdjustmentContribution {
   readonly damageTypes?: readonly string[];
   readonly tags?: readonly string[];
   readonly multiplier?: number;
+  /** Over the hit's total across types, not each type's (Uncanny Dodge's halving). */
+  readonly wholeHit?: boolean;
   readonly type?: string;
   readonly amount?: number | null;
   readonly scale?: number | null;

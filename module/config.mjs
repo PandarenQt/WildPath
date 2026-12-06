@@ -127,7 +127,9 @@ WILDPATH.MODIFIER_TYPES = {
   ability: {label: "WILDPATH.MODIFIERS.Ability"},
   item: {label: "WILDPATH.MODIFIERS.Item"},
   status: {label: "WILDPATH.MODIFIERS.Status"},
-  proficiency: {label: "WILDPATH.MODIFIERS.Proficiency"}
+  proficiency: {label: "WILDPATH.MODIFIERS.Proficiency"},
+  // A value raised to at least a limit, written as its rise over the base (an attunement limit of N: N - 3).
+  upgrade: {label: "WILDPATH.MODIFIERS.Upgrade"}
 };
 
 /**
@@ -341,9 +343,9 @@ WILDPATH.CONDITIONS = {
     summary: "WILDPATH.CONDITIONS.Summary.Frightened",
     img: "icons/svg/terror.svg",
     // Only while the source of its fear is within line of sight (`fearSourceOutOfSight`, adapters/foundry-v14-fear.mts);
-    // it can't willingly move closer to it (the movement authority's directed movement policy).
+    // it can't willingly move closer to it (its Compel, read by the movement authority's directed movement policy).
     ruleElements: [rollMode("frightened.own-rolls", ["attack", "check"], "disadvantage",
-      {not: {equals: {path: "fearSourceOutOfSight", value: true}}})]
+      {not: {equals: {path: "fearSourceOutOfSight", value: true}}}), grant("frightened.away", "Compel", {move: "away"})]
   },
   grappled: {
     id: "grappled",
@@ -390,10 +392,19 @@ WILDPATH.CONDITIONS = {
   // ends it (the converter tags it `curse`).
   cursed: {id: "cursed", name: "WILDPATH.CONDITIONS.Cursed", summary: "WILDPATH.CONDITIONS.Summary.Cursed",
     img: "icons/magic/unholy/hand-claw-glow-orange.webp", ruleElements: []},
-  // On the Ethereal Plane (Etherealness, Blink): it and a creature that is not can't target each other
-  // (foundry-multiplayer-runtime.mjs).
+  // On the Ethereal Plane (Etherealness, Blink). `plane`: a creature with this status is on that plane, and it and one
+  // on another can't reach each other (planeOf, foundry-v14-creature-tokens).
   ethereal: {id: "ethereal", name: "WILDPATH.CONDITIONS.Ethereal", summary: "WILDPATH.CONDITIONS.Summary.Ethereal",
-    img: "icons/magic/control/silhouette-hold-change-blue.webp", ruleElements: []},
+    img: "icons/magic/control/silhouette-hold-change-blue.webp", plane: "ethereal", ruleElements: []},
+  // Held away from the scene (a Mirror of Life Trapping's cell; Banishment, an Iron Flask, as data). `removes`: the active
+  // GM hides its creature's Tokens and Combatants while it lasts (foundry-v14-removed); its plane keeps everyone else from
+  // reaching it, and it takes no action, bonus action or reaction. Not Incapacitated, so its concentration goes on (Q134).
+  trapped: {id: "trapped", name: "WILDPATH.CONDITIONS.Trapped", summary: "WILDPATH.CONDITIONS.Summary.Trapped",
+    img: "icons/svg/padlock.svg", plane: "removed", removes: true, ruleElements: [cap("trapped.no-actions", INCAPACITATED)]},
+  // Sent away from the scene but still acting (Maze's demiplane, Q147 (c)): Trapped without its cap. Hidden and on a plane
+  // of its own the same way, so the only creature its Actions reach is itself (an Escape from the effect that sent it).
+  banished: {id: "banished", name: "WILDPATH.CONDITIONS.Banished", summary: "WILDPATH.CONDITIONS.Summary.Banished",
+    img: "icons/svg/portal.svg", plane: "removed", removes: true, ruleElements: []},
   // Cover its creature has wherever it stands (a swallowed creature's Total Cover): the better of this and what the
   // walls between give (actionCover).
   coverHalf: {id: "coverHalf", name: "WILDPATH.CONDITIONS.CoverHalf", summary: "WILDPATH.CONDITIONS.Summary.CoverHalf",

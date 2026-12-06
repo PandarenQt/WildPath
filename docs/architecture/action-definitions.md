@@ -72,6 +72,7 @@ ActionDefinition
 |- activation
 |- costs
 |- controllerCosts   (a companion's Action: what its commanding controller also pays, companions.md)
+|- byController?     (its controller's to take though it costs nothing: a spectral pack's Move, companions.md)
 |- range?
 |- targeting?
 |- area?
@@ -83,8 +84,10 @@ ActionDefinition
 |- effects[]
 |- duration?
 |- configuration[]
-|- transform? / summon? / push? / moveArea? / teleport? / stabilize   (applied when the Action completes; push, moveArea: areas.md;
-|                                       summon.match {attacks, saves} and summon.area: companions.md)
+|- killsAtZero?     (true or {types}: its damage kills a creature it leaves at 0 outright; dying-and-death.md)
+|- transform? / summon? / push? / fall? / opens? / moveArea? / teleport? / swap / stabilize   (applied when the Action completes; push, fall, opens, moveArea, swap: areas.md;
+|                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
+|- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
 |- ruleElements[]
 |- policies
 |- metadata
@@ -105,12 +108,132 @@ debuff with its own rules.
  duration?: {value: 10, units: "rounds", expiry: "turnStart"}, saveOutcomePolicy?, concentration?}
 ```
 
+- **A duration by expression (2026-11-29).** A custom effect's or a condition entry's `duration.value` may be a
+  ValueExpression instead of a number: Quivering Palm's `{type: "class-level", class: "monk"}` days, a slot-scaled
+  `{type: "context", path: "castLevel"}`, a Potion of Diminution's `{type: "dice", number: 1, faces: 4}` hours. The
+  pipeline's effects stage works it out as the effect lands on a creature (effectDurations, resolveActionEffects'
+  `durationOf`, as an amount is; one landing on nobody, every target having saved or been missed, is never worked out
+  nor rolled), read with its user (`actorSystem`) and the level it was cast at (castLevelOf); a lone dice expression is
+  its user's RollRequest, rolled once for the effect (`request:<resolution>:duration:<effect id>`, kept in `input.drawn`
+  as an amount's dice so a resumed stage never rolls it again). The committed effect carries the number. One that can't
+  be read or is not above 0, a rolled total too, fails the Action (`EFFECT_DURATION_UNREADABLE`) instead of lasting
+  forever. shortcut: dice beside other terms are not read, and Extended
+  Spell's `scale-duration` leaves an expression duration as it is; upgrade when content needs either. A lasting area's
+  duration may be one too (areas.md).
 - **Committing it.** It goes through the same plan and commit as a condition, carrying its own definition. It
   becomes an ordinary effect (`type: "effect"`) with its rules and the status `slug`. Without a slug the status is
   `<definition id>:<effect id>`.
   - A predicate can test it: `{hasCondition: "raging"}` for 2024 Rage.
   - Applying the same effect again refreshes it instead of stacking.
   - Its definition is stored in `flags.wildpath.conditionEffect.definition`.
+  - **Content keys (2026-11-21).** A key saying what the effect does that its readers find on that stored definition
+    while it lasts sits at the top level of the effect entry and is on one list, `CUSTOM_EFFECT_CONTENT_KEYS`
+    (action-definitions.mjs), which the condition definition copies as written: `amount` (a drain, below),
+    `drawsAtTurnStart` (below), `grantedActions` (below), `magicWeapon` (action-configuration.md) and `storedCast` (below). Applied again with another value of one
+    (Magic Weapon on another weapon), the effect is replaced like another choice, not refreshed with the old value.
+    Before this list the condition definition dropped `drawsAtTurnStart` and `magicWeapon`, so neither a committed Magic
+    Weapon nor a committed Confusion worked; only hand-made flags did. An effect committed before the fix lacks them
+    until applied again, which replaces it. The top-level lifecycle keys `endsWhen` and `restsLeft` keep their own
+    lines; a new lifecycle key (where its creature returns, who controls it) goes in the entry's `metadata` instead,
+    beside `metadata.endsWhen: "leavesArea"`, and is not on this list.
+  - **A stored cast (2026-11-21, wave D A11).** `storedCast: {action, level}` is a content key: the spell its creature
+    holds while the effect lasts, to be cast later at that level. `action` is an Action Item id of the effect's giver
+    (the Action's user, whose spells a `spells` choice lists, recorded as the effect's `sourceRef`), so the spell is
+    cast as that creature, with its DC and bonuses; for Contingency, a self effect, giver and holder are one creature.
+    `level` is a whole number from 0 (a cantrip) to 9. Either may be written as a choice's `{{token}}`, which
+    `bindChoice` replaces (the Item id a `spells` choice picked, a slot choice's casting level as a number). Validation
+    refuses any other shape. Contingency writes `{action: "{{stored-spell}}", level: "{{stored-slot}}"}` (the converter's
+    `storedSpellDefinition`, from its wording) on its self effect with `duration: {value: 10, units: "days"}`, `stack: "separate"` and `replacesEarlier: true`: each casting
+    is a new copy with its own record and a fresh clock, and once it lands `endReplacedEffects` ends the caster's
+    earlier copy as a real ending (its `effect.ended` Triggers run); a cast that gives no new copy ends nothing.
+    Without `separate`, the commit resolver matches the earlier copy itself: another stored spell or level (a content
+    key's other value) replaces it silently, deleted as not ended so its `effect.ended` Triggers never run, and the
+    same spell at the same level refreshes it in place with the old clock. Other uses of the record by data alone: a
+    homebrew "held spell" boon given to an ally; the release below serves only those cast at their holder. Gear that
+    holds spells for its bearer to cast (Ring of Spell Storing) uses "Spells gear holds" below instead.
+  - **Actions an effect gives (2026-11-28, wave E B34).** `grantedActions` is a content key: a list of Action Item
+    data, the same entries a Spell Scroll carries in `flags.wildpath.grantedActions` (`{name, type?: "action", img?,
+    system: {definition, ruleElements?, description?}}`). While the effect lasts on a creature, that creature (its
+    holder, not its giver) has each as an Action Item of its own, used from its action bar like any other:
+    ```json
+    {"type": "effect", "id": "breath", "name": "Dragon's Breath", "concentration": true,
+     "grantedActions": [{"name": "Dragon's Breath (Exhale)", "system": {"definition": {"...": "an ActionDefinition"}}}]}
+    ```
+    - Validation checks only the shape at definition time (a list; each entry a non-empty `name`, `type` "action" or
+      left out, `system.definition` an object, `system.ruleElements` a valid rule list), since a definition may still
+      hold its cast's `{{choice}}` tokens (`{{damage-type-1}}` as a damage type, `{{spell-slot}}` as a table key),
+      which `bindChoice` fills deep inside `effects` (a lone token by its raw value, so a slot stays a number). Each
+      bound definition is checked whole as it becomes an Item.
+    - `effectGrantedItems(effect)` (effect-sources.mjs) makes the Item data from the committed effect: an `_id` made
+      now, with `{item}` anywhere in the entry replaced by it (its own pool: a cost `{capability: "<pool>.{item}"}`
+      beside a `GrantResource` of that id); its definition through `effectActionDefinition` (a `save.dc` with
+      `fromSource: true` worked out now from the giver its `sourceRef` names, `"{{level}}"` the effect's level; the
+      same helper the reactions an effect carries use, rule-elements.md); `requires` gaining
+      `{hasCondition: <the effect's own status>}` (combined with its own under `all`), so a disabled or suppressed
+      effect (an Antimagic Field) greys it and a copy on another creature is refused; `system.active: true`; and
+      `flags.wildpath.grantedByEffect: <effect id>` (reserved: `RESERVED_SPELL_FLAGS`). An entry whose bound definition
+      is not a valid Action, or whose giver's DC has no giver to read, is left out and named to the creating user
+      (`WILDPATH.NOTICE.GrantedActionRefused`).
+    - `WildPathActiveEffect#_onCreate`, on the creating client only, creates them (`keepId`, through
+      `createEffectGrantedItems`) on its Actor, or on its Item's holder for an Item binding; `_onDelete`, on the
+      deleting client, deletes that creature's Items flagged with its id, as `WildPathItem#_onDelete` takes an Item's
+      `grantedBy` Actions. A custom effect on an Item gives
+      none (an Item's own Actions are its `grantedActions`/`grants`), but an Item binding's
+      `flags.wildpath.enchantment.grantedActions` go to the Item's holder and follow the Item (2026-12-05,
+      inventory.md "What a binding carries besides rules"). Another value (a recast with another damage
+      type) replaces the effect, its new Actions made before the old ones go.
+    - `grantedByEffect` is kept apart from `grantedBy`, which about twenty readers take as an Item id.
+    - A creature imported or duplicated with the effect does not run the effect's `_onCreate` (V14 calls it only for
+      documents created on their own), but its granted Items come with it, flagged with the same effect id, which
+      survives the copy; deleting the effect then still takes them.
+    - Reactions stay on Triggers: an effect's reaction is a Trigger with an inline `data.action` (rule-elements.md,
+      *Reactions an effect carries*); `grantedActions` is for Actions used from the bar.
+    - The DC and `"{{level}}"` are fixed as the effect lands (a stacking effect's later level does not rebuild its
+      Actions, unlike a reaction it carries, read anew each time); a giver gone is named by its own lang key
+      (`WILDPATH.NOTICE.GrantedActionNoGiver`). Uses running out do not end the effect (its Action is greyed once its
+      cost can't be paid). The SRD writes it since wave E C12 (content-packs.md, "Actions an effect gives"): Dragon's
+      Breath's exhale on the creature it touches, and Goodberry's "Goodberry (Eat)" with its own pool of ten
+      (`goodberry.{item}`) on a `stack: "separate"` self effect, one batch per casting. Other uses
+      by data alone: a potion whose effect gives its drinker a breath for an hour (Potion of Fire Breath), a boon
+      granting a one-use Action with its own `boon.{item}` pool, a banner's Emanation giving each ally a Bonus Action
+      heal.
+  - **The GM's release (2026-11-21, wave D A12).** An enabled effect with a bound record (`storedCastOf`, in the
+    automation dispatcher: a `{{token}}` its casting never bound reads as none) shows a GM-only **Release** command on
+    its row of the actor sheet, its title naming the stored spell and level. Deciding that the circumstance arose stays
+    the GM's (Q18.8: no event list). The press runs `releaseStored(effect)` on the dispatcher, routed like `report`: on
+    the active GM directly, from another GM's client through the user query `wildpath.releaseStored {effectUuid}`
+    (multiplayer-authority.md). The active GM then:
+    - runs the stored spell through `useActions` as its giver's Action Item (`actionItemOf` matches an Item id as well
+      as a definition id), at the effect's creature (with no targets, its giver itself: Contingency's "only on you"),
+      on behalf of the giver's first active player, else the GM; a spell no longer there, an area spell or a holder off
+      the giver's scene is refused with `WILDPATH.NOTICE.ReleaseFailed` (useActions' per-use `notice`);
+    - casts it free at the stored level: `castLevel` passes the definition through `atCastLevel` (spellcasting.mts),
+      whose slot choice offers only the free option at that level (`metadata.freeCastLevel`), keeping
+      `levelByResourceId` (the spell's own level) and its scaling `effects`; `costs` are emptied as for any used
+      Action, so no slot, Action or Reaction is spent, even after the Reaction was used, and no turn's slot spell is
+      recorded. As an authority Action it passes Forbid, prepared, requires and equip checks: it was cast already;
+    - asks first Release or Not now (`confirm`: a required `release` option choice whose `decline` makes the Action do
+      nothing, Q133 default), its Release option naming the spell and level (`WILDPATH.STORED.ReleaseAt`, "Release Cure
+      Wounds at level 2"; a cantrip only by name, `WILDPATH.STORED.Release`; `storedReleaseLabel`, which the GM sheet's
+      Release button tooltip says too), then the spell's own remaining choices
+      (the free slot reads "Free, at level 2", `WILDPATH.PROMPT.FreeAtLevel`, for any free option whose cast level is 1
+      or more, in the prompt and the action bar's slot tooltip); Not now posts no chat card;
+    - runs it under its Item's `flags.wildpath.source`, so `recordCastLevel` records its level for its follow-ups
+      (Flaming Sphere stored at 4th), as for any used Action; a declined Action (`configurationDeclined`, read from its
+      configuration's trace) cast nothing and records nothing, so Not now leaves an active copy's level alone;
+    - once it has completed and was not declined, deletes the effect, an ending (its `effect.ended` Triggers run). Not
+      now, a failure, a cancel or a refused release keep it, to release again. A press while its release runs (an
+      in-flight set by effect uuid, cleared in a `finally`) does nothing.
+    - refuses an effect a `Suppress` rule of its creature silences (`sourceSuppressed`: a Contingency inside an
+      Antimagic Field, its spell's tags stamped on it), whose sheet row shows no Release then: the release passes Forbid
+      and Unaffected spares a creature's own Actions on itself, so nothing else would stop it. It waits, kept, until
+      its creature leaves the field (the plan's "wasted and ended" would need Unaffected on its own Actions).
+    Limits: the stored spell's own choices are asked at release, with hindsight (shortcut: upgrade by storing a
+    configuration beside the Item id); a stored spell whose targeting is `self` given to another creature still lands
+    on its giver; it is always aimed at its holder and refuses an area spell, so a stored spell whose user picks its
+    targets when it is cast (a Ring of Spell Storing's wearer) is not served yet (shortcut: upgrade by leaving the
+    targets to the user, as an ordinary use does); a material component leaving the caster is the GM's to end by hand.
+    Other uses: a DM's boon holding a spell cast at its holder (a stored healing spell).
 - **Duration.** It is V14's own `{value, units, expiry}` (units and expiry events from V14 `CONST`). It starts on
   the source's combatant, so "until the start of your next turn" is the caster's turn, even for a reaction.
   - When it runs out, V14's registry deletes it on the active GM (WildPath sets `CONFIG.ActiveEffect.expiryAction`
@@ -120,16 +243,43 @@ debuff with its own rules.
   - Concentration still ends it. WildPath's own turn-based expiry leaves it alone.
 - **A table each turn (2026-10-23).** `drawsAtTurnStart: <RollTable UUID>`: as its creature's turn starts, the
   automation dispatcher draws that table and posts the result as its creature's (2024 Confusion's "Behavior for the
-  Turn"; the converter reads the table its spell embeds). Live (14.369): Confused QA Fighter's turn start posted "8: ...
-  one melee attack against a random creature within reach". What the result says is the table's to follow.
+  Turn"; the converter reads the table its spell embeds). Live (14.369), from a flag carrying the key, not a committed
+  Confusion (whose effect lacked it until the content keys above): Confused QA Fighter's turn start posted "8: ... one
+  melee attack against a random creature within reach". What the result says is the table's to follow.
 - **Lasting some Long Rests (2026-10-23).** `restsLeft: N` ends it after its creature's Nth Long Rest; each one counts
   down `flags.wildpath.restsLeft` (`WildPathActor#rest`). The converter gives Raise Dead's four "Resurrection Sickness
   (Day N)" effects (−1 each to D20 Tests) N, so the −4 eases by 1 a rest. Live (14.369): two of them on QA Fighter read
   −2, then −1, then 0. (2026-11-13) The count now reaches an effect an Action applies: the custom effect's condition
   definition carries `restsLeft`, which it used to drop. A Long Rest ends such effects before it refills health, so a
-  maximum one lowered (a drain, below) is full again and health refills to it.
-- **An amount stamped as it lands (2026-11-13).** `amount: {damage: "all" | [<damage type>, ...]} | {formula: "3d6"}`,
-  with an optional `cap: <ValueExpression>`. Its rules read the number as `{type: "context", path: "amount"}`. As the
+  maximum one lowered (a drain, below) is full again and health refills to it. **Held (gap-analysis F5a, 2026-11-29).**
+  An effect row's `metadata.holdsRests: [<domain>, ...]` holds those domains' countdowns while it lasts (enabled): a
+  Long Rest leaves alone any `restsLeft` effect whose rules (its definition's `ruleElements`, `data.domains`) touch
+  one of them, and the first Long Rest after the holder ends counts them down again. A Mummy's curse holds
+  `resources.health.max` ("its Hit Point maximum doesn't return to normal when finishing a Long Rest"), so a Wraith's
+  drain on the same creature waits too. Validation wants a non-empty list of strings.
+- **More statuses (2026-11-21).** A custom effect's `statuses: [<status id>...]` (not built-in conditions) are on it
+  beside its own status while it lasts, so a predicate's `hasCondition` sees them. Applied again with other statuses,
+  as with other rules, it replaces the old copy. A choice adds them with `add-to-effect` (action-configuration.md):
+  Rage of the Wilds' `rage-eagle` on Rage's `raging`.
+- **One copy per giver (2026-11-21).** A custom effect with `replacesEarlier: true` replaces its giver's earlier copies.
+  When an Action that gives it completes and gave a new copy to at least one creature, the runtime's afterCompleted
+  (`endReplacedEffects`) ends every other enabled copy that the Action's user gave, on any creature in the world: its
+  Actors and each Scene's Token Actors. A copy is the same status: the effect's `slug`, or else its Action's and effect's
+  ids. So effects with one slug on several Actions are one thing to replace (the talisman). The new copy is known by its
+  `metadata.resolutionIds` (`withResolutionIds` stamps them for this key). A copy refreshed in place on the same creature
+  is therefore the new one. A use that gave none (its target saved) ends nothing, and another giver's copies are never
+  touched: given to a creature holding another giver's copy, it is a second copy beside that one, not that one taken over
+  (the commit refreshes in place only its own giver's). The giver is read from the effect (`givenEffects`). Blessing of the Trickster ("or they use this feature again", Q64) and the talisman's Give Talisman (Q34) use
+  it. Other plausible uses: a single mark or curse moved to a new target, a bonded ward, one ally at a time. The 2024
+  Oathbow's sworn enemy is not one: it refuses a new oath while the old enemy lives rather than replacing it.
+- **Control while it lasts (2026-11-21, Q18.6).** `metadata.control: true` makes its creature its giver's companion
+  until the effect ends (companions.md, "Control by an effect"): Pipes of the Sewers' Swayed.
+- **Where its creature returns (2026-11-21, wave D, S1).** `metadata.returns: "source"` on a row giving a status that
+  removes its creature from the scene (Trapped) brings it back, when the effect ends, beside the creature that gave it
+  rather than where it was (rule-elements.md, "Trapped"). Like `control`, it is a lifecycle key, so it goes in the
+  row's `metadata` on a condition or a custom effect.
+- **An amount stamped as it lands (2026-11-13).** `amount: {damage: "all" | [<damage type>, ...]} | {formula: "3d6"}`
+  (or `{temporaryHealth: true}`, 2026-11-28, below under the endings), with an optional `cap: <ValueExpression>`. Its rules read the number as `{type: "context", path: "amount"}`. As the
   effects stage applies it to each creature, it works the number out and writes it into the applied effect's rules as a
   constant, keeping it as `amount.value` in the stored definition (`stampEffectAmount`). The result is ordinary rules
   that homebrew could also write by hand.
@@ -141,7 +291,7 @@ debuff with its own rules.
     rolled for.
   - `cap`: at most this, read on that creature as it is now. Harm: `resource-max` of `health` less 1, so the maximum
     stays at 1 or more. A cap that can't be read fails the Action, rather than applying an uncapped amount.
-  - An amount of 0 or less gives no effect, as `whenDamaged` skips a creature that took no damage. Without a way to
+  - An amount of 0 or less gives no effect (except a `temporaryHealth` one), as `whenDamaged` skips a creature that took no damage. Without a way to
     work the number out (the plain action resolver) it fails with `AMOUNT_UNAVAILABLE` and never applies an unread
     rule.
   - With `stack: "separate"` each application is a new effect, and any of its rule ids already on the creature (an
@@ -152,10 +302,14 @@ debuff with its own rules.
   - The converter writes it from a document's text: "Hit Point maximum decreases by an amount equal to the [Type]
     damage taken" (Wraith, Specter, Wight, Vampire, Vampire Spawn, Succubus, Clay Golem, Harm), "decreases by 14
     (4d6)" on a save, and a curse's "decreases by 10 (3d6) every 24 hours" (Mummy, Mummy Lord: a `time.elapsed`
-    Trigger beside the curse whose self Action applies a rolled drain, with no `restsLeft`). Each drain applies on the
+    Trigger beside the curse whose self Action applies a rolled drain, `restsLeft: 1`, the curse holding
+    `resources.health.max` as its "doesn't return to normal when finishing a Long Rest" says; without that wording
+    a curse's drains have no `restsLeft`, noted). Each drain applies on the
     outcome its sentence follows. A drain whose outcome or ending sits elsewhere in its text stays by hand with a note
-    (a 2014 "must succeed on ... or", "Subsequent Failures", "until removed by greater restoration"). So do the Death
-    Dog's and Otyugh's drains, which come from repeated saves the engine can't run yet.
+    (a 2014 "must succeed on ... or", "Subsequent Failures", "until removed by greater restoration"). The Otyugh's,
+    a save at each Long Rest while Poisoned, is a `rest.completed` Trigger beside that condition (wave E C6a;
+    content-packs.md); the Death Dog's, a save repeated every 24 hours while Poisoned, is the same companion on a
+    `time.elapsed` Trigger, its drains held through Long Rests while Poisoned (gap F3).
     Its "and the vampire regains Hit Points equal to that amount" is a healing entry on its user by the same damage
     (`appliesTo: "source"`, `amount: {damage}`, the drain's outcome: "Healing for its user" under Component Model); a
     drain by dice keeps that by hand. The converter also reads a user's own share ("you regain Hit Points equal to half
@@ -183,6 +337,20 @@ debuff with its own rules.
   it (rule-elements.md, Repeated saves). `repeatDamage: [<damage component>, ...]`, allowed only beside `repeatSave`,
   is what a failed repeat deals (Phantasmal Killer's Psychic damage again, Weird's 5d10). It is stored with the save
   (`metadata.repeatSave.damage`); a component that keeps its Action's id grows with the slot as the Action's own does.
+  **Its own save (wave E B12, 2026-11-23).** The row's `metadata.repeatSave` may carry its own `ability` and `dc`, the
+  `dc` a number (the Robe of Eyes' DC 11) or `{valueExpression}` (8 + proficiency + spellcasting modifier). An expression
+  is worked out on the Action's user as its own save DC is and stored as a number, frozen as the effect lands, so the
+  repeat never reads its giver again (Searing Smite's Seared, whose Action has no save; a homebrew Brand of Embers
+  weapon's "Con save at the wielder's DC" each turn). Each row keeps what it has and takes what it leaves out from the
+  Action's save (`withRepeatSaves`, per row: before, an Action save overwrote every row's own ability and DC). Validation
+  refuses another `dc`. A spell's expression DC gets its caster's `dc.spell` bonus (Innate Sorcery) as the spell's own
+  save DC does, even with no save (the runtime's `effects.dcBonus`); a fixed own DC is not raised. Rows of one Action and
+  source with different saves repeat as separate saves (`repeatSaveGroups` keys on the save too).
+  **Counted (gap-analysis F5a, 2026-11-29).** `metadata.repeatSave` may also carry `successes: N` (that many
+  successes end it; 1 when unsaid), `failures: N` (that many failures end it too) and `failed: [<effect row>, ...]`
+  (only beside `failures`: what its creature gets as the last failure ends it, Prismatic Spray's Indigo Petrified).
+  The successes and failures needn't be consecutive (rule-elements.md, Repeated saves). Validation wants whole numbers
+  of at least 1 and validates `failed` as effect rows.
 - **Validation.** A custom effect needs a name, rules the engine knows, a slug that isn't a built-in condition,
   and V14 duration units. **Effects by reference (`type: "ref"`) are refused**: they used to validate and then be
   dropped when the Action ran.
@@ -195,6 +363,49 @@ Live (two browsers, 14.369):
 - Player1's barbarian used Rage (a `self` custom effect with slug `raging`). Its feature's
   `{hasCondition: "raging"}` Modifier on `damage.melee` made the axe roll "1d12 + 2".
 
+## Spells gear holds (2026-11-29, gap framework 1, F5f first slice)
+
+Two Action keys let gear hold spells cast into it for whoever bears it to cast later, as an ordinary Action of its own,
+with its targets and choices picked then (2024 Ring of Spell Storing, Ioun Stone of Reserve). A held spell is Item data in
+the gear's own `flags.wildpath.grantedActions`, as a Spell Scroll's spell is, so it travels with the gear
+(`WildPathItem`'s `addGrantedActions` makes it on whoever receives the gear) and goes with it when the gear is deleted.
+
+- `storeSpell: {choiceId, capacity}` on an Action the gear brings (`grantedBy`): once it completes (runtime
+  `storeHeldSpell`, on the authority), the spell its `choiceId` choice picked (a `spells` choice, `optionsFrom`), at the
+  Action's casting level (its slot choice), joins the gear while the gear's held levels (`heldLevels`) with it are at most
+  `capacity`; otherwise "the spell is expended without effect" (its slot is spent; the GM is told,
+  `WILDPATH.NOTICE.HeldSpellFull`). It is appended to the gear's `grantedActions` and made as an Action Item of the
+  creature, `grantedBy` the gear.
+- The entry (`heldSpellEntry`, spell-scrolls.mjs) is the spell cast free at the stored level (`atCastLevel`) with its
+  storer's numbers (`withCasterNumbers`, worked out as it is stored: "the slot level, spell save DC, spell attack bonus,
+  and spellcasting ability of the original caster"): every spellcasting-modifier or proficiency-bonus term (Cure Wounds'
+  healing), its save DC (`save.dc: {value}`), its storer's `dc.spell` bonus (`spellDcBonus`, below), its spell attack
+  bonus with every modifier to it (`attack.fixedBonus`), and a summon's matched numbers (`summon.match.attacks` and
+  `.saves` as numbers, `summon.match.modifier`; companions.md). Its own casting time is still paid, and the spell's rules
+  come with it (a reaction spell's Trigger: Shield cast from the ring). It keeps the spell's `flags.wildpath.source`, so
+  its cast level is recorded for the spell's follow-ups (Heat Metal's Reheat). Its id is `<spell id>:held:<random>`, so
+  two copies of one spell are two entries, and it is named `<spell> (<gear>)`. `withCasterNumbers` is the reusable part:
+  any spell cast later with another creature's numbers (a glyph's) can use it.
+- `held: {level}` (0 to 9) marks it: its level counts against the capacity, and once it completes, not declined (runtime
+  `releaseHeldSpell`, after an Action and after a reaction's child alike), its entry (matched by definition id) leaves the
+  gear and its Action Item is deleted.
+- `spellDcBonus` (a whole number) is a spell's bonus to its save DCs fixed in place of its creature's `dc.spell` (the
+  runtime's `spellSaveDcBonus`), so a held spell's DC is its storer's with their Robe of the Archmagi, and its bearer's
+  own bonus is not added.
+- The converter reads "can store up to N levels (worth) of spells", "cast a spell of level 1 through M into" and "you
+  can cast any spell stored in" it (`heldSpellCapacity`) into a store Action costing an Action and a slot of 1 to M, with
+  `storeSpell: {choiceId: "held-spell", capacity: N}`; the Ioun Stone's own entry, listing every kind by rarity, is not
+  read.
+
+Limits: storing spends an Action whatever the spell's casting time, and is a slot spent rather than the spell cast (no
+Counterspell, components or "when you cast" Triggers; by hand); only the gear's bearer stores into it (another creature
+touching it as it casts is by hand), and the spells gear holds when found are the GM's to add by hand; a class-level term
+in a held spell, a summon's `bonuses` other than spellcasting-modifier and proficiency-bonus terms, and its `count` and
+`limit` are read on whoever casts it. Not built yet (gap framework 1's other parts): a spell bound when an Item is made
+(Enspelled Armor, Staff and Weapon), one chosen at use from a filter (Dark Shard Amulet), a blade's held spell
+(Moonblade), a spell stored in a glyph and released by its trigger (Glyph of Warding's spell glyph), and swapping a
+prepared spell for one an Item holds; Contingency keeps its `storedCast` and the GM's release.
+
 ## Requires (2026-10-20)
 
 `requires` is a predicate on its creature, seen as `{actorSystem, tags}`: what must hold for the Action to be used. The
@@ -206,8 +417,44 @@ Dash requires `{hasCondition: "expeditious-retreat"}`, the marker its cast puts 
 composes the same parts for "when you cast the spell and as a Magic action on your later turns": its cast puts the
 marker on its caster whatever the save (`appliesTo: "source"`, `slug: "telekinesis"`, concentration), and "Telekinesis
 (Again)" is its cast as an Action of its own (`metadata.followUp`: no slot, no new concentration) that requires
-`{hasCondition: "telekinesis"}`. A cast copy (a Ring of Telekinesis, a Cloud Giant's Spellcasting) brings its Again
-Action with it. shortcut: the Again Action can be used on the turn of the cast (Action Surge).
+`{hasCondition: "telekinesis"}` and, for "on your later turns" (Q38, 2026-11-20), that the marker was not begun this
+combat turn: `{not: {equals: {path: "startedThisTurn.telekinesis", value: true}}}`. `startedThisTurn` (`requiresContext`)
+holds `{<status>: true}` for each effect on the creature whose V14 `start` names the running combat, round and turn
+(the marker's `start` is its caster's turn, written by `customEffectDocumentData`), so an Action Surge on the cast's turn
+does not give a second use. Outside combat no turn exists and it is `{}`: the Again Action is usable right after the
+cast (Q104's default). A cast copy (a Ring of Telekinesis, a Cloud Giant's Spellcasting) brings its Again Action with it.
+
+It also sees its Items' bindings (2026-11-21, `enchantments`): `{<key>: true}` for each item enchantment
+(`flags.wildpath.enchantment.key`) on any of its Items that is not disabled and gives its benefits now (its Item
+equipped, and attuned when it or the binding needs it: `itemEffectSuppressed`). `{equals: {path: "enchantments.<key>",
+value: true}}` makes an Action usable only through a working binding of that key. The converter gives it to every other
+Action of a magic weapon made from a base weapon (Luck Blade's Wish, Hammer of Thunderbolts' Hurl), so they need the bound weapon equipped and attuned (Q43 (c)); a homebrew Action riding any
+binding (a bonded weapon's special attack) can require it the same way. It also sees `form.distance` (2026-11-22, wave D
+B18; `WildPathActor#formDistance`): the feet between the footprints of the Token a possession rides with and its body's
+Token, both named by the transformation's `inPlace` record (`tokenUuid`, `formTokenUuid`: classes-and-spellcasting.md),
+whichever of its Tokens shows the Action; null without that record, with either Token gone or on another Scene, or on a
+gridless Scene, so an `atMost` fails then (shortcut: and an `atLeast` never fires). Magic Jar's Return from Host requires
+`{not: {atLeast: {path: "form.distance", value: 101}}}` ("if the container is within 100 feet of you"; wave D MJ1), so an
+unmeasured distance does not bar it; a homebrew puppet body's Actions can need their master near the same
+way. Automatic Triggers see it too (rule-elements.md). A gear magic item's Actions need none: its own
+gear gates them (`grantedBy`). A reaction's Action is offered only while its `requires` holds, read as the bar reads
+it (wave F; before, only an `eachAction` reaction's was), so Sword of Wounding's save rider needs its working binding too.
+
+It also sees its creature itself (`actor`), so a row of one kind of a stat block printed for several requires its
+creature's variant: `{equals: {path: "actor.flags.wildpath.variant", value: "spider"}}` (2026-12-06, gap cluster p-variant;
+companions.md "A stat block's kind").
+
+It also sees `ownTurn` (2026-11-23, wave E E4; `requiresContext`): true while a started combat's running combatant is
+its creature (by Actor uuid, so an unlinked Token's synthetic Actor on its own Token's turn), false on another's turn;
+with the combat not started, or outside combat, it is true, any time being its turn (as for a Trigger's `ownTurn`, and as
+`startedThisTurn` and movement leave outside combat unrestricted). It is worked out where `requires` is read, on the authority and the
+action bar (redrawn as the turn moves on, the combat starts or ends: `updateCombat`, `deleteCombat`), never taken from
+an intent, and is not stored. `{equals: {path: "ownTurn", value: true}}` makes an Action
+usable only on its creature's turn: Phantasmal Force's Phantasm Damage ("on each of your turns", once a turn by its own
+resource, at the creature its cast marked: converted in wave E C6a), or a homebrew "as a Bonus Action on your turn" follow-up of a lasting spell; `{not: ...}` makes one usable
+only off it in combat. `controller.ownTurn` is the running-turn fact for a vehicle's or companion's `controller`, false
+outside a started combat (Q33). A Trigger's own
+`ownTurn` key (reactions.md) is separate and gates an offer, not `requires`, with the same meaning outside combat.
 
 It also sees where its user's Token stands (2026-11-14): `inBrightLight`, `inSunlight` and `environment.<tag>`, the
 keys a creature's own roll predicates already read (`sunlightContext`, `environmentContext`). The SRD Shadow's Shadow
@@ -222,6 +469,37 @@ movement frame onto the document's own `x` and `y`, so they still hold the old s
 2026-11-14, the bar one move behind). Its own light (a carried torch) is measured by its radius, since Foundry's drawn
 source still follows the animation. With no Token they are absent, so "not in
 Bright Light" passes. A Scene without Token vision counts as Bright Light, as for Light Sensitivity (owner question Q60).
+
+Beside them (2026-11-21, Q59; `placeContext`, `adapters/foundry-v14-senses.mts`, which both read):
+- `obscured`: how obscured the place is (`obscurityAt`), the strongest source winning. `"heavily"` in a Heavily Obscured
+  lasting area (Fog Cloud) or in darkness, magical or not; `"lightly"` in a Lightly Obscured lasting area (Web, Insect
+  Plague), in Dim Light (light but not Bright Light), or where the GM ticks "Lightly obscured" on a Region or the Scene
+  (`environment.lightlyObscured`: fog, foliage), Bright Light or not; absent otherwise. A Scene without Token vision is
+  all Bright Light, so only an area or the tag obscures it there (Q60). Nature's Mantle requires
+  `{oneOf: {path: "obscured", values: ["lightly", "heavily"]}}` (a Heavily Obscured place counts too: Q118 (a) default).
+  Other uses: an Action of any "while you are in an area that is lightly/heavily obscured" feature, a homebrew "in fog" Action.
+- `coverFromFoes`: the least cover the Token has from any creature hostile to it on the Scene (`coverFromFoes`: from
+  each foe the better of the cover condition it holds, `heldCover`, and `coverBetween`, as that foe's attack counts it;
+  `tokensHostile`; a dead or GM-hidden foe left out), absent with no foe. 2024 Hide reads it. Other uses: a "while you
+  have cover" Action, a sniper's "unseen" Action.
+- `eligibleTargetInRange` (2026-11-21, Q18.6; `eligibleTargetInRange` in `adapters/foundry-v14-auras.mts`): whether
+  another Token on the Scene stands within the Action's own range (`normal`, else `distance`; any distance without one)
+  and passes its own `targeting.eligible` (targeting.md); a GM-hidden one is left out, and with no Token it is false. Read
+  only when the predicate asks (a getter, per Action: the action bar passes `actionBarContext`'s `targetInRange`). Pipes
+  of the Sewers' Sway Rats requires it, so it is offered only "when an eligible uncontrolled swarm is available" (the
+  owner's Q18 application). Other uses: any "a creature you can see within N feet that ..." Action greyed out with none.
+- shortcut: only an Action's `requires` (the authority and the action bar) reads `obscured` and `coverFromFoes`; a
+  passive rule (a RollMode, a Trigger, an aura) does not see them. Upgrade by spreading `obscured` beside
+  `sunlightContext` when a passive feature needs it (`coverFromFoes` traces cover from every foe, so keep it here).
+- The common Hide (and every converted Action that is Hide alone) requires
+  `{any: [{equals: {path: "obscured", value: "heavily"}}, {not: {oneOf: {path: "coverFromFoes", values: ["none", "half"]}}}]}`:
+  Heavily Obscured, or Three-Quarters or Total Cover from every foe (Q118 (b) default). With no foe on the Scene, or no
+  Token, it passes. The action bar reads a common action's `requires` as it reads an Item's, so Hide greys out where the
+  authority would refuse it, and refreshes when a Token on the viewed Scene moves, appears, hides or leaves, a wall or
+  Region changes, or a creature dies. A feature's "While" of obscurity replaces it (Nature's Mantle: see below).
+  A feature that lets its creature Hide elsewhere (Naturally Stealthy: obscured only by a larger creature) is noted by
+  hand, as no part relaxes the common Hide's `requires`. shortcut: "out of any enemy's line of sight" is read as cover only (a Blinded foe, or one in darkness without
+  Darkvision, still counts); upgrade with `tokenSees` when a Hide needs it.
 
 ## Restores (2026-10-14)
 
@@ -257,6 +535,14 @@ A required `count` means exactly that many targets, unless `targeting.refinement
 otherwise. dnd5e's "up to three creatures" (Bless) converts as `{type: "multiple", count: 3, refinementPolicy:
 {minSelections: 1}}`: one target is enough, three at most.
 
+## Targets measured from the first (2026-11-29)
+
+`targeting.within: {anchor: "first-target", feet}` on an Action with several targets (`targeting.type: "multiple"`)
+measures its targets after the first from that first target, not from its user: one target is in the Action's range and
+every other within `feet` of it (Chain Lightning's bolts "within 30 feet of the first target"). The range stage takes as
+first any target that makes this so. Each target's cover is the least from its user or another target, and at least one
+target must be out of Total Cover from its user. See targeting.md "Anchors" for the anchor words and their limits.
+
 ## Repeatable targets (2026-11-07)
 
 `targeting.repeatable: true` makes its `count` that many separate hits its user shares among its targets, one creature
@@ -270,6 +556,9 @@ saves. The damage dice are rolled once for the Action and every hit deals that r
 A reaction to the damage answers one hit: its reduction (Stone's Endurance) comes off a creature's first damage result and
 its redirect (Protective Bond) moves only that one.
 Magic Missile's more darts per level raise the count (`scaleTargets`), and so its instances; no die is added to a dart.
+A target named in `refinementPolicy.sharesOf` (`{id: [ids]}`, set by the pipeline for an Action reflected onto its
+user: rule-elements.md, Unaffected) is not shared among nor counted for the prompt: its share is the sum of the listed
+targets' shares.
 
 **With an attack (2026-11-12).** A repeatable Action with an attack (Scorching Ray's rays, Eldritch Blast's beams) makes
 one attack per instance, each judged on its own and damaged on its own. The attack roll stage asks for every instance's
@@ -277,7 +566,8 @@ roll at once (`attack-roll` for the first, `attack-roll:<n>` for the others) int
 instance order (the selected target contexts in order, each repeated its share); `attack.roll` stays the first. Each
 rolls with its own creature's roll-mode sources, which the runtime gives by Token for a repeatable attack
 (`attack.rollModeSourcesByTarget`: `[{mode, once?}]`). A source an attack uses up (`once`: its effect's `endsWhen`) counts
-on one roll only: the creature's own that ends when it attacks (Sap, `attacks`) on the Action's first roll, and one its
+on one roll only: the creature's own that ends when it attacks (Sap, `attacks`; an Invisible from Invisibility or Hide,
+while Greater Invisibility's, which has no ending, stays for every ray) on the Action's first roll, and one its
 target has that ends when attacked (Guiding Bolt's Advantage, Help's, a Vex: `attacked...`) on the first roll at that
 target. A reaction rider's roll mode (Brutal Strike) replaces them all. The outcome stage expands each context
 into one context per instance (`instance`, its own `roll`) for the attack resolver, so each hit, miss and critical hit is
@@ -326,12 +616,22 @@ it is typed; the Action Builder cannot set `repeatable` and shows a table count 
   ray during this turn") a total landing on an option its creature drew with this Action earlier in the combat turn is
   rolled again, another RollRequest (`draw:<token>:<n>`), and the first total stands when every option was drawn
   already. Only the first option skips them, not an `again` option's extra rolls.
+- `{pick: true, choiceId, perTarget?}` (2026-11-29, gap-analysis area-pick): no dice; the Action's user picks the option
+  in the same `action.draw` stage, for each creature with `perTarget` (one pick for all without), once its targets are
+  known. Each pick is a `choice` request (`draw:<token>`, `draw:all` when shared) to its source's controller
+  (`source-controller`: the caster's player, else the GM), titled with the choice's label and naming its creature
+  (`WILDPATH.PROMPT.PickFor`; a creature with no public name, a GM-hidden Token, is picked for by the GM); the answer is the option's id, kept in `input.drawn` like a total, and one naming no option
+  fails the Action. Its options carry an `id` and no `range` or `again`; the rest is a rolled draw's: its keepEffect, its
+  `drawResolution`, its parts per creature. Uses: Conjure Celestial's Healing Light or Searing Light for each creature in
+  its Cylinder, as it is cast and in its lasting area's trigger; a homebrew blessing whose caster gives each ally Advantage
+  or a d4 heal; Twilight Sanctuary's Temporary Hit Points or an ended Charmed (its carried area, not converted yet).
 
 A rolled choice is an ordinary `option` choice whose options carry `range: [low, high]` (a RollTable result's shape).
 An option may carry `again: n`: n more rolls, any landing in its own range rolled again ("Roll twice, rerolling any 8").
 Options reached by those extra rolls never roll again themselves. What an option does is the choice's own `keepEffect`
 (`{effectIds, keep: {option: [ids]}}`), whose ids may name damage components as well as effects; each target keeps the
-parts its options keep. Validation (`path: "draw"`) refuses a draw with both or neither of table and formula, one naming
+parts its options keep. Validation (`path: "draw"`) refuses a draw without exactly one of table, formula and pick (a
+`pick` other than `true`, a picked option without an id or with a `range` or `again`), one naming
 no choice, a non-simple formula, an option without a whole range, an `again` below 1, an `again` option whose range
 covers every result its formula can give, a `noRepeat` other than `"turn"` or on a table draw, a `noRepeat` draw's option whose range its formula cannot reach
 (it would reroll forever once every other option was drawn), and a rolled choice (or option) with any effect but `keepEffect`, since a
@@ -343,7 +643,10 @@ keeps every listed part. The draw stage asks one RollRequest per roll (`draw:<to
 transient `input.drawn` so a resumed stage never rolls one again, and records `results.drawResolution`
 (`{byTarget: {token: [option ids]}, rolls, parts: {part id: [target refs] | true}, repeats: {part id: [[target refs] |
 true]}}`). Every later stage's input then carries each listed part only for the creatures that drew it (`metadata.targetRefs`, within any refs it already had, read
-by the damage resolver and the effect loop), and drops a part nobody drew, so its dice are never rolled. A part a shared
+by the damage resolver, the healing resolver and the effect loop), and drops a part nobody drew, so its dice are never
+rolled. The save is such a part when its definition has an `id` a keepEffect lists (`save.id`, additive): only the
+creatures that drew it roll it (`input.save.targetRefs`, read by `selectedSaveTargets`, and the save outcome stage skipping the rest), and none does when nobody drew it,
+so a creature picked for healing makes no save meant for the creature beside it. A part a shared
 roll kept (`true`) is everyone's, and an effect on the Action's own user (`appliesTo: "source"`) reaches it when any
 creature drew it. A creature none of
 whose damage parts are its own takes none (a skipped damage result).
@@ -382,32 +685,148 @@ who answers its choices; its saves go to each target's controller as usual. It i
 - Reader: `usedOptionActions(state)` (`foundry-multiplayer-runtime.mjs`) reads `results.drawResolution.byTarget` only; a
   per-creature key no completed target names stays that Token id, so it is looked for on the scene rather than dropped.
   `reportActionCompleted` (every completed Action, from the runtime's `afterCompleted`) hands its result to the
-  dispatcher's `useActions`, then, for an Action a user used, runs the `action.completed` Triggers.
+  dispatcher's `useActions`, then, for an Action a user used, runs the `action.cast` Triggers (a cast) and the `action.completed` Triggers.
 - Validation (`configuration.<i>.options.<j>.useAction`): only an option of the draw's own choice may carry it, as a
   non-empty string that is not the definition's own id. A picked option is refused: it would make any limited Action free
   at its user's pick.
 - An Action the creature lacks, targets no longer on the scene, or a used Action whose targeting is `area` (placed by its
   user) raise `WILDPATH.NOTICE.UsedActionFailed` for the GM, naming the Action or the option's label; the others still run.
+- A used Action that is an instant Emanation from its user (`targeting.type: "area"`, `area.shape: "emanation"`, no
+  `area.persistence`: the Wand of Wonder's burst "from you", a Chaos Orb row; wave E B30) is the exception: it acts on
+  the creatures in it, whoever drew it, measured as a click's Emanation is (`foundryAreaFootprint`, then
+  `foundryAreaTargetTokens`: its heights, its creature outside it; then, as for an aura Trigger's `around` (`actsOn`),
+  no dead creature, none immune to it, none its `targeting.eligible` leaves out), keeping cover (an instant area, Q103
+  default) and run without its own `range` (its Emanation measured them). A measured Emanation with nobody in it runs
+  nothing and tells nobody; one that cannot be measured (no Token, a gridless Scene, no size) is the GM's, told as above.
+  A lasting one (`area.persistence`) is still the GM's (shortcut: its area is not placed). Its size is the written one
+  (shortcut: a `scaleArea` choice is made after its targets). This serves a definition's `uses` entry the same way (a
+  feature that uses its creature's own burst).
   A drawn Action never falls back to its own creature when the creatures that drew it are gone.
-- A Charmed creature's drawing Action at its charmer counts as harmful (it is refused), since the Action it uses runs as
-  the authority's, past that check.
+- A Charmed creature's drawing Action at its charmer counts as harmful (it is refused before anything is drawn).
+- The used Action runs as its own Action Item (`runAuthorityAction`'s `item`: its id, rules, `grantedBy` and `source`, so
+  its own Modifiers count) and as its creature's own use (`ownUse`, 2026-11-22, wave E B1): Forbid, its gear equipped and
+  attuned, ammunition and Charmed are checked as for a click, so a ray whose wand is unequipped is refused (logged for
+  the GM). Costs and `requires` stay skipped (multiplayer-authority.md "Authority-only run options"). A drawing Action
+  the authority ran itself (a Trigger's, a lasting area's) was cast already: what it draws is not checked again.
 - The converter makes this shape from an activity named `Roll <dice>` beside activities named as numbered results
   (`<low>[-<high>]: <label>`) that tile every total of the dice. The roll's Action takes the document's name, its range and
   a single target; each result keeps its own Action and cost (the GM's by-hand fallback, questions-for-owner Q26) and, shot
   at a single target, loses its dnd5e template. A numbered result reads its repeated save only from its own paragraph. A
-  result whose paragraph says more than its save and DC, damage (half on a success), a condition for a while and its
-  repeated save is noted "draw: what else its result's text says is by hand" (`PLAIN_RESULT`): the Charm Ray's ending on
-  damage, the Sleep Ray's waking and Construct or Undead immunity, the Telekinetic Ray's move and Gargantuan immunity, the
-  Slowing Ray's action-or-Bonus-Action, the Enervation Ray's no healing, the Disintegration and Death Rays' dust. A
+  result whose paragraph says more than its save and DC, damage (half on a success), a condition for a while (its
+  repeated save, its "After 1 minute, it succeeds automatically", or "or until it takes damage", which `endsOnDamageOf`
+  reads into `metadata.endsWhen: ["damaged"]` on any save) and two stages (`stagedFailure`, 2026-12-06: "First Failure
+  ... repeats the save at the end of its next turn ... Second Failure: ... instead of" on one activity carrying both
+  conditions is the first as a counted repeat, `failures: 1` giving the second, with no duration of its own, as the SRD
+  Gorgon's Petrifying Breath now is) is noted "draw: what else its result's text says is by hand" (`PLAIN_RESULT`): the
+  Sleep Ray's waking and Construct or Undead immunity, the Telekinetic Ray's move and Gargantuan immunity, the Slowing
+  Ray's action-or-Bonus-Action, the Enervation Ray's no healing, the Disintegration Ray's dust at 0 Hit Points. A
   Multiattack that only uses an Action ("uses Eye Rays three times") and a Legendary Action whose whole text is "The
   <creature> uses <Action>." refill a pool that Action may be paid from, never its results. A document saying "reroll if
   ... already used ... this turn" gives its draw `noRepeat: "turn"`.
+- It also makes it from a table (wave E C6b, `tableDraw`): an item whose paragraph reads "take a Magic action (Bonus
+  Action, action) to expend N charge(s) ... determined by rolling on the" and embeds that table, with no `Roll <dice>` or
+  numbered activity, gets a `Roll <table formula>` use at that action and charge, each row tiling the dice an option over
+  its range. A row's activity is the one named `<label> (<lo>-<hi>)`, or a cast whose spell is the only one the row links
+  and which rolls nothing more; dnd5e leaves those passive. A row's Action is kept, at the use's cost, only when the draw
+  runs it (`runsUnaimed`, shared with the dispatcher: on its user, at nobody, or an instant Emanation from its user; a row's
+  "on yourself" makes it self-only); any other row is named only ("draw: results ... are named only"), so a held wand
+  never offers its holder a result of its choice. shortcut: a row the draw runs is still its holder's own Action at the
+  use's cost (Q26, as Eye Rays' rays).
 
 Limits: a used Action's own drawn `useAction` options do not run (no nesting, so two Actions drawing each other never
-loop: the Wand of Wonder's nested d10; shortcut in `reportActionCompleted`); a used Action that can no longer resolve (its target died or became Unaffected) fails
-as any Action does and the drawing Action stays spent (Q27); a used area Action is the GM's by hand. Also by hand: the 2014
-Beholder's three distinct rays and its Lair Action ray (its rays are not Actions); the Wand of Wonder (its results are
-points of origin and casts of other documents, not its own Actions).
+loop: the Wand of Wonder's nested d10; shortcut in `useDrawnActions`); a used area Action other than an instant Emanation
+from its user is the GM's by hand. One attack at a
+time (Q27, 2026-11-21): a user's drawing Action holds its creature until the Actions it used have resolved, follow-ups
+included (the coordinator's `holdUntil` and `holdsActor`, multiplayer-authority.md), so the next Eye Rays is declared, and
+its target picked, on the battlefield the last ray left; a Multiattack or Extra Attack swing already waits for the last
+one's follow-ups (`followingUp`). The target is still picked before the ray is rolled (Q98 (c) default). A used Action
+whose target is gone or Unaffected by the time it runs (something else acted meanwhile) still fails as any Action does. Also by hand: the 2014
+Beholder's three distinct rays and its Lair Action ray (its rays are not Actions); the Wand of Wonder's results placed at
+its chosen point of origin, its nested d10 and its casts of other documents no row is alone in (named only).
+
+### An Action that uses another (wave E B26, 2026-11-23: data shape and pure parts)
+
+An Action may name other Actions of its creature that it uses once it completes, each paying nothing: a drawn option's
+`useAction` picked by its user instead of by chance, and changed on the way. One generic part, `uses` (optional, default
+none, kept as written by the normalizer):
+
+```json
+"uses": [{
+  "action": "<definition or Item id> | common:<id> | {{<weapons choice id>}}",
+  "target": "same | pick",
+  "when": "missed",
+  "with": {"attack": {"ability": "spellcasting | might | agility | ..."}, "damage": [], "effects": [], "configuration": []}
+}]
+```
+
+- `action`: never the Action's own id. `{{x}}` names a `weapons` choice of the same Action with `each: "attack"`
+  (action-configuration.md) and a `bindChoice` effect binding `x` (its `token`, else the choice's id), which reaches
+  `uses` and writes the chosen attack's own Action Item id there.
+- `target` (default `same`): its completed targets; `pick`: one creature within the used Action's reach (5 ft unless it
+  says more), else its long range, else its normal range, that is not on its creature's side (`targetChoice: {from:
+  "creatures", range, notAllied: true}`; `notAllied` is a validated boolean).
+- `when` (optional, 2026-12-06): `"missed"` runs it only for a reaction whose answered attack missed the creature its
+  event names, checked once that attack is judged again and its reaction window closed (`answeredMissed`, reactions.md "A reaction completes as an
+  Action": Glorious Defense); an Action that answers nothing never runs it. Any other value is refused.
+- `with`: only those four keys. `attack.ability` sets the used attack's ability (`"spellcasting"`: its creature's
+  spellcasting ability, the attack staying a weapon attack, attack-resolver.md); `damage` parts are appended with
+  provenance `additional`, one without a type taking the used Action's first part's (as a rider's do); `effects` are
+  appended as its own; `configuration` is prepended, answered by its user as the used Action runs (True Strike's "Radiant
+  or the weapon's type", with the existing `replace-damage-type`). `damage`, `effects` and `configuration` are validated
+  as an Action's own, their errors at `uses.<i>.with.<path>`.
+- `usedDefinition(own, use)` (pure, `action-definitions.mjs`) is the used Action as run: free of its turn's economy, not
+  of a limited pool. Each way to pay keeps its costs other than an economy capability (Action, Bonus Action, Reaction,
+  movement, legendary and lair actions) or a pool it restores (Extra Attack's), so Hurl Hammer still spends its charge;
+  one way needing nothing else (a Multiattack's attack's Action) makes it free. `controllerCosts` and each `restores`
+  entry for a pool its own costs could pay from are dropped (a free attack must not refill Extra Attack's pool; a
+  Multiattack's restore of its own pool stays); then `with` and `pick` are applied. The using Action's tags are never
+  copied, so a spell's used weapon attack is not a spell attack. A feature-granted spell's `with.attack.ability:
+  "spellcasting"` is the feature's casting ability (`withGrantedCastingAbility`: Magic Initiate's True Strike), and a
+  slot's dice or a chosen type on the using Action reach `with.damage` (action-configuration.md, Scaling).
+- Uses: True Strike (a weapon chosen at the casting, `proficient`, its spellcasting ability, a level table whose
+  `default` is a constant 0, so a level 1-4 caster's extra part rolls nothing and adds no card line); Booming Blade and
+  Green-Flame Blade (`with.effects`, `with.damage`); a homebrew "teleport and strike" (`teleport` with
+  `uses: [{action: "common:unarmed", target: "pick"}]`); a homebrew frost-edge cantrip (`target: "same"`, cold damage by
+  level and a Speed penalty in `with`).
+- The converter writes it (wave E C10, `weaponUse`): a spell's enchantment whose text says "make one attack with the
+  weapon used in the spell's casting" becomes this shape (a `weapons` choice with `each: "attack"`, `proficient` when its
+  material or text says "a weapon with which you have proficiency", `target: "pick"`), its `with` read from what dnd5e's
+  enchantment changes on the weapon: `activities[attack].attack.ability` (else a rider attack's ability) as `attack`,
+  `system.damage.parts` / `system.damage.base.bonus` as `damage` (dice whose count grows with level as a table by level
+  whose `default` is 0), and `system.damage.base.types` as a choice of the weapon's type or that type. Its rider attacks
+  (dnd5e's "Spellcasting Attack" documents) fold into it, so only True Strike's own document remains.
+
+How it runs (wave E B27):
+- Once the Action completes, `usedDefinitionActions(state)` (runtime) reads its `uses` as configured (so `{{weapon}}` is
+  the attack picked, checked against its options; a declined Action has none) with each entry's place and the creatures it
+  completed on. `useDrawnActions` runs its drawn options' Actions first, then these, in one `useActions` call on the active
+  GM's dispatcher, which holds its creature until they resolve (Q27) when a user used it.
+- `useActions` finds `action` by definition id or Item id (`actionItemOf`), or builds `common:<id>` (`commonAction`; an
+  unknown or unavailable one is told), and runs `usedDefinition(own, use)` through `runAuthorityAction` with `item` (the
+  used Item: a +1 weapon keeps its +1), `ownUse` (Forbid, its gear, ammunition and Charmed checked as for a click, for a
+  user's own Action), `sourceEvent` (the completed `action.completed` event) and `initiatorUserId` (who answers its
+  choices and rolls its attack), keyed `<resolution>:use:<index>:<id>`, and with `limits`: its targeting's own limits
+  (`maxSizeAboveSource`, `maxSize`, `notHostile`, `eligible`, `notSelf`, `sourceCondition`) kept, which
+  `runAuthorityAction` otherwise replaces, so a used Grapple at a creature two sizes larger is refused as a click is.
+- `same`: at the creatures the Action completed on, other than its own creature (a using Action that targets `self`). A
+  used Action that targets `self` or `none` acts on its own creature; any other with no creature to act on runs nothing.
+- `pick`: its candidates are `creaturesInRange` (the dispatcher's helper, shared with an `action.completed` Trigger's
+  `targetChoice: {from: "creatures"}`): within range, not hidden or dead, not left out by `targeting.eligible`, and with
+  `notAllied` not one of its creature's allies (`alliedTokens`, by disposition, Q148 default). They are prepared as its
+  targets, and the authority leaves out one its limits or Charmed bar, or behind Total Cover, rather than refusing the
+  pick (refused as a click only when none is left). `runAuthorityAction` gives a `"creatures"` pick as `"around"`, so the
+  pipeline's `chosenTarget` offers only those prepared (whether or not it has a save), asks its user when there are
+  several and takes a lone one. A used Action that targets `self` or `none` gets no pick (`usedDefinition`). A reaction's
+  `targetChoice.notAllied` is read by `redirectTokens` and its offer gate the same way.
+- Nothing to act on, a missing Action, or one its own use refuses: the GM gets `WILDPATH.NOTICE.UseFailed` or
+  `UseRefused` (with the refusal's reason), and for a user's own Action that user gets the same text (the coordinator's
+  `tellUser`, a refusal sent to them).
+- A using Action whose `uses` has a `same` entry counts as harmful for Charmed, so it is refused at its charmer, unless
+  that entry's Action targets `self` or `none` (a Dodge after it). A `pick` leaves the charmer out (above).
+- An Action another used uses nothing further (the `:use:` key), so a True Strike a Contingency releases does nothing
+  past its casting.
+
+A bonus action that is one rider-less attack (War Priest, Flurry's strikes) stays the pool pattern, not `uses`.
 
 ## Common actions (2026-10-14, after Baldur's Gate 3)
 
@@ -420,17 +839,18 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Dodge | Dodging until the start of its next turn: attacks against it have disadvantage, its Agility saves advantage |
 | Help | An enemy within 5 ft is Distracted until the start of your next turn: an ally's next attack against it has advantage |
 | Help (a check) | `assist`: an ally within 30 ft has advantage on its next check with one of the helper's skill proficiencies, until the start of the helper's next turn (2026-10-20) |
-| Hide | A DC 15 Agility (Stealth) check; on a success, Invisible |
+| Hide | Only while Heavily Obscured or behind Three-Quarters or Total Cover from every foe (`requires`, Q118 (b) default); a DC 15 Agility (Stealth) check; on a success, Invisible, keeping the check's total as the DC to find it (`metadata.foundDC`, Q18.2), until it makes an attack roll or casts a spell with a Verbal component (`metadata.endsWhen`) |
 | Grapple | The target makes a Might or Agility save (the one it is likelier to pass), DC 8 + Might modifier + Proficiency Bonus; on a failure, Grappled. Not on a creature more than one size larger |
 | Shove: Prone | The same save; on a failure, Prone |
 | Shove: Push | The same save; on a failure, pushed 5 feet away (forced movement, areas.md) |
 | Unarmed Strike | A melee attack for 1 + Might modifier bludgeoning damage |
-| Search | The Action, then a Wits check: Insight, Medicine, Perception or Survival (chosen); the GM judges the total |
+| Search | The Action, then a Wits check: Insight, Medicine, Perception or Survival (chosen); the GM judges the total. Perception (`test.finds`) also finds hidden creatures (not allies) whose found DC it meets (Q18.2) |
 | Study | The Action, then an Intellect check: Arcana, History, Investigation, Nature or Religion |
 | Influence | The Action, then a check: Deception, Intimidation, Performance, Persuasion or Animal Handling |
 | Utilize | The Action, spent on an object (a lever, a lock); the card says so (2026-10-19) |
-| Escape | Only while Grappled or Restrained with an escape DC: the better of Athletics and Acrobatics (or of its `escapeSkills`) against it; a success ends that condition (2026-10-19) |
-| Free | While its user targets a creature within 5 ft whose Grappled or Restrained hold has `escapeByOthers`: that hold's check (its skills, the helper's better one) against its escape DC; a success ends it, and with `escapeEndsAll` the rest of that Action's effects on the held creature (2026-11-07) |
+| Escape | Only while held: an enabled effect (a Grappled, a Restrained, any condition or a custom effect) with a numeric escape DC. The better of Athletics and Acrobatics (or of its `escapeSkills`) against it; a success ends that hold (a condition by its removal row, a custom effect by its id in `check.endsEffects`) (2026-10-19; any effect, ESC P1) |
+| Free | While its user targets a creature within 5 ft whose hold (as for Escape) has `escapeByOthers`: that hold's check (its skills, the helper's better one) against its escape DC; a success ends it, and with `escapeEndsAll` the rest of that Action's effects on the held creature (2026-11-07) |
+| Slip | Only while held by an effect with `metadata.escapeMove` (with `sourceDead`, once its giver is dead), or by a condition its own `metadata.slipHolds` names: its feet of movement, no check; it ends that hold and, with `escapeEndsAll`, its group, and applies its `escapeAdds.slip` (2026-11-29) |
 | Opportunity Attack | A reaction: the creature's first melee attack Action (else its Unarmed Strike), for its Reaction |
 
 - **Built by the authority.** An intent names one as `actionRef: "common:<id>"`. The authority builds the Action
@@ -442,6 +862,36 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   the authority has taken the Action, the check is rolled as a sheet roll (`Actor#rollTest`), so it can be rerolled
   with Heroic Inspiration. 2024 sets no DC: the GM judges. Live: Player1's Search spent the QA Fighter's Action and
   rolled Perception, 1d20 + 5. Its card comes just before the Action's own.
+- **Finding the hidden (2026-11-21, Q18.2; Q91 (a), (b) and (d) defaults).** Three parts, each usable alone:
+  - `effects[].metadata.foundDC` on any condition row: the DC a search must meet to end that instance. A number, or
+    `"check"`: the pipeline's effect stage writes the total its Action's check was judged at (`withFoundDCs`, beside
+    `withEscapeDCs`). 2024 Hide's Invisible carries `"check"` ("make note of your check's total, which is the DC for a
+    creature to find you"), so its converted copies (Cunning Action's Hide) do too. A spell's Invisible has none, so no
+    search ends it.
+  - `metadata.test.finds: [<skill>]` on a test Action: a check of one of those skills also finds. Search's is
+    `["perception"]`. Its sheet roll (`rollTest` with `search`) marks its card `search` with each source's roll mode
+    (`rollModes`) and its d20's floor (`naturalMinimum`), and `searchHidden` (`adapters/foundry-v14-search.mts`) names
+    that card to the active GM (`wildpath.search` query). The GM reads the check from the card alone (its roll's total
+    and kept d20, its flags' modes and floors: `searchCheckOf`), never from the query, and searches only from a recent
+    card of a check rolled to search, spoken by a Token whose creature rolled it and the sender owns, once per card
+    (`flags.wildpath.searched`). There, `findHidden` checks each creature but the searcher's allies (one disposition)
+    whose space its Token sees (`tokenSees` with `space`: its Invisible aside; walls and light still count), leaving
+    GM-hidden Tokens out, so a neutral creature finds and is found. It deletes every instance whose numeric `foundDC`
+    the total meets, which ends the condition for everyone; an ally's Search finds no one. A public card names who was
+    found, and no card is posted when no one is.
+  - The `perceived` roll-mode domain: a hidden creature's own Advantage or Disadvantage on checks to perceive it (the
+    Cloak of Elvenkind). It counts against that creature alone, beside the searcher's own sources (its card's
+    `rollModes`). Where the combined mode differs from the roll's,
+    fresh dice stand in: one d20 beside a normal roll's (the lower or the higher counts), one d20 alone in place of an
+    Advantage or Disadvantage roll that should be normal, and two (`2d20kh`/`2d20kl`) for the opposite mode
+    (`perceivedRoll`, `perceivedTotal`). The GM rolls them with the GM's dice and sees them alone, as the creature may
+    stay hidden. A creature whose die is closed unrolled is not judged.
+  - The Perception card offers nothing that changes its total (Heroic Inspiration, Portent, a test offer), as the
+    search runs on its first total at once and would not run again. Not yet: searching again on a changed total. A 2014 Hide (Q91 (c): a contest against passive Perception) does not exist, as the common
+    actions are 2024's. An attack roll or a spell with a Verbal component ends it (its `metadata.endsWhen`, "Endings an
+    Action brings about" below); other ways the 2024 condition ends (a loud
+    sound) are not automated by this. Other uses: a fixed `foundDC` on any condition (a homebrew camouflage),
+    another Action whose test `finds` with another skill.
 
 **2024 details (2026-10-20).**
 - **Grapple, Shove, Push:** `save.abilities: ["might", "agility"]`. The runtime gives each target the save it is
@@ -454,7 +904,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   (`endsWhen: "checks"`, `endEffectsWhenChecked`).
 - **Ending on a save against its source (2026-10-31).** `endsWhen: "savedBySource"` ends an effect once its creature
   saves against an Action of the creature that applied it (`endEffectsWhenSaved`), not one that Action just applied
-  (Eldritch Strike's mark). shortcut: any such save, not only the one its rule changed.
+  (Eldritch Strike's mark). Narrowed to some Actions with `actions` (B18 below): Eldritch Strike's, to spells.
 - **Ending on leaving its area (2026-11-07).** A condition or custom effect a lasting area's trigger applies with
   `metadata.endsWhen: "leavesArea"` lasts only while its creature is in that area (2024 Web: "Restrained ... while in
   the webs"; Spirit Guardians' Half Speed, Zone of Truth's Cannot Lie, 2026-11-14). The trigger stamps the Region's id on it (`metadata.regionId`), and the area adapter deletes it when its
@@ -462,6 +912,132 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   built-in condition can carry it too. Applied any other way, it is never stamped and never ends this way. One with no
   outcome policy is on every creature in the area: the area gives it as it appears and on every entering, whatever once
   per turn has spent (areas.md "Leaving", 2026-11-14).
+- **Ending when its giver dies (2026-11-21, wave D, S2).** `metadata.endsWhen: "sourceDies"`, one more value of the
+  same key as `"damaged"` and `"leavesArea"`, ends the effect, on whoever holds it, once the creature that gave it
+  dies (dying-and-death.md, "What ends with a death"). The dying adapter reads only this value.
+- **One list of endings (2026-11-22, wave E B4, S4).** A custom effect's own `endsWhen` and any row's
+  `metadata.endsWhen` are one key in two places, with one list of values, `EFFECT_ENDS_WHEN` (action-definitions.mjs:
+  the attack, save and check endings above, `damaged`, `leavesArea`, `sourceDies`). Each place takes a string as
+  before, a `{when}` object, or a list of them, so one effect can end several ways: a condition that ends when its
+  creature takes damage or its giver dies (`metadata.endsWhen: ["damaged", "sourceDies"]`, a homebrew sleep curse), a
+  mark that ends when attacked or when its creature saves (`endsWhen: ["attacked", {when: "saves"}]`).
+  - **One reader.** `effectEndings(effect)` (helpers/effect-sources.mjs) gives `[{when}]` from both places, for an
+    applied ActiveEffect (`flags.wildpath.conditionEffect`), a resolver entry (`{definition, metadata}`) or a definition
+    row; `endsOn(effect, when)` gives the matching entry or null. Every ending reader asks it: the runtime's
+    `endEffectsWhenAttacked`, `endEffectsWhenSaved`, `endEffectsWhenChecked`, `endEffectsWhenDamaged` and the
+    rays' `attackSpentSource`, the sheet check's used-up help (documents/actor.mjs), the dying adapter's `sourceDies`
+    and the pipeline's `withResolutionIds`. So an ending is honoured in either place (a custom effect's own
+    `endsWhen: "damaged"` too).
+  - **Validation.** Both places are checked against the list (`metadata.endsWhen` for the first time; every value in
+    shipped data is on it), each list entry at `<path>.<index>`. An object's keys other than `when` are refused until
+    an ending reads them (wave E's later slices add `actions`, `status`, `of`, `feet` and `willing`). The
+    normalizers keep a list or object whole (it was turned into a string).
+  - **Resolutions remembered.** `withResolutionIds` now stamps `metadata.resolutionIds` on every effect with an ending
+    in either place (it was a `"damaged"` metadata ending or a custom effect's own `endsWhen`), so an Action never ends
+    what it has just applied, whichever place holds the ending. A `leavesArea` or `sourceDies` row now carries the
+    stamp too, which nothing reads for them.
+  - **`leavesArea` in any form (wave E A16).** The areas adapter's `leavesArea` reader (areas.md "Leaving") and the
+    area trigger validation (no refined targets, none on `area.ended`) ask `endsOn` too, so `leavesArea` is valid and
+    honoured in a list, as `{when}` and as a custom effect's own `endsWhen`, as every other ending is: a homebrew bog's
+    Restrained that ends when hurt or out of it (`metadata.endsWhen: ["damaged", "leavesArea"]`), a custom Mired held
+    only while in it (`endsWhen: "leavesArea"`). It takes no `actions`.
+- **Endings an Action brings about (2026-11-23, wave E B18).** Four values join the list, and an ending object may be
+  narrowed to some Actions.
+  - **`damages`**: its creature's Action dealt damage above 0 (Temporary Hit Points lost count, Q23) to a creature
+    other than itself (a wound's own turn damage runs as its bearer and is not counted). **`forcesSave`**: its
+    creature's Action made another creature roll a save. **`acts`**: an Action its creature used (`used`: not a
+    Trigger's or a lasting area's run). The runtime's `endEffectsOnActing` (afterCompleted, after
+    `endEffectsWhenDamaged`) ends these on the acting creature; damage and saves from its automatic runs count too
+    (Q152 (a) default), a cast only when it used it. **`healed`**: an Action raised its creature's Hit Points
+    (`healing` and `durabilityHealing` plans' `appliedAmount` above 0; Temporary Hit Points are no healing), ended by
+    `endEffectsWhenHealed` beside it, whoever healed.
+  - **`actions`** (`{when, actions: <predicate>}`): the ending counts only for an Action whose tags match, the tags
+    an `action.completed` event carries (`actionCompletedEvent`: `actionTags` plus `cast` for a spell cast that is
+    not a follow-up, so moving Moonbeam is no cast, `slot` and `metamagic`). `endsOn(effect, when, tags)` evaluates
+    it; without tags a narrowed ending never matches. Every Action ending takes it (the attack, save and damage
+    endings, `damages`, `forcesSave`, `acts`, `healed`: `ACTION_ENDINGS`); validation refuses it elsewhere (`checks`,
+    since a check rolled from the sheet has no Action, `leavesArea`, `sourceDies`) and checks it as a predicate.
+    The rays' `attackSpentSource` reads it against the attack's own tags (its configured definition and choices, so a
+    Subtle cast has no `component:verbal`), so an Invisible's Advantage is spent by the first ray only when its ending
+    counts for that attack. shortcut: the rays' tags have no `slot` (the payment is not resolved yet).
+  - A move is no Action (it has no ActionDefinition), so it ends no `acts` effect. A cast a counter stopped is still
+    cast (Q97 (b)): `afterActionCancelled` runs the `acts` ending with `counteredCastEvent`'s tags (`cast`,
+    `countered`), so a countered Verbal cast ends Hide's Invisible; it dealt nothing, so `damages` and `forcesSave`
+    are not read.
+  - **Uses.** 2024 Invisibility: `["attacks", "damages", {when: "acts", actions: {tagsAny: ["cast"]}}]` (the
+    converter writes it since wave E C8, on its SRD copies, the Potion, the Dust, One with Shadows and Sanctuary's
+    Warded). The common Hide's Invisible: `["attacks", {when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}}]` (common-actions.mts; its converted copies, Cunning Action's Hide, get it on the
+    next SRD reconvert). Eldritch Strike's mark spent only by a spell: `{when: "savedBySource", actions: {tagsAny:
+    ["spell"]}}` (the converter writes it, so a Topple's save leaves the mark). A wound "until a spell restores Hit Points to it": `{when: "healed", actions: {tagsAny:
+    ["spell"]}}` (the Bearded and Horned Devils', converted since wave E C8). Other uses: a homebrew ward that ends once its creature makes a foe save (`forcesSave`), a blessing
+    lost on a ranged attack only (`{when: "attacks", actions: {tagsAny: ["attack:ranged"]}}`).
+  - Each is spared by the Action that applied it (`metadata.resolutionIds`, stamped on every effect with an ending),
+    so casting Invisibility or Hiding does not end what it just gave.
+  - shortcut: a reaction's Action (an Opportunity Attack is a child of the move, a Shield cast inside an attack) has
+    no afterCompleted of its own (`afterChildCompleted` and `afterChildResumed` run only its push, item rows, pools,
+    Triggers and uses: reactions.md), so it ends nothing by these or the older attack
+    endings; upgrade by running the ending steps on a completed child's state when a reaction must end one.
+  - shortcut: healing from the sheet or by hand ends no `healed` effect (no Action).
+- **Endings on a creature's state (2026-11-28, wave E B19).** Three more values join the list; none is narrowed by
+  `actions` (no Action brings them about).
+  - **`temporaryHealthGone`**: its creature's Temporary Hit Points reach 0. `WildPathActor#_onUpdate` ends them on the
+    client that made the update (the single writer, as a `temporaryHealth: "form"` transformation reverts), not on a
+    transaction's rollback setting the pool back (`wildpath.rollback`), whose Action's effects go with it. An Action's
+    damage to a target (its update flagged `wildpath.endsAfterCommit`) ends them in its transaction's `afterCommit`
+    instead (`actor.endTemporaryHealthEffects()`), so a rolled-back Action never ended them.
+  - **`{when: "statusEnds", status, of?}`**: its creature (`of: "self"`, the default) or its giver (`of: "source"`) has
+    none of `status` (a status id or a list) any more. `status` is required, and `status` and `of` are refused on any
+    other ending. Vitality of the Tree's ally's pool "when your Rage ends" is `{when: "statusEnds", status: <the Rage's
+    status>, of: "source"}`, since the ally never rages; a homebrew aura's blessing "while its bearer is Hidden" is
+    `of: "self"`. Nothing is checked as the effect lands, so one applied in the same batch as its status is not ended
+    before the status arrives.
+  - **`sourceAway`**: its giver and its creature are on different planes (`planeOf`: Ethereal, or Banished's plane of
+    its own). An Aboleth's charm "until the aboleth dies or is on a different plane" is `["sourceDies", "sourceAway"]`;
+    a homebrew bond that holds only while both are on one plane is the same.
+  - **The status watcher** (`endEffectsOnStatusChange`, the runtime; active GM, on `createActiveEffect` and
+    `deleteActiveEffect`): a deletion that leaves its creature without one of that effect's statuses ends its own
+    `statusEnds` effects (`of: "self"`) and, on any creature, the ones it gave (`of: "source"`) watching one of the
+    statuses it took, once none of theirs is left (losing Prone ends no Rage watcher), so a Rage replaced by a new one
+    (`raging` kept) ends nothing; one batch removing two statuses ends each watcher once; a plane status (`plane` or `removes`
+    on WILDPATH.CONDITIONS) coming or going ends the `sourceAway` effects it gave whose creature is now elsewhere, and its
+    own whose giver is. It skips a rollback's or replacement's deletion (`wildpath.ended: false`) and a rollback's
+    restore, which the condition commit resolver now creates with `{wildpath: {rollback: true}}`.
+    shortcut: a status lost by disabling its effect, or with a deleted Item's effect (V14 raises no deleteActiveEffect
+    for it), ends nothing.
+- **Temporary Hit Points given and taken back (2026-11-28, wave E B19).** An effect's `amount` takes a third source,
+  `{temporaryHealth: true}`: the Temporary Hit Points its Action gave that creature, the pool its healing plan set
+  (`temporary.to`) where that raised it, else 0 (a larger pool already there stays, and its Action gave none). Unlike a
+  drain's, an amount of 0 still lands, so its ending can watch the pool it did not raise. `amount` holds exactly one of
+  `damage`, `formula` and `temporaryHealth`. `temporaryHealthVanishes: true` (a custom effect's, needing
+  `amount.temporaryHealth`) makes any ending of it (not a rollback or replacement) clear its creature's Temporary Hit
+  Points when they are no more than `amount.value`, on the active GM (the status watcher). Same shortcut as a
+  transformation's: a smaller pool gained since from elsewhere is cleared too. Armor of Agathys is `{endsWhen:
+  "temporaryHealthGone", amount: {temporaryHealth: true}, temporaryHealthVanishes: true}` beside its healing; Vitality
+  of the Tree's ally's pool adds the `statusEnds` above. Another use: a homebrew ward whose rules read its pool as
+  `{type: "context", path: "amount"}` (a +1 AC per 5 given). Not converted yet: no SRD document says it (content-packs.md, wave E C8).
+- **Ending on a move, and an ending's cause (2026-11-28, wave E B20).**
+  - **`{when: "moves", feet?, willing?}`**: its creature finished a move (`movement.completed`, or
+    `movement.interrupted` for what it walked), on the active GM (the runtime's `endEffectsWhenMoved`, on the
+    `wildpath.automationEvent` hook beside carry's). Each step (`movement.transition`) is counted on WildPath's grid
+    (`fieldDistance`, so a diagonal step is 5 feet and Difficult Terrain does not count double) for the effects its
+    creature has as it lands, before the reactions and areas it sets off; an effect must have seen at least one step, and
+    at least `feet` (0 or more). So an effect applied mid-move (an area entered that stops the move, an opportunity
+    attack's Booming Blade) counts only what was walked after it. `willing: true` counts only its own move (`movementKind:
+    "voluntary"`), not a push, pull or teleport. Validation refuses `feet` and `willing` on any other ending. Uses:
+    Booming Blade's "willingly moves 5 feet or more" (`{when: "moves", feet: 5, willing: true}`), Evasive Footwork's
+    "until you stop moving" (`{when: "moves"}`), a homebrew snare that holds until its creature moves 10 feet.
+  - **`endedBy`**: every ending's deletion passes its cause, the `when` that ended it (`{wildpath: {endedBy}}`, the
+    runtime's `endEffects`, one deletion per ending when one batch ends effects several ways; the dying adapter's
+    `sourceDies` and `WildPathActor`'s `temporaryHealthGone` too). The dispatcher's `onEffectDeleted` gives it to
+    `effect.ended` Triggers as `event.data.endedBy` from whichever client deleted it, so an ending a player's client
+    commits (a potion's `healed`, a sheet check's `checks`) keeps its cause: only an owner of the effect, who could
+    delete it anyway, can delete it naming one. Booming Blade's thunder is an `effect.ended` Trigger on its effect
+    with `triggerPredicate: {equals: {path: "event.data.endedBy", value: "moves"}}`, so its duration running out or a
+    hand deletion sets nothing off; a homebrew curse that bursts only when it is healed away reads `"healed"` the same
+    way. An expiry, a concentration ending or a hand deletion has no `endedBy`.
+  - shortcut: each move is measured alone, so short drags never add up to `feet`; a move without tactical anchors
+    (gridless) ends nothing; a GM changing mid-move counts only the steps the new GM saw. The areas adapter's
+    `leavesArea` (lane A) passes none yet. Not converted yet: no SRD document says it (content-packs.md, wave E C8).
 - Live (two browsers, 14.369):
   - QA Caster's Grapple: the Bandit Captain saved with Agility (+7), not Might.
   - A Huge Hill Giant could not be grappled.
@@ -494,19 +1070,31 @@ Distracted. The converter finds them in this order:
   converter knows, its subject is its user ("you", "it", "the spirit", a `[[lookup]]`), and the clause ends there. So
   "takes the Dash action and moves away", "the Utilize action to pour it" or a "When you activate your Rage" timing are
   never read.
-- A known "While" (`COMMON_WHILE`) is its `requires`: "in Dim Light or Darkness" and "in an area that is lightly
-  obscured" are not in Bright Light (owner question Q59: fog and foliage are not read); "while your Rage is active" is
-  that feature's effect (`hasCondition: "raging"`). An unknown one leaves the activity by hand. A tabled activity's
-  paragraph gives its `requires` the same way (Rage of the Wilds' Eagle).
-- Help is the attack half only (`help`); Assist needs its user's own skills, so "Help on an ability check" at this cost is
-  noted by hand (Q61), as is "or take the Magic action to use a magic item" (Fast Hands, Q63). The notes start
+- A known "While" (`COMMON_WHILE`) is its `requires`: "in Dim Light or Darkness" is not in Bright Light; "in an area
+  that is lightly obscured" (Nature's Mantle) is `obscured` lightly or heavily (Q59, Q118 (a) default); "while your Rage
+  is active" is that feature's effect (`hasCondition: "raging"`). An unknown one leaves the activity by hand. A tabled
+  activity's paragraph gives its `requires` the same way (Rage of the Wilds' Eagle).
+- An Action that is Hide alone carries Hide's own place requirement (`withCommonRequires`): the mantle's "While" of
+  obscurity replaces it, relaxing Hide to Lightly Obscured (Q118 (b) default: only the mantle relaxes it); any other
+  "While" is added to it (`all`), so Shadow Stealth's Dim Light (only Lightly Obscured) still needs darkness or cover. A
+  Hide again as a Bonus Action (Expeditious Retreat's wording) keeps it beside its marker. An Action of several (a Weretiger's Prowl: a move, then Hide) does
+  not carry it, so the move is never gated by it.
+- Help is the attack half (`help`). In a 2014 text its check half is another Action at the same cost, "<name> (Assist)"
+  (`HELP_CHECK`, 2014 Help by Q119 (a)'s default: another creature, not a foe, at any distance, has Advantage on its next
+  ability check of any kind until the start of the helper's next turn), carrying `flags.wildpath.turnEndOffer: true`, so
+  it is offered as its creature's turn ends while its cost is unspent (Q61; combat-timeline.md). A 2024 text's would be
+  the common Assist, built per creature from its skills, so it is noted by hand, as is "or take the Magic action to use a
+  magic item" when it costs no Bonus Action (Fast Hands' own is `magicItemChoice`, Q63). The notes start
   `common action:` (a real gap in the census).
 
 **Escape (2026-10-19).** A Grappled or Restrained condition keeps its escape DC in
 `flags.wildpath.conditionEffect.metadata.escapeDC`, from the effect row's `metadata`. A Grapple stores the grappler's
 8 + Might modifier + Proficiency Bonus; converted monsters and items store their own (content-packs.md). The bar
-offers Escape only while the creature has one: Grappled before Restrained, then the highest DC. The check uses its
-better skill, and a success ends that condition with a removal row (`levels: -1`).
+offers Escape only while the creature has one. The check uses its better skill, and a success ends that hold alone with
+a removal row (`levels: -1`) naming its effect (`metadata.effectId`), so another source's hold keeps it held (Q19 (a)).
+Of one condition's holds (one per source, Q19) only the highest DC's is escaped (Q19 (a)). Held by a Grappled and a
+Restrained, a required choice (`hold`) asks which, the higher DC preselected, the Grappled among equals (Q93 (a) default): each option keeps its own removal row (`keep-effect`) and sets its check
+(`set-check`). Free does the same over the holds another creature may free it from.
 - **A hold's own escape (2026-11-07).** Four more optional `metadata` fields, all additive:
   - `escapeSkills: ["athletics"]`: the only skills Escape may roll, its better one (Web, Entangle, Iron Bands:
     "a Strength (Athletics) check"). Without it, the better of Athletics and Acrobatics, as before.
@@ -526,7 +1114,115 @@ better skill, and a success ends that condition with a removal row (`levels: -1`
     a condition off its target (`levels` below 0) as not harmful.
   - The Action Builder shows none of the four fields yet (a builder gap), and shows no escape DC field for `"save"`
     (a number field would submit it empty and drop it), so an edit keeps them.
-- Shortcut: two grapples of the same condition are one condition, so escaping either ends both.
+- **Any effect can be a hold (2026-11-23, wave E B15).** Any enabled effect whose metadata has a finite number `escapeDC` (not null, "" or a string) is a
+  hold, not only a Grappled or a Restrained: any condition (a Cloaker's Blinded) or a custom effect (`type: "effect"`,
+  a Net with no status of its own). The keys are the same optional `metadata` fields above; nothing new is stored.
+  - **Kind.** A hold's kind is its condition, else the effect itself: of one condition only the highest DC is escaped
+    (Q19 (a)), while each custom effect is its own hold (Q93 (d): one effect per Action), so two custom holds are both
+    offered in the `hold` choice, labelled by the effect's name.
+  - **Ending a custom hold.** No removal row can name it, so it has none: its own id goes first in `check.endsEffects`
+    (before its `escapeEndsAll` group), which `endEffectsWhenEscaped` already deletes on a success. One custom hold
+    gives an Escape with `effects: []`; with several holds its option keeps no row (`keep-effect` drops the others')
+    and its `set-check` carries the `endsEffects`.
+  - **`check.escapes`** is the condition escaped, else `null` (a custom hold), so a predicate on `check.escapes`
+    (Powerful Build's `grappled`) never matches one.
+  - **A barred attempt (`escape:<Action id>`).** The attempter (the creature for Escape, the helper for Free) asks its
+    Forbids about the common action with the tag `escape:<the hold's metadata.actionDefinitionId>`; a hold it is
+    barred from is left out, so a lockout effect (`Forbid {actions: {tagsAny: ["escape:action:iron-bands"]}}` on the
+    one who failed) bars that creature from that hold alone. A Forbid that bars the Action without the tag (a
+    `check` Forbid) leaves every hold, so the bar shows Escape as forbidden rather than gone. The built Escape or Free
+    carries the remaining holds' `escape:` tags, which the runtime's own Forbid check and any predicate read.
+  - Other uses: a homebrew Sticky Glue trap (a custom Slowed effect, DC 13), a creature's Blinding Cloak (Blinded,
+    `escapeByOthers`), a curse escaped by Arcana.
+  - Behaviour change: a condition other than Grappled or Restrained carrying `escapeDC` was ignored before and is a hold
+    now. Since wave E C7 the converter writes `escapeDC` on any effect whose wording gives an escape check (a
+    Cloaker's Blinded, a Bearded Devil's wound, Maze's Banished), not only on Grappled and Restrained.
+- **What an attempt adds: `escapeAdds` (2026-11-23, wave E B16).** An optional hold `metadata` key,
+  `escapeAdds: {escape?: {effects?, sourceDamage?}, free?: {effects?, sourceDamage?}}`: what Escape (`escape`) or Free
+  (`free`) adds when it is used on that hold. `effects` are ordinary effect rows; `sourceDamage` is the Action's
+  ordinary damage to its own user ("Damage to its own source", action-resolution.md), rolled on any outcome.
+  ```json
+  "metadata": {"escapeDC": 12, "escapeByOthers": true, "escapeAdds": {
+    "free": {"sourceDamage": [{"id": "puller", "expression": {"type": "dice", "number": 3, "faces": 6}, "damageType": "acid"}]},
+    "escape": {"effects": [{"id": "lockout", "type": "effect", "name": "Locked Out", "appliesTo": "source",
+      "checkOutcomePolicy": "failure", "duration": {"value": 24, "units": "hours"}, "ruleElements": [{"schemaVersion": 1,
+      "id": "lockout", "type": "Forbid", "data": {"actions": {"tagsAny": ["escape:action:iron-bands"]}}}]}]}}}
+  ```
+  - **One hold.** Its rows are appended to the built Action's `effects` and its damage is its `sourceDamage`.
+  - **Several holds.** Each hold's rows get its option's id as a prefix (`escaped-1:lockout`), are listed in the
+    `hold` choice's `keep-effect` and kept by that option (its `keep` map); its damage is that option's
+    `add-source-damage`. So only the chosen hold's extras apply.
+  - **Validation.** Validation checks the rows and damage as an Action's own, at
+    `effects.<n>.metadata.escapeAdds.<escape | free>.<effects | sourceDamage>.<n>`. Other keys at either level are
+    refused. The authority validates the whole built Escape or Free too, so a row that became invalid refuses it.
+  - **Trust.** It lives in the held creature's effect flags, the same trust as `escapeDC` and a Trigger row on an owned
+    effect (the alternative, reading the source Item, fails once the Item is gone: a used Net, a dead cube).
+  - Uses: a Gelatinous Cube's puller taking acid on Free (Q147 (a) default: every attempt); Iron Bands' lockout, a
+    failed try barring its attempter from that hold for a day (Q147 (b) default: barred rather than failed); a
+    homebrew trap whose escape attempt leaves the escapee Prone, or a cursed chain that drains its escapee.
+  - shortcut: the lockout bars the attempt rather than letting it fail automatically.
+  - shortcut: the tag is the hold's Action id, so two holds from one Action share a lockout.
+- **The Item a hold came from: `escapeItem` (2026-11-28, wave E B24).** The optional hold `metadata` key
+  `escapeItem: "destroy"` destroys the Item that gave the hold once a creature escapes it or is freed from it (Iron
+  Bands: "on a successful check, the item is destroyed").
+  ```json
+  "metadata": {"escapeDC": 20, "escapeSkills": ["athletics"], "escapeByOthers": true, "escapeItem": "destroy"}
+  ```
+  - **Carried.** Escape and Free read the hold's origin (`flags.wildpath.conditionEffect.originRef`, else the effect's
+    `origin`: the uuid of the Action Item that applied it, on its giver) into their check as
+    `check.escapeItem: {outcome: "destroy", origin}`; with several holds only the chosen hold's `set-check` carries it.
+    A client never supplies it, as the authority builds the common action, and the runtime honours it only on that
+    built action (its uuid `common:escape` or `common:free`), never on an authored Action's or a Trigger's check.
+  - **Applied.** On a successful check, `endEffectsWhenEscaped` (the runtime's afterCompleted, the active GM) calls
+    `destroyOriginItem` (`foundry-v14-item-outcomes.mts`): `owningItem` walks up from the origin Action to its gear
+    (Throw Bands to the bands), `destroyOne` takes one away (deleted at none), and one chat line says so. The Item is
+    its giver's, never the escaper's. An origin with no Item (a common action's or a Trigger's inline hold) or one the
+    client cannot update is told to the GM (`ItemOutcomeFailed`). A failed check does nothing.
+  - **Validation.** Only `"destroy"` is accepted, at `effects.<n>.metadata.escapeItem`. An effect from before the key
+    has none, so nothing changes.
+  - Other uses: a homebrew snare or bola that breaks once escaped, a summoned chain whose conjuring Item crumbles when
+    its prisoner slips it.
+- **Leaving a hold by moving: `escapeMove` and Slip (2026-11-29, gap-analysis escape-move).** The optional hold `metadata`
+  key `escapeMove: {feet, sourceDead?}` lets its creature leave that effect by spending `feet` of movement instead of an
+  Action and a check ("If the toad dies, a swallowed creature ... can escape from the corpse using 5 feet of movement,
+  exiting with the Prone condition"). It needs no `escapeDC`; a hold may have both (Escape and Slip are then both offered).
+  ```json
+  "metadata": {"escapeMove": {"feet": 5, "sourceDead": true}, "escapeEndsAll": true,
+    "escapeAdds": {"slip": {"effects": [{"id": "exit-prone", "type": "condition", "conditionId": "prone"}]}}}
+  ```
+  - **The common Slip** (`common:slip`, "Slip Free") is offered only while its creature has such an enabled effect, and
+    with `sourceDead: true` only once that effect's giver (its `sourceRef`, sourceRefDocument) has an enabled `dead`
+    condition or is gone. Of several, the cheapest is slipped first. It costs `{capability: "movement", amount: feet}`,
+    targets itself and rolls nothing.
+  - **What it ends.** `definition.metadata.endsEffects` names the hold and, with `escapeEndsAll`, the rest of its group
+    (endsWithHold). Once the Action completes, `endEffectsWhenEscaped` deletes them, only for the authority-built Slip
+    (uuid `common:slip`), as it trusts only the built Escape with `escapeItem`.
+  - **What it adds.** `escapeAdds.slip` (`effects`, `sourceDamage`) as for Escape and Free: the corpse's Prone exit.
+  - **Validation.** `feet` is a positive number, `sourceDead` a boolean, nothing else, at `effects.<n>.metadata.escapeMove`;
+    `escapeAdds` accepts `slip` beside `escape` and `free`.
+  - **Converted.** `corpseEscape` reads a swallower's corpse sentence and puts the key on its swallow's Total Cover row (what
+    marks the swallowed), with `escapeEndsAll` and the Prone exit; dnd5e's exit activity (a utility giving only Prone) is
+    dropped, not made the swallower's Action or a passive note. The same sentence's "no longer has the Restrained" also
+    ends that Restrained with its giver (`endsWhen: "sourceDies"`). SRD: Behir, Giant Frog, Giant Toad, Kraken, Purple Worm,
+    Remorhaz, Tarrasque.
+  - Other uses: a homebrew tar pit left by spending 10 feet of movement (`{feet: 10}`), a sticky web whose strands part
+    once its spinner dies.
+  - shortcut: the creature's Token is not moved out of the corpse; its player moves it on. Upgrade when a hold names where
+    it leaves to.
+  - **The escaper's own power: `slipHolds`.** An effect row's `metadata.slipHolds: {feet, conditions}` on the creature
+    itself (Revelation in Flesh's Wormlike Movement and Slimy: "spend 5 feet of movement to escape from nonmagical
+    restraints or being Grappled", `{feet: 5, conditions: ["grappled", "restrained"]}`) makes each enabled hold of one of
+    those conditions slippable as above, for its `feet`, beside any `escapeMove` of the hold's own; the cheapest wins.
+    It ends and adds what the hold says (`escapeEndsAll`, `escapeAdds.slip`). Validated as a positive `feet` and a
+    non-empty list of condition ids.
+    shortcut: any such condition, magical or not ("nonmagical restraints"); upgrade when a hold records whether its
+    source was magical. The book reconvert still needs its read: the premium texts are not here to fixture.
+- **A hold's body: `holder` (2026-11-23, wave E B16; read since wave E A17).** The optional
+  `metadata.holder: {name?, ac, hp, img?, ruleElements?}` is a body that holds its creature: a Net (AC 10, 5 HP,
+  immune to bludgeoning, poison and psychic). It has a wall section's keys without `size`: `ac` and `hp` are positive
+  whole numbers, `img` an image path Foundry accepts, and `ruleElements` rules the engine knows. Validation refuses
+  anything else at `effects.<n>.metadata.holder`. The holder adapter makes it an object Token over the held creature
+  whose destruction ends the hold (areas.md "A hold's body: the holder Token").
 - What a common action applies names its creature as its source (`definition.source`), as an Item's Action names its
   Actor. Before (fixed 2026-10-19), a Grapple's Grappled named `common:grapple`, so its creature had disadvantage
   even on attacks against its grappler. Live: Player1's QA Fighter, grappled by the Bandit Captain, rolled
@@ -534,6 +1230,28 @@ better skill, and a success ends that condition with a removal row (`levels: -1`
 - Live (two browsers, 2026-10-19): the GM's Bandit Captain grappled Player1's QA Fighter. Its Grappled carried
   `escapeDC: 12` (8 + 2 + 2). Player1's bar then showed Escape; it rolled Athletics, 1d20 + 6 = 14, which ended
   Grappled and spent the Action. Escape then left the bar.
+
+**A locked effect: `metadata.locked` (2026-11-29, gap-analysis cond-lock).** The optional effect-row key
+`metadata.locked: true` (any condition or custom effect; additive, absent means unlocked) is one its creature cannot
+end itself: Hideous Laughter's Prone ("it can't end the Prone condition on itself").
+```json
+{"id": "effect-2", "type": "condition", "conditionId": "prone", "saveOutcomePolicy": "failure", "metadata": {"locked": true}}
+```
+- **Read.** It reaches the applied effect's `flags.wildpath.conditionEffect.metadata` as every row key does.
+  `WildPathActiveEffect` refuses a non-GM user's deletion of it (`_preDelete`) or an update that ends it (`_preUpdate`:
+  `disabled: true`, a `statuses` list dropping one it has, any `duration` change), through `refuseLockedEnding`
+  (rule-guard.mjs), and tells the player "Only the GM can end {name}." So the Token HUD's status toggle, the sheet's
+  condition toggle, its effect delete and its effect sheet leave it, while another source's instance of the same
+  condition (Q19) still ends. A deletion marked `{wildpath: {ended: false}}` is a move, not an ending (a condition handed
+  to a possessed body, `giveFormConditions`), and passes.
+- **What still ends it.** A GM, and its own endings (its duration, a repeated save, concentration, an Escape), which
+  run on the active GM (multiplayer-authority.md), and its `endsWhen` endings (endEffects' `{wildpath: {endedBy}}`),
+  which may commit on a player's client (a `healed` ending), so a locked row may carry C8's endings too.
+- **Converter.** `lockedCondition` reads "can't end the <condition> condition on itself" and locks that condition's row;
+  with no such row the old by-hand note stays.
+- shortcut: standing up from Prone is not a modelled move, so the lock forbids only a player's ending of it by hand;
+  upgrade when a stand-up cost lands, which should ask the same key.
+- Other uses: a homebrew curse its bearer cannot shake off, a glue trap's Restrained only a GM or its escape ends.
 
 Live (two browsers, 2026-10-19): Player1's QA Fighter used Utilize from the bar; its Action went from 1 to 0 and a
 "Utilize" card was posted.
@@ -543,6 +1261,69 @@ Live (two browsers):
 - It shoved the Bandit Captain, which made its Might save.
 - It used Dodge: the Captain's attack on the Prone caster then rolled a single d20, the Captain's advantage and
   Dodge's disadvantage cancelling.
+
+## Item rows (2026-11-28, wave E B22)
+
+An effect row may act on an Item instead of a creature:
+
+```js
+{id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"}
+{id: "drops", type: "item", item: "held", outcome: "drop", saveOutcomePolicy: "failure"}
+```
+
+- `item`: `"granting"`, the Item this use belongs to (only with `appliesTo: "source"`), or `"held"`, what each creature
+  the row reaches holds (`WildPathActor#dropHeld`'s set: equipped Shields, gear whose Actions attack, a stat block's
+  manufactured weapons).
+- `outcome`: `"destroy"`, one fewer and deleted at none (its granted Actions go with it), or `"drop"`, unequipped
+  (`system.active: false`) and kept in the inventory (Q151 (a) default), or `"wear"` (below). Only `granting` is
+  destroyed, so no Action deletes a target's equipment outright (wear only at its stated limit). Validation refuses an unknown `item` or `outcome`, `granting` without `appliesTo:
+  "source"`, `held` with `destroy`, and a `duration` or `concentration`.
+- **Gates.** The row reaches creatures as a condition row does (`conditionEffectTargetsForRequest`) and passes the same
+  per-creature checks (`effectEntrySkip`: `maxSize`, `whenDamaged`, a draw's `metadata.targetRefs`), so
+  `saveOutcomePolicy`, `checkOutcomePolicy`, `whenDamaged`, `maxSize` and a draw's `keepEffect` (a d20 keeping
+  `destroyed` on a 1) apply. The request carries the rows in `effects.items`, beside `effects.conditions`; a draw filters
+  both, and the effects are none only when neither is left.
+- **No targets.** With nobody targeted (an area that caught no one) the effects stage still runs its `appliesTo:
+  "source"` item rows, and only those: a condition on its user is still skipped there, and a row its draw keeps waits for
+  a roll nobody made.
+- **Applied after the commit.** The effects stage records `results.itemOutcomes` (`[{rowId, item, outcome, target,
+  source?}]`), not mutation plans: deleting an Item cannot be rolled back. The runtime's `afterCompleted` applies them
+  on the authority (`applyItemOutcomes`, `foundry-v14-item-outcomes.mts`) after its other steps and before the
+  follow-up Triggers, and posts one line per Item destroyed or dropped, seen as the Action's card is. An outcome this
+  client cannot apply (no Item, no rights while no GM is connected) is told to the GM (`ItemOutcomeFailed`).
+- **The granting Item** (`owningItem`): from the run's `item` (runAuthorityAction's: a Trigger's owner, a used Action
+  Item), else the Action Item, up its `flags.wildpath.grantedBy` to the first gear (a wand's Fireball: the wand). A
+  top-level Action is its own; a chain ending at a class, species or feature is none. A row with `withPool: true` (only
+  on `granting` and `destroy`) also takes the destroyed top-level Action's **kin**: its creature's other top-level Actions
+  with the same GrantResource (rule id and pool id, the key `getGrantedResources` counts once), a weapon-staff's attack,
+  spells and Retributive Strike. It is stated, never inferred, as a stat block's "1/day each" spells share a pool and
+  are separate abilities. shortcut: two identical staves on one creature share that key, so destroying one deletes both
+  families.
+- **Wear** (2026-11-29, gap-analysis wear): `outcome: "wear"` on a `held` row, with `wear: {armor?, weapon?}` (at least
+  one, each a whole number of 1 or more; validation refuses `wear` anywhere else), wears down one object of each creature
+  it reaches: the nonmagical body armor it wears (`armor`: equipped gear of kind light, medium or heavy with an
+  `ArmorClass` rule), else the nonmagical manufactured weapon it holds (`weapon`: equipped gear whose Actions attack with a
+  weapon category, or a stat block's weapon Action). Magical is what a nonmagical weapon choice refuses (`magicalItem`) or
+  a magic item's rarity; a Shield is never worn. Each use is one more -1 in one transferred effect on that Item
+  (`flags.wildpath.wear.penalty`, named "Worn down (-N)"), a `Modifier` of `-N` on `defense.ac` (armor) or on `attack`
+  with `weapon:{{host}}` (that weapon's attacks), counting only while the Item is equipped. A stat block's or converted
+  weapon's other modes (`weaponKin`: top-level weapon Actions with its `flags.wildpath.source.id`, Spear and Spear
+  (Two-Handed)) are one object: the predicate names each of them, and they are deleted with it. The Item is destroyed
+  (`destroyOne`; one of a stack, the rest unworn) once its armor's listed AC (`armorBaseAC`: the constants of its
+  `ArmorClass` value, Leather's 11 of 11 + Agility) minus the penalty is `armor` or less, or the penalty reaches
+  `weapon`. Deleting the effect ends the penalty (Mending, by hand). Uses: a Rust Monster's Antennae
+  (`{armor: 10, weapon: 5}`, on a failed save), a Gray Ooze's or Black Pudding's Pseudopod (`{armor: 10}`, on a hit),
+  read from their text by the converter's `wearOf`. shortcut: its user does not choose between armor and weapon (armor
+  first) and gear has no material, so "metal" is not checked; upgrade with a choice prompt and a material field. The
+  converter notes both as by hand where the text says "metal" or names both kinds. A row cannot yet aim at a given
+  weapon (the one that hit, Corrosive Form): a triggered Action does not carry its trigger's weapon.
+- **The Action sheet** shows an item row as "Edit this on the Advanced tab." and keeps it exactly as written.
+- `destroyOne` is shared: a read Spell Scroll crumbles through it (`consumeScrollOf`), its `scroll: true` branch kept,
+  and an escaped hold's Item through `destroyOriginItem` (`escapeItem`, "Escape" above).
+- Uses (data only): a wand's last-charge d20 (a `pool.changed` Trigger, wave E B23), Retributive Strike's staff,
+  Fear's "drop whatever it is holding" (`held`, `drop`, on a failed save), a homebrew Bottled Lightning destroyed as it
+  is thrown, a Disarming Ooze's pseudopod. The SRD converter writes the first three, Explosive Emanation's helm, the
+  Horn of Blasting's explosion and Iron Bands' `escapeItem` since wave E C9 (content-packs.md "What ends an item").
 
 ## Ability checks (2026-10-14)
 
@@ -580,6 +1361,12 @@ Damage components preserve:
 
 - `expression`
 - `damageType`
+- `damageTypeFrom: "event"`, optional and kept only when written (wave E B10): on an Action's own damage, its type is
+  the first type the event its reaction answers dealt (its `data.damageTypes`), `damageType` without one (reactions.md "After a
+  reduction")
+- `missOutcomePolicy`, optional and kept only when written (2026-11-29): what a creature its attack missed takes of it,
+  `"half"`, `"none"`, `"full"` or a multiplier of 0 or more, rounded down; absent or `"none"`, nothing (validated;
+  rule-elements.md `half-on-success`)
 - provenance/category
 - weapon-size scaling metadata
 - predicates
@@ -598,8 +1385,9 @@ Healing components preserve:
   - `appliesTo`: `"source"` (its own user: a Will-o'-Wisp's Consume Life, every vampire's Bite, Vampiric Touch),
     `{from: "target", range, includeSelf}` (one creature within `range` feet of the creature that earned it, never that
     one; itself too with `includeSelf`: a Celestial Spirit's Radiant Mace) or `{from: "area"}` (one creature the Action's
-    area covered, whatever its save: Land's Aid). The pick is its user's controller's, one taken unasked, never a hidden
-    or dead creature. One entry per Action may pick (`healing-choice`).
+    area covered, whatever its save and whether or not its user chose it as a target: Land's Aid). The pick is its
+    user's controller's, one taken unasked, never a hidden or dead creature. One entry per Action may pick
+    (`healing-choice`).
   - `amount: {damage: "all" | [<damage type>, ...]}`: the damage this Action dealt the creatures that earned it, an
     effect's `amount` counting (Temporary Hit Points lost included, Q23; summed over every creature that earned it,
     Q79). Its `expression` reads it as `{type: "context", path: "amount"}` (`floor(amount / 2)`: Vampiric Touch); with
@@ -611,6 +1399,24 @@ Healing components preserve:
   Homebrew: "a leeching blade: on a hit you regain half the damage" is `{appliesTo: "source", amount: {damage: "all"},
   expression: floor(amount / 2)}`. Tested in an Action used by its creature and in its reaction (the Rod of Lordly Might's Drain Life); not yet in an
   automatic Trigger or a lasting area's tick (action-resolution.md "Healing for its user").
+- **Divided healing (2026-12-06)**, `divided: true` (additive, absent on ordinary healing, never beside `appliesTo`):
+  the component's total, rolled once or fixed, is divided among the creatures the Action heals as its user chooses,
+  instead of each getting all of it (Mass Heal's 700 Hit Points among any number of creatures, Preserve Life's pool among
+  the creatures in its Emanation; Temporary Hit Points divide the same way). With two or more creatures to heal, the
+  healing stage asks its source's controller once the total is known (a `choice` request, `healing-shares:<component
+  id>`, payload `type: "shares"`, `max` the total, an even split among the creatures on its source's side as `defaultValue`, 0 for the
+  rest): a whole number per creature, adding up to no more than the total ("up to"), each creature's share becoming its
+  own component for it alone (`metadata.targetRefs`), one given 0 not healed. A creature with no public name (a GM-hidden
+  Token) among them has the GM divide it instead, so a player's prompt never names it. A healing bonus (Disciple of
+  Life's `modifierTotal`) is kept out of the total and added to each creature given a share. An answer that is not such a split fails the Action. One creature
+  takes it all unasked. The undivided total stays in the resolver input, so a resumed stage divides it again from the
+  answer. The prompt is the target-refinement share prompt's number per creature. Homebrew: "a healing burst: 4d8 Hit
+  Points shared among your allies within 20 feet" is an area Action with that healing and `divided: true`.
+  The converter sets it on a heal activity whose text has one sentence dividing Hit Points among creatures
+  (`dividesHealing`); a target count dnd5e leaves out (Mass Heal) becomes any number, at least one.
+  Shortcuts: an area's every creature is offered a share, foes too (offered 0); no cap on what one creature
+  may get (Preserve Life's "no more than half its Hit Point maximum" and its Bloodied-only creatures are not read: its
+  user's shares keep to them).
 
 Expressions use the shared `ValueExpression` contract. Predicates use the shared `Predicate`
 contract. Rule contributions use the shared `RuleElement` contract. No duplicate expression,
@@ -718,32 +1524,75 @@ component can express the mechanic.
 
 ## Current Limits
 
-The current integration still does not:
-
-- roll dice
-- prompt for targets
-- place or render areas
-- derive attack bonuses or save DCs from Actor statistics
-- commit generic non-condition ActiveEffects
-- build the finished Action Configuration HUD
-- open reaction windows
-
-Those remain separate milestones. This foundation closes the persistence gap so future slices can
-start from a canonical ActionDefinition instead of requiring callers to hand-assemble every
-mechanical resolver payload.
+Rolling dice, prompting for targets, placing and rendering areas, attack bonuses and save DCs from
+Actor statistics, custom (non-condition) effects and reaction windows are all built over this
+ActionDefinition (rolls.md, targeting.md, areas.md, "Custom effects" above, reactions.md). The
+finished Action Configuration HUD is not; the action bar and the generic prompts stand in for it.
 
 ## Ending Effects On Targets (2026-10-19)
 
 `ends` (optional) names what an Action ends on its targets once it completes (`endEffectsOnTargets`, run by the GM):
 - `{tags: ["curse"]}`: effects whose metadata carries one of the tags (Remove Curse). The converter tags as `curse` what
-  dnd5e's `cursed` status became (Bestow Curse, a lycanthrope's bite) and Hex.
+  dnd5e's `cursed` status became (Bestow Curse, a lycanthrope's bite) and Hex. Since wave D B11 every committed effect's
+  `metadata.tags` also holds its Action's own tags (`withSourceTags`, a union with the effect row's: a spell's `spell`
+  and `school:`, a potion's `magical`; not on an entry lowering a condition's level), which a `Suppress` rule reads
+  (rule-elements.md); no SRD Action is tagged `curse`,
+  so Remove Curse ends nothing new, and `{tags: ["magical"]}` ends magic items' effects.
 - `{contagions: true}` (2026-11-01): magical contagions, effects whose metadata names one (`metadata.contagion`,
   helpers/contagions.mjs): an Elixir of Health.
 - `{spells: "slot"}` or a level: spells up to that level (Dispel Magic, the level it is cast at). A spell's effects carry
   `metadata.spellLevel`, the slot it was cast with (else the spell's own level, from the definition's
   `metadata.spellLevel`).
+- `{statuses: ["charmed", "frightened"]}` (2026-11-20, Q68): each effect giving one of those statuses, with every other
+  effect on that creature from the same use (its effect group, `effectGroupKey`: the same Action's id and source), so
+  Guarded Mind ends Hypnotic Pattern's Incapacitated beside its Charmed. Effects from another source are judged on their
+  own; a status toggled by hand has no group and ends alone. Only the target's copies end: a caster concentrating on the
+  same spell over others keeps it on them (Q123's default).
+- `{enchantments: ["magic-jar"]}` (2026-11-22, wave D MJ1): each Item binding with one of those `enchant` keys that
+  its target made (`enchantmentsOf`, on any creature's Item), deleted as a real ending, so the binding's own
+  `effect.ended` Triggers run (rule-elements.md). Magic Jar's state ending ends its container's binding this way, so a
+  container kept after the spell is no container. Validation refuses anything but a list of keys.
 - `areas: true` (2026-10-31): a lasting spell area may be its target in place of a creature (2024 Dispel Magic's
   "magical effect"). Its targeting then requires no creature; the authority requires one target, a creature or an area.
+- `concentration: true` (2026-11-21, wave D A4): its targets' concentration breaks, so everything each sustains ends,
+  wherever it is (its spells' effects and its lasting areas', summons' and marker's: `endSustained`, as for
+  Incapacitated). It runs as the last step after completion (`endBrokenConcentration`, after `markCasterConcentration`
+  and `endLostConcentration`), so a caster that fails its own save loses the concentration this very Action started
+  (Earthquake). Within a lasting area's caster-turn run, a completed trigger whose `ends.concentration` reaches the
+  caster ends the area's later triggers, as a broken concentration check does (both read `brokenConcentrationTargets`).
+  The converter reads "its Concentration is broken" and "lose(s) Concentration" as it, with `on: "failure"` beside a
+  save (2026-11-22, wave D EQ2; content-packs.md).
+- `on: "failure" | "success"` (2026-11-21, wave D A4): gates every part above that acts on creatures (`tags`,
+  `contagions`, `spells`, `statuses`, `enchantments`, `concentration`) to the targets whose save had that outcome (a save not rolled, or
+  one the save skipped as Unaffected or excluded, is neither). It reads the outcome through `outcomeTargets(state, definition, on)` (helpers/forced-movement.mts), the same
+  reader a push's `on` uses. Without `on`, or on an Action without a save, `ends` acts on every completed target, as
+  before; an area or object chosen in place of a creature (`dispelArea`, `dispelObject`) is not gated. Validation
+  refuses any other `on` and a `concentration` that is not a boolean.
+
+  Earthquake's save, as data: `{"save": {...}, "effects": [prone], "ends": {"concentration": true, "on": "failure"}}`.
+- `fromSource: true` (2026-11-23, wave E B16): limits each part above that reads its targets' effects (`tags`,
+  `contagions`, `spells`, `statuses`) to the effects the Action's own user gave them (`effectsFrom`, by its source
+  ref), disabled ones included. A `statuses` match still ends its whole effect group. With `spells`, a summoned
+  target is dismissed only when its user summoned it (its summon flag's `casterUuid`). Another creature's Blinded on
+  the same target stays, and so does everything when the user cannot be found. Validation refuses a value that is not
+  a boolean.
+  - shortcut: a lasting area or enchanted object chosen through `areas: true` is not limited by it; upgrade when a
+    release or homebrew Action pairs the two.
+  - It is how a holder lets go: a release Action is ordinary data that costs movement or a Bonus Action and targets
+    the held creature. A Darkmantle detaching itself:
+    `{"costs": {...}, "targeting": {"type": "single", "count": 1}, "ends": {"statuses": ["blinded"], "fromSource": true}}`.
+  - Other uses: Iron Bands' command that releases it; a homebrew vampire letting go of its bite's Grappled.
+- `summons: true` (2026-12-06, gap cluster p-dismiss-own): a summoned creature the Action targets (a Token with a
+  summon flag) is dismissed, that Token alone (the summons adapter's `dismiss`, so its `creature.dismissed` triggers
+  run), whatever summoned it and however long it would have lasted; with `fromSource`, only one its own user summoned.
+  It is how a creature dismisses its own summon, as ordinary data at any cost and range: a broom rendered inanimate,
+  `{"costs": {"allOf": [{"capability": "bonus-action", "amount": 1}]}, "targeting": {"type": "single", "required": true,
+  "count": 1}, "ends": {"summons": true, "fromSource": true}}`. Its other parts still act on a target that is not a
+  summon; `on` gates it like them. Validation refuses a value that is not a boolean. The converter writes it for a
+  utility beside a summon whose text renders "it inanimate" or makes it "revert to" its object form (`dismissesOwnSummon`;
+  companions.md "Dismissing one's own summon").
+  - shortcut: the target picker does not limit itself to its user's summons; `fromSource` leaves any other creature
+    unchanged. Upgrade when a targeting filter by summoner exists.
 
 For a spell above the level it was cast at, its caster makes an ability check with its spellcasting ability against DC
 10 + that spell's level (2026-10-21), rolled as a sheet check (its bonuses and the table's dice policy); the spell ends
@@ -780,3 +1629,63 @@ The converter sets it on such a spell's slot-spending activity, with the spell's
 
 Live (two browsers, 14.369): QA Caster's Bless was on QA Ally. Casting Fog Cloud removed it and gave QA Caster
 "Concentrating: Fog Cloud" (1 hr). Casting Bless again removed the marker.
+
+## The GM's Decision Card (2026-11-22, wave D A18)
+
+`gmPrompt: [{for, action}]` lists follow-ups of an Action that the GM decides, each an inline ActionDefinition run at the
+GM's press (Q18.4: "prompt the GM to adjudicate the remaining consequences"). It is a top-level array in the Action
+schema (`fields.mjs`), absent unless written. Validation refuses any `for` but `"failed"` and `"picked"`, a `failed`
+entry on an Action without a save, and an inline Action that is not itself valid.
+
+- `for: "failed"`: one button per creature that failed the Action's save (`outcomeTargets(state, definition,
+  "failure")`), acting on that creature alone. A creature whose Token is gone when the card is posted (a killed
+  creature's leaving Token) gets none. Its button reads `{action}: {name}`, or, when the inline Action has a `fall`,
+  `{name} falls {feet} ft ({action})` (`WILDPATH.GMPROMPT.FallsFeet`; `Falls` without feet when no depth is known), wording that
+  does not depend on what the inline Action is called.
+- `for: "picked"`: one button acting on the pressing GM's own Foundry targets at the press (`game.user.targets`, those
+  on the card's Scene). A press with none warns (`WILDPATH.GMPROMPT.NoTargets`) and sends nothing.
+
+The `foundry-v14-gm-prompts` adapter does the rest:
+- Once the Action completes (the runtime's `afterCompleted`, after its deaths settle), the active GM posts one card
+  whispered to the GMs (`messageMode: "gm"`), spoken by the Action's source Token, with no card when no entry is left.
+  Its flags are `flags.wildpath.gmPrompt: {sourceActorRef, sourceTokenId, sceneId, entries: [{id, for, label, action,
+  targets, used}]}`; each entry's `action` has its `costs` emptied, as the GM's press is no use of its source's. The
+  entry's Action is copied from the effective definition, and `configuredComponents` reaches `gmPrompt[].action`, so the
+  slot's added dice and a chosen damage type apply to it as to the cast. Without a source Token on a Scene the GM is told
+  (`WILDPATH.NOTICE.GmPromptNoToken`).
+- A button shows only to a GM and only on a card whose `author.isGM` is true: a player can neither create a message as
+  another user nor update a GM's, so a GM-authored card's Actions are the system's own. A used entry's button is
+  disabled, titled `WILDPATH.GMPROMPT.Used`. The active GM writes `used` one write at a time, each reading the entries
+  the last left (Foundry replaces the whole array), so a run's release never overwrites another entry's claim.
+- A press routes like `report` (plan S6): the active GM presses directly; another GM's client sends the user query
+  `wildpath.gmPrompt {messageId, entryId, targetIds}` (multiplayer-authority.md). The active GM checks the
+  server-attested sender is a GM (Assistant GMs included, Q92 (f) default) and the card's author, claims the entry
+  (`used: true` written, inside the card's `claimCard`) and answers at once; then it runs the entry's Action as an
+  authority Action (`runAuthorityAction`) with the card's source as its source and the entry's creatures (or the
+  presser's targets) as its targets, so saves go to each creature's controller. It runs with `noCover` (live round 11):
+  the GM chose those creatures, so a wall between one and the caster neither leaves it out nor covers its save. Unless it
+  completes (its source or a target gone, every creature left out, a failure, a cancel) the entry is released
+  (`used: false`) and its button works again; a reload, a double press or a press during its saves never runs it twice.
+
+Uses by data alone: Earthquake's "Falls into the fissure" (`failed`, with a `fall`) and its structure damage and
+collapse (`picked`, tagged `affects:objects`), the Thunderous Greatclub's collapsing structure, a DMG hazard such as a
+collapsing roof whose creatures the GM targets, or a homebrew trap whose consequence the GM rules on. An entry's `fall`
+with no `feet` gets the depth of the area that ran the Action (`options.parentArea.depth`, a fissure's) as the card is
+posted, since the press runs with no area of its own.
+
+**Openings (2026-11-22, wave D A19).** An Action's `opens` (areas.md, "Openings across an area") adds two more entry
+kinds to the same card, run by the areas adapter (`openings: {roll, open}` given to `createFoundryGmPrompts`) instead
+of an inline Action: `{id: "opens", for: "roll", opens, parentArea, actionId, name, tags}`, pressed at once by the
+active GM (claimed as any entry; released when a die is closed unrolled), whose completed run appends
+`{id: "opens-open", for: "open", label, regionIds, definition}`; its press brings the pending openings into effect.
+**Converted (2026-11-22, wave D EQ3).** The converter's `structureEntries` reads a lasting spell's "deals <amount> <type>
+damage to any structure ... when you cast the spell and at the end of each of your turns" as two `picked` entries,
+tagged `affects:objects` (the spell's tags plus it, so an object Actor takes them: rule-elements.md, "An object"): the
+structure damage, and, from "a collapsing structure ... makes a <ability> saving throw. On a failed save, the creature
+takes <dice> <type> damage, has the <condition> condition ... On a successful save, ... half as much damage", the
+collapse (the cast's DC, half on a success, the condition on a failure). They go on the cast ("when you cast") and on a
+self-targeted caster-turn trigger of its lasting area (the turn its sentence names), after its openings trigger
+(areas.md) and before its repeated save. Earthquake and the Earth Ring's copy carry them; dnd5e's passive "Collapsing
+Structure Save" is folded into the read (`readSave`). shortcut: Buried in the rubble (its DC 20 escape) is by hand
+(Q140 (2) held), said by the note "collapse: what else its sentence says is by hand" when the collapse sentence goes on
+past its condition, and the entries' tags are the cast's at the read (`spell`), without its school and identity tags.

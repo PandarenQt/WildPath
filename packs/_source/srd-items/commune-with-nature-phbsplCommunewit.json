@@ -15,7 +15,8 @@
         "school:divination",
         "spell:commune-with-nature",
         "component:verbal",
-        "component:somatic"
+        "component:somatic",
+        "ritual"
       ],
       "costs": {
         "allOf": []

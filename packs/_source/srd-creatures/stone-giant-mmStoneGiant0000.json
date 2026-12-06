@@ -345,26 +345,19 @@
           "targeting": {
             "type": "self"
           },
-          "healing": [
-            {
-              "id": "healing-1",
-              "expression": {
-                "type": "add",
-                "terms": [
-                  {
-                    "type": "dice",
-                    "number": 1,
-                    "faces": 10
-                  },
-                  {
-                    "type": "ability-modifier",
-                    "ability": "might"
-                  }
-                ]
+          "rider": {
+            "reduceDamage": {
+              "dice": {
+                "type": "dice",
+                "number": 1,
+                "faces": 10
               },
-              "healingType": "healing"
+              "bonus": {
+                "type": "ability-modifier",
+                "ability": "might"
+              }
             }
-          ],
+          },
           "label": "Deflect Missile (Reduce Damage)"
         },
         "ruleElements": [
@@ -381,6 +374,116 @@
               },
               "recovery": "none",
               "recharge": 5
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "reaction",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "damage.applied",
+              "match": {
+                "phase": "before",
+                "targetTokenId": "{self}",
+                "tagsAll": [
+                  "hit",
+                  "ranged"
+                ],
+                "tagsAny": [
+                  "damage:bludgeoning",
+                  "damage:piercing",
+                  "damage:slashing"
+                ]
+              }
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "zero-save",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "damage.reduced",
+              "match": {
+                "phase": "interrupt",
+                "tagsAll": [
+                  "ranged"
+                ]
+              },
+              "triggerPredicate": {
+                "all": [
+                  {
+                    "atMost": {
+                      "path": "event.data.reducers.{self}.to",
+                      "value": 0
+                    }
+                  },
+                  {
+                    "equals": {
+                      "path": "event.data.reducers.{self}.actionId",
+                      "value": "action:srd-deflect-missile-reduce-damage"
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-deflect-missile-save",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "special"
+                },
+                "targeting": {
+                  "type": "single",
+                  "required": true,
+                  "count": 1
+                },
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "value": 17
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "dice",
+                          "number": 1,
+                          "faces": 10
+                        },
+                        {
+                          "type": "ability-modifier",
+                          "ability": "might"
+                        }
+                      ]
+                    },
+                    "damageType": "force",
+                    "provenance": "additional",
+                    "saveOutcomePolicy": {
+                      "success": "none",
+                      "failure": "full"
+                    }
+                  }
+                ],
+                "label": "Deflect Missile (Save)",
+                "targetChoice": {
+                  "from": "creatures",
+                  "range": 60,
+                  "eligible": {
+                    "equals": {
+                      "path": "seenBySource",
+                      "value": true
+                    }
+                  }
+                }
+              }
             }
           }
         ]
@@ -461,9 +564,7 @@
         "challenge": 7
       },
       "conversion": {
-        "notes": [
-          "Deflect Missile: \"Save\" is passive or triggered: not automated"
-        ]
+        "notes": []
       }
     }
   }

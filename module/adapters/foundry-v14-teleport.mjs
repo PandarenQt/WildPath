@@ -5,12 +5,15 @@
  * Opportunity Attack and walks no path (`movementKind: "teleport"`).
  */
 import { completedTargetRefs } from "../helpers/target-actor-refs.mjs";
+import { pushedTargets } from "../helpers/forced-movement.mjs";
+import { liesOnCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { areaBarsLanding } from "./foundry-v14-persistent-areas.mjs";
 const key = (offset) => `${offset.i},${offset.j}`;
 /**
  * Where `token` lands when teleported to the field at `point`, its top-left there: refused beyond `distance` feet
- * (center to center), off the Scene, or onto another Token's space.
+ * (center to center), off the Scene, or onto another Token's space (unless `occupied`: a throw's landing).
  */
-export function teleportDestination({ token, point, distance }) {
+export function teleportDestination({ token, point, distance, occupied = false }) {
     const scene = token?.parent;
     if (!token || !scene)
         return { ok: false, code: "NoToken" };
@@ -21,7 +24,19 @@ export function teleportDestination({ token, point, distance }) {
     const feet = scene.grid.measurePath([token.getCenterPoint(), center]).distance;
     if (!(feet <= (Number(distance) || 0)))
         return { ok: false, code: "OutOfRange" };
-    const others = new Set([...scene.tokens].filter(other => other !== token)
+    return occupied ? { ok: true, position: { x: position.x, y: position.y } } : freeLanding(token, position);
+}
+/**
+ * `token` at the top-left `position` as it is (no snapping), refused off the Scene or onto another Token's space (one on
+ * another plane than `token`'s, or a hold's body, holds none).
+ */
+export function freeLanding(token, position, ignoring) {
+    const scene = token.parent;
+    const center = token.getCenterPoint(position);
+    if (!(scene.dimensions?.sceneRect?.contains(center.x, center.y) ?? true))
+        return { ok: false, code: "OffScene" };
+    const others = new Set([...scene.tokens].filter(other => (other !== token) && (other !== ignoring) && !liesOnCreature(other)
+        && (planeOf(other.actor) === planeOf(token.actor)))
         .flatMap(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
     if ((token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => others.has(key(offset))))
         return { ok: false, code: "Occupied" };
@@ -29,9 +44,10 @@ export function teleportDestination({ token, point, distance }) {
 }
 /**
  * The free space within 5 feet of `nextTo` nearest `token` (Protective Bond: "teleport to an unoccupied space within 5
- * feet of the first creature"): the fields around the spaces `nextTo` occupies, or null when none is free.
+ * feet of the first creature"): the fields around the spaces `nextTo` occupies, or null when none is free. `accept`
+ * (its top-left there) may refuse more (a throw's reach).
  */
-export function spaceBeside(token, nextTo) {
+export function spaceBeside(token, nextTo, accept = () => true) {
     const scene = token.parent;
     if (!scene)
         return null;
@@ -47,35 +63,105 @@ export function spaceBeside(token, nextTo) {
             }
     const from = token.getCenterPoint();
     const landings = [...around.values()].map(offset => teleportDestination({ token, point: scene.grid.getTopLeftPoint(offset), distance: Infinity }))
-        .flatMap(result => (result.ok ? [result.position] : []));
+        .flatMap(result => ((result.ok && accept(result.position)) ? [result.position] : []));
     const far = (point) => scene.grid.measurePath([from, token.getCenterPoint(point)]).distance;
     return landings.sort((a, b) => far(a) - far(b))[0] ?? null;
 }
-/** Moves `token` to `point` as V14's Blink: no movement spent, no Opportunity Attack, no path walked. */
-export function blink(token, point) {
-    return token.update(point, { movement: { [token.id]: { waypoints: [{ ...point, action: "blink" }], showRuler: false } },
-        wildpath: { movementKind: "teleport" } });
+/**
+ * Moves `token` to `point` as V14's Blink: no movement spent, no Opportunity Attack, no path walked. `movementKind`
+ * "forced" for a creature thrown there (a push's `thrown`), which is moved, not teleported.
+ */
+export function blink(token, point, movementKind = "teleport") {
+    return token.update(point, { movement: { [token.id]: blinkMovement(point) }, wildpath: { movementKind } });
+}
+const blinkMovement = (point) => ({ waypoints: [{ ...point, action: "blink" }], showRuler: false });
+/**
+ * Moves several Tokens of one Scene as Blinks in one Scene update (V14 keys `movement` by Token id, as its keyboard move
+ * of several Tokens does), so Region and movement hooks see them all already landed, never one moved alone.
+ */
+export function blinkAll(scene, moves, movementKind = "teleport") {
+    return scene.updateEmbeddedDocuments("Token", moves.map(({ token, point }) => ({ _id: token.id, ...point })), { movement: Object.fromEntries(moves.map(({ token, point }) => [token.id, blinkMovement(point)])), wildpath: { movementKind } });
+}
+/**
+ * Where two Tokens land when they swap places (Q49: `swap` on an Action, `rider.swap` on a redirect): each at the other's
+ * top-left (Q113 default), refused when a landing is off the Scene or would overlap a third creature, or the two would
+ * overlap each other (creatures of different sizes) on one plane (planeOf: a hidden possessed body holds no space).
+ */
+export function swapLandings(a, b) {
+    if (!a || !b || (a === b) || !a.parent || (a.parent !== b.parent))
+        return { ok: false, code: "NoToken" };
+    // Each Token's own x/y, not snapped again: on a hex grid a hex's top-left corner lies in its neighbour.
+    const toA = freeLanding(a, { x: b.x, y: b.y }, b);
+    if (!toA.ok)
+        return toA;
+    const toB = freeLanding(b, { x: a.x, y: a.y }, a);
+    if (!toB.ok)
+        return toB;
+    const spaces = new Set((a.getOccupiedGridSpaceOffsets?.(toA.position) ?? []).map(key));
+    if ((planeOf(a.actor) === planeOf(b.actor))
+        && (b.getOccupiedGridSpaceOffsets?.(toB.position) ?? []).some(offset => spaces.has(key(offset))))
+        return { ok: false, code: "Occupied" };
+    return { ok: true, a: toA.position, b: toB.position };
+}
+/**
+ * Whether either creature of a swap (`landings`: swapLandings') would land across a lasting area's teleport bar
+ * (Forbiddance), each judged along the other: an area attached to the partner moves with it.
+ */
+export function swapBarred(a, b, landings) {
+    return !!(areaBarsLanding(a, landings.a, "teleport", { along: [b] })
+        || areaBarsLanding(b, landings.b, "teleport", { along: [a] }));
+}
+/**
+ * Two Tokens swap places, each as a Blink (no movement spent, no Opportunity Attack); nothing moves when it is refused.
+ * One blinkAll moves both, so Region and movement hooks see both already landed: no moment where they share a space,
+ * no area entered twice. `teleport`: a swap that is a teleport (not a form trading places) is refused across a teleport bar too.
+ */
+export async function swapTokens(a, b, { teleport = false } = {}) {
+    const landings = swapLandings(a, b);
+    if (!landings.ok || (teleport && swapBarred(a, b, landings)))
+        return false;
+    await blinkAll(a.parent, [{ token: a, point: landings.a }, { token: b, point: landings.b }]);
+    return true;
 }
 /**
  * After an Action that teleports its creature (`options.teleport`: its Token and where it lands), or a reaction's rider
  * that moves its creature beside the one it protects (`state.input.riderTeleport`), on the active GM. With
  * `teleport.withTargets` the Action's targets go too (Dimension Door's willing creature, a Fey Steed's rider), each to the
- * free space beside the landing nearest it.
- * shortcut: a target with no free space beside the landing stays where it is (Dimension Door's 'teleportation fails, 4d6
+ * free space beside the landing nearest it. Two creatures swap places after the Action resolves (Q113 default): a
+ * reaction's creature and its partner (`state.input.riderSwap`, partner by reactor Token: Redirect Attack), or an Action's
+ * creature and its one target it affected (`swap`: Bait and Switch; a failed check, a miss or a made save keeps them
+ * put, as `pushedTargets` judges a push); a swap refused by swapLandings or across a teleport bar (swapBarred) moves neither.
+ * shortcut: a target with no free space beside the landing (none outside a teleport bar) stays where it is (Dimension Door's 'teleportation fails, 4d6
  * Force' is the separate manual damage item); upgrade by refusing the cast up front.
  */
 export function createFoundryTeleports({ game }) {
+    // The Scene holding the Token `id` (a reaction's input names Tokens only).
+    const sceneOf = (id) => (id
+        ? [...(game.scenes ?? [])].find(each => each.tokens.get?.(id)) : undefined);
     async function afterResolution({ options, state }) {
         if (!game.user?.id || (game.users?.activeGM?.id !== game.user.id))
             return null;
         const beside = state?.input?.riderTeleport;
         if (beside) {
-            const scene = [...(game.scenes ?? [])].find(each => each.tokens.get?.(beside.tokenId));
+            const scene = sceneOf(beside.tokenId);
             const mover = scene?.tokens.get?.(beside.tokenId);
             const protectedToken = scene?.tokens.get?.(beside.nextTo);
-            const point = (mover && protectedToken) ? spaceBeside(mover, protectedToken) : null;
+            // Never a space across a lasting area's teleport bar; an area the mover carries goes with it (barsHold skips its anchor).
+            const point = (mover && protectedToken)
+                ? spaceBeside(mover, protectedToken, position => !areaBarsLanding(mover, position, "teleport")) : null;
             if (mover && point)
                 await blink(mover, point);
+        }
+        for (const [tokenId, partner] of Object.entries(state?.input?.riderSwap ?? {})) {
+            const scene = sceneOf(tokenId);
+            await swapTokens(scene?.tokens.get?.(tokenId), scene?.tokens.get?.(partner), { teleport: true });
+        }
+        const definition = state?.actionDefinition;
+        if (definition?.swap && (state?.results?.checkResolution?.success !== false)) {
+            const scene = sceneOf(state?.source?.tokenId);
+            const partner = pushedTargets(state, definition)[0]?.tokenId;
+            // Judged again at commit: a ward placed since the authority's check still refuses it.
+            await swapTokens(scene?.tokens.get?.(String(state?.source?.tokenId)), scene?.tokens.get?.(String(partner ?? "")), { teleport: true });
         }
         const teleport = options?.teleport;
         if (!teleport)
@@ -91,7 +177,8 @@ export function createFoundryTeleports({ game }) {
             const other = scene?.tokens.get?.(String(target?.tokenId ?? ""));
             if (!other || (other === token))
                 continue;
-            const point = spaceBeside(other, token);
+            // Never a space across a lasting area's teleport bar (Forbiddance), skipping one its teleporter carries along.
+            const point = spaceBeside(other, token, position => !areaBarsLanding(other, position, "teleport", { along: [token] }));
             if (point)
                 await blink(other, point);
         }

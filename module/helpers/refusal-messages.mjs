@@ -29,7 +29,7 @@ const ACTION_FAILURE_KEYS = Object.freeze(Object.fromEntries(Object.entries({
   "WILDPATH.REFUSAL.NoArmorClass": ["MISSING_DEFENSE"],
   "WILDPATH.REFUSAL.MissingRoll": ["MISSING_ATTACK_TOTAL", "MISSING_SAVE_TOTAL", "MISSING_CHECK_RESULT", "NO_CHECK_RESULTS",
     "INVALID_CHECK_RESULT", "NO_CHECK_REQUESTS"],
-  "WILDPATH.REFUSAL.NeedsTarget": ["NO_TARGETS"],
+  "WILDPATH.REFUSAL.TargetFirst": ["NO_TARGETS"],
   "WILDPATH.REFUSAL.NoValidTargets": ["NO_VALID_TARGETS", "NO_ATTACKABLE_TARGETS", "NO_SAVEABLE_TARGETS", "NO_DAMAGEABLE_TARGETS",
     "NO_HEALABLE_TARGETS", "TARGETING_FAILED"],
   "WILDPATH.REFUSAL.OutOfRange": ["TARGET_OUT_OF_RANGE"],
@@ -56,6 +56,10 @@ const MOVEMENT_PATTERNS = Object.freeze([
   // Creatures' spaces (foundry-v14-occupancy): said as such, before any other block.
   [/hostile creature's space/i, "WILDPATH.REFUSAL.CreatureInWay"],
   [/end in an occupied space/i, "WILDPATH.REFUSAL.OccupiedSpace"],
+  [/ram stops in the first creature's space/i, "WILDPATH.REFUSAL.RamStops"],
+  // A lasting area's bars (persistent-areas' areaBarPolicy), before "wall": the area's name may hold the word.
+  [/bars it from entering/i, "WILDPATH.REFUSAL.AreaBarred"],
+  [/bars it from leaving/i, "WILDPATH.REFUSAL.AreaBarredOut"],
   [/blocked|occupied|wall/i, "WILDPATH.REFUSAL.Blocked"]
 ]);
 

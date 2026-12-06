@@ -55,6 +55,9 @@
           }
         }
       },
+      "tags": [
+        "turn"
+      ],
       "damage": [
         {
           "id": "damage-1",

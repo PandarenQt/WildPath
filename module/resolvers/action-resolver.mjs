@@ -20,6 +20,8 @@ import {
   revertActorResourceMutationPlan
 } from "./resource-resolver.mjs";
 import {prepareTargetMutationCommitOperations, serializeActorWrite} from "./target-mutation-commit-resolver.mjs";
+import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
+import {dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {
   commitActorUpdateOperation,
   createActorUpdateTransactionOperation,
@@ -50,6 +52,7 @@ import {
 } from "../helpers/action-definitions.mjs";
 import {sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {normalizeEntityRef} from "../helpers/entity-refs.mjs";
+import {ROLL_MODES} from "../helpers/rolls.mjs";
 import {
   resolveActionConfiguration,
   validateResolvedActionConfiguration
@@ -481,7 +484,7 @@ export async function commitPlannedActionResult({result, actor, targetActors, au
     });
   }
 
-  // Its target plans as committed (rebased on their creatures' health then), for dying, the chat card and inspection.
+  // Its plans as committed (rebased on their creatures' health and pools then), for dying, the chat card, pool.changed and inspection.
   const committed = addResolutionStep({...result, mutationPlans: transactionCommit.mutationPlans}, {
     stage: ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
     status: ACTION_RESULT_STATUS.SUCCEEDED,
@@ -525,6 +528,8 @@ export async function executeActionMutationTransaction({result, actor, targetAct
     authority,
     persistencePort,
     snapshotActor,
+    // An Action's effect writes: its own Exhaustion 6 is settled with its killed (dying.afterResolution), not by the hook.
+    commitOperation: ACTION_COMMIT_OPERATION,
     metadata: {action: result.context?.action ?? null}
   });
   if ( !targetOperations.ok ) {
@@ -573,21 +578,29 @@ export async function executeActionMutationTransaction({result, actor, targetAct
     persistencePort,
     metadata: {role: "sourceUpdate", action: result.context?.action ?? null, mutationPlan}
   }));
+  const drops = [];
   const transaction = await executeResolutionTransaction({
-    operations: [...targetOperations.operations, ...updateOperations, ...sourceOperations],
+    operations: [...targetOperations.operations, ...updateOperations, ...sourceOperations].map(operation => onDrop(operation, drops)),
     persistencePort,
     metadata: {action: result.context?.action ?? null}
   });
   if ( transaction.ok ) {
     const committedPlans = new Map(transaction.committed.filter(entry => entry.metadata?.role === "targetMutation")
-      .map(entry => [Number(String(entry.id).split(":")[1]), entry.metadata.mutationPlan]));
+      .map(entry => [Number(String(entry.id).split(":")[1]), entry]));
+    // A payment as it committed (chained and rebased on its payer's pools then), so `pool.changed` reads what it did.
+    const committedPayments = new Map(transaction.committed.filter(entry => entry.metadata?.role === "sourcePayment")
+      .map(entry => [Number(String(entry.id).split(":")[1]), entry]));
     return {
       ok: true,
       transaction,
-      mutationPlans: result.mutationPlans.map(plan => {
-        const index = targetMutationPlans.indexOf(plan);
-        const committedPlan = (index >= 0) ? committedPlans.get(index) : null;
-        return committedPlan?.plan?.rebased ? committedPlan : plan;
+      // A plan its drop to 0 no longer held (whenDropped) wrote nothing, so it is left out.
+      mutationPlans: result.mutationPlans.flatMap(plan => {
+        const payment = paymentMutationPlans.indexOf(plan);
+        const committed = (payment >= 0) ? committedPayments.get(payment)
+          : committedPlans.get(targetMutationPlans.indexOf(plan));
+        if ( committed?.metadata?.skipped ) return [];
+        if ( payment >= 0 ) return [committed?.metadata?.mutationPlan ?? plan];
+        return [committed?.metadata?.mutationPlan?.plan?.rebased ? committed.metadata.mutationPlan : plan];
       })
     };
   }
@@ -601,6 +614,45 @@ export async function executeActionMutationTransaction({result, actor, targetAct
     reason: transaction.code,
     data: {transaction}
   };
+}
+
+/** An Action's own effect writes carry this, so a hook can tell them from others (foundry-v14-dying's Exhaustion 6). */
+const ACTION_COMMIT_OPERATION = Object.freeze({wildpath: {byAction: true}});
+
+/**
+ * A plan that holds only while its Action's damage drops a creature to 0 Hit Points (`whenDropped: {targets, down?}`: a
+ * rescue's payment, Dark One's Blessing's reward), judged on that damage as it committed (rebased on its creature's
+ * health then), not as it was planned: from above 0 to 0, not by massive damage, and with `down` still at 0 (not kept
+ * up). Each damage operation records what it committed in `drops`, ahead of the plans that depend on it; one that no
+ * longer holds writes nothing and is marked `metadata.skipped`.
+ */
+function onDrop(operation, drops) {
+  const mutationPlan = operation.metadata?.mutationPlan;
+  const commit = operation.commit ?? commitActorUpdateOperation;
+  if ( mutationPlan?.type === "durabilityDamage" ) return {...operation, commit: async live => {
+    const ok = await commit(live);
+    drops.push({refs: targetLookupRefs(mutationTargetIdentity(mutationPlan.target ?? mutationPlan.plan?.target ?? {})),
+      plan: live.metadata?.mutationPlan?.plan ?? mutationPlan.plan ?? {}});
+    return ok;
+  }};
+  const when = mutationPlan?.whenDropped;
+  if ( !when ) return operation;
+  const rollback = operation.rollback ?? rollbackActorUpdateOperation;
+  let skipped = false;
+  return {...operation,
+    commit: live => {
+      const targets = (when.targets ?? []).map(target => targetLookupRefs(mutationTargetIdentity(target ?? {})));
+      // With `down`, a drop only the commit made (zeroHpUnchecked) does not count: its rescue, checked after, may keep it up.
+      const holds = drops.some(({refs, plan}) => targets.some(target => sameTargetRefs(target, refs))
+        && dropsToZero(plan) && (!when.down || (!keptUp(plan) && !plan.zeroHpUnchecked)));
+      if ( holds ) return commit(live);
+      skipped = true;
+      live.updates = {};
+      live.rollbackUpdates = {};
+      live.metadata.skipped = true;
+      return true;
+    },
+    rollback: live => (skipped ? true : rollback(live))};
 }
 
 /**
@@ -800,7 +852,7 @@ export function shouldResolveHealing(healing) {
 export function shouldResolveEffects(effects) {
   if ( Array.isArray(effects) ) return effects.length > 0;
   if ( !effects ) return false;
-  return !!effects.condition || !!effects.conditions?.length;
+  return !!effects.condition || !!effects.conditions?.length || !!effects.items?.length;
 }
 
 export function finalTargetRefs(targetResolution) {
@@ -851,8 +903,20 @@ export function saveEvents(actionContext, saveResolution) {
   return events;
 }
 
+/**
+ * Whether its damage deals something to a creature its attack missed: a component with a `missOutcomePolicy` (Acid
+ * Arrow's splash, a cantrip with Potent Cantrip: "half").
+ */
+export function dealsDamageOnMiss(damage) {
+  return (damage?.components ?? []).some(missDamaging);
+}
+
+/** A component dealing something on a miss: a policy above none ("none" only keeps Potent Cantrip's "half" off it). */
+const missDamaging = component => (component?.missOutcomePolicy != null)
+  && (normalizeDamageOutcomePolicy(component.missOutcomePolicy).multiplier > 0);
+
 export function resolveActionDamage({damage, targetResolution, attackResolution, saveResolution, actionContext}) {
-  if ( attackResolution && !attackResolution.hits.length ) {
+  if ( attackResolution && !attackResolution.hits.length && !dealsDamageOnMiss(damage) ) {
     return emptyDamageResolutionFromMisses(attackResolution, {
       action: actionContext.action,
       source: actionContext.source,
@@ -861,7 +925,7 @@ export function resolveActionDamage({damage, targetResolution, attackResolution,
   }
 
   const targetContexts = damage.targetContexts
-    ?? damageTargetContextsFromAttack(attackResolution)
+    ?? damageTargetContextsFromAttack(attackResolution, dealsDamageOnMiss(damage))
     ?? targetResolution?.targetContexts
     ?? [];
   const preparedDamage = prepareActionDamageComponents({damage, actionContext});
@@ -873,6 +937,9 @@ export function resolveActionDamage({damage, targetResolution, attackResolution,
       action: actionContext.action,
       source: actionContext.source,
       weaponDamageScaling: preparedDamage.weaponDamageScaling,
+      // Dealt by an attack's hit, for a reduction only an attack's damage gets (`attackOnly`). shortcut: a creature the
+      // attack missed but still damaged (a miss policy) counts too; split per target if a ward needs it.
+      ...(attackResolution?.hits?.length ? {attackHit: true} : {}),
       ...(damage.context ?? {})
     },
     componentsForTarget: componentsForTargetFromDamage({
@@ -912,6 +979,9 @@ export function resolveActionHealing({healing, targetResolution, actionContext})
     ?? [];
   return resolveHealingTargets({
     components: healing.components ?? [],
+    // A component meant for some creatures only (`metadata.targetRefs`: the Healing Light each picked) heals only them.
+    componentsForTarget: (targetContext, components) => components.filter(component => !Array.isArray(component.metadata?.targetRefs)
+      || sameTargetRefs(component.metadata.targetRefs, targetLookupRefs(targetContext.target ?? targetContext))),
     targetContexts,
     targets: healing.targets ?? (targetContexts.length ? [] : actionContext.targets),
     context: {
@@ -962,13 +1032,50 @@ export function sameEffectTarget(left, right) {
   return !!(a?.actorId && (a.actorId === b?.actorId)) || !!(a?.id && (a.id === b?.id));
 }
 
+/**
+ * Why `entry` (a creature an effect row reached) is left out, else null: bigger than its `maxSize` (Prone on one Huge or
+ * smaller; an unknown size is not), not damaged by its Action (`whenDamaged`), or not one its part was drawn for
+ * (`metadata.targetRefs`: the ray each creature drew, as damage reads it). One check for condition and item rows alike.
+ */
+export function effectEntrySkip(request, entry, damagedTargets=null) {
+  const size = entry.targetContext?.size ?? entry.target?.size ?? null;
+  if ( request.maxSize && size && (CREATURE_SIZE_ORDER.indexOf(size) > CREATURE_SIZE_ORDER.indexOf(request.maxSize)) ) {
+    return {reason: `larger than ${request.maxSize}`, target: entry.target};
+  }
+  if ( request.whenDamaged && damagedTargets && !damagedTargets.some(target => sameEffectTarget(target, entry.target)) ) {
+    return {reason: "took no damage", target: entry.target};
+  }
+  const refs = request.metadata?.targetRefs;
+  if ( Array.isArray(refs) && !sameTargetRefs(targetLookupRefs(entry.target), refs) ) return {reason: "not drawn for it", target: entry.target};
+  return null;
+}
+
 export function resolveActionEffects({effects, targetResolution, attackResolution, saveResolution, actionContext, damagedTargets=null,
-  amountOf=null}) {
+  amountOf=null, durationOf=null}) {
   const requests = normalizeActionConditionEffectRequests({effects, actionContext});
   const conditionPlans = [];
   const mutationPlans = [];
   const skipped = [];
   const failures = [];
+  // Item rows (`effects.items`): who each reaches, through the same targets and gates as a condition, recorded as
+  // `{rowId, item, outcome, target, source?}` (`source`: on its user) for the authority to apply once the Action is committed (no mutation plan: deleting
+  // an Item cannot be rolled back).
+  const itemOutcomes = [];
+  for ( const request of (Array.isArray(effects?.items) ? effects.items : []) ) {
+    const selection = conditionEffectTargetsForRequest({request, targetResolution, attackResolution, saveResolution, actionContext});
+    if ( !selection.ok ) {
+      failures.push({code: selection.code, reason: selection.reason, request});
+      continue;
+    }
+    skipped.push(...selection.skipped);
+    for ( const entry of selection.entries ) {
+      const skip = effectEntrySkip(request, entry, damagedTargets);
+      if ( skip ) skipped.push(skip);
+      else itemOutcomes.push({rowId: request.id, item: request.item, outcome: request.outcome, target: entry.target,
+        ...((request.appliesTo === "source") ? {source: true} : {}), ...(request.withPool ? {withPool: true} : {}),
+        ...(request.wear ? {wear: request.wear} : {})});
+    }
+  }
 
   for ( const request of requests ) {
     const targetSelection = conditionEffectTargetsForRequest({
@@ -989,26 +1096,14 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     skipped.push(...targetSelection.skipped);
 
     for ( const entry of targetSelection.entries ) {
-      // An effect only for a creature no bigger than its `maxSize` (Prone on one Huge or smaller): a bigger one is
-      // skipped. A creature of unknown size is not.
-      const size = entry.targetContext?.size ?? entry.target?.size ?? null;
-      if ( request.maxSize && size && (CREATURE_SIZE_ORDER.indexOf(size) > CREATURE_SIZE_ORDER.indexOf(request.maxSize)) ) {
-        skipped.push({reason: `larger than ${request.maxSize}`, target: entry.target});
-        continue;
-      }
-      // An effect only for a creature its Action damaged (`whenDamaged`): one that took none is spared.
-      if ( request.whenDamaged && damagedTargets && !damagedTargets.some(target => sameEffectTarget(target, entry.target)) ) {
-        skipped.push({reason: "took no damage", target: entry.target});
-        continue;
-      }
-      // An effect meant for some of its targets only (`metadata.targetRefs`: the ray each creature drew), as damage is.
-      const refs = request.metadata?.targetRefs;
-      if ( Array.isArray(refs) && !sameTargetRefs(targetLookupRefs(entry.target), refs) ) {
-        skipped.push({reason: "not drawn for it", target: entry.target});
+      const skip = effectEntrySkip(request, entry, damagedTargets);
+      if ( skip ) {
+        skipped.push(skip);
         continue;
       }
       // An effect whose rules read an amount (`amount`: a Hit Point drain) gets this creature's, worked out by `amountOf`
-      // (the damage it took, a roll); none at all is no effect. Without one it fails, never a rule reading nothing.
+      // (the damage it took, a roll); none at all is no effect, except Temporary Hit Points given: one that gave none (a
+      // larger pool kept) still lands, with 0 to take back. Without one it fails, never a rule reading nothing.
       let conditionDefinitions = request.conditionDefinitions;
       const custom = conditionDefinitions?.[request.conditionId];
       if ( custom?.amount ) {
@@ -1017,12 +1112,15 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
           failures.push({code: "AMOUNT_UNAVAILABLE", reason: `No amount for ${custom.name ?? request.conditionId}.`, request, target: entry.target});
           continue;
         }
-        if ( !(amount > 0) ) {
+        if ( !(amount > 0) && !custom.amount.temporaryHealth ) {
           skipped.push({reason: "no amount", target: entry.target});
           continue;
         }
         conditionDefinitions = {...conditionDefinitions, [request.conditionId]: stampEffectAmount(custom, amount)};
       }
+      // A duration worked out only for an effect that lands (`durationOf`: one that is a ValueExpression, or a roll).
+      let duration = request.duration;
+      if ( durationOf ) ({duration, conditionDefinitions} = durationOf(request, conditionDefinitions));
       const metadata = {
         ...(request.metadata ?? {}),
         target: entry.target,
@@ -1038,7 +1136,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
         target: entry.target,
         existingConditions: existingConditionsForEffectTarget(request, entry),
         conditionDefinitions,
-        duration: request.duration,
+        duration,
         concentration: request.concentration,
         source: request.source,
         origin: request.origin,
@@ -1069,6 +1167,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
       effectType: "condition",
       conditionPlans,
       mutationPlans,
+      itemOutcomes,
       skipped,
       failures,
       context: {
@@ -1085,6 +1184,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     effectType: "condition",
     conditionPlans,
     mutationPlans,
+    itemOutcomes,
     skipped,
     failures: [],
     context: {
@@ -1338,23 +1438,30 @@ function componentsForTargetFromDamage({damage, saveResolution, attackResolution
   return (targetContext, components) => {
     const refs = targetLookupRefs(targetContext.target ?? targetContext);
     // Its own hits: the one of its instance when each hit rolled its own attack.
-    const hits = (attackResolution?.hits ?? []).filter(hit => sameTargetRefs(targetLookupRefs(hit.target), refs)
-      && (!Number.isInteger(targetContext.instance) || (hit.targetContext?.instance === targetContext.instance)));
+    const mine = hit => sameTargetRefs(targetLookupRefs(hit.target), refs)
+      && (!Number.isInteger(targetContext.instance) || (hit.targetContext?.instance === targetContext.instance));
+    const hits = (attackResolution?.hits ?? []).filter(mine);
     // A further hit of a repeatable attack deals its own roll (Scorching Ray's second ray: `damage.byInstance`).
     const own = (damage.byInstance?.[targetContext.instance]?.components ?? components).filter(component => (!Array.isArray(component.metadata?.targetRefs)
-      || sameTargetRefs(component.metadata.targetRefs, refs)) && naturalShown(component, hits));
+      || sameTargetRefs(component.metadata.targetRefs, refs)) && gateShown(component, hits));
+    // Missed: only what its damage deals on a miss (damageTargetContextsFromAttack lists a miss only then).
+    if ( !hits.length && (attackResolution?.misses ?? []).some(mine) ) return missedDamageComponents(own);
     return saved ? saved(targetContext, own) : own;
   };
 }
 
 /**
- * Whether extra damage gated on the attack's kept d20 (`metadata.natural`: Mace of Smiting's "roll a 20", N or higher)
- * counts on any of `hits`: always without a gate, never with no hit (a save's damage). Its amount may already be rolled;
- * a gated dice amount is rolled and then left out.
+ * Whether extra damage gated on an attack's hit counts on any of `hits`: on its kept d20 (`metadata.natural`: Mace of
+ * Smiting's "roll a 20", N or higher) and on the mode it was rolled with (`metadata.rollModes`: Sneak Attack's Advantage,
+ * as a cancel or a rider left it). Always without a gate, never with no hit (a save's damage). Its amount may already be
+ * rolled; a gated dice amount is rolled and then left out.
  */
-export function naturalShown(component, hits=[]) {
+export function gateShown(component, hits=[]) {
   const natural = component?.metadata?.natural;
-  return !natural || hits.some(hit => Number(hit?.roll?.die) >= natural);
+  const modes = component?.metadata?.rollModes;
+  if ( !natural && !Array.isArray(modes) ) return true;
+  return hits.some(hit => (!natural || (Number(hit?.roll?.die) >= natural))
+    && (!Array.isArray(modes) || modes.includes(hit?.roll?.mode ?? ROLL_MODES.NORMAL)));
 }
 
 function componentsForTargetFromSaveOutcomePolicy({damage, saveResolution}) {
@@ -1377,12 +1484,14 @@ function componentsForTargetFromSaveOutcomePolicy({damage, saveResolution}) {
 
 function applySaveOutcomeDamagePolicy(components, saveResult, policy) {
   const normalized = normalizeSaveOutcomeDamagePolicy(policy);
-  // Evasion: where a success halves the damage, the creature takes none on a success and only half on a failure.
-  if ( (saveResult.targetContext?.overrides ?? []).some(override => override?.type === "evasion")
-    && (normalized.outcomes.success.multiplier === 0.5) ) {
+  // Evasion: where a success halves the damage, the creature takes none on a success and only half on a failure;
+  // `none-on-success` (Circle of Power) only the first.
+  const evades = (saveResult.targetContext?.overrides ?? []).map(override => override?.type)
+    .find(type => ["evasion", "none-on-success"].includes(type));
+  if ( evades && (normalized.outcomes.success.multiplier === 0.5) ) {
     normalized.outcomes = {...normalized.outcomes, success: {multiplier: 0}, criticalSuccess: {multiplier: 0},
-      failure: {multiplier: Math.min(normalized.outcomes.failure.multiplier, 0.5)},
-      criticalFailure: {multiplier: Math.min(normalized.outcomes.criticalFailure?.multiplier ?? 1, 0.5)}};
+      ...((evades === "evasion") ? {failure: {multiplier: Math.min(normalized.outcomes.failure.multiplier, 0.5)},
+        criticalFailure: {multiplier: Math.min(normalized.outcomes.criticalFailure?.multiplier ?? 1, 0.5)}} : {})};
   }
   const outcomePolicy = normalized.outcomes[saveResult.outcome]
     ?? normalized.outcomes[saveResult.success ? "success" : "failure"]
@@ -1468,9 +1577,24 @@ function firstHitOnEachCreature(hits) {
   });
 }
 
-function damageTargetContextsFromAttack(attackResolution) {
+/** The creatures its attack hit, then those it missed when its damage deals something on a miss (dealsDamageOnMiss). */
+function damageTargetContextsFromAttack(attackResolution, misses=false) {
   if ( !attackResolution ) return null;
-  return attackResolution.hits.map(hit => hit.targetContext ?? {target: hit.target, selected: true});
+  return [...attackResolution.hits, ...(misses ? attackResolution.misses ?? [] : [])]
+    .map(hit => hit.targetContext ?? {target: hit.target, selected: true});
+}
+
+/**
+ * What a creature its attack missed takes: only its components with a `missOutcomePolicy` ("half", or a multiplier),
+ * scaled and rounded down; extra damage riding a hit (Hex, Sneak Attack) has none, so it is left out.
+ */
+function missedDamageComponents(components) {
+  return components.filter(missDamaging).map(component => {
+    const {multiplier} = normalizeDamageOutcomePolicy(component.missOutcomePolicy);
+    const amount = (component.amount == null) ? component.amount : roundDamageAmount(component.amount * multiplier, "floor");
+    return {...component, amount, metadata: {...(component.metadata ?? {}),
+      missOutcomeDamagePolicy: {multiplier, originalAmount: component.amount, adjustedAmount: amount}}};
+  });
 }
 
 function prepareActionDamageComponents({damage, actionContext}) {

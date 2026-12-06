@@ -25,7 +25,34 @@
       "conversion": {
         "notes": []
       },
-      "metamagic": "subtle"
+      "metamagic": "subtle",
+      "castOption": {
+        "choice": {
+          "id": "metamagic",
+          "label": "WILDPATH.METAMAGIC.Choice",
+          "none": "WILDPATH.METAMAGIC.None"
+        },
+        "value": "subtle",
+        "order": 8,
+        "name": "WILDPATH.METAMAGIC.Name.subtle",
+        "label": "WILDPATH.METAMAGIC.Cost",
+        "cost": {
+          "capability": "font-of-magic",
+          "amount": 1
+        },
+        "effects": [
+          {
+            "type": "remove-components"
+          },
+          {
+            "type": "add-tags",
+            "tags": [
+              "metamagic",
+              "metamagic:subtle"
+            ]
+          }
+        ]
+      }
     }
   }
 }

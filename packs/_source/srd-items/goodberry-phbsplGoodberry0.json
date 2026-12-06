@@ -111,7 +111,97 @@
           "ranger"
         ]
       },
-      "label": "Goodberry"
+      "label": "Goodberry",
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "self"
+      },
+      "effects": [
+        {
+          "id": "goodberry",
+          "type": "effect",
+          "name": "Goodberry",
+          "img": "icons/consumables/fruit/berries-hanging-red.webp",
+          "ruleElements": [],
+          "duration": {
+            "value": 24,
+            "units": "hours"
+          },
+          "stack": "separate",
+          "grantedActions": [
+            {
+              "name": "Goodberry (Eat)",
+              "type": "action",
+              "img": "icons/consumables/fruit/berries-hanging-red.webp",
+              "system": {
+                "description": "<p>Ten berries appear in your hand and are infused with magic for the duration. A creature can take a Bonus Action to eat one berry. Eating a berry restores 1 Hit Point, and the berry provides enough nourishment to sustain a creature for one day.</p><p>Uneaten berries disappear when the spell ends.</p>",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "goodberry-uses",
+                    "type": "GrantResource",
+                    "data": {
+                      "resourceId": "goodberry.{item}",
+                      "label": "Goodberry",
+                      "maximum": {
+                        "type": "constant",
+                        "value": 10
+                      },
+                      "recovery": "none"
+                    }
+                  }
+                ],
+                "definition": {
+                  "schemaVersion": 1,
+                  "id": "action:srd-goodberry-create-berries-eat",
+                  "label": "Goodberry (Eat)",
+                  "tags": [
+                    "magical"
+                  ],
+                  "costs": {
+                    "allOf": [
+                      {
+                        "capability": "bonus-action",
+                        "amount": 1
+                      },
+                      {
+                        "capability": "goodberry.{item}",
+                        "amount": 1
+                      }
+                    ]
+                  },
+                  "range": {
+                    "type": "touch",
+                    "distance": {
+                      "value": 5,
+                      "unit": "ft"
+                    }
+                  },
+                  "targeting": {
+                    "type": "single",
+                    "required": true,
+                    "count": 1,
+                    "notHostile": true,
+                    "selfIfNone": true
+                  },
+                  "healing": [
+                    {
+                      "id": "healing-1",
+                      "expression": {
+                        "type": "constant",
+                        "value": 1
+                      },
+                      "healingType": "healing"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
     },
     "ruleElements": []
   },
@@ -130,7 +220,8 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest"
+          "\"Goodberry (Eat)\": its holder uses one on itself or a creature within 5 feet, paying the cost; another creature using one itself is by hand",
+          "\"Goodberry (Eat)\": what else its text says using one does is by hand"
         ]
       }
     }

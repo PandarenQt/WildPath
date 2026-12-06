@@ -56,6 +56,32 @@
           }
         }
       ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Burnt Othur Fumes",
+          "ruleElements": [],
+          "saveOutcomePolicy": "failure",
+          "repeatSave": "turnStart",
+          "repeatDamage": [
+            {
+              "id": "repeat-damage-1",
+              "expression": {
+                "type": "dice",
+                "number": 1,
+                "faces": 6
+              },
+              "damageType": "poison"
+            }
+          ],
+          "metadata": {
+            "repeatSave": {
+              "successes": 3
+            }
+          }
+        }
+      ],
       "label": "Burnt Othur Fumes (Use Poison)"
     },
     "ruleElements": [

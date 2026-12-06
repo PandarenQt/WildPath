@@ -91,7 +91,7 @@ still plan persisted ActionDefinition-derived targeting, attack, save, damage, h
 effects, and resource payment, then commit via `commitPlannedActionResult()`.
 
 `module/resolvers/action-pipeline-resolver.mjs` is now the normal architecture-proof execution path.
-It can pause for required configuration, target selection/refinement, attack/save/damage roll input,
+It can pause for required configuration, target refinement, attack/save/damage roll input,
 then resume with correlated responses and continue through explicit stages:
 
 ```text
@@ -128,7 +128,8 @@ action-configuration.md).
 
 - **Rolled after its damage**, in the damage roll stage once the Action's own damage (and an Empowered reroll) is done,
   each component its own roll request (`source-damage-roll`). Never doubled by a critical hit, maximized or rerolled;
-  rolled even when every attack missed. A component with no dice left (Overchannel's free first use) is not rolled.
+  rolled even when every attack missed (as the Action's own damage is when a part of it deals some on a miss:
+  `missOutcomePolicy`, rule-elements.md). A component with no dice left (Overchannel's free first use) is not rolled.
 - **Planned with its damage**: the damage stage adds a result on the source beside its targets' (`withSourceDamage`), so
   one durability plan covers both (a caster inside its own Fireball takes each from one snapshot), the commit is the
   same transaction, and the concentration stage checks the source's Concentration as any damaged creature's. A
@@ -137,7 +138,8 @@ action-configuration.md).
   so a source starting a concentration with it checks to keep that one, concentrating before or not. A failed check
   drops the Action's planned concentration effects and sets `concentrationResolution.startedLost`; the runtime then ends
   what the source sustains once the Action completes (its lasting area's, summons' or marker's effects:
-  `endLostConcentration`).
+  `endLostConcentration`). An Action's `ends.concentration` breaks its targets' concentration the same way, one step
+  later (`endBrokenConcentration`, action-definitions.md).
 - **`ignoreResistance` / `ignoreImmunity`** on a damage component (any, not only these) skip every Resistance
   to it (a Resistance to all damage too), or any Immunity to it (damage-adjustment-resolver.mjs). Vulnerability still applies.
 - **The runtime** registers the acting creature like a target (its snapshot, damage profile, commit key and
@@ -145,6 +147,30 @@ action-configuration.md).
   Action has `sourceDamage` or a choice that adds some. `sourceDamage` is a persisted Action schema field
   (`actionDefinitionField`).
 - shortcut: an area that caught nobody skips its damage stages, so no backlash either; upgrade if a feature needs it.
+
+## Divided healing (2026-12-06)
+
+A target-healing component with `divided: true` (action-definitions.md "Component Model") is split in the healing stage,
+after its roll and before the healing resolver (`dividedHealing`): with two or more selected target contexts its source's
+controller answers a `healing-shares:<component id>` choice (a whole number per creature, at most the total in all), and
+each share becomes a component for that creature alone (`metadata.targetRefs`, read by `resolveActionHealing`). The
+undivided total stays in `input.healing`; the split is worked out from the stored answer on every run. The GM answers
+when a creature without a public name is among them; a healing bonus already in the amount is taken out of the pool and
+added to each share.
+
+## A part one creature gets (2026-12-06, gap cluster p-insp-spell)
+
+A damage or healing component with `metadata.oneTarget: true` (a held die added to a spell: classes-and-spellcasting.md
+"A held die on a spell") goes to one of its Action's selected targets: once rolled, the damage or healing stage
+(`oneTargetParts`) asks its source's controller a `one-target:<component id>` choice among them ("Inspired (5): which
+creature gets it?"), the GM when one has no public name, and keeps the component for that creature alone
+(`metadata.targetRefs`). One target takes it unasked; an answer naming none of them fails the stage. The pick is worked out
+from the stored answer on every run, as divided healing's is.
+It is dealt once: a repeatable attack's further hits drop the copy each rolled (`damage.byInstance`), and the part rides
+its creature's first hit; a creature given several instances (Magic Missile's darts) takes it with its first only (the
+damage resolver). Its critical copy (`withCriticalDice`, when only some of a shared roll's targets are critically hit)
+carries `metadata.oneTargetOf: <component id>` instead and follows the pick, left out when that creature was not
+critically hit.
 
 ## Healing for its user, or one creature its user picks (2026-11-16)
 

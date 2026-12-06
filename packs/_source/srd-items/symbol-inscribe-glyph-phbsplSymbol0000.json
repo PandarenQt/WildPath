@@ -56,8 +56,501 @@
             "spell-slot.9": 9
           },
           "effects": []
+        },
+        {
+          "id": "glyph",
+          "type": "select-one",
+          "label": "Symbol",
+          "required": true,
+          "options": [
+            {
+              "id": "death",
+              "label": "Death",
+              "value": "death"
+            },
+            {
+              "id": "discord",
+              "label": "Discord",
+              "value": "discord"
+            },
+            {
+              "id": "fear",
+              "label": "Fear",
+              "value": "fear"
+            },
+            {
+              "id": "pain",
+              "label": "Pain",
+              "value": "pain"
+            },
+            {
+              "id": "sleep",
+              "label": "Sleep",
+              "value": "sleep"
+            },
+            {
+              "id": "stunning",
+              "label": "Stunning",
+              "value": "stunning"
+            }
+          ],
+          "effects": [
+            {
+              "type": "keepEffect",
+              "effectIds": [
+                "death",
+                "discord",
+                "fear",
+                "pain",
+                "sleep",
+                "stunning"
+              ]
+            }
+          ]
         }
       ],
+      "targeting": {
+        "type": "area"
+      },
+      "range": {
+        "type": "touch",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
+          "value": 5,
+          "unit": "ft"
+        },
+        "persistence": {
+          "concentration": false,
+          "budget": {
+            "springs": 1,
+            "leaves": {
+              "shape": "radial",
+              "size": {
+                "value": 60,
+                "unit": "ft"
+              },
+              "persistence": {
+                "duration": {
+                  "unit": "round",
+                  "value": 100
+                },
+                "light": {
+                  "dim": 60
+                },
+                "triggers": [
+                  {
+                    "id": "death",
+                    "on": [
+                      "area.created",
+                      "turn.ended",
+                      "area.entered"
+                    ],
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-symbol-inscribe-glyph:death",
+                      "label": "Death",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "tags": [
+                        "spell",
+                        "school:abjuration",
+                        "spell:symbol"
+                      ],
+                      "save": {
+                        "ability": "fortitude",
+                        "dc": {
+                          "valueExpression": {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "constant",
+                                "value": 8
+                              },
+                              {
+                                "type": "proficiency-bonus"
+                              },
+                              {
+                                "type": "spellcasting-modifier"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "damage": [
+                        {
+                          "id": "damage-1",
+                          "expression": {
+                            "type": "dice",
+                            "number": 10,
+                            "faces": 10
+                          },
+                          "damageType": "necrotic",
+                          "provenance": "spell-base",
+                          "saveOutcomePolicy": {
+                            "success": "half",
+                            "failure": "full"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "discord",
+                    "on": [
+                      "area.created",
+                      "turn.ended",
+                      "area.entered"
+                    ],
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-symbol-inscribe-glyph:discord",
+                      "label": "Discord",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "tags": [
+                        "spell",
+                        "school:abjuration",
+                        "spell:symbol"
+                      ],
+                      "save": {
+                        "ability": "wits",
+                        "dc": {
+                          "valueExpression": {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "constant",
+                                "value": 8
+                              },
+                              {
+                                "type": "proficiency-bonus"
+                              },
+                              {
+                                "type": "spellcasting-modifier"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "effect",
+                          "name": "Arguing",
+                          "img": "icons/skills/wounds/injury-face-impact-orange.webp",
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "disadvantage",
+                              "type": "RollMode",
+                              "data": {
+                                "domains": [
+                                  "attack",
+                                  "check"
+                                ],
+                                "mode": "disadvantage"
+                              }
+                            }
+                          ],
+                          "duration": {
+                            "value": 60,
+                            "units": "seconds",
+                            "expiry": "turnStart"
+                          },
+                          "saveOutcomePolicy": "failure"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "fear",
+                    "on": [
+                      "area.created",
+                      "turn.ended",
+                      "area.entered"
+                    ],
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-symbol-inscribe-glyph:fear",
+                      "label": "Fear",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "tags": [
+                        "spell",
+                        "school:abjuration",
+                        "spell:symbol"
+                      ],
+                      "save": {
+                        "ability": "wits",
+                        "dc": {
+                          "valueExpression": {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "constant",
+                                "value": 8
+                              },
+                              {
+                                "type": "proficiency-bonus"
+                              },
+                              {
+                                "type": "spellcasting-modifier"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "condition",
+                          "conditionId": "frightened",
+                          "saveOutcomePolicy": "failure",
+                          "duration": {
+                            "value": 60,
+                            "units": "seconds",
+                            "expiry": "turnStart"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "pain",
+                    "on": [
+                      "area.created",
+                      "turn.ended",
+                      "area.entered"
+                    ],
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-symbol-inscribe-glyph:pain",
+                      "label": "Pain",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "tags": [
+                        "spell",
+                        "school:abjuration",
+                        "spell:symbol"
+                      ],
+                      "save": {
+                        "ability": "fortitude",
+                        "dc": {
+                          "valueExpression": {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "constant",
+                                "value": 8
+                              },
+                              {
+                                "type": "proficiency-bonus"
+                              },
+                              {
+                                "type": "spellcasting-modifier"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "condition",
+                          "conditionId": "incapacitated",
+                          "saveOutcomePolicy": "failure",
+                          "duration": {
+                            "value": 60,
+                            "units": "seconds",
+                            "expiry": "turnStart"
+                          }
+                        },
+                        {
+                          "id": "effect-2",
+                          "type": "effect",
+                          "name": "Incapacitated",
+                          "img": "systems/dnd5e/icons/svg/statuses/incapacitated.svg",
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "disadvantage",
+                              "type": "RollMode",
+                              "data": {
+                                "domains": [
+                                  "attack",
+                                  "check"
+                                ],
+                                "mode": "disadvantage"
+                              }
+                            }
+                          ],
+                          "duration": {
+                            "value": 60,
+                            "units": "seconds",
+                            "expiry": "turnStart"
+                          },
+                          "saveOutcomePolicy": "failure"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "sleep",
+                    "on": [
+                      "area.created",
+                      "turn.ended",
+                      "area.entered"
+                    ],
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-symbol-inscribe-glyph:sleep",
+                      "label": "Sleep",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "tags": [
+                        "spell",
+                        "school:abjuration",
+                        "spell:symbol"
+                      ],
+                      "save": {
+                        "ability": "wits",
+                        "dc": {
+                          "valueExpression": {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "constant",
+                                "value": 8
+                              },
+                              {
+                                "type": "proficiency-bonus"
+                              },
+                              {
+                                "type": "spellcasting-modifier"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "condition",
+                          "conditionId": "unconscious",
+                          "saveOutcomePolicy": "failure",
+                          "duration": {
+                            "value": 600,
+                            "units": "seconds",
+                            "expiry": "turnStart"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "stunning",
+                    "on": [
+                      "area.created",
+                      "turn.ended",
+                      "area.entered"
+                    ],
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-symbol-inscribe-glyph:stunning",
+                      "label": "Stunning",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "tags": [
+                        "spell",
+                        "school:abjuration",
+                        "spell:symbol"
+                      ],
+                      "save": {
+                        "ability": "wits",
+                        "dc": {
+                          "valueExpression": {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "constant",
+                                "value": 8
+                              },
+                              {
+                                "type": "proficiency-bonus"
+                              },
+                              {
+                                "type": "spellcasting-modifier"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "condition",
+                          "conditionId": "stunned",
+                          "saveOutcomePolicy": "failure",
+                          "duration": {
+                            "value": 60,
+                            "units": "seconds",
+                            "expiry": "turnStart"
+                          }
+                        },
+                        {
+                          "id": "effect-2",
+                          "type": "effect",
+                          "name": "Stunned",
+                          "img": "systems/dnd5e/icons/svg/statuses/stunned.svg",
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "disadvantage",
+                              "type": "RollMode",
+                              "data": {
+                                "domains": [
+                                  "attack",
+                                  "check"
+                                ],
+                                "mode": "disadvantage"
+                              }
+                            }
+                          ],
+                          "duration": {
+                            "value": 60,
+                            "units": "seconds",
+                            "expiry": "turnStart"
+                          },
+                          "saveOutcomePolicy": "failure"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ]
+            }
+          ]
+        }
+      },
       "metadata": {
         "spellLevel": 7,
         "spellLists": [
@@ -86,7 +579,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
+          "area: what else its description says is by hand",
           "activation: 1 minute is not an action-economy cost",
           "activation: 1 minute is not an action-economy cost"
         ]

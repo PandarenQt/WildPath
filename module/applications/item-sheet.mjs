@@ -1,6 +1,7 @@
 import {scrollItemData} from "../helpers/spell-scrolls.mjs";
 import {realGapNotes} from "../helpers/conversion-notes.mjs";
 import {craftingPlanOf, giveItem, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {partyMembers} from "./party-rest.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, validateActionDefinition} from "../helpers/action-definitions.mjs";
 import {summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
@@ -328,7 +329,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
    * item; the chat says how many days of work it took.
    */
   static async #onCraft() {
-    const characters = game.actors.filter(actor => (actor.type === "character") && actor.hasPlayerOwner);
+    const characters = partyMembers(game.actors);
     if ( !characters.length ) return;
     const plan = craftingPlanOf(this.item);
     const answer = await foundry.applications.api.DialogV2.input({window: {title: game.i18n.format("WILDPATH.CRAFT.Title", {name: this.item.name})},
@@ -411,6 +412,9 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       && !this.item.system.definition?.scroll;
     context.armorKinds = {"": "WILDPATH.ITEMSHEET.ArmorKind.none", light: "WILDPATH.ITEMSHEET.ArmorKind.light",
       medium: "WILDPATH.ITEMSHEET.ArmorKind.medium", heavy: "WILDPATH.ITEMSHEET.ArmorKind.heavy", shield: "WILDPATH.ITEMSHEET.ArmorKind.shield"};
+    // A magic item's rarity (GM), which also picks the tier its granted Actions offer (Q44).
+    context.rarities = Object.fromEntries(["", "common", "uncommon", "rare", "veryRare", "legendary", "artifact"]
+      .map(rarity => [rarity, `WILDPATH.ITEMSHEET.RarityKind.${rarity || "none"}`]));
     // A class, subclass, species or background (G8): its own fields, and what each level gives.
     context.progression = ["class", "subclass", "species", "background"].includes(this.item.type) ? {
       isClass: this.item.type === "class", isSubclass: this.item.type === "subclass", isSpecies: this.item.type === "species",
@@ -504,7 +508,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       showUpcast: Boolean(slot.level) && (values.damage.length > 0),
       damage: rows("damage"),
       healing: rows("healing"),
-      effects: values.effects.map((row, index) => ({...row, isCondition: row.kind !== "effect", stacks: Boolean(conditions[row.conditionId]?.stacking),
+      effects: values.effects.map((row, index) => ({...row, isCondition: row.kind !== "effect", readOnly: !["condition", "effect"].includes(row.kind), stacks: Boolean(conditions[row.conditionId]?.stacking),
         r: row.kind === "effect" ? ruleRowsContext(definition.effects[index]?.ruleElements, {prefix: `wildpath.builder.effects.${index}.rules`,
           field: `effects.${index}.rules`, list: `effect:${index}`, errors: draft?.errors ?? [], draft: draft?.values?.effects?.[index]?.rules,
           editable: this.#mechanicsEditable}) : null})),

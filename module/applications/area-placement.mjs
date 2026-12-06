@@ -1,7 +1,8 @@
-import { areaClickCount, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange } from "../adapters/foundry-v14-area-placement.mjs";
+import { areaClickCount, areaPlacementHint, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange } from "../adapters/foundry-v14-area-placement.mjs";
 import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { teleportDestination } from "../adapters/foundry-v14-teleport.mjs";
 import { pushLanding } from "../adapters/foundry-v14-forced-movement.mjs";
+import { areaBarsLanding } from "../adapters/foundry-v14-persistent-areas.mjs";
 /** Creatures an area would hit: allies (the caster's own disposition) in amber, the others in red. */
 const ALLY = 0xffaa00;
 const OTHER = 0xff3333;
@@ -19,26 +20,28 @@ const CODE_KEYS = {
 };
 /**
  * Place an area Action with WildPath's own clicks. A radial area takes one click on a field; a cone or line
- * takes a corner on the caster's Token edge, then a direction. While the cursor moves, the highlight shows
- * exactly the fields the authority will resolve (it runs the same `foundryAreaFootprint`). Clicks go to the
+ * takes a corner on the caster's Token edge, then a direction; a wall takes its start field in range, then a direction.
+ * While the cursor moves, the highlight shows exactly the fields the authority will resolve (it runs the same `foundryAreaFootprint`). Clicks go to the
  * placement only, never to Foundry's Token selection. Escape or right-click cancels.
  * @returns the placement points, or null when cancelled.
  */
-export function placeFoundryArea({ definition, sourceToken }) {
+export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
     const { canvas, game } = globalThis;
     const adapter = createFoundryV14TacticalGridAdapter({ scene: sourceToken.parent });
     const needed = areaClickCount(definition);
+    const topLeft = (field) => {
+        const center = adapter.fieldToCenterPoint(field);
+        return center.ok && center.point ? [{ x: center.point.x - (canvas.grid.sizeX / 2), y: center.point.y - (canvas.grid.sizeY / 2) }] : [];
+    };
+    const moving = marked.flatMap(topLeft).map(point => ({ ...point, color: ALLY }));
     return pickPoints({
         needed,
-        hint: needed === 1 ? "WILDPATH.AREA.PlaceRadial" : "WILDPATH.AREA.PlaceFromEdge",
+        hint: areaPlacementHint(definition),
         highlight: (points, cursor) => {
             const result = foundryAreaFootprint({ definition, sourceToken, points: [...points, cursor] });
             if (!result.ok)
-                return [];
-            const fields = result.footprint.fields.flatMap(field => {
-                const center = adapter.fieldToCenterPoint(field);
-                return center.ok && center.point ? [{ x: center.point.x - (canvas.grid.sizeX / 2), y: center.point.y - (canvas.grid.sizeY / 2) }] : [];
-            });
+                return moving;
+            const fields = [...moving, ...result.footprint.fields.flatMap(topLeft)];
             // Every creature the area would hit, as the authority will find them, allies included (Baldur's Gate 3).
             const source = sourceToken.disposition ?? 0;
             const creatures = foundryAreaTargetTokens({ sourceToken, footprint: result.footprint, definition })
@@ -70,14 +73,16 @@ export function placeFoundrySummons({ definition, sourceToken, count }) {
     });
 }
 /**
- * Choose where a teleport lands (Misty Step): one click on a free field within `distance` feet. The authority checks the
- * point again.
+ * Choose where a teleport lands (Misty Step): one click on a free field within `distance` feet that no lasting area's
+ * `bars` keep it from teleporting into or out of (areaBarsLanding). The authority checks the point again.
  * @returns the point, or null when cancelled.
  */
 export function placeFoundryTeleport({ sourceToken, distance }) {
     return placeLanding({ token: sourceToken, hint: "WILDPATH.TELEPORT.Place", landingAt: point => {
             const landing = teleportDestination({ token: sourceToken, point, distance });
-            return landing.ok ? landing : { ok: false, key: `WILDPATH.TELEPORT.${landing.code}` };
+            if (!landing.ok)
+                return { ok: false, key: `WILDPATH.TELEPORT.${landing.code}` };
+            return areaBarsLanding(sourceToken, landing.position, "teleport") ? { ok: false, key: "WILDPATH.TELEPORT.Barred" } : landing;
         } });
 }
 /**
@@ -85,9 +90,26 @@ export function placeFoundryTeleport({ sourceToken, distance }) {
  * The authority checks the point again.
  * @returns the point, or null when cancelled.
  */
-export function placeFoundryPush({ targetToken, sourceToken, definition }) {
-    return placeLanding({ token: targetToken, hint: "WILDPATH.PUSH.Place",
+export function placeFoundryPush({ targetToken, sourceToken, definition, hint = "WILDPATH.PUSH.Place" }) {
+    return placeLanding({ token: targetToken, hint,
         landingAt: point => pushLanding({ token: targetToken, sourceToken, point, push: definition.push ?? {}, definition }) });
+}
+/**
+ * Choose where a reaction's aimed push lands (its offer's `aim`: the creature it moves, its push and range; Gathered
+ * Swarm), on the viewed Scene, once its chooser picks it. The authority checks the point again.
+ * @returns the point, or null when cancelled or either Token is not on the viewed Scene (which declines the reaction).
+ */
+export async function placeReactionAim(aim, reactor) {
+    const { canvas, game, ui } = globalThis;
+    const targetToken = canvas.scene?.tokens.get(aim.tokenId);
+    const sourceToken = canvas.scene?.tokens.get(String(reactor?.tokenId ?? ""));
+    if (!targetToken || !sourceToken) {
+        ui.notifications.warn(game.i18n.localize("WILDPATH.PUSH.ReactionElsewhere"));
+        return null;
+    }
+    const landing = await placeFoundryPush({ targetToken, sourceToken, definition: { push: aim.push, range: aim.range },
+        hint: "WILDPATH.PUSH.PlaceReaction" });
+    return landing?.points[0] ?? null;
 }
 /** One click on where `token` lands, as `landingAt` judges it (a refusal is a lang key); the highlight is its footprint there. */
 function placeLanding({ token, hint, landingAt }) {

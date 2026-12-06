@@ -43,10 +43,8 @@
         "notes": [
           "not automated (utility, narrative): using it spends its cost; its description says the rest",
           "activation: 1 minute is not an action-economy cost",
-          "consumption: itemUses -6 not converted",
+          "area: what else its description says is by hand",
           "concentration: its caster concentrates; what it sustains is by hand",
-          "\"Start of Turn Effects\" is passive or triggered: not automated",
-          "\"Frigid Air\" is passive or triggered: not automated",
           "effect: \"Water Walking\" marks its creature (narrative)"
         ]
       },
@@ -56,6 +54,7 @@
         "c8avuxjbfc000000",
         "9hxcbz363ndv0000",
         "igwhm01mi09ks000",
+        "4whsybtoaer00000",
         "2e1dlh1t4h7bl000"
       ]
     }

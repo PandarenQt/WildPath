@@ -1,0 +1,344 @@
+{
+  "_id": "1p573yj1vjiznz00",
+  "_key": "!items!1p573yj1vjiznz00",
+  "name": "Wand of Wonder",
+  "type": "action",
+  "img": "icons/weapons/wands/wand-totem.webp",
+  "system": {
+    "active": true,
+    "description": "<p><em>Wand, Rare (Requires Attunement)</em></p><p>This wand has 7 charges. While holding it, you can take a Magic action to expend 1 charge while choosing a point within 120 feet of yourself. That location becomes the point of origin of a spell or other magical effect determined by rolling on the Wand of Wonder Effects table. Spells cast from the wand have a save DC of 15. If a spell's maximum range is normally less than 120 feet, it becomes 120 feet when cast from the wand. If an effect has multiple possible subjects, the GM determines randomly which among them are affected.</p><p><em><strong>Regaining Charges.</strong></em> The wand regains 1d6 + 1 expended charges daily at dawn. If you expend the wand's last charge, roll 1d20. On a 1, the wand crumbles into dust and is destroyed.</p><details><summary>Wand of Wonder Effects Table</summary><p></p></details><section class=\"secret\" id=\"secret-cRW0AfZNJaYwjQa0\"><p><strong>Foundry Note</strong></p><p>The actionable effects of the table are included as activities and implemented as much as possible in the table to provide flexibility in how you'd like to use them.</p><p>The <strong>Expend</strong> activity should be used for any effect which isn't implemented as an activity for tracking charge uses.</p></section>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-wand-of-wonder-roll-1d100",
+      "tags": [
+        "magical"
+      ],
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          },
+          {
+            "capability": "wand-of-wonder",
+            "amount": 1
+          }
+        ]
+      },
+      "label": "Wand of Wonder",
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "self"
+      },
+      "configuration": [
+        {
+          "id": "drawn",
+          "type": "option",
+          "label": "Wand of Wonder",
+          "required": true,
+          "options": [
+            {
+              "id": "1-20",
+              "label": "1–20",
+              "range": [
+                1,
+                20
+              ]
+            },
+            {
+              "id": "21-25",
+              "label": "21–25",
+              "range": [
+                21,
+                25
+              ]
+            },
+            {
+              "id": "gust-of-wind",
+              "label": "Gust of Wind",
+              "range": [
+                26,
+                30
+              ]
+            },
+            {
+              "id": "31-35",
+              "label": "31–35",
+              "range": [
+                31,
+                35
+              ]
+            },
+            {
+              "id": "heavy-rain",
+              "label": "Heavy Rain",
+              "range": [
+                36,
+                40
+              ]
+            },
+            {
+              "id": "cloud-of-oversized-butterflies",
+              "label": "Cloud of Oversized Butterflies",
+              "range": [
+                41,
+                45
+              ]
+            },
+            {
+              "id": "lightning-bolt",
+              "label": "Lightning Bolt",
+              "range": [
+                46,
+                50
+              ]
+            },
+            {
+              "id": "51-55",
+              "label": "51–55",
+              "range": [
+                51,
+                55
+              ]
+            },
+            {
+              "id": "56-60",
+              "label": "56–60",
+              "range": [
+                56,
+                60
+              ]
+            },
+            {
+              "id": "grass-cover",
+              "label": "Grass Cover",
+              "range": [
+                61,
+                64
+              ]
+            },
+            {
+              "id": "65-68",
+              "label": "65–68",
+              "range": [
+                65,
+                68
+              ]
+            },
+            {
+              "id": "69-72",
+              "label": "69–72",
+              "range": [
+                69,
+                72
+              ]
+            },
+            {
+              "id": "73-77",
+              "label": "73–77",
+              "range": [
+                73,
+                77
+              ]
+            },
+            {
+              "id": "burst-of-colorful-light",
+              "label": "Burst of Colorful Light",
+              "range": [
+                78,
+                82
+              ],
+              "useAction": "action:srd-wand-of-wonder-burst-of-colorful-light-78-82"
+            },
+            {
+              "id": "invisibility",
+              "label": "Invisibility",
+              "range": [
+                83,
+                87
+              ],
+              "useAction": "action:srd-wand-of-wonder-invisibility"
+            },
+            {
+              "id": "stream-of-gems",
+              "label": "Stream of Gems",
+              "range": [
+                88,
+                92
+              ]
+            },
+            {
+              "id": "93-97",
+              "label": "93–97",
+              "range": [
+                93,
+                97
+              ]
+            },
+            {
+              "id": "98-100",
+              "label": "98–100",
+              "range": [
+                98,
+                100
+              ]
+            }
+          ]
+        }
+      ],
+      "draw": {
+        "choiceId": "drawn",
+        "formula": "1d100"
+      }
+    },
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "wand-of-wonder-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "wand-of-wonder",
+          "label": "Wand of Wonder",
+          "maximum": {
+            "type": "constant",
+            "value": 7
+          },
+          "recovery": "none",
+          "regain": {
+            "longRest": {
+              "type": "add",
+              "terms": [
+                {
+                  "type": "dice",
+                  "number": 1,
+                  "faces": 6
+                },
+                {
+                  "type": "constant",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "wand-of-wonder-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "wand-of-wonder"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:wand-of-wonder-last-charge",
+            "label": "Wand of Wonder",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Wand of Wonder",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "destroyed"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "dmgWandOfWonder0",
+        "type": "equipment",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "wand-of-wonder",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": [
+          "draw: results 1–20, 21–25, Gust of Wind, 31–35, Heavy Rain, Cloud of Oversized Butterflies, Lightning Bolt, 51–55, 56–60, Grass Cover, 65–68, 69–72, 73–77, Stream of Gems, 93–97, 98–100 are named only; the GM applies them (the table's text)"
+        ]
+      },
+      "price": 4000,
+      "rarity": "rare"
+    }
+  }
+}

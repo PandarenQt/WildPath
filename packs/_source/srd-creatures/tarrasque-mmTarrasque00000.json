@@ -182,6 +182,10 @@
                     ]
                   }
                 ]
+              },
+              "reflect": {
+                "formula": "1d6",
+                "atLeast": 6
               }
             }
           }
@@ -201,9 +205,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "Reflective Carapace: reflecting the spell back at its caster on a 6 is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -715,7 +717,7 @@
       "img": "icons/creatures/abilities/mouth-teeth-rows-needles-purple.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\"><em>Strength Saving Throw:</em> DC 27, one Large or smaller creature Grappled by the tarrasque (it can have up to six creatures swallowed at a time).</p><p class=\"feature\"><em>Failure:</em> The target is swallowed, and the Grappled condition ends. A swallowed creature has the Blinded and Restrained conditions and can't teleport, it has Total against attacks and other effects outside the tarrasque, and takes 56 (16d6) Acid damage at the start of each of the tarrasque's turns.</p><p class=\"feature\">If the tarrasque takes 60 damage or more on a single turn from a creature inside it, the tarrasque must succeed on a DC 20 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, each of which falls in a space within 10 feet of the tarrasque and has the Prone condition. If the tarrasque dies, any swallowed creature no longer has the Restrained condition and can escape from the corpse by using 20 feet of movement, exiting Prone.</p>",
+        "description": "<p class=\"feature\"><em>Strength Saving Throw:</em> DC 27, one Large or smaller creature Grappled by the tarrasque (it can have up to six creatures swallowed at a time).</p><p class=\"feature\"><em>Failure:</em> The target is swallowed, and the Grappled condition ends. A swallowed creature has the Blinded and Restrained conditions and can't teleport, it has Total Cover against attacks and other effects outside the tarrasque, and takes 56 (16d6) Acid damage at the start of each of the tarrasque's turns.</p><p class=\"feature\">If the tarrasque takes 60 damage or more on a single turn from a creature inside it, the tarrasque must succeed on a DC 20 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, each of which falls in a space within 10 feet of the tarrasque and has the Prone condition. If the tarrasque dies, any swallowed creature no longer has the Restrained condition and can escape from the corpse by using 20 feet of movement, exiting Prone.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-swallow-save",
@@ -746,7 +748,25 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "coverTotal",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "escapeMove": {
+                  "feet": 20,
+                  "sourceDead": true
+                },
+                "escapeEndsAll": true,
+                "escapeAdds": {
+                  "slip": {
+                    "effects": [
+                      {
+                        "id": "exit-prone",
+                        "type": "condition",
+                        "conditionId": "prone"
+                      }
+                    ]
+                  }
+                }
+              }
             },
             {
               "id": "effect-2",
@@ -758,7 +778,10 @@
               "id": "effect-3",
               "type": "condition",
               "conditionId": "restrained",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "endsWhen": "sourceDies"
+              }
             }
           ],
           "label": "Swallow (Save)"
@@ -963,11 +986,15 @@
               "unit": "ft"
             }
           },
+          "ends": {
+            "concentration": true
+          },
           "effects": [
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "prone"
+              "conditionId": "prone",
+              "maxSize": "medium"
             }
           ],
           "label": "World-Shaking Movement"
@@ -1155,9 +1182,7 @@
         "challenge": 30
       },
       "conversion": {
-        "notes": [
-          "Reflective Carapace: reflecting the spell back at its caster on a 6 is by hand"
-        ]
+        "notes": []
       }
     }
   }

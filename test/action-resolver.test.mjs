@@ -881,6 +881,140 @@ test("a payment planned when the Action began is spent from what the pool holds 
   assert.equal(undone.system.pools[0].value, 2, "its own 2 given back, to what it held at commit, not the planned 3");
 });
 
+test("an Action taking the last Temporary Hit Points ends temporaryHealthGone effects only after it commits, never when rolled back", async () => {
+  const {executeActionMutationTransaction} = await import("../module/resolvers/action-resolver.mjs");
+  const {createActorDamageMutationPlan} = await import("../module/resolvers/durability-resolver.mjs");
+  const creature = (id, {failing=false}={}) => {
+    const actor = {id, uuid: `Actor.${id}`, name: id, type: "npc", system: {resources: {health: {value: 10, max: 10, temp: 5}},
+      pools: [{id: "p", value: 1, max: 1}]}, options: [], ended: 0,
+      endTemporaryHealthEffects() { actor.ended += 1; return Promise.resolve([]); },
+      async update(updates, options) {
+        if ( failing ) throw new Error("refused");
+        actor.options.push(options);
+        for ( const [path, next] of Object.entries(updates) ) {
+          const keys = path.replace(/^system\./, "").split(".");
+          keys.slice(0, -1).reduce((node, key) => node[key], actor.system)[keys.at(-1)] = next;
+        }
+        return true;
+      }};
+    return actor;
+  };
+  const target = {id: "warlock", actorId: "warlock"};
+  const damage = {type: "durabilityDamage", targetRef: "Actor.warlock", target,
+    plan: createActorDamageMutationPlan({resources: {health: {value: 10, max: 10, temp: 5}}}, {amount: 7, target})};
+  const failingPay = {type: "resourcePayment", resolver: "ResourceResolver", payerRef: "Actor.payer",
+    plan: {ok: true, updates: {"system.pools.0.value": 0}, payments: [{resourceId: "p", path: "system.pools.0.value", from: 1, to: 0, amount: 1}]}};
+  const run = async plans => {
+    const warlock = creature("warlock");
+    const result = await executeActionMutationTransaction({result: {mutationPlans: plans, context: {}}, actor: creature("source"),
+      targetActors: {"Actor.warlock": warlock, "actor:warlock": warlock, "Actor.payer": creature("payer", {failing: true})},
+      authority: true, snapshotActor: actor => structuredClone(actor.system)});
+    return {result, warlock};
+  };
+  const done = await run([damage]);
+  assert.equal(done.result.ok, true, JSON.stringify(done.result));
+  assert.equal(done.warlock.options[0]?.wildpath?.endsAfterCommit, true, "its update ends nothing itself");
+  assert.equal(done.warlock.ended, 1, "ended once the transaction committed");
+  const undone = await run([damage, failingPay]);
+  assert.equal(undone.result.ok, false);
+  assert.equal(undone.warlock.system.resources.health.temp, 5, "its Temporary Hit Points restored");
+  assert.equal(undone.warlock.ended, 0, "a rolled-back Action ends nothing");
+});
+
+test("a drop to 0 the commit no longer makes pays no rescue and gives no reward; one it still makes does (whenDropped)", async () => {
+  const {executeActionMutationTransaction} = await import("../module/resolvers/action-resolver.mjs");
+  const {createActorDamageMutationPlan, createActorHealingMutationPlan} = await import("../module/resolvers/durability-resolver.mjs");
+  // Creatures whose writes land a tick after they are sent, as Foundry's round trip does.
+  const creature = (id, system) => {
+    const actor = {id, uuid: `Actor.${id}`, name: id, type: "npc", system, writes: [],
+      async update(updates) {
+        await new Promise(resolve => setImmediate(resolve));
+        actor.writes.push(updates);
+        for ( const [path, next] of Object.entries(updates) ) {
+          const keys = path.replace(/^system\./, "").split(".");
+          keys.slice(0, -1).reduce((node, key) => node[key], actor.system)[keys.at(-1)] = next;
+        }
+        return true;
+      }};
+    return actor;
+  };
+  const snapshotActor = actor => structuredClone(actor.system);
+  const orcTarget = {id: "orc", actorId: "orc", tokenId: "token-orc"};
+  // Planned on an orc at 3: 10 damage drops it, its Relentless Endurance keeps it at 1 for a use, and the warlock that
+  // dropped it gains 7 Temporary Hit Points.
+  const planned = keptUp => {
+    const damage = createActorDamageMutationPlan({resources: {health: {value: 3, max: 30}}}, {amount: 10, target: orcTarget});
+    return [
+      {type: "durabilityDamage", targetRef: "Actor.orc", target: orcTarget,
+        plan: keptUp ? {...damage, to: 1, updates: {"system.resources.health.value": 1}} : damage},
+      ...(keptUp ? [] : [{type: "durabilityHealing", targetRef: "Actor.warlock", target: {actorId: "warlock"},
+        plan: createActorHealingMutationPlan({resources: {health: {value: 10, max: 10, temp: 0}}},
+          {healingResult: {total: 7, byHealingType: {temporary: 7}}, target: {actorId: "warlock"}}),
+        whenDropped: {targets: [orcTarget], down: true}}]),
+      ...(keptUp ? [{type: "resourcePayment", resolver: "ResourceResolver", payerRef: "Actor.orc", whenDropped: {targets: [orcTarget]},
+        plan: {ok: true, updates: {"system.pools.0.value": 0},
+          payments: [{resourceId: "relentless", path: "system.pools.0.value", from: 1, to: 0, amount: 1}]}}] : [])
+    ];
+  };
+  const run = async (health, keptUp) => {
+    const orc = creature("orc", {resources: {health: {value: health, max: 30}}, pools: [{id: "relentless", value: 1, max: 1}]});
+    const warlock = creature("warlock", {resources: {health: {value: 10, max: 10, temp: 0}}, pools: []});
+    const committed = await executeActionMutationTransaction({result: {mutationPlans: planned(keptUp), context: {}}, actor: warlock,
+      targetActors: {"Actor.orc": orc, "token:token-orc": orc, "actor:warlock": warlock}, authority: true, snapshotActor});
+    assert.equal(committed.ok, true, JSON.stringify(committed));
+    return {orc, warlock, types: committed.mutationPlans.map(entry => entry.type)};
+  };
+
+  const healed = await run(20, true);
+  assert.deepEqual([healed.orc.system.resources.health.value, healed.orc.system.pools[0].value], [10, 1],
+    "healed to 20 meanwhile: 10 leaves it at 10, and Relentless Endurance's use is not spent");
+  assert.deepEqual(healed.types, ["durabilityDamage"], "the payment that wrote nothing is left out");
+  const kept = await run(3, true);
+  assert.deepEqual([kept.orc.system.resources.health.value, kept.orc.system.pools[0].value], [1, 0], "still dropped: kept up, use spent");
+
+  const spared = await run(20, false);
+  assert.deepEqual([spared.orc.system.resources.health.value, spared.warlock.system.resources.health.temp, spared.warlock.writes],
+    [10, 0, []], "no longer dropped: no Dark One's Blessing");
+  assert.deepEqual(spared.types, ["durabilityDamage"]);
+  const dropped = await run(5, false);
+  assert.deepEqual([dropped.orc.system.resources.health.value, dropped.warlock.system.resources.health.temp], [0, 7],
+    "at 5 it still drops: the reward is given");
+
+  // Planned on an orc at 20 (no drop), lowered to 5 meanwhile: only the commit drops it (zeroHpUnchecked), and its rescue,
+  // checked after the commit, may yet keep it up, so that drop gives no reward.
+  const orc = creature("orc", {resources: {health: {value: 5, max: 30}}, pools: []});
+  const warlock = creature("warlock", {resources: {health: {value: 10, max: 10, temp: 0}}, pools: []});
+  const [, reward] = planned(false);
+  const late = await executeActionMutationTransaction({result: {context: {}, mutationPlans: [{type: "durabilityDamage",
+    targetRef: "Actor.orc", target: orcTarget, plan: createActorDamageMutationPlan({resources: {health: {value: 20, max: 30}}},
+      {amount: 10, target: orcTarget})}, reward]}, actor: warlock,
+    targetActors: {"Actor.orc": orc, "token:token-orc": orc, "actor:warlock": warlock}, authority: true, snapshotActor});
+  assert.equal(late.ok, true, JSON.stringify(late));
+  assert.equal(late.mutationPlans[0].plan.zeroHpUnchecked, true);
+  assert.deepEqual([orc.system.resources.health.value, warlock.system.resources.health.temp], [0, 0], "dropped only at commit: no reward");
+});
+
+test("an Action's effect writes carry wildpath.byAction, so the dying hook leaves its Exhaustion 6 to the Action", async () => {
+  const {executeActionMutationTransaction} = await import("../module/resolvers/action-resolver.mjs");
+  const operations = [];
+  const hero = {id: "hero", uuid: "Actor.hero", name: "Hero", type: "character", system: actorSystem(1), effects: [],
+    async update() { return true; },
+    async createEmbeddedDocuments(name, documents, operation) {
+      operations.push(operation);
+      const created = documents.map(data => ({...data, id: "effect-exhaustion"}));
+      this.effects.push(...created);
+      return created;
+    }};
+  const plan = {type: "conditionEffect", conditionId: "exhaustion", levels: 6, action: "update", stacking: true, maxLevel: 6,
+    definition: {name: "Exhaustion"}, duration: null, concentration: null, sourceRef: null, originRef: null, metadata: {}};
+  const committed = await executeActionMutationTransaction({result: {mutationPlans: [{type: "conditionEffect", resolver: "EffectResolver",
+    targetRef: "Actor.hero", target: {actorId: "hero"}, conditionId: "exhaustion", levels: 6, plan}], context: {}},
+    actor: hero, targetActors: {"Actor.hero": hero, "actor:hero": hero}, authority: true});
+  assert.equal(committed.ok, true, JSON.stringify(committed));
+  assert.equal(hero.effects[0].system.level, 6);
+  assert.deepEqual(operations, [{wildpath: {byAction: true}}]);
+});
+
 test("ActionResolver execution commits payment after an attack miss", async () => {
   const calls = [];
   const actor = {

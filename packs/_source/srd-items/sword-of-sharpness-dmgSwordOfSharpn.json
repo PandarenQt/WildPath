@@ -40,6 +40,7 @@
       "enchant": {
         "choiceId": "item",
         "key": "sword-of-sharpness",
+        "attunement": true,
         "effects": [
           {
             "name": "Sword of Sharpness",
@@ -61,8 +62,48 @@
                   "natural": 20
                 },
                 "predicate": {
-                  "tagsAny": [
-                    "weapon:{{host}}"
+                  "all": [
+                    {
+                      "tagsAny": [
+                        "weapon:{{host}}"
+                      ]
+                    },
+                    {
+                      "not": {
+                        "oneOf": {
+                          "path": "attack.targetType",
+                          "values": [
+                            "object"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "sword-of-sharpness-object-maximum",
+                "type": "RollOutcome",
+                "data": {
+                  "domains": [
+                    "damage.weapon"
+                  ],
+                  "outcome": "maximum"
+                },
+                "predicate": {
+                  "all": [
+                    {
+                      "tagsAny": [
+                        "weapon:{{host}}"
+                      ]
+                    },
+                    {
+                      "equals": {
+                        "path": "attack.targetType",
+                        "value": "object"
+                      }
+                    }
                   ]
                 }
               }
@@ -76,7 +117,49 @@
       },
       "label": "Sword of Sharpness"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-exhaustion",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "extra:sword-of-sharpness-natural-20"
+            ]
+          },
+          "policy": "always",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-sword-of-sharpness-sword-of-sharpness:exhaustion",
+            "label": "Sword of Sharpness",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "condition",
+                "conditionId": "exhaustion",
+                "levels": 1
+              }
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
@@ -92,9 +175,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "Sword of Sharpness: a 20's Exhaustion level, and maximum weapon dice against an object, are by hand"
-        ]
+        "notes": []
       },
       "price": 40000,
       "rarity": "veryRare"

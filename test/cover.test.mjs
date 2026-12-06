@@ -47,6 +47,16 @@ test("a creature between them gives Half cover; one beside the line does not", (
   assert.equal(cover([], [["bystander", 3, 2]]), "none");
 });
 
+test("a creature on another plane than the target's gives no cover; one on its plane does", () => {
+  const s = scene([], [["ghost", 0, 2]]);
+  s.tokens[0].actor = {statuses: new Set(["ethereal"])};
+  const [attacker, target] = [token(s, "attacker", 0, 0), token(s, "target", 0, 4)];
+  s.tokens.push(attacker, target);
+  assert.equal(coverBetween({source: attacker, target, collides: collidesIn(s)}), "none");
+  target.actor = {statuses: new Set(["ethereal"])};
+  assert.equal(coverBetween({source: attacker, target, collides: collidesIn(s)}), "half", "an ethereal target behind an ethereal creature");
+});
+
 test("an area measures cover from its point of origin", () => {
   const s = scene([[{x: 350, y: -500}, {x: 350, y: 600}]]);
   const target = token(s, "target", 0, 4);
@@ -116,4 +126,108 @@ test("Sharpshooter's ranged weapon attacks ignore Half and Three-Quarters Cover;
   assert.deepEqual([actionCover({definition: bow, sourceToken: archer, targetToken: target(["coverThreeQuarters"])}),
     actionCover({definition: bow, sourceToken: archer, targetToken: target(["coverTotal"])}),
     actionCover({definition: sword, sourceToken: archer, targetToken: target(["coverHalf"])})], ["none", "total", "half"]);
+});
+
+test("the least cover a creature has from its foes: walls between each foe and it, never an ally, a dead or a GM-hidden foe", async () => {
+  const {coverFromFoes, placeContext} = await import("../module/adapters/foundry-v14-senses.mjs");
+  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  // A wall document blocking sight between columns 0 and 1 (the hider stands at column 4, past it).
+  const wall = {c: [350, -500, 350, 600], sight: 20};
+  const world = (walls, others) => {
+    const s = {grid: {size: 100, getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: j * 100 + 100, y: i * 100},
+      {x: j * 100 + 100, y: i * 100 + 100}, {x: j * 100, y: i * 100 + 100}]}, tokenVision: false, walls, tokens: []};
+    const placed = (id, i, j, disposition, extra={}) => ({id, parent: s, x: j * 100, y: i * 100, width: 1, height: 1, disposition,
+      actor: {statuses: new Set(extra.statuses ?? [])}, hidden: extra.hidden ?? false, getOccupiedGridSpaceOffsets: () => [{i, j}]});
+    const hider = placed("hider", 0, 4, 1);
+    s.tokens.push(hider, ...others.map(([id, i, j, disposition, extra]) => placed(id, i, j, disposition, extra)));
+    return hider;
+  };
+  assert.equal(coverFromFoes(world([], [["ally", 0, 0, 1]])), null, "no foe on the Scene");
+  assert.equal(coverFromFoes(world([], [["foe", 0, 0, -1]])), "none");
+  assert.equal(coverFromFoes(world([wall], [["foe", 0, 0, -1]])), "total");
+  assert.equal(coverFromFoes(world([wall], [["foe", 0, 0, -1], ["flanker", 3, 4, -1]])), "none", "the foe that sees it best decides");
+  assert.equal(coverFromFoes(world([wall], [["foe", 0, 0, -1], ["corpse", 3, 4, -1, {statuses: ["dead"]}], ["lurker", 3, 4, -1, {hidden: true}]])),
+    "total", "a dead foe and one the GM hides are left out");
+  // The cover condition it holds counts as an attack from each foe counts it (an arrow slit the GM marks); walls if better.
+  const slit = world([], [["foe", 0, 0, -1]]);
+  slit.actor.statuses.add("coverThreeQuarters");
+  assert.equal(coverFromFoes(slit), "threeQuarters");
+  const walledSlit = world([wall], [["foe", 0, 0, -1]]);
+  walledSlit.actor.statuses.add("coverHalf");
+  assert.equal(coverFromFoes(walledSlit), "total", "the walls' Total Cover beats a held Half");
+  // 2024 Hide's place requirement reads it, and Heavily Obscured beside it.
+  const hide = commonAction({}, "hide").system.definition.requires;
+  const hides = hider => evaluatePredicate(hide, placeContext(hider)).ok;
+  assert.deepEqual([hides(world([], [["foe", 0, 0, -1]])), hides(world([wall], [["foe", 0, 0, -1]])), hides(world([], [])), hides(slit)],
+    [false, true, true, true]);
+  const dark = world([], [["foe", 0, 0, -1]]);
+  dark.parent.tokenVision = true;
+  assert.deepEqual([placeContext(dark).obscured, hides(dark)], ["heavily", true], "in darkness");
+});
+
+test("a hold's body lying on its creature (holds) gives no cover, and its creature gives the body none", () => {
+  // A Net over a creature at (0,2), between the attacker at (0,0) and the target at (0,4).
+  const s = scene([], [["netted", 0, 2], ["net", 0, 2]]);
+  const [netted, net] = s.tokens;
+  const [attacker, target] = [token(s, "attacker", 0, 0), token(s, "target", 0, 4)];
+  s.tokens.push(attacker, target);
+  net.flags = {wildpath: {holds: {effectUuid: "Actor.netted.ActiveEffect.hold", tokenId: "netted"}}};
+  s.tokens.splice(0, 1);
+  assert.equal(coverBetween({source: attacker, target, collides: collidesIn(s)}), "none", "the body alone in the way");
+  s.tokens.unshift(netted);
+  assert.equal(coverBetween({source: attacker, target, collides: collidesIn(s)}), "half", "its creature still does");
+  assert.equal(coverBetween({source: attacker, target: net, collides: collidesIn(s)}), "none", "attacking the Net on its creature");
+  assert.equal(coverBetween({source: attacker, target: netted, collides: collidesIn(s)}), "none", "attacking the creature under its Net");
+  delete net.flags;
+  assert.equal(coverBetween({source: attacker, target: netted, collides: collidesIn(s)}), "half", "an unflagged Token on it covers it");
+});
+
+test("2024 Ranged Attacks in Close Combat: an enemy within 5 ft who sees the attacker and isn't Incapacitated (enemyNear), lifted by enemyNear.ignored", async () => {
+  const {closeCombatContext, enemyNear} = await import("../module/adapters/foundry-v14-senses.mjs");
+  const {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} = await import("../module/adapters/foundry-v14-tactical-grid-adapter.mjs");
+  // The archer at (0,4) on a square grid of 5 ft (row i, column j); each other creature at its own space and disposition.
+  const world = (others, {walls=[], ignored=0}={}) => {
+    const s = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, isSquare: true, isHexagonal: false, isGridless: false, size: 100, sizeX: 100,
+      sizeY: 100, distance: 5, units: "ft", getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}),
+      getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: j * 100 + 100, y: i * 100},
+        {x: j * 100 + 100, y: i * 100 + 100}, {x: j * 100, y: i * 100 + 100}]}, tokenVision: false, walls, tokens: []};
+    s.dimensions = {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 2000, sceneHeight: 2000, columns: 20, rows: 20};
+    const placed = (id, i, j, disposition, extra={}) => ({id, parent: s, x: j * 100, y: i * 100, width: 1, height: 1, disposition,
+      actor: {uuid: `Actor.${id}`, statuses: new Set(extra.statuses ?? [])}, hidden: extra.hidden ?? false,
+      getOccupiedGridSpaceOffsets: () => [{i, j}]});
+    const archer = placed("archer", 0, 4, 1);
+    // Its rules' lift, read by the attack's tags.
+    archer.actor.getStatistic = (domain, {tags}) => ({totalModifier: ((domain === "enemyNear.ignored") && tags.includes("ranged")) ? ignored : 0});
+    s.tokens.push(archer, ...others.map(([id, i, j, disposition, extra]) => placed(id, i, j, disposition, extra)));
+    return archer;
+  };
+  const near = (others, options, nearOptions) => enemyNear(world(others, options), nearOptions);
+  assert.equal(near([["foe", 0, 3, -1]]), true, "a hostile creature beside it");
+  assert.equal(near([["foe", 1, 5, -1]]), true, "diagonally beside it");
+  assert.equal(near([["ally", 0, 3, 1]]), false, "an ally");
+  assert.equal(near([["bystander", 0, 3, 0]]), false, "a neutral creature that has not turned hostile");
+  assert.equal(near([["foe", 0, 2, -1]]), false, "10 ft away");
+  assert.equal(near([["foe", 0, 3, -1, {statuses: ["stunned"]}]]), false, "an Incapacitated foe");
+  assert.equal(near([["foe", 0, 3, -1, {statuses: ["dead"]}]]), false, "a dead foe");
+  assert.equal(near([["foe", 0, 3, -1, {hidden: true}]]), true, "a GM-hidden foe still counts for the roll");
+  assert.equal(near([["foe", 0, 3, -1, {hidden: true}]], undefined, {counts: foe => !foe.hidden}), false,
+    "... but not where its caller leaves it out (a player's odds)");
+  // A mover mid-step stands where its step is, not at its document's origin.
+  const far = world([["foe", 0, 1, -1]]);
+  const beside = world([["foe", 0, 3, -1]]).parent;
+  const step = createFoundryV14TacticalGridAdapter({scene: beside}).tokenToFootprint(beside.tokens[1]).footprint;
+  assert.equal(enemyNear(far), false, "15 ft away at its document");
+  assert.equal(enemyNear(far, {footprints: {foe: step}}), true, "beside it at its step");
+  assert.equal(near([["foe", 0, 3, -1, {statuses: ["blinded"]}]]), false, "a foe that can't see it");
+  assert.equal(near([["foe", 0, 3, -1]], {walls: [{c: [400, -500, 400, 600], sight: 20}]}), false, "a wall blocking sight between them");
+  assert.equal(near([["foe", 0, 3, -1, {statuses: ["stunned"]}], ["other", 1, 4, -1]]), true, "any one foe that qualifies");
+  // The fact stays a fact; the lift is its own (closeCombatContext), read by a ranged attack's tags.
+  const shot = {attack: {type: "ranged", statistic: "weapon"}, tags: ["weapon"]};
+  assert.deepEqual(closeCombatContext(world([["foe", 0, 3, -1]], {ignored: 1}), {definition: shot}), {enemyNear: true, enemyNearIgnored: true},
+    "its rules lift it for this attack");
+  assert.deepEqual(closeCombatContext(world([["foe", 0, 3, -1]]), {definition: shot}), {enemyNear: true, enemyNearIgnored: false});
+  assert.deepEqual(closeCombatContext(world([["foe", 0, 3, -1]], {ignored: 1}), {definition: {attack: {type: "melee", statistic: "weapon"}}}), {},
+    "nothing for a melee attack");
+  assert.equal(enemyNear(null), false, "no Token");
 });

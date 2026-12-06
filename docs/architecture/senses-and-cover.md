@@ -20,6 +20,7 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 | Tremorsense | adds `feelTremor` |
 | See Invisibility | adds Foundry's `seeInvisibility` detection mode within its range |
 | Blindsight | adds `blindsight`, a WildPath detection mode |
+| Blind beyond (a limit) | caps the sight range, Foundry's `lightPerception`, `seeAll` and `seeInvisibility` at its range |
 
 - **Blindsight's mode.** It is type OTHER, so Blinded and Invisible don't stop it. Walls block it; darkness doesn't.
 - **What stays the GM's.** Whether a Token has sight at all is still set on the Token. Its range and mode are the
@@ -34,6 +35,17 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 - A Blinded creature perceives only by Blindsight within range, or by Tremorsense a creature on the ground.
 - An Invisible creature is perceived by Truesight, Blindsight or Tremorsense within range.
 - Blinded's and Invisible's Advantage and Disadvantage apply only while the other creature does not perceive them.
+
+**"A creature you can see" (2026-11-20).** `tokenSees(scene, viewer, seen)` (`adapters/foundry-v14-senses.mts`) is the
+one directional sight check between two Tokens: the viewer perceives the other in its light (`attackSight().seesTarget`)
+and no wall blocking sight gives it Total Cover from the viewer (`coverBetween` with the sight collision). A Token sees
+itself; with `lit` the seen creature sheds its own light as it acts, so plain darkness doesn't hide it. It is read by
+`relationsToSource().sees` (reaction predicates' `toSource`, test offers, Portent) and `targeting.eligible`'s
+`seesSource`, `seesLitSource` and `seenBySource` (`ineligibleTarget`, targeting.md: declared targets, areas, lasting
+areas' and automatic triggers' creatures, and a reaction pick's `eligible`: a redirect's, a `retarget`'s or a
+`targetChoice`'s, judged from the reactor). A pick without such a predicate (`redirectTokens`) leaves out hidden Tokens
+only. With `space` (2026-11-21), it asks whether the viewer sees the space the other stands in, its Invisible aside:
+a search for the hidden (Q91 (a) default).
 
 **Light (2026-10-20).** `lightAt(token)` (`adapters/foundry-v14-sunlight.mts`) is `light`, `dark` or
 `magicalDarkness`:
@@ -50,7 +62,8 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 - A Heavily Obscured lasting area (2026-10-31) hides a creature in it from every sight, Truesight included, and one in it
   sees nothing out ("Blinded while trying to see something in it"). `attackSight` reads it as `heavilyObscured` when the
   Token stands in an area whose `flags.wildpath.area.persistence.obscures` is `heavily` (`heavilyObscuredAt`,
-  `adapters/foundry-v14-persistent-areas.mts`), before its light.
+  `adapters/foundry-v14-persistent-areas.mts`), before its light. An area that obscures `lightly` (2026-11-21) hides no
+  one (`areaObscurityAt` gives the strongest degree of the areas a Token is in).
 - Blindsight, and Tremorsense on a creature on the ground, ignore light and fog.
 
 **Heavily Obscured areas (conversion).** A spell whose text says its area "is ... Heavily Obscured" gets
@@ -61,9 +74,21 @@ An item's or creature's utility area whose text says so too (2026-10-31): an Eve
 its size a step its user picks (dnd5e's `@scaling`: up to 120 feet), and an Octopus's Ink Cloud; with no duration of its
 own, the one its text names ("for 1 minute", "after 10 minutes"). The rest of their text (the bottle closing, the
 octopus swimming off) is by hand, noted.
+A spell whose area "is ... Lightly Obscured" gets `obscures: "lightly"` (2026-11-21, Q118 (c) default): Web and Insect
+Plague, and the items and creatures that cast them; "heavily" wins when a text says both.
+
+**How obscured a place is (2026-11-21, Q59).** `obscurityAt(token)` (`adapters/foundry-v14-senses.mts`) gives
+`"heavily"` in a Heavily Obscured area or in darkness (magical or not), `"lightly"` in a Lightly Obscured area, in Dim
+Light (`lightAt` light but not `inBrightLight`) or where the GM ticks "Lightly obscured" on a Region or the Scene
+(`environment.lightlyObscured`, fog or foliage, Bright Light or not), else null; a Scene without Token vision is all
+Bright Light (Q60). `coverFromFoes(token)` gives the least cover from any creature hostile to it, from each the better
+of the cover condition it holds (`heldCover`, `adapters/foundry-v14-cover.mts`, which `actionCover` reads too) and
+`coverBetween` (`tokensHostile`; dead and GM-hidden foes left out). Only an Action's `requires` reads them, as `obscured`
+and `coverFromFoes` (`placeContext`, action-definitions.md): Nature's Mantle and 2024 Hide.
+
 shortcut: what is behind fog (both creatures outside it, the fog between) stays seen, as with magical Darkness; Foundry's
-own vision is not blocked by the area, and Lightly Obscured (Web, Insect Plague) changes nothing, since sight-based
-Perception checks aren't automated. A strong wind dispersing it is by hand.
+own vision is not blocked by the area, and Lightly Obscured changes no sight, since sight-based Perception checks aren't
+automated. A strong wind disperses it when its area reaches the fog (`persistence.endsWhenReached`, areas.md)
 
 Every creature has two unseen rules (`UNSEEN`, `documents/actor.mjs`): Disadvantage attacking a target that only light
 hides (`attack.targetHidden`), Advantage attacking one that only light keeps from seeing it (`attack.attackerHidden`).
@@ -74,13 +99,21 @@ Live (two browsers, 14.369), Dagger from QA Caster in torchlight at the Bandit C
   other, so they cancel); with Devil's Sight 2d20kh (only the Captain is blind).
 - **Darkness only on the Captain:** the same, because a creature inside magical Darkness can't see out.
 - Darkness gave no Total Cover.
+- **Blind beyond a radius** (2026-12-06): a creature with a `blindBeyond` limit (`GrantSense {sense: "blindBeyond",
+  range}`, a construct that perceives only by its Blindsight) sees nothing beyond `range` feet in any light, so a
+  creature past it is unseen (`attack.targetHidden`, `attack.attackerHidden`, `tokenSees` false) unless its Blindsight
+  or Tremorsense reaches it (Truesight does not). Of two limits the tighter applies. Its Token's sight range, light
+  perception, Truesight and See Invisibility are capped at `range`. Being unseen there is
+  not the Blinded condition: Mirror Image and other rules naming Blinded do not read it.
 
 **Conversion.**
 - **Creatures:** `senses.ranges`.
 - **Species:** `senses`, as rules on the species Item.
 - **Effect changes:** `system.attributes.senses.<sense>` (Darkvision, Devil's Sight, Feral Senses, Witch Sight, True
   Seeing, Boon of Truesight, Stonecunning, Goggles of Night, a Robe of Eyes) become `GrantSense`.
-- **By hand:** a creature's free-text special senses are noted.
+- **Blind beyond a radius** (2026-12-06): special senses saying only "blind beyond this radius" (`blindBeyondRange`)
+  become `GrantSense {sense: "blindBeyond", range}` at the creature's Blindsight range.
+- **By hand:** a creature's other free-text special senses are noted.
 - **Devil's Sight** (2026-10-20) is its own sense (`devilsSight`), converted from its effect's Darkvision 120.
 
 **Seeing through Darkness** (`registerDarknessSight`, a Token subclass). Foundry blinds a vision source inside a
@@ -113,10 +146,19 @@ Cover is worked out automatically for every Action (maintainer decision, 2026-10
    | all | Total |
 
 3. If no wall gives cover, a creature whose space a line crosses gives Half: never the attacker, the target, or the
-   Token an origin belongs to (`origin.tokenId`, when an origin names one).
+   Token an origin belongs to (`origin.tokenId`, when an origin names one), nor one on another plane than the target's
+   (`planeOf`, an Ethereal creature: rule-elements.md "Planes").
 4. Cover its attacker's rules ignore (2026-10-31): `cover.ignored` Modifiers, read with the Action's tags, of 1 make Half
    Cover none, of 2 Three-Quarters Cover too; its tags include the attack's type and statistic. The Wand of the War
    Mage's enchantment gives 1 on spell attacks; Sharpshooter 2 on ranged weapon attacks; Spell Sniper 2 on spell attacks.
+   An Action Item's own `cover.ignored` Modifier counts for that Action alone (2026-11-20; the statistic is read with
+   its Item, as a +1 sword's attack bonus is): Sacred Flame's 2, so its target gains nothing from Half or Three-Quarters
+   Cover on that save, in the save bonus, the odds and the card's cover chip alike. Total Cover still applies (it can't
+   be targeted). The converter writes it for a save whose text says "no benefit from Half Cover or Three-Quarters Cover
+   for this save" (or 2014's "from cover for this saving throw"); the Oathbow's, against its sworn enemy only, stays by
+   hand. A copy already on a creature takes the rule from its compendium copy (migration 5's feature shapes, revision
+   4). Shortcut: an attack moved with its roll (Cloud Rune) judges the new creature's cover with the attack's tags
+   only, not its Item's own rules.
 
 ### Walls on any Scene
 
@@ -129,8 +171,11 @@ Scene with every kind of wall, 600 random lines gave the same answer as Foundry'
 Scene a Proximity or Distance wall blocks at any distance.
 
 How each degree is applied:
-- **Attacks:** cover lowers the attack roll against that target (as raising its AC would), in the authority's numbers and
-  the odds alike.
+- **Attacks:** cover raises that target's AC against the attack (2024), in the authority's numbers and the odds alike:
+  the runtime sends it per target (`attack.defenseBonusByTarget`, by Token) and the attack stage makes it a
+  `defense-bonus` override, added to that target's defense only. The roll's total stays the one the card shows, so the
+  GM's Heroic Inspiration question reads "23 hit AC 17", not "21 hit AC 15" (live 9, 2026-11-20; before, cover was
+  taken off the roll).
 - **Agility saves:** cover adds to the saver's bonus.
 - **Total cover:** a creature behind it can't be targeted directly (the Action is refused, and nothing is paid). An
   area leaves it out.
@@ -141,6 +186,12 @@ How each degree is applied:
   creature's own Total Cover status (a swallowed creature's `coverTotal`) still keeps it out (Q103 default). A death
   burst (`creature.died`), the swallowed and the held keep cover from their creature, as instant areas do (Q103 default),
   and so does a turn trigger that picks one creature around it (`targetChoice: {from: "around"}`, the Faithful Hound's bite).
+- **An anchored burst (2026-11-29):** a Trigger's Emanation centred on its event's first target (`around.anchor`, Ice
+  Knife's shard) judges cover from that creature's corners (`runAuthorityAction`'s `coverFrom`, `actionCover`'s
+  `coverSource`), its caster's too; that creature has none against itself (targeting.md "Anchors").
+- **Targets measured from the first (2026-11-29):** a `targeting.within` Action's target (Chain Lightning's leaping
+  bolts) takes the least cover from its user or from any other target, and is refused only when every target has Total
+  Cover from its user (targeting.md "Anchors").
 - **Card:** a target's cover is shown on the card ("Half cover") only where it changed a roll: an attack against it, or
   its Agility save (2026-11-16; before, a Wisdom save or damage alone showed it too). The runtime records it in the
   resolution's `context.cover` only then.

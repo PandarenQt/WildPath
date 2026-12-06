@@ -72,6 +72,73 @@ test("an effect whose save repeats keeps the save it was let in by: its ability 
   assert.deepEqual(group.tags, ["spell", "school:enchantment"]);
 });
 
+test("a row's own repeated save (B12): an expression DC frozen on its user as it lands, kept beside an Action save", () => {
+  const spellDC = {valueExpression: {type: "add", terms: [{type: "constant", value: 8}, {type: "proficiency-bonus"},
+    {type: "spellcasting-modifier"}]}};
+  const target = {id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"};
+  const landed = (definition, extra={}, options={}) => {
+    let state = planStagedActionResolution({id: `resolution:${definition.id}`, actorSystem: {resources: {action: {value: 1, max: 1}},
+      pools: [], proficiencyBonus: 3, spellcasting: {modifier: 4}, ...extra}, action: {id: definition.id, type: "action",
+      name: definition.label, system: {definition}}, source: {actorId: "actor-source"}, targets: [target], ...options}).state;
+    while ( state.pendingRequests?.length ) {
+      const request = state.pendingRequests[0];
+      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+        value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 3, total: 3}}}).state;
+    }
+    return state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.metadata.repeatSave);
+  };
+
+  // No Action save (a smite's marker): its own DC is the user's spell save DC, 8 + 3 + 4, stored as a number.
+  const seared = {schemaVersion: 1, id: "action:seared", label: "Seared", costs: {allOf: []}, tags: ["spell"],
+    targeting: {type: "single", required: true, count: 1},
+    effects: [{id: "effect-1", type: "condition", conditionId: "frightened",
+      metadata: {repeatSave: {timing: "turnStart", ability: "fortitude", dc: spellDC}}}]};
+  assert.equal(validateActionDefinition(seared).ok, true);
+  const [repeat] = landed(seared);
+  assert.deepEqual(repeat, {timing: "turnStart", ability: "fortitude", dc: 15, tags: ["spell"]});
+  // The dispatcher reads that number: nothing of its giver is read again when it repeats.
+  const [group] = repeatSaveGroups([effect("seared", seared.id, "uuid:Actor.gone", repeat)], "turn.started");
+  assert.deepEqual(repeatSaveDefinition(group).save, {ability: "fortitude", dc: {value: 15}});
+  assert.deepEqual(landed(seared, {spellcasting: {modifier: 1}})[0].dc, 12, "worked out on this user's statistics");
+
+  // A numeric own DC (the Robe of Eyes) is kept.
+  const robe = {...seared, id: "action:robe", tags: [], effects: [{...seared.effects[0],
+    metadata: {repeatSave: {timing: "turnEnd", ability: "fortitude", dc: 11}}}]};
+  assert.deepEqual(landed(robe), [{timing: "turnEnd", ability: "fortitude", dc: 11}]);
+
+  // Beside an Action save, per row: the row with its own save keeps it, the other takes the Action's.
+  const both = {...seared, id: "action:both", save: {ability: "wits", dc: {value: 14}},
+    effects: [{...seared.effects[0], saveOutcomePolicy: "failure"},
+      {id: "effect-2", type: "condition", conditionId: "paralyzed", saveOutcomePolicy: "failure", repeatSave: "turnEnd"}]};
+  assert.equal(validateActionDefinition(both).ok, true);
+  assert.deepEqual(landed(both).map(entry => [entry.timing, entry.ability, entry.dc]),
+    [["turnStart", "fortitude", 15], ["turnEnd", "wits", 14]]);
+  // An own ability alone takes the Action's DC; an own expression beside the row's repeatSave timing is not dropped.
+  const partial = {...both, id: "action:partial", effects: [{...both.effects[0], metadata: {repeatSave: {timing: "turnEnd", ability: "fortitude"}}},
+    {...both.effects[1], metadata: {repeatSave: {dc: spellDC}}}]};
+  assert.deepEqual(landed(partial).map(entry => [entry.timing, entry.ability, entry.dc]),
+    [["turnEnd", "fortitude", 14], ["turnEnd", "wits", 15]]);
+  // Two rows of one Action and source on one timing with saves of their own are two saves, each ending only its row;
+  // rows sharing a save are still one.
+  const [own, plain] = landed(partial);
+  const groups = repeatSaveGroups([effect("a", partial.id, "s", own), effect("b", partial.id, "s", plain),
+    effect("c", partial.id, "s", own)], "turn.ended");
+  assert.deepEqual(groups.map(group => [group.ability, group.dc, group.effectIds]), [["fortitude", 14, ["a", "c"]], ["wits", 15, ["b"]]]);
+
+  // Its creature's spell save DC bonus (the runtime's `effects.dcBonus`: Innate Sorcery) raises an own expression DC, as
+  // it does the Action's own save DC, but not a fixed own DC.
+  assert.equal(landed(seared, {}, {effects: {dcBonus: 2}})[0].dc, 17);
+  assert.equal(landed(robe, {}, {effects: {dcBonus: 2}})[0].dc, 11);
+
+  // Validation: a dc is a number or {valueExpression}.
+  const withDC = dc => ({...seared, effects: [{...seared.effects[0], metadata: {repeatSave: {timing: "turnStart", ability: "fortitude", dc}}}]});
+  for ( const dc of ["15", {value: 15}, true] ) {
+    assert.deepEqual(validateActionDefinition(withDC(dc)).errors.map(entry => entry.path), ["effects.0.metadata.repeatSave.dc"], String(dc));
+  }
+  assert.deepEqual(validateActionDefinition(withDC({valueExpression: {type: "bogus"}})).errors.map(entry => entry.path),
+    ["effects.0.metadata.repeatSave.dc.valueExpression"]);
+});
+
 test("a repeated save whose failure deals damage (repeatDamage): kept as it is applied, dealt only on a failed repeat", () => {
   const killer = {schemaVersion: 1, id: "action:killer", label: "Phantasmal Killer", costs: {allOf: []}, tags: ["spell"],
     targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 15}},
@@ -147,6 +214,34 @@ test("Bardic Inspiration: a failed save may add the die, which can turn it into 
   assert.equal(state.mutationPlans.some(plan => plan.conditionId === "prone"), false, "and no Prone");
 });
 
+test("an added die kept on a save that still fails (addDie.refundOnFail: Unfailing Inspiration) ends its effect only on a success", () => {
+  const save = {schemaVersion: 1, id: "action:trip", label: "Trip", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "might", dc: {value: 12}}};
+  const ending = {type: "conditionEffect", conditionId: "custom:inspired", levels: -1, action: "delete", target: {id: "orc", tokenId: "token-orc"}};
+  const run = (dieTotal, refundOnFail, legendary=false) => {
+    const offer = {own: true, chooser: "target-controller", label: "x",
+      options: [{value: "add:inspired", addDice: {number: 1, faces: 8}, label: "Add Inspired (d8)", payment: ending, refundOnFail}]};
+    let state = planStagedActionResolution({id: "resolution:kept", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+      action: {id: save.id, type: "action", name: save.label, system: {definition: save}}, source: {actorId: "actor-source"},
+      targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}],
+      save: {inspirationByTarget: {"token-orc": offer}, ...(legendary ? {legendaryByTarget: {"token-orc": {policy: "always",
+        plan: {legendary: true}, payerRef: {id: "orc"}}}} : {})}}).state;
+    for ( const value of [8, "add:inspired", dieTotal] ) {
+      const request = state.pendingRequests[0];
+      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+        value: (typeof value === "string") ? value
+          : {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: value, total: value}}}).state;
+    }
+    return {success: state.results.saveResolution.results[0].success,
+      ended: state.mutationPlans.some(plan => (plan.type === "conditionEffect") && (plan.conditionId === "custom:inspired"))};
+  };
+  assert.deepEqual(run(1, true), {success: false, ended: false}, "8 + 1 still fails: the die is kept");
+  assert.deepEqual(run(5, true), {success: true, ended: true}, "8 + 5 succeeds: it is used up");
+  assert.deepEqual(run(1, false), {success: false, ended: true}, "without it a failure spends it too");
+  assert.deepEqual(run(1, true, true), {success: true, ended: false},
+    "8 + 1 still fails and Legendary Resistance succeeds instead: the roll with the die failed, so it is kept");
+});
+
 test("Tactical Mind (a test offer): a failed check may add 1d10 from Second Wind, spent only when the check then succeeds", async () => {
   const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const fighter = level => ({pools: [{id: "second-wind", value: 2, max: 2}], classes: [{id: "fighter", level}], resources: {}});
@@ -182,6 +277,27 @@ test("Tactical Mind (a test offer): a failed check may add 1d10 from Second Wind
   assert.equal(failed.mutationPlans.some(plan => plan.payerRef === "Actor.fighter"), false, "the use is kept");
 });
 
+test("an any-result test offer (Ambush, Q101 (e)) is asked on a check that succeeded; a failure's offer is not", async () => {
+  const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const system = {pools: [{id: "superiority", value: 4, max: 4}], resources: {}};
+  const item = anyResult => ({id: "ambush", name: "Ambush", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["check"],
+    pool: "superiority", faces: {type: "constant", value: 8}, ...(anyResult ? {anyResult: true} : {})}}}});
+  const definition = {schemaVersion: 1, id: "action:sneak", label: "Sneak", costs: {allOf: []}, targeting: {type: "self"},
+    check: {skill: "stealth", ability: "agility", dc: {value: 10}}};
+  const pending = anyResult => {
+    const offer = withTestOffers(null, {uuid: "Actor.fighter", name: "Fighter", items: [item(anyResult)]}, system, null, "check");
+    let state = planStagedActionResolution({id: `resolution:ambush-${anyResult}`, actorSystem: system,
+      action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-fighter"},
+      check: {modifier: 2, inspiration: offer}}).state;
+    const request = state.pendingRequests[0];
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, die: 15}}}).state;
+    return state.pendingRequests[0] ?? null;
+  };
+  assert.deepEqual(pending(true)?.payload.options.map(option => option.value), ["test-offer:ambush", "keep"], "17 against DC 10, still asked");
+  assert.equal(pending(false), null, "without anyResult only a failure asks");
+});
+
 test("Fanatical Focus (a test offer): a failed save rerolled with its Rage Damage bonus, only while raging and with its one use", async () => {
   const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
@@ -197,6 +313,82 @@ test("Fanatical Focus (a test offer): a failed save rerolled with its Rage Damag
   assert.equal(withTestOffers(null, roller([]), system(1), null, "save"), null, "not raging");
   assert.equal(withTestOffers(null, roller(["raging"]), system(0), null, "save"), null, "used this Rage");
   assert.equal(withTestOffers(null, roller(["raging"]), system(1), null, "check"), null, "saves only");
+});
+
+test("a test offer its bearer gives (`givenStatus`: Pact of the Talisman, Q34): its wearer's, paid by its warlock, its warlock's until given", async () => {
+  const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const pact = {id: "pact", name: "Pact of the Talisman", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["check"],
+    givenStatus: "talisman", heldUntilGiven: true, pool: "pact-of-the-talisman", faces: {type: "constant", value: 4}}}}};
+  const pools = value => ({resources: {}, pools: [{id: "pact-of-the-talisman", value, max: 2}]});
+  const creature = (id, {items=[], effects=[], system=pools(0)}={}) => ({id, uuid: `Actor.${id}`, documentName: "Actor", name: id, items, effects, system,
+    toObject: () => ({system: structuredClone(system)})});
+  const talisman = from => ({id: `talisman-${from}`, name: "Talisman", statuses: new Set(["talisman"]),
+    flags: {wildpath: {conditionEffect: {conditionId: "talisman", sourceRef: `actor:${from}`}}}});
+  const warlock = creature("warlock", {items: [pact], system: pools(2)});
+  const rival = creature("rival", {items: [pact], system: pools(2)});
+  const ally = creature("ally", {effects: [talisman("warlock")]});
+  const world = (...actors) => ({actors, scenes: []});
+  const offerOf = (roller, game, test="check") => {
+    const registered = [];
+    const offer = withTestOffers(null, roller, roller.system, game, test, {chooser: "target-controller", register: payer => registered.push(payer.id)});
+    return {registered, options: (offer?.options ?? []).map(option => [option.value, option.payerRef, option.addDice?.faces, option.plan?.ok,
+      option.authority ?? null])};
+  };
+
+  // Its wearer, deciding itself; its warlock pays and is committed on.
+  let game = world(warlock, rival, ally);
+  assert.deepEqual(offerOf(ally, game), {registered: ["warlock"], options: [["given-offer:Actor.warlock:pact", "Actor.warlock", 4, true, null]]});
+  assert.deepEqual(offerOf(ally, game, "save").options, [], "Pact answers checks only");
+  assert.deepEqual(offerOf(warlock, game).options, [], "its warlock gave it away");
+  // Its warlock's own while no one else wears it (Q100 (a) default), or when it wears it again; never twice.
+  game = world(warlock, rival, creature("ally"));
+  assert.deepEqual(offerOf(warlock, game), {registered: [], options: [["test-offer:pact", "Actor.warlock", 4, true, null]]});
+  const wearing = creature("warlock", {items: [pact], system: pools(2), effects: [talisman("warlock")]});
+  game = world(wearing, rival, creature("ally"));
+  assert.deepEqual(offerOf(wearing, game).options, [["test-offer:pact", "Actor.warlock", 4, true, null]]);
+  // Another warlock's talisman is paid by that warlock; none with its uses spent.
+  const rivals = creature("ally", {effects: [talisman("rival")]});
+  game = world(warlock, rival, rivals);
+  assert.deepEqual(offerOf(rivals, game), {registered: ["rival"], options: [["given-offer:Actor.rival:pact", "Actor.rival", 4, true, null]]});
+  game = world(warlock, creature("rival", {items: [pact], system: pools(0)}), rivals);
+  assert.deepEqual(offerOf(rivals, game).options, [], "its warlock's uses are spent");
+  game = world(warlock, rival, creature("ally", {effects: [{...talisman("warlock"), disabled: true}]}));
+  assert.deepEqual(offerOf(game.actors[2], game).options, [], "a disabled talisman gives nothing");
+  // Given from a Token since deleted (the warlock's Scene left behind): its giver is the giving Action's owner (Q100 (b)).
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = uuid => ((uuid === "Actor.warlock.Item.give") ? {documentName: "Item", parent: warlock} : null);
+  try {
+    const away = {...talisman("warlock"), flags: {wildpath: {conditionEffect: {conditionId: "talisman", sourceRef: "token:gone.warlock-token",
+      originRef: "uuid:Actor.warlock.Item.give"}}}};
+    game = world(warlock, rival, creature("ally", {effects: [away]}));
+    assert.deepEqual(offerOf(game.actors[2], game).options.map(([value]) => value), ["given-offer:Actor.warlock:pact"]);
+    assert.deepEqual(offerOf(warlock, game).options, [], "its warlock still gave it away");
+  } finally { globalThis.fromUuidSync = previous; }
+  // Without `heldUntilGiven` (a bond) its bearer has it only while it has one from itself, beside another's from it.
+  const bond = {...pact, flags: {wildpath: {testOffer: {...pact.flags.wildpath.testOffer, heldUntilGiven: undefined}}}};
+  const bonder = creature("warlock", {items: [bond], system: pools(2)});
+  assert.deepEqual(offerOf(bonder, world(bonder, creature("ally"))).options, [], "none given, none its own");
+  const bonded = creature("warlock", {items: [bond], system: pools(2), effects: [talisman("warlock")]});
+  assert.deepEqual(offerOf(bonded, world(bonded, ally)).options.map(([value]) => value), ["test-offer:pact"], "its own and an ally's");
+
+  // Taken, the warlock's use is what the check spends.
+  game = world(warlock, rival, ally);
+  const offer = withTestOffers(null, ally, ally.system, game, "check", {chooser: "source-controller"});
+  const definition = {schemaVersion: 1, id: "action:climb", label: "Climb", costs: {allOf: []}, targeting: {type: "self"},
+    check: {skill: "athletics", ability: "might", dc: {value: 15}}};
+  let state = planStagedActionResolution({id: "resolution:talisman", actorSystem: ally.system,
+    action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "ally"},
+    check: {modifier: 2, inspiration: offer}}).state;
+  const answer = value => {
+    const request = state.pendingRequests[0];
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: typeof value === "function" ? value(request) : value}}).state;
+  };
+  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, die: 10}));
+  answer(offer.options[0].value);
+  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, total: 3}));
+  assert.equal(state.results.checkResolution.success, true, "12 + 3 = 15 against DC 15");
+  assert.deepEqual(state.mutationPlans.filter(plan => (plan.type === "resourcePayment") && plan.payerRef).map(plan => plan.payerRef), ["Actor.warlock"]);
 });
 
 test("test offers (SRD): Peerless Skill's Bardic Inspiration die on a check or attack, Dark One's Own Luck's d10 on a check or save", async () => {
@@ -227,6 +419,11 @@ test("zeroHpFor (SRD Relentless Rage): while raging, DC 10 + 5 a use spent, 2x i
   const first = zeroHpFor(barbarian(["raging"]), system(20));
   assert.deepEqual([first.mode, first.dc, first.hitPoints, first.payment.payerRef], ["save", 10, 22, "Actor.barb"]);
   assert.equal(zeroHpFor(barbarian(["raging"]), system(18)).dc, 20, "two uses spent");
+  assert.equal(first.naturalMinimum, undefined);
+  // A d20 floor on its saves (Trance of Order) rides its save too.
+  const tranced = {...barbarian(["raging"]), getStatistic: () => ({totalModifier: 2}), getRollOutcomes: domains => (domains.includes("save")
+    ? [{outcome: "minimum-natural", threshold: 10}] : [])};
+  assert.equal(zeroHpFor(tranced, system(20)).naturalMinimum, 10);
 });
 
 test("Stroke of Luck (SRD): a missed attack becomes a natural 20, a critical hit, for its use", async () => {
@@ -693,4 +890,87 @@ test("Boon of Combat Prowess (SRD): a missed attack, even a natural 1, hits inst
     assert.equal(state.results.attackResolution.hits[0]?.outcome, "hit", `a ${die}: ${JSON.stringify(state.errors ?? []).slice(0, 300)}`);
     assert.ok(state.mutationPlans.some(plan => (plan.type === "resourcePayment") && (plan.payerRef === "Actor.fighter")), "its use is spent");
   }
+});
+
+test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the effect, three of a kind ending it", async () => {
+  const {createFoundryAutomationDispatcher, tallyRepeatSave, repeatFailedDefinition} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  // The tally on its own: one success ends a plain repeat; counts need that many, not in a row; no failures never ends it.
+  assert.deepEqual(tallyRepeatSave({}, true), {tally: {successes: 1, failures: 0}, ends: true});
+  assert.deepEqual(tallyRepeatSave({}, false), {tally: {successes: 0, failures: 1}, ends: false});
+  assert.deepEqual(tallyRepeatSave({successes: 3, tally: {successes: 1, failures: 4}}, true), {tally: {successes: 2, failures: 4}, ends: false});
+  assert.deepEqual(tallyRepeatSave({successes: 3, failures: 3, tally: {successes: 2, failures: 2}}, false), {tally: {successes: 2, failures: 3}, ends: true});
+
+  const petrified = [{id: "failed-1", type: "condition", conditionId: "petrified"}];
+  const indigo = {timing: "turnEnd", ability: "fortitude", dc: 17, successes: 3, failures: 3, failed: petrified};
+  const restrained = {...effect("restrained", "action:prismatic-spray", "s", indigo), statuses: new Set(["restrained"]), disabled: false};
+  const [group] = repeatSaveGroups([restrained], "turn.ended");
+  assert.deepEqual([group.successes, group.failures, group.failed, group.tally], [3, 3, petrified, undefined]);
+  const failed = repeatFailedDefinition(group);
+  assert.equal(validateActionDefinition(failed).ok, true);
+  assert.deepEqual([failed.effects, failed.tags, repeatFailedDefinition({...group, failed: undefined})], [petrified, undefined, null]);
+
+  // The dispatcher: each save rolled as its own Action, its outcome counted on the effect, the third failure petrifying.
+  const outcomes = [false, true, false, false];
+  const ran = [];
+  const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
+    const id = resolved.action.system.definition.id;
+    ran.push(id.split(":")[1]);
+    const saved = id.startsWith("action:repeat-save") ? outcomes.shift() : null;
+    const state = {status: "completed", results: (saved == null) ? {} : {saveResolution: saved ? {successes: [{}], failures: []} : {successes: [], failures: [{}]}}};
+    onComplete({state});
+    return {ok: true, state};
+  }};
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
+    resolveAction: async ({action}) => ({ok: true, action})});
+  const effects = [restrained];
+  effects.get = id => effects.find(entry => entry.id === id);
+  const deleted = [];
+  const actor = {id: "a", uuid: "Actor.a", items: [], statuses: new Set(["restrained"]), effects,
+    async updateEmbeddedDocuments(type, updates) { for ( const {_id, ...flat} of updates ) effects.get(_id).flags.wildpath.repeatTally = flat["flags.wildpath.repeatTally"]; },
+    async deleteEmbeddedDocuments(type, ids) { deleted.push(...ids); effects.splice(0, effects.length, ...effects.filter(entry => !ids.includes(entry.id))); }};
+  for ( let turn = 0; turn < 3; turn++ ) await automation.dispatch("turn.ended", {actor});
+  assert.deepEqual([restrained.flags.wildpath.repeatTally, deleted], [{successes: 1, failures: 2}, []], "a failure, a success, a failure: still held");
+  await automation.dispatch("turn.ended", {actor});
+  assert.deepEqual(ran, ["repeat-save", "repeat-save", "repeat-save", "repeat-save", "repeat-failed"], "the third failure gives its Petrified");
+  assert.deepEqual(deleted, ["restrained"], "and ends the Restrained");
+
+  // Its Petrified failing to land keeps the Restrained and its tally, so the next failure tries again.
+  const held = {...effect("restrained", "action:prismatic-spray", "s", indigo), statuses: new Set(["restrained"]), disabled: false};
+  held.flags.wildpath.repeatTally = {successes: 0, failures: 2};
+  effects.push(held);
+  outcomes.push(false);
+  const refusing = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}},
+    coordinator: {resolveAuthorityAction: async args => (args.resolved.action.system.definition.id.startsWith("action:repeat-failed")
+      ? (args.onComplete({state: {status: "failed"}}), {ok: false, state: {status: "failed"}}) : coordinator.resolveAuthorityAction(args))},
+    resolveAction: async ({action}) => ({ok: true, action})});
+  deleted.length = 0;
+  await refusing.dispatch("turn.ended", {actor});
+  assert.deepEqual([deleted, held.flags.wildpath.repeatTally], [[], {successes: 0, failures: 2}], "the Restrained is kept");
+});
+
+test("a counted repeat's counts and its failed effects are validated, and kept on the effect as it lands", () => {
+  const fumes = {schemaVersion: 1, id: "action:fumes", label: "Burnt Othur Fumes", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 13}},
+    effects: [{id: "effect-1", type: "effect", name: "Burnt Othur Fumes", ruleElements: [], saveOutcomePolicy: "failure", repeatSave: "turnStart",
+      repeatDamage: [{id: "repeat-damage-1", expression: {type: "dice", number: 1, faces: 6}, damageType: "poison"}],
+      metadata: {repeatSave: {successes: 3}}}]};
+  assert.equal(validateActionDefinition(fumes).ok, true);
+  const counted = repeatSave => ({...fumes, effects: [{...fumes.effects[0], metadata: {repeatSave}}]});
+  for ( const [repeatSave, path] of [[{successes: 0}, "successes"], [{failures: 1.5}, "failures"], [{successes: "3"}, "successes"],
+    [{failed: [{id: "x", type: "condition", conditionId: "petrified"}]}, "failed"], [{failures: 3, failed: {}}, "failed"]] ) {
+    assert.deepEqual(validateActionDefinition(counted(repeatSave)).errors.map(entry => entry.path), [`effects.0.metadata.repeatSave.${path}`], path);
+  }
+  assert.deepEqual(validateActionDefinition(counted({failures: 3, failed: [{id: "x", type: "condition"}]})).errors.map(entry => entry.path),
+    ["effects.0.metadata.repeatSave.failed.0.conditionId"], "its failed rows are effect rows");
+  assert.deepEqual(validateActionDefinition({...fumes, effects: [{...fumes.effects[0], metadata: {holdsRests: []}}]}).errors.map(entry => entry.path),
+    ["effects.0.metadata.holdsRests"]);
+  const plan = planStagedActionResolution({id: "resolution:fumes", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    action: {id: fumes.id, type: "action", name: fumes.label, system: {definition: fumes}}, source: {actorId: "actor-source"},
+    targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}]});
+  const request = plan.state.pendingRequests[0];
+  const done = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
+    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
+      type: request.payload.rollRequest.type, natural: 3, total: 3}}});
+  const repeat = done.state.mutationPlans.find(entry => entry.metadata?.repeatSave)?.metadata.repeatSave;
+  assert.deepEqual([repeat.timing, repeat.ability, repeat.dc, repeat.successes, repeat.damage.length], ["turnStart", "fortitude", 13, 3, 1]);
 });

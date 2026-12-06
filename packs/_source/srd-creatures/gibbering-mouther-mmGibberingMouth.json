@@ -64,8 +64,30 @@
       "img": "icons/magic/earth/barrier-stone-explosion-red.webp",
       "system": {
         "active": true,
-        "description": "<p>The ground in a 10-foot Emanation originating from the Gibbering Mouther is Difficult.</p>",
-        "ruleElements": []
+        "description": "<p>The ground in a 10-foot Emanation originating from the Gibbering Mouther is Difficult Terrain.</p>",
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "aberrant-ground",
+            "type": "CarriedArea",
+            "data": {
+              "label": "Aberrant Ground",
+              "area": {
+                "shape": "emanation",
+                "size": {
+                  "value": 10,
+                  "unit": "ft"
+                },
+                "persistence": {
+                  "difficultTerrain": {
+                    "types": []
+                  },
+                  "triggers": []
+                }
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -81,9 +103,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "\"Place Emanation\" is passive or triggered: not automated"
-            ]
+            "notes": []
           }
         }
       }
@@ -97,7 +117,175 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">The gibbering mouther babbles incoherently while it doesn't have the Incapacitated condition.</p><p><em>Wisdom Saving Throw:</em> DC 10, any creature that starts its turn within 20 feet of the gibbering mouther while it is babbling.</p><p><em>Failure:</em> The target rolls 1d8 to determine what it does during the current turn:</p><p class=\"feature-trait\"><strong>1–4.</strong> The target does nothing.</p><p class=\"feature-trait\"><strong>5–6.</strong> The target takes no action or Bonus Action and uses all its movement to move in a random direction.</p><p class=\"feature-trait\"><strong>7–8.</strong> The target makes a melee attack against a randomly determined creature within its reach or does nothing if it can't make such an attack.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "turn-gibbering",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.started",
+              "predicate": {
+                "missingCondition": "incapacitated"
+              },
+              "around": {
+                "radius": 20,
+                "affects": "others",
+                "on": "others"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-gibbering",
+                "label": "Gibbering",
+                "costs": {
+                  "allOf": []
+                },
+                "configuration": [
+                  {
+                    "id": "behavior",
+                    "type": "option",
+                    "label": "Gibbering",
+                    "required": true,
+                    "options": [
+                      {
+                        "id": "r1",
+                        "label": "1–4",
+                        "range": [
+                          1,
+                          4
+                        ]
+                      },
+                      {
+                        "id": "r5",
+                        "label": "5–6",
+                        "range": [
+                          5,
+                          6
+                        ]
+                      },
+                      {
+                        "id": "r7",
+                        "label": "7–8",
+                        "range": [
+                          7,
+                          8
+                        ]
+                      }
+                    ],
+                    "effects": [
+                      {
+                        "type": "keepEffect",
+                        "effectIds": [
+                          "row-1",
+                          "row-2",
+                          "row-3"
+                        ],
+                        "keep": {
+                          "r1": [
+                            "row-1"
+                          ],
+                          "r5": [
+                            "row-2"
+                          ],
+                          "r7": [
+                            "row-3"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "draw": {
+                  "choiceId": "behavior",
+                  "formula": "1d8",
+                  "perTarget": true
+                },
+                "save": {
+                  "ability": "wits",
+                  "dc": {
+                    "value": 10
+                  }
+                },
+                "effects": [
+                  {
+                    "id": "row-1",
+                    "type": "effect",
+                    "name": "Gibbering (1–4)",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "no-actions",
+                        "type": "ResourceCap",
+                        "data": {
+                          "resources": [
+                            "action",
+                            "bonus",
+                            "reaction"
+                          ],
+                          "maximum": 0
+                        }
+                      },
+                      {
+                        "schemaVersion": 1,
+                        "id": "no-movement",
+                        "type": "ResourceCap",
+                        "data": {
+                          "resources": [
+                            "movement"
+                          ],
+                          "maximum": 0
+                        }
+                      }
+                    ],
+                    "duration": {
+                      "value": 0,
+                      "units": "turns",
+                      "expiry": "turnEnd"
+                    },
+                    "saveOutcomePolicy": "failure"
+                  },
+                  {
+                    "id": "row-2",
+                    "type": "effect",
+                    "name": "Gibbering (5–6)",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "no-actions",
+                        "type": "ResourceCap",
+                        "data": {
+                          "resources": [
+                            "action",
+                            "bonus"
+                          ],
+                          "maximum": 0
+                        }
+                      }
+                    ],
+                    "duration": {
+                      "value": 0,
+                      "units": "turns",
+                      "expiry": "turnEnd"
+                    },
+                    "saveOutcomePolicy": "failure"
+                  },
+                  {
+                    "id": "row-3",
+                    "type": "effect",
+                    "name": "Gibbering (7–8)",
+                    "ruleElements": [],
+                    "duration": {
+                      "value": 0,
+                      "units": "turns",
+                      "expiry": "turnEnd"
+                    },
+                    "saveOutcomePolicy": "failure"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -114,8 +302,7 @@
           },
           "conversion": {
             "notes": [
-              "\"save\" is passive or triggered: not automated",
-              "\"Roll d8\" is passive or triggered: not automated"
+              "draw: what else its result's text says is by hand"
             ]
           }
         }
@@ -356,9 +543,7 @@
       },
       "conversion": {
         "notes": [
-          "Aberrant Ground: \"Place Emanation\" is passive or triggered: not automated",
-          "Gibbering: \"save\" is passive or triggered: not automated",
-          "Gibbering: \"Roll d8\" is passive or triggered: not automated"
+          "Gibbering: draw: what else its result's text says is by hand"
         ]
       }
     }

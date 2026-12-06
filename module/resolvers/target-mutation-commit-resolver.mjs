@@ -8,6 +8,7 @@ import {
 } from "./durability-resolver.mjs";
 import {
   commitConditionEffectMutationPlan,
+  endEffectsAfterCommit,
   rollbackConditionEffectMutationPlan
 } from "./condition-effect-commit-resolver.mjs";
 
@@ -29,6 +30,7 @@ export function prepareTargetMutationCommitOperations({
   rollbackPlan=null,
   persistencePort=null,
   snapshotActor=null,
+  commitOperation=null,
   metadata={}
 }={}) {
   if ( !mutationPlans.length ) {
@@ -88,21 +90,30 @@ export function prepareTargetMutationCommitOperations({
       ...(((typeof snapshotActor === "function") && (innerPlan?.type !== "conditionEffect")) ? {
         commit: async operation => serializeActorWrite(actor, async () => {
           const plan = rebaseActorDurabilityMutationPlan(snapshotActor(actor), innerPlan);
-          if ( !await commitActorDurabilityMutationPlan(actor, plan, {persistencePort}) ) throw new Error("Target Actor commit adapter returned false.");
+          if ( !await commitActorDurabilityMutationPlan(actor, plan, {persistencePort, deferEndings: true}) ) throw new Error("Target Actor commit adapter returned false.");
           operation.updates = clonePlain(plan.updates);
           operation.metadata.mutationPlan = clonePlain({...mutationPlan, plan});
           // What landed, for a rollback: the document may have refused part of it (no healing under Chill Touch).
           commitResult = {ok: true, plan, landed: snapshotActor(actor)};
           return true;
         }),
+        // Its last Temporary Hit Points gone: what lasts while it has them ends once the whole transaction has committed,
+        // so a rolled-back Action, its Temporary Hit Points restored, never ended it (Armor of Agathys).
+        afterCommit: () => {
+          const temporary = commitResult?.plan?.temporary;
+          if ( (Number(temporary?.from) > 0) && (Number(temporary?.to) === 0) ) actor.endTemporaryHealthEffects?.()
+            ?.catch?.(error => console.warn("Wild Path | Ending effects on lost Temporary Hit Points failed", error));
+        },
         rollback: operation => serializeActorWrite(actor, () => rollbackActorUpdateOperation({...operation,
           rollbackUpdates: revertActorDurabilityMutationPlan(snapshotActor(actor), commitResult.plan, commitResult.landed)}))
       } : {
         commit: async () => {
-          commitResult = await commitPlan(actor, innerPlan, mutationPlan, {persistencePort});
+          commitResult = await commitPlan(actor, innerPlan, mutationPlan, {persistencePort, deferEndings: true,
+            ...(commitOperation ? {operation: commitOperation} : {})});
           if ( commitResult?.ok === false ) throw new Error(commitResult.reason ?? commitResult.code ?? "Target mutation commit failed.");
           return commitResult !== false;
         },
+        afterCommit: () => endEffectsAfterCommit(commitResult),
         ...(rollbackCommitPlan ? {
           rollback: () => rollbackCommitPlan(actor, innerPlan, mutationPlan, commitResult)
         } : {})
@@ -295,8 +306,8 @@ function normalizeAuthorityResult(result) {
   };
 }
 
-async function defaultCommitPlan(actor, mutationPlan, _outerMutationPlan=null, {persistencePort=null}={}) {
-  if ( mutationPlan?.type === "conditionEffect" ) return commitConditionEffectMutationPlan(actor, mutationPlan, {persistencePort});
+async function defaultCommitPlan(actor, mutationPlan, _outerMutationPlan=null, {persistencePort=null, deferEndings=false, operation=null}={}) {
+  if ( mutationPlan?.type === "conditionEffect" ) return commitConditionEffectMutationPlan(actor, mutationPlan, {persistencePort, deferEndings, operation});
   return commitActorDurabilityMutationPlan(actor, mutationPlan, {persistencePort});
 }
 

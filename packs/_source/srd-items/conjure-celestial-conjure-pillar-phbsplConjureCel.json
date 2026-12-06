@@ -15,7 +15,8 @@
         "school:conjuration",
         "spell:conjure-celestial",
         "component:verbal",
-        "component:somatic"
+        "component:somatic",
+        "damage:radiant"
       ],
       "costs": {
         "allOf": [
@@ -58,13 +59,286 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "scaleHealing",
+              "levelChoiceId": "spell-slot",
+              "baseLevel": 7,
+              "componentIds": [
+                "healing-light"
+              ],
+              "dice": {
+                "number": 1,
+                "faces": 12
+              }
+            },
+            {
+              "type": "scaleDamage",
+              "levelChoiceId": "spell-slot",
+              "baseLevel": 7,
+              "componentIds": [
+                "searing-light"
+              ],
+              "dice": {
+                "number": 1,
+                "faces": 12
+              }
+            }
+          ]
+        },
+        {
+          "id": "pick",
+          "type": "option",
+          "label": "Light",
+          "required": true,
+          "options": [
+            {
+              "id": "healing-light",
+              "label": "Healing Light"
+            },
+            {
+              "id": "searing-light",
+              "label": "Searing Light"
+            }
+          ],
+          "effects": [
+            {
+              "type": "keepEffect",
+              "effectIds": [
+                "healing-light",
+                "searing-light"
+              ],
+              "keep": {
+                "healing-light": [
+                  "healing-light"
+                ],
+                "searing-light": [
+                  "searing-light"
+                ]
+              }
+            }
+          ]
         }
       ],
-      "concentration": {
-        "duration": {
+      "save": {
+        "ability": "agility",
+        "dc": {
+          "valueExpression": {
+            "type": "add",
+            "terms": [
+              {
+                "type": "constant",
+                "value": 8
+              },
+              {
+                "type": "proficiency-bonus"
+              },
+              {
+                "type": "spellcasting-modifier"
+              }
+            ]
+          }
+        },
+        "id": "searing-light"
+      },
+      "damage": [
+        {
+          "id": "searing-light",
+          "expression": {
+            "type": "dice",
+            "number": 6,
+            "faces": 12
+          },
+          "damageType": "radiant",
+          "provenance": "spell-base",
+          "saveOutcomePolicy": {
+            "success": "half",
+            "failure": "full"
+          }
+        }
+      ],
+      "healing": [
+        {
+          "id": "healing-light",
+          "expression": {
+            "type": "add",
+            "terms": [
+              {
+                "type": "dice",
+                "number": 4,
+                "faces": 12
+              },
+              {
+                "type": "spellcasting-modifier"
+              }
+            ]
+          },
+          "healingType": "healing"
+        }
+      ],
+      "draw": {
+        "pick": true,
+        "choiceId": "pick",
+        "perTarget": true
+      },
+      "targeting": {
+        "type": "area",
+        "eligible": {
+          "equals": {
+            "path": "seenBySource",
+            "value": true
+          }
+        }
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 90,
+          "unit": "ft"
+        }
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
           "value": 10,
-          "units": "minutes"
+          "unit": "ft"
+        },
+        "height": {
+          "value": 40,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": true,
+          "triggers": [
+            {
+              "on": [
+                "turn.ended",
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-conjure-celestial-conjure-pillar:lasting",
+                "label": "Conjure Celestial",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:conjuration",
+                  "spell:conjure-celestial"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  },
+                  "id": "searing-light"
+                },
+                "damage": [
+                  {
+                    "id": "searing-light",
+                    "expression": {
+                      "type": "dice",
+                      "number": 6,
+                      "faces": 12
+                    },
+                    "damageType": "radiant",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ],
+                "healing": [
+                  {
+                    "id": "healing-light",
+                    "expression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "dice",
+                          "number": 4,
+                          "faces": 12
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    },
+                    "healingType": "healing"
+                  }
+                ],
+                "configuration": [
+                  {
+                    "id": "pick",
+                    "type": "option",
+                    "label": "Light",
+                    "required": true,
+                    "options": [
+                      {
+                        "id": "healing-light",
+                        "label": "Healing Light"
+                      },
+                      {
+                        "id": "searing-light",
+                        "label": "Searing Light"
+                      }
+                    ],
+                    "effects": [
+                      {
+                        "type": "keepEffect",
+                        "effectIds": [
+                          "healing-light",
+                          "searing-light"
+                        ],
+                        "keep": {
+                          "healing-light": [
+                            "healing-light"
+                          ],
+                          "searing-light": [
+                            "searing-light"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "draw": {
+                  "pick": true,
+                  "choiceId": "pick",
+                  "perTarget": true
+                },
+                "targeting": {
+                  "type": "single",
+                  "eligible": {
+                    "equals": {
+                      "path": "seenBySource",
+                      "value": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
       },
       "metadata": {
@@ -92,8 +366,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
+          "area: what else its description says is by hand"
         ]
       }
     }

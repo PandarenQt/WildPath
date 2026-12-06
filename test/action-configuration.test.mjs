@@ -8,6 +8,7 @@ import {
   resolveActionConfiguration,
   validateResolvedActionConfiguration
 } from "../module/helpers/action-configuration.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 function actorSystem(overrides={}) {
   return {
@@ -411,6 +412,41 @@ test("a lasting area's repeat grows with the slot too: Moonbeam at 3rd level rep
     "the stored definition is untouched");
 });
 
+test("what a wall's opened sections leave grows with the slot too: Frigid Air at 7th level is 6d6 (sections.leaves)", () => {
+  const frigid = {id: "frigid-air", expression: {type: "dice", number: 5, faces: 6}, damageType: "cold"};
+  const definition = {schemaVersion: 1, id: "action:ice-wall", tags: ["spell"], costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "wall", size: {value: 100, unit: "ft"}, persistence: {blocks: ["move"], sections: {size: 10, ac: 12, hp: 30,
+      leaves: {triggers: [{on: ["area.entered", "area.exited"], once: "turn", action: {schemaVersion: 1, id: "action:frigid-air",
+        costs: {allOf: []}, save: {ability: "fortitude", dc: {value: 15}}, damage: [frigid]}}]}}}},
+    save: {ability: "agility", dc: {value: 15}}, damage: [{id: "damage-1", expression: {type: "dice", number: 10, faces: 6}, damageType: "cold"}],
+    configuration: [{id: "spell-slot", type: ACTION_CHOICE_TYPES.RESOURCE, required: true,
+      cost: {anyOf: [[{capability: "spell-slot.6", amount: 1}], [{capability: "spell-slot.7", amount: 1}]]},
+      levelByResourceId: {"spell-slot.6": 6, "spell-slot.7": 7},
+      effects: [{type: "scaleDamage", levelChoiceId: "spell-slot", baseLevel: 6, componentIds: ["damage-1"], dice: {number: 2, faces: 6}},
+        {type: "scaleDamage", levelChoiceId: "spell-slot", baseLevel: 6, componentIds: ["frigid-air"], dice: {number: 1, faces: 6}}]}]};
+  const pools = [6, 7].map(level => ({id: `spell-slot.${level}`, label: `Level ${level} Spell Slot`, value: 1, max: 1}));
+  const at = resourceId => resolveActionConfiguration({definition, actorSystem: actorSystem({pools}), choices: {"spell-slot": {resourceId}}})
+    .configuration.effectiveDefinition;
+  const leaves = effective => effective.area.persistence.sections.leaves.triggers[0].action.damage[0].expression.number;
+  assert.deepEqual([at("spell-slot.6").damage[0].expression.number, leaves(at("spell-slot.6"))], [10, 5], "its own level adds nothing");
+  assert.deepEqual([at("spell-slot.7").damage[0].expression.number, leaves(at("spell-slot.7"))], [12, 6], "each its own dice a level");
+  assert.equal(frigid.expression.number, 5, "the stored definition is untouched");
+});
+
+test("a GM card entry's damage grows with the slot too (gmPrompt)", () => {
+  const objects = {id: "objects", expression: {type: "dice", number: 2, faces: 8}, damageType: "thunder"};
+  const definition = {schemaVersion: 1, id: "action:shatter", tags: ["spell"], costs: {allOf: []},
+    save: {ability: "fortitude", dc: {value: 13}}, damage: [{id: "damage-1", expression: {type: "dice", number: 3, faces: 8}, damageType: "thunder"}],
+    gmPrompt: [{for: "picked", action: {schemaVersion: 1, id: "action:shatter:objects", costs: {allOf: []}, damage: [objects]}}],
+    configuration: [{id: "spell-slot", type: ACTION_CHOICE_TYPES.RESOURCE, required: true,
+      cost: {anyOf: [[{capability: "spell-slot.3", amount: 1}]]}, levelByResourceId: {"spell-slot.3": 3},
+      effects: [{type: "scaleDamage", levelChoiceId: "spell-slot", baseLevel: 2, componentIds: ["damage-1", "objects"], dice: {number: 1, faces: 8}}]}]};
+  const result = resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {"spell-slot": {resourceId: "spell-slot.3"}}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(result.configuration.effectiveDefinition.gmPrompt[0].action.damage[0].expression, {type: "dice", number: 3, faces: 8});
+  assert.equal(objects.expression.number, 2, "the stored definition is untouched");
+});
+
 test("a summon's carried area grows with the slot too: Flaming Sphere at 3rd level burns 3d6 (summon.area)", () => {
   const definition = {schemaVersion: 1, id: "action:sphere", tags: ["spell"], costs: {allOf: []},
     summon: {actorRef: "Actor.sphere", count: 1, area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {
@@ -474,6 +510,125 @@ test("a keepEffect option keeps its whole group (one dnd5e effect may be several
     choices: {"effect-choice": "effect-option-1"}});
   assert.equal(resolved.ok, true, JSON.stringify(resolved.errors));
   assert.deepEqual(resolved.configuration.effectiveDefinition.effects.map(entry => entry.id), ["effect-1", "effect-2"]);
+});
+
+/** A lasting area's trigger, its Action's effect rows `effects`. */
+const areaTrigger = (id, effects=[], extra={}) => ({...(id ? {id} : {}), on: ["area.entered"], ...extra,
+  action: {schemaVersion: 1, id: `action:${id ?? "held"}`, costs: {allOf: []}, targeting: {type: "single", required: true, count: 1}, effects}});
+
+test("bindChoice reaches a lasting area: a select-many spreads into a list, a lone number stays a number (S2)", () => {
+  const definition = {schemaVersion: 1, id: "action:ward", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {
+      bars: {who: {oneOf: {path: "actor.system.details.type", values: ["{{creature-types}}", "dragon"]}}},
+      triggers: [areaTrigger("mark", [{id: "mark", type: "effect", name: "Mark", ruleElements: [], metadata: {level: "{{power}}", note: "at {{power}}"}}])]}},
+    effects: [{id: "ward", type: "effect", name: "Ward", ruleElements: [], metadata: {types: ["{{creature-types}}"]}}],
+    configuration: [
+      {id: "creature-types", type: "select-many", required: true, effects: [{type: "bindChoice"}],
+        options: ["fiend", "undead", "celestial"].map(type => ({id: type, value: type}))},
+      {id: "power", type: "number", required: true, effects: [{type: "bindChoice"}]}]};
+  const result = resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {"creature-types": ["fiend", "undead"], power: 3}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const effective = result.configuration.effectiveDefinition;
+  assert.deepEqual(effective.area.persistence.bars.who.oneOf.values, ["fiend", "undead", "dragon"], "spread into the bar's list");
+  assert.deepEqual(effective.effects[0].metadata.types, ["fiend", "undead"], "and into an effect row's");
+  assert.deepEqual(effective.area.persistence.triggers[0].action.effects[0].metadata, {level: 3, note: "at 3"},
+    "a trigger's Action gets the number alone, the text inside a string");
+  assert.deepEqual(definition.area.persistence.bars.who.oneOf.values, ["{{creature-types}}", "dragon"], "the stored definition is untouched");
+});
+
+test("keepEffect reaches a lasting area's triggers by id, their Actions' effect rows and what its budget leaves (S2)", () => {
+  const condition = id => ({id, type: "condition", conditionId: "restrained"});
+  const definition = {schemaVersion: 1, id: "action:sanctuary", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 15, unit: "ft"}, persistence: {
+      triggers: [areaTrigger("vines", [condition("vine-hold")]), areaTrigger("trees", [condition("tree-hold")]),
+        areaTrigger(null, [condition("effect-2"), condition("effect-3"), condition("other")])],
+      budget: {springs: 1, leaves: {shape: "radial", size: {value: 10, unit: "ft"},
+        persistence: {triggers: [areaTrigger("burst"), areaTrigger("embers")]}}}}},
+    effects: [condition("effect-1")],
+    configuration: [{id: "effect-choice", type: "option", required: true,
+      options: [{id: "vines", value: "vines"}, {id: "trees", value: "trees"}],
+      effects: [{type: "keepEffect", effectIds: ["vines", "trees", "effect-2", "effect-3", "burst", "embers"],
+        keep: {vines: ["vines", "effect-2", "burst"], trees: ["trees", "effect-3", "embers"]}}]}]};
+  const result = resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {"effect-choice": "vines"}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const {area, effects} = result.configuration.effectiveDefinition;
+  assert.deepEqual(area.persistence.triggers.map(trigger => trigger.id ?? null), ["vines", null], "the other option's trigger is dropped");
+  assert.deepEqual(area.persistence.triggers[1].action.effects.map(entry => entry.id), ["effect-2", "other"],
+    "an id-less trigger stays, its Action keeping the chosen row and the unlisted one");
+  assert.deepEqual(area.persistence.budget.leaves.persistence.triggers.map(trigger => trigger.id), ["burst"], "what it leaves too");
+  assert.deepEqual(effects.map(entry => entry.id), ["effect-1"], "an unlisted effect row is untouched");
+  assert.equal(definition.area.persistence.triggers.length, 3, "the stored definition is untouched");
+});
+
+test("a kept id repeated on each of a zone's events is one part: every copy is kept or dropped together (S2)", () => {
+  const hold = id => ({id, type: "condition", conditionId: "restrained"});
+  // A held zone puts its chosen effect on entering and on a turn starting in it, one row id on each (as Grease and Web do).
+  const definition = {schemaVersion: 1, id: "action:sanctuary", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "cube", size: {value: 15, unit: "ft"}, persistence: {triggers: [areaTrigger(null, [hold("vines"), hold("trees")]),
+      areaTrigger(null, [hold("vines"), hold("trees")], {on: ["turn.started"]})]}},
+    effects: [hold("vines"), hold("trees")],
+    configuration: [{id: "pick", type: "option", required: true, options: [{id: "vines", value: "vines"}, {id: "trees", value: "trees"}],
+      effects: [{type: "keepEffect", effectIds: ["vines", "trees"]}]}]};
+  assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
+  const result = resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {pick: "trees"}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const {area, effects} = result.configuration.effectiveDefinition;
+  assert.deepEqual([effects, ...area.persistence.triggers.map(trigger => trigger.action.effects)].map(rows => rows.map(entry => entry.id)),
+    [["trees"], ["trees"], ["trees"]]);
+});
+
+test("keepEffect reaches what a wall's opened section leaves, a summon's carried area and a trigger's damage (S2)", () => {
+  const air = (id, damageType) => ({...areaTrigger(id), action: {schemaVersion: 1, id: `action:${id}`, costs: {allOf: []},
+    damage: [{id: `${id}-damage`, expression: {type: "dice", number: 2, faces: 6}, damageType}]}});
+  const keep = {type: "keepEffect", effectIds: ["fire-air", "cold-air", "fire-air-damage", "cold-air-damage"],
+    keep: {fire: ["fire-air", "fire-air-damage"], cold: ["cold-air", "cold-air-damage"]}};
+  const configuration = [{id: "element", type: "option", required: true, options: [{id: "fire", value: "fire"}, {id: "cold", value: "cold"}], effects: [keep]}];
+  const run = definition => resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {element: "cold"}});
+  const wall = run({schemaVersion: 1, id: "action:wall", costs: {allOf: []}, targeting: {type: "area"}, configuration,
+    area: {shape: "wall", size: {value: 100, unit: "ft"}, persistence: {blocks: ["move"],
+      sections: {size: 10, ac: 12, hp: 30, leaves: {triggers: [air("fire-air", "fire"), air("cold-air", "cold")]}}}}});
+  assert.equal(wall.ok, true, JSON.stringify(wall.errors));
+  assert.deepEqual(wall.configuration.effectiveDefinition.area.persistence.sections.leaves.triggers.map(trigger => trigger.id), ["cold-air"]);
+  const sphere = run({schemaVersion: 1, id: "action:sphere", costs: {allOf: []}, configuration,
+    summon: {actorRef: "Actor.sphere", count: 1, area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {
+      triggers: [{...air("fire-air", "fire"), on: ["turn.ended"]}, {on: ["turn.ended"], action: {schemaVersion: 1, id: "action:both",
+        costs: {allOf: []}, damage: [air("fire-air", "fire").action.damage[0], air("cold-air", "cold").action.damage[0]]}}]}}}});
+  assert.equal(sphere.ok, true, JSON.stringify(sphere.errors));
+  const triggers = sphere.configuration.effectiveDefinition.summon.area.persistence.triggers;
+  assert.deepEqual(triggers.map(trigger => trigger.id ?? null), [null], "the carried area's other trigger is dropped");
+  assert.deepEqual(triggers[0].action.damage.map(entry => entry.id), ["cold-air-damage"], "and a trigger Action's other damage");
+});
+
+test("bindChoice reaches a summon's carried area (S2)", () => {
+  const definition = {schemaVersion: 1, id: "action:sphere", costs: {allOf: []},
+    summon: {actorRef: "Actor.sphere", count: 1, area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {
+      triggers: [{on: ["turn.ended"], action: {schemaVersion: 1, id: "action:sphere:burn", costs: {allOf: []},
+        effects: [{id: "mark", type: "effect", name: "Mark", ruleElements: [], metadata: {level: "{{power}}"}}]}}]}}},
+    configuration: [{id: "power", type: "number", required: true, effects: [{type: "bindChoice"}]}]};
+  const result = resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {power: 3}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.configuration.effectiveDefinition.summon.area.persistence.triggers[0].action.effects[0].metadata.level, 3);
+});
+
+test("an upcast reaches what a spent budget leaves, and a worked-out dice count keeps its expression (S2)", () => {
+  const ticks = {type: "context", path: "area.ticks"};
+  const definition = {schemaVersion: 1, id: "action:bead", tags: ["spell"], costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 20, unit: "ft"}, persistence: {
+      triggers: [{on: ["turn.ended"], action: {schemaVersion: 1, id: "action:bead:grow", costs: {allOf: []},
+        damage: [{id: "bead", expression: {type: "dice", number: ticks, faces: 6}, damageType: "fire"}]}}],
+      budget: {springs: 1, leaves: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {triggers: [{on: ["turn.started"],
+        action: {schemaVersion: 1, id: "action:bead:embers", costs: {allOf: []},
+          damage: [{id: "embers", expression: {type: "dice", number: 2, faces: 6}, damageType: "fire"}]}}]}}}}},
+    configuration: [{id: "spell-slot", type: ACTION_CHOICE_TYPES.RESOURCE, required: true,
+      cost: {anyOf: [[{capability: "spell-slot.5", amount: 1}]]}, levelByResourceId: {"spell-slot.5": 5},
+      effects: [{type: "scaleDamage", levelChoiceId: "spell-slot", baseLevel: 4, componentIds: ["bead", "embers"], dice: {number: 1, faces: 6}}]}]};
+  const result = resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {"spell-slot": {resourceId: "spell-slot.5"}}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const {persistence} = result.configuration.effectiveDefinition.area;
+  assert.deepEqual(persistence.triggers[0].action.damage[0].expression, {type: "dice", number: {type: "add", terms: [ticks, 1]}, faces: 6},
+    "its ticks plus one die, not one die plus one");
+  assert.deepEqual(persistence.budget.leaves.persistence.triggers[0].action.damage[0].expression, {type: "dice", number: 3, faces: 6});
+  assert.deepEqual(definition.area.persistence.triggers[0].action.damage[0].expression.number, ticks, "the stored definition is untouched");
 });
 
 test("a chosen damage type reaches a lasting area's repeat too (Spirit Guardians' necrotic)", async () => {
@@ -577,6 +732,7 @@ test("an enchantment picks one of its creature's own weapons, and binds it and t
   const [rule] = resolved.configuration.effectiveDefinition.effects[0].ruleElements;
   assert.deepEqual(rule.predicate, {tagsAny: ["weapon:sword"]});
   assert.deepEqual(rule.data.valueExpression.key, {type: "constant", value: 4}, "the slot's level, a number");
+  assert.equal(resolved.configuration.effectiveDefinition.effects[0].magicWeapon, "sword", "the weapon it makes magical (Q109)");
   const forged = resolveActionConfiguration({definition: read.definition, actorSystem,
     choices: {"spell-slot": {resourceId: "spell-slot.4"}, weapon: "someone-elses"}});
   assert.equal(forged.ok, false, "not one of its weapons");
@@ -644,6 +800,133 @@ test("Restoring Touch adds its conditions to Lay on Hands: 5 points each, ended 
   const plain = read(false).definition;
   assert.equal(resolveActionConfiguration({definition: plain, actorSystem: system(12), choices: {points: 0}}).ok, false,
     "without Restoring Touch, 0 points is refused");
+});
+
+test("a declined \"you can\" does nothing: every part that acts is dropped, a later choice's too; only its identity, aim and choices stay", () => {
+  // The use choice first and a restoring choice after it (Arcane Recovery's shape), on an Action that does everything.
+  const definition = {schemaVersion: 1, id: "action:everything", slug: "everything", label: "Everything", tags: ["spell"],
+    costs: {allOf: [{capability: "reaction", amount: 1}]}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1}, targetChoice: {from: "creatures", range: 60},
+    attack: {type: "spell", statistic: "attack.spell"}, save: {ability: "wisdom", dc: {value: 15}}, check: {skill: "athletics", dc: {value: 15}},
+    damage: [{id: "fire", expression: {type: "constant", value: 5}, damageType: "fire"}],
+    effects: [{id: "prone", type: "condition", conditionId: "prone"}], transform: {formRef: "Actor.wolf"},
+    summon: {actorRef: "Actor.wolf", count: 1}, push: {distance: 10}, ends: {statuses: ["charmed"]}, metadata: {spellLevel: 2},
+    configuration: [
+      {id: "use", type: "option", label: "Use", required: true, defaultValue: "use",
+        options: [{id: "use", label: "Use it", value: "use"}, {id: "decline", label: "Not now", value: "decline"}], effects: [{type: "decline"}]},
+      {id: "slot", type: "option", label: "Slot", required: false,
+        options: [{id: "third", label: "3rd", value: 3, effects: [{type: "restore", resourceId: "spell-slot.3", amount: 1}]}]}]};
+  const system = actorSystem({pools: [{id: "spell-slot.3", value: 0, max: 1}]});
+  const declined = resolveActionConfiguration({definition, actorSystem: system, choices: {use: "decline", slot: 3}});
+  assert.equal(declined.ok, true, JSON.stringify(declined.errors));
+  const effective = declined.configuration.effectiveDefinition;
+  for ( const key of ["attack", "save", "check", "transform", "summon", "push", "ends", "restores"] ) {
+    assert.ok(!effective[key], `${key} dropped`);
+  }
+  assert.deepEqual([effective.damage, effective.effects, effective.costs.allOf], [[], [], []]);
+  assert.deepEqual([effective.id, effective.slug, effective.label, effective.tags, effective.targeting.type, effective.targetChoice.from, effective.range.type,
+    effective.configuration.map(choice => choice.id), effective.metadata.spellLevel],
+  ["action:everything", "everything", "Everything", ["spell"], "single", "creatures", "ranged", ["use", "slot"], 2]);
+
+  const used = resolveActionConfiguration({definition, actorSystem: system, choices: {use: "use", slot: 3}});
+  assert.equal(used.ok, true, JSON.stringify(used.errors));
+  const kept = used.configuration.effectiveDefinition;
+  assert.deepEqual([kept.save.ability, kept.transform.formRef, kept.summon.actorRef, kept.push.distance, kept.ends.statuses,
+    kept.targetChoice.from, kept.restores.map(entry => entry.resourceId), kept.costs.allOf.map(cost => cost.capability)],
+  ["wisdom", "Actor.wolf", "Actor.wolf", 10, ["charmed"], "creatures", ["spell-slot.3"], ["reaction"]], "not declined: unchanged");
+});
+
+test("a declined \"you can\" area Action keeps its area's shape (still valid and placeable) but not the lasting area it would leave", async () => {
+  const {startsConcentration} = await import("../module/helpers/action-definitions.mjs");
+  const definition = {schemaVersion: 1, id: "action:cloud", label: "Cloud", costs: {allOf: []}, targeting: {type: "area", required: true},
+    area: {shape: "sphere", size: {value: 20, unit: "ft"}, persistence: {concentration: true, triggers: []}},
+    save: {ability: "fortitude", dc: {value: 15}},
+    configuration: [{id: "use", type: "option", label: "Use", required: true, defaultValue: "use",
+      options: [{id: "use", label: "Use it", value: "use"}, {id: "decline", label: "Not now", value: "decline"}], effects: [{type: "decline"}]}]};
+  const declined = resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {use: "decline"}});
+  assert.equal(declined.ok, true, JSON.stringify(declined.errors));
+  const effective = declined.configuration.effectiveDefinition;
+  assert.deepEqual([effective.targeting.type, effective.area.shape, effective.area.size.value, effective.area.persistence ?? null, effective.save ?? null],
+    ["area", "sphere", 20, null, null]);
+  assert.equal(startsConcentration(effective), false, "it starts no concentration");
+  assert.equal(definition.area.persistence.concentration, true, "the Action as written is untouched");
+});
+
+test("Fast Hands (Q63) lets a magic item's Action-cost use cost a Bonus Action; never a spell, a weapon's attack, a feature's, or a Bonus Action", async () => {
+  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const fs = await import("node:fs");
+  const pack = file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}.json`, "utf8"));
+  const hands = pack("fast-hands-use-an-object-1zgmeh1lyy66t000");
+  // Each Action as its creature holds it, brought by an Item of type `by` (`flags.wildpath.grantedBy`): a gear Item's own.
+  const read = (file, items=[hands], by="gear") => {
+    const item = pack(file);
+    return actionDefinitionFromItem({id: item._id, type: "action", name: item.name, system: item.system,
+      flags: {...item.flags, wildpath: {...item.flags.wildpath, ...(by ? {grantedBy: "granter"} : {})}},
+      actor: {items: [...items, {id: "granter", type: by}]}}).definition;
+  };
+  const offered = (file, items, by) => (read(file, items, by).configuration ?? []).some(choice => choice.id === "fast-hands");
+  assert.equal(offered("elemental-gem-red-corundum-dmgRedElementalG"), true, "a magic item's Magic action");
+  assert.equal(offered("ring-of-the-ram-attack-dmgRingOfTheRam0"), true, "an item's own spell attack is a use of the item, not a spell");
+  assert.equal(offered("elemental-gem-red-corundum-dmgRedElementalG", []), false, "not without Fast Hands");
+  assert.equal(offered("breath-weapon-breath-weapon-cone-phbsptBreathWeap", undefined, "species"), false, "a species' magical Action");
+  assert.equal(offered("elemental-gem-red-corundum-dmgRedElementalG", undefined, null), false, "an Action no gear brought");
+  for ( const [file, why] of [["wand-of-fireballs-fireball-1jmo8r3pdhyg3000", "a spell cast from it (Q121's default)"],
+    ["dagger-of-venom-attack-dmgDaggerOfVenom", "a magic weapon's attack (the Attack action)"], ["potion-of-healing-dmgPotionOfHeali", "already a Bonus Action"],
+    ["longsword-phbwepLongsword0", "not magical"], ["portable-hole-escape-check-s2klun1hcgkuv000", "an ability check, not a Magic action"],
+    ["dimensional-shackles-attempt-escape-rrc3te1blwdc0000", "an escape check either"],
+    ["fast-hands-use-an-object-1zgmeh1lyy66t000", "its own Action"]] ) assert.equal(offered(file), false, why);
+  const definition = read("elemental-gem-red-corundum-dmgRedElementalG");
+  const system = actorSystem({pools: [{id: "elemental-gem-red-corundum", value: 1, max: 1}]});
+  const paid = choice => {
+    const resolved = resolveActionConfiguration({definition, actorSystem: system, choices: {"fast-hands": choice}});
+    assert.equal(resolved.ok, true, JSON.stringify(resolved.errors));
+    return resolved.configuration.effectiveDefinition.costs.allOf.map(cost => cost.capability);
+  };
+  assert.deepEqual(paid("bonus-action"), ["bonus-action", "elemental-gem-red-corundum"], "a Bonus Action, and still the gem itself");
+  assert.deepEqual(paid("no"), ["action", "elemental-gem-red-corundum"], "the Action stays its default");
+});
+
+test("Rage of the Wilds (Q62) is chosen as Rage starts: each option adds to Rage's own effect, so it lasts and ends with that Rage", async () => {
+  const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const fs = await import("node:fs");
+  const rage = JSON.parse(fs.readFileSync("packs/_source/srd-items/rage-phbbrbRage000000.json", "utf8"));
+  const [eagle] = convertItem({_id: "ragewilds0000001", name: "Rage of the Wilds", type: "feat", img: "icons/svg/walk.svg", effects: [],
+    system: {source: {license: "CC-BY-4.0", rules: "2024", book: ""}, identifier: "rage-of-the-wilds", activation: {type: "bonus"}, range: {},
+      target: {affects: {}, template: {}}, description: {value: "<p><strong>Eagle.</strong> While your Rage is active, you can take a Bonus "
+        + "Action to take both of those actions.</p>"}, activities: {a: {_id: "actEagle", type: "utility", name: "Eagle",
+        activation: {type: "bonus", override: false}, range: {override: false}, target: {affects: {}, template: {}}, effects: [],
+        consumption: {targets: []}}}}}).items;
+  const read = items => actionDefinitionFromItem({id: "rage", type: "action", name: rage.name, flags: rage.flags, system: rage.system,
+    actor: {items}}).definition;
+  assert.equal((read([]).configuration ?? []).some(choice => choice.id === "rage-of-the-wilds"), false, "not without the feature");
+  const definition = read([eagle]);
+  const system = actorSystem({pools: [{id: "rage", value: 2, max: 2}]});
+  const raged = (option, using=definition) => resolveActionConfiguration({definition: using, actorSystem: system,
+    choices: {"rage-of-the-wilds": option}});
+  const effects = option => {
+    const resolved = raged(option);
+    assert.equal(resolved.ok, true, JSON.stringify(resolved.errors));
+    return resolved.configuration.effectiveDefinition.effects;
+  };
+  const [bear] = effects("bear");
+  assert.deepEqual([bear.slug, bear.statuses, bear.ruleElements.at(-1).id, bear.ruleElements.at(-1).data.damageTypes.includes("fire"),
+    ["force", "necrotic", "psychic", "radiant"].some(type => bear.ruleElements.at(-1).data.damageTypes.includes(type))],
+  ["raging", undefined, "rage-of-the-wilds-bear", true, false], "Bear's Resistances are on the Rage's own effect");
+  assert.deepEqual(effects("eagle").map(effect => [effect.slug, effect.statuses ?? null]),
+    [["raging", ["rage-eagle"]], ["disengaged", null], ["dashing", null]], "Eagle's status on the Rage, and Disengage and Dash as it starts");
+  assert.deepEqual(effects("wolf")[0].ruleElements.at(-1).data.ruleElements[0].predicate,
+    {oneOf: {path: "source.bearerTokenId", valuesPath: "attack.attackerAllies"}}, "Wolf's aura grants its bearer's allies alone");
+  // Eagle's own Bonus Action only in a Rage that took Eagle.
+  const requires = eagle.system.definition.requires;
+  assert.deepEqual([evaluatePredicate(requires, {conditions: ["raging", "rage-eagle"]}).ok, evaluatePredicate(requires, {conditions: ["raging"]}).ok],
+    [true, false]);
+  // An option adding to an effect its Action lacks is refused, not dropped.
+  const broken = {...definition, configuration: definition.configuration.map(choice => ((choice.id !== "rage-of-the-wilds") ? choice
+    : {...choice, options: choice.options.map(option => ({...option, effects: option.effects.map(effect => ((effect.type === "add-to-effect")
+      ? {...effect, effect: "missing"} : effect))}))}))};
+  assert.equal(raged("bear", broken).ok, false);
 });
 
 test("Physician's Touch adds Poisoned, until the end of the monk's next turn, to Hand of Harm's own hit offer", async () => {
@@ -727,6 +1010,99 @@ test("a number choice's maximum may read its creature (Healing Light: up to its 
   assert.equal(resolveActionConfiguration({definition, actorSystem: withPresence(8), choices: {spent: 1}}).ok, true, "at least 1");
 });
 
+test("spendAmount pools pay Hit Point Dice of mixed sizes, largest first, keeping an add's flat terms (Arcane Vigor)", () => {
+  const pools = [{resourceId: "hit-die.d10", faces: 10}, {resourceId: "hit-die.d8", faces: 8}];
+  const vigor = ({expression={type: "add", terms: [{type: "dice", number: 1, faces: 6}, {type: "spellcasting-modifier"}]},
+    hitDie=true, extra={}}={}) => ({schemaVersion: 1, id: "action:vigor", costs: {allOf: []}, targeting: {type: "self"},
+    healing: [{id: "healing-1", expression, healingType: "healing"}],
+    damage: [{id: "damage-1", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire"}], ...extra,
+    configuration: [{id: "hit-dice", type: ACTION_CHOICE_TYPES.NUMBER, label: "Dice", required: true, min: 0,
+      effects: [{type: "spendAmount", componentIds: ["healing-1"], pools, hitDie}]}]});
+  const system = {...actorSystem(), pools: [{id: "hit-die.d10", value: 1, max: 1}, {id: "hit-die.d8", value: 3, max: 3}]};
+  const configure = (choice, definition=vigor(), actor=system) => resolveActionConfiguration({definition, actorSystem: actor,
+    choices: {"hit-dice": choice}});
+  const three = configure(3);
+  assert.equal(three.ok, true, JSON.stringify(three.errors));
+  const healing = three.configuration.effectiveDefinition.healing[0];
+  assert.deepEqual(healing.expression, {type: "add", terms: [{type: "dice", number: 1, faces: 10}, {type: "dice", number: 2, faces: 8},
+    {type: "spellcasting-modifier"}]});
+  assert.deepEqual(healing.metadata.hitDie, {count: 3});
+  const costs = three.configuration.effectiveDefinition.costs.allOf.map(cost => [cost.capability, cost.amount]);
+  assert.deepEqual(costs, [["hit-die.d10", 1], ["hit-die.d8", 2]], "a requirement on each pool used");
+  // A single pool; a lone placeholder replaced whole; a minimum carried.
+  const one = configure(1, vigor({expression: {type: "constant", value: 1}, hitDie: {minimum: 1}}));
+  assert.deepEqual(one.configuration.effectiveDefinition.healing[0].expression, {type: "dice", number: 1, faces: 10});
+  assert.deepEqual(one.configuration.effectiveDefinition.healing[0].metadata.hitDie, {count: 1, minimum: 1});
+  assert.deepEqual(one.configuration.effectiveDefinition.costs.allOf.map(cost => cost.capability), ["hit-die.d10"]);
+  // Without hitDie the pools are only a cost.
+  assert.equal(configure(2, vigor({hitDie: false})).configuration.effectiveDefinition.healing[0].metadata?.hitDie, undefined);
+  // 0 drops the healing and keeps the damage; 0 with nothing else to do is refused.
+  const none = configure(0);
+  assert.equal(none.ok, true, JSON.stringify(none.errors));
+  assert.deepEqual([none.configuration.effectiveDefinition.healing.length, none.configuration.effectiveDefinition.damage.length], [0, 1]);
+  const lone = vigor();
+  delete lone.damage;
+  assert.equal(configure(0, lone).ok, false, "spending 0 leaves nothing to do");
+  // Too few in all: refused at configuration.
+  const five = configure(5);
+  assert.equal(five.ok, false);
+  assert.equal(five.errors[0].code, ACTION_CONFIGURATION_CODES.RESOURCE_UNAVAILABLE);
+  // A pool the creature lacks pays nothing: the next pays the rest.
+  const noD10 = configure(2, vigor(), {...system, pools: [{id: "hit-die.d8", value: 3, max: 3}]});
+  assert.deepEqual(noD10.configuration.effectiveDefinition.costs.allOf.map(cost => [cost.capability, cost.amount]), [["hit-die.d8", 2]]);
+});
+
+test("a number choice's maximum may read an earlier choice's slot level; one it can't work out allows nothing", () => {
+  const definition = (order="slot-first") => {
+    const slot = scalableSpellDefinition().configuration[0];
+    delete slot.effects;
+    const dice = {id: "hit-dice", type: ACTION_CHOICE_TYPES.NUMBER, label: "Dice", required: true, min: 1,
+      max: {type: "context", path: "choices.casting-resource.metadata.castingLevel"}};
+    return {...scalableSpellDefinition(), configuration: (order === "slot-first") ? [slot, dice] : [dice, slot]};
+  };
+  const cast = (slot, count, order) => resolveActionConfiguration({definition: definition(order), actorSystem: actorSystem(),
+    choices: {"casting-resource": slot, "hit-dice": count}});
+  assert.equal(cast("spell-slot.3", 4).ok, false, "4 above a 3rd-level slot");
+  assert.equal(cast("spell-slot.3", 3).ok, true, JSON.stringify(cast("spell-slot.3", 3).errors));
+  assert.equal(cast("spell-slot.4", 4).ok, true, "4 at a 4th-level slot");
+  assert.equal(cast("spell-slot.3", 1, "dice-first").ok, false, "a bound reading a later choice fails visibly");
+  const absent = resolveActionConfiguration({definition: definition(), actorSystem: actorSystem(), choices: {"hit-dice": 1}});
+  assert.equal(absent.errors.some(error => error.choiceId === "hit-dice"), true, "no slot chosen: the bound allows nothing");
+});
+
+test("a select-many's max and budget may read an earlier choice's slot level, as a number's bounds do", () => {
+  const definition = (bound, order="slot-first") => {
+    const slot = scalableSpellDefinition().configuration[0];
+    delete slot.effects;
+    const level = {type: "context", path: "choices.casting-resource.metadata.castingLevel"};
+    const many = {id: "objects", type: ACTION_CHOICE_TYPES.SELECT_MANY, label: "Objects", required: true, [bound]: level,
+      options: ["a", "b", "c", "d"].map(id => ({id, label: id, value: 1}))};
+    return {...scalableSpellDefinition(), configuration: (order === "slot-first") ? [slot, many] : [many, slot]};
+  };
+  const cast = (bound, slot, picks, order) => resolveActionConfiguration({definition: definition(bound, order),
+    actorSystem: actorSystem(), choices: {"casting-resource": slot, objects: picks}});
+  for ( const bound of ["max", "budget"] ) {
+    assert.equal(cast(bound, "spell-slot.3", ["a", "b", "c", "d"]).ok, false, `${bound}: 4 above a 3rd-level slot`);
+    assert.equal(cast(bound, "spell-slot.3", ["a", "b", "c"]).ok, true, `${bound}: 3 at a 3rd-level slot`);
+    assert.equal(cast(bound, "spell-slot.4", ["a", "b", "c", "d"]).ok, true, `${bound}: 4 at a 4th-level slot`);
+    assert.equal(cast(bound, "spell-slot.3", ["a"], "objects-first").ok, false, `${bound}: reading a later choice allows nothing`);
+  }
+});
+
+test("spendAmount with one resourceId and faces keeps an add's flat terms and stamps hitDie, as pools do", () => {
+  const definition = {schemaVersion: 1, id: "action:ki-heal", costs: {allOf: []}, targeting: {type: "self"},
+    healing: [{id: "healing-1", expression: {type: "add", terms: [{type: "dice", number: 1, faces: 8}, {type: "spellcasting-modifier"}]},
+      healingType: "healing"}],
+    configuration: [{id: "spent", type: ACTION_CHOICE_TYPES.NUMBER, label: "Dice", required: true, min: 1,
+      effects: [{type: "spendAmount", resourceId: "hit-die.d8", faces: 8, hitDie: {minimum: 1}, componentIds: ["healing-1"]}]}]};
+  const result = resolveActionConfiguration({definition, actorSystem: {...actorSystem(), pools: [{id: "hit-die.d8", value: 3, max: 3}]},
+    choices: {spent: 2}});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const healing = result.configuration.effectiveDefinition.healing[0];
+  assert.deepEqual(healing.expression, {type: "add", terms: [{type: "dice", number: 2, faces: 8}, {type: "spellcasting-modifier"}]});
+  assert.deepEqual(healing.metadata.hitDie, {count: 2, minimum: 1});
+});
+
 test("Arcane Recovery: after a Short Rest, slots whose levels add up to half its wizard level at most, none above 5", async () => {
   const fs = await import("node:fs");
   const recovery = JSON.parse(fs.readFileSync("packs/_source/srd-items/arcane-recovery-phbwzdArcaneReco.json", "utf8"));
@@ -787,4 +1163,78 @@ test("a payment sees the tags a Forbid tests an Action by, so a Dash is paid fro
     pools: [{id: "haste-extra-action", value: 1, max: 1, recovery: "turn", pays: ["action"], actions: {tagsAny: ["id:common:dash"]}}]})});
   assert.equal(result.ok, true);
   assert.deepEqual(result.configuration.selectedPaymentPlan.resources.map(entry => entry.resourceId), ["haste-extra-action"]);
+});
+
+test("a choice of its creature's own spells (optionsFrom spells): its castings that pass the predicate, each holding the slot choice to its level", async () => {
+  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const levels = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const slot = (id, base, extra={}) => ({id, type: ACTION_CHOICE_TYPES.RESOURCE, label: id, required: true,
+    cost: {anyOf: [...(extra.free ? [[]] : []), ...levels.filter(level => level >= base).map(level => [{capability: `spell-slot.${level}`, amount: 1}])]},
+    levelByResourceId: Object.fromEntries(levels.filter(level => level >= base).map(level => [`spell-slot.${level}`, level])),
+    ...(extra.free ? {metadata: {freeCastLevel: 0}} : {})});
+  const spell = (id, level, {cost="action", targeting={type: "single"}, data={}, metadata={}, system={}, flags={}}={}) => ({id, type: "action",
+    name: id, flags, system: {...system, definition: {schemaVersion: 1, id: `action:${id}`, tags: ["spell"], costs: {allOf: [{capability: cost, amount: 1}]},
+      targeting, metadata: {spellLevel: level, ...metadata}, configuration: level ? [slot("spell-slot", level)] : [], ...data}}});
+  // Contingency's own: cast at 6th level, then a spell of 5th level or lower that costs an Action and can target its caster.
+  const contingency = spell("contingency", 6, {targeting: {type: "self"}, data: {configuration: [slot("spell-slot", 6),
+    {id: "contingent", type: "select-one", label: "Contingent spell", required: true, options: [], optionsFrom: {type: "spells",
+      slotChoice: "contingent-slot", actions: {all: [{tagsAll: ["cost:action"]}, {atMost: {path: "spellLevel", value: 5}},
+        {any: [{equals: {path: "targeting.type", value: "self"}}, {all: [{oneOf: {path: "targeting.type", values: ["single", "multiple"]}},
+          {not: {equals: {path: "targeting.notSelf", value: true}}}]}]}]}}},
+    slot("contingent-slot", 1, {free: true})]}});
+  const items = [contingency, spell("stoneskin", 4), spell("fly", 3), spell("light", 0, {targeting: {type: "self"}}),
+    spell("initiate-light", 0, {flags: {wildpath: {grantedBy: "magic-initiate"}}}), {id: "magic-initiate", type: "feature", name: "Magic Initiate", system: {}},
+    spell("staff-light", 0, {flags: {wildpath: {grantedBy: "staff"}}}), {id: "staff", type: "gear", name: "Staff", system: {}},
+    spell("big", 6), spell("fireball", 3, {targeting: {type: "area"}}), spell("help-other", 2, {targeting: {type: "single", notSelf: true}}),
+    spell("quick", 1, {cost: "bonus-action", targeting: {type: "self"}}), spell("unready", 2, {system: {prepared: false}}),
+    spell("asleep", 1, {system: {active: false}}), spell("claws", 2, {metadata: {followUp: true}, data: {configuration: []}}),
+    spell("again", 2, {metadata: {followUp: true}}), spell("wand-cast", 2, {data: {configuration: []}}),
+    spell("blade-attack", 0, {data: {configuration: [{id: "cast", type: "select-one", label: "Cast", options: ["a"], fromCast: true}]}}),
+    {id: "dash", type: "action", name: "Dash", system: {definition: {schemaVersion: 1, id: "common:dash", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "self"}}}}];
+  const actor = {items, system: {pools: []}};
+  for ( const item of items ) item.actor = actor;
+  const definition = actionDefinitionFromItem(contingency).definition;
+  const contingent = definition.configuration.find(choice => choice.id === "contingent");
+  assert.deepEqual(contingent.options.map(option => option.value), ["stoneskin", "fly", "light", "initiate-light"],
+    "a feat's cantrip, but not gear's cantrip, a 6th-level, area, notSelf, Bonus Action, unprepared or inactive spell, a follow-up or a cast without a slot choice, a non-spell, nor itself");
+  assert.deepEqual(contingent.options[0].effects, [{type: "require-level", levelChoiceId: "contingent-slot", min: 4}], "its level or higher");
+  assert.deepEqual(contingent.options[2].effects, [{type: "require-level", levelChoiceId: "contingent-slot", min: 0, max: 0}], "a cantrip: no slot");
+
+  const system = (sixth=1) => actorSystem({pools: levels.map(level => ({id: `spell-slot.${level}`, label: `Level ${level}`,
+    value: (level === 6) ? sixth : 1, max: 2}))});
+  const freeOption = discoverActionConfigurationChoices({definition, actorSystem: system()}).requests
+    .find(choice => choice.id === "contingent-slot").options.find(option => !option.resources.length);
+  assert.deepEqual([freeOption.label, freeOption.labelData], ["WILDPATH.PROMPT.NoResource", undefined],
+    "a cantrip's free option (level 0) is not \"Free, at level 0\"");
+  const free = freeOption.id;
+  const configure = (picked, contingentSlot, sixth) => resolveActionConfiguration({definition, actorSystem: system(sixth),
+    choices: {"spell-slot": {resourceId: "spell-slot.6"}, contingent: picked, "contingent-slot": contingentSlot}});
+  assert.equal(configure("fly", {resourceId: "spell-slot.1"}).ok, false, "a 3rd-level spell is not stored with a 1st-level slot");
+  assert.equal(configure("fly", free).ok, false, "nor with no slot");
+  const upcast = configure("fly", {resourceId: "spell-slot.4"});
+  assert.equal(upcast.ok, true, JSON.stringify(upcast.errors));
+  assert.equal(upcast.configuration.castingLevel, 6, "Contingency's own slot comes first, so it is cast at 6th level");
+  assert.deepEqual(upcast.configuration.selectedPaymentPlan.resources.map(entry => entry.resourceId).sort(), ["economy.action", "spell-slot.4", "spell-slot.6"]);
+  assert.equal(configure("light", free).ok, true, "a cantrip with no slot");
+  assert.equal(configure("light", {resourceId: "spell-slot.1"}).ok, false, "a cantrip wastes no slot");
+  assert.equal(configure("big", {resourceId: "spell-slot.6"}).ok, false, "a spell that is not an option is refused");
+  assert.equal(configure("stoneskin", {resourceId: "spell-slot.6"}, 2).ok, true, "two 6th-level slots, both spent");
+  assert.equal(configure("stoneskin", {resourceId: "spell-slot.6"}, 1).ok, false, "one 6th-level slot left pays for one");
+});
+
+test("a choiceFor or spells predicate reads the Action's spell level and targeting", async () => {
+  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const choice = {id: "boost", type: "select-one", label: "Boost", options: ["no", "yes"]};
+  const feature = {id: "feat", type: "feature", system: {}, flags: {wildpath: {choiceFor: {choice,
+    actions: {all: [{atMost: {path: "spellLevel", value: 2}}, {equals: {path: "targeting.type", value: "single"}}]}}}}};
+  const spell = (level, targeting) => ({id: `s${level}`, type: "action", name: "Spell", system: {definition: {schemaVersion: 1,
+    id: `action:s${level}`, tags: ["spell"], costs: {allOf: []}, targeting, metadata: {spellLevel: level}}}});
+  const offered = item => {
+    item.actor = {items: [feature, item], system: {pools: []}};
+    return actionDefinitionFromItem(item).definition.configuration?.some(entry => entry.id === "boost") ?? false;
+  };
+  assert.equal(offered(spell(2, {type: "single"})), true);
+  assert.equal(offered(spell(3, {type: "single"})), false, "above 2nd level");
+  assert.equal(offered(spell(1, "single")), true, "a targeting written as its type alone is read as one");
+  assert.equal(offered(spell(1, {type: "self"})), false, "not a single target");
 });

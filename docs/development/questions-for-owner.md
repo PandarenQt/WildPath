@@ -10,6 +10,10 @@ Answer inline (or in the vault's decisions list), and the next session acts on t
 - **Owner decision 2026-11-16.** As a general rule, each summon acts on its own turn at its own initiative. The caster-turn movement granted by Flaming Sphere and the 2024 Conjure Animals pack follows Q33.
 - **Owner decision 2026-11-16 (scope of the summon rule).** Every summon that acts rolls its own initiative, including summons whose text says it "shares your Initiative count" or "takes its turn immediately after yours" (Summon Dragon, Giant Insect, Animate Objects, Bag of Tricks, elemental items). Exception: a controlled mount (Find Steed) keeps its rider's turn. A summon that never acts (Mage Hand, Floating Disk, Arcane Eye, sensors, illusions) gets no combat turn.
 
+## Rituals (gap framework 4)
+
+- **Owner decision 2026-12-06.** A spell tagged `ritual` cast without a slot outside combat is intended and unlimited by design (classes-and-spellcasting.md "Cast options"). It is not an exploit; do not flag it as one.
+
 ## Open
 
 ### Q1. Should a second client logged in as the same GM be refused? (2026-10-31)
@@ -121,6 +125,7 @@ feet Temporary Hit Points equal to twice its Wisdom modifier. A reaction can't p
 - Done meanwhile: nothing; it stays by hand (noted).
 - Recommendation: (a) now; (b) when a second feature needs a reaction target.
 - **Answered 2026-10-31: (b), a reaction target chooser, built generally: War Caster's reaction spell needs the same (the triggering creature, itself, or any creature in range) (plan 7.5).**
+  Built 2026-11-21: War Caster's reactive spell, a reaction Trigger's `asOpportunity`, `eachAction` and `replaceCost` (reactions.md "War Caster's reaction spell"): each one-action spell at one creature is offered beside the Opportunity Attack, aimed at the mover, cast with the Reaction.
 
 ### Q9. Circle of the Land spells and Natural Recovery's free cast (2026-10-31)
 Natural Recovery casts one prepared Circle Spell without a slot once per Long Rest. WildPath doesn't know which spells are
@@ -313,6 +318,11 @@ condition") and `areas.md` (`heldElsewhere`) document the one-effect model as a 
 - Done meanwhile: nothing; the newer source's flags win. A plan that names its effect by id now finds that one first.
 - Recommendation: yes; (1) only the hold rolled against, (2) every effect of that condition, (3) once, (4) add beside it.
 - **Answered 2026-11-16: Track each condition source separately, with its own duration, concentration and escape DC. The condition lasts while any source remains. (a) Escape targets the highest-DC hold and removes only that hold on success. (b) A removal that clears the condition without naming a source clears every instance. (c) Burning damage stacks across active sources. Each source contributes its own 1d4 when its trigger is due, so two sources due together deal 2d4. (d) Keep a GM-applied condition as its own instance when another source applies it.**
+  Built 2026-11-21: a non-stacking condition is one effect per source (`conditionSourceKey`: its Action and source;
+  the GM's is its own), applied beside the others and refreshed by its own source; Escape and Free name the hold they
+  end (`metadata.effectId`), a lifecycle end names its instance, a removal naming none ends every instance (the commit
+  and the sheet's toggle-off), a second instance is built from the first's status data, and two Burnings due together
+  roll 2d4 as one damage (Q93 (b)). `heldElsewhere` keeps only its custom-effect half (effect-resolver.md).
 
 ### Q20. Resistance and Vulnerability together, and rounding per hit part (2026-11-12)
 `applyTypedAdjustmentsToComponent` in `damage-adjustment-resolver.mjs` multiplies each damage component by one combined
@@ -326,10 +336,11 @@ against the 2024 wording ("Resistance and then Vulnerability are applied after a
   reads? The 2014 rule ordered them the same way, so this does not depend on the ruleset.
 - Cost if yes: group components by type before adjusting, keep each component's share for the chat card's breakdown,
   and update the test that pins the combined factor. No data change.
-- Done meanwhile: nothing; the combined per-component factor stays.
+- Done meanwhile (until 2026-11-21): nothing; the combined per-component factor stayed.
 - Recommendation: yes. A creature with both to the same type is rare, but two parts of one type in a hit are common
   (a Flame Tongue hit with Searing Smite: 2d6 + 1d6 Fire), and each odd part loses a point today.
 - **Answered 2026-11-16: Total damage of each type within a single hit. Apply Resistance to that total, round down, then apply Vulnerability. Two 3-Fire components in one hit deal 3 after Resistance. A 5-Fire hit deals 4 when both Resistance and Vulnerability apply.**
+  Built 2026-11-21: the damage adjustment resolver totals each type's parts within a damage result (one hit; a rider's damage joins its attack's) and splits the total back over them (damage-resolver.md), with Q94's defaults.
 
 ### Q21. Prismatic Spray: two rays of one color on one creature (2026-11-13)
 Prismatic Spray, Special (8): "The target is struck by two rays. Roll twice, rerolling any 8." The two rolls can give the
@@ -394,6 +405,7 @@ A countered spell is cancelled, not completed, and 2024 Counterspell says its sl
 - Recommendation: no. A countered spell has no effect and spends no slot (2024), so "after you cast it using a spell
   slot" did not happen.
 - **Answered 2026-11-16: “When you cast” triggers fire when the casting begins, even if the spell is subsequently countered. “After you cast” triggers require the casting to complete and do not fire if the spell is countered.**
+  Built 2026-11-21: the `action.cast` event, reported for a completed cast and for one a counter stopped (tagged `countered`); the converter puts "when you cast" riders on it and keeps "after you cast" on `action.completed` (rule-elements.md "Automatic triggers"), with Q97's defaults.
 
 ### Q25. Eye Rays: "reroll if the beholder has already used that ray during this turn" (2026-11-14)
 Eye Rays now draws its ray and runs that ray's own Action (`useAction`, action-definitions.md "An option that uses another
@@ -433,6 +445,9 @@ Unaffected by it, before this one resolves (an Action the authority runs leaves 
   Eye Rays use refunded when none is left. No data change, no migration.
 - Recommendation: keep it. The text picks the target when the ray is shot, and a ray at a dead target is wasted.
 - **Answered 2026-11-16: Resolve Eye Rays, Extra Attack and Multiattack one attack at a time. Choose the target for the first ray or attack, resolve it fully, then choose the next target using the resulting battlefield. A creature killed by an earlier attack does not consume a later attack through a target choice made in advance.**
+- Built (2026-11-21): a user's Eye Rays holds its creature until its drawn ray has resolved, follow-ups included, so the
+  next Eye Rays (and its target) waits for it; Multiattack and Extra Attack swings already waited for the last one's
+  follow-ups (2026-11-20). The GM's Cancel Action on a stuck ray frees the creature.
 
 ### Q28. A lasting area's trigger with a once-a-turn record of its own: does it also spend the area's? (2026-11-14)
 A lasting area's trigger may now carry `once: "turn"` (areas.md "Once per turn"): it comes at most once a combat turn on
@@ -466,24 +481,28 @@ The pack now carries a lasting area that affects its caster's enemies (`affects:
 
 - Question: should the caster be asked each time whether to force the save, and should a creature the caster cannot see
   be left out?
-- Done meanwhile: every enemy of the caster in reach saves automatically and allies never do; sight is not checked
+- Done before the answer: every enemy of the caster in reach saves automatically and allies never do; sight is not checked
   beyond hidden Tokens. Each converted document notes this ("area: its caster's choice ... is by hand").
 - Cost of asking: a "you can" choice on the carried trigger, asked of the caster's user in the middle of another
   creature's movement for every creature it reaches. Checking sight is a line-of-sight test from the caster's Token
   in `apply`. No data change, no migration.
 - Recommendation: keep it. Asking mid-movement for every creature is slow, and the choice almost always forces enemies.
 - **Answered 2026-11-16: Use separate flows by edition. In 2014, prompt the caster to choose the animals to summon. In 2024, prompt eligible enemies directly for a Dexterity save when the pack moves within 10 feet of them, they enter that range, or they end their turn there. Each creature saves at most once per turn. Use the 2024 Emanation rules to measure the area from the spectral pack as it moves. Apply the spell’s caster-sight requirement when determining eligible enemies. [2024 spell](https://www.dndbeyond.com/spells/2619044-conjure-animals) and [Emanation, SRD p. 181](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=181).**
+  Built 2026-11-20 (2024): the pack's carried area's triggers carry `targeting.eligible` `seenBySource` ("a creature you can see"), so a creature its caster does not see (`tokenSees`) is left alone on every event and spends none of its once per turn, beside `affects: "enemies"` (asked directly, none spared); the by-hand note is gone (areas.md). The 2014 choice of animals was built earlier (Q99's default).
 
 ### Q31. Dispel Magic on a summon's carried area (2026-11-14)
 A carried area has no cast level of its own, so Dispel Magic does not offer it on its own.
 
 - Question: should Dispel Magic be able to end Flaming Sphere, Guardian of Faith or Conjure Animals by choosing its area?
-- Done meanwhile: no. Ending the spell (dismissing its summon) with Dispel Magic stays by hand, as it was before this
-  change.
+- Done meanwhile: no. Ending the spell (dismissing its summon) with Dispel Magic stayed by hand until it was built
+  (2026-11-21, below).
 - Cost of yes: stamp the cast level on the carried area and have its end dismiss its carrier (the path the budget
   already takes). No data change, no migration.
 - Recommendation: yes, as a small follow-up. Ending the area should end the spell, and the dismissal path exists now.
 - **Answered 2026-11-16: Allow Dispel Magic to target the area carried by Flaming Sphere, Guardian of Faith or the 2024 Conjure Animals pack. Use the original casting level to resolve the dispel. On success, end the spell and dismiss its carrier.**
+- Built (2026-11-21): a carried area has its spell's cast level (the slot, else the spell's), so Dispel Magic lists it
+  and resolves it by that level; ending it (the areas adapter's `end`) dismisses its carrier with its whole cast, and the
+  caster's concentration marker goes with the spell's last creature (areas.md, companions.md).
 
 ### Q32. Spiritual Weapon, Arcane Sword, Arcane Hand, Conjure Fey: whose Bonus Action? (2026-11-14)
 These creatures take their own turn right after their caster and pay with their own Bonus Action. So today the caster
@@ -502,6 +521,10 @@ the spell" that the cast itself pays for.
 - Recommendation: yes, as the next item.
 - **Answered 2026-11-16: Use the BG3-style summon action economy for Spiritual Weapon, Arcane Sword, Arcane Hand and Conjure Fey. Each summon takes its own turn on its own initiative and pays for its attacks from its own action economy, including on its first turn. The caster keeps their Bonus Action.**
 - **Scope, 2026-11-16:** see "Caster-granted actions" at the top. Every acting summon rolls its own initiative, except a controlled mount.
+  Built 2026-11-20: `summon.initiative` (companions.md "Combat (2024)"): an acting summon rolls one Initiative per cast,
+  a controlled mount (Find Steed) keeps its rider's turn, one that never acts gets no Combatant; the by-hand note is gone,
+  and Conjure Fey's caster-side "Teleport and Attack" is not converted. Q99 (a), (b), (h) and (i)'s first half are built
+  with their defaults.
 
 ### Q33. Flaming Sphere's and Conjure Animals' moves (2026-11-14)
 "As a Bonus Action, you can move the sphere up to 30 feet" (and the sphere stops when moved into a creature's space,
@@ -515,6 +538,11 @@ which then saves), and "when you move on your turn, you can also move the pack u
 - Recommendation: decide with Q32, since both change when a summon acts.
 - **Answered 2026-11-16: Move Flaming Sphere and the 2024 Conjure Animals pack on the caster’s turn. The caster can spend a Bonus Action to move the sphere up to 30 feet. If it enters a creature’s space, stop the sphere there and prompt that creature for its save. When the caster moves on their turn, they can also move the spectral pack up to 30 feet without spending a Bonus Action. Use Q30 for the pack’s save prompts.**
 - **Application of the caster-action decision (2026-11-16).** Give the caster the sphere-move Action while the spell is active and its Bonus Action cost can be paid. Enable the pack-move choice when the caster moves on their turn. Keep the pack’s enemy save prompts under Q30.
+  Built 2026-11-21: the sphere's Roll on the caster's bar costs the caster's Bonus Action and gives 30 feet until the
+  caster's turn ends with `occupancy.ram`: it stops in the first creature's space it enters, and that creature saves
+  against the spell (`area.rammed` on its carried area). The pack's free Move (`byController`) is on the caster's bar,
+  enabled once the caster has moved on its own turn, once a turn. Q99 (c), (d) and (e)'s first half are built with their defaults
+  (companions.md "Moves on the caster's turn").
 
 ### Q34. Pact and Protection of the Talisman: who is "the wearer"? (2026-11-14)
 Tasha's talisman adds 1d4 to its wearer's failed check (Pact) or save (Protection), from the warlock's uses (a number
@@ -530,6 +558,7 @@ Both are now test offers (classes-and-spellcasting.md "Dice on a failed d20 test
   registration; no migration.
 - Recommendation: keep the default. The prompt is opt-in, so a warlock whose ally wears the talisman just keeps the roll.
 - **Answered 2026-11-16: Offer the d4 to the creature currently wearing the talisman when it fails an eligible ability check (Pact) or saving throw (Protection). If the wearer accepts, spend one use from the granting warlock’s corresponding pool, including when another creature wears it.**
+  Built 2026-11-21: `testOffer.givenStatus: "talisman"` on both rows (classes-and-spellcasting.md "A status its bearer gives"). The wearer is offered the die and decides, and the warlock pays. Pact of the Talisman's Give Talisman Action gives the effect, one wearer at a time (Q64's `replacesEarlier`), with Q100's defaults. The premium book gets it on its next reconvert.
 
 ### Q35. "When you make a check" features on sheet rolls and Initiative (2026-11-14)
 Test offers come only on Actions that roll against a DC (Hide's Stealth, an escape, a converted check). Ability checks
@@ -544,6 +573,10 @@ and Peerless Skill, Tactical Mind, Flash of Genius, Psi-Bolstered Knack and Magi
   roll, whatever it shows, and applies the die, bonus or reroll to the result. No data change, no migration.
 - Recommendation: yes, as its own item. Most checks in play are sheet rolls.
 - **Answered 2026-11-16: Offer eligible features after ability checks rolled from the sheet and after Initiative rolls. If a feature requires a failed check, use the known result when available. Ask whether the check failed only when the outcome is unknown and failure is required for an otherwise eligible feature.**
+  Built 2026-11-21: a sheet roll's or initiative's card offers the roller's test offers, effect dice and allies' ranged
+  offers as buttons (`applications/test-offer-card.mts`), asking "did it fail?" for one needing a failure; `testOffer.anyResult`
+  marks one needing none, on an Action's d20 too; Q101's defaults (classes-and-spellcasting.md "Offers on a sheet roll's or
+  initiative's card").
 
 ### Q36. Guided Strike: "a creature within 30 feet" (2026-11-14)
 Guided Strike's +10 now helps its cleric's own miss and the miss of a creature within 30 feet, through the ally offer
@@ -593,6 +626,7 @@ range.
 - Recommendation: keep the default. It is how every other push moves, and lasting areas the creature crosses still see
   it enter.
 - **Answered 2026-11-16: While Telekinesis is active, grant the caster its repeat-use Action at the spell's normal timing and cost. Move the target as forced movement along the path toward the chosen destination. Walls, occupied spaces and the scene edge stop it. Resolve area-entry triggers along the path.**
+  Built 2026-11-20: "Telekinesis (Again)" and its copies require that the caster's marker was not begun this combat turn (`startedThisTurn`, from the effect's V14 `start`), so an Action Surge on the cast's turn gives no second use (action-definitions.md "Requires"). The walked move and area entry were built before.
 
 ### Q39. An aimed push: chosen before or after the roll? (2026-11-14)
 The caster clicks where the creature goes when using the Action, before the save is rolled, as for a teleport or an
@@ -621,12 +655,13 @@ Reel now pulls its targets 30 feet toward the roper, and refuses any target the 
 "You can try to move a Huge or smaller creature."
 
 - Question: is a Gargantuan creature refused as a target, or does it save and stay put?
-- Done meanwhile: it can be targeted and rolls its save; neither the move nor Restrained applies to it (`maxSize: "huge"`
-  on both).
+- Done meanwhile: it could be targeted and rolled its save; neither the move nor Restrained applied to it (`maxSize: "huge"`
+  on both), until built (below).
 - Cost of "refused": a target size limit on the Action (`targeting.maxSize`), checked by the authority as
   `maxSizeAboveSource` is. No migration.
 - Recommendation: refuse it, as its own small item. Rolling a save that can do nothing is confusing at the table.
 - **Answered 2026-11-16: application of the caster-action decision.** For Telekinesis against creatures, accept targets up to Huge. Reject a Gargantuan creature before rolling or spending the use on that target. Other eligible creatures and the spell’s object option remain available.
+  Built 2026-11-20: `targeting.maxSize: "huge"` on Telekinesis and its copies; the authority refuses a larger target before anything is rolled or spent (targeting.md).
 
 ### Q42. Kraken's Fling: automate the throw? (2026-11-14)
 "The kraken throws a Large or smaller creature Grappled by it to a space it can see within 60 feet of itself", and "the
@@ -640,6 +675,9 @@ creature thrown and each creature in the destination space" make the save.
   and a second target set from the landing's occupants. About three new keys; no migration.
 - Recommendation: by hand until a second document needs a throw.
 - **Answered 2026-11-16: Automate Fling and build reusable support for controller-chosen targets and destinations whenever an ability calls for a non-random choice. For a throw, allow an occupied landing space, identify the thrown creature and every creature it lands on, and resolve the throwing ability's saves, damage and conditions for each affected creature. For the Kraken, its controller chooses a Large or smaller creature it grapples and a visible destination within 60 feet of the Kraken that is not in the air. It throws the creature over intervening creatures. The thrown creature and each creature already in the landing space make their own DC 25 Dexterity save. Failure deals 4d8 Bludgeoning damage and knocks that creature Prone. Success deals half damage without applying Prone.**
+  Built 2026-11-21: `push.thrown` and `push.seen` (areas.md "Forced Movement", targeting.md): the landing measured from
+  the thrower, seen, any field; the creatures on it saving too; the thrown creature set down whatever it rolls. With Q106
+  (a), (c) and (d)'s defaults; (b) is not built (the grapple stays by hand). SRD Kraken reconverted.
 
 ### Q43. A magic weapon made from a base weapon: what binding it costs, and attunement (2026-11-14)
 dnd5e gives the enchantment that makes a base weapon into Giant Slayer, Luck Blade, Nine Lives Stealer, Sword of
@@ -655,6 +693,13 @@ Wounding or Hammer of Thunderbolts no activation. Each is now a template Action,
   migration.
 - Recommendation: keep it free (the GM hands out the item), and enforce attunement as its own small item.
 - **Answered 2026-11-16: (a) Binding the magic item to a base weapon is free. (b) Enforce attunement when the magic item requires it. (c) Require the weapon to be equipped for its benefits, including the Luck Blade benefits described as working while it is on the bearer’s person.**
+  Built 2026-11-21: (b) `enchant.attunement` on a weapon template needing attunement, its binding made unattuned and
+  attuned from the sheet's Attuned toggle on the weapon's row (counted toward the limit), and a gear template's binding
+  (Armor of Resistance on a base armor) counting only while its gear is attuned; (c) its benefits count only while the
+  weapon is equipped and the binding attuned, and its other Actions (Luck Blade's Wish, an Oathbow's Swear Oath) require
+  a working binding of its key (requiresContext's `enchantments`). Flame Tongue's attunement, noted by hand then, is carried by Engulf in Flames' binding since 2026-11-28
+  (a new binding each ignition, so attuned again each time, Q107 (a)). With
+  Q107's defaults (inventory.md "Item enchantments").
 
 ### Q44. Rod of the Pact Keeper: "your Warlock spells", and who picks +1, +2 or +3 (2026-11-14)
 The rod is now a template with a choice of +1, +2 or +3 to spell attack rolls and spell save DCs.
@@ -668,13 +713,17 @@ The rod is now a template with a choice of +1, +2 or +3 to spell attack rolls an
   handing out the right one. Neither needs a migration.
 - Recommendation: one Action per tier (the honest one is cheap); Warlock-only when a second document needs class tags.
 - **Answered 2026-11-16: (a) Rarity fixes the rod’s bonus. WildPath selects the rarity when generating loot, hoards or store stock, or the GM selects it when assigning the item. Use that tier for every cast with the rod. (b) Final ruling: defer class checks generally, including enforcement of the rod’s Warlock-spells-only bonus. A second feature needing class tags does not by itself reopen this decision.**
+  Built 2026-11-21: (a) each tier option carries its rarity (`option.rarity`), and the granting gear's `system.rarity`,
+  set by the GM on its sheet, leaves only that tier offered (`withGrantedRarity`), with Q108's defaults. Generating loot,
+  hoards and store stock is not built (the randomizer roadmap); the rod's Warlock-only note stays (b).
 
 ### Q45. Blessing of Weapon Enhancement: "one nonmagical weapon" (2026-11-14)
 - Question: should the choice leave out magic weapons?
-- Done meanwhile: any one of the creature's weapons. The gear choice does not filter by magic.
+- Done meanwhile: any one of the creature's weapons; the gear choice did not filter by magic, until built (below).
 - Cost of yes: a `magical: false` filter on gear choices (the weapon's `mgc` property), a few lines; no migration.
 - Recommendation: keep the default until a second document asks for it.
 - **Answered 2026-11-16: application of the caster-action decision.** For Blessing of Weapon Enhancement, offer only the bearer’s nonmagical weapons. A magical weapon cannot satisfy this choice.
+  Built 2026-11-20: `optionsFrom.magical: false` on the Blessing's gear choice and Magic Weapon's weapons choice, with Q109's default (action-configuration.md).
 
 ### Q46. Warding Flare, Deflect Attack, Glorious Defense, Arrow-Catching Shield: an ally's attack roll too? (2026-11-14)
 Warding Flare answers "a creature that you can see within 30 feet" making an attack roll; the Steel Defender's Deflect
@@ -700,6 +749,7 @@ Shield, any ranged attack on a creature within 5 feet. None of the texts says ho
 - Recommendation: add them when a second document needs either.
 - **Answered 2026-11-16: For ally selection, treat neutral creatures as friendly until attacked. Plan automatic redirect recipient filters for each feature’s size and creature requirements, including Small or Medium and another goblin. Apply the conditional-action rule to an empty redirect: when no eligible recipient is available, do not spend the Reaction or item use. When WildPath can determine that no candidate qualifies, the reaction is unavailable.**
 - **"Until attacked", 2026-11-16:** a neutral creature turns hostile to a side when it attacks a creature on that side, or a creature on that side attacks it. This lasts until the combat ends. It is stored as a GM-written record on the Combat; Token dispositions are not changed.
+  Built 2026-11-21: `rider.redirectDamage.eligible` (a predicate over the candidate, with a new `size` fact; the converter reads "a Small or Medium ally"), a redirect (and a `retarget` or a reaction's pick of a creature in range, which take `eligible` too) offered only while a creature qualifies (`redirectable`), one that finds nobody when paid failing without spending, and `flags.wildpath.turnedHostile` on the Combat, written once an attack completes and read by the one hostility check `tokensHostile` (reactions.md), with Q110's and Q111's defaults. An attack roll is what "attacks" means; a reaction's own attack (an Opportunity Attack) records nothing yet.
 
 ### Q48. Redirect Attack and Arrow-Catching Shield: answered only on a hit? (2026-11-14)
 The texts say "makes an attack roll against it" and "makes a ranged attack roll against a target".
@@ -720,6 +770,11 @@ The texts say "makes an attack roll against it" and "makes a ranged attack roll 
   push/teleport adapters; its own item, no migration.
 - Recommendation: build it as its own part with those three documents.
 - **Answered 2026-11-16: Automate the exchange of the two chosen tokens’ positions. Use the same swap mechanic for Redirect Attack, Bait and Switch, and Trickster’s Transposition.**
+  Built 2026-11-21: one swap part (`swapTokens`): `swap: true` on an Action (its creature and its one target) and
+  `rider.swap` on a redirect (its creature and the creature picked); the SRD Goblin Boss converts with it. Bait and
+  Switch can be written as data with it, but the converter does not write it yet (no SRD document to read it from) and
+  the premium books are not reconverted (the owner's 2026-11-21 "framework first"); Transposition waits on Invoke
+  Duplicity's illusion as a summoned Token (Q113 (b)).
 
 ### Q50. Disadvantage before the roll or after it (2026-11-14)
 The 2014 Warding Flare text imposes Disadvantage "before it hits or misses", which could be read as after the d20.
@@ -755,6 +810,9 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   "first hit this turn" record that a decline also spends; a new small part.
 - Recommendation: keep the offers until a second "first creature you hit" feature needs the record.
 - **Answered 2026-11-16: Plan automatic Divine Fury damage on the first qualifying hit on each of the barbarian’s turns while raging. The player chooses Radiant or Necrotic on that hit. The use cannot be saved for a later hit that turn.**
+  Built 2026-11-20 (rule-elements.md): one automatic Action (`reactionPolicy: always`) whose Necrotic or Radiant its
+  controller picks on the turn's first qualifying hit; Q116's defaults: a decline or a closed type prompt spends nothing,
+  and Divine Strike is one asked offer with the same type choice.
 
 ### Q53. Rend Mind: the free use and the Psionic Energy use on the same hit (2026-11-14)
 - Question: should taking one stop the other on that hit, and should the free use come back on a Long Rest?
@@ -790,6 +848,13 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   Elemental Attunement's "toward or away" push; a pipeline change.
 - Recommendation: build the landing for reaction offers as its own item.
 - **Answered 2026-11-16: On a qualifying hit, offer the ranger the eligible Gathered Swarm choices with one shared use per turn. Build reusable destination selection for reaction offers now and automate both moves. The ranger chooses where the target moves up to 15 feet horizontally on a failed save, or where the ranger moves 5 feet when using the self-movement option.**
+  Built 2026-11-21: a reaction whose push its chooser aims (`push.choose`) asks for the landing as its option is picked
+  (the candidate's `aim`; cancelling declines), the child's `input.pushTo`, checked again on the active GM and moved
+  by the child's own follow-up (reactions.md "Parent and Child"); an aimed push may move its user on a self-targeted
+  Action. The converter reads the save's "be moved ... up to 15 feet horizontally in a direction of your choice" as
+  `{distance: 15, choose: "space"}` and gives "you are moved ... 5 feet horizontally to an unoccupied space of your
+  choice" a third offer, "<feature> (Move)", with the same Trigger (one use a turn) (areas.md "Forced Movement"). The
+  premium Tasha's Gathered Swarm gets it on its next reconvert.
 
 ### Q57. Staff of Withering's charge: offered on every hit while charges remain? (2026-11-14)
 - Done meanwhile: yes, an offer on the staff's own hits (`hit:staff-of-withering`), never automatic; the 2d10 Necrotic
@@ -804,6 +869,11 @@ The text says the first creature hit "takes extra damage" (not optional), but it
 - Cost of yes: the same hit offer with a Wild Shape status gate (`whileStatus`), once that status exists.
 - Recommendation: add a Wild Shape status when the next Wild Shape feature needs it.
 - **Answered 2026-11-16: Offer Lunar Form’s optional attack benefit on any attack the druid makes while Wild Shape is active, in any Wild Shape form. Polymorph alone does not qualify.**
+- Built (2026-11-21): a transform's `status` is on its transformation effect, so its creature has it while the form
+  lasts; the converter gives Wild Shape `status: "wild-shape"` (Polymorph and Shapechange none), and reads "a target
+  you hit with a <Wild Shape> form's attack" as a hit offer on any hit with `whileStatus` that status
+  (classes-and-spellcasting.md, rule-elements.md). The premium Lunar Form gets it on the next premium reconvert; it
+  is an Action Item, offered in a form under Q117's default.
 
 ### Q59. "Lightly obscured" (Nature's Mantle): only not in Bright Light? (2026-11-14)
 - Question: should "while you are in an area that is lightly obscured" also count fog, foliage and areas the GM paints?
@@ -813,6 +883,7 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   part, plus tagging the spells that obscure.
 - Recommendation: keep until obscuring areas need tagging for another rule (Fog Cloud's Blinded reading).
 - **Answered 2026-11-16: Determine eligibility for Nature’s Mantle from the degree of obscurity at the wearer’s position. Recognize light obscurity from fog, foliage and GM-marked areas, including in bright light. Use the area’s actual degree of obscurity when resolving the mantle’s Hide option.**
+  Built 2026-11-21: an Action's `requires` reads `obscured` (`obscurityAt`: lasting areas, light, and the GM's "Lightly obscured" Region or Scene tag) and `coverFromFoes`, and the converter gives "while you are in an area that is lightly obscured" `obscured` lightly or heavily (action-definitions.md, senses-and-cover.md), with Q118's defaults. The premium Nature's Mantle keeps the old "not in Bright Light" reading until the books are reconverted.
 
 ### Q60. "While in dim light or darkness" on a Scene without Token vision (2026-11-14)
 - Done meanwhile: such a Scene is all Bright Light, as Light Sensitivity and Sunlight Sensitivity read it, so Shadow
@@ -821,6 +892,7 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   sensitivities too; a small change with a wider reach.
 - Recommendation: keep.
 - **Answered 2026-11-16: For features that check lighting, treat a scene with token vision disabled as bright. Resolve Nature’s Mantle using the separate obscurity ruling in Q59.**
+  Built (pinned 2026-11-21): such a Scene gives no `obscured` unless an area or the GM's tag obscures it, so Nature's Mantle is refused there untagged.
 
 ### Q61. A 2014 sidekick's Helpful: both halves of Help as a Bonus Action? (2026-11-14)
 - Done meanwhile: its Bonus Action is Help on an attack (Distracted on an enemy within 5 feet); helping an ability check
@@ -829,6 +901,14 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   small change in where an Item's Action is built.
 - Recommendation: keep; the attack half is the one used in combat.
 - **Answered 2026-11-16: Automate the 2014 sidekick’s ability-check Assist. When its turn is about to end and its Bonus Action is still unspent, offer Assist to its controller. If accepted, let the controller choose the ally and applicable skill and spend the Bonus Action before advancing the turn.**
+  Built 2026-11-21: a 2014 text's "Help ... as a bonus action" converts to the Help Action and a second, "<name> (Assist)",
+  at the same cost, carrying `flags.wildpath.turnEndOffer` (a general part: any Action can carry it). Ending the turn
+  (carousel or tracker, `WildPathCombat#nextTurn`) first asks its owner to use it while its Bonus Action is unspent; a yes
+  uses it as the action bar does (the ally picked, the Bonus Action spent) and holds the turn, which its user ends again
+  once the Assist is done (the authority picks and spends after the use is declared); a declined offer advances it. Its
+  action bar button has a reaction's Always / Ask / Never setting, so Never stops the question. Assist is 2014 Help by
+  Q119 (a)'s default, so its "applicable skill" is whatever check the ally makes next. The premium Helpful keeps its note
+  until the book is reconverted, and world copies until re-imported.
 
 ### Q62. Rage of the Wilds' Eagle: offered in every Rage? (2026-11-14)
 - Done meanwhile: Eagle is a Bonus Action Disengage and Dash while raging (`requires: {hasCondition: "raging"}`), offered
@@ -837,6 +917,7 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   option), and Eagle requiring that marker; it also lets Bear and Wolf be automated. A medium change to the Rage Action.
 - Recommendation: do it with Bear and Wolf, as one item.
 - **Answered 2026-11-16: Have the barbarian choose Eagle, Bear or Wolf when Rage begins. Track the choice for that Rage and enable Eagle’s Bonus Action Dash and Disengage only during an Eagle Rage. Implement the three choices together.**
+  Built 2026-11-21: a required choice on Rage (Bear preselected), each option adding to Rage's own `raging` effect (`add-to-effect`, action-configuration.md), so it lasts and ends with that Rage. Bear: Resistance to all but Force, Necrotic, Psychic and Radiant. Eagle: Disengage and Dash as the Rage starts and the `rage-eagle` status its Bonus Action requires. Wolf: an aura on enemies within 5 feet granting only allies' attacks Advantage (`attack.attackerAllies`). The premium book gets it on its next reconvert.
 
 ### Q63. Fast Hands' magic item as a Bonus Action (2026-11-14)
 - Done meanwhile: Use an Object is the Utilize action at a Bonus Action; "or take the Magic action to use a magic item"
@@ -845,6 +926,7 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   Hands, a part of its own (`costs.anyOf` granted by a rule).
 - Recommendation: build it when a second feature changes a magic item's cost.
 - **Answered 2026-11-16: Plan Fast Hands as an alternative Bonus Action cost when the thief takes the Magic action to use an eligible magic item. Keep the normal Action option and the item’s own costs and restrictions.**
+  Built 2026-11-21: Use an Object's "or take the Magic action to use a magic item" is a choice on the creature's magical Action-cost Actions that a gear Item brought (`choiceFor.actions`, action-configuration.md), "no" by default, its other option paying the Bonus Action instead (`replace-cost`); the item's charges, attunement and equip checks stay. A magic weapon's attack, an escape check (Portable Hole, Dimensional Shackles) and a species' or feature's magical Action (Breath Weapon) are left out. SRD reconverted; the premium book gets it on its next reconvert.
 
 ### Q64. Blessing of the Trickster: whose Long Rest ends it, and one at a time? (2026-11-14)
 - Done meanwhile: "This blessing lasts until the caster finishes a Long Rest" is `restsLeft: 1`, counting the blessed
@@ -855,6 +937,7 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   sworn enemy would use it too).
 - Recommendation: keep the bearer's rest; build one-at-a-time when a second feature needs it.
 - **Answered 2026-11-16: End Blessing of the Trickster when the recipient finishes a Long Rest. Build automatic replacement: once a new use succeeds, end that caster’s previous blessing and apply the new one. Track this per caster so another caster’s blessing is unaffected.**
+  Built 2026-11-21: an effect's `replacesEarlier: true` (action-definitions.md "One copy per giver"). The converter reads it from "or they use this feature again". Once a use gives a new copy, every earlier copy from the same giver ends, on any creature. Another giver's copies stay, also on the same creature (a second copy beside it, not it taken over). The recipient's Long Rest was already `restsLeft: 1`. The premium book gets it on its next reconvert.
 
 ### Q65. Warrior Commander's Greatsword: Sap or Maneuver? (2026-11-14)
 - Done meanwhile: Sap (Disadvantage on the target's next attack roll before the start of the commander's next turn) is put
@@ -881,6 +964,7 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   dispatcher's others' loop, by the summon Token's `flags.wildpath.summon.casterUuid`); no migration.
 - Recommendation: decide with Q32 and Q33, since all three are about when a summon acts.
 - **Answered 2026-11-16: Faithful Hound bites at the start of its own turn on its own initiative. Its controller chooses one eligible enemy within 5 feet. Use the general summon initiative ruling for turn order.**
+  Built 2026-11-20: the hound rolls its own Initiative (its bite is a Trigger on its own turn, so it acts; Q32's build).
 
 ### Q68. Guarded Mind: "end every effect on yourself giving you those conditions" (2026-11-14)
 - A spell may give Charmed beside another condition as separate effects (Hypnotic Pattern's Incapacitated).
@@ -889,16 +973,20 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   effect with one of those statuses together with its effect group; small, in the pipeline.
 - Recommendation: the whole effect, since "every effect ... giving you" reads as the spell's whole effect.
 - **Answered 2026-11-16: On the user, end each entire effect that causes Charmed or Frightened, including linked conditions from that same effect. Effects from independent sources are evaluated separately.**
+  Built 2026-11-20: `ends: {statuses: ["charmed", "frightened"]}` on Guarded Mind's turn Trigger ends each effect giving one with the rest of its effect group (the same Action's id and source); others stay (action-definitions.md "Ending Effects On Targets"). The premium books get it on their next reconvert.
 
 ### Q69. Cosmic Omen: Weal or Woe this Long Rest? (2026-11-14)
 - After a Long Rest the druid rolls a die: an even number gives Weal (add the d6), an odd one Woe (subtract it), until
   the next Long Rest.
-- Done meanwhile: both are offered, Weal on its own or an ally's failure and Woe on a foe's success; keeping to the one
-  rolled is by hand (noted on the feature).
+- Done before the answer: both were offered, Weal on its own or an ally's failure and Woe on a foe's success; keeping to
+  the one rolled was by hand (noted on the feature).
 - Cost of the other answer: a Long Rest Trigger that rolls the omen and gives its creature a status, and an additive
   `whileStatus` per side of the offer (a Weal and a Woe offer, each reading its status); a converter change, no migration.
 - Recommendation: keep both offered unless a player misuses it.
 - **Answered 2026-11-16: application of the caster-action decision.** Use the druid’s Long Rest omen to determine which option is available. An even roll grants Weal and an odd roll grants Woe until the next Long Rest. Offer the granted option only on an eligible roll.
+  Built 2026-11-21: a Long Rest automation Trigger on the feature draws 1d6 and keeps a Weal or Woe status for one Long Rest; the
+  offer's `whileStatus: {allies, foes}` asks each side for its status (classes-and-spellcasting.md). The premium books get it on
+  their next reconvert.
 
 ### Q70. A foe's penalty: on any success, or only when it could change the result? (2026-11-14)
 - Boon of Fate, Bend Luck, Cosmic Omen's Woe and the Astromancy Archive take dice off a foe's successful d20 test.
@@ -910,12 +998,13 @@ The text says the first creature hit "takes extra damage" (not optional), but it
 
 ### Q71. Bend Luck at any distance? (2026-11-14)
 - "Another creature you can see" names no range.
-- Done meanwhile: any distance on the Scene; a foe only when the sorcerer's Token sees it, an ally whether seen or not
+- Done before the answer: any distance on the Scene; a foe only when the sorcerer's Token sees it, an ally whether seen or not
   (the shortcut every ally offer has).
 - Cost of the other answer: a sight check on the ally side too (`relationsToSource`, as the foe side reads it), for every
   ally offer with a "you can see" clause; a converter flag per row.
 - Recommendation: keep.
 - **Answered 2026-11-16: application of the caster-action decision.** Offer Bend Luck at any distance on the scene when the sorcerer can see the other creature and the feature’s usual conditions are met. Apply the sight requirement to allies and foes alike.
+  Built 2026-11-20: an ally's option on a row with `side` is sight-checked as a foe's is (`tokenSees`), and so is one on an ally-only row with `seen: true` (Flash of Genius, Q125's default) (classes-and-spellcasting.md "A foe's success").
 
 ### Q72. Restore Balance: before the roll (2026-11-14)
 - "A creature you can see is about to roll a d20 with Advantage or Disadvantage": it acts before the roll, so it cannot
@@ -926,6 +1015,11 @@ The text says the first creature hit "takes extra damage" (not optional), but it
 - Recommendation: a later item, decided with Q50's "before or after" choice.
 - **Answered 2026-11-16: Put Restore Balance automation on the build plan. When a creature the user can see is about to make an attack roll, ability check or saving throw with Advantage or Disadvantage, offer the reaction before rolling the d20. Accepting cancels that roll mode for this roll. Declining preserves it.**
 - **Architecture approved, 2026-11-16:** a new pipeline stage before the d20. A `rollModeOffer` item flag mirrors test offers and is asked before the d20 of an attack roll, ability check or saving throw with Advantage or Disadvantage. Sheet rolls are included; Initiative is excluded. The bearer must be within 60 feet and see the roller. The cancel applies to that roll only and does not carry over to a reroll.
+  Built 2026-11-21 for Actions: `flags.wildpath.rollModeOffer` asked before the d20 of an Action's attack, check and each
+  saver's save, its d20 then rolled normally and a reroll keeping the mode; Restore Balance's converter row
+  (classes-and-spellcasting.md "A roll's mode cancelled before its d20"). Sheet rolls are not built yet: they need a hook before the
+  sheet roll's d20 (Q35's card offers come after it). It is offered on either mode, an ally's or a foe's, as answered. Q131 holds the one default
+  this needed.
 
 ### Q73. "Charmed or Frightened (your choice)": chosen before or after the save? (2026-11-14)
 - Beguiling Twist's failed save gives one of two conditions, its user's choice.
@@ -936,20 +1030,22 @@ The text says the first creature hit "takes extra damage" (not optional), but it
 
 ### Q74. A 2014 "Each creature within N feet of it" save: allies too? (2026-11-14)
 - A Shadow Spirit's Dreadful Scream, a dragon's legacy Wing Attack.
-- Done meanwhile: every creature in the emanation but its user, allies included, as "each creature" says. One that
+- Done before the answer: every creature in the emanation but its user, allies included, as "each creature" says. One that
   qualifies its creatures ("that can hear it and that isn't a demon": a Vrock's Stunning Screech) stays one chosen target.
 - Cost of the other answer: sparing allies is `affects: "enemies"` on the area, a converter choice per wording; a
   creature-type filter for the Vrock is a new area part.
 - Recommendation: keep; the creature-type filter as its own item.
 - **Answered 2026-11-16: For a 2014 area that affects each creature around its user, include allies and exclude the user. Plan a separate eligibility filter for abilities with additional requirements. For the Vrock’s Stunning Screech, include only creatures that can hear it and are not demons.**
+  Built 2026-11-20: a 2014 "Each creature within N feet of it that can hear it and that isn't a demon must" is its self emanation with `targeting.eligible` read from its qualifiers (not Deafened; neither type nor subtype "demon"), which leaves the others out of the area (targeting.md; Q126's default (a) as far as it is modelled: a Silence area deafens nobody yet, Silence being by hand).
 
 ### Q75. Dreadful Glare: "If the target can see the mummy" (2026-11-14)
-- Done meanwhile: not checked; the GM picks a target that can see it, and its note says the rest is by hand.
+- Done before the answer: not checked; the GM picks a target that can see it, and its note says the rest is by hand.
 - Cost of the other answer: sight between two Tokens checked at targeting, which nothing models yet (the Robe of Eyes'
   "that can see you" is the same shortcut).
 - Recommendation: keep until sight is modelled for targeting.
 - **Answered 2026-11-16: Plan reusable directional sight checks at targeting. Dreadful Glare requires the target to see the mummy. Use the same direction for the Robe of Eyes clause that checks whether a creature can see its wearer.**
 - **Correction, 2026-11-16:** the "a creature that can see you" clause belongs to the Robe of Scintillating Colors, not the Robe of Eyes (our question named the wrong item). The answer is applied to the Robe of Scintillating Colors; see Q127.
+  Built 2026-11-20: `targeting.eligible`, a predicate over `seesSource`, `seenBySource` (both `tokenSees`), its conditions and its creature data; a single target failing it is refused, nothing spent (Q127 (a) default), an area leaves it out. The 2014 Dreadful Glare (`seesSource`, and `seenBySource` too with "targets one creature it can see") and the Robe's Stun save (`seesLitSource`: seeing its wearer in the robe's own light, not yet on the Scene as its targets are judged) carry it; the by-hand notes are gone (targeting.md).
 
 ### Q76. A Tasha's Festering Aura and its summoner (2026-11-14)
 - "Any creature, other than you, that starts its turn within 5 feet of the spirit" (the PHB's "(other than you)" alike).
@@ -958,6 +1054,7 @@ The text says the first creature hit "takes extra damage" (not optional), but it
   wrongly spare the summoner's allies, whom the text includes.
 - Recommendation: add the exclusion as its own item; it fixes both books' forms.
 - **Answered 2026-11-16: Automate the summoner exclusion for Festering Aura in both book versions. Other eligible creatures, including the summoner’s allies, are affected when they start their turn within 5 feet of the spirit.**
+  Built 2026-11-20: "(other than you)" and ", other than you," are `around.notSummoner: true`, which spares the Actor its summon flag names (Festering Aura and the 2024 Whispering Aura); allies stay in (rule-elements.md). The premium books get it on their next reconvert.
 
 ## Follow-ups from reconciling the answers with the build (2026-11-16)
 
@@ -970,6 +1067,8 @@ a batch builds until you answer. Q77-Q86 come from run 13's design packets; Q87 
 - Default until answered: any creature the Sphere covered, whatever its save, including one that just took its Necrotic
   damage and the druid if inside. A damaged creature is healed after the damage.
 - Recommendation: keep; it is the text.
+- Built meanwhile (2026-11-21, with Q105 (b)): a creature the druid left out of the damage may still be healed, and
+  the healing comes when no creature was chosen for the damage.
 - **Answered 2026-11-26: Land’s Aid may be used on any creature within the area of effect, including the druid and any creature that just took damage from the effect. The healing is applied after any damage is resolved.**
 
 ### Q78. Celestial and Defender Spirit: Temporary Hit Points to the creature just hit? (2026-11-16)
@@ -1009,6 +1108,8 @@ The target fails its save, but something keeps it alive.
   holder are not offered to the Rod (see Q128), so it fills only from hostile spells or the GM's edit.
 - Recommendation: roll 1d10 into the pool when the Rod first lands on an Actor, the same "rolled once" part as the Helm
   of Brilliance's gems (Q92c).
+- Note (2026-11-21): that part now exists (`GrantResource` `current: 1d10`), so the recommendation is one converter row;
+  the default (empty) is kept until answered.
 
 ### Q84. "Roll a 20 on the d20" or "a Critical Hit"? (2026-11-16)
 The text of Mace of Smiting, Wave, the Axe of the Dwarvish Lords, both swords and Boon of Irresistible Offense says "roll
@@ -1062,6 +1163,10 @@ It was built as a per-prompt GM button, "Pass back to {name}", shown once the Pl
 - Default until answered: (a) every hidden creature the searcher's Token can see the space of; (b) for everyone (2024:
   the condition ends); (c) 2014 Hide contests the highest passive Perception among the searcher's foes; (d) yes.
 - Recommendation: the defaults.
+- Built meanwhile (2026-11-21, with Q18.2): (a) and (b), every creature but the searcher's allies (one disposition), so
+  an ally's Search does not end its own hidden rogue's condition while a neutral creature finds and is found; (d), with
+  the searcher's own Advantage or Disadvantage counted against the creature's, so fresh dice stand in when they cancel (action-definitions.md, "Finding the hidden"). (c) is not
+  built: the common actions are 2024's, and there is no 2014 Hide to contest.
 
 ### Q92. Rules for Q18's large features (2026-11-16)
 These are built after the answer deltas, one at a time (your 2026-11-16 decision). Each gets its own design first.
@@ -1077,24 +1182,70 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   Actor? With physical dice, is that a requested roll? Should "Taking Fire Damage" be automated (a d20 after failing a
   save against a spell; on a 1 the emanation fires and the helm is destroyed)? Default: rolled when it first lands on an
   Actor, through the dice policy; Taking Fire Damage automated.
+  - Built meanwhile (2026-11-21, with Q18.5): the first two. A `GrantResource` whose `current` has dice is rolled once,
+    by the dice policy (physical dice: a typed roll; closed unrolled, it is asked again at the next sync), when its Item
+    lands on the creature, attuned or not (rule-elements.md, "Rolled starts"); the four gem pools are spent by the casts,
+    gate Diamond Light, Fire Opal Flames and Ruby Resistance, and set Explosive Emanation's Radiant damage, which may be
+    used once. Not built: Taking Fire Damage's d20 (the damage event does not yet say the damage came from a failed save
+    against a spell) and the helm's destruction after the emanation (no part destroys an Item); both stay by hand, so the
+    emanation is a free Action its wearer takes once, on that 1, as the other by-hand triggered uses are (a Sword of
+    Sharpness's 20). Its gem gates need a stored gem (`poolLeft`), so a count not yet rolled grants nothing.
 - (d) **Pipes of the Sewers.** Is a swarm swayed automatically when it comes within 30 feet while the piper plays, or
   only when the piper takes the separate action? Is any "Swarm of Rats" eligible by its creature data, or any Swarm of
   Tiny Beasts? Default: the separate action (your answer); any swarm whose members are rats, read from the stat block.
+  - Built meanwhile (2026-11-21, with Q18.6): the default, as follows.
+    - A Play the Pipes Magic action gives its piper a marker until the start of its next turn. Call Swarm of Rats
+      requires the marker, and its swarms arrive with no controller (`summon.uncontrolled`).
+    - Sway Rats is the separate Action, free while playing. It targets one creature within 30 feet whose stat block is
+      named "Swarm of Rats" and that nothing controls (`targeting.eligible` on `actor.name` and
+      `actor.system.companion.controllers`). It makes a DC 15 Wisdom save. It is available only while such a swarm
+      stands within 30 feet (`requires` on `eligibleTargetInRange`), as your Q18 application asks.
+    - On a failure, the swarm becomes the piper's companion through a Swayed effect (`metadata.control`). On a success,
+      Sway Rats leaves it Unaffected for 24 hours.
+    - Swayed ends as the swarm's turn starts once its piper is not playing. If its piper is more than 30 feet away, it
+      also ends then, with the 24 hours (an effect Trigger's `giver`).
+    - The swarm keeps its own disposition, though the text makes it Friendly to its piper's allies.
+    - Swaying is a separate Action only, as the default says. Nothing sways a swarm automatically as it comes within
+      30 feet.
+    - "Swarm of Rats" is matched by the stat block's name, as no creature data says what a swarm's members are.
 - (e) **Mirror of Life Trapping.** Does "remove its token" mean deleting the Token and restoring it from stored data on
   release, or hiding it with an untargetable status? Must the creature be able to see the mirror (blind creatures
   immune)? Default: hidden with a status, so nothing is lost; sight is required.
+  - Built meanwhile (2026-11-21, wave D B1-B6): the default, from a hand-written fixture (Q132): the `trapped` status
+    hides the creature's Tokens and Combatants, a trigger's `targeting.eligible` asks `seesSource`, and Free and the
+    mirror's death bring it back beside the mirror (areas.md, "Capture"). The converter does not read the item yet.
 - (f) **Contingency.** Enforce the 2024 limits on the stored spell (level 5 or lower, a one-action casting time, can
   target the caster)? Does a new Contingency end the old one? May an Assistant GM trigger it? Default: yes, yes, yes.
+  - Built meanwhile (2026-11-21, wave D A10 to A12): the defaults, as parts. The limits are data on a `spells` choice
+    (A10); a new Contingency ends the old one through `stack: "separate"` and `replacesEarlier` (A11); the GM's Release
+    is accepted from any GM, Assistant GMs included (A12, `wildpath.releaseStored`).
+  - Built meanwhile (2026-11-22, wave D CO1): the converter reads Contingency's wording into those parts (the limits from
+    its "Choose a spell of level 5 or lower ..." sentence, the replacement from "If you cast this spell again ...");
+    the SRD Contingency is reconverted, the premium PHB's is not.
 - (g) **Antimagic Field.** What does it suppress: spell effects only, or also magic items' rules and summoned or created
   creatures (2024: they wink out)? Is the caster's own concentration exempt? Marking existing world items or effects as
   magical would be a migration. Default: spells, magic items' rules and summons, read from data already present (a
   spell's source, an item's rarity), so no migration; concentration continues.
+  - Built meanwhile (2026-11-22, wave D B11, A13, A5, B12 and AM1): the default. The converted SRD Antimagic Field is a
+    10-foot emanation its caster is in (`includesAnchor`), not dispellable, whose creatures hold Antimagic (`Forbid`,
+    `Unaffected` and `Suppress` on spells and magic items) and whose ongoing spells' summons hold Winked Out
+    (rule-elements.md "Suppress", areas.md, targeting.md). Its conversion note lists what stays by hand.
 - (h) **Simulacrum.** Is the copy a persistent world Actor? Does it copy the target's current spell slots, or full ones?
   Is "can't regain spell slots" tracked? Default: a persistent world Actor, full slots, and no slot recovery.
+  - Built meanwhile (2026-11-22, wave D B7 to B10 and SI1): the default. The converted SRD Simulacrum copies one Beast or
+    Humanoid it touches into its own world Actor (`summon.copyTarget`, slots full), a Construct at half its Hit Point
+    maximum that can't recast it, rest, gain a level, regain a spell slot or be healed, acting on its caster's turn, gone
+    at 0 Hit Points, on a recast and when dispelled (companions.md, "A copy of its target"). Its repair stays by hand.
 - (i) **Magic Jar.** Does the caster's player operate the host's own Actor (host statistics, with the caster's mental
   scores and class features), or does the caster's Actor transform into the host? What happens to each soul when the
   vessel or a body is destroyed? Default: the caster's Actor transforms into the host, reusing the transformation part;
   destruction follows the 2024 text.
+  - Built meanwhile (2026-11-22, wave D B13 to B18 and MJ1): the default. The converted SRD Magic Jar binds a gear Item as
+    the container and keeps its caster there (no movement, Reactions or other Actions); Possess Humanoid transforms the
+    caster's own Actor into the host's body in its place, the host Trapped; Return from Host, the container's loss, the
+    spell's end and the host's death follow the 2024 text, with the 100-foot checks (classes-and-spellcasting.md,
+    "Magic Jar, as converted"). What stays by hand is Q145's, and returning from the container to the caster's body
+    (its "Magic Jar" effect ended by hand).
 
 ### Q93. Condition instances per source: details (Q19 follow-up) (2026-11-16)
 - (a) **Escape across conditions.** A creature is Grappled at DC 12 and Restrained by a Web at DC 15. Escape always picks
@@ -1109,6 +1260,9 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   its own instance. Agreed?
 - Default until answered: (a) the player chooses, with the highest DC preselected; (b) one 2d4 instance; (c) attacking
   any of its grapplers avoids it; (d) yes; (e) yes.
+- Built meanwhile (2026-11-21): the defaults. (a) Escape and Free ask which condition's hold with a required choice, the
+  higher DC preselected (a Grappled first among equals); of one condition's holds only the highest DC's is offered (Q19 (a)); (b) the same condition's damage of one type due on one event is one
+  damage Action adding each instance's dice; (c) needed nothing, `attack.fromTarget` reads each instance's source.
 
 ### Q94. Resistance and reductions: order (Q20 follow-up) (2026-11-16)
 - (a) 2024 applies Resistance and Vulnerability after all other modifiers, but flat and scaled reductions (Heavy Armor
@@ -1117,6 +1271,9 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   total (3)?
 - Default until answered: (a) yes, reductions first, as 2024 orders them; (b) the hit's total.
 - Recommendation: the defaults.
+- Built meanwhile (2026-11-21): the defaults. Immunity, then reductions, then Resistance and Vulnerability, then absorption
+  and a Damage Threshold; a Resistance marked `wholeHit` (the converter's Uncanny Dodge) halves the hit's total across
+  types, while Petrified's Resistance to all damage, which has no mark, halves each type.
 
 ### Q95. Prismatic Spray's two rays: rolled per creature? (Q21 follow-up) (2026-11-16)
 - Should each creature's ray damage be rolled for that creature, or only the repeated ray, with the first ray's roll
@@ -1141,7 +1298,12 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (b) A "when you cast X using a spell slot" rider on a countered spell: no slot is spent under 2024. Does it still
   count as cast using a slot?
 - (c) Does a GM-cancelled cast, or one refused by validation, fire "when you cast" riders?
-- Default until answered: (a) on completion and on a counter; (b) yes; (c) no.
+- (d) (added 2026-11-21) A countered spell cast with a Metamagic option: does the option count as used ("when you use a
+  Metamagic option", the Essence Shards), and are its Sorcery Points spent? Counterspell now wastes only the Action,
+  Bonus Action or Reaction, so the shard's rider would come with no points spent.
+- Default until answered: (a) on completion and on a counter; (b) yes; (c) no; (d) it counts as used, as (b)'s slot
+  does, and its points are not spent.
+- Built meanwhile (2026-11-21): the default.
 
 ### Q98. Eye Rays and one attack at a time: details (Q25-Q27 follow-up) (2026-11-16)
 - (a) Does "already used that ray" also count a ray the GM used on its own this turn? Default: only drawn rays count.
@@ -1156,6 +1318,9 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   from players, or be removed? Default: they stay for the GM.
 - Built meanwhile (2026-11-20): (a) and (b), the defaults: only options its `noRepeat` draw drew are recorded, and
   outside combat nothing is. (c), (d) and (e) are unchanged.
+- Built meanwhile (2026-11-21): (c) and (d), the defaults: the target is still picked before the ray is rolled, and a
+  creature's move waits only for its other move, never for its Action or a ray it is held by (before, any of its open
+  Actions refused its move too).
 
 ### Q99. Summons: details (Q30-Q33 and summon initiative follow-ups) (2026-11-16)
 - (a) One initiative roll per creature, or one per cast (2014 Conjure Animals' 8 wolves)? Under physical dice the GM is
@@ -1177,6 +1342,18 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (i) Should the caster-side "Conjure Fey (Teleport and Attack)" item go, now that the fey acts on its own turn with its
   own Command? Should "Faithful Hound (Move Hound)" become a caster-paid move on the caster's bar, like Arcane Eye's?
   Default: yes to both.
+- Built meanwhile (2026-11-20): (a), (b) and (h), the defaults; (i)'s first half (the converter drops a summoning
+  spell's Bonus Action utility beside a summon its text commands "as a Bonus Action on your later turns"). (i)'s second
+  half stays by hand: the hound has no move of its own to host a caster-paid Action. (c): Arcane Eye, Flaming Sphere and
+  the pack get no combat turn now, as their creatures pay for nothing themselves; their movement is tracked while their
+  caster fights and comes back on its turn, their own Speed until Q33's moves set it to 0 (companions.md).
+- Built meanwhile (2026-11-21): (c), (d) and (e)'s first half, the defaults. Arcane Eye, Flaming Sphere and the pack have Speed 0 of
+  their own and move only by their caster's Move, whose 30 feet last until the caster's turn ends. A rammed creature
+  shares the sphere's space and still saves at its own turn's end beside it. The pack's Move is once per caster turn;
+  "in one go" is not enforced: its 30 feet may be dragged in several steps, between the caster's moves, within that turn.
+- Built meanwhile (2026-11-21): (f), the defaults. Dispel Magic targeting a lasting spell's creature (rounds or
+  concentration) judges it by the level it was cast at and dismisses its whole cast; 2024 Darkness of that level over a
+  Flaming Sphere's light dismisses the sphere. An instantaneous spell's creature (Find Familiar) stays.
 
 ### Q100. The talisman's wearer: details (Q34 follow-up) (2026-11-16)
 - (a) What does giving the talisman cost: free, an object interaction or an Action, at touch range? Does the warlock count
@@ -1185,6 +1362,10 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (c) Pact and Protection share one talisman and so one wearer. Does Rebuke of the Talisman use the same wearer?
 - Default until answered: (a) a free object interaction at touch range, and the warlock is the wearer until then; (b)
   yes; (c) yes.
+- Built meanwhile (2026-11-21): (a), (b) and (c)'s first half, the defaults. Give Talisman is free (object interactions
+  are not counted, so it is also unlimited) and reaches touch range. The offer is read from the wearer's effect, not the
+  warlock's Token (its giving Action once that Token is deleted), and both features follow the one `talisman` effect. The
+  warlock's own die before any gift is the rows' `heldUntilGiven`, not built into `givenStatus`. Rebuke of the Talisman is still by hand.
 
 ### Q101. Offers on sheet rolls: details (Q35 follow-up) (2026-11-16)
 - (a) Do saving throws rolled from the sheet get offers too (Protection of the Talisman, Disciplined Survivor)?
@@ -1195,6 +1376,9 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   check, after asking "did it succeed?"?
 - (e) Should Ambush, Tactical Assessment, Commanding Presence and Tandem Footwork become offers on any result now?
 - Default until answered: (a) yes; (b) no; (c) yes; (d) no; (e) yes, on sheet checks and Initiative as their texts list.
+- Built meanwhile (2026-11-21): the defaults. (e) is converter rows (`anyResult`) for Ambush, Commanding Presence and
+  Tactical Assessment, which reach the premium books on their next reconvert; Tandem Footwork (its die on each ally's
+  initiative too) stays by hand.
 
 ### Q102. Other "a creature" offers reaching neutral creatures (Q36 follow-up) (2026-11-16)
 - Should the other ranged offers whose text says "a creature" (Countercharm, Flash of Genius, Burst of Ingenuity,
@@ -1217,6 +1401,7 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   the obstacle, with the creature stopping where it is blocked?
 - (b) Outside combat there is no turn, so the repeat can be used right after the cast. Acceptable?
 - Default until answered: (a) refused, as today; (b) yes.
+- Built meanwhile (2026-11-20): the default; `startedThisTurn` is empty outside combat.
 
 ### Q105. "Controller-chosen" scope (Q40 and Q42 follow-up) (2026-11-16)
 - (a) Does it cover "up to N feet" pushes and pulls (Reel's "up to 30 feet", the Merrow's Harpoon), which today always
@@ -1225,6 +1410,11 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   and similar)?
 - (c) Should the existing by-hand choice notes be swept too, or only Fling for now?
 - Default until answered: (a) yes, a distance per target; (b) yes; (c) swept as each batch reaches them.
+- Built meanwhile (2026-11-21): (b)'s default, as the general target refinement on an area
+  (`refinementPolicy.requiresSelection`; areas.md "Using an Area Action in Foundry"): its user unticks the creatures it
+  spares, all ticked at first, however the Action is run; a GM-hidden creature is not offered to a player. The SRD's
+  Land's Aid, Sleep, Weird, Intimidating Presence, Wave of Terror and Pipes of Haunting carry it; Slow keeps at most
+  six (`targeting.count`).
 
 ### Q106. Kraken's Fling: details (Q42 follow-up) (2026-11-16)
 - (a) When the thrown creature lands on an occupied space, does it share it with the occupants, or end in the nearest
@@ -1236,6 +1426,7 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (d) Who is "in the destination space": only creatures on the ground there, or flying ones too? Do occupants get cover?
 - Default until answered: (a) the nearest free space beside it; (b) yes, as a general rule; (c) only the landing; (d)
   the ground only, with no cover.
+- Built meanwhile (2026-11-21): (a), (c) and (d); (b) by hand (no grapple ends with distance yet).
 
 ### Q107. Enchantment attunement: details (Q43 follow-up) (2026-11-16)
 - (a) When an attuned enchanted weapon is handed to another creature, or the binding moves to another weapon, does it
@@ -1245,6 +1436,9 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (c) Bindings already in worlds carry no attunement flag and would count as attuned until re-bound. Acceptable, or a
   one-off migration that marks them "required"?
 - Default until answered: (a) yes; (b) they follow the weapon; (c) acceptable, with no migration.
+- Built meanwhile (2026-11-21): (a) a new binding starts unattuned, and an Item or binding dropped onto another creature
+  arrives unattuned (gear too); (b) the template's other Actions need a working binding of its key, so only the bound
+  weapon's holder can use them; handing them to the new holder is by hand (the Actions are not moved); (c) no migration.
 
 ### Q108. Rarity fixes the tier: details (Q44 follow-up) (2026-11-16)
 - (a) Apply it to every gear-granted template with tiers (Wand of the War Mage, Armor and Shield +1/+2/+3), not only the
@@ -1252,6 +1446,9 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (b) Converted gear has a blank rarity. Until a GM sets it, does the holder still pick the tier, or is use refused?
 - (c) Should only the GM be able to change an item's rarity?
 - Default until answered: (a) all of them; Weapon +N stays the holder's pick; (b) the holder picks; (c) yes.
+- Built meanwhile (2026-11-21): the default. Any gear-granted Action whose options carry `rarity` (Wand of the War Mage,
+  Armor and Shield +1/+2/+3, the Rod); Weapon and Ammunition +1/+2/+3 have no gear and stay the holder's pick;
+  `system.rarity` is a GM-only field.
 
 ### Q109. "Nonmagical" weapons: details (Q45 follow-up) (2026-11-16)
 - (a) dnd5e marks almost every enchantment template "nonmagical only" (Weapon, Armor and Shield +N, Luck Blade, Vorpal
@@ -1259,6 +1456,9 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (b) Does a weapon that is magical only for a while (Magic Weapon, an infusion, another template's binding) count as
   magical? Should Magic Weapon's own "nonmagical weapon" choice get the same filter?
 - Default until answered: (a) only where the text says it; (b) yes, and yes.
+- Built meanwhile (2026-11-20): the default. "Magic for a while" is a magic item's attack, another binding on the Item,
+  or an effect marked `magicWeapon` (Magic Weapon's text: "becomes a magic weapon"); an effect that only names the weapon
+  (2024 Shillelagh, Sacred Weapon, Pact of the Blade) does not count.
 
 ### Q110. Neutral creatures: reach of "friendly until attacked" (Q47 follow-up) (2026-11-16)
 - (a) Today auras' "allies" leave neutral creatures out, while redirects and willing targeting count them. Does
@@ -1266,12 +1466,14 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (b) Does a neutral creature's very first attack already count as hostile for the Q46 reactions (a Warding Flare
   against that attack)?
 - Default until answered: (a) no, only ally selection; (b) yes.
+- Built meanwhile (2026-11-21): the default. Auras, movement through spaces and the area preview read dispositions only; the attack's own reads (its reactions, test offers, `onReduce`) count its turn to hostility from the start, and the record is written once it completes, so a refused attack records nothing.
 
 ### Q111. "Another goblin" (2026-11-16)
 - 2014 Goblin Boss and the Golden Goblin Bicuspid: match the creature subtype "goblinoid" (which also admits hobgoblins
   and bugbears), or leave it as the GM's pick? Engine code cannot check creature names.
 - Default until answered: the GM's pick.
 - Recommendation: "goblinoid"; close enough, and automatic.
+- Built meanwhile (2026-11-21): the default, noted on the document ("another goblin is by hand (Q111)"). A yes is one converter line: `eligible: {equals: {path: "actor.system.details.subtype", value: "goblinoid"}}`, which the engine already reads.
 
 ### Q112. Brutal Strike after a Warding Flare (Q51 follow-up) (2026-11-16)
 - (a) Brutal Strike's text says the roll "mustn't have Disadvantage". Is it still allowed after a Warding Flare in the
@@ -1286,6 +1488,9 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (b) Trickster's Transposition needs Invoke Duplicity's illusion as a summoned Token first. Build that?
 - Default until answered: (a) each lands on the other's top-left corner, refused if it would overlap a third creature;
   after the attack resolves; (b) yes, as part of the swap batch.
+- Built meanwhile (2026-11-21): (a) (`swapLandings`; also refused off the Scene or when the two would overlap each other;
+  an Action's swap is refused before anything is spent, a reaction's moves neither). (b) not yet: the illusion is a
+  premium-only document and a copy-of-the-caster summon is its own item.
 
 ### Q114. Redirected hits: criticals and AC (Q48 follow-up) (2026-11-16)
 - A critical that came from an override (the first target was Unconscious within 5 feet) stays critical on the new
@@ -1304,6 +1509,8 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   is that turn's use spent?
 - (b) Should Divine Strike's two type offers (Necrotic and Radiant) also become one offer with a type choice?
 - Default until answered: (a) not spent; (b) yes, for consistency.
+- Built meanwhile (2026-11-20): the default (rule-elements.md). A closed type prompt ends its whole Action, as any
+  closed prompt does, so that attack lands nothing either.
 
 ### Q117. Reactions while transformed (Q58 follow-up) (2026-11-16)
 - A transformed creature keeps only its feature and gear Items' rules, but its reactions are still offered. A paladin
@@ -1318,23 +1525,42 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   Obscured or cover (2024), with the mantle relaxing that to Lightly Obscured?
 - (c) Should the SRD's lightly obscuring spell areas (Web, Insect Plague) become lightly obscured lasting areas?
 - Default until answered: (a) yes; (b) Hide requires Heavily Obscured or cover, and the mantle relaxes it; (c) yes.
+- Built meanwhile (2026-11-21): (a) the mantle requires `obscured` lightly or heavily; (b) the common Hide, and every
+  converted Action that is Hide alone, requires Heavily Obscured or Three-Quarters or Total Cover from every foe; only
+  the mantle's "While" of obscurity replaces that, and any other (Shadow Stealth's Dim Light) adds to it; a feature
+  letting its creature Hide elsewhere (Naturally Stealthy) is noted by hand; (c) Web and Insect Plague are
+  `obscures: "lightly"` areas. Hide's cover is cover only: a foe that cannot see (Blinded, or in darkness without
+  Darkvision) still counts. The premium books' Hide Actions lack the requirement until reconverted.
 
 ### Q119. The 2014 sidekick's turn-end Assist: details (Q61 follow-up) (2026-11-16)
 - (a) Does it follow 2014 Help (any ability check, no proficiency, no 30-foot range) or the 2024 Assist the engine has?
 - (b) When the GM advances the turn of a player-controlled sidekick, or its controller is offline: wait for the player,
   ask the GM, or skip? Only in combat?
 - Default until answered: (a) 2014 Help, since the sidekick is 2014; (b) ask the GM; only in combat.
+- Built meanwhile (2026-11-21): the defaults. (a) Advantage on the ally's next ability check of any kind, at any distance,
+  never a foe nor itself, until the start of the sidekick's next turn. (b) whoever ends the turn is asked when they own
+  the sidekick, so the GM is asked when the GM ends it (an absent player's included); only in a started combat. An
+  Action standing in for a spent Bonus Action (the project's rule) does not bring the offer, as the answer says "its
+  Bonus Action is still unspent". A 2024 text's Help at a cost would be the 2024 Assist and stays by hand (none exists).
 
 ### Q120. Rage of the Wilds: details (Q62 follow-up) (2026-11-16)
 - (a) Does Wolf's Advantage exclude the barbarian's own attacks ("your allies")?
 - (b) When Rage is extended or renewed, does the choice carry over or get asked again? When the GM ends Rage early, does
   the option's marker go with it?
 - Default until answered: (a) yes; (b) carries over; the marker ends with the Rage.
+- Built meanwhile (2026-11-21): the defaults. (a) the Wolf aura never grants the barbarian's own attacks. (b) the option is
+  part of the Rage's own effect, so it carries over for as long as that Rage lasts and ends with it, the GM's ending
+  included. Rage is not extended (it lasts its 10 minutes). Using Rage again while raging is read as a new activation, not a
+  renewal: the book's "whenever you activate your Rage" and Q62's answer ("choose ... when Rage begins") ask again, another
+  option replacing the old Rage and the same one refreshing it. Carrying the option over there instead needs the actor's
+  statuses in the configuration dialog's context; say if you want it.
 
 ### Q121. Fast Hands: does casting from a magic item count? (Q63 follow-up) (2026-11-16)
 - Does casting a spell from a wand, staff or scroll count as "the Magic action to use a magic item"?
 - Default until answered: no; only activations that are not spells.
 - Recommendation: keep; 2024 Fast Hands names the Magic action, and casting is its own action.
+- Built meanwhile (2026-11-21): the default. An Action tagged `spell` (a wand's or a necklace's spell) is not offered
+  Fast Hands; an item's own spell attack (Ring of the Ram) is a use of the item and is.
 
 ### Q122. Warrior Commander's Maneuver (Q65 follow-up) (2026-11-16)
 - Does choosing Maneuver do anything beyond dropping Sap, or does Maneuver stay a separate use? Is a GM-run creature
@@ -1345,16 +1571,19 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - When the Charmed or Frightened comes from a caster's concentration effect on several creatures, ending it on the user
   leaves the caster concentrating on the others. Agreed?
 - Default until answered: yes, only the user's copies end.
+- Built meanwhile (2026-11-20): the default; `ends.statuses` deletes only the user's effects.
 
 ### Q124. Cosmic Omen before the first omen (Q69 follow-up) (2026-11-16)
 - Before the first Long Rest roll (no Weal or Woe yet), offer neither side or both? Is the Long Rest roll automatic, or a
   "you can" choice?
 - Default until answered: neither side; the roll is automatic.
+- Built meanwhile (2026-11-21): the default.
 
 ### Q125. Ally-side sight for ally-only offers (Q71 follow-up) (2026-11-16)
 - Should the sight check also apply to ally-only offers whose text says "you can see" (Flash of Genius), or only to the
   two-sided rows?
 - Default until answered: every offer whose text says "you can see".
+- Built meanwhile (2026-11-20): the default for the one ally-only row whose text says "you can see" (Flash of Genius, `seen: true`); Countercharm, Guided Strike and Burst of Ingenuity say no such thing.
 
 ### Q126. "Can hear it" and automatic successes (Q74 follow-up) (2026-11-16)
 - (a) Does "can hear it" mean only "not Deafened", or do Silence areas and distance count too?
@@ -1362,6 +1591,8 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
   "succeed automatically" text. Should that become an automatic success by creature type? It is a different mechanic
   from the 2014 exclusion.
 - Default until answered: (a) not Deafened and not inside a Silence area; (b) yes, as its own small part.
+- Built meanwhile (2026-11-20): (a) not Deafened; a Silence area is not modelled (Silence is by hand), so it counts once its area deafens. (b) not built: an automatic success by creature type is its own item.
+- Built meanwhile (2026-11-22): (b) the engine part, an Action's `save.rollOutcomes` with `save.saverType` and `save.saverSubtype` in its predicates (rule-elements.md); Action validation checks its entries; the converter does not write it yet, so the SRD documents rule-elements.md names (the Vrock's Stunning Screech, Flesh to Stone, Dust of Sneezing and Choking, the Nine Lives Stealer, Blight, the Sprite's Heart Sight) are still by hand; the Mirror of Life Trapping (wave D) already leaves Constructs out of its area by `targeting.eligible`, the same outcome.
 
 ### Q127. Directional sight: details (Q75 follow-up) (2026-11-16)
 - Our Q75 named the Robe of Eyes, but the "can see you" clause belongs to the Robe of Scintillating Colors.
@@ -1369,6 +1600,7 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - (b) Should the other direction ("a creature the mummy can see", and many "a creature you can see" spells) be checked
   too, for all such spells or named ones only?
 - Default until answered: (a) refuse, nothing spent; (b) all such spells, by their text.
+- Built meanwhile (2026-11-20): (a) the default. (b) a 2024 stat block's "one creature the <monster> can see" (`seenBySource`: the two Dreadful Glares and 34 other SRD creature Actions); a spell's "a creature you can see within range" is not read yet (its reader is its own item; nothing is checked for those meanwhile).
 
 ### Q128. Rod of Absorption and Staff of the Magi: an ally's spell (2026-11-16)
 - Filling the Rod by having an ally cast a spell at the holder is the usual way to charge it. Should the Rod and the
@@ -1380,4 +1612,231 @@ These are built after the answer deltas, one at a time (your 2026-11-16 decision
 - When an Ioun Stone or the Rod cancels a spell and its slot is still spent, does Boon of Spell Recall's d4 roll to keep
   that slot? Q24 makes "when you cast" happen even for a countered spell, which argues yes.
 - Default until answered: no roll (noted in the code).
+- Built meanwhile (2026-11-21): the default, pinned by a test.
 - Recommendation: roll it.
+
+### Q130. Reaction prompts: show the attack total to the creature it hit (2026-11-20)
+- A reaction offered on an attack that hit (Shield, Arrow-Catching Shield) or on a foe-side test offer ("roll succeeded.
+  Change the result?") names the attacker but not the roll. Live round 9 saw a player spend Shield (+5) against a 28 that
+  hit AC 16, where knowing the total would have saved the reaction. Whether a table announces attack totals is its own
+  choice; a GM-only roll mode hides it today.
+- Should the prompt show the roll total (never the attacker's modifiers) to the player choosing, when the roll is not
+  GM-only? And should a GM-only roll show nothing, or "hit by N or less" when the reaction would decide it?
+- Default until answered: unchanged; the prompt shows no total.
+- Recommendation: show the total when the roll is visible to the chooser; for a GM-only roll show nothing.
+
+### Q131. Restore Balance: is the sorcerer's own roll offered? (Q72 follow-up) (2026-11-21)
+- "A creature you can see" may include the sorcerer itself. Is its own roll's Advantage or Disadvantage offered?
+- Default until answered: yes, its own roll is offered, its own controller deciding.
+- Cost of the other answer: one key a row already has elsewhere (`others: true`).
+- Recommendation: keep the default.
+
+### Q132. Scope of the framework-first hold for Q18's large features (2026-11-21)
+Asked by all seven wave D designs (Contingency, Mirror of Life Trapping, Simulacrum, Wall of Ice, Earthquake,
+Antimagic Field, Magic Jar; the Mirror's Q-D).
+- Your 2026-11-21 hold says to wait with rebuilding anything from the books until the framework around them is done.
+  May the converter reads and the SRD reconverts for wave D's features ship, and when?
+- Default until answered: the framework slices first, tested with hand-written definitions; the converter reads and the
+  SRD reconverts in a later phase, once the framework has landed. The premium books are untouched.
+- Wave E (2026-11-22): this default also governs wave E. Its engine parts ship first, tested with hand-written
+  definitions; the converter reads and the SRD reconverts follow in later slices; the premium books stay frozen.
+
+### Q133. Contingency: may the player decline the release? (2026-11-21)
+Asked by the Contingency design.
+- 2024 says the stored spell takes effect "whether or not you want it to". May the player decline the release prompt?
+- Default until answered: the prompt offers Release and Not now; Not now keeps the Contingency.
+- Built meanwhile (2026-11-21, wave D A12): the default. The release prompt's first choice is Release or Not now (the
+  dispatcher's `confirm`); Not now keeps the effect for a later release. The SRD Contingency is converted to use it
+  (2026-11-22, wave D CO1).
+
+### Q134. Mirror of Life Trapping: a trapped creature's turns and concentration (2026-11-21)
+Asked by the Mirror of Life Trapping design (Q-A).
+- What happens to a trapped creature's combat turns, and does being trapped end its concentration? (The Magic Jar's host
+  gets Incapacitated from its own data, so it is not asked here.)
+- Default until answered: its Combatant is hidden, its turn passes, it has no actions, and the trapped status does not
+  end concentration.
+- Built meanwhile (2026-11-21, wave D B2 and B6): the default; its turn still comes and the GM passes it (nothing skips
+  a hidden Combatant), and its turn start in the mirror's area asks nothing (areas.md, "Capture").
+
+### Q135. Mirror of Life Trapping: a freed creature's save (2026-11-21)
+Asked by the Mirror of Life Trapping design (Q-B).
+- Is a freed creature spared the mirror's save as it reappears?
+- Default until answered: yes; it saves at the start of its next turn if it is still in range.
+- Built meanwhile (2026-11-21, wave D B6): the default, pinned end to end by the mirror fixture's Free.
+
+### Q136. Mirror of Life Trapping: the thirteenth prisoner (2026-11-21)
+Asked by the Mirror of Life Trapping design (Q-C).
+- A thirteenth prisoner frees one of the others at random. Automate the pick through the dice policy, or by hand?
+- Default until answered: by hand.
+- Built meanwhile (2026-11-21, wave D B6): the default; nothing counts the cells (areas.md, "Capture").
+- Built meanwhile (2026-11-22, wave D MI1): the converted SRD mirror drops dnd5e's 12-use tally and names the thirteenth
+  prisoner in its by-hand note.
+
+### Q137. Simulacrum: the copy's details (2026-11-21)
+Asked by the Simulacrum design ((a)-(f)).
+- (a) The copy's gear. (b) Its pools (spell slots, Heroic Inspiration, other resources). (c) A target that is
+  transformed or under effects. (d) Other summons that "disappear at 0 HP". (e) Repairing the copy. (f) Summons are not
+  party members: agreed?
+- Default until answered: (a) copied as it is; (b) spell slots full, Heroic Inspiration empty, the rest as the
+  original's; (c) its own statistics without effects; (d) follow each text (that slice is held); (e) by hand; (f) yes.
+- Built meanwhile (2026-11-22, wave D B9): (a), (c) and (f) as the default, and (b) as data (`summon.copyTarget.pools`
+  names the families filled or emptied; every other pool keeps the original's value): companions.md, "A copy of its
+  target". The Simulacrum's own row waits for Phase 3 (Q132).
+- Built meanwhile (2026-11-22, wave D B10): (d)'s part as data only, `summon.leavesAtDeath` on any summon (its Tokens
+  leave as its death settles); no converted summon carries it until that held slice; companions.md, "Summoning".
+- Built meanwhile (2026-11-22, wave D SI1): the converter's Simulacrum row (the SRD reconverted; the premium PHB gets it
+  when reconverted), with (b) as the default and `leavesAtDeath` from its own text; (d)'s other summons stay held, (e)
+  in its conversion note.
+
+### Q138. The origin of an emanation (2026-11-21)
+Asked by the Antimagic Field design ((e)) and the Mirror of Life Trapping design (Q-E).
+- (a) Is the creature an emanation surrounds inside it? (b) Is the user who activates an object's emanation exempt
+  from it?
+- Default until answered: (a) yes (`includesAnchor`); Antimagic Field's caster can't cast in it but keeps
+  concentrating. (b) Not modelled; the user is saved against like anyone else.
+- Built meanwhile (2026-11-22, wave D A13 and AM1): (a) as the key `persistence.includesAnchor` (areas.md), which only
+  the converted SRD Antimagic Field carries; (b) as the default.
+
+### Q139. Antimagic Field: movement, weapons and transformations (2026-11-21)
+Asked by the Antimagic Field design ((b)-(d)).
+- (b) Does entering the field stop a voluntary move? (c) Does a magic weapon used from outside lose its bonuses against
+  a creature inside? (d) Do transformations revert inside?
+- Default until answered: (b) the existing stop on entering an area; (c) by hand; (d) by hand.
+- Built meanwhile (2026-11-22, wave D AM1): the default. The converted SRD Antimagic Field's note names (c) and (d) as
+  by hand.
+
+### Q140. Earthquake: fissures, Buried, rolls and time (2026-11-21)
+Asked by the Earthquake design ((1)-(4)).
+- (1) What happens to a creature that walks into an open fissure later? (2) What does Buried do? (3) Who rolls the
+  fissure count and depths under physical dice (compare Q99 (a))? (4) How does it run outside combat (compare Q104 (b))?
+- Default until answered: (1) nothing automatic; (2) Speed 0 and a DC 20 Strength (Athletics) escape (that slice is
+  held); (3) the GM; (4) the fissures open at once, with no repeated saves.
+- Built meanwhile (2026-11-22, wave D A19): (1), (3) and (4). An open fissure is an ordinary lasting area whose only
+  trigger is `area.created`, so walking in later does nothing; the count and depths are rolled on the active GM by the
+  dice policy; outside combat the opening trigger runs as the area is made, and the GM still confirms the fissures with
+  Open (areas.md, "Openings across an area"). (2) stays held.
+- Converted (2026-11-22, wave D EQ3): the SRD Earthquake and the Earth Ring's copy read their fissures (`opens`), their
+  structure damage and a collapsing structure's save (GM card `picked` entries); being buried is by hand until (2).
+
+### Q141. Objects: which Actions pass a wall section? (2026-11-21)
+Asked by the Wall of Ice design (its old Q132) and the plan's shared object part.
+- Is a wall section (or any object Actor) passed over by every Action except attacks and Actions tagged
+  `affects:objects` (such as Earthquake's damage to structures)?
+- Default until answered: yes, as data on the object Actor.
+
+### Q142. "You choose which side": pushing a creature out of a new wall or fissure (2026-11-21)
+Asked by the Wall of Ice design (its old Q134) and the Earthquake design (`push.out`).
+- Does the caster pick where a creature is pushed out of a new wall or fissure, or does the creature take the nearest
+  free space?
+- Default until answered: the nearest free space. The upgrade path is the existing `push.choose`.
+- Built meanwhile (2026-11-22, wave D A8 and A17): the default. A blocking area steps the creatures in it out at creation,
+  and `push: {out: true}` steps the creatures its push gates out of the Action's own area, both through `stepOut` (the
+  nearest free space beside, one ring around; areas.md).
+
+### Q143. Wall of Ice: the globe or dome form (2026-11-21)
+Asked by the Wall of Ice design (its old Q133).
+- Does the globe or dome form (and Wall of Force's sphere) block, and does it have sections?
+- Default until answered: no.
+- Built meanwhile (2026-11-22, wave D WI1): the default. The converter reads sections only on a wall-shaped area, so
+  Wall of Ice (Create Globe) stays the instant save while Create Panels blocks and has sections (areas.md).
+
+### Q144. Wall of Ice: Frigid Air over two turns (2026-11-21)
+Asked by the Wall of Ice design (its old Q135).
+- A creature stops in the sheet of frigid air and leaves it on a later turn: one save or two?
+- Default until answered: two.
+- Built meanwhile (2026-11-22, wave D A16): the default. What an opened section leaves (`sections.leaves`) is an ordinary
+  lasting area whose trigger answers entering and leaving with `once: "turn"`, so crossing it on one turn is one save
+  and stopping in it then leaving on a later turn is two; one would need a record kept for the whole crossing.
+
+### Q145. Magic Jar: details (2026-11-21)
+Asked by the Magic Jar design ((a)-(e)).
+- (a) Is the empty body attackable (it is now separated by plane)? (b) The host's senses and Hit Point Dice. (c) Is the
+  container deleted when the spell ends? (d) A host that makes death saves falls Unconscious instead of dying. (e) The
+  24-hour immunity is keyed to the Action, not the caster.
+- Default until answered: (a) no; (b) the caster's own; (c) no; (d) as built; (e) as built.
+- Built meanwhile (2026-11-22, wave D B15): (d) as the default, the body taking its drop to 0 under its own dying rule
+  and `form.dropped` saying `died: false` for one that fell Unconscious (dying-and-death.md, "A borrowed body at 0").
+- Built meanwhile (2026-11-22, wave D MJ1): (a), (b), (c) and (e) as the defaults, in the converted SRD Magic Jar: its
+  empty body, the host's senses and Hit Point Dice and destroying the container are in its conversion note, and a
+  success makes the target Unaffected by any caster's Magic Jar for 24 hours.
+
+### Q146. Hit riders: Vorpal Sword, Nine Lives Stealer and "destroyed" (2026-11-22)
+Asked by the wave E hit-riders design.
+- (a) Vorpal Sword: who rules on "has a head" and "too big"? (b) Nine Lives Stealer: is its charge spent whenever the
+  rider fires, a successful save included (compare Q80)? (c) Does "destroyed" mean dies (`dead` plus `die()`) for the
+  Mace of Disruption, the Mace of Smiting and the slaying riders?
+- Default until answered: (a) two exclusive options offered to the wielder's controller, nothing automatic; (b) yes;
+  (c) yes.
+
+### Q147. Escapes: pullers, Iron Bands and Maze (2026-11-22)
+Asked by the wave E escape-any-effect design.
+- (a) Does a puller take its damage on every attempt? (b) Does Iron Bands' lockout bar the attempt rather than fail it?
+  (c) Maze: add a `banished` condition (removed from the scene, may act, reaching only itself) so `trapped` keeps Q134's
+  meaning?
+- Default until answered: (a) yes; (b) it bars it; (c) yes.
+- Built meanwhile (2026-11-23, wave E B16 and B17): (a) and (b) as `metadata.escapeAdds` (action-definitions.md); (c)
+  as the `banished` condition (rule-elements.md, "Banished"). No pack carries them until the escape reads (C7).
+
+### Q148. True Strike's pick: may the used attack aim at an ally? (2026-11-22)
+Asked by the wave E use-action-within design.
+- May the attack True Strike uses aim at an ally? A lone candidate is taken without asking.
+- Default until answered: allies are left out (`notAllied`). The alternative is to offer allies and always ask.
+- Built meanwhile (2026-11-23, wave E B27): the default, as a used Action's `targetChoice.notAllied` (a `uses` entry with
+  `target: "pick"`); a lone candidate is taken without asking.
+
+### Q149. Area bars: Antilife Shell, Hallow and Forbiddance (2026-11-22)
+Asked by the wave E area-eligibility-bars design.
+- (a) Does Antilife Shell stop forced movement through it? (b) Are creatures inside when it is cast kept from walking or
+  reaching out? (c) Are Hallow and Forbiddance placed at their maximum size for the GM to redraw?
+- Default until answered: (a) yes, the push stops at its edge; (b) yes, both ways; (c) yes.
+
+### Q150. Area lifecycle: ending, direction, triggers and time (2026-11-22)
+Asked by the wave E area-lifecycle design.
+- (a) Does a GM deleting a lasting area count as its spell ending (Delayed Blast Fireball explodes)? (b) Incendiary
+  Cloud's "a direction you choose". (c) Symbol's trigger. (d) Prismatic Wall's designated creatures. (e) Eversmoking
+  Bottle in combat. (f) Cover against a spell's end-burst (a Q37 and Q103 follow-up).
+- Default until answered: (a) yes; (b) straight away from the caster, the GM dragging it for another direction;
+  (c) stepping on the glyph; (d) the caster's side (`affects: "enemies"`); (e) 10 of its user's turns make a minute,
+  world time outside combat; (f) none, per Q37.
+
+### Q151. Item lifecycle: dropping, Heat Metal, consumables and emptied pools (2026-11-22)
+Asked by the wave E item-lifecycle design.
+- (a) A dropped Item: unequipped in the inventory, or placed on the ground? (b) Heat Metal on a held object: is the drop
+  by hand? (c) Consumables dnd5e destroys on use (potions): one fewer per use? (d) Does a pool the GM empties on the
+  sheet roll a wand's d20?
+- Default until answered: (a) unequipped; (b) yes, the Disadvantage is automated; (c) not built in wave E; (d) no.
+- Built meanwhile (2026-11-28, wave E B22): (a) as the default. An item row's `outcome: "drop"` unequips (`system.active:
+  false`) and keeps the Item in the inventory (action-definitions.md, "Item rows"); no pack writes one until lane A's C9.
+- Built meanwhile (2026-11-28, wave E B23): (d) as the default. `pool.changed` is raised only by committed plans on the
+  authority (an Action, a reaction child, a wasting counter, a test offer's card, a drop-to-0 rule), never by a sheet edit
+  (rule-elements.md).
+
+### Q152. Effect endings: automatic damage and Invisibility; a wider `endsWhen` (2026-11-22)
+Asked by the wave E effect-end-conditions design.
+- (a) Does damage from its creature's automatic runs (an area, an aura, a Trigger) end Invisibility? (b) For your
+  information: `endsWhen` and `metadata.endsWhen` now also accept a list and objects, a wider shape of an existing
+  stored key; plain strings stay valid and nothing is migrated.
+- Default until answered: (a) yes ("casts a spell" counts only an Action it used); (b) proceed.
+- Built meanwhile (2026-11-23, wave E B18): (a) as the default. The `damages` and `forcesSave` endings count its
+  creature's automatic runs too, `acts` only an Action it used (action-definitions.md, "Endings an Action brings
+  about"); no pack writes them until lane A's C8.
+- Built meanwhile (2026-11-29, wave E C8): (a) and (b) as the defaults. The converter's withEndings writes the wider `endsWhen`
+  lists: Invisibility and its carriers, One with Shadows and Sanctuary end on an attack roll, damage or a spell; the
+  Aboleth's charm on its death or another plane; the devils' wounds on a spell's healing.
+
+### Q153. Redirect after damage is reduced to 0: which damage type? (2026-11-22)
+Asked by the wave E reduce-to-zero-redirect design.
+- When the attack dealt several damage types, which does the redirected damage take?
+- Default until answered: the first, in the attack's component order.
+
+### Q154. Hit Dice: the die size and Periapt of Wound Closure (2026-11-22)
+Asked by the wave E hit-dice-spend design.
+- (a) Should the user pick the Hit Die size per use, instead of largest first? (b) Periapt of Wound Closure: does
+  doubling a Hit Die heal also double its flat part and healing bonuses?
+- Default until answered: (a) largest first; (b) yes (a documented shortcut).
+
+### Q155. Carried areas: Gibbering's roll, carried Difficult Terrain and "an enemy's space" (2026-11-22)
+Asked by the wave E srd-area-reads design.
+- (a) Who rolls Gibbering's d8 (compare Q99 (a))? (b) Is a creature slowed by the Difficult Terrain it carries? (c) Does
+  "an enemy's space" let it stop only in a hostile creature's space (compare Q110)?
+- Default until answered: (a) the mouther's controller; (b) no; (c) yes, hostile only.

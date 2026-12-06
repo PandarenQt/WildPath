@@ -31,7 +31,8 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "not automated (utility, narrative): using it spends its cost; its description says the rest",
+          "save: a failure gives prone (its text); the rest is by hand"
         ]
       },
       "grants": [

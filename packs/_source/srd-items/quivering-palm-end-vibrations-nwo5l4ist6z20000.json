@@ -24,7 +24,8 @@
       "targeting": {
         "type": "single",
         "required": true,
-        "count": 1
+        "count": 1,
+        "sourceCondition": "lethal-vibrations"
       },
       "save": {
         "ability": "fortitude",
@@ -63,6 +64,12 @@
           }
         }
       ],
+      "ends": {
+        "statuses": [
+          "lethal-vibrations"
+        ],
+        "fromSource": true
+      },
       "label": "Quivering Palm (End Vibrations)"
     },
     "ruleElements": []

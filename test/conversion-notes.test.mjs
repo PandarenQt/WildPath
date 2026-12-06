@@ -24,6 +24,13 @@ test("conversion notes: what a common-action Action's text adds is a real gap of
   assert.deepEqual(realGapNotes(notes), notes);
 });
 
+test("conversion notes: a table draw's named-only results are one real gap, whatever rows it names", () => {
+  const notes = ["draw: results 1–20, Gust of Wind are named only; the GM applies them (the table's text)",
+    "draw: results Grow, 16–20 are named only; the GM applies them (the table's text)"];
+  assert.deepEqual(notes.map(noteReason), ["draw: results named only (by hand)", "draw: results named only (by hand)"]);
+  assert.deepEqual(realGapNotes(notes), notes);
+});
+
 test("conversion notes: Polymorph's form, all else automated, leaves only its anatomy to the GM: informational", () => {
   const note = "transform: a Beast the caster chooses; what the creature may do in its form is by hand";
   assert.equal(noteReason(note), "transform: what its form's anatomy allows (the GM's call)");
@@ -49,4 +56,10 @@ test("conversion notes: the census counts a copy once and a stat block's feature
   assert.deepEqual(censusDocuments(documents, held).map(([key]) => key),
     ["Psionic Power [aaa]", "Psionic Power [bbb]", "Tinderbox [ccc]", "Aboleth [eee]", "Probing Telepathy [ggg]", "Move Earth [iii]", "Spider Climb"]);
   assert.equal(censusDocuments(documents).length, 9, "with no stat block holding any, each but the copy counts");
+});
+
+test("conversion notes: a grant no source document has is informational, one that did not convert a real gap", () => {
+  const notes = ["grant: phbmnkSelfrestor is not in the source (left out)", "grant: phbftrSecondWin was not converted"];
+  assert.equal(noteReason(notes[0]), "grant: not in the source data (left out)");
+  assert.deepEqual(realGapNotes(notes), [notes[1]]);
 });

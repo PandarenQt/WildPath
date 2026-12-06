@@ -2,6 +2,7 @@ import {
   DURATION_UNITS,
   TIMELINE_EVENT_TYPES
 } from "./combat-timeline.mjs";
+import {workingEnchantmentKeys} from "./effect-sources.mjs";
 
 export const TURN_RECOVERY_CODES = Object.freeze({
   OK: "OK",
@@ -26,15 +27,18 @@ export const TURN_RECOVERY_CODES = Object.freeze({
  */
 /**
  * Whether a creature's movement is tracked: it is in an encounter, a combatant of a started combat (its Token's, for an
- * unlinked one). Outside one, movement stays full and a move is not limited by Speed. Without combats to look at (no
- * Foundry world), it is tracked.
+ * unlinked one), or controlled by one (`companion.controllers`: a summon with no turn of its own, Q32's scope, moves in
+ * its controller's encounter, and has its movement back on its controller's turn: documents/combat.mjs). Outside one,
+ * movement stays full and a move is not limited by Speed. Without combats to look at (no Foundry world), it is tracked.
  */
 export function movementTracked(actor, {game=globalThis.game}={}) {
   if ( !game?.combats ) return true;
   if ( !actor ) return false;
+  const controllers = actor.system?.companion?.controllers ?? [];
   return [...(game?.combats ?? [])].some(combat => combat?.started && [...(combat.combatants ?? [])].some(combatant =>
     (combatant.actor === actor) || (actor.uuid && (combatant.actor?.uuid === actor.uuid))
-    || (actor.isToken && actor.token?.id && (combatant.tokenId === actor.token.id))));
+    || (actor.isToken && actor.token?.id && (combatant.tokenId === actor.token.id))
+    || (combatant.actor?.uuid && controllers.includes(combatant.actor.uuid))));
 }
 
 /** This combat turn's key (combat, round, turn) while a combat is started, else null. */
@@ -55,14 +59,40 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
   return {actor: actor ?? null, actorSystem: actor?.system ?? null, attackedThisTurn: (turn !== null) && (actor?.flags?.wildpath?.attackTurn === turn),
     // Its statuses (`hasCondition`: Expeditious Retreat's Bonus Action Dash while its spell's marker lasts).
     conditions: [...(actor?.statuses ?? [])],
+    // How far a possession's Token stands from its body's (`form.distance`: WildPathActor#formDistance; null without one).
+    form: {distance: actor?.formDistance ?? null},
     // Quickened Spell this turn: no other spell of level 1+ (`flags.wildpath.quickenedTurn`).
     quickenedThisTurn: (turn !== null) && (actor?.flags?.wildpath?.quickenedTurn === turn),
     // A Magic action this turn (`flags.wildpath.magicTurn`: a spell cast with the Action).
     magicActionThisTurn: (turn !== null) && (actor?.flags?.wildpath?.magicTurn === turn),
+    // The statuses of its effects begun this combat turn (`startedThisTurn.<status>`, from V14's effect `start`): a
+    // spell's marker cast this turn, so its "on your later turns" Action waits (Telekinesis (Again), Q38). None outside
+    // combat, where no turn exists (Q104's default: usable right after the cast).
+    startedThisTurn: (turn === null) ? {} : Object.fromEntries([...(actor?.effects ?? [])].filter(effect => (effect.start?.combat === game.combat.id)
+      && (effect.start.round === game.combat.round) && ((effect.start.turn ?? 0) === (game.combat.turn ?? 0)))
+      .flatMap(effect => [...(effect.statuses ?? [])].map(status => [status, true]))),
+    // The keys of its Items' bindings that give their benefits now (`enchantments.<key>`: equipped, and attuned when they
+    // need it), so what a magic item's binding carries is used only through it (Luck Blade's Wish, Q43 (c)).
+    enchantments: Object.fromEntries([...(actor?.items ?? [])].flatMap(item => workingEnchantmentKeys(item)).map(key => [key, true])),
+    // The same by Item (`enchantedItems.<item id>.<key>`), so what one Item's binding carries greys with that Item alone
+    // when another of its creature's Items has a binding of the same key (two infusions of one Infuse Item key).
+    enchantedItems: Object.fromEntries([...(actor?.items ?? [])].map(item => [item.id, workingEnchantmentKeys(item)])
+      .filter(([, keys]) => keys.length).map(([id, keys]) => [id, Object.fromEntries(keys.map(key => [key, true]))])),
     // A vehicle's: the roles (`aboard.crew`) its `controller`, the creature using its Action, holds aboard it; with none
     // named, those any creature aboard holds.
     aboard: Object.fromEntries((actor?.system?.aboard ?? []).filter(entry => !controller || (entry.actorUuid === controller.uuid))
-      .map(entry => [entry.role, true]))};
+      .map(entry => [entry.role, true])),
+    // Whether its turn is the running one in a started combat (`ownTurn`): "on your turn", such as a phantasm's damage
+    // dealt only on its caster's turns. Outside a started combat any time is its turn, as for a Trigger's `ownTurn`.
+    ownTurn: !game?.combat?.started || runningTurnOf(actor, game),
+    // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one
+    // (`controller.ownTurn`), so a spectral pack's free move waits for its caster to have moved on its own turn (Q33).
+    ...(controller ? {controller: {actorSystem: controller.system ?? null, ownTurn: runningTurnOf(controller, game)}} : {})};
+}
+
+/** Whether a started combat's running combatant is this creature (an unlinked Token's by its synthetic Actor's uuid). */
+function runningTurnOf(actor, game) {
+  return Boolean(game?.combat?.started && actor?.uuid && (game.combat.combatant?.actor?.uuid === actor.uuid));
 }
 
 export function getIncomingCombatant(combat, updateData) {

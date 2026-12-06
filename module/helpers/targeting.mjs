@@ -315,15 +315,22 @@ export function refineTargetSet({targetSet, policy={}, decisions=[], context={}}
  * An Action of `policy.instances` separate hits its user shares among its targets (Magic Missile's darts): each final
  * target's share, from its select decision's `count`, else spread evenly in order (one target takes them all). Given
  * counts must each be at least 1 and add up to exactly `instances`. Null when the policy has no instances.
+ * A target in `policy.sharesOf` (`{id: [ids]}`: a reflected Action's user) is not shared among: its share is the sum of
+ * the listed targets' shares.
  */
 function instanceShares({finalTargets, decisions, policy, context, validation}) {
   if ( policy.instances == null || !finalTargets.length ) return null;
   const instances = evaluateLimit(policy.instances, context);
+  const sharesOf = policy.sharesOf ?? {};
+  const shared = finalTargets.filter(candidate => !sharesOf[candidate.id]);
   const counted = new Map(decisions.filter(decision => [TARGET_OPERATIONS.SELECT, TARGET_OPERATIONS.INCLUDE].includes(decision.operation)
     && (decision.count != null)).map(decision => [decision.targetId, Number(decision.count)]));
-  const shares = new Map(finalTargets.map((candidate, index) => [candidate.id, counted.has(candidate.id) ? counted.get(candidate.id)
-    : Math.floor(instances / finalTargets.length) + ((index < (instances % finalTargets.length)) ? 1 : 0)]));
+  const shares = new Map(shared.map((candidate, index) => [candidate.id, counted.has(candidate.id) ? counted.get(candidate.id)
+    : Math.floor(instances / shared.length) + ((index < (instances % shared.length)) ? 1 : 0)]));
   const values = [...shares.values()];
+  for ( const candidate of finalTargets ) if ( sharesOf[candidate.id] ) {
+    shares.set(candidate.id, sharesOf[candidate.id].reduce((sum, id) => sum + (shares.get(id) ?? 0), 0));
+  }
   if ( counted.size && (values.some(share => !Number.isInteger(share) || (share < 1))
     || (values.reduce((sum, share) => sum + share, 0) !== instances)) ) {
     validation.push({code: TARGET_CODES.SELECTION_LIMIT_REACHED, reason: `the shares must add up to ${instances}`});

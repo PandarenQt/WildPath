@@ -452,6 +452,14 @@
                     ],
                     "maximum": 0
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "commanded-toward",
+                  "type": "Compel",
+                  "data": {
+                    "move": "toward"
+                  }
                 }
               ],
               "duration": {
@@ -493,7 +501,16 @@
               "type": "effect",
               "name": "Commanded: Flee",
               "slug": "commanded-flee",
-              "ruleElements": [],
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "commanded-away",
+                  "type": "Compel",
+                  "data": {
+                    "move": "away"
+                  }
+                }
+              ],
               "duration": {
                 "value": 1,
                 "units": "rounds",
@@ -740,6 +757,14 @@
                     ],
                     "maximum": 0
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "commanded-toward",
+                  "type": "Compel",
+                  "data": {
+                    "move": "toward"
+                  }
                 }
               ],
               "duration": {
@@ -781,7 +806,16 @@
               "type": "effect",
               "name": "Commanded: Flee",
               "slug": "commanded-flee",
-              "ruleElements": [],
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "commanded-away",
+                  "type": "Compel",
+                  "data": {
+                    "move": "away"
+                  }
+                }
+              ],
               "duration": {
                 "value": 1,
                 "units": "rounds",
@@ -984,7 +1018,8 @@
             "school:divination",
             "spell:detect-magic",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -998,14 +1033,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {

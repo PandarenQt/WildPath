@@ -344,9 +344,45 @@
               "id": "hidden",
               "type": "condition",
               "conditionId": "invisible",
-              "checkOutcomePolicy": "success"
+              "checkOutcomePolicy": "success",
+              "metadata": {
+                "foundDC": "check",
+                "endsWhen": [
+                  "attacks",
+                  {
+                    "when": "acts",
+                    "actions": {
+                      "tagsAll": [
+                        "cast",
+                        "component:verbal"
+                      ]
+                    }
+                  }
+                ]
+              }
             }
           ],
+          "requires": {
+            "any": [
+              {
+                "equals": {
+                  "path": "obscured",
+                  "value": "heavily"
+                }
+              },
+              {
+                "not": {
+                  "oneOf": {
+                    "path": "coverFromFoes",
+                    "values": [
+                      "none",
+                      "half"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
           "label": "Nimble Escape (Hide)"
         },
         "ruleElements": []

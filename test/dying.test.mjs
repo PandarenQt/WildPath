@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createFoundryDying, deathSaveResult, dyingAfterChange, makesDeathSaves, stableRecovered} from "../module/adapters/foundry-v14-dying.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
 const damage = (from, amount, max=20) => ({type: "damage", from, to: Math.max(from - amount, 0), max, amount,
   overflow: Math.max(amount - from, 0)});
@@ -106,6 +108,58 @@ test("Exhaustion's sixth level is death; a lower level is not", async () => {
   assert.deepEqual([hero.system.resources.health.value, hero.system.deathSaves.failures], [0, 3]);
 });
 
+test("a Dead an Action committed (Divine Word) is a death; a GM-toggled Dead stays a status", async () => {
+  const dispatched = [];
+  const previous = globalThis.game;
+  globalThis.game = {wildpath: {automation: {dispatch: async type => { dispatched.push(type); }}}};
+  try {
+    const setup = (gm="gm") => {
+      const hero = creature({health: 20});
+      const combatant = {actor: hero, defeated: false, async update(data) { Object.assign(this, data); }};
+      const dying = createFoundryDying({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}, combats: [{combatants: [combatant]}]},
+        coordinator: {}, resolveAction: async () => ({ok: false})});
+      // As Foundry has it once the Action has committed: the effect is already on its creature.
+      const dead = flags => { const effect = {system: {type: "dead"}, flags, parent: hero}; hero.effects.push(effect); return effect; };
+      return {hero, combatant, dying, dead};
+    };
+    // The committed Action's plans, run once it has committed (the runtime's afterCompleted).
+    const event = (hero, ...plans) => ({options: {targetActors: {"token:hero-token": hero}}, state: {mutationPlans: plans}});
+    const target = {actorRef: "Actor.hero", tokenId: "hero-token"};
+    const givesDead = (levels=1) => ({type: "conditionEffect", conditionId: "dead", levels, target});
+
+    const toggled = setup();
+    await toggled.dying.onEffectChanged(toggled.dead({}));
+    assert.deepEqual([toggled.hero.system.resources.health.value, toggled.hero.system.deathSaves.failures, toggled.combatant.defeated],
+      [20, 0, false], "the HUD's Dead is no Action's");
+    assert.deepEqual(dispatched, []);
+
+    const {hero, combatant, dying, dead} = setup();
+    dead({wildpath: {conditionEffect: {conditionId: "dead", sourceRef: "Actor.cleric", metadata: {}}}});
+    assert.deepEqual(await dying.afterResolution(event(hero, givesDead())), ["Actor.hero"], "killed by this Action (summon.fromKilled)");
+    assert.deepEqual([hero.system.resources.health.value, hero.system.deathSaves.failures, combatant.defeated], [0, 3, true]);
+    assert.deepEqual(dispatched, ["creature.died"]);
+    assert.ok(!hero.calls.some(call => call[0] === "status"), "the committed Dead is the Defeated status; none is added");
+    assert.deepEqual(await dying.afterResolution(event(hero, givesDead())), [], "Dead given again does not kill again");
+    assert.deepEqual(dispatched, ["creature.died"]);
+
+    dispatched.length = 0;
+    const both = setup();
+    both.dead({wildpath: {conditionEffect: {conditionId: "dead"}}});
+    assert.deepEqual(await both.dying.afterResolution(event(both.hero, {type: "durabilityDamage", target, plan: damage(20, 45)}, givesDead())),
+      ["Actor.hero"], "its lethal damage and its Dead are one death");
+    assert.deepEqual(dispatched, ["creature.died"]);
+
+    const ended = setup();
+    assert.deepEqual(await ended.dying.afterResolution(event(ended.hero, givesDead(-1))), [], "a Dead removed is no death");
+    const player = setup("player");
+    player.dead({wildpath: {conditionEffect: {conditionId: "dead"}}});
+    assert.deepEqual(await player.dying.afterResolution(event(player.hero, givesDead())), []);
+    assert.equal(player.hero.system.resources.health.value, 20, "only the active GM");
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
 test("who makes death saves: characters, and companions or sidekicks a Player controls, unless the creature says otherwise", () => {
   const companion = {controllers: ["Actor.ranger"]};
   assert.equal(makesDeathSaves({type: "character"}), true);
@@ -154,6 +208,18 @@ test("Regeneration: a Troll at 0 lies Unconscious until its turn, Fire stops it,
   healed.items = troll.items;
   await dying.onTurnStart({combatant: {actor: healed}});
   assert.equal(healed.effects.length, 0, "it regenerated");
+});
+
+test("a companion lying at 0 that no Player controls any more dies as its turn starts (a released swayed swarm)", async () => {
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []},
+    coordinator: {}, resolveAction: async () => ({ok: false})});
+  const swarm = creature({type: "npc", health: 0, conditions: ["unconscious"]});
+  swarm.system.companion = {kind: "companion", controllers: []};
+  await dying.onTurnStart({combatant: {actor: swarm}});
+  assert.ok(swarm.effects.some(effect => effect.system.type === "dead"), "released, it no longer makes death saves");
+  const knockedOut = creature({type: "npc", health: 3, conditions: ["unconscious"]});
+  await dying.onTurnStart({combatant: {actor: knockedOut}});
+  assert.ok(!knockedOut.effects.some(effect => effect.system.type === "dead"), "one Unconscious above 0 is left alone");
 });
 
 test("2024 stability: the third success resets the failures, and damage while stable starts the death saves over", () => {
@@ -231,10 +297,20 @@ test("drop to 0 outside an Action (a condition's damage): Relentless Endurance k
   orc.toObject = function () { return {system: structuredClone(this.system)}; };
   const bleed = {type: "durabilityDamage", plan: {...damage(2, 3), metadata: {damageType: "necrotic"}}};
   orc.system.resources.health.value = 0;
-  await dying.afterPlans(orc, [bleed], {rescue: true});
+  // The pool its use spent raises pool.changed on it (B23), keyed by the rescue.
+  const previous = globalThis.game;
+  const raised = [];
+  globalThis.game = {wildpath: {automation: {raisePoolChanges: async options => { raised.push(options); return []; }}}};
+  try {
+    await dying.afterPlans(orc, [bleed], {rescue: true});
+  } finally {
+    globalThis.game = previous;
+  }
   assert.equal(orc.system.resources.health.value, 1, "kept at 1 HP");
   assert.deepEqual(orc.effects, [], "not Unconscious");
   assert.ok(orc.calls.some(([kind, data]) => (kind === "update") && JSON.stringify(data).includes("pools")), `its use is paid: ${JSON.stringify(orc.calls)}`);
+  assert.deepEqual(raised.map(({actor, key, plans}) => [actor, key, plans[0].payments.map(entry => [entry.resourceId, entry.from, entry.to])]),
+    [[orc, `zero-hp:${orc.uuid}:1`, [["relentless-endurance", 1, 0]]]]);
   orc.system.pools = [{id: "relentless-endurance", value: 0, max: 1}];
   orc.system.resources.health.value = 0;
   await dying.afterPlans(orc, [bleed], {rescue: true});
@@ -244,7 +320,7 @@ test("drop to 0 outside an Action (a condition's damage): Relentless Endurance k
 test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked) gets its rescue; a planned drop does not", async () => {
   const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []},
     coordinator: {}, resolveAction: async () => ({ok: false})});
-  const resolved = async (zeroHpUnchecked, {notOn=[], critical=false}={}) => {
+  const resolved = async (zeroHpUnchecked, {notOn=[], critical=false, actionDefinition}={}) => {
     const orc = creature({type: "npc", health: 0});
     orc.items = [{name: "Relentless Endurance", system: {active: true, ruleElements: [{type: "Trigger",
       data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, pool: "relentless-endurance", notOn}}}]}}];
@@ -252,7 +328,7 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
     orc.toObject = function () { return {system: structuredClone(this.system)}; };
     const target = {actorRef: "Actor.hero", tokenId: "orc-token"};
     const results = critical ? {attackResolution: {hits: [{outcome: "criticalHit", target}]}} : {};
-    await dying.afterResolution({options: {targetActors: {"token:orc-token": orc}}, state: {mutationPlans: [{type: "durabilityDamage",
+    await dying.afterResolution({options: {targetActors: {"token:orc-token": orc}}, state: {actionDefinition, mutationPlans: [{type: "durabilityDamage",
       target, plan: {...damage(2, 3), ...(zeroHpUnchecked ? {zeroHpUnchecked} : {})}}], results}});
     return orc;
   };
@@ -260,6 +336,13 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
   assert.equal((await resolved(true, {notOn: ["critical"]})).system.resources.health.value, 1, "not a critical hit: kept");
   assert.equal((await resolved(true, {notOn: ["critical"], critical: true})).system.resources.health.value, 0,
     "a critical hit bars it");
+  // A rule an outright kill bars (Relentless Endurance's notOn "killed") does not keep it up against Disintegrate,
+  // nor spends its use; against ordinary damage it still does.
+  const disintegrated = await resolved(true, {notOn: ["killed"], actionDefinition: {id: "action:test", killsAtZero: true}});
+  assert.equal(disintegrated.system.resources.health.value, 0, "killed outright: not kept");
+  assert.deepEqual(disintegrated.system.pools.map(pool => pool.value), [1], "its use not spent");
+  assert.ok(disintegrated.effects.some(effect => effect.system.type === "dead"));
+  assert.equal((await resolved(true, {notOn: ["killed"]})).system.resources.health.value, 1, "ordinary damage: kept");
   const rescued = await resolved(true);
   assert.equal(rescued.system.resources.health.value, 1, "kept at 1 HP");
   assert.deepEqual(rescued.effects, []);
@@ -282,7 +365,7 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     const vault = {id: "golem-token", parent: {id: "vault"}};
     Object.assign(golem, {getActiveTokens: () => [], getDependentTokens: () => [vault]});
     await dying.afterPlans(golem, [hit({fire: 6, slashing: 3, cold: 0})]);
-    assert.deepEqual(dispatched, [["damage.taken", {damageTaken: {fire: true, slashing: true}}]]);
+    assert.deepEqual(dispatched, [["damage.taken", {damageTaken: {fire: true, slashing: true}, damageThisTurn: 9, damageBeforeThisTurn: 0}]]);
     assert.equal(tokens[0], vault, "at its own Token, on a Scene the GM is not viewing");
     const ogre = creature({type: "npc", health: 90});
     ogre.items = [];
@@ -295,7 +378,7 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     assert.equal(dispatched.length, 1, "nothing repeats on damage");
     ogre.effects = [dominated(true)];
     await dying.afterPlans(ogre, [hit({fire: 6})]);
-    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}}]);
+    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}, damageThisTurn: 6, damageBeforeThisTurn: 0}]);
     // A drop to 0 its zero-HP rule keeps it up from (Relentless Endurance) still took the damage.
     const orc = creature({type: "npc", health: 0});
     orc.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.taken"}}]}},
@@ -306,7 +389,368 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     await dying.afterPlans(orc, [{type: "durabilityDamage", plan: {...damage(2, 3), metadata: {damageResult: {byDamageType: {cold: 3}}}}}],
       {rescue: true});
     assert.equal(orc.system.resources.health.value, 1, "kept at 1 HP");
-    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {cold: true}}]);
+    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {cold: true}, damageThisTurn: 3, damageBeforeThisTurn: 0}]);
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test("damage.taken carries the damage its creature took this combat turn, and a threshold predicate answers only the hit reaching it", async () => {
+  const dispatched = [];
+  const previous = globalThis.game;
+  globalThis.game = {wildpath: {automation: {dispatch: async (type, data) => { dispatched.push([data.actor.uuid, data.data]); }}}};
+  try {
+    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], combat: {started: true, id: "fight", round: 1, turn: 0}};
+    const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false})});
+    const hit = byDamageType => ({type: "durabilityDamage", plan: {...damage(90, 9, 93), metadata: {damageResult: {byDamageType}}}});
+    const bearer = (uuid) => Object.assign(creature({type: "npc", health: 90}), {uuid, getActiveTokens: () => [], getDependentTokens: () => [],
+      items: [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.taken"}}]}}]});
+    const sliver = bearer("Actor.sliver");
+    const other = bearer("Actor.other");
+    await dying.afterPlans(sliver, [hit({fire: 8, slashing: 4})]);
+    await dying.afterPlans(other, [hit({cold: 15})]);
+    await dying.afterPlans(sliver, [hit({piercing: 10})]);
+    await dying.afterPlans(sliver, [hit({piercing: 5})]);
+    game.combat.turn = 1;
+    await dying.afterPlans(sliver, [hit({acid: 7})]);
+    const totals = dispatched.map(([uuid, data]) => [uuid, data.damageBeforeThisTurn, data.damageThisTurn]);
+    assert.deepEqual(totals, [["Actor.sliver", 0, 12], ["Actor.other", 0, 15], ["Actor.sliver", 12, 22], ["Actor.sliver", 22, 27],
+      ["Actor.sliver", 0, 7]], "each creature's own running total, started over on a new turn");
+    // The converter's threshold predicate (20 or more in one turn) holds on the second hit alone.
+    const crossed = {all: [{atLeast: {path: "event.data.damageThisTurn", value: 20}},
+      {not: {atLeast: {path: "event.data.damageBeforeThisTurn", value: 20}}}]};
+    assert.deepEqual(dispatched.filter(([uuid]) => uuid === "Actor.sliver")
+      .map(([, data]) => evaluatePredicate(crossed, {event: {data}}).ok), [false, true, false, false]);
+    // Outside combat each hit stands alone.
+    game.combat = null;
+    await dying.afterPlans(sliver, [hit({fire: 9})]);
+    await dying.afterPlans(sliver, [hit({fire: 9})]);
+    assert.deepEqual(dispatched.slice(-2).map(([, data]) => [data.damageBeforeThisTurn, data.damageThisTurn]), [[0, 9], [0, 9]]);
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+/**
+ * A dead creature placed on a Scene with a Token that leaves at its death, one that stays and a summon's that leaves,
+ * and a creature holding effects it and another gave. `calls` records what is removed, in order.
+ */
+function settling({gm="gm", type="npc", health=0, conditions=[], coordinator={}, resolveAction=async () => ({ok: false}),
+  trappedEnds="sourceDies"}={}) {
+  const calls = [];
+  const dead = creature({type, health, conditions});
+  const scene = {id: "scene", tokens: []};
+  const token = (id, wildpath) => ({id, uuid: `Scene.scene.Token.${id}`, parent: scene, actor: dead, flags: {wildpath}});
+  scene.tokens.push(token("leaving", {leavesAtDeath: true}), token("staying", {}),
+    token("summoned", {leavesAtDeath: true, summon: {casterUuid: "Actor.wizard"}}));
+  dead.getDependentTokens = () => scene.tokens;
+  const effect = (id, sourceRef, metadata={}) => ({id, flags: {wildpath: {conditionEffect: {sourceRef, metadata}}}});
+  const prisoner = {uuid: "Actor.prisoner", id: "prisoner", async deleteEmbeddedDocuments(type, ids) { calls.push([type, ...ids]); },
+    effects: [effect("trapped", "Actor.hero", {endsWhen: trappedEnds, returns: "source"}), effect("lasting", "Actor.hero"),
+      effect("cursed", "Actor.hag", {endsWhen: "sourceDies"})]};
+  const dying = createFoundryDying({game: {user: {id: gm}, users: {activeGM: {id: "gm"}}, combats: [],
+    actors: [dead, prisoner], scenes: [scene]}, coordinator, resolveAction,
+    fromUuid: uuid => (uuid === dead.uuid ? dead : null), removeTokens: async (from, ids) => { calls.push(["remove", from.id, ...ids]); },
+    endWithSource: async actor => { calls.push(["areas", actor.uuid]); }});
+  return {calls, dead, dying};
+}
+const SETTLED = [["areas", "Actor.hero"], ["ActiveEffect", "trapped"], ["remove", "scene", "leaving"], ["remove", "scene", "summoned"]];
+
+test("a death settles: its areas end first, then the effects it gave that end with it, then its Tokens that leave", async () => {
+  const {calls, dying} = settling();
+  await dying.settleDeaths(["Actor.hero", "Actor.hero", "Actor.gone"]);
+  assert.deepEqual(calls, SETTLED, "once each; another giver's sourceDies effect, an effect without the key and an "
+    + "unflagged Token stay; a summon's Token and any other leave through removeTokens");
+  const player = settling({gm: "player"});
+  await player.dying.settleDeaths(["Actor.hero"]);
+  assert.deepEqual(player.calls, [], "only the active GM");
+  // Its ending written in a list (effectEndings) ends it the same.
+  const listed = settling({trappedEnds: ["leavesArea", {when: "sourceDies"}]});
+  await listed.dying.settleDeaths(["Actor.hero"]);
+  assert.deepEqual(listed.calls, SETTLED);
+});
+
+test("an Action's Exhaustion 6 dies among that Action's killed and settles with them, not from its effect hook mid-Action", async () => {
+  const exhaustion = level => ({system: {type: "exhaustion", level}, parent: null});
+  const byAction = {wildpath: {byAction: true}};
+  const plan = {type: "conditionEffect", conditionId: "exhaustion", levels: 1, target: {actorRef: "Actor.hero", tokenId: "hero-token"}};
+  const event = hero => ({options: {targetActors: {"token:hero-token": hero}}, state: {mutationPlans: [plan]}});
+
+  const action = settling({type: "character", health: 9});
+  const effect = {...exhaustion(6), parent: action.dead};
+  action.dead.effects.push(effect);
+  await action.dying.onEffectChanged(effect, byAction, "gm");
+  assert.deepEqual([action.dead.system.deathSaves.failures, action.calls], [0, []], "its own Action's write waits for the Action");
+  const killed = await action.dying.afterResolution(event(action.dead));
+  assert.deepEqual(killed, ["Actor.hero"], "among the Action's killed (a summon.fromKilled Action reads them)");
+  assert.equal(action.dead.system.deathSaves.failures, 3);
+  assert.deepEqual(action.calls, [], "nothing settled before the Action's settleDeaths");
+  await action.dying.settleDeaths(killed);
+  assert.deepEqual(action.calls, SETTLED);
+
+  // Another client's write (its own afterResolution runs there, not here), or no Action's: dies and settles at once.
+  for ( const [options, userId] of [[byAction, "player"], [null, "gm"]] ) {
+    const other = settling({type: "character", health: 9});
+    await other.dying.onEffectChanged({...exhaustion(6), parent: other.dead}, options, userId);
+    assert.deepEqual([other.dead.system.deathSaves.failures, other.calls], [3, SETTLED]);
+  }
+
+  // A reaction's (no afterResolution takes it) dies at the next settleDeaths, only while it still has Exhaustion 6.
+  const reaction = settling({type: "character", health: 9});
+  const reacted = {...exhaustion(6), parent: reaction.dead};
+  reaction.dead.effects.push(reacted);
+  await reaction.dying.onEffectChanged(reacted, byAction, "gm");
+  await reaction.dying.settleDeaths([]);
+  assert.deepEqual([reaction.dead.system.deathSaves.failures, reaction.calls], [3, SETTLED]);
+  const undone = settling({type: "character", health: 9});
+  await undone.dying.onEffectChanged({...exhaustion(6), parent: undone.dead}, byAction, "gm");
+  await undone.dying.settleDeaths([]);
+  assert.deepEqual([undone.dead.system.deathSaves.failures, undone.calls], [0, []], "rolled back: its Exhaustion is no longer 6");
+});
+
+test("the runtime passes an effect write's options and user to the dying rules on creation and update", () => {
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /"createActiveEffect", \(effect, options, userId\) => void dying\.onEffectChanged\(effect, options, userId\)/u);
+  assert.match(runtime, /"updateActiveEffect", \(effect, _changed, options, userId\) => void dying\.onEffectChanged\(effect, options, userId\)/u);
+  // A reaction's Exhaustion 6 settles as it completes: a parent it stops (Counterspell) never reaches afterCompleted.
+  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
+  assert.match(child, /await dying\.settleDeaths\(\[\]\);/u);
+});
+
+test("the runtime wires a death's areas to the areas adapter and settles an Action's killed after its concentration ends", () => {
+  // registerFoundryV14MultiplayerResolution's afterCompleted has no harness of its own; its order is read from its source.
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /endWithSource: actor => areas\.endWithSource\(actor\)/u);
+  const settled = runtime.indexOf("await dying.settleDeaths(killed)");
+  assert.ok(settled >= 0, "an Action's killed are settled");
+  assert.ok(settled > runtime.indexOf("await endBrokenConcentration(event"), "after the concentration it broke ends");
+  assert.ok(settled > runtime.indexOf("await endLostConcentration(event"));
+  assert.ok(settled < runtime.indexOf("return actionCompletedFollowUps(event"), "before the unawaited follow-ups");
+});
+
+test("endAreas ends only a dead creature's lasting areas, on the active GM, for Combat to call before its turn.started steps", async () => {
+  const {calls, dying} = settling();
+  await dying.endAreas({uuid: "Actor.hero"});
+  assert.deepEqual(calls, [["areas", "Actor.hero"]], "its effects and leaving Tokens wait for onTurnStart");
+  const player = settling({gm: "player"});
+  await player.dying.endAreas({uuid: "Actor.hero"});
+  assert.deepEqual(player.calls, [], "only the active GM");
+});
+
+test("an Action's deaths settle when settleDeaths runs; a turn start's last, once its own steps are done", async () => {
+  // An Action: its killed are returned, and nothing leaves until the runtime settles them at the end of afterCompleted.
+  const action = settling({health: 5});
+  const target = {actorRef: "Actor.hero", tokenId: "leaving"};
+  const killed = await action.dying.afterResolution({options: {targetActors: {"token:leaving": action.dead}},
+    state: {mutationPlans: [{type: "durabilityDamage", target, plan: damage(5, 8)}]}});
+  assert.deepEqual(killed, ["Actor.hero"]);
+  assert.deepEqual(action.calls, [], "nothing settled mid-Action");
+  await action.dying.settleDeaths(killed);
+  assert.deepEqual(action.calls, SETTLED);
+
+  // A condition's damage at turn start: afterPlans settles nothing, as Combat's turn start goes on (its turn.started
+  // Triggers, its areas), and onTurnStart, last, settles the death Combat passes it.
+  const bled = settling({health: 5});
+  assert.equal(await bled.dying.afterPlans(bled.dead, [damage(5, 8)]), true);
+  assert.deepEqual(bled.calls, [], "the turn start still runs on its Token and Combatant");
+  await bled.dying.onTurnStart({combatant: {actor: bled.dead}, died: true});
+  assert.deepEqual(bled.calls, SETTLED);
+  // A swarm dying as its turn starts, a third failed death save, Exhaustion 6.
+  const swarm = settling({conditions: ["unconscious"]});
+  await swarm.dying.onTurnStart({combatant: {actor: swarm.dead}});
+  assert.deepEqual(swarm.calls, SETTLED);
+  const failed = {status: "completed", results: {saveResolution: {results: [{roll: {die: 4, total: 4}}]}}};
+  const saving = settling({type: "character", resolveAction: async () => ({ok: true}),
+    coordinator: {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: failed}); return {ok: true}; }}});
+  saving.dead.system.deathSaves = {successes: 0, failures: 2};
+  await saving.dying.onTurnStart({combatant: {actor: saving.dead}});
+  assert.deepEqual(saving.calls, SETTLED, "its third failed death save");
+  const exhausted = settling({type: "character", health: 9});
+  await exhausted.dying.onEffectChanged({system: {type: "exhaustion", level: 6}, parent: exhausted.dead});
+  assert.deepEqual(exhausted.calls, SETTLED);
+  const hurt = settling({type: "character", health: 9});
+  await hurt.dying.afterPlans(hurt.dead, [damage(9, 4)]);
+  await hurt.dying.onTurnStart({combatant: {actor: hurt.dead}});
+  assert.deepEqual(hurt.calls, [], "no death, nothing settled");
+});
+
+test("a death save's floored natural 1 (Trance of Order: counted as 10) is a success, not two failures", async () => {
+  const rolled = roll => ({status: "completed", results: {saveResolution: {results: [{roll}]}}});
+  const save = roll => {
+    const saving = settling({type: "character", resolveAction: async () => ({ok: true}),
+      coordinator: {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: rolled(roll)}); return {ok: true}; }}});
+    saving.dead.system.deathSaves = {successes: 0, failures: 2};
+    return saving;
+  };
+  const floored = save({die: 1, total: 10, naturalMinimum: 10});
+  const consequence = await floored.dying.onTurnStart({combatant: {actor: floored.dead}});
+  assert.deepEqual([consequence?.deathSaves, floored.calls], [{successes: 1, failures: 2}, []]);
+  const plain = save({die: 1, total: 10});
+  await plain.dying.onTurnStart({combatant: {actor: plain.dead}});
+  assert.deepEqual(plain.calls, SETTLED, "without the floor its natural 1 is still two failures");
+});
+
+test("a creature its Regeneration did not save settles after its turn start's last write to it, not before", async () => {
+  const troll = settling();
+  troll.dead.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "turn.started", deferDeath: true}}]}}];
+  troll.dead.flags.wildpath = {damageTaken: {fire: true}};
+  const unset = troll.dead.unsetFlag;
+  troll.dead.unsetFlag = async function (scope, key) { troll.calls.push(["unset", key]); return unset.call(this, scope, key); };
+  await troll.dying.onTurnStart({combatant: {actor: troll.dead}});
+  assert.ok(troll.dead.effects.some(effect => effect.system.type === "dead"));
+  assert.deepEqual(troll.calls, [["unset", "damageTaken"], ...SETTLED], "its Token is not removed while the turn start still writes to it");
+});
+
+/**
+ * A creature possessing a body (`transform.hitPoints: "form"`), at the body's 3 of 20. Its revert gives it its own 12
+ * back and the body what is left, as WildPathActor#releaseForm does; `dispatched` records each event with the
+ * creature's Hit Points as it is raised.
+ */
+function possessing({caster="npc", body="npc", health=3, hitPoints={own: {value: 12, temp: 0}, max: 20}, gone=false}={}) {
+  const dispatched = [];
+  const host = creature({type: body, health});
+  Object.assign(host, {uuid: "Actor.body", id: "body"});
+  const self = creature({type: caster, health});
+  self.transformation = {policy: {formRef: host.uuid, ...(hitPoints ? {hitPoints} : {})}};
+  self.revertTransformation = async function () {
+    const left = this.system.resources.health.value;
+    this.transformation = null;
+    this.calls.push(["revert"]);
+    if ( hitPoints ) await this.update({"system.resources.health.value": hitPoints.own.value});
+    if ( hitPoints && !gone ) await host.update({"system.resources.health.value": left});
+  };
+  const areas = [];
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], actors: [self, host]},
+    coordinator: {}, resolveAction: async () => ({ok: false}), fromUuid: uuid => ((uuid === host.uuid) && !gone ? host : null),
+    endWithSource: async actor => { areas.push(actor.uuid); }});
+  const game = {wildpath: {automation: {dispatch: async (type, {actor, data}) => {
+    dispatched.push([type, actor.uuid, data, self.system.resources.health.value]);
+  }}}};
+  return {self, host, dying, areas, dispatched, game};
+}
+const types = actor => actor.effects.map(effect => effect.system.type);
+
+test("a possessed NPC body dropped to 0 dies, its creature gets its own Hit Points back, then form.dropped runs (wave D B15)", async () => {
+  const {self, host, dying, areas, dispatched, game} = possessing();
+  const previous = globalThis.game;
+  globalThis.game = game;
+  try {
+    const target = {actorRef: "Actor.hero", tokenId: "hero-token"};
+    // Two rays in one Action: the first drops the body, the second (planned at 0) was the body's too.
+    const killed = await dying.afterResolution({options: {targetActors: {"token:hero-token": self}}, state: {mutationPlans: [
+      {type: "durabilityDamage", target, plan: damage(3, 10)}, {type: "durabilityDamage", target, plan: damage(0, 4)}]}});
+    assert.deepEqual(killed, ["Actor.body"], "the body, settled with the Action's killed; not its creature");
+    assert.deepEqual(areas, [], "nothing settled mid-Action");
+    assert.equal(self.system.resources.health.value, 12, "the 7 past 0 do not reach the creature");
+    assert.deepEqual(self.system.deathSaves, {successes: 0, failures: 0}, "no death save, and an NPC creature does not die");
+    assert.deepEqual(types(self), []);
+    assert.deepEqual(self.calls.filter(call => call[0] === "revert").length, 1);
+    assert.deepEqual([host.system.resources.health.value, host.system.deathSaves.failures], [0, 3]);
+    assert.ok(types(host).includes("dead"));
+    assert.deepEqual(dispatched, [["creature.died", "Actor.body", undefined, 12],
+      ["form.dropped", "Actor.hero", {formRef: "Actor.body", died: true}, 12]], "once, after the creature is restored");
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test("a possessed body that makes death saves falls Unconscious (died: false); massive damage against the max it lent kills it", async () => {
+  const previous = globalThis.game;
+  try {
+    const pc = possessing({body: "character"});
+    globalThis.game = pc.game;
+    assert.equal(await pc.dying.afterPlans(pc.self, [damage(3, 10)], {rescue: true}), false);
+    assert.deepEqual(types(pc.host), ["unconscious"]);
+    assert.deepEqual([pc.self.system.resources.health.value, types(pc.self)], [12, []]);
+    assert.deepEqual(pc.dispatched, [["form.dropped", "Actor.hero", {formRef: "Actor.body", died: false}, 12]]);
+    assert.deepEqual(pc.areas, [], "a living body settles nothing");
+
+    const massive = possessing({body: "character"});
+    globalThis.game = massive.game;
+    await massive.dying.afterPlans(massive.self, [damage(3, 25)]);
+    assert.ok(types(massive.host).includes("dead"), "22 past 0 against the body's maximum of 20");
+    assert.deepEqual(massive.areas, ["Actor.body"], "a condition's damage at turn start: the body is no turn's creature and settles at once");
+    assert.deepEqual(massive.dispatched.at(-1), ["form.dropped", "Actor.hero", {formRef: "Actor.body", died: true}, 12]);
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test("a body that is gone still drops: its creature is restored and form.dropped runs with died false", async () => {
+  const {self, dying, dispatched, game} = possessing({gone: true});
+  const previous = globalThis.game;
+  globalThis.game = game;
+  try {
+    await dying.afterPlans(self, [damage(3, 5)]);
+    assert.deepEqual([self.system.resources.health.value, types(self)], [12, []]);
+    assert.deepEqual(dispatched, [["form.dropped", "Actor.hero", {formRef: "Actor.body", died: false}, 12]]);
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test("form.dropped carries the form.distance measured before the revert trades the Tokens back (wave D B18)", async () => {
+  const {self, dying, dispatched, game} = possessing();
+  // As WildPathActor#formDistance: the possession's record is gone once it reverts.
+  Object.defineProperty(self, "formDistance", {get() { return this.transformation ? 120 : null; }});
+  const previous = globalThis.game;
+  globalThis.game = game;
+  try {
+    await dying.afterPlans(self, [damage(3, 5)]);
+    assert.deepEqual(dispatched.at(-1), ["form.dropped", "Actor.hero", {formRef: "Actor.body", died: true, distance: 120}, 12],
+      "Magic Jar's host-died save: dead also when more than 100 feet from the vessel");
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test("a form without hitPoints (Polymorph) and a hit that leaves the body standing follow the creature's own rules", async () => {
+  const polymorphed = possessing({caster: "character", hitPoints: null});
+  await polymorphed.dying.afterPlans(polymorphed.self, [damage(3, 10)]);
+  assert.deepEqual(types(polymorphed.self), ["unconscious"], "its own dying rule");
+  assert.deepEqual(polymorphed.self.calls.filter(call => call[0] === "revert"), []);
+  const standing = possessing();
+  await standing.dying.afterPlans(standing.self, [damage(3, 2)]);
+  assert.deepEqual(standing.self.calls.filter(call => call[0] === "revert"), [], "1 left: still ridden");
+});
+
+test("a regenerating body dropped by Fire records the Fire, so its put-off death is not regenerated away", async () => {
+  const {self, host, dying, dispatched, game} = possessing();
+  host.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "turn.started", stoppedBy: ["acid", "fire"],
+    deferDeath: true}}]}}];
+  const update = host.update;
+  host.update = async function (data) {
+    for ( const [path, value] of Object.entries(data) ) {
+      if ( path.startsWith("flags.wildpath.damageTaken.") ) this.flags.wildpath = {...this.flags.wildpath,
+        damageTaken: {...this.flags.wildpath?.damageTaken, [path.split(".").pop()]: value}};
+    }
+    return update.call(this, data);
+  };
+  const previous = globalThis.game;
+  globalThis.game = game;
+  try {
+    self.system.resources.health.value = 0; // as the Action committed it
+    await dying.afterPlans(self, [{type: "durabilityDamage", plan: {...damage(3, 8), metadata: {damageResult: {byDamageType: {fire: 8}}}}}]);
+    assert.deepEqual(host.flags.wildpath?.damageTaken, {fire: true}, "the body's own Regeneration is stopped");
+    assert.deepEqual(types(host), ["unconscious"], "it lies at 0 until its turn");
+    assert.deepEqual(dispatched, [["form.dropped", "Actor.hero", {formRef: "Actor.body", died: false}, 12]]);
+    await dying.onTurnStart({combatant: {actor: host}});
+    assert.ok(types(host).includes("dead"), "its turn starts at 0 with the Fire recorded");
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test("form.dropped says died when the body was killed earlier in the Action, and the body is not killed twice", async () => {
+  const {self, host, dying, dispatched, game} = possessing();
+  host.effects.push({system: {type: "dead"}});
+  const previous = globalThis.game;
+  globalThis.game = game;
+  try {
+    const killed = [];
+    await dying.afterPlans(self, [damage(3, 10)], {killed});
+    assert.deepEqual(killed, [], "its own plan already counted it");
+    assert.deepEqual(dispatched, [["form.dropped", "Actor.hero", {formRef: "Actor.body", died: true}, 12]]);
   } finally {
     globalThis.game = previous;
   }

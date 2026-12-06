@@ -43,6 +43,7 @@
         "title": "Subclass Features",
         "type": "grant",
         "items": [
+          "Compendium.wildpath.srd-items.Item.phbmnkQuiveringP",
           "Compendium.wildpath.srd-items.Item.nwo5l4ist6z20000"
         ],
         "optional": false

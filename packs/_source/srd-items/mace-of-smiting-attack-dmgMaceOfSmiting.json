@@ -99,6 +99,62 @@
           "damageType": "bludgeoning",
           "natural": 20
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-destroyed",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "extra:mace-of-smiting-natural-20"
+            ]
+          },
+          "policy": "always",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "targetType",
+                  "value": "construct"
+                }
+              },
+              {
+                "atMost": {
+                  "path": "event.data.health.to",
+                  "value": 25
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-mace-of-smiting:destroyed",
+            "label": "Mace of Smiting",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "condition",
+                "conditionId": "dead"
+              }
+            ]
+          }
+        }
       }
     ]
   },

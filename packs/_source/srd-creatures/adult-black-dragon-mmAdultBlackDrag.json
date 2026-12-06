@@ -442,7 +442,8 @@
             "school:divination",
             "spell:detect-magic",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -456,14 +457,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {
@@ -568,6 +562,13 @@
                 "expiry": "turnStart"
               },
               "concentration": true
+            },
+            {
+              "id": "drops",
+              "type": "item",
+              "item": "held",
+              "outcome": "drop",
+              "saveOutcomePolicy": "failure"
             }
           ],
           "metadata": {
@@ -857,7 +858,7 @@
       "img": "icons/magic/acid/orb-bubble-smoke-drip.webp",
       "system": {
         "active": true,
-        "description": "<p>You point at a location within range, and a glowing, 1-foot-diameter ball of acid streaks there and explodes in a 20-foot-radius Sphere. Each creature in that area makes a Dexterity saving throw. On a failed save, a creature takes 10d4 Acid damage and another 10d4 Acid damage at the end of its next turn. On a successful save, a creature takes half the initial damage only.</p><p><strong>Using a Higher-Level Spell Slot. </strong>The initial damage increases by 2d4 for each spell slot level above 4.</p>",
+        "description": "<p>You point at a location within range, and a glowing, 1-foot-diameter ball of acid streaks there and explodes in a 20-foot-radius Sphere. Each creature in that area makes a Dexterity saving throw. On a failed save, a creature takes 10d4 Acid damage and another 5d4 Acid damage at the end of its next turn. On a successful save, a creature takes half the initial damage only.</p><p><strong>Using a Higher-Level Spell Slot. </strong>The initial damage increases by 2d4 for each spell slot level above 4.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-spellcasting-vitriolic-sphere",
@@ -1016,7 +1017,7 @@
       "img": "icons/creatures/invertebrates/fly-wasp-mosquito-green.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Dexterity Saving Throw:</em> DC 17, one creature the adult black dragon can see within 120 feet.</p><p><em>Failure:</em> 22 (4d10) Poison damage, and the target has Disadvantage on saving throws to maintain Concentration}]{monster} can't take this action again until the start of its next turn.</p>",
+        "description": "<p><em>Dexterity Saving Throw:</em> DC 17, one creature the adult black dragon can see within 120 feet.</p><p><em>Failure:</em> 22 (4d10) Poison damage, and the target has Disadvantage on saving throws to maintain Concentration until the end of its next turn.</p><p><em>Failure or Success:</em> The adult black dragon can't take this action again until the start of its next turn.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-cloud-of-insects",
@@ -1038,7 +1039,13 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
           },
           "save": {
             "ability": "agility",
@@ -1171,6 +1178,13 @@
                 "expiry": "turnStart"
               },
               "concentration": true
+            },
+            {
+              "id": "drops",
+              "type": "item",
+              "item": "held",
+              "outcome": "drop",
+              "saveOutcomePolicy": "failure"
             }
           ],
           "metadata": {

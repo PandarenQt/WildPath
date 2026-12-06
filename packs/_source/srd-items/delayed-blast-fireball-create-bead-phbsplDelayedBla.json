@@ -59,13 +59,116 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "scaleDamage",
+              "levelChoiceId": "spell-slot",
+              "baseLevel": 7,
+              "componentIds": [
+                "ended-damage-1"
+              ],
+              "dice": {
+                "number": 1,
+                "faces": 6
+              }
+            }
+          ]
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "minutes"
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
+          "value": 20,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 10
+          },
+          "concentration": true,
+          "clock": {
+            "at": "turn.ended"
+          },
+          "triggers": [
+            {
+              "on": [
+                "area.ended"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-delayed-blast-fireball-create-bead:ended",
+                "label": "Trigger Explosion",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:evocation",
+                  "spell:delayed-blast-fireball"
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "ended-damage-1",
+                    "expression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "dice",
+                          "number": 12,
+                          "faces": 6
+                        },
+                        {
+                          "type": "dice",
+                          "number": {
+                            "type": "context",
+                            "path": "area.ticks"
+                          },
+                          "faces": 6
+                        }
+                      ]
+                    },
+                    "damageType": "fire",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 150,
+          "unit": "ft"
         }
       },
       "metadata": {
@@ -110,10 +213,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "consumption: itemUses @item.uses.value not converted",
-          "consumption: itemUses @item.uses.value not converted",
-          "concentration: its caster concentrates; what it sustains is by hand"
+          "area: what else its description says is by hand"
         ]
       }
     }

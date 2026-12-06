@@ -1,4 +1,6 @@
 import {sceneCollision} from "./foundry-v14-walls.mjs";
+import {conditionsFrom} from "../helpers/effect-sources.mjs";
+import {liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 
 /**
  * Cover (2024; worked out as the DMG does on a grid). From the corner of the attacker's space that sees the target
@@ -16,7 +18,8 @@ export const COVER_BONUS: Readonly<Record<CoverDegree, number>> = Object.freeze(
 interface Point {x: number; y: number}
 interface Offset {i: number; j: number}
 interface CoverToken {
-  id: string; elevation?: number; level?: unknown; _source?: {level?: unknown};
+  id: string; elevation?: number; level?: unknown; _source?: {level?: unknown}; actor?: {statuses?: Iterable<string> | null} | null;
+  flags?: {wildpath?: {holds?: {tokenId?: string} | null}};
   getOccupiedGridSpaceOffsets?(): Offset[];
   parent?: CoverScene | null;
 }
@@ -83,10 +86,29 @@ export function coverBetween({source = null, origin = null, target, collides}: {
   }
   const walls: CoverDegree = (best.share === 0) ? "none" : (best.share <= 0.5) ? "half" : (best.share < 1) ? "threeQuarters" : "total";
   if ( walls !== "none" ) return walls;
-  // A creature between them (not either of them, nor the one its origin is the centre of) gives Half Cover.
-  const others = [...scene.tokens].filter(token => ![target.id, source?.id, origin?.tokenId].includes(token.id))
+  // A creature between them (not either of them, nor the one its origin is the centre of, nor one on another plane than
+  // the target's) gives Half Cover. A hold's body lying on its creature (foundry-v14-holders, `holds`) is none, nor is
+  // the creature it holds when that body is the target.
+  const others = [...scene.tokens].filter(token => ![target.id, source?.id, origin?.tokenId, target.flags?.wildpath?.holds?.tokenId]
+    .includes(token.id) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(target.actor)))
     .flatMap(token => spaceCorners(token, scene));
   return best.corners.some(corner => crosses(best.from, corner, others)) ? "half" : "none";
+}
+
+/** The degrees from least to most. */
+export const COVER_ORDER: readonly CoverDegree[] = Object.freeze(["none", "half", "threeQuarters", "total"]);
+const HELD: Readonly<Record<string, CoverDegree>> = Object.freeze({coverTotal: "total", coverThreeQuarters: "threeQuarters", coverHalf: "half"});
+interface HoldingToken {actor?: {statuses?: {has?(status: string): boolean}} | null}
+
+/**
+ * The cover condition `target`'s creature holds wherever it stands (coverTotal, coverThreeQuarters, coverHalf: a swallowed
+ * creature's Total Cover, an arrow slit the GM marks), the best one; "none" without one. One that `source` gave it is
+ * none against `source` itself (the worm that swallowed it).
+ */
+export function heldCover(target: HoldingToken, source: HoldingToken | null = null): CoverDegree {
+  const given: Data = source?.actor ? conditionsFrom(target.actor, source.actor) : {};
+  const status = Object.keys(HELD).find(id => target.actor?.statuses?.has?.(id) && !given[id]);
+  return status ? HELD[status]! : "none";
 }
 
 /**

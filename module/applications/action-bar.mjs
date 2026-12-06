@@ -1,11 +1,15 @@
-import { actionBarContext } from "../helpers/action-bar-context.mjs";
-import { foundryActionOdds } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { actionBarContext, knownDefensesLines } from "../helpers/action-bar-context.mjs";
+import { foundryActionOdds, foundryKnownDefenses } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction } from "../helpers/common-actions.mjs";
 import { REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
-import { sunlightContext } from "../adapters/foundry-v14-sunlight.mjs";
-import { environmentContext } from "../adapters/foundry-v14-environment.mjs";
+import { placeContext } from "../adapters/foundry-v14-senses.mjs";
+import { eligibleTargetInRange } from "../adapters/foundry-v14-auras.mjs";
+import { controllerPaid } from "../helpers/action-definitions.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
+/** The creatures controlling it (a summon's caster, a companion's): those who pay its `controllerCosts` (companions.md). */
+const controllersOf = (creature) => creature?.system?.companion?.controllers ?? [];
 /**
  * The in-play action bar (M6): the controlled Token's creature, or the user's character when no Token is
  * controlled. Clicking an Action uses it through the real `Item.use()`, so the authority decides everything.
@@ -30,22 +34,34 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         if (!actor)
             return { shown: false };
         const common = this.#common(actor);
-        // Where its Token stands, for what its Actions require of it (Shadow Stealth: not in Bright Light).
+        // Where its Token stands, for what its Actions require of it (Shadow Stealth: not in Bright Light; Hide: obscured or in cover).
         // The canvas gives a TokenDocument; BarToken types only the fields the bar itself reads.
         const token = this.#sourceToken(actor);
         const context = actionBarContext({ actor, localize: (key) => globals.game.i18n.localize(key),
             conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
-            odds: this.#odds(actor, common), common, place: { ...sunlightContext(token), ...environmentContext(token) } });
+            odds: this.#odds(actor, common), common, place: placeContext(token),
+            targetInRange: definition => eligibleTargetInRange(definition, token) });
+        const paid = (creature, id) => controllerPaid(creature.items.get(id ?? "")?.system?.definition);
+        // A controlled creature's Actions its controller pays for (`controllerCosts`) are on its controllers' bars only (Q99's default).
+        if (controllersOf(actor).length) {
+            for (const group of context.groups)
+                group.actions = group.actions.filter(action => !paid(actor, action.id));
+            context.groups = context.groups.filter(group => group.actions.length);
+        }
+        // The Actions of each vehicle it is aboard, in a group of their own: it uses them as crew, at its own cost. And those
+        // the creatures it controls take at its cost (a summon's: an Arcane Eye's Move, a Flaming Sphere's Roll), a group each.
+        const vehicles = this.#aboard(actor);
+        this.#hosts = [...vehicles, ...this.#commanded(actor).filter(creature => !vehicles.includes(creature))];
+        for (const host of this.#hosts) {
+            const crew = actionBarContext({ actor: host, controller: actor, localize: (key) => globals.game.i18n.localize(key) });
+            const actions = crew.groups.filter(group => group.id !== "common").flatMap(group => group.actions)
+                .filter(action => vehicles.includes(host) || paid(host, action.id));
+            if (actions.length)
+                context.groups.push({ id: `${vehicles.includes(host) ? "vehicle" : "companion"}-${host.uuid}`, label: host.name ?? "",
+                    actorUuid: host.uuid, actions });
+        }
         // Each target's odds, one line each, in the button's tooltip.
         const { i18n } = globals.game;
-        // The Actions of each vehicle it is aboard, in a group of their own: it uses them as crew, at its own cost.
-        this.#vehicles = this.#aboard(actor);
-        for (const vehicle of this.#vehicles) {
-            const crew = actionBarContext({ actor: vehicle, controller: actor, localize: (key) => globals.game.i18n.localize(key) });
-            const actions = crew.groups.filter(group => group.id !== "common").flatMap(group => group.actions);
-            if (actions.length)
-                context.groups.push({ id: `vehicle-${vehicle.uuid}`, label: vehicle.name ?? "", actorUuid: vehicle.uuid, actions });
-        }
         for (const action of context.groups.flatMap(group => group.actions)) {
             if (!action.odds)
                 continue;
@@ -53,10 +69,18 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
                     name: globals.foundry.utils.escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
                     ability: line.ability ? i18n.localize(line.ability) : "" })).join("<br>") });
         }
+        // What the user knows of its targets' defenses (a Reveal of `damage`), on each of its Actions that deals damage or
+        // applies a condition (an immunity to it counts as much as one to its damage).
+        const known = this.#known(actor);
+        for (const action of known ? context.groups.flatMap(group => group.actions) : []) {
+            const definition = actor.items.get(action.id ?? "")?.system?.definition;
+            if (definition?.damage?.length || definition?.effects?.some(effect => effect.type === "condition"))
+                Object.assign(action, { known });
+        }
         return { shown: true, ...context };
     }
-    /** The vehicles the shown creature is aboard on the viewed Scene, and their uuids (their Actions' buttons name them). */
-    #vehicles = [];
+    /** The vehicles the shown creature is aboard and the creatures it controls, on the viewed Scene (their Actions' buttons name them). */
+    #hosts = [];
     #aboard(actor) {
         const found = new Map();
         for (const token of globals.canvas?.tokens?.placeables ?? []) {
@@ -64,6 +88,15 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             const aboard = (vehicle?.system?.aboard ?? []);
             if (vehicle?.isOwner && aboard.some(entry => entry.actorUuid === actor.uuid))
                 found.set(vehicle.uuid, vehicle);
+        }
+        return [...found.values()];
+    }
+    /** The creatures the shown one controls (its summons, a companion) on the viewed Scene that the user owns. */
+    #commanded(actor) {
+        const found = new Map();
+        for (const token of globals.canvas?.tokens?.placeables ?? []) {
+            if (token.actor?.isOwner && controllersOf(token.actor).includes(actor.uuid))
+                found.set(token.actor.uuid, token.actor);
         }
         return [...found.values()];
     }
@@ -95,6 +128,20 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         return Object.fromEntries([...actor.items, ...common].filter(item => item.type === "action")
             .map(item => [item.id ?? "", odds({ actor, action: item, sourceToken, targetTokens: targets, user })]));
     }
+    /** The tooltip lines of what the user knows of each target's defenses, or null when it knows none. */
+    #known(actor) {
+        const { user, i18n } = globals.game;
+        const targets = [...(user?.targets ?? [])].map(token => token.document);
+        if (!targets.length)
+            return null;
+        const known = foundryKnownDefenses;
+        const { escapeHTML } = globals.foundry.utils;
+        const entries = known({ actor, targetTokens: targets, user }).map(entry => ({ ...entry, name: escapeHTML(entry.name) }));
+        const conditions = globals.CONFIG.WILDPATH.CONDITIONS;
+        const lines = knownDefensesLines(entries, { damage: type => damageTypeLabel(type, i18n), format: (key, data) => i18n.format(key, data),
+            condition: id => i18n.localize(conditions[id]?.name ?? id) });
+        return lines.length ? lines.join("<br>") : null;
+    }
     static async #onUse(event, target) {
         const id = target.closest("[data-item-id]")?.dataset.itemId;
         const actor = this.shownActor;
@@ -105,11 +152,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             return globals.game.tooltip?.activate(target);
         // A common action is no Item: Item#use runs on the Action this creature has for it.
         const common = id.startsWith("common-") ? this.#common(actor).find(action => action.id === id) : null;
-        // A vehicle's Action: the vehicle acts, this creature pays as its crew.
-        const vehicleUuid = target.closest("[data-actor-uuid]")?.dataset.actorUuid;
-        const vehicle = vehicleUuid ? this.#vehicles.find(entry => entry.uuid === vehicleUuid) : null;
-        if (vehicle)
-            await vehicle.items.get(id)?.use({ controllerRef: actor.uuid });
+        // A vehicle's or a controlled creature's Action: it acts, this creature pays as its crew or controller.
+        const hostUuid = target.closest("[data-actor-uuid]")?.dataset.actorUuid;
+        const host = hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : null;
+        if (host)
+            await host.items.get(id)?.use({ controllerRef: actor.uuid });
         else if (common)
             await globals.CONFIG.Item.documentClass.prototype.use.call(common);
         else
@@ -171,25 +218,26 @@ export function registerActionBar() {
         refreshActionBar(); });
     // Only where a creature stands or how big it is moves range and cover; its other changes come through its Actor.
     const placement = ["x", "y", "elevation", "width", "height", "shape"];
-    // Its own Token's move also changes what its Actions require of where it stands (Shadow Stealth's light), and so does
-    // any Token's light on the viewed Scene, where the shown Token stands: a torch lit or put out (its own or another's), or
-    // a lit Token hidden, shown, created or deleted.
-    // shortcut: another lit Token's move does not refresh it (its drawn light source, which lightReaches reads, still sits on
-    // the old square when updateToken fires); upgrade by measuring a moving Token's light by its radius, as its own is.
+    // Any Token on the viewed Scene, where the shown Token stands, changes what its Actions require of that place: its own
+    // move or light (Shadow Stealth's light), another's light, and a foe's move, appearing, hiding or leaving (Hide's cover
+    // from its foes, placeContext); so do walls and Regions (a lasting area, the GM's "Lightly obscured" tag) and a foe's death.
+    // shortcut: another lit Token's move may read its drawn light source still on the old square (lightReaches); upgrade by
+    // measuring a moving Token's light by its radius, as its own is.
     const onViewed = (token) => !!bar?.shownActor && (token?.parent === globals.canvas?.scene);
-    const emits = (token) => (Number(token?.light?.dim) > 0) || (Number(token?.light?.bright) > 0);
+    const shaping = ["light", "hidden", ...placement];
     globals.Hooks.on("updateToken", (token, changes) => {
-        const changed = changes ?? {};
-        const own = !!bar?.shownActor && (token?.actor === bar.shownActor);
-        const lit = onViewed(token) && (("light" in changed) || (("hidden" in changed) && emits(token)));
-        if (lit || (([...(globals.game.user?.targets ?? [])].length || own) && placement.some(key => key in changed)))
+        if (onViewed(token) && shaping.some(key => key in (changes ?? {})))
             refreshActionBar();
     });
     for (const hook of ["createToken", "deleteToken"])
-        globals.Hooks.on(hook, (token) => {
-            if (onViewed(token) && emits(token))
-                refreshActionBar();
-        });
+        globals.Hooks.on(hook, (token) => { if (onViewed(token))
+            refreshActionBar(); });
+    for (const hook of ["createWall", "updateWall", "deleteWall", "createRegion", "updateRegion", "deleteRegion"]) {
+        globals.Hooks.on(hook, () => { if (bar?.shownActor)
+            refreshActionBar(); });
+    }
+    const defeated = () => globals.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
+    const defeats = (document) => [...(document?.statuses ?? [])].includes(defeated());
     // The house rule's first change creates its Setting; later ones update it.
     for (const hook of ["createSetting", "updateSetting"])
         globals.Hooks.on(hook, (setting) => {
@@ -199,10 +247,23 @@ export function registerActionBar() {
     // Sunlight (Sunlight Sensitivity) changes with the Scene's and the lights' tags.
     for (const hook of ["updateScene", "createAmbientLight", "updateAmbientLight", "deleteAmbientLight"])
         globals.Hooks.on(hook, () => refreshActionBar());
+    // The running turn moving on, or the combat starting or ending, changes what `requires` reads of it (`ownTurn`), though
+    // neither creature's Actor need change.
+    const turnKeys = ["turn", "round", "started"];
+    globals.Hooks.on("updateCombat", (_combat, changes) => {
+        if (bar?.shownActor && turnKeys.some(key => key in (changes ?? {})))
+            refreshActionBar();
+    });
+    globals.Hooks.on("deleteCombat", () => { if (bar?.shownActor)
+        refreshActionBar(); });
     for (const hook of ["updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect",
         "deleteActiveEffect"]) {
-        globals.Hooks.on(hook, (document) => { if (concerns(document))
-            refreshActionBar(); });
+        globals.Hooks.on(hook, (document, changes) => {
+            // Who controls a creature changing (a new summon's controllers and ownership, set after its Token) moves its Actions.
+            const handed = (hook === "updateActor") && ("companion" in (changes?.system ?? {}));
+            if (handed || concerns(document) || (!!bar?.shownActor && defeats(document)))
+                refreshActionBar();
+        });
     }
     refreshActionBar();
 }

@@ -59,8 +59,10 @@ was not outlined, since the authority does not target it either. Escape cancelle
 Live: Player1's bar showed Prone's summary on hover, and the common actions as a row of icons.
 
 **Spells by level, items, and slots on the button (2026-10-15, after Baldur's Gate 3).**
-- **Groups.** Spells leave their cost group for one per level: Cantrips (a spell that spends no slot), then 1st to
-  9th level by the lowest slot they use. A magic item's Actions (`flags.wildpath.grantedBy`) go in Items.
+- **Groups.** Spells leave their cost group for one per level, Cantrips then 1st to 9th: the spell's
+  `metadata.spellLevel`, else the lowest slot its `spell-slot` choice uses (not another slot choice, such as
+  Contingency's stored spell's), else Cantrips: `spellLevelOf`, the level its scroll casts at too. A magic item's
+  Actions (`flags.wildpath.grantedBy`) go in Items.
   Reactions stay together, with their Always, Ask or Never settings.
 - **Slot buttons.** A spell whose only choice is its slot shows a small button for each slot level it can use now
   (a spent level has none). Clicking one casts it with that slot, with no dialog: `Item.use({configuration})`, which
@@ -133,6 +135,12 @@ Area and self Actions show none. Who sees them:
 The bar refreshes when the user's targets change, when a creature moves, when a target's effects change, and when
 the house rule changes.
 
+**Known defenses (2026-12-06, gap cluster p-reveal-defenses).** Each Action that deals damage or applies a condition also lists, in its tooltip,
+what the user knows of each target's defenses: "Goblin: immune to Poison, Poisoned; resistant to Fire", or that it has
+none (`foundryKnownDefenses`, `knownDefensesLines`, `WILDPATH.KNOWN.*`). The GM always sees them; a player's creature
+when the target reveals `damage` to it (a `Reveal` rule, rule-elements.md: Know Your Enemy's effect on it, Hunter's Lore
+on a creature its own Hunter's Mark marks). The house rule shows odds only, not defenses.
+
 Live (two browsers):
 - The GM saw Fire Bolt at 25% against the Bandit Captain (+4 vs AC 15, disadvantage from Prone) and a Wits save
   at 50% (DC 13, +2). Player1 saw nothing.
@@ -169,7 +177,10 @@ Action Economy so the previewed configuration is the same configuration later co
 - The dialog (`promptActionConfiguration`, foundry-v14-prompt-adapter.mjs) shows the authority's own configuration
   controls. Only payable options are offered.
 - Under them is a live preview from `createResolvedActionPreview`, refreshed on every change: what the choice
-  spends, the damage dice it makes, and the save.
+  spends, the damage dice it makes, its healing, and the save. Healing read from the damage dealt (`amount.damage`)
+  reads as its share in words ("Half the Necrotic damage dealt"; the whole amount, half of it rounded down, or "Based
+  on" for any other expression). A formula neither `formatFormula` nor the preview's own `formula` can write is left
+  out, never shown as its expression type.
 - Confirming sends `{choices}` with the intent, and the authority checks them again. Cancelling cancels the use.
 - An Action with no active choices opens no dialog.
 - Live (Player1, action bar): a slot spell offered the 1st- and 2nd-level slots. The preview went from 2d6 fire to
@@ -236,7 +247,9 @@ leaves the rules to the documents:
   field is a typed AC that replaces the worked-out one; blank ("Auto") works it out from armor and Agility.
 - **Attunement:** a gear row that needs attunement has an Attuned toggle beside Equipped. Its rules count only when
   both are on; a fourth attunement is refused (2024: three at most).
-- **Rests:** Short and Long Rest buttons call `Actor#rest` (a Short Rest first asks which Hit Dice to spend).
+- **Rests:** Short and Long Rest buttons call `Actor#rest` (a Short Rest first asks which Hit Dice to spend). A rest a
+  Forbid bars is refused before the Hit Dice are asked, and a class level one bars (`level-up`) is refused at the
+  level-up button and before a dropped class is created (rule-elements.md "Rests and class levels").
 - **Rolling tests (G8, 2026-10-15):** each ability has a check and a saving throw button, and each skill's name rolls
   its check (`Actor#rollTest`): the creature's bonus (proficiency or expertise included), its bonus dice and its
   Advantage or Disadvantage (armor's Stealth, untrained armor, conditions), to chat as "Stealth (Agility) check

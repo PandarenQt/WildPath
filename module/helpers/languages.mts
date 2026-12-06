@@ -59,11 +59,15 @@ export function transliterate(text: string, script: string): string {
 }
 
 /** A language a creature's rules give (`GrantLanguage`). */
-export interface LanguageGrant {language: string; range?: number | null; spokenOnly?: boolean; understood?: boolean; bond?: boolean}
+export interface LanguageGrant {language: string; range?: number | null; spokenOnly?: boolean; writtenOnly?: boolean; understood?: boolean;
+  bond?: boolean}
 /** What a creature knows: its languages (training keys and free text) and its grants. */
 export interface Speaker {languages: readonly string[]; grants: readonly LanguageGrant[]}
 
-/** The languages a creature knows by key ("standard" and "rare" stand for all of them); a spoken-only grant only when spoken. */
+/** Whether a grant counts for spoken text or written: a spoken-only grant only when spoken, a written-only one when written. */
+const heard = (grant: LanguageGrant, spoken: boolean) => (spoken ? !grant.writtenOnly : !grant.spokenOnly);
+
+/** The languages a creature knows by key ("standard" and "rare" stand for all of them), by its grants that count (heard). */
 function known(creature: Speaker | null | undefined, spoken = true): Set<string> {
   const keys = new Set<string>();
   const groups = LANGUAGES as {standard?: readonly string[]; rare?: readonly string[]};
@@ -74,7 +78,7 @@ function known(creature: Speaker | null | undefined, spoken = true): Set<string>
     else keys.add(key);
   }
   for ( const grant of creature?.grants ?? [] ) {
-    if ( !["any", "telepathy"].includes(grant.language) && !grant.bond && (spoken || !grant.spokenOnly) ) keys.add(String(grant.language).toLowerCase());
+    if ( !["any", "telepathy"].includes(grant.language) && !grant.bond && heard(grant, spoken) ) keys.add(String(grant.language).toLowerCase());
   }
   return keys;
 }
@@ -98,7 +102,7 @@ export function understands({reader, language, spoken = false, speaker = null, d
   language: string; spoken?: boolean; speaker?: Speaker | null; distance?: number | null}): boolean {
   if ( !reader ) return false;
   if ( known(reader, spoken).has(String(language).toLowerCase()) ) return true;
-  if ( has(reader, grant => (grant.language === "any") && (spoken || !grant.spokenOnly)) ) return true;
+  if ( has(reader, grant => (grant.language === "any") && heard(grant, spoken)) ) return true;
   if ( !spoken || !speaker ) return false;
   if ( has(speaker, grant => (grant.language === "any") && !!grant.understood) && speaksAny(reader) ) return true;
   const telepathy = (creature: Speaker | null | undefined, other: Speaker | null | undefined) => has(creature, grant => (grant.language === "telepathy")

@@ -21,6 +21,1114 @@
           }
         ]
       },
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "self"
+      },
+      "effects": [
+        {
+          "id": "destroyed",
+          "type": "item",
+          "item": "granting",
+          "outcome": "destroy",
+          "appliesTo": "source",
+          "withPool": true
+        }
+      ],
+      "configuration": [
+        {
+          "id": "item",
+          "type": "select-one",
+          "label": "Item",
+          "required": true,
+          "options": [],
+          "optionsFrom": {
+            "type": "gear",
+            "kinds": []
+          }
+        },
+        {
+          "id": "enchantment",
+          "type": "option",
+          "label": "Ammunition of Slaying",
+          "required": true,
+          "options": [
+            {
+              "id": "0",
+              "label": "Ammunition of Slaying Aberrations",
+              "value": "0"
+            },
+            {
+              "id": "1",
+              "label": "Ammunition of Slaying Beasts",
+              "value": "1"
+            },
+            {
+              "id": "2",
+              "label": "Ammunition of Slaying Celestials",
+              "value": "2"
+            },
+            {
+              "id": "3",
+              "label": "Ammunition of Slaying Constructs",
+              "value": "3"
+            },
+            {
+              "id": "4",
+              "label": "Ammunition of Slaying Dragons",
+              "value": "4"
+            },
+            {
+              "id": "5",
+              "label": "Ammunition of Slaying Elementals",
+              "value": "5"
+            },
+            {
+              "id": "6",
+              "label": "Ammunition of Slaying Humanoids",
+              "value": "6"
+            },
+            {
+              "id": "7",
+              "label": "Ammunition of Slaying Fey",
+              "value": "7"
+            },
+            {
+              "id": "8",
+              "label": "Ammunition of Slaying Fiends",
+              "value": "8"
+            },
+            {
+              "id": "9",
+              "label": "Ammunition of Slaying Giants",
+              "value": "9"
+            },
+            {
+              "id": "10",
+              "label": "Ammunition of Slaying Monstrosities",
+              "value": "10"
+            },
+            {
+              "id": "11",
+              "label": "Ammunition of Slaying Oozes",
+              "value": "11"
+            },
+            {
+              "id": "12",
+              "label": "Ammunition of Slaying Plants",
+              "value": "12"
+            },
+            {
+              "id": "13",
+              "label": "Ammunition of Slaying Undead",
+              "value": "13"
+            }
+          ]
+        }
+      ],
+      "enchant": {
+        "choiceId": "item",
+        "key": "ammunition-of-slaying",
+        "optionChoiceId": "enchantment",
+        "effects": [
+          {
+            "name": "Ammunition of Slaying Aberrations",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "aberration"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Beasts",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "beast"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Celestials",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "celestial"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Constructs",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "construct"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Dragons",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "dragon"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Elementals",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "elemental"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Humanoids",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "humanoid"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Fey",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "fey"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Fiends",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "fiend"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Giants",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "giant"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Monstrosities",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "monstrosity"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Oozes",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "ooze"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Plants",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "plant"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          },
+          {
+            "name": "Ammunition of Slaying Undead",
+            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "ruleElements": [
+              {
+                "schemaVersion": 1,
+                "id": "rider-slaying-save",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}"
+                    ]
+                  },
+                  "policy": "always",
+                  "triggerPredicate": {
+                    "equals": {
+                      "path": "targetType",
+                      "value": "undead"
+                    }
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-ammunition-of-slaying-slaying-save",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "special"
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 10
+                        },
+                        "damageType": "force",
+                        "provenance": "additional",
+                        "saveOutcomePolicy": {
+                          "success": "half",
+                          "failure": "full"
+                        }
+                      }
+                    ],
+                    "label": "Ammunition of Slaying (Slaying Save)"
+                  }
+                }
+              }
+            ],
+            "lostOnHit": true
+          }
+        ]
+      },
       "label": "Ammunition of Slaying (Ammunition of Slaying)"
     },
     "ruleElements": []
@@ -40,7 +1148,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (enchant): using it spends its cost; its description says the rest"
+          "Ammunition of Slaying: a hit on a creature its rider does not name also ends its magic, which its text keeps (by hand)"
         ]
       },
       "price": 0,

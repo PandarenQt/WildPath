@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {withMetamagic} from "../module/helpers/metamagic.mjs";
+import {withCastOptions as withMetamagic} from "../module/helpers/cast-options.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {withTestOffers} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
@@ -63,6 +63,18 @@ test("Metamagic: Twinned Hold Person at level 3 holds 3; Distant doubles its ran
   assert.equal(bless.configuration.effectiveDefinition.effects[0].duration.value, 120);
 });
 
+test("Metamagic: Twinned Etherealness at 7th level takes three willing creatures within 10 feet, as an 8th-level slot does", () => {
+  const actor = sorcerer(["twinned"]);
+  actor.system.pools.push({id: "spell-slot.7", value: 1, max: 1});
+  const definition = withMetamagic(spell("etherealness"), actor);
+  const at7 = metamagic => resolveActionConfiguration({definition, actorSystem: actor.system,
+    choices: {"spell-slot": {resourceId: "spell-slot.7"}, metamagic}}).configuration.effectiveDefinition;
+  const {targeting, range} = at7("twinned");
+  assert.deepEqual([targeting.type, targeting.count, targeting.notHostile, range.type, range.normal], ["multiple", 3, true, "ranged",
+    {value: 10, unit: "ft"}]);
+  assert.deepEqual([at7("none").targeting.type, at7("none").range.type], ["self", "self"], "without it, its caster alone");
+});
+
 test("Seeking Spell (a test offer): a missed spell attack may be rerolled for 1 Sorcery Point, by a sorcerer who knows it", () => {
   const actor = sorcerer(["seeking"]);
   const spellAttack = {tags: ["spell"]};
@@ -96,7 +108,8 @@ test("Metamagic: Extended doubles to 24 hours at most, with Advantage on Concent
   // Subtle: its components go, so Counterspell can't see it; a costly material would stay.
   const subtle = resolveActionConfiguration({definition: withMetamagic(lasting(1), actor), actorSystem: actor.system,
     choices: {metamagic: "subtle"}}).configuration.effectiveDefinition;
-  assert.deepEqual(subtle.tags, ["spell", "component:none"]);
+  // It carries its option's tags too (add-tags), which action.completed reads.
+  assert.deepEqual(subtle.tags, ["spell", "component:none", "metamagic", "metamagic:subtle"]);
 });
 
 test("Metamagic: what its rules forbid (a level 1+ spell after a Quickened one) is greyed on the bar, with the reason", async () => {

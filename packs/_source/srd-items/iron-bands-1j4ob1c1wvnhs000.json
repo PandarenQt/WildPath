@@ -30,12 +30,11 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "escape: what its check does besides freeing it is by hand"
-        ]
+        "notes": []
       },
       "grants": [
-        "dmgIronBandsOfBi"
+        "dmgIronBandsOfBi",
+        "18u2tb81plvvog00"
       ]
     }
   }

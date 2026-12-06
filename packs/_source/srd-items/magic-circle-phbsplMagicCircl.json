@@ -37,26 +37,134 @@
         "size": {
           "value": 10,
           "unit": "ft"
-        }
-      },
-      "save": {
-        "ability": "presence",
-        "dc": {
-          "valueExpression": {
-            "type": "add",
-            "terms": [
-              {
-                "type": "constant",
-                "value": 8
-              },
-              {
-                "type": "proficiency-bonus"
-              },
-              {
-                "type": "spellcasting-modifier"
+        },
+        "height": {
+          "value": 20,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": {
+              "type": "multiply",
+              "terms": [
+                {
+                  "type": "constant",
+                  "value": 600
+                },
+                {
+                  "type": "subtract",
+                  "terms": [
+                    {
+                      "type": "context",
+                      "path": "castLevel"
+                    },
+                    {
+                      "type": "constant",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "concentration": false,
+          "bars": {
+            "who": {
+              "oneOf": {
+                "path": "actor.system.details.type",
+                "values": [
+                  "{{creature-types}}"
+                ]
               }
-            ]
-          }
+            },
+            "moves": [
+              "voluntary"
+            ],
+            "way": "in"
+          },
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-magic-circle:ward",
+                "label": "Magic Circle",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:magic-circle"
+                ],
+                "effects": [
+                  {
+                    "id": "ward",
+                    "type": "effect",
+                    "name": "Magic Circle",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "ward-conditions",
+                        "type": "ConditionImmunity",
+                        "data": {
+                          "conditions": [
+                            "charmed",
+                            "frightened"
+                          ],
+                          "from": {
+                            "oneOf": {
+                              "path": "actor.system.details.type",
+                              "values": [
+                                "{{creature-types}}"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "schemaVersion": 1,
+                        "id": "unpossessed",
+                        "type": "Unaffected",
+                        "data": {
+                          "actions": {
+                            "tagsAny": [
+                              "possession"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "schemaVersion": 1,
+                        "id": "ward-attacks",
+                        "type": "RollMode",
+                        "data": {
+                          "domains": [
+                            "attacked"
+                          ],
+                          "mode": "disadvantage"
+                        },
+                        "predicate": {
+                          "oneOf": {
+                            "path": "attack.attackerType",
+                            "values": [
+                              "{{creature-types}}"
+                            ]
+                          }
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
       "configuration": [
@@ -121,6 +229,44 @@
             "spell-slot.9": 9
           },
           "effects": []
+        },
+        {
+          "id": "creature-types",
+          "type": "select-many",
+          "label": "WILDPATH.PROMPT.CreatureTypes",
+          "required": true,
+          "options": [
+            {
+              "id": "celestial",
+              "label": "WILDPATH.CREATURE_TYPES.Celestial",
+              "value": "celestial"
+            },
+            {
+              "id": "elemental",
+              "label": "WILDPATH.CREATURE_TYPES.Elemental",
+              "value": "elemental"
+            },
+            {
+              "id": "fey",
+              "label": "WILDPATH.CREATURE_TYPES.Fey",
+              "value": "fey"
+            },
+            {
+              "id": "fiend",
+              "label": "WILDPATH.CREATURE_TYPES.Fiend",
+              "value": "fiend"
+            },
+            {
+              "id": "undead",
+              "label": "WILDPATH.CREATURE_TYPES.Undead",
+              "value": "undead"
+            }
+          ],
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
         }
       ],
       "metadata": {
@@ -152,7 +298,7 @@
       "conversion": {
         "notes": [
           "activation: 1 minute is not an action-economy cost",
-          "rolled (save); what it does is by hand"
+          "area: what else its description says is by hand"
         ]
       }
     }

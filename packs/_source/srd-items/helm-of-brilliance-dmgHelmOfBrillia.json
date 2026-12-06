@@ -19,6 +19,9 @@
           "damageTypes": [
             "fire"
           ]
+        },
+        "predicate": {
+          "poolLeft": "helm-of-brilliance-ruby"
         }
       },
       {
@@ -43,6 +46,14 @@
             "tags": [
               "magical"
             ],
+            "targeting": {
+              "eligible": {
+                "equals": {
+                  "path": "actor.system.details.type",
+                  "value": "undead"
+                }
+              }
+            },
             "damage": [
               {
                 "id": "damage-1",
@@ -55,12 +66,79 @@
                 "provenance": "additional"
               }
             ]
+          },
+          "predicate": {
+            "poolLeft": "helm-of-brilliance-diamond"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "helm-of-brilliance-diamond",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "helm-of-brilliance-diamond",
+          "label": "Helm of Brilliance (Diamonds)",
+          "maximum": 10,
+          "recovery": "none",
+          "current": {
+            "type": "dice",
+            "number": 1,
+            "faces": 10
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "helm-of-brilliance-ruby",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "helm-of-brilliance-ruby",
+          "label": "Helm of Brilliance (Rubies)",
+          "maximum": 20,
+          "recovery": "none",
+          "current": {
+            "type": "dice",
+            "number": 2,
+            "faces": 10
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "helm-of-brilliance-fire-opal",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "helm-of-brilliance-fire-opal",
+          "label": "Helm of Brilliance (Fire Opals)",
+          "maximum": 30,
+          "recovery": "none",
+          "current": {
+            "type": "dice",
+            "number": 3,
+            "faces": 10
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "helm-of-brilliance-opal",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "helm-of-brilliance-opal",
+          "label": "Helm of Brilliance (Opals)",
+          "maximum": 40,
+          "recovery": "none",
+          "current": {
+            "type": "dice",
+            "number": 4,
+            "faces": 10
           }
         }
       }
     ],
     "attunement": "required",
-    "armor": "light",
+    "armor": "",
     "price": 0,
     "rarity": "veryRare"
   },
@@ -79,11 +157,8 @@
       },
       "conversion": {
         "notes": [
-          "rolled (save); what it does is by hand",
           "rolled (save, narrative): who failed is all there is; its description says the rest",
-          "activation: special is not an action-economy cost",
-          "damage 1: bonus \"@scaling\" not converted",
-          "armor: of any kind; give it its armor's AC by hand"
+          "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand"
         ]
       },
       "grants": [
@@ -91,7 +166,9 @@
         "1r5x35o17khuk800",
         "10lydoc1hv4x5u00",
         "1ea5i4scgxius000",
+        "ly8pmkjl4wgm0000",
         "1q4o1361y0rj6q00",
+        "1gaijnj146s5z900",
         "sotsif16imnvx000"
       ]
     }

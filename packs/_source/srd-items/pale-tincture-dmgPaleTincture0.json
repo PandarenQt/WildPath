@@ -51,9 +51,17 @@
           "damageType": "poison",
           "provenance": "additional",
           "saveOutcomePolicy": {
-            "success": "half",
+            "success": "none",
             "failure": "full"
           }
+        }
+      ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "poisoned",
+          "saveOutcomePolicy": "failure"
         }
       ],
       "label": "Pale Tincture"
@@ -89,7 +97,9 @@
         "subtype": "ingested"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "save: a failure gives poisoned (its text); the rest is by hand"
+        ]
       },
       "price": 250
     }

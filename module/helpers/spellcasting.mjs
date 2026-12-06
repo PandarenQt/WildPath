@@ -15,12 +15,31 @@ export const hitDiePoolId = (faces) => `hit-die.d${faces}`;
  * Spending `count` Hit Dice of `faces`: each heals its roll plus the Fortitude modifier, at least `minimum` (2024: 1;
  * 2014: 0). Each die counts as at least what reaches that minimum (its `min`, as Great Weapon Fighting's), so the dice's
  * total alone, typed physical dice too, gives the healing: the total plus the modifier per die.
+ * A creature's Hit Die outcomes (`hitDieOutcomes`) change it: `maximum` gives `fixed`, the dice's total unrolled (each
+ * die its largest face), and `factor` multiplies the healing once floored.
  */
-export function hitDiceSpend(count, faces, modifier, { minimum = 1 } = {}) {
+export function hitDiceSpend(count, faces, modifier, { minimum = 1, maximum = false, factor = 1 } = {}) {
     // A floor above the die (a modifier of -faces or less) leaves every die at its minimum: the healing's own floor.
     const floor = Math.min(minimum - modifier, faces);
-    return { formula: `${count}d${faces}${floor > 1 ? `min${floor}` : ""}`,
-        healing: (total) => Math.max(count * minimum, total + (count * modifier)) };
+    return { formula: `${count}d${faces}${floor > 1 ? `min${floor}` : ""}`, fixed: maximum ? count * faces : null,
+        // shortcut: a doubled heal doubles the modifier part too (Q154 (b) default); split it if the owner rules otherwise.
+        healing: (total) => factor * Math.max(count * minimum, total + (count * modifier)) };
+}
+/**
+ * What a creature's `RollOutcome`s on `healing.hitDie` do to the Hit Point Dice it spends: `maximum` (Potion of
+ * Vitality: each die heals its largest face, unrolled) and `factor` (2 under any `double`, Periapt of Wound Closure;
+ * two doubles still give 2).
+ */
+export function hitDieOutcomes(outcomes = []) {
+    return { maximum: outcomes.some(entry => entry?.outcome === "maximum"),
+        factor: outcomes.some(entry => entry?.outcome === "double") ? 2 : 1 };
+}
+/**
+ * An Action's `context.hitDie`, its creature's Hit Die outcomes (`hitDieOutcomes`), for the healing it pays with Hit
+ * Point Dice (`metadata.hitDie`) to read; nothing when they change nothing, so an ordinary Action's context is unchanged.
+ */
+export function hitDieContext(outcomes) {
+    return (outcomes && (outcomes.maximum || (outcomes.factor !== 1))) ? { hitDie: { ...outcomes } } : {};
 }
 /**
  * 2014: a Long Rest gives back spent Hit Dice up to half of all of them (at least one), the largest dice first (a
@@ -136,13 +155,34 @@ export function spellBaseLevel(definition) {
     return levels.length ? Math.min(...levels) : null;
 }
 /**
- * `flags.wildpath` keys the system writes or reads on an Item itself: a spell choice may not mark spells with one, or
- * marking a spell would change what it was granted by, its source, its training, its free casts, or make the spell a
- * feature (`damageTwice`, `ignoresResistance`, `slotRecall`, `choiceFor`: read from any active Item).
+ * 2024 Ritual (Rules Glossary): "If you have a spell prepared that has the Ritual tag, you can cast that spell as a
+ * Ritual", 10 minutes longer and without a slot, so not at a higher level. Every creature's cast option (cast-options.mts):
+ * its slot choice may be left unpaid. shortcut: no casting time is modelled, so it is offered only outside combat and its
+ * 10 minutes are by hand; upgrade when a casting time is.
  */
-export const RESERVED_SPELL_FLAGS = Object.freeze(["grantedBy", "source", "training", "freeCast", "conversion", "replaced",
+export const RITUAL_CAST = Object.freeze({ slot: true, when: { all: [{ tagsAll: ["ritual"] }, { equals: { path: "inCombat", value: false } }] } });
+/**
+ * A spell cast free at `level` (a stored cast released: Contingency's spell at the level it was stored at): its slot choice
+ * offers only the free option at that level (`metadata.freeCastLevel`). It keeps `levelByResourceId`, so spellBaseLevel
+ * still reads the spell's own level, and its scaling `effects`, which read the casting level. A definition with no slot
+ * choice (a cantrip) comes back unchanged.
+ */
+export function atCastLevel(definition, level) {
+    const configuration = definition?.configuration;
+    if (!configuration?.some(choice => choice?.id === "spell-slot"))
+        return definition;
+    return { ...definition, configuration: configuration.map(choice => ((choice?.id === "spell-slot")
+            ? { ...choice, cost: { anyOf: [[]] }, metadata: { ...(choice.metadata ?? {}), freeCastLevel: level } } : choice)) };
+}
+/**
+ * `flags.wildpath` keys the system writes or reads on an Item itself: a spell choice may not mark spells with one, or
+ * marking a spell would change what it was granted by (an Item, or an effect: `grantedByEffect`), its source, its
+ * training, its free casts, or make the spell a feature (`damageTwice`, `ignoresResistance`, `slotRecall`, `choiceFor`:
+ * read from any active Item).
+ */
+export const RESERVED_SPELL_FLAGS = Object.freeze(["grantedBy", "grantedByEffect", "source", "training", "freeCast", "conversion", "replaced",
     "reactionPolicy", "buildCost", "spellChoice", "damageTwice", "ignoresResistance", "slotRecall", "choiceFor", "summonSource", "onceUsed",
-    "grants", "grantedActions", "castingAbilities", "metamagic", "trainingPermanent", "prerequisites", "price", "rarity", "scrollLevel"]);
+    "grants", "grantedActions", "castingAbilities", "metamagic", "castOption", "trainingPermanent", "prerequisites", "price", "rarity", "scrollLevel"]);
 /** A feature's spell choice read: the choice, the problem that makes it unreadable, or null without one. */
 function readSpellChoice(feature) {
     const raw = feature?.flags?.wildpath?.spellChoice;
@@ -161,7 +201,8 @@ function readSpellChoice(feature) {
     if (!Number.isInteger(count) || (count < 1))
         return fail("count must be a whole number of 1 or more.");
     return { id: feature?.id ?? "", name: feature?.name ?? "", flag, levels, count,
-        costs: Array.isArray(raw.costs) ? raw.costs.map(String) : [], resourceId: (typeof raw.resourceId === "string") ? raw.resourceId : null };
+        costs: Array.isArray(raw.costs) ? raw.costs.map(String) : [], tagsAny: Array.isArray(raw.tagsAny) ? raw.tagsAny.map(String) : [],
+        resourceId: (typeof raw.resourceId === "string") ? raw.resourceId : null };
 }
 /** A feature's spell choice, or null without one. A malformed one, or one marking a reserved flag, fails explicitly. */
 export function spellChoiceOf(feature) {
@@ -191,11 +232,15 @@ export function spellChoiceMark(choice, spell) {
         return (value === true) ? true : null;
     return ((typeof value === "number") && Number.isInteger(value) && (value >= 1) && (value <= choice.count)) ? value : null;
 }
-/** Whether a choice may mark a spell of this definition: its level is one of the choice's, and it has every one of its costs. */
+/**
+ * Whether a choice may mark a spell of this definition: its level is one of the choice's, it has every one of its costs, and
+ * one of its `tagsAny` when it has some.
+ */
 export function fitsSpellChoice(choice, definition) {
     const level = spellBaseLevel(definition);
     return (level !== null) && choice.levels.includes(level)
-        && choice.costs.every(capability => (definition?.costs?.allOf ?? []).some(cost => cost?.capability === capability));
+        && choice.costs.every(capability => (definition?.costs?.allOf ?? []).some(cost => cost?.capability === capability))
+        && (!choice.tagsAny.length || choice.tagsAny.some(tag => definition?.tags?.includes(tag)));
 }
 /** The pool a marked spell spends (`resourceId` with `{n}` and `{level}` filled in), or null when it is cast free. */
 export function spellChoicePool(choice, mark, level) {
@@ -234,6 +279,13 @@ export function preparesSpell(item) {
 }
 /** A spell its creature has not prepared, so it can't cast it. */
 export const isUnprepared = (item) => preparesSpell(item) && (item?.system?.prepared === false);
+/**
+ * Whether an Action goes on with a spell already cast rather than casting it: marked `metadata.followUp` (Dispel Evil
+ * and Good's Dismissal) or with a `fromCast` choice (Flame Blade's attack). shortcut: the converter marks only a leveled
+ * spell's follow-ups, so a cantrip's (Produce Flame's Hurl Fire) reads as a cast; upgrade when one is marked.
+ */
+export const isFollowUp = (definition) => !!definition?.metadata?.followUp || (Array.isArray(definition?.configuration)
+    && definition.configuration.some(choice => !!choice?.fromCast));
 /**
  * How many spells a creature's classes let it prepare: each class's table at its level (or its casting subclass's, among
  * `items`), summed; null with none.

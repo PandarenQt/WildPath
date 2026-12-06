@@ -339,7 +339,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnStart"
               }
             },
             {
@@ -349,7 +349,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnStart"
               }
             }
           ],
@@ -499,7 +499,8 @@
             "school:divination",
             "spell:detect-magic",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -513,14 +514,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {
@@ -711,7 +705,8 @@
             "notes": [
               "not automated (utility, narrative): using it spends its cost; its description says the rest",
               "activation: 10 minute is not an action-economy cost",
-              "concentration: its caster concentrates; what it sustains is by hand"
+              "concentration: its caster concentrates; what it sustains is by hand",
+              "cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
             ]
           }
         }
@@ -827,7 +822,8 @@
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: activation: 10 minute is not an action-economy cost",
-          "Spellcasting: concentration: its caster concentrates; what it sustains is by hand"
+          "Spellcasting: concentration: its caster concentrates; what it sustains is by hand",
+          "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
         ]
       }
     }

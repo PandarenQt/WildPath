@@ -119,6 +119,15 @@ test("an effect row can be a condition or a custom effect with a duration", () =
   assert.deepEqual(back.effects[0], {id: "trip-prone", type: "condition", conditionId: "restrained"});
 });
 
+test("a row of a kind the builder does not show (an item row) is kept as written when the sheet submits", () => {
+  const stored = packDefinitions.find(([file]) => file === "trip.json")[1];
+  const row = {id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"};
+  const withItem = {...stored, effects: [...stored.effects, row]};
+  // The browser picks the first kind it can show, "condition", for a kind its select lacks.
+  const result = submit(withItem, {effects: {1: {kind: "condition", conditionId: "prone", concentration: true}}}).definition;
+  assert.deepEqual(result.effects[1], row);
+});
+
 test("parts only Advanced can edit stay read-only, and their data is kept", () => {
   const stored = packDefinitions.find(([file]) => file === "scaling-bolt.json")[1];
   const alternatives = {...stored, costs: {allOf: [{capability: "action", amount: 1, scaling: {per: "level"}}]},
@@ -293,6 +302,10 @@ test("push or pull, a cylinder's height and \"up to N targets\" are Builder fiel
   assert.equal(changed.definition.area.height, undefined);
   assert.equal(changed.definition.targeting.refinementPolicy, undefined);
   assert.equal(submit(harpoon, {push: {distance: ""}}).definition.push, null, "no distance: no push");
+  const edge = {...harpoon, save: {ability: "agility", dc: {value: 15}}, push: {out: true}};
+  assert.deepEqual(builderGaps(edge), ["push.out"]);
+  assert.deepEqual(submit(edge, {push: {onSuccess: true, maxSize: "large"}}).definition.push, {out: true, maxSize: "large", on: "success"},
+    "a push out of its area has no distance and is kept");
 });
 
 test("a summon's creature, count, rounds and concentration are Builder fields; one chosen when cast stays Advanced", () => {
@@ -307,6 +320,10 @@ test("a summon's creature, count, rounds and concentration are Builder fields; o
   assert.equal(definitionToBuilder(chosen).summonReadOnly, true);
   assert.deepEqual(submit(chosen, {summon: {creature: "x"}}).definition.summon, chosen.summon, "a read-only summon is never written");
   assert.deepEqual(builderGaps(chosen), ["configuration", "summon.choiceId"]);
+  // A copy of its target has no creature to type: Advanced only, never given an actorRef beside it.
+  const copy = {...familiar, summon: {copyTarget: true}};
+  assert.equal(definitionToBuilder(copy).summonReadOnly, true);
+  assert.deepEqual(submit(copy, {summon: {creature: "x"}}).definition.summon, copy.summon);
 });
 
 test("the Builder edits a damage row's type chosen when used, and \"apply one of these effects\"; grouped options stay Advanced", () => {
@@ -362,6 +379,18 @@ test("a Grappled or Restrained row keeps its escape DC (a Tentacle's 14)", () =>
   assert.equal(submit(tentacle, {}).changed, false);
   assert.deepEqual(submit(tentacle, {effects: {0: {escapeDC: 16}}}).definition.effects[0].metadata, {escapeDC: 16});
   assert.equal(submit(tentacle, {effects: {0: {escapeDC: null}}}).definition.effects[0].metadata, undefined, "cleared");
+});
+
+test("every condition and custom effect row has the escape DC field, since any of them can be a hold (ESC P1)", () => {
+  const cloak = {schemaVersion: 1, id: "action:engulf", label: "Engulf", costs: {allOf: [{capability: "action", amount: 1}]},
+    targeting: {type: "single", required: true, count: 1},
+    effects: [{id: "blind", type: "condition", conditionId: "blinded"},
+      {id: "net", type: "effect", name: "Net", duration: {value: 1, units: "minutes"}, ruleElements: [], metadata: {escapeDC: 10}}]};
+  assert.deepEqual(definitionToBuilder(cloak).effects.map(row => [row.escapes, row.escapeDC]), [[true, null], [true, 10]]);
+  const edited = submit(cloak, {effects: {0: {escapeDC: 13}, 1: {escapeDC: 12}}}).definition.effects;
+  assert.deepEqual(edited.map(effect => effect.metadata), [{escapeDC: 13}, {escapeDC: 12}]);
+  const restoration = {...cloak, effects: [{id: "cure", type: "condition", conditionId: "blinded", levels: -1}]};
+  assert.equal(definitionToBuilder(restoration).effects[0].escapes, false, "a removal row holds nothing, so no field");
 });
 
 test("an escape DC that is the save's own (\"save\": Entangle) has no field, so an edit elsewhere keeps it", () => {

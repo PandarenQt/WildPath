@@ -10,7 +10,19 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "periapt-of-wound-closure-hit-die-double",
+        "type": "RollOutcome",
+        "data": {
+          "domains": [
+            "healing.hitDie"
+          ],
+          "outcome": "double"
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 400,
@@ -30,7 +42,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "death save: changing its roll is by hand"
+        ]
       }
     }
   }

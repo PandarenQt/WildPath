@@ -99,7 +99,7 @@
       "img": "icons/magic/death/undead-ghost-scream-teal.webp",
       "system": {
         "active": true,
-        "description": "<p>The ghost can move through other creatures and objects as if they were Difficult. It takes  damage if it ends its turn inside an object.</p>",
+        "description": "<p>The ghost can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.</p>",
         "ruleElements": [
           {
             "schemaVersion": 1,
@@ -439,7 +439,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnStart"
               }
             },
             {
@@ -527,7 +527,23 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "all": [
+                {
+                  "equals": {
+                    "path": "seenBySource",
+                    "value": true
+                  }
+                },
+                {
+                  "equals": {
+                    "path": "actor.system.details.type",
+                    "value": "humanoid"
+                  }
+                }
+              ]
+            }
           },
           "save": {
             "ability": "presence",
@@ -535,6 +551,10 @@
               "value": 13
             }
           },
+          "tags": [
+            "possession",
+            "creature:ghost"
+          ],
           "effects": [
             {
               "id": "effect-1",
@@ -569,10 +589,67 @@
                   }
                 }
               ]
+            },
+            {
+              "id": "effect-3",
+              "type": "effect",
+              "name": "Possession",
+              "saveOutcomePolicy": "failure",
+              "endsWhen": {
+                "when": "statusEnds",
+                "status": [
+                  "incapacitated"
+                ]
+              },
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "immune-once-ended",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "effect.ended",
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-possession:immune",
+                      "label": "Possession",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "effect",
+                          "name": "Possession: immune",
+                          "duration": {
+                            "value": 24,
+                            "units": "hours"
+                          },
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "immune",
+                              "type": "Unaffected",
+                              "data": {
+                                "actions": {
+                                  "tagsAll": [
+                                    "id:action:srd-possession",
+                                    "creature:ghost"
+                                  ],
+                                  "notTagsAny": [
+                                    "attack"
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
             }
-          ],
-          "tags": [
-            "creature:ghost"
           ],
           "label": "Possession"
         },
@@ -592,9 +669,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "save: immunity once its effect ends is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -698,9 +773,7 @@
         "challenge": 4
       },
       "conversion": {
-        "notes": [
-          "Possession: save: immunity once its effect ends is by hand"
-        ]
+        "notes": []
       }
     }
   }

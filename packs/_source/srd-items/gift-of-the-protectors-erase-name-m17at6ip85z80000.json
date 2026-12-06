@@ -25,6 +25,20 @@
           "refuseWhenFull": true
         }
       ],
+      "range": {
+        "type": "special"
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1
+      },
+      "ends": {
+        "tags": [
+          "gift-of-the-protectors"
+        ],
+        "fromSource": true
+      },
       "label": "Gift of the Protectors (Erase Name)"
     },
     "ruleElements": [
@@ -67,9 +81,7 @@
         "subtype": "eldritchInvocation"
       },
       "conversion": {
-        "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
-        ]
+        "notes": []
       },
       "prerequisites": {
         "level": 9,

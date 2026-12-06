@@ -46,14 +46,25 @@ export function weaponMasteryOf(attack: {weapon?: {base?: string; mastery?: stri
   return (weapon?.mastery && weapon.base && masteries.includes(weapon.base)) ? weapon.mastery : null;
 }
 
-/** `raw` with the mastery `actor` uses: `attack.mastery` names it, and its rider joins the attack. */
+/**
+ * What mastery `name` adds to an attack by the creature with id `by` (its rider: `push`, `effects`), or {} when it adds
+ * nothing to the attack itself. The `weapon-mastery` configuration effect (action-configuration.mjs) swaps one for another.
+ */
+export function masteryRider(name: string | null | undefined, by: string | null | undefined): Data {
+  return (name && RIDERS[name]?.({id: by ?? null})) || {};
+}
+
+/**
+ * `raw` with the mastery `actor` uses: `attack.mastery` names it, `attack.masteryBy` its creature (whose Vex it is), and its
+ * rider joins the attack.
+ */
 export function withWeaponMastery<T extends Data | null | undefined>(raw: T, actor: MasteryActor | null | undefined): T {
   const attack = raw?.attack as {weapon?: {base?: string; mastery?: string}} | undefined;
   const mastery = weaponMasteryOf(attack, actor);
   if ( !raw || !mastery ) return raw;
-  const rider = RIDERS[mastery]?.(actor!) ?? {};
+  const rider = masteryRider(mastery, actor!.id);
   const effects = rider.effects as Data[] | undefined;
-  return {...raw, ...rider, attack: {...attack, mastery},
+  return {...raw, ...rider, attack: {...attack, mastery, masteryBy: actor!.id ?? null},
     ...(raw.push && rider.push ? {push: raw.push} : {}),
     ...(effects ? {effects: [...((raw.effects as Data[] | undefined) ?? []), ...effects]} : {})} as T;
 }

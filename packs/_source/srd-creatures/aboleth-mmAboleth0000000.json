@@ -607,7 +607,13 @@
               "type": "condition",
               "conditionId": "charmed",
               "saveOutcomePolicy": "failure",
-              "repeatOnDamage": true
+              "repeatOnDamage": true,
+              "metadata": {
+                "endsWhen": [
+                  "sourceDies",
+                  "sourceAway"
+                ]
+              }
             }
           ],
           "label": "Dominate Mind"

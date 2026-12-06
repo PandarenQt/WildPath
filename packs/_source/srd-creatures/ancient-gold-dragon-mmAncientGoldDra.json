@@ -445,7 +445,8 @@
             "school:divination",
             "spell:detect-magic",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -459,14 +460,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {
@@ -1474,6 +1468,66 @@
       }
     },
     {
+      "_id": "1swvluf108sgtn00",
+      "_key": "!actors.items!mmAncientGoldDra.1swvluf108sgtn00",
+      "name": "Word of Recall (Designate Sanctuary)",
+      "type": "action",
+      "img": "icons/magic/movement/portal-vortex-orange.webp",
+      "system": {
+        "active": true,
+        "description": "<p>You and up to five willing creatures within 5 feet of you instantly teleport to a previously designated sanctuary. You and any creatures that teleport with you appear in the nearest unoccupied space to the spot you designated when you prepared your sanctuary (see below). If you cast this spell without first preparing a sanctuary, the spell has no effect.</p><p>You must designate a location, such as a temple, as a sanctuary by casting this spell there.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-spellcasting-word-of-recall-designate-sanctuary",
+          "tags": [
+            "spell",
+            "school:conjuration",
+            "spell:word-of-recall",
+            "component:verbal"
+          ],
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              },
+              {
+                "capability": "spellcasting-phbsplwordofreca",
+                "amount": 1
+              }
+            ]
+          },
+          "metadata": {
+            "spellLevel": 6
+          },
+          "label": "Word of Recall (Designate Sanctuary)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "phbsplWordofReca",
+            "type": "spell",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "word-of-recall",
+            "subtype": null,
+            "castBy": "Spellcasting"
+          },
+          "conversion": {
+            "notes": [
+              "not automated (teleport, narrative): using it spends its cost; its description says the rest",
+              "not automated (utility, narrative): using it spends its cost; its description says the rest"
+            ]
+          }
+        }
+      }
+    },
+    {
       "_id": "cqvt7f1t17nmh000",
       "_key": "!actors.items!mmAncientGoldDra.cqvt7f1t17nmh000",
       "name": "Zone of Truth",
@@ -1804,7 +1858,13 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
           },
           "save": {
             "ability": "presence",
@@ -1837,7 +1897,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnStart"
               }
             }
           ],

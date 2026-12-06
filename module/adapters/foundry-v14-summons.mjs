@@ -1,48 +1,23 @@
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
-import { foundryPointInRange } from "./foundry-v14-area-placement.mjs";
-import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
+import { foundryAreaTokens, foundryPointInRange } from "./foundry-v14-area-placement.mjs";
+import { evaluateValueExpression, fillContextPaths } from "../helpers/value-expressions.mjs";
 import { resolveActorAttackStatistic } from "../helpers/combat-statistics.mjs";
-import { withGrantedCastingAbility } from "../helpers/action-definitions.mjs";
-import { combatantOf, combatOf } from "./foundry-v14-creature-tokens.mjs";
+import { controllerPaid, withGrantedCastingAbility } from "../helpers/action-definitions.mjs";
+import { completedTargetRefs } from "../helpers/target-actor-refs.mjs";
+import { summonerUuid } from "../helpers/related-creatures.mjs";
+import { actionTags } from "../helpers/rule-elements.mjs";
+import { combatantOf, combatOf, combatStart, deadCreature, liesOnCreature, planeOf, roundsPassed } from "./foundry-v14-creature-tokens.mjs";
 const key = (offset) => `${offset.i},${offset.j}`;
 const evaluate = evaluateValueExpression;
 /** An expression at the spell's cast level: its `castLevel` put in, and each dice count worked out to a number. */
-function atLevel(expression, level) {
-    if (!expression || (typeof expression !== "object"))
-        return expression;
-    const node = expression;
-    if ((node.type === "context") && (node.path === "castLevel"))
-        return { type: "constant", value: level };
-    const next = Object.fromEntries(Object.entries(node).map(([name, value]) => [name, Array.isArray(value)
-            ? value.map(entry => atLevel(entry, level)) : atLevel(value, level)]));
-    if ((next.type === "dice") && next.number && (typeof next.number === "object"))
-        next.number = Math.max(0, evaluate(next.number, {}).value ?? 0);
-    return next;
-}
+const atLevel = (expression, level) => fillContextPaths(expression, { castLevel: level });
 /**
  * An expression with a summoned spirit's numbers written in (`summon.level`: the level it was summoned at; `summon.mod`:
  * its summoner's spellcasting modifier), each dice count worked out; the same object when it has none.
  */
 export function withSummonNumbers(expression, numbers) {
-    if (!expression || (typeof expression !== "object"))
-        return expression;
-    const node = expression;
-    if ((node.type === "context") && ((node.path === "summon.level") || (node.path === "summon.mod"))) {
-        return { type: "constant", value: node.path === "summon.level" ? numbers.level : numbers.mod };
-    }
-    let changed = false;
-    const next = Object.fromEntries(Object.entries(node).map(([name, value]) => {
-        const filled = Array.isArray(value) ? value.map(entry => withSummonNumbers(entry, numbers)) : withSummonNumbers(value, numbers);
-        if (Array.isArray(value) ? filled.some((entry, index) => entry !== value[index]) : (filled !== value))
-            changed = true;
-        return [name, filled];
-    }));
-    if (!changed)
-        return expression;
-    if ((next.type === "dice") && next.number && (typeof next.number === "object"))
-        next.number = Math.max(0, evaluate(next.number, {}).value ?? 0);
-    return next;
+    return fillContextPaths(expression, { "summon.level": numbers.level, "summon.mod": numbers.mod });
 }
 /**
  * What a summon gains with the spell's level (2024 Summon spells, dnd5e's bonuses), at `level`: Hit Points and AC as
@@ -86,13 +61,13 @@ export function summonBonusesAt(bonuses, level, context = {}) {
  * A summon whose attack bonus equals its caster's spell attack modifier (dnd5e `match.attacks`: a Steel Defender's Rend,
  * a 2024 summoning spell's spirit): each of its attacks gains a Modifier, on that Action only (an Action's own rules
  * apply to it alone), making up the difference between its bonus and its caster's (spellcasting modifier +
- * Proficiency Bonus). Returns Item updates. shortcut: its damage's Proficiency Bonus stays its own.
+ * Proficiency Bonus), or `fixed` when given (`match.attacks` as a number: a spell gear holds, its storer's bonus).
+ * Returns Item updates. shortcut: its damage's Proficiency Bonus stays its own.
  */
-export function matchedAttacks(caster, summoned) {
+export function matchedAttacks(caster, summoned, { fixed } = {}) {
     if (!caster || !summoned)
         return [];
-    const proficiency = (actor) => Number(evaluate({ type: "proficiency-bonus" }, { actor, actorSystem: actor.system }).value) || 0;
-    const target = proficiency(caster) + (Number(evaluate({ type: "spellcasting-modifier" }, { actor: caster, actorSystem: caster.system }).value) || 0);
+    const target = Number.isFinite(fixed) ? fixed : summonerAttackBonus(caster);
     const statistic = resolveActorAttackStatistic;
     return [...(summoned.items ?? [])].filter(item => item.system?.definition?.attack).flatMap(item => {
         const definition = item.system.definition;
@@ -100,6 +75,38 @@ export function matchedAttacks(caster, summoned) {
         return value ? [{ _id: item.id, "system.ruleElements": [...(item.system.ruleElements ?? []),
                     { schemaVersion: 1, id: "summon-match-attack", type: "Modifier", data: { domains: ["attack"], modifierType: "untyped", value } }] }] : [];
     });
+}
+/**
+ * A commanded summon (`summon.controllerCosts`: a Primal Companion beast, whose only action is Dodge unless its ranger
+ * spends a Bonus Action): each of its Actions that costs its own Action also costs its controller `costs`, as a Steel
+ * Defender's do (companions.md "Controller costs"). Its reactions, its movement and the common actions (Dodge) stay its
+ * own. One already its controller's keeps its own terms. An attack its Multiattack also makes (`costs.anyOf`: its own
+ * Action or the Multiattack's pool) loses its Action ways instead, so it is made only through the Multiattack, which its
+ * controller pays for (a controller cost would be paid again for each attack). shortcut: its single attack with the Attack
+ * action when commanded is its Multiattack's; upgrade if a controller cost can sit on one way. Returns Item updates.
+ */
+export function commandedActions(summoned, costs) {
+    if (!summoned || !costs)
+        return [];
+    const spendsAction = (way) => way.some(cost => cost?.capability === "action");
+    return [...(summoned.items ?? [])].flatMap((item) => {
+        const definition = item.system?.definition;
+        if ((item.type !== "action") || !definition || controllerPaid(definition))
+            return [];
+        const ways = definition.costs?.anyOf ?? [definition.costs?.allOf ?? []];
+        const others = ways.filter(way => !spendsAction(way));
+        if (others.length === ways.length)
+            return [];
+        if (others.length)
+            return [{ _id: item.id, "system.definition": { ...definition, costs: { anyOf: others } } }];
+        return [{ _id: item.id, "system.definition": { ...definition, controllerCosts: costs } }];
+    });
+}
+/** Its summoner's spell attack modifier as `match.attacks` reads it: Proficiency Bonus + spellcasting modifier. */
+export function summonerAttackBonus(caster) {
+    const context = { actor: caster, actorSystem: caster.system };
+    return (Number(evaluate({ type: "proficiency-bonus" }, context).value) || 0)
+        + (Number(evaluate({ type: "spellcasting-modifier" }, context).value) || 0);
 }
 /** A copy of a definition with every save's DC (`save.dc`) and grapple escape DC (`escapeDC`) in it set to `dc`. */
 function withSaveDC(node, dc) {
@@ -119,16 +126,13 @@ const SPELL_SAVE_DC = { type: "add", terms: [{ type: "constant", value: 8 }, { t
  * Sphere's Roll, a Draconic Spirit's Breath Weapon): every save DC and escape DC of its Actions and of its features'
  * Trigger Actions becomes that DC as it appears. It is read as the summoning Action (`item`, `tags`) reads its own: the
  * casting ability a granting feature gives it (withGrantedCastingAbility) and its caster's `dc.spell` statistic
- * (Innate Sorcery, a Robe of the Archmagi), so the creature's saves and its spell's own never differ. Returns Item updates.
+ * (Innate Sorcery, a Robe of the Archmagi), so the creature's saves and its spell's own never differ; or `fixed` when
+ * given (`match.saves` as a number: a spell gear holds, its storer's DC). Returns Item updates.
  */
-export function matchedSaves(caster, summoned, { item = null, tags = [] } = {}) {
+export function matchedSaves(caster, summoned, { item = null, tags = [], fixed } = {}) {
     if (!caster || !summoned)
         return [];
-    const context = { actor: caster, actorSystem: caster.system };
-    const expression = withGrantedCastingAbility({ tags, dc: SPELL_SAVE_DC }, item).dc;
-    const statistic = caster.getStatistic;
-    const dc = (Number(evaluate(expression, context).value) || 0)
-        + (Number(statistic?.call(caster, "dc.spell", { item, tags })?.totalModifier) || 0);
+    const dc = Number.isFinite(fixed) ? fixed : summonerSaveDC(caster, { item, tags });
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     return [...(summoned.items ?? [])].flatMap(item => {
         const definition = item.system?.definition;
@@ -139,6 +143,14 @@ export function matchedSaves(caster, summoned, { item = null, tags = [] } = {}) 
             ...(same(triggers, rules) ? {} : { "system.ruleElements": triggers }) };
         return (Object.keys(update).length > 1) ? [update] : [];
     });
+}
+/** Its summoner's spell save DC for the summoning Action (`item`, `tags`), as `match.saves` reads it. */
+export function summonerSaveDC(caster, { item = null, tags = [] } = {}) {
+    const context = { actor: caster, actorSystem: caster.system };
+    const expression = withGrantedCastingAbility({ tags, dc: SPELL_SAVE_DC }, item).dc;
+    const statistic = caster.getStatistic;
+    return (Number(evaluate(expression, context).value) || 0)
+        + (Number(statistic?.call(caster, "dc.spell", { item, tags })?.totalModifier) || 0);
 }
 /**
  * The `count` nearest places around `start` where a summon fits, nearest first (a breadth-first search over the
@@ -176,17 +188,106 @@ export function summonPlacements({ start, count, occupied, adjacent, footprint =
 }
 /** Whether a summon's rounds have run out at this combat turn (N rounds after the turn it arrived on). */
 export function summonExpired(flag, combat) {
-    const rounds = Number(flag?.rounds);
-    const created = flag?.createdAt;
-    if (!combat || !created || (created.combatId !== combat.id) || !(rounds > 0))
-        return false;
-    const end = created.round + rounds;
-    return (combat.round > end) || ((combat.round === end) && ((combat.turn ?? 0) >= (created.turn ?? 0)));
+    return roundsPassed(flag?.createdAt, Number(flag?.rounds), combat);
+}
+/** A turn of its own: a Trigger on its turn's start or end (a Faithful Hound's bite), not on another creature's (`around.on`). */
+const OWN_TURN_EVENTS = new Set(["turn.started", "turn.ended"]);
+/**
+ * Whose combat turn a summon takes (Q32's scope): `summon.initiative` when the Action says ("summoner": a controlled mount
+ * keeps its rider's turn; "own"; "none"), else its own when its creature acts, none when it never does (Mage Hand, Arcane
+ * Eye, a sensor, an illusion). It acts with an Action it pays for itself (one its summoner pays, an Arcane Eye's Move, is
+ * its summoner's) or a Trigger on its own turn.
+ */
+export function summonInitiative(spec, creature) {
+    if (["own", "summoner", "none"].includes(String(spec?.initiative)))
+        return spec.initiative;
+    const acts = [...(creature?.items ?? [])].some(item => ((item.type === "action") && !controllerPaid(item.system?.definition))
+        || (item.system?.ruleElements ?? []).some(rule => (rule?.type === "Trigger") && OWN_TURN_EVENTS.has(String(rule.data?.event))
+            && !["others", "swallowed"].includes(String(rule.data?.around?.on))));
+    return acts ? "own" : "none";
+}
+/** The flags a copy keeps: what it is (its source and conversion) and the level it was summoned at, which its rules read. */
+const COPIED_FLAGS = ["source", "conversion", "summonLevel"];
+/** Plain objects merged into `target`, key by key; anything else replaces. */
+function mergeInto(target, changes) {
+    for (const [name, value] of Object.entries(changes)) {
+        const current = target[name];
+        if (value && (typeof value === "object") && !Array.isArray(value) && current && (typeof current === "object") && !Array.isArray(current)) {
+            mergeInto(current, value);
+        }
+        else
+            target[name] = structuredClone(value);
+    }
+}
+/**
+ * The create data of a copy of a creature (`summon.copyTarget`: a Simulacrum), from `source`, its Actor's data as its
+ * Token shows it (an unlinked Token's own): its statistics at this moment, gear included (Q137 (a)), as a new world
+ * Actor no one but the GM owns yet. It is named after the Token (`name`, `img`: what the caster saw, so a disguised
+ * creature's real name and art never reach the table) and loses what is not a statistic (Q137 (c)): its effects, the
+ * Items a transformation gave it, its biography, its controllers, its turn's spending, death saves and temporary Hit
+ * Points, and every WildPath flag but COPIED_FLAGS. Then `spec.system` is merged into its system data and `spec.rules`
+ * become one feature named `label`. Its prototype Token is linked and carries `flag` (whose `of` marks a copy), so a
+ * Token dragged from the sidebar is its summon too.
+ */
+export function copiedActorData(source, { name, img, label, flag, disposition, spec }) {
+    const data = structuredClone(source);
+    // A new Actor: Foundry gives it its own id and stats.
+    delete data._id;
+    delete data._stats;
+    Object.assign(data, { name, ownership: { default: 0 }, folder: null, effects: [], ...(img ? { img } : {}) });
+    const wildpath = (data.flags?.wildpath ?? {});
+    data.flags = { ...(data.flags ?? {}), wildpath: Object.fromEntries(COPIED_FLAGS.filter(key => key in wildpath).map(key => [key, wildpath[key]])) };
+    data.items = (data.items ?? []).filter(item => !item.flags?.wildpath?.transformedBy);
+    const system = (data.system ??= {});
+    const resources = (system.resources ?? {});
+    for (const id of ["action", "bonus", "reaction", "movement"])
+        if (resources[id])
+            resources[id].spent = 0;
+    if (resources.health)
+        resources.health.temp = 0;
+    Object.assign(system, { biography: "", companion: { kind: "summon", controllers: [] }, deathSaves: { successes: 0, failures: 0 },
+        status: { ...(system.status ?? {}), turnsTaken: 0 } });
+    if (spec.system)
+        mergeInto(system, spec.system);
+    if (spec.rules?.length)
+        data.items.push({ type: "feature", name: label, img: "icons/svg/upgrade.svg",
+            system: { active: true, ruleElements: structuredClone(spec.rules) } });
+    const prototype = (data.prototypeToken ??= {});
+    Object.assign(prototype, { name, actorLink: true, ...((disposition != null) ? { disposition } : {}),
+        flags: { ...(prototype.flags ?? {}), wildpath: { ...(prototype.flags?.wildpath ?? {}), summon: flag,
+                ...(spec.leavesAtDeath ? { leavesAtDeath: true } : {}) } } });
+    if (img)
+        prototype.texture = { ...(prototype.texture ?? {}), src: img };
+    return data;
+}
+/**
+ * A copy's data filled from its own prepared statistics (`prepared`: an unsaved Actor built from `data`, with its rules):
+ * its Hit Points at its maximum, and each stored pool of a family `pools` names (`spell-slot` holds spell-slot.1 and
+ * spell-slot.pact) full or empty; every other pool keeps the original's value (Q137 (b)).
+ */
+export function filledCopyData(data, prepared, pools = {}) {
+    const system = data.system;
+    const max = prepared.system?.resources?.health?.max;
+    if (system.resources?.health && Number.isFinite(max))
+        system.resources.health.value = max;
+    for (const pool of system.pools ?? []) {
+        const family = Object.keys(pools).find(name => (pool.id === name) || pool.id.startsWith(`${name}.`));
+        if (!family)
+            continue;
+        pool.value = (pools[family] === "full") ? (Number(prepared.system?.pools?.find(entry => entry.id === pool.id)?.max) || 0) : 0;
+    }
+    return data;
 }
 export function createFoundrySummons({ game, companions, fromUuid, logger = globalThis.console }) {
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
-    /** Summons leave the Scene, and every combat with them. */
-    async function dismiss(scene, tokenIds) {
+    /** `<scene id>.<token id>` of the Tokens a `dismiss` is removing. */
+    const leaving = new Set();
+    /**
+     * Summons leave the Scene, and every combat with them. A concentration summon's spell ends with its last creature: its
+     * caster's marker naming none still on the Scene goes (dispelled, out of budget or rounds), so concentration ends too.
+     */
+    async function removeTokens(scene, tokenIds) {
+        const casters = new Set(tokenIds.map(id => summonerUuid(scene.tokens.get(id))).filter(Boolean));
         for (const combat of game.combats ?? []) {
             const combatantIds = [...(combat.combatants ?? [])].filter(combatant => (combatant.sceneId === scene.id)
                 && tokenIds.includes(combatant.tokenId ?? "")).map(combatant => combatant.id);
@@ -194,6 +295,79 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                 await combat.deleteEmbeddedDocuments?.("Combatant", combatantIds);
         }
         await scene.deleteEmbeddedDocuments("Token", tokenIds);
+        for (const uuid of casters) {
+            const caster = await fromUuid(String(uuid));
+            const ended = [...(caster?.effects ?? [])].filter(effect => {
+                const link = effect.flags?.wildpath?.summonTokens;
+                return (link?.sceneId === scene.id) && !link.tokenIds.some(id => scene.tokens.get(id));
+            }).map(effect => effect.id);
+            if (ended.length)
+                await caster?.deleteEmbeddedDocuments?.("ActiveEffect", ended);
+        }
+    }
+    /**
+     * Summons dismissed (`removeTokens`); a copy's (its flag's `of`) whole creature with them (`dismissCopy`), so every
+     * ending (its limit, its death, Dispel Magic, rounds, concentration) destroys it. Tokens already gone are skipped (a
+     * copy's other Tokens, which its first one's dismissal took).
+     */
+    async function dismiss(scene, tokenIds) {
+        // A Token already leaving is the outer call's: a dismissal trigger can end its caster's concentration (or kill a
+        // sibling), which calls here again while the trigger still runs; it neither raises twice nor removes it early.
+        const mine = [...new Set(tokenIds)].filter(id => !leaving.has(`${scene.id}.${id}`));
+        for (const id of mine)
+            leaving.add(`${scene.id}.${id}`);
+        try {
+            // What each does as it leaves (a spirit's Death Throes "or the spell ends"): its automatic triggers on
+            // `creature.dismissed`, while its Token still stands. Not a dead one's: it already had `creature.died`, so a
+            // burst on both runs once. A failing trigger never stops the dismissal.
+            for (const id of mine) {
+                const token = scene.tokens.get(id);
+                if (!token?.actor || deadCreature(token.actor))
+                    continue;
+                try {
+                    await game.wildpath?.automation?.dispatch?.("creature.dismissed", { actor: token.actor, token });
+                }
+                catch (error) {
+                    logger.warn("Wild Path | A dismissal trigger failed", error);
+                }
+            }
+            // Read after the triggers, which may have removed a Token (a burst killing a sibling, a GM deleting one).
+            const present = mine.filter(id => scene.tokens.get(id));
+            const copies = new Set(present.map(id => scene.tokens.get(id)).filter(token => token?.flags?.wildpath?.summon?.of)
+                .map(token => String(token?.actorId ?? "")).filter(Boolean));
+            if (present.length)
+                await removeTokens(scene, present);
+            for (const actorId of copies)
+                await dismissCopy(actorId);
+        }
+        finally {
+            for (const id of mine)
+                leaving.delete(`${scene.id}.${id}`);
+        }
+    }
+    /**
+     * A copy ends (a Simulacrum's world Actor): its Tokens on every Scene, then its Actor, so none is left standing for
+     * nothing. A copy's Token the GM deletes by hand never comes here, so moving it between Scenes keeps the copy. Only
+     * the system's own copy (isCopy): a GM's Duplicate of it keeps its Actor and its other Tokens.
+     */
+    async function dismissCopy(actorId) {
+        const actor = [...(game.actors ?? [])].find(actor => actor.id === actorId);
+        if (!isCopy(actor))
+            return;
+        for (const scene of game.scenes ?? []) {
+            const ids = [...scene.tokens].filter(token => token.actorId === actorId).map(token => token.id);
+            if (ids.length)
+                await removeTokens(scene, ids);
+        }
+        await actor?.delete?.();
+    }
+    /** Its whole cast leaves (its spell ended: Conjure Animals' eight wolves for one dispelled): the Tokens one use made. */
+    async function dismissCast(scene, tokenIds) {
+        const casts = tokenIds.map(id => scene.tokens.get(id)?.flags?.wildpath?.summon).filter((flag) => !!flag);
+        const sameCast = (flag) => !!flag && casts.some(cast => (cast.at != null) && (cast.at === flag.at)
+            && (cast.casterUuid === flag.casterUuid) && ((cast.actionId ?? null) === (flag.actionId ?? null)));
+        const cast = [...scene.tokens].filter(token => sameCast(token.flags?.wildpath?.summon)).map(token => token.id);
+        await dismiss(scene, [...new Set([...tokenIds, ...cast])]);
     }
     /**
      * The system's own import of a compendium summon: its `summonImport` names its own id. A copy of it (the sidebar's
@@ -201,6 +375,11 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
      * reused or deleted. Imports made before `summonImport` existed are left alone too; the next summon imports afresh.
      */
     const isImport = (actor) => Boolean(actor?.id) && (actor?.flags?.wildpath?.summonImport === actor?.id);
+    /**
+     * The system's own copy (copyActor): its `summonCopy` names its own id, as an import's does, so only it is ever deleted.
+     * A Duplicate of it is the GM's Actor (its Tokens are dismissed, never it), as is a copy made before the mark.
+     */
+    const isCopy = (actor) => Boolean(actor?.id) && (actor?.flags?.wildpath?.summonCopy === actor?.id);
     /** A summon from a compendium is imported into the world while it is out, so its Tokens have an Actor to stand for. */
     async function worldActor(source) {
         if (!source.pack)
@@ -218,6 +397,24 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             return null;
         return CONFIG?.Actor?.documentClass?.create({ ...data, _id: id,
             flags: { ...(data.flags ?? {}), wildpath: { summonSource: source.uuid, summonImport: id } } }, { keepId: true }) ?? null;
+    }
+    /**
+     * A copy of a target Token's creature (copiedActorData), named "{its Token's name} ({the Action})". It is built in memory
+     * first (an unsaved Foundry Actor is prepared as it is made), so it is created once, already at its own maxima: its
+     * Hit Points after its rules (a Simulacrum's halving) and the pools `copyTarget.pools` fills; with its id chosen here
+     * (keepId), so it is created already naming itself (isCopy).
+     */
+    async function copyActor(token, flag, { spec, disposition, label }) {
+        const ActorClass = globalThis.CONFIG.Actor.documentClass;
+        const name = game.i18n?.format("WILDPATH.SUMMON.CopyName", { name: token.name ?? "", action: label }) ?? String(token.name ?? "");
+        const data = copiedActorData(token.actor.toObject(), { name, img: token.texture?.src, label, flag, disposition, spec });
+        const pools = (typeof spec.copyTarget === "object") ? spec.copyTarget.pools : undefined;
+        const id = globalThis.foundry?.utils?.randomID();
+        if (!id)
+            throw new Error("WildPath | a copy needs foundry.utils.randomID for its own id.");
+        data._id = id;
+        data.flags.wildpath.summonCopy = id;
+        return ActorClass.create(filledCopyData(data, new ActorClass(data), pools), { keepId: true });
     }
     // Summons being placed on this client: an import is never removed from under one.
     let placing = 0;
@@ -276,24 +473,41 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // `fromKilled` (Finger of Death's Zombie): each target of a listed creature type this Action killed (`killed`, the
         // dying adapter's: a corpse hit again, even one healed since, is not killed twice) rises as the summon, in its corpse's space.
         // shortcut: it rises at once, not "at the start of your next turn", upgrade with a turn-start trigger if the delay matters.
-        const killed = !spec.fromKilled ? null : [...new Set((state?.mutationPlans ?? [])
+        const typed = (token) => Boolean(token?.actor
+            && (spec.fromKilled?.types ?? []).includes(String(token.actor.system?.details?.type ?? "")));
+        const slain = !spec.fromKilled ? null : [...new Set((state?.mutationPlans ?? [])
                 .map(entry => String(entry.target?.tokenId ?? "")))].map(id => scene.tokens.get(id))
-            .filter((token) => Boolean(token?.actor && killedRefs.includes(String(token.actor.uuid))
-            && (spec.fromKilled?.types ?? []).includes(String(token.actor.system?.details?.type ?? ""))));
+            .filter(token => typed(token) && killedRefs.includes(String(token.actor.uuid)));
+        // `inArea` (a Death Tyrant's cone): every corpse of those types its area covers rises too, dead before it or by it.
+        // A corpse risen once by any fromKilled (`risen` on its Token, set below; its Token stays) never rises again.
+        const reached = (spec.fromKilled?.inArea && (options?.areaFootprints?.sceneId === scene.id)) ? options.areaFootprints.footprints
+            .flatMap(footprint => foundryAreaTokens({ sourceToken: casterToken, footprint }))
+            .filter(token => typed(token) && deadCreature(token.actor)) : [];
+        const killed = slain && [...new Set([...slain, ...reached])].filter(token => !token.flags?.wildpath?.risen);
         if (killed && !killed.length)
             return [];
+        // `copyTarget` (a Simulacrum): its target's creature, on its caster's Scene, copied into a world Actor of its own as it is placed.
+        // shortcut: only the first target is copied; upgrade with a footprint per copy when an Action copies several creatures.
+        const copied = !spec.copyTarget ? null : completedTargetRefs(state)
+            .map(target => scene.tokens.get(String(target?.tokenId ?? ""))).find(token => token?.actor?.uuid) ?? null;
+        if (spec.copyTarget && !copied) {
+            gmNotice("WILDPATH.NOTICE.SummonNoTarget", { name: definition?.label ?? "" }, undefined, { logger });
+            return [];
+        }
         const choices = state?.configuration?.choices;
         const chosen = !spec.choiceId ? null : Array.isArray(choices) ? choices.find(entry => entry?.id === spec.choiceId) : null;
-        const source = await fromUuid(String(spec.actorRef ?? chosen?.value ?? chosen?.optionId ?? ""));
-        const base = source ? await worldActor(source) : null;
+        const source = (copied?.actor ?? await fromUuid(String(spec.actorRef ?? chosen?.value ?? chosen?.optionId ?? "")));
+        // A copy's size and turn are read from its original; the copy itself is made once the old ones (`limit`) are gone.
+        const base = (copied || !source) ? source : await worldActor(source);
         if (!base) {
             gmNotice("WILDPATH.NOTICE.SummonMissing", {}, spec, { logger });
             return [];
         }
-        if (base.id)
+        if (base.id && !copied)
             used.actorId = base.id;
-        // A corpse it rises from is no obstacle.
-        const occupied = new Set([...scene.tokens].filter(token => !killed?.includes(token)).flatMap(token => (token.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
+        // A corpse it rises from is no obstacle, nor a creature on another plane than the summon's (planeOf; a copy has no
+        // statuses), nor a hold's body (liesOnCreature).
+        const occupied = new Set([...scene.tokens].filter(token => !killed?.includes(token) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(copied ? null : base))).flatMap(token => (token.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
         const start = scene.grid.getOffset({ x: casterToken.x, y: casterToken.y });
         // The summon's own size and shape on this Scene's grid, and (2024) a space its caster can see.
         const shape = await base.getTokenDocument({ actorLink: false }, { parent: scene });
@@ -318,12 +532,13 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             point: centre(offset) }) && (!collides || [centre(offset), ...footprint(offset).map(cell => scene.grid.getCenterPoint?.(cell)
                 ?? scene.grid.getTopLeftPoint(cell))].every(seen));
         // Its count: the chosen creature's own (`counts`, worked out at the cast level for its caster: Animate Dead's
-        // slot, Animate Objects' spellcasting modifier), else `count`. Below 1, nothing comes.
-        const castLevel = Number(state?.configuration?.castingLevel ?? spec.spellLevel) || 0;
+        // slot, Animate Objects' spellcasting modifier), else `count`. Below 1, nothing comes. Its level is what it gains with
+        // the spell's level too: the slot it was cast with, else the spell's own level.
+        const level = Number(state?.configuration?.castingLevel ?? spec.spellLevel) || 0;
         const ref = String(spec.actorRef ?? chosen?.value ?? chosen?.optionId ?? "");
         const byOption = spec.counts?.find(entry => entry.actorRef === ref)?.count;
-        const counted = killed ? killed.length : (byOption == null) ? (Number(spec.count) || 1)
-            : Math.floor(Number((typeof byOption === "object") ? evaluate(atLevel(byOption, castLevel), { actor: caster, actorSystem: caster.system }).value
+        const counted = killed ? killed.length : copied ? 1 : (byOption == null) ? (Number(spec.count) || 1)
+            : Math.floor(Number((typeof byOption === "object") ? evaluate(atLevel(byOption, level), { actor: caster, actorSystem: caster.system }).value
                 : byOption) || 0);
         if (counted < 1) {
             gmNotice("WILDPATH.NOTICE.SummonNone", { name: definition?.label ?? "" }, undefined, { logger });
@@ -348,40 +563,82 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // shortcut: a caster that is no Combatant counts rounds in the tracker's combat; upgrade with the turn-clock question.
         const combat = combatOf(casterToken, game) ?? game.combat ?? null;
         const actionId = definition?.id ?? null;
+        // A lasting spell's creature is that spell, which Dispel Magic ends by the level it was cast at (a cantrip's, Mage
+        // Hand, at 0); an instantaneous one's (Find Familiar, Animate Dead) is not, nor a feature's. `dispellable` says so
+        // instead (plan S7): true for one lasting until dispelled (a Simulacrum), false for one no Dispel ends.
+        const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
+        const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
         const summon = { casterUuid: caster.uuid, kind: "summon", rounds: Number(spec.rounds) || null,
-            createdAt: combat ? { combatId: combat.id, round: combat.round, turn: combat.turn } : null, actionId, at: Date.now(),
+            createdAt: combatStart(combat), actionId, tags: actionTags(definition), at: Date.now(), ...(dispellable ? { castLevel: Number(state?.configuration?.castingLevel ?? spellLevel) } : {}),
             ...(spec.endsWithSummoner ? { endsWithSummoner: true } : {}), ...(source?.pack ? { sourceUuid: source.uuid } : {}) };
         // At most `limit` of its caster's from this Action (a Steel Defender, two Eldritch Cannons): the oldest go first.
         const limit = (spec.limit && (typeof spec.limit === "object")) ? Number(evaluate(spec.limit, { actor: caster, actorSystem: caster.system }).value)
             : Number(spec.limit);
         if (limit > 0)
             await dismissPastLimit(caster.uuid, actionId, Math.max(limit - count, 0));
-        const data = await Promise.all(offsets.map(async (offset) => (await base.getTokenDocument({ ...scene.grid.getTopLeftPoint(offset),
-            actorLink: false, disposition: casterToken.disposition ?? 0, flags: { wildpath: { summon } } }, { parent: scene })).toObject()));
-        const tokens = await scene.createEmbeddedDocuments("Token", data);
-        // Each summon is its caster's: every Player who owns the caster commands it.
-        for (const token of tokens)
-            if (token.actor)
-                await companions.setControllers(token.actor, { controllers: [caster.uuid], kind: "summon" });
-        // What it gains with the spell's level: the slot it was cast with, else the spell's own level.
-        const level = Number(state?.configuration?.castingLevel ?? spec.spellLevel) || 0;
-        // What it gains: a spell's by its level, a feature's by its caster (an artificer's level and Intelligence).
-        if (spec.bonuses || spec.match?.attacks || spec.match?.saves)
+        const disposition = spec.uncontrolled ? null : (casterToken.disposition ?? 0);
+        const flag = copied ? { ...summon, of: copied.actor.uuid } : summon;
+        const creature = copied ? await copyActor(copied, flag, { spec, disposition, label: definition?.label ?? base.name ?? "" }) : base;
+        let tokens;
+        try {
+            // `leavesAtDeath`: the dying adapter's settle dismisses it once it dies (dying-and-death.md).
+            const data = await Promise.all(offsets.map(async (offset) => (await creature.getTokenDocument({ ...scene.grid.getTopLeftPoint(offset),
+                actorLink: Boolean(copied), ...((disposition === null) ? {} : { disposition }),
+                flags: { wildpath: { summon: flag, ...(spec.leavesAtDeath ? { leavesAtDeath: true } : {}) } } }, { parent: scene })).toObject()));
+            tokens = await scene.createEmbeddedDocuments("Token", data);
+        }
+        catch (error) {
+            // A copy whose Token was never placed is no one's: its Actor goes too, as nothing else would ever remove it.
+            if (copied)
+                await creature.delete?.();
+            throw error;
+        }
+        // Each summon is its caster's: every Player who owns the caster commands it. One `uncontrolled` (Pipes of the Sewers'
+        // called swarms) is no one's: its own disposition and no controller, the GM's to run until something takes control.
+        if (!spec.uncontrolled)
+            for (const token of tokens)
+                if (token.actor)
+                    await companions.setControllers(token.actor, { controllers: [caster.uuid], kind: "summon" });
+        // What it gains: a spell's by its level, a feature's by its caster (an artificer's level and Intelligence). A copy gains
+        // nothing here and keeps its own summonLevel (a copied Giant Insect's), its changes being its rules and system data.
+        if (!copied && (spec.bonuses || spec.match?.attacks || spec.match?.saves))
             for (const token of tokens) {
+                // `summon.hp`: the creature's own Hit Points, so a bonus can set them outright (Split: half its caster's, as
+                // "-summon.hp + floor(its caster's / 2)").
                 if (spec.bonuses)
-                    await applySummonBonuses(token, summonBonusesAt(spec.bonuses, level, { actor: caster, actorSystem: caster.system }), level);
+                    await applySummonBonuses(token, summonBonusesAt(spec.bonuses, level, { actor: caster, actorSystem: caster.system,
+                        summon: { hp: Number(token.actor?.system?.resources?.health?.value) || 0 } }), level);
                 // One after the other: an attack with a save is updated by both, the second reading the first's result.
-                for (const match of [spec.match?.attacks && matchedAttacks, spec.match?.saves && matchedSaves]) {
-                    const matched = match ? match(caster, token.actor, { item: options?.action ?? null, tags: definition?.tags ?? [] }) : [];
+                // A number is its caster's own, fixed when the spell was stored (a spell gear holds: its storer's).
+                for (const [match, own] of [[spec.match?.attacks && matchedAttacks, spec.match?.attacks], [spec.match?.saves && matchedSaves, spec.match?.saves]]) {
+                    const matched = match ? match(caster, token.actor, { item: options?.action ?? null, tags: definition?.tags ?? [], ...((typeof own === "number") ? { fixed: own } : {}) }) : [];
                     if (matched.length)
                         await token.actor
                             .updateEmbeddedDocuments("Item", matched);
                 }
             }
+        // A commanded creature: what costs it its Action also costs its controller (`controllerCosts`).
+        if (!copied && spec.controllerCosts)
+            for (const token of tokens) {
+                const commanded = commandedActions(token.actor, spec.controllerCosts);
+                if (commanded.length)
+                    await token.actor
+                        .updateEmbeddedDocuments("Item", commanded);
+            }
+        // The kind of its stat block chosen as it is cast (`variantChoiceId`: a Giant Insect's spider), which its rows for one
+        // kind only require (variants.mjs).
+        const variantChoice = (!copied && spec.variantChoiceId && Array.isArray(choices))
+            ? choices.find(entry => entry?.id === spec.variantChoiceId) : null;
+        const variant = String(variantChoice?.value ?? variantChoice?.optionId ?? "");
+        if (variant)
+            for (const token of tokens)
+                await token.actor?.setFlag?.("wildpath", "variant", variant);
         // The level it was summoned at, which a spirit's own rules read (its Multiattack: half this spell's level), and its
         // Actions' damage with that level and its summoner's spellcasting modifier written in (withSummonNumbers).
-        const mod = Number(evaluate({ type: "spellcasting-modifier" }, { actor: caster, actorSystem: caster.system }).value) || 0;
-        if (level)
+        // `match.modifier`: the modifier fixed when the spell was stored (a spell gear holds: its storer's).
+        const mod = Number.isFinite(spec.match?.modifier) ? spec.match.modifier
+            : Number(evaluate({ type: "spellcasting-modifier" }, { actor: caster, actorSystem: caster.system }).value) || 0;
+        if (level && !copied)
             for (const token of tokens) {
                 await token.actor?.setFlag?.("wildpath", "summonLevel", level);
                 const items = [...(token.actor?.items ?? [])];
@@ -395,19 +652,40 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                         .updateEmbeddedDocuments("Item", updates);
                 await token.actor?.syncItemRecords?.();
             }
-        // 2024: in combat a summon shares its caster's Initiative and takes its turn right after the caster's.
-        // shortcut: a creature tied with the caster but sorted after it still goes before the summons; fine for whole-number initiative.
-        const casterCombatant = combatantOf(casterToken, combat);
-        if (casterCombatant)
-            await combat?.createEmbeddedDocuments?.("Combatant", tokens.map((token, index) => ({ tokenId: token.id,
-                sceneId: scene.id, actorId: token.actorId ?? null, hidden: token.hidden ?? false,
-                initiative: typeof casterCombatant.initiative === "number" ? casterCombatant.initiative - ((index + 1) / 1000) : null })));
         if (spec.concentration)
             await caster.createEmbeddedDocuments?.("ActiveEffect", [{ type: "effect", system: {},
                     name: game.i18n?.format("WILDPATH.AREA.Concentrating", { area: definition?.label ?? base.name ?? "" }) ?? "",
                     flags: { wildpath: { summonTokens: { sceneId: scene.id, tokenIds: tokens.map(token => token.id) },
                             conditionEffect: { concentration: { sourceRef: `token:${casterToken.id}` } } } } }]);
+        if (killed)
+            for (const corpse of killed.slice(0, count))
+                await corpse.update({ "flags.wildpath.risen": true });
+        await joinCombat(combat, casterToken, tokens, summonInitiative(spec, base));
         return tokens;
+    }
+    /**
+     * Summons join their caster's combat (Q32): with Initiative of their own, rolled once for the cast (each creature it
+     * brings shares it, Q99's default) by this active GM under the dice policy; or (`summoner`, a controlled mount) at the
+     * caster's, right after it; or not at all (`none`). One that rolls above the current turn first acts next round.
+     */
+    async function joinCombat(combat, casterToken, tokens, initiative) {
+        const casterCombatant = combatantOf(casterToken, combat);
+        if (!combat || !casterCombatant || (initiative === "none") || !tokens.length)
+            return;
+        // shortcut: a creature tied with the caster but sorted after it still goes before its mount; fine for whole-number initiative.
+        const behind = (index) => ((initiative === "summoner") && (typeof casterCombatant.initiative === "number"))
+            ? casterCombatant.initiative - ((index + 1) / 1000) : null;
+        const created = (await combat.createEmbeddedDocuments?.("Combatant", tokens.map((token, index) => ({ tokenId: token.id,
+            sceneId: casterToken.parent?.id, actorId: token.actorId ?? null, hidden: token.hidden ?? false,
+            initiative: behind(index) }))));
+        const [first, ...rest] = created ?? [];
+        if ((initiative !== "own") || !first)
+            return;
+        await combat.rollInitiative?.([first.id]);
+        // Closing a physical-dice prompt leaves it unrolled, and the rest so too.
+        const rolled = combat.combatants?.get?.(first.id)?.initiative;
+        if ((typeof rolled === "number") && rest.length)
+            await combat.updateEmbeddedDocuments?.("Combatant", rest.map(combatant => ({ _id: combatant.id, initiative: rolled })));
     }
     /** Its Hit Points and AC on the summoned Token's own Actor, and its damage rules as a feature of it. */
     async function applySummonBonuses(token, bonuses, level) {
@@ -423,8 +701,9 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         const typedAc = actor.system?.defenses?.ac?.value;
         if (bonuses.ac && (typedAc != null))
             updates["system.defenses.ac.value"] = Number(typedAc) + bonuses.ac;
+        // Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
         if (Object.keys(updates).length)
-            await actor.update(updates);
+            await actor.update(updates, { wildpath: { notHealing: true } });
         if (bonuses.rules.length)
             await actor.createEmbeddedDocuments?.("Item", [{ type: "feature", img: "icons/svg/upgrade.svg",
                     name: game.i18n?.format("WILDPATH.SUMMON.Level", { level: String(level) }) ?? `Level ${level}`,
@@ -432,12 +711,27 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
     }
     /** Its caster's summons from one Action, oldest first, beyond the `keep` newest: dismissed. */
     async function dismissPastLimit(casterUuid, actionId, keep) {
-        const mine = [...(game.scenes ?? [])].flatMap(scene => [...scene.tokens].filter(token => {
+        const ours = (flag) => (flag?.casterUuid === casterUuid) && ((flag.actionId ?? null) === actionId);
+        // A copy counts once, by its Actor's prototype Token: with any number of Tokens, or none (one left on no Scene).
+        const copies = [...(game.actors ?? [])].flatMap(actor => {
+            const flag = actor.prototypeToken?.flags?.wildpath?.summon;
+            // Through a standing Token's dismissal, if any, so it raises `creature.dismissed` as any other ending does.
+            const end = () => {
+                const scene = [...(game.scenes ?? [])].find(scene => [...scene.tokens].some(token => token.actorId === actor.id));
+                const token = scene && [...scene.tokens].find(token => token.actorId === actor.id);
+                return (scene && token) ? dismiss(scene, [token.id]) : dismissCopy(actor.id);
+            };
+            return (ours(flag) && flag.of && isCopy(actor)) ? [{ id: actor.id, at: Number(flag.at) || 0, end }] : [];
+        });
+        const copyIds = new Set(copies.map(copy => copy.id));
+        // A Token of the GM's Duplicate of a copy counts as any summon's: it alone is dismissed.
+        const tokens = [...(game.scenes ?? [])].flatMap(scene => [...scene.tokens].flatMap(token => {
             const flag = token.flags?.wildpath?.summon;
-            return (flag?.casterUuid === casterUuid) && ((flag.actionId ?? null) === actionId);
-        }).map(token => ({ scene, token, at: Number((token.flags?.wildpath?.summon).at) || 0 }))).sort((a, b) => a.at - b.at);
-        for (const { scene, token } of mine.slice(0, Math.max(mine.length - keep, 0)))
-            await dismiss(scene, [token.id]);
+            return (ours(flag) && !(flag.of && copyIds.has(String(token.actorId)))) ? [{ at: Number(flag.at) || 0, end: () => dismiss(scene, [token.id]) }] : [];
+        }));
+        const mine = [...tokens, ...copies].sort((a, b) => a.at - b.at);
+        for (const { end } of mine.slice(0, Math.max(mine.length - keep, 0)))
+            await end();
     }
     /** Its caster dies (the Dead condition): the summons that go with it (a Homunculus Servant) are dismissed. */
     async function onCasterDead(effect) {
@@ -499,5 +793,5 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             placing -= 1;
         }
     }
-    return { afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenCreated, dismiss };
+    return { afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenCreated, dismiss, dismissCast };
 }

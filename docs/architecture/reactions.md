@@ -163,6 +163,49 @@ window completes.
 Parent and child transactions remain separate. This lets a reaction commit before the parent
 re-evaluates downstream consequences that the reaction may have changed.
 
+A completed child gets its own follow-ups on the authority before its parent goes on (the coordinator's
+`afterChildCompleted`, once per child, with the child's state, its creature and its reactor's user): its own `push`,
+its Exhaustion 6, its item rows and its pools' `pool.changed`. Its `push`, aimed or not, the
+forced-movement adapter moves as it moves an Action's (2026-11-21, Q56). Before this a reaction's own push did nothing,
+so a plain one (the SRD's Open Hand Technique (Push): a failed Strength save, 15 feet away) now moves its creature
+mid-attack, before its parent goes on.
+
+**A reaction completes as an Action (2026-12-06, gap cluster reaction-child).** Once its parent has resumed, its outcome
+judged again (`completeReactionChildResolution`), and its window has closed (another creature's reaction the window offers
+again, `siblingReoffer`, may change the outcome once more: a Shield after a Glorious Defense), before that parent goes on,
+the coordinator's `afterChildResumed` (once per child, held in `record.resumedFollowUps` until then, with the child's
+state, the parent as it then stands, its creature and its reactor's user) runs
+`reportReactionCompleted`, not awaited: the Actions its definition uses (`uses`, action-definitions.md) and its creature's
+`action.cast` (a spell: Shield) and `action.completed` Triggers, through the same `reportActionCompleted` an Action a
+user used runs, keyed by the child's resolution, on behalf of its reactor's user. A declined one does nothing. So
+"immediately after you cast" (Beguiling Magic) now reaches a spell cast as a Reaction, and a reaction can make an attack
+as part of itself. A use with `when: "missed"` runs only when the Action it answers, once its window closed, lists the
+creature the reaction's event names first among its attack's misses and not its hits, only the roll its event showed when
+several rolls are at it (`answeredMissed`): Glorious Defense's
+"If the attack misses, you can make one attack ... against the attacker" is `uses: [{action: "common:opportunity",
+target: "same", when: "missed"}]`, its targets being the attacker; the used attack's own range still refuses an attacker
+out of its reach.
+- shortcut: the attack is made, not offered ("you can"), as every use runs; its weapon is its first melee attack or
+  Unarmed Strike (`common:opportunity`), not one its user picks. Used so, it is neither tagged nor named an Opportunity
+  Attack (the dispatcher's useActions drops the `opportunity` tag and names it its weapon), so Sentinel's Halt does not
+  answer it.
+- A reaction child's other after-completion steps (areas, summons, teleports) are still not run; they reach its parent
+  only through a rider. Shadowy Dodge's teleport after it stays by hand: a reaction has no landing to place yet (its
+  prompt places only an aimed push's).
+
+**An aimed landing chosen with the offer (2026-11-21, Q56).** A candidate whose Action aims its push (`push.choose`)
+carries `aim: {tokenId, push, range}` in the request-safe candidate: the creature it moves, by the one rule its child
+state's target follows too (`reactionTargetTokenId`: itself when it targets itself, else its `targetChoice`, else the
+creature its own hit struck, else the creature whose Action it answers). A creature picked later (`targetChoice.from`
+"creatures" or "around") cannot be aimed, so validation refuses `push.choose` beside it. The client's prompt (foundry-v14-prompt-adapter, its `placeAim` port:
+`placeReactionAim`, the same `pushLanding` check as an Item's aimed push) asks for the landing once that option is
+picked, and sends it as the response's `point`; cancelling the placement, or not viewing the Scene with both
+creatures, declines the reaction (its hint and warning say so). Accepting the offer
+is its declaration, so the landing is chosen before its roll (Q39). `resolveReactionChoiceResponse` puts it in the
+child's `input.pushTo`; the forced-movement adapter checks it again with `pushLanding` on the active GM (a refused one
+moves nobody, with a GM notice) and moves the creature only as its push allows (a failed save, a hit). A candidate the
+policy uses without asking (`always`) has no prompt, so no landing, and moves nobody.
+
 ## Re-Evaluation And Cancellation
 
 `completeReactionChildResolution()` resumes the parent after the child finishes. It accepts a runtime
@@ -273,10 +316,17 @@ converter, by dnd5e identifier):
   adds an energy pool, empty when found (Q83), filled by the cast level; its slots given back by level (the Rod's Restore
   Slots, Q81) cost that many levels of it. A Ring of Spell Turning's "deflect the spell back" is not read (by hand).
   "Targeting only you" is known only when the caster picked targets before declaring, as for Sanctuary. A cancelled
-  spell completes nothing, so its "when you cast" riders don't fire yet: Q24's answer ("when you cast" fires even when
-  countered) and Q97's default (a) are not built, for these counters and Counterspell alike. A cancelled spell's
+  spell completes nothing, so its "after you cast" riders (`action.completed`) never fire, but its "when you cast" ones
+  do: a countered cast reports `action.cast` tagged `countered` (Q24, rule-elements.md "Automatic triggers"), for
+  these counters and Counterspell alike. A cancelled spell's
   resources are always spent (`wastes`, the Staff's absorbed spell too): only Counterspell keeps the slot. A save-gated
   counter carries `wastes` the same way, and a counter with a `check` but no save cancels only on a successful check.
+- **A spell cast inside a creature's space (2026-12-06, gap read-trigger).** The converter's `spellInSpaceAnswer` reads a
+  save on "any creature that casts a spell while inside the <creature>'s space" whose failure is "The spell fails" (2024
+  Haunting Revenant's Haunted Zone; its affected creature may be dnd5e's lookups, read as their words) as its own free
+  Action at the caster, dnd5e's Magic action and area dropped: a save-gated `counters` (`wastes` for "and is wasted"), on
+  `action.declared` tagged `spell` from another creature whose space shares a grid field with it
+  (`toSource.{self}.distance` at most 0), friend or foe, set to Always.
 
 Live (two browsers, 2026-10-19):
 - Player1's QA Fighter hit the Bandit Captain (22). The GM was offered Parry and used it: the attack was checked again
@@ -285,8 +335,8 @@ Live (two browsers, 2026-10-19):
   its save (6), Fire Bolt did nothing, its Action was spent, and both clients read "Fire Bolt fails. Counterspell stopped
   it." The Mage's Reaction and a Protective Magic use were spent.
 
-- **Uncanny Dodge:** an attack on itself hits; it gains resistance to all damage (`GrantResistance` with no types) until
-  that attack is over, which halves it. The Damage stage reads its targets' resistances as they are then
+- **Uncanny Dodge:** an attack on itself hits; it gains resistance to all damage (`GrantResistance` with no types and `wholeHit: true`)
+  until that attack is over, which halves the hit's total. The Damage stage reads its targets' resistances as they are then
   (`services.damageProfileOf`), not as declared, so a reaction's resistance counts.
 - **Hellish Rebuke, Storm's Thunder:** a third window, `action.reaction.after-damage`, opens once an Action's damage is
   planned. Its `damage.applied` event lists the creatures that take some (Temporary Hit Points included) and the creature
@@ -322,6 +372,15 @@ offered Parry first and declined; then Player1 was offered Divine Smite, chose a
   `flags.wildpath.source.identifier` (`actionRef`, kept on the staged state's action, and on an attack made as a
   reaction from its Action Item's flags), so a hit Trigger can answer one Item's hits:
   `triggerPredicate: {oneOf: {path: "event.data.action.identifier", values: [...]}}` (Rend Mind).
+- **Who is asked at all (wave F):** a reaction's Action is offered only while its own `requires` holds (the provider
+  reads it for every reaction, as the action bar does; an Item answering with another Action, `reaction.actionId`,
+  needs its own too). The common Opportunity Attack and a `commonAction: "opportunity"` Trigger (Retaliation) take the
+  first melee Action whose `requires` holds, else the Unarmed Strike (a Martial Arts strike while armored is passed over).
+  A creature the same Action's planned damage leaves at 0 Hit Points pays, in the windows after that damage
+  (after-damage, damage reduced, before a push: `actionReactionDiscoveryOptions` in the action pipeline), as its
+  Incapacitated will once committed: no Action, Bonus Action or Reaction, so a reaction costing one is not offered and a
+  free Trigger of its own still is. One a rule keeps up (Relentless Endurance) has its kept Hit Points in its plan and
+  is asked. Before, both were offered.
 - **Once a turn (Stunning Strike, 2026-10-19):** a Trigger with `once: "turn"` is not offered again in the same combat
   turn once used. The provider passes its record key and the turn on the trigger's `payload.once`; the reaction's child
   state carries it as `metadata.once`, and the child's payment writes `flags.wildpath.onceUsed.<key>` on its creature (as
@@ -351,10 +410,35 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     meaning, that mode replacing every source. The roll-mode parts apply in turn (old `rollMode`, `forgoRollMode`,
     `addRollMode`), so one rider can combine them. `tags`: on its later events; `push`: the creatures it
     hits are pushed (forced movement reads `input.riderPush`).
+  - `healing` (wave E B8, additive): healing entries in the Action healing contract (action-definitions.md, "Healing for
+    its user"), each `appliesTo: "source"`: they heal the user of the Action the rider rides, never its targets, and are
+    earned as that Action's own `appliesTo` entries are (on an attack, by a hit; `saveOutcomePolicy` by its targets'
+    saves). An entry is a fixed or rolled amount, or a share of the damage that Action dealt (`amount: {damage: [types]}` or
+    `"all"`, with an optional `expression` over `amount`). Sword of Life Stealing: `rider: {healing: [{id: "drain",
+    appliesTo: "source", amount: {damage: ["necrotic"]}, healingType: "temporary"}]}` on its natural-20 hit rider. Other
+    uses: a homebrew Leeching Dagger (half the damage dealt, `expression: floor(amount / 2)`), an ally's "when you hit,
+    you gain 1d6 Temporary Hit Points" boon. `riderPatch` plans them as own-healing components (ids
+    `rider:<child id>:healing:<n>`) into the carried `input.riderOwnHealing`, and `preparedResolverInput` appends them
+    after the definition's own `ownHealing` at every rebuild, each as rolled (as rider damage rides
+    `damage.extraComponents`); without that carried key a later stage's rebuild would drop them. Validation refuses an
+    entry without `appliesTo: "source"`. shortcut: no pick (`appliesTo.from`), since an Action asks one healing pick and
+    its own entry may ask it; and "source" is the ridden Action's user, so a rider on another creature's attack heals
+    that attacker, not the reactor (whose snapshot the parent does not hold); upgrade either when a feature needs it.
   - Attack-outcome events now carry `extra:<ruleId>` for its planned extra damage and the rider's tags; the declared
     event's data carries `attackRollMode`, `attackDisadvantaged` (any source of Disadvantage, though Advantage outweighs
     it) and `attackAbility`.
 - **`whileStatus`** (Trigger data): offered only while its creature has that status (Brutal Strike: "reckless").
+- **`whileFeature`** (Trigger data): offered only while its creature has an active Item with that source identifier
+  (`flags.wildpath.source.identifier`, as the `hasFeature` predicate reads it), or any one of a list of them (wave E B7,
+  2026-11-23: `whileFeature: ["belt-of-giant-strength", "gauntlets-of-ogre-power"]`, Hammer of Thunderbolts' Giants'
+  Bane). An Item that needs attunement counts only when attuned (`system.attunement !== "required"`), as its own rules
+  do and as `hasFeature` reads it too. Another use: a homebrew ring's reaction that works only while its wearer also wears its matching amulet.
+- **`targetHealth`** (reaction context, wave E B7): `{value, max, temp}` of the event's first creature
+  (`system.resources.health`, `temp` 0 when it has none), as it stands when the predicate is read, so on `attack.hit`
+  before the hit's damage (Nine Lives Stealer's "fewer than 100 Hit Points": `{atMost: {path: "targetHealth.value", value:
+  99}}`). Null with no creature or none with Hit Points, so a number check on it fails. Another use: a homebrew
+  finishing blow offered only on a creature at 10 Hit Points or fewer. After the damage, the interrupt
+  `damage.applied` event's `health` (`{from, to, max}`) is the reading instead.
 - **`ownTurn`** (Trigger data, 2026-11-14): offered only on its creature's own turn in a started combat (the combat's
   current Combatant is its Token), any time outside combat. The converter sets it from "on each of your turns" (Divine
   Fury, Psionic Strike), so such a rider is not offered on an Opportunity Attack's hit on another creature's turn.
@@ -389,8 +473,10 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   a table by class level; default 1) is how many options sharing its `onceKey` its creature may take in one reaction
   window. Once one resolves, the window offers that reactor's remaining siblings again (`siblingReoffer`), until `uses`
   are spent. Improved Cunning Strike: `uses` 2 from rogue level 11; Improved Brutal Strike: 2 blows from barbarian
-  level 17. An own-hit reaction without damage (Trip) resolves on a critical hit too: only a reaction with its own
-  damage rolls it as critical. Live: QA Caster as a level-11 rogue critically hit the Paralyzed Bandit Captain with a
+  level 17. A Trigger with an `onceKey` and no `once` shares that key within the window only: its options may be taken
+  one after another up to `uses`, and nothing is recorded for the turn (2026-11-20, Q53: Rend Mind's free use and its
+  Psionic Energy use on one hit, `uses` 2, each paid its own way). An own-hit reaction without damage (Trip) resolves on a
+  critical hit too: only a reaction with its own damage rolls it as critical. Live: QA Caster as a level-11 rogue critically hit the Paralyzed Bandit Captain with a
   Dagger, chose Trip (it fell Prone), was offered the rest again, chose Withdraw, and Sneak Attack rolled 8d6, not 12d6.
 - **Improved Brutal Strike (2026-10-19):** two more blows answering a Brutal Strike's hit, on the creature hit until the
   barbarian's next turn. Staggering Blow: Disadvantage on its next saving throw (`endsWhen: "saves"`, ended after an
@@ -406,7 +492,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   Repelling Blast pushed it 10 ft away.
 - **Weapon hit extras (2026-10-20):** an attack's hit event also carries its statistic (`weapon` or `spell`). An own-hit
   offer can answer any weapon's hit (`tagsAll: ["weapon"]`), melee or ranged, once a turn by its `onceKey`:
-  - Divine Strike: Radiant and Necrotic are an offer each;
+  - Divine Strike: one offer with a Necrotic or Radiant choice (its two dnd5e activities merged, Q116's default);
   - Primal Strike: one offer with a damage type choice;
   - Lifedrinker: one offer with a damage type choice.
 
@@ -462,7 +548,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   make the following saving throw" (a Ghoul's Claw, a Cockatrice's Petrifying Bite) keeps that save in an activity with
   no activation. It is an Action with no cost and a reaction Trigger on `attack.hit` by its own creature, matching the
   tag `hit:<item>` its attack's Action carries, set to Always: each hit with that attack rolls the save. A save with a
-  condition of its own (an Otyugh's after a Long Rest) or with no ability stays passive. shortcut: a clause on who is
+  condition of its own or with no ability stays passive; an Otyugh's after a Long Rest is a `rest.completed` Trigger
+  beside the Poisoned its hit gives (wave E C6a). shortcut: a clause on who is
   spared ("unless it is an Undead or an Elf") is by hand; a Homunculus's two outcomes are still an effect choice.
 - **Retaliation, Stone's Endurance, Countercharm (2026-10-20):**
   - **Retaliation** (barbarian): `damage.applied` on itself from another creature. Its Trigger names a common Action
@@ -533,6 +620,40 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     (`input.pushReduction`, feet by Token id). shortcut: always the full 10 feet, and "along the ground" isn't checked.
   - A magic item's reaction is offered only while its item is equipped and, when it needs attunement, attuned (as using
     it is), so an unattuned Cube of Force or Helm of Brilliance no longer offers its reaction.
+- **After a reduction (wave E B10).** Once an Action's damage is planned, after the after-damage window, a fourth
+  damage window opens when a reaction's reduction (`rider.reduceDamage`) took some of it off a creature
+  (`action.reaction.after-damage-reduced`, timing `after-damage-reduced`): a `damage.reduced` event in its `interrupt`
+  phase. Its targets are the creatures reduced, its source the creature dealing the damage, its tags the damage events'
+  (`attackEventTags`: kind, `hit`, `critical`, `weapon:<id>`, ...) and the reduced damage's `damage:<type>`, those types
+  also as `data.damageTypes` in component order. `data.reducers` is keyed by each reducer's Token id: `{target, to, actionId}`, the creature it reduced, the
+  damage that creature still takes from it (Hit Points plus Temporary Hit Points lost, after any Resistance that
+  follows: 2024 order, so Temporary Hit Points absorbing the rest never make it 0) and the reducing Action's id. A
+  Trigger reads its own as `event.data.reducers.{self}`; `atMost` on a missing path fails, so a creature that reduced
+  nothing is never offered. The window does not open when no reaction reduced anything (an Immunity leaves a reduction
+  nothing to take), and a creature brought to 0 is still not one of `damage.applied`'s targets (Hellish Rebuke is not
+  offered to it). The reduction entry carries `by` and `actionId` in memory only (`riderDurability`); planning ignores
+  them.
+  - **Deflect Attacks' Redirect** (the shape the converter writes, wave E C5, from the wording: Deflect Attacks, Deflect
+    Energy, a Stone Giant's Deflect Missile; content-packs.md): a Trigger on `damage.reduced`,
+    `match: {phase: "interrupt", tagsAll: ["melee"]}` (another for `ranged` with its own range),
+    `triggerPredicate: {all: [{atMost: {path: "event.data.reducers.{self}.to", value: 0}}, {equals: {path:
+    "event.data.reducers.{self}.actionId", value: "<its Reduce's Action id>"}}]}`, its inline Action paying the Focus
+    Point and picking a creature (`targetChoice`). No `targetTokenId`: `reducers.{self}` binds the reactor, so an
+    Interception-style reducer (`protects: "target"`) reads its own entry too.
+  - **`damageTypeFrom: "event"`** on an Action's own damage component: its type is the first of `data.damageTypes`, the
+    types the event its reaction answers dealt (`damage.reduced`, either `damage.applied` phase of an Action; the after
+    phase has them in data only, its tags unchanged), else its own `damageType`. Never the event's tags, which list the
+    Action's static ones first (a converted Chromatic Orb's `damage:acid` cast as fire). Worked out
+    in `preparedResolverInput` at every rebuild so resistances, the card and hooks see it. Validation refuses another
+    value, or the key on `repeatDamage`. shortcut: the first type only when the event dealt several (Q153 default).
+    Another use: a homebrew Elemental Rebuke, Hellish Rebuke's shape on `damage.applied` `interrupt`, striking back with
+    the type it was dealt (`damageType` its fallback for untyped damage); a Mirror Shield whose Redirect returns radiant as
+    radiant.
+  - Homebrew on the same part: a Thorned Ward dealing 1d4 piercing to the attacker on any reduction it makes (its
+    predicate reads only `reducers.{self}.actionId`); a Bulwark Guardian gaining Temporary Hit Points when an ally's
+    damage it reduced reaches 0.
+  - Limits: a passive reduction (Heavy Armor Master, a profile's) emits no `damage.reduced`; the reduction prompt does
+    not preview whether it will reach 0; a picked creature's save preparation in a reaction child is B11's.
 - **Damage for another creature (2026-10-20).** These use the before-damage window.
   - **The event.** Its `damage.applied` event carries `hit` when an attack roll hit, and `damage:<type>` for each type it
     deals. Both `damage.applied` phases (before and after the damage) carry the attack's type and statistic (`melee`,
@@ -540,13 +661,54 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     weapon's Action tags name neither, so Arrow-Catching Shield's `tagsAll: ["hit", "ranged"]` and Gloves of Missile
     Snaring's `["hit", "ranged", "weapon"]` had never matched one. `action.declared` still carries only the Action's tags
     (an innate spell attack is not a spell to Counterspell).
+  - **Attack facts on every attack event (wave E B5).** `attack.hit`, `attack.miss` and both `damage.applied` phases
+    take their attack tags from one helper, `attackEventTags` (pipeline), so a rider keyed on a fact reads it the same on
+    each: the attack's kind (`attackKindTags`), `hit` (any hit), `critical` (any hit a Critical Hit), `extra:<rule id>`
+    for each extra damage rule riding the Action (one gated on the d20, `natural`, only when a hit showed it), the
+    tags a rider added (`riderTags`: `brutal-strike`), its weapon (`weapon:<id>`), the piece of ammunition it fires
+    (`weapon:<piece id>`, `input.attack.ammunitionId`: inventory.md "Magic ammunition") and `enchanted:<key>` for each
+    working binding on them (wave E B6: `input.attack.weaponId` and `input.attack.enchantments`, which the authority's
+    `actionCombatStatistics` gives a declared attack and a reaction's alike; rule-elements.md), so a binding's rider
+    answers "a hit with this weapon" whether or not it adds extra damage (`{tagsAll: ["hit", "weapon:{{host}}"]}`; not
+    `enchanted:<key>`, which every binding sharing the key answers). The hit and miss events add their
+    outcome, and the `before` phase its `damage:<type>` tags. Before, the after-damage (`interrupt`) phase carried only the kind, the `before` phase no
+    `extra:` or rider tags, and `attack.hit` no `critical`; a `notTagsAny` there could newly fail, and no shipped Trigger
+    on those events has one naming these tags.
+  - **Hit Points after the damage.** The `interrupt` phase gives each damaged creature's Hit Points across this damage,
+    `{from, to, max}` (its first damage plan's `from` and its last plan's `to`, as a second hit on it builds on the
+    first), in its relation, `data.relations.<tokenId>.health`, and the first creature's (`event.targets[0]`) also as
+    `data.health`, as `targetSize` is. A creature's own Reaction reads its own (`event.data.relations.{self}.health.to`:
+    a homebrew "when damage leaves you at 10 Hit Points or fewer"), whichever creature of an area it is; a slaying rider
+    on a one-target attack reads the top one (`{atMost: {path: "event.data.health.to", value: 25}}`: Mace of Smiting's
+    "25 Hit Points or fewer after taking this damage"; a homebrew Executioner's Axe on `tagsAll: ["critical"]` and 30).
+    The `before` phase has none, nothing being planned yet.
+  - **Paths an attack event already carries** (no new keys): `event.data.attackResults.0.roll.die` is the first
+    result's kept d20 (a natural 20: Nine Lives Stealer, Vorpal Sword), `event.data.attackResults.0.outcome` its outcome
+    (`"criticalHit"`), and `event.data.attackResolution.hits.length` / `.misses.length` count the Action's hits and misses
+    (a homebrew Flurry Finisher: three hits and no miss).
   - **Where the creature stands.** Reactions also see `toTarget`: each creature's relation to the first creature
     damaged, that creature itself included as `self`.
   - **Rider fields.**
     - `protects: "target"` keys a reduction to that creature instead of the reactor.
-    - `redirectDamage: {to: "self" | "chosen", range, sameRoll?, notHostile?}` moves the damage. With `chosen`, the
-      reactor's controller picks from the creatures within `range` of it, other than the attacker and the target
-      (`redirectChoice`; the runtime lists them with `redirectCandidates`), none hostile to it with `notHostile`.
+    - `redirectDamage: {to: "self" | "chosen", range, sameRoll?, notHostile?, eligible?}` moves the damage. With
+      `chosen`, the reactor's controller picks from the creatures within `range` of it, other than the attacker and the
+      target (`redirectChoice`; the runtime lists them with `redirectCandidates`, which reads `redirectTokens` in
+      `adapters/foundry-v14-reaction-provider.mts`), none hostile to it with `notHostile`, and only those its `eligible`
+      predicate admits (Q47, additive): `ineligibleTarget`'s facts with the reactor as source, `size` (the Token's
+      creature size, as a push judges it), `actor.system.details` (type, subtype), `conditions` and the sight facts. The
+      2024 Goblin Boss's "a Small or Medium ally" is `{oneOf: {path: "size", values: ["small", "medium"]}}`; the same
+      key fits any redirect with a size, type or sight limit, and so do `retarget.eligible` and `targetChoice.eligible`,
+      which go through the same pick (`redirectChoice`).
+    - **Offered only while someone qualifies (Q47).** A reaction that picks a creature around it gets one more term on
+      its Trigger's predicate, `redirectable.<key>`, which the reaction services work out when read with
+      `redirectTokens` and the exclusions `redirectChoice` uses, so the prompt and the pick agree: a redirect to a
+      creature it chooses (no `tokenIds`, no `includeSelf`), a `retarget` (around the creature its child acts on: the
+      one it hit, for a reaction to its own Action), and a `targetChoice: {from: "creatures"}` without `includeSelf`. shortcut: the gate does not judge cover from the attacker (a `sameRoll` redirect leaves out a creature
+      with Total cover only at the pick); such a reaction is then taken and fails as below; upgrade by moving
+      `actionCover` into an adapter.
+    - **Nobody to take it spends nothing (Q47).** When the pick finds nobody (the one creature moved or fell since the
+      offer), the reaction fails in its PAYMENT stage before anything is paid (`TARGETING_FAILED`, as `retarget`), so
+      its Reaction and its item's use are kept and the Action it answers goes on unchanged.
     - The damage step then moves that result onto the creature taking it (`redirectedDamage`). Its resistances,
       snapshot and 0-HP rescue apply.
     - The attack's own card says so on the first creature's row (live 2026-11-14: Arrow-Catching Shield's card still
@@ -557,7 +719,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   - **Two results on one creature.** A creature taking two damage results plans each on the snapshot the first left.
   - **Deflect Attacks** (SRD): a hit with bludgeoning, piercing or slashing damage. 1d10 + its Dexterity modifier + its
     monk level comes off the damage it takes, where before it was a manual heal. **Deflect Energy:** any damage type.
-    Its Redirect is a new attack and stays a manual Action.
+    Its Redirect is converted (wave E C5) as Triggers on `damage.reduced` (below, "After a reduction").
   - **Interception** (PHB): a creature it sees hits another creature within 5 ft of it. 1d10 + its Proficiency Bonus
     comes off that creature's damage. shortcut: its "holding a Shield or a weapon" isn't checked.
   - **Cloud Rune** (Tasha's): it or a creature it sees within 30 ft is hit. The attack becomes another creature's within
@@ -578,16 +740,19 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     anything is rolled, its controller picks a creature within `range` of the target other than it and the attacker
     (`redirectChoice` from the target, `redirectCandidates`), and the damage step moves the result there
     (`redirectedDamage`). Hidden Tokens and dead creatures aren't candidates. With nobody in range the reaction fails
-    and rolls nothing; used from the sheet, with no event to answer, it fails too. Its before-damage window names that
+    and rolls nothing (it is not offered then, Q47, unless that creature moved or fell since); used from the sheet, with
+    no event to answer, it fails too. Its before-damage window names that
     creature, so its own "when you take damage" reactions are offered. A Critical Hit on the target doesn't double it.
-    shortcut: "that you can see" isn't checked; only the first creature an Action damages is checked for the mark; once a
-    turn is checked per Action; and a reaction child carries no concentration input, so a concentrating creature it
-    damages makes no check.
+    shortcut: "that you can see" isn't checked (upgrade: the converter writing `retarget.eligible: {equals: {path:
+    "seenBySource", value: true}}`); only the first creature an Action damages is checked for the mark; and once a
+    turn is checked per Action.
 
   - **Protective Bond** (Tasha's): Emboldening Bond's "Bonded" effect carries a Trigger with its own Action
     (`data.action`). The provider offers it as an Item of its creature (`effectReactionItems`), only while the cleric
-    who gave the effect has Protective Bond (`giverItem`).
-    - **Offered to:** a bonded creature within 30 ft of another bonded creature that is about to take damage
+    who gave the effect has Protective Bond (`giverItem`, read as a `related` predicate on the giver: rule-elements.md
+    "Related creatures").
+    - **Offered to:** a bonded creature within 30 ft (60 ft while that cleric has Expansive Bond) of another bonded
+      creature that is about to take damage
       (`targetEffects.bonded`: the first damaged creature's effects by name).
     - **What it does:** it takes the damage (`redirectDamage: {to: "self"}`) and teleports to the nearest free space
       beside that creature (`teleportNextTo` → `riderTeleport`, `spaceBeside`).
@@ -600,7 +765,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
       Token (`foundryActionReactionServices`). Without `targetChoice` the old rule stands: `targeting.type: "self"` acts on
       itself, a reaction to its own Action on the creature it hit, any other on the event's source.
     - **Chosen: `"creatures"`.** At the start of its targeting stage (`chosenTarget`), before anything is rolled, its
-      controller picks any creature within `range` feet of its creature, itself too with `includeSelf` (itself first). It
+      controller picks any creature within `range` feet of its creature, itself too with `includeSelf` (itself first), none
+      of its allies with `notAllied` (by disposition, `alliedTokens`; a used Action's `pick`, action-definitions.md). It
       reuses the redirect prompt (`redirectChoice`, `services.redirectCandidates`) with its own request id
       (`target-choice`) and text (`WILDPATH.TARGET_CHOICE`). Hidden Tokens and dead creatures aren't candidates. One
       candidate is taken unasked; none fails the reaction, as does a pick that is no longer a candidate when the answer is
@@ -608,7 +774,35 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
       feet), and an unknown `from` is refused (`validateActionDefinition`). The pick replaces the child's targets, its
       footprint (each candidate now carries one, so the range stage can measure it) and the snapshot planning needs
       (`withCandidateDurability`, shared with `withRedirect`).
-    - Also on an automatic Trigger's Action (2026-11-14, `action.completed`: Beguiling Magic, Protective Verses): the
+    - **A reaction child's save (wave E B11, 2026-11-23).** A reaction to an Action with a `save` has it prepared as an
+      Action's targets' are: its saver's own bonus (with its bonus dice and total floor), Advantage and Disadvantage with
+      their sources, forced outcomes (automatic failure or success, Evasion), Legendary Resistance, its cover from the
+      reactor on a Dexterity save (`actionCover`, never `noCover`), and the reactor's spell save DC bonus (`dc.spell`).
+      One part does it for both: the runtime's `prepareTargetSave(save, key, ...)`
+      writes one saver into an Action's save input by Token (`rollModesByTarget`, `modifiersByTarget`, ...), and
+      `preparedSaveInput({definition, actor, item, sourceToken, savers})` builds a whole save input from any savers; the
+      runtime passes it to `foundryActionReactionServices` as `prepareSave`, and `reactionChildState` calls it for its
+      fixed target (Hellish Rebuke's attacker) or, with `targetChoice.from: "creatures"`, for every creature on its Scene,
+      so the pick (which offers only those prepared) rolls the picked creature's own save. Before this a reaction's save
+      rolled a bare d20 with no bonus or modes. Any other reaction with a save reads it with no data change (Gathered
+      Swarm's push, Open Hand Technique, Deflect Attacks' Redirect picking its creature). Its savers' controllers join
+      the reaction's (`controllerUserIdsByActor`, each Token keyed by its Scene token ref too), and the coordinator's
+      `targetControllerUserIdsForRequest` asks a saving throw's roller (its roll's `source`) or any other request's
+      target (a Legendary Resistance choice's saver) first, in the Action's target map and then the reaction's, so a
+      reactor that was the Action's target never rolls another's save or spends its Legendary Resistance. shortcut: no
+      cover chip on its card and no test offers on it (Heroic Inspiration, Portent, a roll-mode offer), whose payers the
+      child's commit does not hold; a movement reaction's save (`foundryMovementReactionServices`) is still not
+      prepared; upgrade each when a reaction needs it.
+    - **A reaction child's Concentration checks (wave F, 2026-11-28).** A reaction's damage (an Opportunity Attack,
+      Hellish Rebuke, a Riposte) makes a concentrating creature's Concentration check as an Action's does:
+      `reactionChildState` builds the child's `concentration` input with the runtime's `foundryConcentrationContext`
+      (its target, and every other concentrating creature on the Scene but the reactor), in every path (an Action's
+      reactions, staged and native movement). The holders of what a broken concentration ends are added to the child's
+      `services.targetActors` (`addConcentrationHolders`, shared with the main path), so its commit reaches them; for
+      that a reaction's child factory now receives its services (`createActionReactionChildState` and the reaction
+      window pass them, a discovery-supplied factory included), and staged movement commits with the services' own
+      `targetActors` map.
+    - Also on an automatic Trigger's Action (2026-11-14, `action.completed`: Beguiling Magic; `action.cast`: Protective Verses): the
       dispatcher passes the event it answers as the Action's top-level `sourceEvent`, and prepares every creature
       within `range` of its creature (itself too with `includeSelf`) as a target, so the one picked rolls its own save
       with its own bonus and controller (the intent translator's per-target data); the pick then narrows the targets to
@@ -636,20 +830,69 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     Wisdom modifier to itself or any creature within 60 ft (`targetChoice: {from: "creatures", range: 60, includeSelf:
     true}`). Free and asked: its feature's own Trigger carrying the Action, so nothing to use by hand. Offered only while
     the cleric has the Potent Spellcasting option of Blessed Strikes: a Trigger's `whileFeature` (an identifier, as the
-    `hasFeature` predicate) gates it, as `whileStatus` does a status. shortcut: any cantrip, not only a cleric one (spells
+    `hasFeature` predicate, or a list of them) gates it, as `whileStatus` does a status. shortcut: any cantrip, not only a cleric one (spells
     carry no class), as Potent Spellcasting's damage.
-  - **War Caster's reaction spell (2024 feat, not built).** When a creature provokes its Opportunity Attack, it may cast
-    a spell at that creature instead: casting time one action, targeting only that creature. Its target is the
-    piece built here: the provoking creature, `targetChoice.from: "trigger-source"`, which a movement reaction reads
-    (and is also its default). What remains:
-    - the spell offer: the provider makes one Trigger per Action of its creature, so a Trigger that offers each of its
-      creature's qualifying spells (one-action casting, `targeting.type: "single"`, count 1, no area) as its own reaction
-      option is new provider work, with each spell's cost becoming its Reaction (the slot still asked, as Hellish
-      Rebuke's);
-    - beside the Opportunity Attack, not in place of it: today any Item reacting to `movement.transition-proposed`
-      removes its creature's common Opportunity Attack (`ownsMovementReaction`), so such a Trigger must be exempt and use
-      the Opportunity Attack's own predicate (a hostile creature leaving its reach);
-    - one Reaction between them, which Action Economy already enforces.
+  - **A reaction that uses another Action (wave E B28, 2026-11-23).** An Action Item's own reaction Trigger may name
+    another Action of its creature in `data.reaction.actionId`; it then answers with that Action instead of itself, where
+    before the carrying Action Item always won. The offer is `usedDefinition(own, {})` (action-definitions.md, "Uses
+    another Action": its economy and `controllerCosts` dropped, a limited pool's charge kept), paid with the carrying
+    Item's own `costs` (a Reaction) beside that charge (a recharge breath still spends and waits on its pool),
+    read at the carrying Item's setting (Never, Always), labelled "<Item> (<Action>)", and offered only while the named
+    Action's Item is usable (active, its gear equipped and attuned). Its target is the reaction default, the creature whose
+    Action it answers; its `once`, Forbid (judged on the used Action), `match` and `triggerPredicate` read as for any
+    reaction, and its child finds the named Action's Item by definition id, so that Item's modifiers count. A Trigger with
+    `eachAction`, `commonAction` or an inline `action`, a feature's `reaction.actionId` and one naming its own Item are
+    unchanged. Uses: the Rust Monster's Reflexive Antennae (its Antennae attack when hit within 5 ft, the Response
+    "uses Antennae"; the converter's `reactionUses` writes it from a whole text "Trigger: An attack roll hits the
+    <creature>. Response: The <creature> uses <Action>.", within that Action's reach or range, wave E C10); a homebrew Retort (a reaction on `damage.applied` that bites back with the Bite).
+  - **War Caster's reaction spell (2014 and 2024 feat, 2026-11-21).** When a creature provokes its Opportunity Attack by
+    leaving its reach, it may cast a spell at that creature instead: casting time one action, targeting only that creature.
+    Three additive keys on a reaction Trigger, each usable alone:
+    - `asOpportunity: true` (event `movement.transition-proposed` only, validated): offered exactly when its creature's
+      common Opportunity Attack could be: the Opportunity Attack's predicate (a hostile creature's own movement out of its
+      reach, not pushed or teleported), not against a mover that Disengaged or moves in a mode it avoids them in (Flyby),
+      not while its creature can't make them (Staggering Blow) nor outside a started encounter; its own `triggerPredicate`
+      is added beside that, and the mover must start the step within its Action's own range (a touch spell is not offered
+      at a creature leaving a glaive's 10-ft reach from 10 ft away; touch, reach and ranged measured as the range stage
+      does). Its creature watches with its Opportunity Attack's reach, not its Action's range. It does not
+      count as its creature's own movement reaction (`ownsMovementReaction`), so the common Opportunity Attack is offered
+      beside it, and one Reaction between them is Action Economy's.
+    - `eachAction`: a predicate over each of its creature's usable Action Items (`tags`: `actionTags`; `action`: the
+      definition itself, `action.targeting.count`, a level-scaled count read at its creature's level), one option per
+      match (its trigger id ends with the Action Item's id),
+      labelled "<feature> (<Action>)", at its feature's own setting (Ask, Always, Never); each still passes the per-option
+      gates (`Forbid`: a Silenced caster's verbal spells, `whileStatus`, `once`...). An Action from a magic item needs it
+      equipped and attuned, as using it does, and a spell its creature has not prepared (`isUnprepared`) is offered as no
+      reaction at all, this one or its own (an unprepared Shield).
+    - `replaceCost: {from, to}`: its Action's `from` capability paid as `to` (the `replace-cost` configuration effect's
+      `replacedCosts`); the spell's slot stays its own configuration's, asked as any reaction spell's.
+    The converter's `war-caster` row: `asOpportunity`, `eachAction: {all: [{tagsAll: ["spell", "cost:action"]},
+    {equals: {path: "action.targeting.count", value: 1}}]}` (any targeting type: Eldritch Blast's one beam below 5th level
+    is `multiple`), `replaceCost: {from: "action", to: "reaction"}`, with a by-hand note: a spell of several rays or darts
+    all aimed at the provoking creature (Magic Missile, Scorching Ray, Eldritch Blast from 5th level) is not offered. Its target is the mover (a movement reaction's `trigger-source`
+    default); an upcast spell that could take more creatures (Hold Person) still takes only it. Other uses: any "instead of
+    an Opportunity Attack" option (a shove, a cantrip), and `eachAction` with `replaceCost` for any "cast one of your spells
+    as a Reaction" reaction.
+    shortcut: a spell attack made this way counts as an Opportunity Attack for rules about them (Escape the Horde's
+    Disadvantage), as any movement reaction's attack does (`opportunity` in its child's attack context); upgrade by
+    reading the Trigger's own `asOpportunity`/`opportunity` there. A spell cast from a magic item counts. War Caster is
+    premium-only (PHB), so the SRD packs do not change; the premium PHB gets it on its next reconvert. Not checked in live
+    Foundry.
+  - **A reaction beside the Opportunity Attack (2026-12-06, gap read-trigger).** `besideOpportunity: true` (event
+    `movement.transition-proposed` only, validated) keeps a movement reaction from counting as its creature's own
+    (`ownsMovementReaction`), so the common Opportunity Attack is still offered, and offers it when the mover enters its
+    own Action's reach (the step's `before` past it, `after` within it), leaving the creature's shared observer reach
+    (its Opportunity Attack's) alone, so a 5-ft dagger Opportunity Attack and a 10-ft glaive option each keep theirs. The
+    converter's `entersReachAnswer` reads 2024 Polearm Master's Reactive Strike ("While you're holding a Quarterstaff, a
+    Spear, or a weapon that has the Heavy and Reach properties, you can take a Reaction to make one melee attack against a
+    creature that enters the reach you have with that weapon") on its utility activity as `besideOpportunity`,
+    `triggerPredicate` `relations.{self}.context.hostile` (hostile only, as Baldur's Gate 3's, though the text says "a
+    creature"), `eachAction: {all: [{tagsAll:
+    ["attack:melee"]}, {oneOf: {path: "action.attack.weapon.base", values: [...]}}]}` (each weapon named, and glaive,
+    halberd, lance and pike for "Heavy and Reach"; a two-word name through WEAPON_BASES) and `replaceCost: {from:
+    "action", to: "reaction"}`. Each weapon is offered on entering its own reach. shortcut: its attack counts as an
+    Opportunity Attack for rules about them, as War Caster's does. Premium-only
+    (PHB): the SRD packs do not change. Not checked in live Foundry.
 
   - **Creature types (2026-10-21).** An NPC carries its creature type (`details.type`, `details.subtype`, converted from
     dnd5e; a custom one is its label), a character `humanoid`. A reaction's predicates see the first target's
@@ -696,6 +939,10 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     `attacked` reading `attack.fromAttacker.foreseen`), and Tasha's Improved Steel Defender keeps its activity's force
     damage (`summon.mod`, its artificer's Intelligence modifier written in when summoned).
     - shortcut: several rays at that one creature all gain it; upgrade with a per-instance source.
+    - A roll's Advantage or Disadvantage cancelled before its d20 (Restore Balance) is not a reaction window but a step
+      of each d20 roll stage, for attacks, checks and every saver alike (`rollModeOffer`, classes-and-spellcasting.md
+      "A roll's mode cancelled before its d20"); it runs after `action.declared`, so it sees a Warding Flare's
+      Disadvantage.
     - shortcut: Limited Foresight's mark lasts a round from when it is placed (Studied Attacks' expiry), not exactly to
       the end of the cyclops's next turn.
     - A reaction to its own Action comes after its target's (priority 200), and once one resolves the window offers
@@ -705,38 +952,88 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     with `protects: "target"`, on a hostile creature's ranged hit on a creature within 5 ft of it (Q46), checked
     against its own AC.
   - **`redirectDamage.notHostile`** (new, additive): the chosen creature is never hostile to the reactor
-    (`redirectCandidates`, `targeting.notHostile`'s rule; a neutral one counts as not hostile). Goblin Boss's Redirect
-    Attack (the same roll) and the Golden Goblin Bicuspid ("to be hit instead": no new roll) use it. "Small or Medium"
-    and Tasha's "another goblin" are not checked; the Goblin Boss's swap of places is by hand (Q47-Q49).
-    - Known limit (Q47): it is offered, and spends its cost when taken, even with no such creature within 5 ft; it
-      then changes nothing (as Cloud Rune already does).
+    (`redirectCandidates`, `targeting.notHostile`'s rule; a neutral one counts as not hostile until it turns hostile,
+    below). Goblin Boss's Redirect Attack (the same roll) and the Golden Goblin Bicuspid ("to be hit instead": no new
+    roll) use it. The converter reads the sizes a "chosen" redirect's text allows ("a Small or Medium ally") into
+    `eligible`; "another goblin" (the 2014 Goblin Boss, the Bicuspid) stays the GM's pick, noted (Q111's default).
+  - **`rider.swap`** (new, additive, Q49): the reactor and the creature its redirect picked (the creature it protects
+    when it picked itself) swap places once the Action it answers resolves (`riderSwap`, the teleport adapter's `swapTokens`: areas.md, "Swapping places"). The
+    converter sets it where a chosen redirect's text says "swap places" (the Goblin Boss).
   - **A fixed attack penalty** (Glorious Defense): `attackPenalty: {dice: {type: "constant", value: 0}, bonus}`. "+N AC
     against that attack" is "-N on that roll" for the creature hit. `riderRoll` works its bonus out on the reactor's own
     system, so it is the paladin's Charisma modifier, not the ally's (an AC effect on the ally would read the ally's).
     The row's object penalty acts on the attacker wherever it is (`range: special`) and adds no check Trigger or Damage
     Action (those stay with Cutting Words' `attackPenalty: true`). Only a hostile creature's hit asks (Q46). Its attack
-    after a miss is by hand.
+    after a miss is a use with `when: "missed"` (2026-12-06, "A reaction completes as an Action" above).
     - shortcut: one roll shared by several targets is lowered for all of them.
   - **A certain miss** (Illusory Self): Mirror Image's `missChance` with a constant 1 at least 1. A decoy now names the
     reaction that made it (`missChance.from`, an object outcome `{type: "decoy", from}`, the result's `decoyFrom`), and
     `spendDecoys` spends a level only from the effect whose Trigger's Action is that one, so Illusory Self never costs a
     Mirror Image duplicate. A decoy with no `from` spends as before.
+  - **`rider.saveOutcomePolicy`** (new, additive, gap cluster p-certain-miss; the same `"failure" | "success"` vocabulary
+    effects and own healing use): on an Action with a `save` it makes its whole rider wait on that save. The payment
+    stage runs after the save, and unless some creature the Action targeted had that outcome (`"failure"`: failed), it
+    rolls none of the rider's dice and sends no directive, so the Action it answers goes on unchanged (its Reaction is
+    still spent). Otherwise the rider applies as usual. Validation refuses any other value, and the key without a
+    `save`. The 2024 Goblin Hexer's Jinx ("hits it with an attack roll ... Saving Throw: ..., the triggering creature.
+    Failure: The attack misses instead.") is the certain decoy above with `saveOutcomePolicy: "failure"`, on the attacker (no
+    `targetChoice`: the event's source) wherever it is (`range: special`). The converter's `missOnFailedSave` reads that
+    wording on a reaction save activity. Its "can see" adds `toSource.{self}.sees`. The same gate fits any rider that a
+    save decides (a homebrew attack penalty or damage reduction that applies only when the attacker fails).
   - **Legacy Parry** text "adds N to its AC against one melee attack that would hit it" now gives its AC bonus (it spent
     the Reaction and did nothing before); its "must see the attacker" adds `toSource.{self}.sees` to its Trigger.
     "Wielding a melee weapon" is not checked, as the 2024 Parry's "holding a weapon" is not.
+  - **A creature it protects hit near it (2026-12-06):** a reaction whose condition is an attack roll hitting "the
+    wearer" (of its amulet), "an ally" or "a creature other than" it within N feet, and whose text gives that creature
+    the benefit ("The wearer gains a +5 bonus to AC"), answers `attack.hit` (interrupt) by another creature, hostile to
+    it (Q46), on a creature other than itself within N feet (`toTarget.{self}.distance`), and acts on that creature
+    (`targetChoice: {from: "trigger-target"}`): its effect lands there, and the attack is judged again against that
+    creature's AC as it now stands, so "+5 AC, including against the triggering attack" can turn the hit into a miss
+    and lasts as its effect's duration says. "The wearer" is a creature controlling it (`toTarget.{self}.controlledBy`,
+    below: the amulet's wearer commands the guardian, set as its controller in `system.companion.controllers`,
+    companions.md), "an ally" one not hostile to it. The converter's `protectedHitAnswer` writes it (a Shield
+    Guardian's Protection). shortcut: no sheet control sets a controller yet (companions.md "Not yet"); the GM sets it
+    through `actor.setCompanion`, or the reaction is never offered. Being controlled makes the guardian its wearer's
+    companion in every other way too: the wearer's Player owns it, under `dyingMode: "auto"` it makes death saves at 0
+    as a Player-controlled companion does (dying-and-death.md; set its `dyingMode` to `dies` for it to be destroyed),
+    and a target rule refusing a creature "under another creature's control" refuses it.
   - A part its text adds that none of these does is noted `reaction: <what> is by hand` (census reason "reaction: what
     else its text adds (by hand)").
 
 **Relation to the source (2026-10-20).** Each event's predicates see every reactor's relation to its source,
 `toSource.<tokenId>` (`relationsToSource`, `adapters/foundry-v14-reaction-provider.mts`):
-- `hostile`: opposed Token dispositions;
+- `hostile`: opposed Token dispositions, or a neutral creature turned hostile to the reactor's side (below);
 - `distance`: feet between their spaces;
 - `sees`: it perceives the source (Blinded, Invisible, light: `attackSight`) and no wall gives the source Total Cover
-  from it.
+  from it;
+- `controlledBy` (2026-12-06): the source's creature is one of its creature's controllers (`system.companion.controllers`
+  lists its uuid), so `toTarget.{self}.controlledBy` is "the creature hit commands it" (a Shield Guardian's amulet
+  wearer) and `toSource.{self}.controlledBy` "the creature acting commands it".
+
+`toArea.<tokenId>.distance` (2026-11-29, wave E B14, `relationsToArea`) is the feet from each Token's space to the
+origin of the area the event's Action placed (`action.declared`'s `event.data.areaPoints`, from the runtime's
+`context.areaPoints`): a Robe of Eyes' "Daylight spell cast within 5 feet of the robe" (targeting.md "Anchors").
 
 Each value is worked out only when a predicate reads it. An event without a source Token on the Scene has none, so
 "a creature you can see" fails. The reaction services supply them as a function of the event (`reactions.context`),
 which the pipeline resolves for each event, nested reactions included.
+
+**A neutral creature turns hostile (Q47, 2026-11-16).** One hostility check, `tokensHostile`
+(`adapters/foundry-v14-hostility.mts`), serves `toSource.hostile`, Opportunity Attacks, `notHostile` (redirects and
+`targeting.notHostile`) and the runtime's other hostility reads (a test offer's foe, a save's `fighting`, `onReduce`'s
+hostile targets). A friendly and a hostile (or secret) Token are hostile to each other; a neutral one is hostile to no
+one until it attacks a creature on a side or a creature on that side attacks it, for the rest of that combat. The
+record is `flags.wildpath.turnedHostile: {<tokenId>: [side, ...]}` (1 friendly, -1 hostile) on the Combat holding
+either Token, written by the GM once an Action with an attack roll completes (`recordAttackHostility` in the runtime's
+afterCompleted, for each creature its attack resolution names), so an attack refused for range or payment, or stopped,
+records nothing. Until then the Action's own reads see its turns already (`hostileTurns`: the reaction services'
+`toSource`, `toTarget` and pick gates through `turned`, its redirect candidates, its ally test offers' foe and
+`onReduce`'s hostile targets), so a neutral creature's very first attack is a hostile creature's for its own reactions
+(Q110 (b) default). Token dispositions are never changed, and the record goes with its Combat; outside combat, or with
+no GM to write it, a neutral creature stays neutral. Auras' allies and enemies, movement through a creature's space and
+the area preview still read dispositions only (Q110 (a) default). shortcut: a reaction's own attack (an Opportunity
+Attack, a Riposte) is not an Action the runtime completes and records nothing, and an attack's own save's `fighting`
+reads the record only; upgrade by recording from the reaction child's attack too.
 
 The maintainer's choice: Counterspell and Cutting Words answer only a hostile creature (no prompt on an ally's spell or
 hit). Live (two browsers, 14.369): QA Wizard (hostile, 15 ft) was offered Counterspell on Player1's Fire Bolt. Through

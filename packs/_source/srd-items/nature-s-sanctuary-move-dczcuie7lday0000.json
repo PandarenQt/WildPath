@@ -18,6 +18,13 @@
           }
         ]
       },
+      "targeting": {
+        "type": "none"
+      },
+      "moveArea": {
+        "of": "action:srd-nature-s-sanctuary-spectral-trees-and-vines",
+        "distance": 60
+      },
       "label": "Nature's Sanctuary (Move)"
     },
     "ruleElements": []
@@ -37,7 +44,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest"
+          "area: what else its description says is by hand"
         ]
       }
     }

@@ -6,7 +6,7 @@
   "img": "icons/magic/air/fog-gas-smoke-dense-white.webp",
   "system": {
     "active": true,
-    "description": "<p>You create a 20-foot-radius Sphere of fog centered on a point within range. The Sphere is Heavilyobscured. It lasts for the duration or until a strong wind (such as one created by <em>Gust of Wind</em>) disperses it.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The fog's radius increases by 20 feet for each spell slot level above 1.</p>",
+    "description": "<p>You create a 20-foot-radius Sphere of fog centered on a point within range. The Sphere is Heavily Obscured. It lasts for the duration or until a strong wind (such as one created by <em>Gust of Wind</em>) disperses it.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The fog's radius increases by 20 feet for each spell slot level above 1.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-staff-of-frost-fog-cloud",
@@ -51,7 +51,16 @@
             "value": 600
           },
           "concentration": true,
-          "obscures": "heavily"
+          "obscures": "heavily",
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "wind"
+                ]
+              }
+            }
+          ]
         }
       },
       "metadata": {
@@ -87,6 +96,99 @@
                 }
               ]
             }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "staff-of-frost-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "staff-of-frost"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:staff-of-frost-last-charge",
+            "label": "Staff of Frost",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Staff of Frost",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "destroyed"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ]
           }
         }
       }

@@ -142,6 +142,17 @@ Player client's error; only a reload of the GM cleared it. Three changes, all in
   `afterCompleted` follow-ups are sent and written (`followingUp`), so a quick second Action reads what the first
   recorded (a draw's `noRepeat` record, its attacks this turn); cleared in a `finally`, so a failing follow-up never
   locks the creature.
+- **An Action that runs on after it completes (2026-11-21, Q27)**: an `afterCompleted` may return `{holdUntil}`, work
+  it started and does not await; the record's creature is held (`held`) until that promise settles, set before
+  `followingUp` clears. The runtime returns the run of the Actions a drawn option uses (Eye Rays' ray,
+  `actionCompletedFollowUps`), never its `action.completed` Triggers, which no later Action depends on. The ray itself
+  is an authority record started with `holdsActor` (`resolveAuthorityAction`, passed by the dispatcher's `useActions`
+  only, and only for a user's own drawing Action, `used`), so it blocks its creature like an intent, follow-ups
+  included; an area's tick or a Trigger never does, nor a ray its drawing Action uses. Nothing
+  new can strand: the ray is a running record the GM can **Cancel Action**, which settles the hold. The guard matches a
+  creature by object or uuid (a synthetic Token Actor resolved again is another instance). A move intent
+  (`resolutionKind: "movement"`, read from the sanitized intent the resolver routes on, never the raw envelope) waits
+  only for that creature's other move, never for an Action (Q98 (d) default).
 - **A late error about a request already answered** (a stray second dialog) changes nothing; only a request
   still open counts.
 - **An error no step expected** (a throw while planning, resuming or committing) ends its resolution with that
@@ -202,6 +213,17 @@ The current message set is intentionally small:
 - `RESOLUTION_RESULT`
 - `RESOLUTION_ERROR`
 
+Beside the envelopes, the automation dispatcher answers two V14 user queries (`CONFIG.queries`), each handled only on
+the active GM, read with the server-attested sender, and answered at once while its Actions run on (they may wait on
+prompts far longer than a query lives): `wildpath.automationEvent`, a Player's reported rest (rule-elements.md), and
+`wildpath.releaseStored {effectUuid}` (2026-11-21, wave D A12), a GM's Release of a stored cast pressed on a client
+that is not the active GM (action-definitions.md, "The GM's release"). The release is refused unless the sender's
+`user.isGM` is true, which includes Assistant GMs (`hasRole(ASSISTANT)`, the Q92 (f) default); the sheet showing the
+command only to a GM is never the gate. The GM decision card adapter answers `wildpath.gmPrompt {messageId, entryId,
+targetIds}` (2026-11-22, wave D A18) the same way: a press of a `gmPrompt` card's button on a client that is not the
+active GM, refused unless the sender's `user.isGM` is true and the card's author is a GM, its entry claimed (`used:
+true`) before its Action runs (action-definitions.md, "The GM's Decision Card").
+
 The envelope validator rejects non-plain values such as `Map`, `Set`, `Date`, functions, class
 instances, Foundry Documents, Roll instances, Applications, PIXI objects, and Promises.
 
@@ -235,6 +257,68 @@ action from stable refs:
 
 The authority then builds the real staged action options locally. Players never send mutation plans.
 
+### Authority-only run options (2026-11-22, wave E B1)
+
+An Action the authority starts itself (a lasting area's trigger, an automation Trigger, a drawn option's used Action, a
+GM prompt's entry, a repeated save) goes through `runAuthorityAction` (automation dispatcher). Its options sit beside
+the intent, never in it: only the authority's own callers can give one, and `sanitizeActionIntentPayload` drops any
+such key a client puts in an intent.
+
+```js
+runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source,
+  target | targets, configuration?, sourceEvent?, initiatorUserId?, holdsActor?, noCover?, parentArea?, item?, ownUse?,
+  coverFrom?})
+```
+
+- `sourceEvent`: the event it answers (a pick of its target, `chosenTarget`; a cost or restore worked out from it).
+- `initiatorUserId`: the user on whose behalf it runs, who answers its choices, its target refinement and its own rolls.
+  `playerOf(game, actor)` (exported) gives a creature's first active non-GM owner; the dispatcher passes it for the
+  events it raises itself (a turn, an initiative, another creature's aura).
+- `noCover` (Q37) and `parentArea` (areas.md): see there. A GM decision card's entry runs with `noCover` too, its
+  creatures being the GM's choice (action-definitions.md `gmPrompt`).
+- `coverFrom` (2026-11-29, gap-analysis framework 5): a Token id on its creature's scene that its cover is judged from
+  instead of its creature (`actionCover`'s `coverSource`: walls and creatures between, from that Token's corners; none for
+  that Token itself; its creature may then be left out behind Total Cover too). The dispatcher passes it for a Trigger's
+  anchored burst (`around.anchor`, targeting.md "Anchors").
+- Every creature given left out (gone, behind Total Cover, on another plane, Unaffected): the authority refuses the
+  Action (`{ok: false, noTargets: true}`, `WILDPATH.NOTICE.AuthorityNoTargets`) and `runAuthorityAction` returns null
+  with a GM notice, rather than starting a required single or multiple targeting with no target, which would wait for
+  a target selection nobody is asked for. One that may complete on no one (`targeting.required: false`) still runs.
+  A used Action (`useActions`) is told once, as its UseRefused notice to its GM and user, not again by the notice.
+- `item`: the Item it runs for (a used Action Item; a Trigger's Action Item, the one it is on or the one its `actionId`
+  names, else its owner). When `definition` is that Item's own (`item.system.definition.id === definition.id`), the
+  Action is that Item: its id, its `system.ruleElements` and its `flags.wildpath` `grantedBy` and `source` (nothing
+  else). So its own Modifiers count (`getStatistic` counts an Action Item's rules only for that Action), its gear is
+  found (enchantments, the equip check) and a spell's cast level is recorded. A Trigger's inline Action runs under its
+  definition's id with no Item rules, as before. Whichever it is, `item` reaches the run's options (`options.item`), where
+  its item rows find their `granting` Item (action-definitions.md "Item rows").
+- `ownUse: true`: its creature's own use of the Action (`useActions`: a drawn ray of an Action its user used). The four
+  checks the authority skips for its own Actions apply again, as for a click: Forbid, the granting gear equipped and
+  attuned, ammunition and Charmed. Costs, `requires`, "prepared" and a replaced Action stay skipped. An Action drawn by
+  one the authority ran (a Trigger's, a lasting area's) and a stored cast's release pass `ownUse: false` (cast already).
+- Targeting: the Action's targets are the ones given (its caller applied `targeting.eligible`), as `single` or
+  `multiple` with every one required. A definition with `targeting.refinementPolicy` keeps it, and its `targeting.count`
+  as the most kept of those given, so its source controller (`initiatorUserId`) refines them like any target set
+  (targeting.md); its `minSelections` (the count when it has none) is capped at that count, or at the number given for a
+  count worked out (`{type: "min"}`), as refinement itself never caps it. A count worked out (a table by level) stays
+  written and is worked out as for a click. Without a policy the count is not a limit: every creature given is a target,
+  as before; the count drops by each one the authority leaves out (behind Total Cover, on another plane: 2026-11-29),
+  so the others are still reached, where an exact count of every creature given had failed the whole Action. A policy whose minimum keeps every creature given (one creature alone, three under a six-creature pick)
+  leaves no choice and is dropped, so nobody is asked; one with `minSelections: 0` is not `required`, so sparing every
+  creature completes the Action on no one.
+- `limits: true` (`useActions`: a used Action) keeps its targeting's own limits (`maxSizeAboveSource`, `maxSize`,
+  `notHostile`, `eligible`, `notSelf`, `sourceCondition`), which the authority then checks as for a click; other callers
+  apply theirs as they pick its targets. A pick among the creatures given (`targetChoice.from: "creatures"`) runs as
+  `"around"`, so `chosenTarget` offers only those the authority prepared; the authority leaves out of such a pick one
+  its limits or Charmed bar (as it leaves out one behind Total Cover) rather than refusing it, unless none is left.
+
+Other uses: a lasting area's trigger that picks among the creatures in it (the areas adapter's `runGroup` and `runOne`,
+asked of its caster's player through `playerOf`: wave E A13), an Action used by another Action (a weapon attack a spell
+makes), a Trigger whose Item is its Action. A used Action that is refused (a ray whose wand is unequipped) or has no
+creature to act on is told to the GM and, for its creature's own use, to its user:
+`coordinator.tellUser({userId, resolutionId, reason})` sends that user a resolution error with code `ACTION_REFUSED`,
+which their client shows as it is (action-definitions.md "Uses another Action").
+
 ## Pending Requests
 
 When a stage pauses, the authority sends only the pending request payload, projected by a per-type
@@ -257,6 +341,9 @@ candidate's refs include its wrapped `target`'s, so a candidate keeps its Token 
 **Target answers are decisions only.** A target-selection or target-refinement answer contributes
 `{operation, targetId}` decisions; the candidates, targets and selection policy remain the
 authority's own, so `refineTargetSet` rejects unknown ids, ineligible targets, and bad counts.
+So a chooser is only ever asked to refine candidates it is offered: an Action whose target is required but
+has no creature targeted and no candidate fails the targeting stage with `NO_TARGETS` (its user is told to
+target first, `WILDPATH.REFUSAL.TargetFirst`) instead of opening an empty "Choose targets" prompt.
 
 Remote request handling uses existing ports:
 

@@ -2,14 +2,25 @@ import {
   FOUNDRY_PERSISTENCE_CODES,
   createFoundryV14EffectPersistenceAdapter
 } from "../adapters/foundry-v14-persistence-adapter.mjs";
-import {CONDITION_EFFECT_ACTIONS} from "./effect-resolver.mjs";
+import {CONDITION_EFFECT_ACTIONS, conditionEffectSourceKey, conditionSourceKey} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {effectGiverActor} from "../helpers/effect-sources.mjs";
+import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
 
 /**
  * A deletion that is no ending of the effect (the rollback of the Action that made it, its replacement by another choice
  * of itself): the deleteActiveEffect hook sees the flag and runs none of its `effect.ended` Triggers.
  */
 const NOT_ENDED = Object.freeze({wildpath: {ended: false}});
+
+/**
+ * An ending made inside a transaction (`deferEndings`): its `effect.ended` Triggers wait for the whole transaction
+ * (endEffectsAfterCommit, the operation's afterCommit), so one rolled back, its effect restored, never ran them. The
+ * active GM's hook skips such a deletion it made itself; one another client made runs there as before.
+ * shortcut: a transaction another client commits (a rest on a Player's client) still runs them as the deletion lands,
+ * so its rollback cannot take them back; send that client's endings to the GM after its commit if that shows in play.
+ */
+const ENDS_AFTER_COMMIT = Object.freeze({wildpath: {endsAfterCommit: true}});
 
 export const CONDITION_EFFECT_COMMIT_CODES = Object.freeze({
   OK: "OK",
@@ -22,33 +33,76 @@ export const CONDITION_EFFECT_COMMIT_CODES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export async function commitConditionEffectMutationPlan(actor, plan, {persistencePort=null}={}) {
+/**
+ * `operation` (an Action's `{wildpath: {byAction: true}}`) rides on the effect it creates or updates, for the hooks that
+ * answer them.
+ */
+export async function commitConditionEffectMutationPlan(actor, plan, {persistencePort=null, deferEndings=false, operation=null}={}) {
   if ( !actor || plan?.type !== "conditionEffect" || !plan.conditionId ) {
     return commitFailure(CONDITION_EFFECT_COMMIT_CODES.INVALID_PLAN, "Condition effect commit requires an Actor and conditionEffect plan.", plan);
   }
 
-  // A creature immune to the condition (`ConditionImmunity`) is unaffected; removing one still works.
-  if ( (Number(plan.levels) > 0) && actor.getConditionImmunities?.().includes(plan.conditionId) ) {
+  // A creature immune to the condition (`ConditionImmunity`, one limited by `from` judged on the plan's giver) is
+  // unaffected; removing one still works. A `suppressOnly` one lets it be given, to be suppressed (isSuppressed).
+  const giver = () => effectGiverActor({flags: {wildpath: {conditionEffect: plan}}});
+  if ( (Number(plan.levels) > 0) && actor.getConditionImmunities?.(giver, {giving: true}).includes(plan.conditionId) ) {
     return {ok: true, code: CONDITION_EFFECT_COMMIT_CODES.OK, action: "immune", conditionId: plan.conditionId, immune: true,
       before: null, after: null, effectId: null};
   }
 
-  const persistence = persistencePort ?? createFoundryV14EffectPersistenceAdapter();
+  const persistence = withOperation(persistencePort ?? createFoundryV14EffectPersistenceAdapter(), operation);
+  // What an every-instance removal deleted before a later delete failed: a failed commit gets no rollback, so it is
+  // brought back here.
+  const removed = [];
   try {
     const beforeEffect = findConditionEffect(actor, plan);
     const before = snapshotConditionEffect(beforeEffect);
-    const afterEffect = await applyConditionDelta(actor, plan, beforeEffect, persistence);
+    // A removal naming no instance (a cure, the sheet's toggle) ends every source's (Q19 (b)); rollback brings each back.
+    const others = (plan.allInstances && (Number(plan.levels) < 0))
+      ? conditionInstances(actor, plan.conditionId).filter(effect => effect !== beforeEffect) : [];
+    const alsoRemoved = others.map(snapshotConditionEffect);
+    const ending = deferEndings ? ENDS_AFTER_COMMIT : {};
+    const afterEffect = await applyConditionDelta(actor, plan, beforeEffect, persistence, ending);
+    if ( others.length && before ) removed.push(before);
+    for ( const [index, effect] of others.entries() ) {
+      await deleteConditionEffect(effect, persistence, ending);
+      removed.push(alsoRemoved[index]);
+    }
+    // The effects this delta ended (none replaced: that is no ending), for endEffectsAfterCommit.
+    const ended = deferEndings ? [...((beforeEffect && !afterEffect) ? [beforeEffect] : []), ...others] : [];
     return {
       ok: true,
       code: CONDITION_EFFECT_COMMIT_CODES.OK,
       action: plan.action,
       conditionId: plan.conditionId,
       before,
+      ...(alsoRemoved.length ? {alsoRemoved} : {}),
       after: snapshotConditionEffect(afterEffect),
-      effectId: afterEffect?.id ?? beforeEffect?.id ?? null
+      effectId: afterEffect?.id ?? beforeEffect?.id ?? null,
+      ...(ended.length ? {ended} : {})
     };
   } catch (error) {
+    for ( const snapshot of removed ) await restoreConditionEffectSnapshot(actor, snapshot, persistence).catch(() => false);
     return commitFailure(CONDITION_EFFECT_COMMIT_CODES.COMMIT_FAILED, error?.message ?? String(error), plan);
+  }
+}
+
+/** `persistence` whose creations and updates carry `operation` too. */
+function withOperation(persistence, operation) {
+  if ( !operation ) return persistence;
+  return Object.assign(Object.create(persistence), {
+    createEmbeddedDocuments: options => persistence.createEmbeddedDocuments({...options, operation: {...operation, ...(options.operation ?? {})}}),
+    updateDocument: options => persistence.updateDocument({...options, operation: {...operation, ...(options.operation ?? {})}})
+  });
+}
+
+/* -------------------------------------------- */
+
+/** Once its transaction has committed: the `effect.ended` Actions of the effects a deferred commit ended (its `ended`). */
+export function endEffectsAfterCommit(commitResult) {
+  for ( const effect of commitResult?.ended ?? [] ) {
+    globalThis.game?.wildpath?.automation?.onEffectDeleted?.(effect, {})
+      ?.catch?.(error => console.warn("Wild Path | An ended effect's Actions failed", error));
   }
 }
 
@@ -59,6 +113,7 @@ export async function rollbackConditionEffectMutationPlan(actor, plan, _mutation
 
   const persistence = persistencePort ?? createFoundryV14EffectPersistenceAdapter();
   try {
+    for ( const snapshot of commitResult.alsoRemoved ?? [] ) await restoreConditionEffectSnapshot(actor, snapshot, persistence);
     if ( commitResult.before ) {
       // A replacement (another choice of a custom effect: a different id) is removed before the original comes back.
       if ( commitResult.after?.id && (commitResult.after.id !== commitResult.before.id) ) {
@@ -68,7 +123,8 @@ export async function rollbackConditionEffectMutationPlan(actor, plan, _mutation
       return await restoreConditionEffectSnapshot(actor, commitResult.before, persistence);
     }
 
-    const created = commitResult.after ? findConditionEffect(actor, commitResult.after) : null;
+    // By its own id only: once it is gone, another source's instance of that condition is not the one to delete (Q19).
+    const created = commitResult.after ? findConditionEffect(actor, {id: commitResult.after.id, uuid: commitResult.after.uuid}) : null;
     if ( created ) await deleteConditionEffect(created, persistence, NOT_ENDED);
     return true;
   } catch (_error) {
@@ -78,28 +134,31 @@ export async function rollbackConditionEffectMutationPlan(actor, plan, _mutation
 
 /* -------------------------------------------- */
 
-async function applyConditionDelta(actor, plan, existingEffect, persistence) {
+async function applyConditionDelta(actor, plan, existingEffect, persistence, ending={}) {
   const levels = Number(plan.levels ?? 0);
   if ( !Number.isFinite(levels) || !Number.isInteger(levels) ) {
     throw new Error("Condition effect level delta must be a finite integer.");
   }
 
-  if ( plan.stacking ) return applyStackingConditionDelta(actor, plan, existingEffect, levels, persistence);
-  return applyBinaryConditionDelta(actor, plan, existingEffect, levels, persistence);
+  if ( plan.stacking ) return applyStackingConditionDelta(actor, plan, existingEffect, levels, persistence, ending);
+  return applyBinaryConditionDelta(actor, plan, existingEffect, levels, persistence, ending);
 }
 
-async function applyBinaryConditionDelta(actor, plan, existingEffect, levels, persistence) {
+async function applyBinaryConditionDelta(actor, plan, existingEffect, levels, persistence, ending) {
   if ( levels <= 0 ) {
-    if ( existingEffect ) await deleteConditionEffect(existingEffect, persistence);
+    if ( existingEffect ) await deleteConditionEffect(existingEffect, persistence, ending);
     return null;
   }
 
   // Another choice of the same custom effect (Elemental Affinity's Cold after its Fire, Hex's ability) replaces it; the
-  // same one again refreshes it. Replaced rather than updated: a player may not write an effect's rules.
+  // same one again refreshes it. Replaced rather than updated: a player may not write an effect's rules. So does another
+  // option's statuses on it (a Rage with Bear after one with Eagle), and another value of a content key (Magic Weapon on
+  // another weapon; an effect committed before the key reached its definition).
   const stored = existingEffect?.flags?.wildpath?.conditionEffect?.definition;
+  const same = key => JSON.stringify(stored[key] ?? []) === JSON.stringify(plan.definition[key] ?? []);
   // The new one first: if it can't be made, the old one stays.
   if ( existingEffect && plan.definition?.custom && stored && ((stored.name !== plan.definition.name)
-    || (JSON.stringify(stored.ruleElements ?? []) !== JSON.stringify(plan.definition.ruleElements ?? []))) ) {
+    || !["ruleElements", "statuses", ...CUSTOM_EFFECT_CONTENT_KEYS].every(same)) ) {
     const replacement = await createConditionEffect(actor, plan, null, persistence);
     await deleteConditionEffect(existingEffect, persistence, NOT_ENDED);
     return replacement;
@@ -111,12 +170,12 @@ async function applyBinaryConditionDelta(actor, plan, existingEffect, levels, pe
   return effect;
 }
 
-async function applyStackingConditionDelta(actor, plan, existingEffect, levels, persistence) {
+async function applyStackingConditionDelta(actor, plan, existingEffect, levels, persistence, ending) {
   if ( existingEffect ) {
     const current = normalizeExistingLevel(existingEffect.system?.level ?? existingEffect.level ?? 1);
     const rawLevel = current + levels;
     if ( rawLevel <= 0 ) {
-      await deleteConditionEffect(existingEffect, persistence);
+      await deleteConditionEffect(existingEffect, persistence, ending);
       return null;
     }
 
@@ -131,8 +190,11 @@ async function applyStackingConditionDelta(actor, plan, existingEffect, levels, 
 }
 
 async function createConditionEffect(actor, plan, level, persistence) {
-  const data = plan.definition?.custom ? customEffectDocumentData(plan, level, actor) : conditionEffectDocumentData(plan, level);
-  if ( !plan.definition?.custom && (typeof actor.toggleStatusEffect === "function") ) {
+  // Another source's instance already there (Q19): V14's toggleStatusEffect creates nothing while one exists, so this one
+  // is created directly, with that instance's status data (its rules: Burning's Trigger).
+  const sibling = plan.definition?.custom ? null : conditionInstances(actor, plan.conditionId)[0];
+  const data = plan.definition?.custom ? customEffectDocumentData(plan, level, actor) : conditionEffectDocumentData(plan, level, sibling);
+  if ( !plan.definition?.custom && !sibling && (typeof actor.toggleStatusEffect === "function") ) {
     const toggle = await persistence.toggleStatusEffect({
       actor,
       actorRef: actor?.uuid ?? (actor?.id ? `actor:${actor.id}` : null),
@@ -146,7 +208,8 @@ async function createConditionEffect(actor, plan, level, persistence) {
     if ( toggle?.ok === false && toggle.code !== FOUNDRY_PERSISTENCE_CODES.UNSUPPORTED_OPERATION ) {
       throw new Error(toggle.reason ?? toggle.code ?? "Actor status toggle failed.");
     }
-    const effect = toggle?.ok ? toggle.result : null;
+    // V14 answers `true` for a single-status effect of that status already there (not a condition instance): created below.
+    const effect = (toggle?.ok && (typeof toggle.result === "object")) ? toggle.result : null;
     if ( effect ) {
       await updateConditionEffect(effect, conditionEffectUpdates(plan, level), persistence);
       return effect;
@@ -199,7 +262,8 @@ async function deleteConditionEffect(effect, persistence, operation={}) {
 }
 
 async function restoreConditionEffectSnapshot(actor, snapshot, persistence) {
-  const existing = findConditionEffect(actor, snapshot);
+  // By its own id only: another source's instance of that condition is not the one to restore (Q19).
+  const existing = findConditionEffect(actor, {id: snapshot.id, uuid: snapshot.uuid});
   if ( existing ) {
     await updateConditionEffect(existing, restoreUpdatesFromSnapshot(snapshot), persistence);
     return true;
@@ -210,6 +274,8 @@ async function restoreConditionEffectSnapshot(actor, snapshot, persistence) {
     actorRef: actor?.uuid ?? (actor?.id ? `actor:${actor.id}` : null),
     embeddedName: "ActiveEffect",
     documents: [clonePlain(snapshot.data)],
+    // Told apart on create by every client (the runtime's status watcher): a restore is no new effect, and changes nothing.
+    operation: {wildpath: {rollback: true}},
     metadata: {
       resolver: "ConditionEffectCommitResolver",
       rollback: true
@@ -218,13 +284,15 @@ async function restoreConditionEffectSnapshot(actor, snapshot, persistence) {
   return created !== false && created?.ok !== false;
 }
 
-function conditionEffectDocumentData(plan, level) {
+function conditionEffectDocumentData(plan, level, sibling=null) {
+  const own = sibling ? (sibling.toObject?.() ?? sibling) : null;
   const data = {
     type: "condition",
-    name: conditionDisplayName(plan, level),
-    img: plan.definition?.img ?? undefined,
+    name: own?.name ?? conditionDisplayName(plan, level),
+    img: own?.img ?? plan.definition?.img ?? undefined,
     statuses: [plan.conditionId],
     system: {
+      ...(clonePlain(own?.system) ?? {}),
       type: plan.conditionId,
       level: plan.stacking ? level : null
     }
@@ -255,7 +323,8 @@ function customEffectDocumentData(plan, level, actor=null) {
     type: "effect",
     name: definition.name ?? plan.conditionId,
     img: definition.img ?? undefined,
-    statuses: [plan.conditionId],
+    // Its own status, and any it also gives while it lasts (an option chosen as Rage starts: `rage-eagle`).
+    statuses: [...new Set([plan.conditionId, ...(definition.statuses ?? [])])],
     // One that counts down keeps its count (Mirror Image's three duplicates).
     system: {ruleElements, ...((plan.stacking && (level > 0)) ? {level} : {})},
     ...(definition.duration ? {duration: clonePlain(definition.duration)} : {}),
@@ -277,12 +346,21 @@ function sourceStart(combatant) {
     initiative: combatant.initiative ?? null, round: combat?.round ?? null, turn: combat?.turn ?? null};
 }
 
-/** The source creature's Combatant in the running combat, if any (by Token, then by Actor). */
+/**
+ * The source creature's Combatant in the running combat, if any (by Token, then by Actor). A creature with none of its
+ * own that a combatant controls (`companion.controllers`: an Arcane Eye, a spectral pack, Q32's scope) takes its turns
+ * on its controller's (documents/combat.mjs gives its movement back then), so its controller's: what it gives itself
+ * "until the end of the turn" (an Arcane Eye's Move) ends as that turn does, not never.
+ */
 function sourceCombatant(source) {
   const combat = globalThis.game?.combat;
   if ( !combat?.started || !source ) return null;
-  return collectionContents(combat.combatants).find(entry => source.tokenId && (entry.tokenId === source.tokenId))
-    ?? collectionContents(combat.combatants).find(entry => source.actorId && (entry.actorId === source.actorId)) ?? null;
+  const combatants = collectionContents(combat.combatants);
+  const own = combatants.find(entry => source.tokenId && (entry.tokenId === source.tokenId))
+    ?? combatants.find(entry => source.actorId && (entry.actorId === source.actorId));
+  if ( own ) return own;
+  const controllers = ((typeof source.uuid === "string") ? globalThis.fromUuidSync?.(source.uuid) : null)?.system?.companion?.controllers ?? [];
+  return controllers.length ? (combatants.find(entry => controllers.includes(entry.actor?.uuid)) ?? null) : null;
 }
 
 function conditionEffectUpdates(plan, level) {
@@ -366,19 +444,35 @@ function snapshotConditionEffect(effect) {
   };
 }
 
+/** The creature's instances of a condition, one per source (Q19). */
+function conditionInstances(actor, conditionId) {
+  return collectionContents(actor?.effects ?? []).filter(effect => (effect.type === "condition") && (effect.system?.type === conditionId));
+}
+
 function findConditionEffect(actor, planOrSnapshot) {
   const conditionId = planOrSnapshot?.conditionId ?? planOrSnapshot?.data?.system?.type ?? null;
-  const id = planOrSnapshot?.existingEffectId ?? planOrSnapshot?.id ?? planOrSnapshot?.data?._id ?? planOrSnapshot?.data?.id ?? null;
+  // A removal naming its instance (`metadata.effectId`: an Escape's hold) ends that one or, once gone, none.
+  const instance = (planOrSnapshot?.type === "conditionEffect") ? (planOrSnapshot.metadata?.effectId ?? null) : null;
+  const id = instance ?? planOrSnapshot?.existingEffectId ?? planOrSnapshot?.id ?? planOrSnapshot?.data?._id ?? planOrSnapshot?.data?.id ?? null;
   const uuid = planOrSnapshot?.existingEffectUuid ?? planOrSnapshot?.uuid ?? planOrSnapshot?.data?.uuid ?? null;
   const effects = collectionContents(actor?.effects ?? []);
   // The effect a plan names comes first: another of its status earlier in the list (a first Dash) is not the one meant.
-  const named = effects.find(effect => (id && (effect.id === id || effect._id === id)) || (uuid && effect.uuid === uuid));
-  return named ?? effects.find(effect => {
-    if ( conditionId && (effect.type === "condition") && (effect.system?.type === conditionId) ) return true;
+  const named = effects.find(effect => (id && (effect.id === id || effect._id === id)) || (uuid && !instance && effect.uuid === uuid));
+  if ( named || instance ) return named ?? null;
+  // A non-stacking condition applied is its own source's instance (Q19): another source's, or the GM's, is left beside it.
+  const source = ((planOrSnapshot?.type === "conditionEffect") && !planOrSnapshot.stacking && !planOrSnapshot.definition?.custom
+    && (Number(planOrSnapshot.levels) > 0))
+    ? conditionSourceKey({actionDefinitionId: planOrSnapshot.metadata?.actionDefinitionId, sourceRef: planOrSnapshot.sourceRef}) : null;
+  return effects.find(effect => {
+    if ( conditionId && (effect.type === "condition") && (effect.system?.type === conditionId) ) {
+      return !source || (conditionEffectSourceKey(effect) === source);
+    }
     // A custom effect is matched by the status id it was created with, so applying it again refreshes it; a separate
     // one (a second Dash) is new each time.
+    // One that replaces its giver's earlier copies is each giver's own, so another giver's copy is left beside it (Q64).
     return !!conditionId && !planOrSnapshot?.definition?.separate && (effect.flags?.wildpath?.conditionEffect?.definition?.custom === true)
-      && (effect.flags.wildpath.conditionEffect.conditionId === conditionId);
+      && (effect.flags.wildpath.conditionEffect.conditionId === conditionId)
+      && (!planOrSnapshot?.definition?.replacesEarlier || (effect.flags.wildpath.conditionEffect.sourceRef === (planOrSnapshot.sourceRef ?? null)));
   }) ?? null;
 }
 

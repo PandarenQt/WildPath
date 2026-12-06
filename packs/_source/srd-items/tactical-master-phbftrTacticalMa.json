@@ -23,9 +23,64 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: \"Tactial Master\" change system.traits.weaponProf.mastery.bonus (add) not converted"
-        ]
+        "notes": []
+      },
+      "choiceFor": {
+        "actions": {
+          "not": {
+            "equals": {
+              "path": "mastery",
+              "value": null
+            }
+          }
+        },
+        "choice": {
+          "id": "tactical-master",
+          "type": "select-one",
+          "label": "Tactical Master",
+          "required": true,
+          "defaultValue": "own",
+          "options": [
+            {
+              "id": "own",
+              "label": "WILDPATH.MASTERY.Own",
+              "value": "own"
+            },
+            {
+              "id": "push",
+              "label": "WILDPATH.MASTERY.push",
+              "value": "push",
+              "effects": [
+                {
+                  "type": "weapon-mastery",
+                  "mastery": "push"
+                }
+              ]
+            },
+            {
+              "id": "sap",
+              "label": "WILDPATH.MASTERY.sap",
+              "value": "sap",
+              "effects": [
+                {
+                  "type": "weapon-mastery",
+                  "mastery": "sap"
+                }
+              ]
+            },
+            {
+              "id": "slow",
+              "label": "WILDPATH.MASTERY.slow",
+              "value": "slow",
+              "effects": [
+                {
+                  "type": "weapon-mastery",
+                  "mastery": "slow"
+                }
+              ]
+            }
+          ]
+        }
       }
     }
   }

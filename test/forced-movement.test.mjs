@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createFoundryForcedMovement, forcedDestination, pushLanding} from "../module/adapters/foundry-v14-forced-movement.mjs";
+import {createFoundryForcedMovement, forcedDestination, pushLanding, stepOut} from "../module/adapters/foundry-v14-forced-movement.mjs";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {pushable} from "../module/helpers/forced-movement.mjs";
+import {brokenConcentrationTargets, outcomeTargets, pushable, pushedTargets} from "../module/helpers/forced-movement.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, x, y, width]`), and a wall document along `wallX` if given. */
 function scene(tokens, {wallX=null}={}) {
@@ -31,6 +31,18 @@ function scene(tokens, {wallX=null}={}) {
   return world;
 }
 const never = () => false;
+
+/**
+ * A lasting area over `fields` (`[row, column]`: the tactical grid adapter's reading of Foundry's `{i, j}` offsets) of
+ * `world`, cast by `caster`, keeping creatures from crossing its edge as `bars` says.
+ */
+function ward(world, fields, bars, caster="caster") {
+  world.regions = [{id: "ward", flags: {wildpath: {area: {schemaVersion: 1, label: "Ward", topology: "square",
+    fields: fields.map(([x, y]) => ({x, y})), shape: "radial", size: 5, attached: false, band: {bottom: null, top: null},
+    sourceTokenId: caster, sourceActorRef: `Actor.${caster}`, persistence: {oncePerTurn: false, concentration: false,
+      duration: null, triggers: [], bars}}}}}];
+  return world;
+}
 
 test("a push steps a field at a time straight away from its source; a pull steps toward it", () => {
   const world = scene([["caster", 1000, 1000], ["east", 1100, 1000], ["diagonal", 1100, 1100]]);
@@ -152,6 +164,34 @@ test("a push with no save or attack moves its targets (Reel)", async () => {
   assert.equal(world.tokens.get("held").x, 1100, "pulled until the roper's own space stops it");
 });
 
+test("outcomeTargets: with on and a save, the targets whose rolled save had that outcome; otherwise every completed target", () => {
+  const state = {targets: [{tokenId: "a"}, {tokenId: "b"}, {tokenId: "c"}], results: {saveResolution: {results: [
+    {ok: true, success: false, target: {tokenId: "a"}}, {ok: true, success: true, target: {tokenId: "b"}},
+    {ok: false, success: false, target: {tokenId: "c"}}]}}};
+  const ids = targets => targets.map(target => target.tokenId);
+  const save = {save: {ability: "dexterity"}};
+  assert.deepEqual(ids(outcomeTargets(state, save, "failure")), ["a"], "a save not rolled is neither");
+  assert.deepEqual(ids(outcomeTargets(state, save, "success")), ["b"]);
+  assert.deepEqual(ids(outcomeTargets(state, save)), ["a", "b", "c"], "no on: every completed target");
+  assert.deepEqual(ids(outcomeTargets(state, {}, "failure")), ["a", "b", "c"], "no save: nothing to gate on");
+  // A push reads the same gate (failures by default), keeping its throw and its hits.
+  assert.deepEqual(ids(pushedTargets(state, {...save, push: {distance: 10}})), ["a"]);
+  assert.deepEqual(ids(pushedTargets(state, {...save, push: {distance: 10, on: "success"}})), ["b"]);
+  assert.deepEqual(ids(pushedTargets(state, {...save, push: {distance: 10, choose: "space", thrown: true}})), ["a"], "a throw: its one target");
+  assert.deepEqual(ids(pushedTargets({...state, results: {attackResolution: {hits: [{target: {tokenId: "c"}}]}}},
+    {attack: {type: "melee"}, push: {distance: 10}})), ["c"], "an attack: its hits");
+  // A target the save skipped (Unaffected, excluded) is written ok with success false, yet it failed nothing.
+  const skipped = {...state, results: {saveResolution: {results: [...state.results.saveResolution.results,
+    {ok: true, code: "TARGET_SKIPPED", success: false, target: {tokenId: "d"}}]}}};
+  assert.deepEqual(ids(outcomeTargets(skipped, save, "failure")), ["a"], "a skipped target is neither");
+  assert.deepEqual(ids(pushedTargets(skipped, {...save, push: {distance: 10}})), ["a"], "nor pushed");
+  // ends.concentration reads the same gate; without the key, nobody.
+  const ending = ends => ids(brokenConcentrationTargets({...skipped, actionDefinition: {...save, ends}}));
+  assert.deepEqual(ending({concentration: true, on: "failure"}), ["a"]);
+  assert.deepEqual(ending({concentration: true}), ["a", "b", "c"]);
+  assert.deepEqual(ending({tags: ["curse"], on: "failure"}), []);
+});
+
 test("pushLanding: a free field on the Scene within the push's distance, within range with inRange, on the line with choose: line", () => {
   const world = scene([["caster", 1000, 1000], ["target", 1200, 1000], ["ogre", 1400, 1000]]);
   const [token, sourceToken] = [world.tokens.get("target"), world.tokens.get("caster")];
@@ -190,4 +230,235 @@ test("pushLanding refuses a landing its creature's walk could not reach: a creat
   assert.deepEqual(land({x: 1250, y: 1650}), {ok: true, position: {x: 1200, y: 1600}});
   assert.deepEqual(land({x: 1150, y: 1050}, {distance: 5, choose: "line"}), {ok: false, key: "WILDPATH.PUSH.Blocked"},
     "a line landing behind a wall");
+});
+
+test("a creature on another plane (planeOf) does not stop a push's walk nor its aimed landing; one on the pushed creature's plane does", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  const world = scene([["caster", 1000, 1000], ["target", 1100, 1000], ["ghost", 1200, 1000]]);
+  world.tokens.get("ghost").actor = {statuses: new Set(["ethereal"])};
+  const [token, sourceToken] = [world.tokens.get("target"), world.tokens.get("caster")];
+  const land = point => pushLanding({token, sourceToken, point, push: {distance: 10, choose: "space"}, definition: {}});
+  assert.deepEqual(land({x: 1250, y: 1050}), {ok: true, position: {x: 1200, y: 1000}}, "the landing and the walk agree on its space");
+  assert.deepEqual(land({x: 1350, y: 1050}), {ok: true, position: {x: 1300, y: 1000}}, "nor is it on the way");
+  await createFoundryForcedMovement({game, fromUuid: () => sourceToken}).afterResolution({state: {source: {tokenRef: "caster"},
+    actionDefinition: {attack: {type: "melee"}, push: {distance: 10}}, results: {attackResolution: {hits: [{target: {tokenId: "target"}}]}}}});
+  assert.deepEqual(token.updates[0].data, {x: 1300, y: 1000}, "an unaimed push walks through it");
+  token.actor = {statuses: new Set(["ethereal"])};
+  Object.assign(token, {x: 1100, y: 1000});
+  assert.deepEqual(land({x: 1350, y: 1050}), {ok: false, key: "WILDPATH.PUSH.Blocked"}, "an Ethereal creature stops another");
+});
+
+test("a reaction's aimed landing (input.pushTo, from its chooser's client) is checked before it moves anyone; a refused one moves nobody", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  const warned = [];
+  const run = async pushTo => {
+    const world = scene([["ranger", 1000, 1000], ["hit", 1100, 1000], ["ogre", 1100, 1300]]);
+    const moved = await createFoundryForcedMovement({game, logger: {warn: (...args) => warned.push(args)},
+      fromUuid: () => world.tokens.get("ranger")}).afterResolution({state: {source: {tokenRef: "ranger"}, input: {pushTo},
+      actionDefinition: {save: {ability: "might"}, push: {distance: 15, choose: "space"}},
+      results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "hit"}}]}}}});
+    return {world, moved: moved.map(token => token.id)};
+  };
+  const near = await run({tokenId: "hit", x: 1150, y: 1250});
+  assert.deepEqual(near.moved, ["hit"]);
+  assert.deepEqual(near.world.tokens.get("hit").updates[0].data, {x: 1100, y: 1200}, "snapped to its field");
+  assert.deepEqual((await run({tokenId: "hit", x: 1150, y: 1350})).moved, [], "the ogre's field: refused");
+  assert.deepEqual((await run({tokenId: "hit", x: 1650, y: 1050})).moved, [], "20 feet away: refused");
+  assert.equal(warned.length, 2, "each refusal tells the GM");
+  assert.deepEqual((await run({tokenId: "ogre", x: 1150, y: 1150})).moved, [], "a creature that did not fail is not moved");
+});
+
+test("an aimed push on a self-targeted Action moves its own creature (Gathered Swarm's move); walls stop it", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  const run = async (pushTo, {wallX=null}={}) => {
+    const world = scene([["ranger", 1000, 1000]], {wallX});
+    const moved = await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("ranger")}).afterResolution({state: {
+      source: {tokenRef: "ranger"}, input: {pushTo}, actionDefinition: {targeting: {type: "self"}, push: {distance: 5, choose: "space"}},
+      targets: [{tokenId: "ranger"}]}});
+    return {world, moved: moved.map(token => token.id)};
+  };
+  const free = await run({tokenId: "ranger", x: 1050, y: 1150});
+  assert.deepEqual(free.moved, ["ranger"]);
+  assert.deepEqual(free.world.tokens.get("ranger").updates, [{data: {x: 1000, y: 1100}, operation: {wildpath: {movementKind: "forced"}}}]);
+  assert.deepEqual((await run({tokenId: "ranger", x: 1150, y: 1050}, {wallX: 1090})).moved, [], "a wall on the way");
+  assert.deepEqual((await run({tokenId: "ranger", x: 1150, y: 1550})).moved, [], "beyond its 5 feet");
+});
+
+test("a thrown landing (push.thrown): from its thrower, over creatures and walls, beside the creatures on an occupied one; seen needs sight", () => {
+  const world = scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["ally", 1600, 1000], ["flyer", 1600, 1300], ["wall", 1200, 1000]],
+    {wallX: 1890});
+  world.tokens.get("flyer").elevation = 30;
+  const [token, sourceToken] = [world.tokens.get("held"), world.tokens.get("kraken")];
+  const throws = {distance: 60, choose: "space", thrown: true};
+  const land = (point, push=throws) => pushLanding({token, sourceToken, point, push, definition: {}});
+  assert.deepEqual(land({x: 1550, y: 1150}), {ok: true, position: {x: 1500, y: 1100}, occupants: []}, "past the wall creature");
+  const onAlly = land({x: 1650, y: 1050});
+  assert.deepEqual([onAlly.ok, onAlly.position.x, onAlly.occupants.map(other => other.id)], [true, 1500, ["ally"]],
+    "a free space beside the ally, on the side it came from");
+  assert.deepEqual(land({x: 1650, y: 1350}), {ok: true, position: {x: 1600, y: 1300}, occupants: []}, "a flyer above is not where it lands");
+  assert.deepEqual(land({x: 1450, y: 1050}, {distance: 15, choose: "space", thrown: true}), {ok: false, key: "WILDPATH.PUSH.OutOfRange"},
+    "15 feet from the creature, but 20 from its thrower");
+  assert.deepEqual(land({x: 1050, y: -50}), {ok: false, key: "WILDPATH.TELEPORT.OffScene"});
+  assert.deepEqual(land({x: 1050, y: 1050}), {ok: false, key: "WILDPATH.TELEPORT.Occupied"}, "not onto its thrower");
+  assert.equal(land({x: 1950, y: 1050}).ok, true, "behind a wall, unseen allowed");
+  assert.deepEqual(land({x: 1950, y: 1050}, {...throws, seen: true}), {ok: false, key: "WILDPATH.PUSH.NotSeen"});
+  assert.equal(land({x: 1550, y: 1150}, {...throws, seen: true}).ok, true);
+  assert.deepEqual(land({x: 1550, y: 1150}, {distance: 60, choose: "space"}), {ok: false, key: "WILDPATH.PUSH.Blocked"},
+    "a walked aimed push is still stopped by the creature on the way");
+});
+
+test("a thrown creature is set down on its landing, on its Level's floor, whether or not it saved, without walking", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  const world = scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["wall", 1200, 1000]]);
+  world.levels = {get: id => (id === "deck" ? {elevation: {bottom: 10}} : undefined)};
+  Object.assign(world.tokens.get("held"), {elevation: 40, level: "deck"});
+  const moved = await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("kraken")}).afterResolution({
+    options: {pushTo: {tokenId: "held", x: 1500, y: 1000}}, state: {source: {tokenRef: "kraken"}, targets: [{tokenId: "held"}],
+      actionDefinition: {save: {ability: "agility"}, push: {distance: 60, choose: "space", thrown: true, seen: true}},
+      results: {saveResolution: {results: [{ok: true, success: true, target: {tokenId: "held"}}]}}}});
+  assert.deepEqual(moved.map(token => token.id), ["held"], "it saved and is thrown all the same");
+  assert.deepEqual(world.tokens.get("held").updates, [{data: {x: 1500, y: 1000, elevation: 10}, operation: {movement: {held: {
+    waypoints: [{x: 1500, y: 1000, elevation: 10, action: "blink"}], showRuler: false}}, wildpath: {movementKind: "forced"}}}],
+    "one waypoint over the creature in the way, as forced movement");
+});
+
+test("a throw reaches from its thrower's space, not its centre: a Gargantuan kraken's 60 feet", () => {
+  const world = scene([["kraken", 1000, 1000, 4], ["held", 1400, 1000]]);
+  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
+    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  assert.equal(land({x: 2550, y: 1050}).ok, true, "60 feet from its edge (67.5 from its centre)");
+  assert.deepEqual(land({x: 2650, y: 1050}), {ok: false, key: "WILDPATH.PUSH.OutOfRange"}, "65 feet from its edge");
+});
+
+test("a throw's landing counts only living creatures on its Level and plane; the space beside is one the throw reaches", () => {
+  const world = scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["upstairs", 1600, 1000], ["corpse", 1600, 1000],
+    ["ghost", 1600, 1000], ["ally", 1600, 1300]], {wallX: 1590});
+  Object.assign(world.tokens.get("upstairs"), {level: "upper"});
+  world.tokens.get("corpse").actor = {statuses: new Set(["dead"])};
+  world.tokens.get("ghost").actor = {statuses: new Set(["ethereal"])};
+  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
+    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  assert.deepEqual(land({x: 1650, y: 1050}), {ok: true, position: {x: 1600, y: 1000}, occupants: []},
+    "another Level's creature, a dead one and an ethereal one are not where it lands");
+  // On the ally, its nearest field beside (x 1500) is behind the wall from the landing: the next nearest, on its side.
+  const onAlly = land({x: 1650, y: 1350});
+  assert.deepEqual([onAlly.ok, onAlly.position, onAlly.occupants.map(other => other.id)], [true, {x: 1600, y: 1200}, ["ally"]]);
+  const far = scene([["kraken", 1000, 1000], ["held", 2100, 1000], ["ally", 1600, 1000]]);
+  const reach = pushLanding({token: far.tokens.get("held"), sourceToken: far.tokens.get("kraken"), point: {x: 1650, y: 1050},
+    push: {distance: 30, choose: "space", thrown: true}, definition: {}});
+  assert.deepEqual(reach.position, {x: 1600, y: 900}, "beside, within 30 feet of the kraken (not the nearer far side, 35 feet away)");
+});
+
+test("stepOut moves a creature to the nearest free space beside an area's fields, as a Blink of its kind; with none it stays", async t => {
+  // A wall down column 11, rows 9 to 11 (a field {x, y} is the offset {i: x, j: y}, i the row).
+  const wall = [9, 10, 11].map(i => ({x: i, y: 11}));
+  const world = scene([["caught", 1100, 1000], ["beside", 1000, 900]]);
+  const caught = world.tokens.get("caught");
+  const landing = await stepOut(caught, wall, "forced");
+  assert.deepEqual(landing, {x: 1200, y: 900}, "beside it, not onto the creature there (9, 10) nor the wall (9, 11)");
+  assert.deepEqual(caught.updates, [{data: {x: 1200, y: 900}, operation: {movement: {caught: {waypoints: [{x: 1200, y: 900,
+    action: "blink"}], showRuler: false}}, wildpath: {movementKind: "forced"}}}]);
+  // A wall down x = 1200 (column 12): the nearest space past it is behind a wall, so it steps along its own side.
+  const walled = scene([["caught", 1100, 1000], ["beside", 1000, 900]], {wallX: 1200});
+  assert.deepEqual(await stepOut(walled.tokens.get("caught"), wall, "forced"), {x: 1000, y: 1000}, "never through a wall");
+  const warned = t.mock.method(console, "warn", () => {});
+  const block = [9, 10, 11].flatMap(i => [10, 11, 12].map(j => ({x: i, y: j})));
+  const boxed = scene([["boxed", 1100, 1000]]);
+  assert.equal(await stepOut(boxed.tokens.get("boxed"), block, "forced"), null, "every space beside it is in the area");
+  assert.deepEqual(boxed.tokens.get("boxed").updates, [], "it stays");
+  assert.match(String(warned.mock.calls[0]?.arguments[0]), /WILDPATH\.NOTICE\.AreaNoRoom/, "and the GM is told");
+  const outside = scene([["outside", 1500, 1000]]);
+  assert.equal(await stepOut(outside.tokens.get("outside"), wall, "forced"), null, "a creature outside the fields stays");
+  assert.deepEqual(outside.tokens.get("outside").updates, []);
+  assert.equal(warned.mock.callCount(), 1, "with nothing to tell the GM");
+});
+
+test("push.out steps each creature its push gates out of the Action's own area to the nearest free space, its caster too", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  // A fissure two fields wide: rows 8 to 12 of columns 10 and 11 (a field {x, y} is the offset {i: x, j: y}).
+  const fissure = [8, 9, 10, 11, 12].flatMap(i => [10, 11].map(j => ({x: i, y: j})));
+  const world = scene([["caster", 1000, 1000], ["saved", 1100, 900], ["failed", 1100, 1100], ["outside", 1500, 1000]]);
+  const state = {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "agility"}, push: {out: true, on: "success"}},
+    results: {saveResolution: {results: ["caster", "saved", "outside"].map(tokenId => ({ok: true, success: true, target: {tokenId}}))
+      .concat([{ok: true, success: false, target: {tokenId: "failed"}}])}}};
+  const pushes = createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")});
+  const moved = await pushes.afterResolution({state, options: {persistentArea: {footprint: {fields: fissure}}}});
+  assert.deepEqual(moved.map(token => token.id), ["saved", "caster"], "one that failed, and one outside it, stay");
+  // Every field beside it past the near edge is 5 feet away; the first of those ties.
+  assert.deepEqual(world.tokens.get("saved").updates, [{data: {x: 1200, y: 800}, operation: {movement: {saved: {waypoints: [{x: 1200,
+    y: 800, action: "blink"}], showRuler: false}}, wildpath: {movementKind: "forced"}}}], "past its nearer edge, as forced movement");
+  assert.deepEqual(world.tokens.get("caster").updates[0].data, {x: 900, y: 900}, "its caster out of its own area too, past the other edge");
+  assert.deepEqual([world.tokens.get("failed").updates, world.tokens.get("outside").updates], [[], []]);
+  const none = scene([["caster", 1000, 1000]]);
+  assert.deepEqual(await createFoundryForcedMovement({game, fromUuid: () => none.tokens.get("caster")}).afterResolution({state}), [],
+    "without an area of its own, nobody steps out");
+  // Run by a lasting area's trigger (a fissure's save as it opens): out of that area (parentArea), as it stood.
+  const again = scene([["caster", 1000, 1000], ["saved", 1100, 900], ["failed", 1100, 1100], ["outside", 1500, 1000]]);
+  const parent = await createFoundryForcedMovement({game, fromUuid: () => again.tokens.get("caster")})
+    .afterResolution({state, options: {parentArea: {regionId: "fissure", fields: fissure}}});
+  assert.deepEqual([parent.map(token => token.id), again.tokens.get("saved").updates[0].data], [["saved", "caster"], {x: 1200, y: 800}]);
+  // Several areas one use placed (persistence.count): out of each, the one its creature stands in being any of them.
+  const split = scene([["caster", 1000, 1000], ["saved", 1100, 900], ["failed", 1100, 1100], ["outside", 1500, 1000]]);
+  const several = await createFoundryForcedMovement({game, fromUuid: () => split.tokens.get("caster")}).afterResolution({state,
+    options: {persistentArea: {footprint: {fields: fissure.filter(field => field.y === 10)}, more: [{fields: fissure.filter(field => field.y === 11)}]}}});
+  assert.deepEqual([several.map(token => token.id), split.tokens.get("saved").updates[0].data], [["saved", "caster"], {x: 1200, y: 800}],
+    "the saved creature in the second area steps out too");
+});
+
+test("a push stops at the edge of an area whose bars judge forced moves, as at a wall; one barring only voluntary moves lets it in", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  const shove = async (bars, fields=[[10, 13], [10, 14]], at=1100) => {
+    const world = ward(scene([["caster", 1000, 1000], ["goblin", at, 1000]]), fields, bars);
+    await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({state: {
+      source: {tokenRef: "caster"}, actionDefinition: {push: {distance: 25}}, targets: [{tokenId: "goblin"}]}});
+    return world.tokens.get("goblin").x;
+  };
+  assert.equal(await shove({moves: ["voluntary", "forced"]}), 1200, "stopped beside its edge");
+  assert.equal(await shove({}), 1600, "voluntary moves only: pushed through");
+  assert.equal(await shove({moves: ["forced"], way: "out"}, [[10, 13], [10, 14], [10, 15]], 1300), 1500, "way out: kept in");
+  assert.equal(await shove({moves: ["forced"], who: {oneOf: {path: "actor.system.details.type", values: ["undead"]}}}), 1600,
+    "a creature who leaves out");
+});
+
+test("an aimed push's walk and a throw are refused across the edge of an area barring forced moves; a throw beside avoids it", () => {
+  const forced = {moves: ["forced"]};
+  const walked = ward(scene([["caster", 1000, 1000], ["target", 1200, 1000]]), [[10, 14]], forced);
+  const walk = point => pushLanding({token: walked.tokens.get("target"), sourceToken: walked.tokens.get("caster"), point,
+    push: {distance: 30, choose: "space"}, definition: {}});
+  assert.deepEqual(walk({x: 1550, y: 1050}), {ok: false, key: "WILDPATH.PUSH.Blocked"}, "its walk stops at the edge");
+  assert.equal(walk({x: 1350, y: 1050}).ok, true, "up to the edge");
+  const world = ward(scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["ally", 1600, 1000]]), [[10, 15]], forced);
+  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
+    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  assert.deepEqual(land({x: 1550, y: 1050}), {ok: false, key: "WILDPATH.TELEPORT.Barred"}, "thrown into it");
+  assert.deepEqual(land({x: 1750, y: 1050}), {ok: true, position: {x: 1700, y: 1000}, occupants: []}, "past it: it flies over");
+  const beside = land({x: 1650, y: 1050});
+  assert.deepEqual([beside.ok, beside.occupants.map(other => other.id)], [true, ["ally"]]);
+  assert.notDeepEqual(beside.position, {x: 1500, y: 1000}, "the space beside the ally is not the ward's");
+  world.regions[0].flags.wildpath.area.persistence.bars = {};
+  assert.deepEqual(land({x: 1550, y: 1050}).ok, true, "a ward barring voluntary moves only");
+});
+
+test("a hold's body (holds) does not stop a push's walk", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  const world = scene([["caster", 1000, 1000], ["target", 1100, 1000], ["net", 1200, 1000]]);
+  const [token, sourceToken] = [world.tokens.get("target"), world.tokens.get("caster")];
+  const push = () => createFoundryForcedMovement({game, fromUuid: () => sourceToken}).afterResolution({state: {source: {tokenRef: "caster"},
+    actionDefinition: {attack: {type: "melee"}, push: {distance: 10}}, results: {attackResolution: {hits: [{target: {tokenId: "target"}}]}}}});
+  await push();
+  assert.equal(token.updates.length, 0, "an unflagged Token stops it");
+  world.tokens.get("net").flags = {wildpath: {holds: {effectUuid: "Actor.y.ActiveEffect.hold", tokenId: "y"}}};
+  await push();
+  assert.deepEqual(token.updates[0].data, {x: 1300, y: 1000});
+});
+
+test("a throw landing on a netted creature lands beside it with the creature, not its body, as an occupant", () => {
+  const world = scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["netted", 1600, 1300], ["net", 1600, 1300], ["alone", 1600, 1600]]);
+  world.tokens.get("net").flags = {wildpath: {holds: {effectUuid: "Actor.netted.ActiveEffect.hold", tokenId: "netted"}}};
+  world.tokens.get("alone").flags = {wildpath: {holds: {effectUuid: "Actor.moved.ActiveEffect.hold", tokenId: "moved"}}};
+  const land = point => pushLanding({token: world.tokens.get("held"), sourceToken: world.tokens.get("kraken"), point,
+    push: {distance: 60, choose: "space", thrown: true}, definition: {}});
+  assert.deepEqual(land({x: 1650, y: 1350}).occupants.map(other => other.id), ["netted"]);
+  assert.deepEqual(land({x: 1650, y: 1650}), {ok: true, position: {x: 1600, y: 1600}, occupants: []},
+    "a body its creature was moved away from holds no space");
 });

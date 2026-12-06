@@ -1,0 +1,151 @@
+{
+  "_id": "phbagHuntingTrap",
+  "_key": "!items!phbagHuntingTrap",
+  "name": "Hunting Trap (Set)",
+  "type": "action",
+  "img": "icons/environment/traps/trap-jaw-steel.webp",
+  "system": {
+    "active": true,
+    "description": "<p>As a Utilize action, you can set a Hunting Trap, which is a sawtooth steel ring that snaps shut when a creature steps on a pressure plate in the center. The trap is affixed by a heavy chain to an immobile object, such as a tree or a spike driven into the ground. A creature that steps on the plate must succeed on a DC 13 Dexterity saving throw or take 1d4 Piercing damage and have its Speed reduced to 0 until the start of its next turn. Thereafter, until the creature breaks free of the trap, its movement is limited by the length of the chain (typically 3 feet). A creature can use its action to make a DC 13 Strength (Athletics) check, freeing itself or another creature within its reach on a success. Each failed check deals 1 Piercing damage to the trapped creature.</p>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-hunting-trap-set",
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          },
+          {
+            "capability": "hunting-trap",
+            "amount": 1
+          }
+        ]
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "cube",
+        "size": {
+          "value": 5,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": null,
+          "concentration": false,
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "once": "area",
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-hunting-trap-set:sprung",
+                "label": "Hunting Trap",
+                "costs": {
+                  "allOf": []
+                },
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "value": 13
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 1,
+                      "faces": 4
+                    },
+                    "damageType": "piercing",
+                    "provenance": "additional",
+                    "saveOutcomePolicy": {
+                      "success": "none",
+                      "failure": "full"
+                    }
+                  }
+                ],
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "effect",
+                    "name": "Trapped",
+                    "img": "icons/environment/traps/trap-jaw-steel.webp",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "speed-zero",
+                        "type": "ResourceCap",
+                        "data": {
+                          "resources": [
+                            "movement"
+                          ],
+                          "maximum": 0
+                        }
+                      }
+                    ],
+                    "duration": {
+                      "value": 1,
+                      "units": "rounds",
+                      "expiry": "turnStart"
+                    },
+                    "saveOutcomePolicy": "failure"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "label": "Hunting Trap (Set)"
+    },
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "hunting-trap-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "hunting-trap",
+          "label": "Hunting Trap",
+          "maximum": {
+            "type": "constant",
+            "value": 1
+          },
+          "recovery": "none"
+        }
+      }
+    ]
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "phbagHuntingTrap",
+        "type": "consumable",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "hunting-trap",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": [
+          "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
+        ]
+      },
+      "price": 5
+    }
+  }
+}

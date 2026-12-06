@@ -40,6 +40,7 @@
       "enchant": {
         "choiceId": "item",
         "key": "sword-of-life-stealing",
+        "attunement": true,
         "effects": [
           {
             "name": "Sword of Life Stealing",
@@ -73,7 +74,8 @@
                           "path": "attack.targetType",
                           "values": [
                             "construct",
-                            "undead"
+                            "undead",
+                            "object"
                           ]
                         }
                       }
@@ -91,7 +93,55 @@
       },
       "label": "Sword of Life Stealing"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-drain",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "extra:sword-of-life-stealing-natural-20"
+            ]
+          },
+          "policy": "always",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-sword-of-life-stealing-sword-of-life-stealing:drain",
+            "label": "Sword of Life Stealing",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "rider": {
+              "healing": [
+                {
+                  "id": "drain",
+                  "appliesTo": "source",
+                  "amount": {
+                    "damage": [
+                      "necrotic"
+                    ]
+                  },
+                  "healingType": "temporary"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
@@ -107,9 +157,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "drain: its user's Temporary Hit Points equal to the Necrotic damage taken on a 20 are by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

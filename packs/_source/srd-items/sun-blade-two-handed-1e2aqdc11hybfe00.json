@@ -87,6 +87,28 @@
           "modifierType": "untyped",
           "value": 2
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "sun-blade-undead",
+        "type": "ExtraDamage",
+        "data": {
+          "domains": [
+            "damage"
+          ],
+          "expression": {
+            "type": "dice",
+            "number": 1,
+            "faces": 8
+          },
+          "damageType": "radiant"
+        },
+        "predicate": {
+          "equals": {
+            "path": "attack.targetType",
+            "value": "undead"
+          }
+        }
       }
     ]
   },

@@ -139,3 +139,28 @@ test("a custom effect lasting some Long Rests carries the count to the applied e
   const resolved = resolveActionEffects({effects, targetResolution: {targetContexts: [{target, selected: true}]}, actionContext: {source: {}}});
   assert.equal(resolved.mutationPlans[0].definition.restsLeft, 3, "Actor#rest reads it there");
 });
+
+test("an amount of the Temporary Hit Points its Action gave (Armor of Agathys): the pool it set, 0 under a larger one", () => {
+  const armor = {id: "effect-1", type: "effect", name: "Armored", amount: {temporaryHealth: true}, temporaryHealthVanishes: true,
+    endsWhen: "temporaryHealthGone", ruleElements: []};
+  const definition = {...action({effects: [armor]}), healing: [{id: "ward", healingType: "temporary", expression: {type: "constant", value: 5}}]};
+  assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
+  const given = temp => plan(definition, {value: 30, max: 30, temp}).mutationPlans.find(entry => entry.type === "conditionEffect")?.definition;
+  assert.deepEqual([given(0).amount.value, given(0).temporaryHealthVanishes], [5, true], "it set 5");
+  assert.equal(given(3).amount.value, 5, "3 raised to 5: the 5 are its");
+  assert.equal(given(8)?.amount.value, 0, "8 kept: it gave none, yet it lands (its ending still watches the pool)");
+  // A drain's amount of 0 still gives nothing; only a pool given is exempt.
+  assert.deepEqual(stamped(plan(action({damage: [hit(0, "necrotic")], effects: [drain({damage: "all"})]}))), []);
+});
+
+test("an amount is exactly one of damage, formula or temporaryHealth, and temporaryHealthVanishes needs the pool", () => {
+  const refused = (effect) => validateActionDefinition(action({effects: [effect]})).errors.map(entry => entry.path);
+  assert.deepEqual(refused(drain({temporaryHealth: true})), []);
+  assert.deepEqual(refused(drain({temporaryHealth: true, damage: "all"})), ["effects.0.amount"]);
+  assert.deepEqual(refused(drain({temporaryHealth: 5})), ["effects.0.amount"]);
+  assert.deepEqual(refused(drain({temporaryHealth: true}, {temporaryHealthVanishes: true})), []);
+  assert.deepEqual(refused(drain({damage: "all"}, {temporaryHealthVanishes: true})), ["effects.0.temporaryHealthVanishes"]);
+  // Kept through both normalizations onto the applied effect's definition.
+  const [entry] = actionDefinitionToResolverInput(action({effects: [drain({temporaryHealth: true}, {temporaryHealthVanishes: true})]})).effects.conditions;
+  assert.equal(Object.values(entry.conditionDefinitions)[0].temporaryHealthVanishes, true);
+});

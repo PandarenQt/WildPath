@@ -3,19 +3,24 @@
  * magical and nonmagical Darkness), each with a range in feet, from its
  * grants (`GrantSense` RuleElements on its species, features, gear and effects). Its Token's vision follows them
  * (documents/token.mjs), and the rules read them: Truesight sees the Invisible, Blindsight sees without sight. See
- * Invisibility (the spell) sees the Invisible too, and nothing else.
+ * Invisibility (the spell) sees the Invisible too, and nothing else. `blindBeyond` is a limit, not a sense: the creature
+ * sees nothing beyond its range ("blind beyond this radius", a construct perceiving only by its Blindsight); 0 is no limit.
  */
 
-export const SENSES = Object.freeze(["darkvision", "blindsight", "tremorsense", "truesight", "devilsSight", "seeInvisibility"] as const);
+export const SENSES = Object.freeze(["darkvision", "blindsight", "tremorsense", "truesight", "devilsSight", "seeInvisibility",
+  "blindBeyond"] as const);
 export type Sense = typeof SENSES[number];
 export type Senses = Record<Sense, number>;
 
-/** Each sense's best range among `grants` (`{sense, range}`); 0 where none grants it. */
+/** Each sense's best range among `grants` (`{sense, range}`), the tightest `blindBeyond` limit; 0 where none grants it. */
 export function bestSenses(grants: ReadonlyArray<{sense?: string; range?: number}> = []): Senses {
   const senses = Object.fromEntries(SENSES.map(sense => [sense, 0])) as Senses;
   for ( const grant of grants ) {
     const sense = String(grant?.sense ?? "") as Sense;
-    if ( SENSES.includes(sense) ) senses[sense] = Math.max(senses[sense], Number(grant.range) || 0);
+    if ( !SENSES.includes(sense) ) continue;
+    const range = Number(grant.range) || 0;
+    if ( sense !== "blindBeyond" ) senses[sense] = Math.max(senses[sense], range);
+    else if ( range > 0 ) senses[sense] = senses[sense] ? Math.min(senses[sense], range) : range;
   }
   return senses;
 }
@@ -44,15 +49,19 @@ type Light = "light" | "dark" | "magicalDarkness" | "heavilyObscured";
  * Devil's Sight, or Truesight) reaching it; magical Darkness from one without Devil's Sight or Truesight reaching it,
  * and a creature inside magical Darkness sees nothing beyond it without them. A Heavily Obscured area (fog: Fog Cloud,
  * Cloudkill) hides those in it from every sight, and they see nothing out of it ("Blinded while trying to see something
- * in it"). Blindsight within range, or Tremorsense on a creature on the ground, ignores light and fog. `observerLight`,
+ * in it"). Blindsight within range, or Tremorsense on a creature on the ground, ignores light and fog. Beyond its
+ * `blindBeyond` range it sees nothing in any light, so the unseen rules apply there as in darkness. `observerLight`,
  * `observedLight`: where each stands (lightAt, or `heavilyObscured` in such an area).
  */
 export function obscured(observer: Perceiver | null | undefined, {distance = null, grounded = true, observerLight = "light",
   observedLight = "light"}: {distance?: number | null; grounded?: boolean; observerLight?: Light; observedLight?: Light} = {}): boolean {
-  if ( (observerLight === "light") && (observedLight === "light") ) return false;
   const senses = observer?.system?.senses ?? {};
+  const limit = Number(senses.blindBeyond) || 0;
+  const sightless = (limit > 0) && (distance !== null) && (distance > limit);
+  if ( !sightless && (observerLight === "light") && (observedLight === "light") ) return false;
   const reaches = (sense: Sense) => ((Number(senses[sense]) || 0) > 0) && ((distance === null) || (distance <= Number(senses[sense])));
   if ( reaches("blindsight") || (grounded && reaches("tremorsense")) ) return false;
+  if ( sightless ) return true;
   if ( (observerLight === "heavilyObscured") || (observedLight === "heavilyObscured") ) return true;
   const throughMagic = reaches("devilsSight") || reaches("truesight");
   if ( (observerLight === "magicalDarkness") || (observedLight === "magicalDarkness") ) return !throughMagic;

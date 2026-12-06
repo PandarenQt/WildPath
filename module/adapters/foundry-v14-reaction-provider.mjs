@@ -1,15 +1,32 @@
-import { actionDefinitionFromAction } from "../helpers/action-definitions.mjs";
+import { actionDefinitionFromAction, usedDefinition } from "../helpers/action-definitions.mjs";
 import { createReactionTrigger, reactionPolicyOf } from "../helpers/automation-events.mjs";
 import { commonAction } from "../helpers/common-actions.mjs";
-import { movementTracked } from "../helpers/combat.mjs";
-import { turnKey } from "./foundry-v14-persistent-areas.mjs";
+import { movementTracked, requiresContext } from "../helpers/combat.mjs";
+import { areaBarsReach, sceneAreas, turnKey } from "./foundry-v14-persistent-areas.mjs";
+import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { attackSight } from "./foundry-v14-senses.mjs";
-import { coverBetween, foundrySightCollision } from "./foundry-v14-cover.mjs";
+import { ineligibleTarget, placeContext, tokenSees } from "./foundry-v14-senses.mjs";
+import { tokensHostile } from "./foundry-v14-hostility.mjs";
+import { deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { alliedTokens } from "./foundry-v14-auras.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
-import { conditionsFrom, sourceRefDocument } from "../helpers/effect-sources.mjs";
+import { conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules } from "../helpers/effect-sources.mjs";
+import { bindRelated, evaluatePredicate } from "../helpers/predicates.mjs";
+import { actionTags } from "../helpers/rule-elements.mjs";
+import { replacedCosts } from "../helpers/action-configuration.mjs";
+import { isUnprepared } from "../helpers/spellcasting.mjs";
+/**
+ * An Item's own rules and its working bindings' (an Item enchantment, enabled and unsuppressed), `{{host}}` in them the
+ * Item (hostedRules), so a binding's reaction Trigger carrying its Action (a magic piece of ammunition's hit rider on
+ * `weapon:{{host}}`) is offered as the Item's own, never an Action to use by hand.
+ */
+function itemRules(item) {
+    return [...(item.system?.ruleElements ?? []), ...[...(item.effects ?? [])]
+            .filter(effect => effect.flags?.wildpath?.enchantment && !effect.disabled && !effect.isSuppressed)
+            .flatMap(effect => hostedRules(effect))];
+}
 const MOVEMENT_EVENT = "movement.transition-proposed";
 // The JS builders are untyped; these are the only places their shapes are asserted.
 const reactionTrigger = createReactionTrigger;
@@ -27,8 +44,8 @@ const definitionFor = actionDefinitionFromAction;
  * Production reaction services, derived from the world: every other Token on the acting Token's Scene whose
  * Actor has an active Item with a `Trigger` RuleElement of kind `reaction` becomes a reactor, for any event
  * (movement steps, `action.declared`, `attack.hit`, ...). The trigger's Action is the Item itself (an Action
- * Item) or the Action named by `data.reaction.actionId`. Reactors to movement also become observers: reach
- * in fields from that Action's reach range, hostility from Token dispositions. `{self}` stands for this
+ * Item) or the Action named by `data.reaction.actionId` (on an Action Item, another Action it answers with).
+ * Reactors to movement also become observers: reach in fields from that Action's reach range, hostility from tokensHostile. `{self}` stands for this
  * reactor's Token id in predicate paths (`event.data.relations.{self}.leavesReach`) and in `match` values
  * (`match: {targetTokenId: "{self}"}`: "an attack on me"). Each event's predicates also see every reactor's relation to
  * its source (`toSource.{self}`: relationsToSource).
@@ -39,8 +56,10 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
         const mover = context.token ?? resolve(context.intent?.tokenRef);
         if (!scene?.tokens || !mover)
             return {};
+        const turns = context.turned ?? [];
         const triggers = [];
         const observers = [];
+        const gates = [];
         // 2024 Disengage: the mover's movement provokes no Opportunity Attacks this turn; Flyby: none while it flies.
         const avoidance = mover.actor?.getOpportunityAttackAvoidance?.() ?? { always: false, movementModes: [] };
         const disengaged = (mover.actor?.statuses?.has("disengaged") === true) || avoidance.always;
@@ -52,28 +71,60 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
             // Its own Action's outcome (2014 Divine Smite: "when you hit"): only its triggers bound to `sourceTokenId: "{self}"`,
             // and those on itself (`targetTokenId: "{self}"`: Stone's Endurance when it falls or bleeds).
             if (token.id === mover.id) {
-                triggers.push(...ownActionReactions(token).map(entry => entry.trigger));
+                const own = ownActionReactions(token);
+                triggers.push(...own.map(entry => entry.trigger));
+                gates.push(...own.flatMap(entry => entry.gate ?? []));
                 continue;
             }
+            // One on another plane than the acting creature (planeOf: an Ethereal one, a Banished one's hidden Token) reacts to
+            // nothing it does, as neither can target the other.
+            if (planeOf(token.actor) !== planeOf(mover.actor))
+                continue;
             // A creature that can't make Opportunity Attacks (Staggering Blow) reacts to no movement.
             const staggered = token.actor.statuses?.has("no-opportunity-attacks") === true;
-            const reactions = tokenReactions(token).filter(entry => !((staggered || !tracked) && (entry.event === MOVEMENT_EVENT)));
+            // One made as an Opportunity Attack (`asOpportunity`: War Caster's spell) is gated as the common one, Disengage too.
+            const reactions = tokenReactions(token, { avoidedModes: avoidance.movementModes, scene }).filter(entry => !((staggered || !tracked) && (entry.event === MOVEMENT_EVENT)) && !(disengaged && (entry.data.asOpportunity === true)));
             // Every creature makes Opportunity Attacks (Baldur's Gate 3), unless an Item of its own reacts to movement,
             // even one switched off or set to Never.
             if (tracked && !disengaged && !staggered && !ownsMovementReaction(token))
                 reactions.push(...opportunityAttack(token, avoidance.movementModes));
             triggers.push(...reactions.map(entry => entry.trigger));
+            gates.push(...reactions.flatMap(entry => entry.gate ?? []));
             const watching = reactions.filter(entry => entry.event === MOVEMENT_EVENT);
+            // An `asOpportunity` reaction watches its creature's Opportunity Attack reach, not its own Action's range; a
+            // `besideOpportunity` one judges its own reach in its predicate, so it leaves the shared reach alone (0).
+            const opportunityReach = watching.some(entry => entry.data.asOpportunity === true) ? opportunityDefinition(token)?.definition : null;
             if (watching.length)
                 observers.push({
                     id: token.id,
                     token,
-                    reachFields: Math.max(...watching.map(entry => reachFields(entry.definition, scene))),
-                    context: { hostile: isHostile(token, mover) }
+                    reachFields: Math.max(...watching.map(entry => (entry.data.besideOpportunity === true) ? 0
+                        : reachFields(((entry.data.asOpportunity === true) ? opportunityReach : null) ?? entry.definition, scene))),
+                    context: { hostile: tokensHostile(token, mover) }
                 });
         }
+        // A lasting area's reach bar (`bars.attacks`: Antilife Shell) keeps a reaction from reaching across its edge as it keeps an
+        // Action (the authority's AreaBarredReach): one whose creature the event fixes (an Opportunity Attack's mover where its
+        // step starts, a Riposte's attacker) is not offered while the bar holds (`reachBarred.<key>`, worked out when read).
+        // shortcut: a reaction that picks its creature as it runs (`targetChoice` "creatures" or "around") is not judged; filter
+        // its pick (redirectCandidates) once a reach-barred pick matters.
+        const reachGates = [];
+        if (sceneAreas(scene).some(({ flag }) => flag.persistence?.bars?.attacks != null))
+            triggers.forEach((trigger, index) => {
+                const definition = trigger.reaction?.action;
+                const from = definition?.targetChoice?.from;
+                const owner = [...scene.tokens].find(token => token.id === trigger.owner?.tokenId);
+                if (!definition || !owner || ["self", "area"].includes(String(definition.targeting?.type))
+                    || ["self", "creatures", "around"].includes(String(from)))
+                    return;
+                const key = String(trigger.id).replace(/\./g, "_");
+                reachGates.push({ key, token: owner, definition });
+                const gate = { not: { equals: { path: `reachBarred.${key}`, value: true } } };
+                triggers[index] = { ...trigger, predicate: trigger.predicate ? { all: [trigger.predicate, gate] } : gate };
+            });
         // Each reactor's relation to the event's source (`toSource`), and to the first creature it damages or targets
-        // (`toTarget`, that creature itself as `self`: Interception, Cloud Rune); and that creature's effects by name
+        // (`toTarget`, that creature itself as `self`: Interception, Cloud Rune), and to the area its Action placed (`toArea`:
+        // relationsToArea); and that creature's effects by name
         // (`targetEffects.<slug>`: Protective Bond's other bonded creature) and creature type (`targetType`: a Smite's
         // Undead or Fiend), and the source's (`sourceType`); and the statuses it has from each reactor
         // (`targetFrom.{self}.<status>`: Superior Hunter's Prey's own Hunter's Mark), worked out only when a predicate reads them.
@@ -87,62 +138,110 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                             Object.defineProperty(targetFrom, token.id, { enumerable: true, get: () => (memo ??= target?.actor
                                     ? conditionsFrom(target.actor, token.actor) : {}) });
                     }
-                    return { toSource: relationsToSource(scene, event), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true }),
-                        targetFrom,
+                    // Each gated pick: whether a creature around it qualifies, other than the event's source, its first target and the
+                    // reactor (redirectChoice's own exclusions). A retarget's is around the creature its child acts on: the event's
+                    // target for a reaction to its own Action, else the event's source (createChildState).
+                    const sourceId = event?.source?.tokenId;
+                    const redirectable = {};
+                    for (const { key, spec, token } of gates) {
+                        let memo = null;
+                        const around = (spec.aroundTarget ? ((sourceId === token.id) ? targetId : sourceId) : (spec.around ?? token.id)) ?? null;
+                        Object.defineProperty(redirectable, key, { enumerable: true, get: () => (memo ??= redirectTokens(scene, { around, viewer: token.id,
+                                range: Number(spec.range) || 5, notHostile: spec.notHostile === true, notAllied: spec.notAllied === true, eligible: spec.eligible ?? null, turns,
+                                exclude: spec.exclude ?? [sourceId, targetId, token.id].filter((id) => !!id) }).length > 0) });
+                    }
+                    const reachBarred = {};
+                    for (const { key, token, definition } of reachGates) {
+                        let memo = null;
+                        Object.defineProperty(reachBarred, key, { enumerable: true, get: () => (memo ??= reachBarredFor(scene, token, definition, event)) });
+                    }
+                    return { toSource: relationsToSource(scene, event, { turns }), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true, turns }),
+                        toArea: relationsToArea(scene, event),
+                        targetFrom, redirectable, reachBarred,
                         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
                             .map(effect => [slug(effect.name), true])),
                         targetType: target?.actor?.system?.details?.type || null,
+                        // That creature's Hit Points as they stand now (`targetHealth.value`; on `attack.hit`, before its damage: "a creature
+                        // that has fewer than 100 Hit Points"), null with no creature, so a number check on it fails.
+                        targetHealth: healthOf(target?.actor?.system),
                         // The creature type of the event's source (`sourceType`: Holy Aura's Fiend or Undead attacker).
                         sourceType: [...scene.tokens].find(token => token.id === event?.source?.tokenId)?.actor?.system?.details?.type || null };
                 } },
             ...(observers.length ? { movement: { observers } } : {}) } : {};
     };
 }
+/**
+ * Whether a lasting area's reach bar keeps `token`'s reaction (`definition`) from its creature on `event` (reactionTargetTokenId),
+ * judged where a moving creature's step starts (`event.data.previous`), not where its Token is.
+ */
+function reachBarredFor(scene, token, definition, event) {
+    const targetId = reactionTargetTokenId(definition, token.id, event);
+    const target = targetId ? [...scene.tokens].find(entry => entry.id === targetId) ?? null : null;
+    const step = (targetId === event?.source?.tokenId)
+        ? (event?.data?.previous?.fields ?? null) : null;
+    return !!target && !!areaBarsReach(token, target, definition, { targetFields: step });
+}
+/** A creature's Hit Points, `{value, max, temp}` from `system.resources.health`, or null when it has none. */
+const healthOf = (system) => {
+    const health = system?.resources?.health;
+    return health ? { value: health.value ?? null, max: health.max ?? null, temp: health.temp ?? 0 } : null;
+};
 /** A name as a key: lower case, words joined by hyphens ("Bonded" → "bonded"). */
 const slug = (name) => String(name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /**
  * The reactions an effect on its creature gives it (a Trigger carrying its own Action, `data.action`: Protective Bond on
  * Emboldening Bond's "Bonded"), each as an Item of its own so it is offered like any other. One naming `giverItem` is
- * there only while the creature that gave the effect has that feature (its identifier: "protective-bond").
+ * there only while the creature that gave the effect has that feature (its identifier: "protective-bond"), read as the
+ * predicate `{related: {creature: "giver", predicate: {hasFeature}}}`; a `related` part of its trigger predicate is judged
+ * now, on the effect's giver (bindRelated: Expansive Bond's 60 feet), as the event's context names neither.
  */
 export function effectReactionItems(actor, { fromUuidSync = globalThis.fromUuidSync } = {}) {
     return [...(actor.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed).flatMap(effect => (effect.system?.ruleElements ?? []).filter(element => (element.type === "Trigger") && element.data?.action)
         .flatMap(element => {
         const { action, giverItem, policy, ...data } = element.data;
-        const sourceRef = effect.flags?.wildpath?.conditionEffect?.sourceRef;
-        const giver = (sourceRef && (giverItem || action.save?.dc) ? sourceRefDocument(sourceRef, { fromUuidSync }) : null);
-        if (giverItem) {
-            const items = [...((giver?.items ?? giver?.actor?.items) ?? [])];
-            if (!items.some(item => (item.system?.active !== false) && (item.flags?.wildpath?.source?.identifier === giverItem)))
-                return [];
-        }
-        // A save at the DC of the creature that gave the effect (Sanctuary's: its caster's spell save DC), worked out now.
-        const dc = (action.save?.dc ?? null);
-        const source = (giver?.actor ?? giver);
-        const fixed = (dc?.fromSource && dc.valueExpression && source)
-            ? Number(evaluateValueExpression(dc.valueExpression, { actor: source, actorSystem: source.system }).value) : null;
-        if (dc?.fromSource && !Number.isFinite(fixed))
+        // Its giver as every other rule on the effect reads it (its sourceRef, else its originRef).
+        const giver = () => effectGiverActor(effect, fromUuidSync);
+        const related = { actor, related: { giver } };
+        const judge = evaluatePredicate;
+        if (giverItem && !judge({ related: { creature: "giver", predicate: { hasFeature: giverItem } } }, related).ok)
             return [];
-        const fixedDC = Number.isFinite(fixed) ? { ...action, save: { ...action.save, dc: { value: fixed } } } : action;
-        // Its effect's level where the Action names it (`"{{level}}"`: Mirror Image's d6 for each duplicate left).
-        const definition = JSON.parse(JSON.stringify(fixedDC).replaceAll("\"{{level}}\"", String(Number(effect.system?.level) || 1)));
+        for (const key of ["triggerPredicate", "eventPredicate"]) {
+            if (data[key])
+                data[key] = bindRelated(data[key], related);
+        }
+        // Its giver's DC worked out now, and its effect's level (effectActionDefinition); none without a giver to read.
+        const definition = effectActionDefinition(effect, action, { fromUuidSync });
+        if (!definition)
+            return [];
         return [{ id: `${effect.id}-${String(element.id ?? "reaction")}`, type: "action", name: String(action.label ?? effect.name ?? ""),
                 system: { active: true, definition: definition, ruleElements: [{ ...element, data }] },
                 // One that is no choice (Sanctuary's ward) is used at once (`policy: "always"`).
                 ...(policy ? { flags: { wildpath: { reactionPolicy: policy } } } : {}) }];
     }));
 }
-function tokenReactions(token) {
+/** Whether an Action's own `requires` holds, read as the bar and the authority read it (its creature, and where its Token stands). */
+function requiresChecker(token) {
+    const actor = token.actor;
+    let place = null;
+    return (definition) => !definition.requires || evaluatePredicate(definition.requires, { ...requiresContext(actor), ...(place ??= placeContext(token)),
+        actorSystem: actor.system ?? null, tags: definition.tags ?? [] }).ok;
+}
+function tokenReactions(token, { avoidedModes = [], scene } = {}) {
     const actor = token.actor;
     const items = [...(actor.items ?? []), ...effectReactionItems(actor)];
-    return items.flatMap(item => {
-        if (item.system?.active === false)
-            return [];
-        // A magic item's reaction needs its item equipped and, when it needs attunement, attuned (2024), as using it does.
+    // A magic item's reaction needs its item equipped and, when it needs attunement, attuned (2024), as using it does; a
+    // spell its creature has not prepared is not cast as a reaction either (Item#use refuses it by hand).
+    const usable = (item) => {
+        if ((item.system?.active === false) || isUnprepared(item))
+            return false;
         const gear = item.flags?.wildpath?.grantedBy ? items.find(entry => entry.id === item.flags?.wildpath?.grantedBy) : null;
-        if (gear && ((gear.system?.active === false) || (gear.system?.attunement === "required")))
+        return !(gear && ((gear.system?.active === false) || (gear.system?.attunement === "required")));
+    };
+    const requiresMet = requiresChecker(token);
+    return items.flatMap(item => {
+        if (!usable(item))
             return [];
-        return (item.system?.ruleElements ?? []).flatMap(element => {
+        return itemRules(item).flatMap(element => {
             const data = (element.data ?? {});
             if ((element.type !== "Trigger") || (element.enabled === false))
                 return [];
@@ -151,72 +250,142 @@ function tokenReactions(token) {
                 return [];
             // A common Action (Retaliation's `commonAction: "opportunity"`: its first melee attack or Unarmed Strike), else
             // the Action it carries (`data.action`: a feature's reaction that is no Action to use by hand, Fanatical Focus's refill),
-            // the Item itself or the Action it names.
+            // the Item itself or the Action it names. `eachAction` (a predicate over each Action's `actionTags` and the Action
+            // itself, `action.targeting.count`): one option for every usable Action Item of its creature that matches (War Caster's
+            // one-action spells at one creature), each its own trigger.
             const localize = (key) => globalThis.game?.i18n?.localize(key) ?? key;
-            const actionItem = data.commonAction ? common(actor, String(data.commonAction), { localize })
-                : data.action ? { id: item.id, type: "action", system: { active: true, definition: data.action },
-                    ...(data.policy ? { flags: { wildpath: { reactionPolicy: String(data.policy) } } } : {}) }
-                    : item.type === "action" ? item
-                        : items.find(entry => (entry.type === "action")
-                            && (entry.system?.definition?.id === data.reaction?.actionId));
-            const definition = actionItem ? definitionFor(actionItem) : null;
-            if (!definition?.ok || !definition.definition)
+            const actionId = data.reaction?.actionId;
+            const named = actionId ? items.find(entry => (entry.type === "action") && (entry.system?.definition?.id === actionId)) : undefined;
+            // An Action Item whose Trigger names another Action of its creature answers with that one (Reflexive Antennae: its
+            // Antennae attack), as its Item and at its Item's costs; naming none or itself, it is its own Action.
+            const answers = !data.eachAction && !data.commonAction && !data.action && (item.type === "action") && Boolean(named) && (named !== item);
+            const actionItems = data.eachAction ? items.filter(entry => (entry !== item) && (entry.type === "action") && usable(entry))
+                : [data.commonAction ? common(actor, String(data.commonAction), { localize, meets: requiresMet })
+                        : data.action ? { id: item.id, type: "action", system: { active: true, definition: data.action },
+                            ...(data.policy ? { flags: { wildpath: { reactionPolicy: String(data.policy) } } } : {}) }
+                            : (item.type === "action") && !answers ? item : named];
+            const carrying = answers ? definitionFor(item) : null;
+            // Not while the answering Action's own Item could not be used (inactive, its gear unequipped).
+            if (answers && (!carrying?.ok || !usable(named)))
                 return [];
-            // Offered under its Item's name: "Retaliation (Dagger)", not "Opportunity Attack (Dagger)".
-            if (data.commonAction)
-                definition.definition = { ...definition.definition,
-                    label: String(actionItem.name ?? "")
-                        .replace(localize("WILDPATH.COMMON.OpportunityAttack"), String(item.name ?? "")) };
-            // A common Action a feature gives as part of something else costs nothing of its own (Grappler's Punch and Grab: the
-            // Grapple a hit brings, beside its damage).
-            if (data.commonAction && data.free)
-                definition.definition = { ...definition.definition, costs: { allOf: [] } };
-            // Only one made as an Opportunity Attack (`opportunity`: Sentinel's) says it is one; Retaliation's melee attack doesn't.
-            if (data.commonAction && (data.opportunity !== true))
-                definition.definition = { ...definition.definition,
-                    tags: (definition.definition.tags ?? []).filter(tag => tag !== "opportunity") };
-            // A reaction set to "Never" is not offered; one set to "Always" is used without asking (its Item's setting).
-            const policy = policyOf(data.commonAction ? item : actionItem);
-            if (policy === "never")
-                return [];
-            // Only while its creature has a status (Brutal Strike: Reckless Attack's "reckless").
-            if (data.whileStatus && !actor.statuses?.has(String(data.whileStatus)))
-                return [];
-            // Only on its creature's own turn in combat (`ownTurn`: "on each of your turns", Divine Fury), so not on an
-            // Opportunity Attack's hit on another creature's turn. Outside combat, any time.
-            const fight = globalThis.game?.combat;
-            if (data.ownTurn && fight?.started && (fight.combatant?.tokenId !== token.id))
-                return [];
-            // Only while its creature has a feature (Improved Blessed Strikes' heal: its Potent Spellcasting option), as `hasFeature`.
-            if (data.whileFeature && !items.some(entry => (entry.system?.active !== false)
-                && (entry.flags?.wildpath?.source?.identifier === data.whileFeature)))
-                return [];
-            // Not one its rules forbid it (`Forbid`: a Silenced wizard's Shield, a Spell Taxed caster's spells).
-            if (actor.forbiddingRule?.(definition.definition))
-                return [];
-            // Once a turn (Stunning Strike): not offered again this combat turn; its use records it (`metadata.once`).
-            // Options sharing a key (`onceKey`: Cunning Strike's three) are one use between them.
-            const once = (data.once === "turn") ? onceThisTurn(actor, String(data.onceKey ?? `${item.id}-${String(element.id ?? "trigger")}`)) : null;
-            if (once?.used)
-                return [];
-            const trigger = reactionTrigger({
-                id: `reaction:${token.id}:${item.id}:${String(element.id ?? "trigger")}`,
-                event,
-                match: bindSelfValues(data.match ?? { phase: "interrupt" }, token.id),
-                actorId: actor.uuid,
-                tokenId: token.id,
-                action: definition.definition,
-                actionId: definition.definition.id ?? null,
-                // Offered only when its Action's own costs can be paid (a Reaction, or none for a Divine Smite).
-                cost: definition.definition.costs ?? null,
-                // A reaction to its own Action comes after its targets' (a Parry may turn the hit into a miss first).
-                ...((data.match?.sourceTokenId === "{self}") ? { priority: 200 } : {}),
-                predicate: bindSelf(data.triggerPredicate ?? data.eventPredicate ?? null, token.id),
-                ...(policy === "always" ? { metadata: { reactionPolicy: policy } } : {}),
-                // `uses`: how many of the options sharing its key its creature may take in one window (Improved Cunning Strike: 2).
-                ...(once ? { payload: { once: { key: once.key, turn: once.turn, uses: usesOf(data.uses, actor) } } } : {})
+            return actionItems.flatMap(actionItem => {
+                const definition = actionItem ? definitionFor(actionItem) : null;
+                if (!definition?.ok || !definition.definition)
+                    return [];
+                // A target count its creature's level decides is read as it is now (Eldritch Blast: one beam below 5th level).
+                const targeting = definition.definition.targeting;
+                const count = (targeting?.count && (typeof targeting.count === "object"))
+                    ? evaluateValueExpression(targeting.count, { actor, actorSystem: actor.system }).value : targeting?.count;
+                if (data.eachAction && !evaluatePredicate(data.eachAction, { tags: actionTags(definition.definition),
+                    action: targeting ? { ...definition.definition, targeting: { ...targeting, count } } : definition.definition }).ok)
+                    return [];
+                // Its Action only while it could be used at all (`requires`: Telekinesis (Again) only while its Telekinesis runs,
+                // Sword of Wounding's save only through its working binding), and an answering Item's own too.
+                if (!requiresMet(definition.definition) || (answers && !requiresMet(carrying.definition)))
+                    return [];
+                // Offered under its feature's name: "War Caster (Fire Bolt)".
+                if (data.eachAction)
+                    definition.definition = { ...definition.definition,
+                        label: `${String(item.name ?? "")} (${String(definition.definition.label ?? actionItem.name ?? "")})` };
+                // The answering Action as another Action uses it (usedDefinition: its economy free, a limited pool's charge kept),
+                // paid with its carrying Item's costs beside that charge, each way to pay with each of the carrying Item's, and
+                // offered under both names: "Reflexive Antennae (Antennae)".
+                if (answers) {
+                    const used = usedDefinition(definition.definition, {});
+                    const ways = (costs) => (costs?.anyOf
+                        ?? [costs?.allOf ?? []]);
+                    const joined = ways(used.costs).flatMap(kept => ways(carrying.definition.costs).map(own => [...kept, ...own]));
+                    definition.definition = { ...used, costs: (joined.length === 1) ? { allOf: joined[0] } : { anyOf: joined },
+                        label: `${String(item.name ?? "")} (${String(definition.definition.label ?? actionItem.name ?? "")})` };
+                }
+                // Its Action paid otherwise (`replaceCost: {from, to}`, as the `replace-cost` configuration effect): War Caster's
+                // one-action spell cast with the Reaction instead. The spell's slot is still its own configuration's.
+                if (data.replaceCost)
+                    definition.definition = { ...definition.definition,
+                        costs: replacedCosts(definition.definition.costs, data.replaceCost) };
+                // Offered under its Item's name: "Retaliation (Dagger)", not "Opportunity Attack (Dagger)".
+                if (data.commonAction)
+                    definition.definition = { ...definition.definition,
+                        label: String(actionItem.name ?? "")
+                            .replace(localize("WILDPATH.COMMON.OpportunityAttack"), String(item.name ?? "")) };
+                // A common Action a feature gives as part of something else costs nothing of its own (Grappler's Punch and Grab: the
+                // Grapple a hit brings, beside its damage).
+                if (data.commonAction && data.free)
+                    definition.definition = { ...definition.definition, costs: { allOf: [] } };
+                // Only one made as an Opportunity Attack (`opportunity`: Sentinel's) says it is one; Retaliation's melee attack doesn't.
+                if (data.commonAction && (data.opportunity !== true))
+                    definition.definition = { ...definition.definition,
+                        tags: (definition.definition.tags ?? []).filter(tag => tag !== "opportunity") };
+                // A reaction set to "Never" is not offered; one set to "Always" is used without asking (its Item's setting).
+                const policy = policyOf((data.commonAction || data.eachAction || answers) ? item : actionItem);
+                if (policy === "never")
+                    return [];
+                // Only while its creature has a status (Brutal Strike: Reckless Attack's "reckless").
+                if (data.whileStatus && !actor.statuses?.has(String(data.whileStatus)))
+                    return [];
+                // Only on its creature's own turn in combat (`ownTurn`: "on each of your turns", Divine Fury), so not on an
+                // Opportunity Attack's hit on another creature's turn. Outside combat, any time.
+                const fight = globalThis.game?.combat;
+                if (data.ownTurn && fight?.started && (fight.combatant?.tokenId !== token.id))
+                    return [];
+                // Only while its creature has a feature (Improved Blessed Strikes' heal: its Potent Spellcasting option), as `hasFeature`,
+                // or any one of a list (Giants' Bane: a Belt of Giant Strength or Gauntlets of Ogre Power); an Item that needs
+                // attunement counts only when attuned, as its own rules do.
+                const features = [data.whileFeature].flat();
+                if (data.whileFeature && !items.some(entry => (entry.system?.active !== false) && (entry.system?.attunement !== "required")
+                    && features.includes(entry.flags?.wildpath?.source?.identifier)))
+                    return [];
+                // Not one its rules forbid it (`Forbid`: a Silenced wizard's Shield, a Spell Taxed caster's spells).
+                if (actor.forbiddingRule?.(definition.definition))
+                    return [];
+                // Once a turn (Stunning Strike): not offered again this combat turn; its use records it (`metadata.once`).
+                // Options sharing a key (`onceKey`: Cunning Strike's three) are one use between them. A key with no `once` only
+                // lets its options be taken one after another in the same window, up to `uses` (Rend Mind's free and paid uses on one
+                // hit), and records nothing (no turn).
+                const once = (data.once === "turn") ? onceThisTurn(actor, String(data.onceKey ?? `${item.id}-${String(element.id ?? "trigger")}`))
+                    : (data.onceKey ? { key: String(data.onceKey).replace(/\./g, "_"), turn: null, used: false } : null);
+                if (once?.used)
+                    return [];
+                // `asOpportunity`: offered exactly when its creature's Opportunity Attack could be (a hostile creature's own movement
+                // out of its reach, not under Disengage nor in a mode the mover avoids them in), its own predicate beside that; and
+                // only while the mover, where it starts the step, is within its own Action's range (a touch spell from a glaive's reach).
+                const limit = ((data.asOpportunity === true) && scene) ? rangeFields(definition.definition, scene) : null;
+                const opportunity = (data.asOpportunity === true) ? (limit === null ? opportunityPredicate(avoidedModes)
+                    : { all: [opportunityPredicate(avoidedModes), { atMost: { path: "event.data.relations.{self}.before", value: limit } }] }) : null;
+                // A reaction picking a creature around it is offered only while one qualifies (Q47: `redirectable.<key>`, worked out
+                // when read by redirectTokens, with the exclusions its pick uses).
+                const spec = pickAround(definition.definition);
+                const gate = spec ? { key: `${token.id}-${item.id}-${String(element.id ?? "trigger")}${data.eachAction ? `-${actionItem.id}` : ""}`
+                        .replace(/\./g, "_"), spec } : null;
+                // A `related` part (its creature's summoner) judged now: the event's context does not name its creature.
+                const ownPredicate = bindRelated(data.triggerPredicate ?? data.eventPredicate ?? null, { actor, owner: item });
+                // `besideOpportunity`: offered when the mover enters its own Action's reach (Reactive Strike's glaive watches 10 ft
+                // where its dagger Opportunity Attack watches 5), judged on the step's distances, not the shared observer's reach.
+                const own = ((data.besideOpportunity === true) && scene) ? reachFields(definition.definition, scene) : null;
+                const entering = (own === null) ? null : { all: [{ not: { atMost: { path: "event.data.relations.{self}.before", value: own } } },
+                        { atMost: { path: "event.data.relations.{self}.after", value: own } }] };
+                const gated = entering ? (ownPredicate ? { all: [entering, ownPredicate] } : entering) : ownPredicate;
+                const predicate = opportunity ? (gated ? { all: [opportunity, gated] } : opportunity) : gated;
+                const trigger = reactionTrigger({
+                    id: `reaction:${token.id}:${item.id}:${String(element.id ?? "trigger")}${data.eachAction ? `:${actionItem.id}` : ""}`,
+                    event,
+                    match: bindSelfValues(data.match ?? { phase: "interrupt" }, token.id),
+                    actorId: actor.uuid,
+                    tokenId: token.id,
+                    action: definition.definition,
+                    actionId: definition.definition.id ?? null,
+                    // Offered only when its Action's own costs can be paid (a Reaction, or none for a Divine Smite).
+                    cost: definition.definition.costs ?? null,
+                    // A reaction to its own Action comes after its targets' (a Parry may turn the hit into a miss first).
+                    ...((data.match?.sourceTokenId === "{self}") ? { priority: 200 } : {}),
+                    predicate: bindSelf(gate ? { all: [...(predicate ? [predicate] : []), { equals: { path: `redirectable.${gate.key}`, value: true } }] }
+                        : predicate, token.id),
+                    ...(policy === "always" ? { metadata: { reactionPolicy: policy } } : {}),
+                    // `uses`: how many of the options sharing its key its creature may take in one window (Improved Cunning Strike: 2).
+                    ...(once ? { payload: { once: { key: once.key, turn: once.turn, uses: usesOf(data.uses, actor) } } } : {})
+                });
+                return [{ trigger, event, definition: definition.definition, data, ...(gate ? { gate: { ...gate, token } } : {}) }];
             });
-            return [{ trigger, event, definition: definition.definition, data }];
         });
     });
 }
@@ -254,34 +423,58 @@ function usesOf(uses, actor) {
         : Number(uses);
     return Math.max(Math.trunc(Number(value) || 1), 1);
 }
-/** Whether any Item of `token`'s creature has a reaction to movement, active or not. */
+/**
+ * Whether any Item of `token`'s creature has a reaction to movement, active or not; one offered beside its Opportunity
+ * Attack (`asOpportunity`, or `besideOpportunity`: Reactive Strike's attack on a creature entering its reach) does not count.
+ */
 function ownsMovementReaction(token) {
     return [...(token.actor?.items ?? [])].some(item => (item.system?.ruleElements ?? []).some(element => (element.type === "Trigger")
-        && (element.data?.kind === "reaction") && (element.data?.event === MOVEMENT_EVENT)));
+        && (element.data?.kind === "reaction") && (element.data?.event === MOVEMENT_EVENT)
+        && (element.data?.asOpportunity !== true) && (element.data?.besideOpportunity !== true)));
+}
+/** An Opportunity Attack's trigger, never against movement in `avoidedModes` (Flyby's flight). */
+function opportunityPredicate(avoidedModes) {
+    return avoidedModes.length ? { all: [...OPPORTUNITY_PREDICATE.all,
+            { not: { oneOf: { path: "event.data.movementMode", values: [...avoidedModes] } } }] } : OPPORTUNITY_PREDICATE;
+}
+/** The common Opportunity Attack Action of `token`'s creature and that Action, or null. */
+function opportunityDefinition(token) {
+    const localize = (key) => globalThis.game?.i18n?.localize(key) ?? key;
+    const action = common(token.actor, "opportunity", { localize, meets: requiresChecker(token) });
+    const definition = action ? definitionFor(action) : null;
+    return action && definition?.ok && definition.definition ? { action, definition: definition.definition } : null;
 }
 /** The common Opportunity Attack of `token`'s creature, unless it is set to Never; never against movement in `avoidedModes`. */
 function opportunityAttack(token, avoidedModes = []) {
-    const localize = (key) => globalThis.game?.i18n?.localize(key) ?? key;
-    const action = common(token.actor, "opportunity", { localize });
-    const definition = action ? definitionFor(action) : null;
-    const policy = action ? policyOf(action) : "never";
-    if ((policy === "never") || !definition?.ok || !definition.definition)
+    const found = opportunityDefinition(token);
+    const policy = found ? policyOf(found.action) : "never";
+    if (!found || (policy === "never"))
         return [];
+    const { definition } = found;
     const trigger = reactionTrigger({
         id: `reaction:${token.id}:common-opportunity`,
         event: MOVEMENT_EVENT,
         match: { phase: "interrupt" },
         actorId: token.actor.uuid,
         tokenId: token.id,
-        action: definition.definition,
-        actionId: definition.definition.id ?? null,
-        predicate: bindSelf(avoidedModes.length ? { all: [...OPPORTUNITY_PREDICATE.all,
-                { not: { oneOf: { path: "event.data.movementMode", values: [...avoidedModes] } } }] } : OPPORTUNITY_PREDICATE, token.id),
+        action: definition,
+        actionId: definition.id ?? null,
+        predicate: bindSelf(opportunityPredicate(avoidedModes), token.id),
         ...(policy === "always" ? { metadata: { reactionPolicy: policy } } : {})
     });
-    return [{ trigger, event: MOVEMENT_EVENT, definition: definition.definition, data: {} }];
+    return [{ trigger, event: MOVEMENT_EVENT, definition, data: {} }];
 }
 /** Reach in grid fields from the reaction Action's reach range (5 ft by default). */
+/**
+ * The farthest its Action reaches, in whole grid fields, as the pipeline's range stage measures it (touch or reach: its
+ * distance; ranged: its long range, else normal); null for any other range (no limit here).
+ */
+function rangeFields(definition, scene) {
+    const range = (definition.range ?? {});
+    const feet = ["touch", "reach"].includes(range.type ?? "") ? ((range.distance ?? range.normal)?.value ?? 5)
+        : (range.type === "ranged") ? (range.long ?? range.normal ?? range.distance)?.value : null;
+    return Number.isFinite(feet) ? Math.floor(Number(feet) / (Number(scene.grid?.distance) || 5)) : null;
+}
 function reachFields(definition, scene) {
     const range = (definition.range ?? {});
     const feet = (range.type === "reach") && Number.isFinite(range.distance?.value) ? range.distance.value : 5;
@@ -290,11 +483,12 @@ function reachFields(definition, scene) {
 }
 /**
  * Each Token's relation to `event`'s source, by Token id, worked out when a predicate reads it (`toSource.<id>`):
- * `hostile` (dispositions), `distance` in feet between their spaces, and `sees`: it perceives the source (Blinded,
- * Invisible, light: attackSight) and a wall blocking sight doesn't hide it entirely (Total Cover). Nothing for an event
+ * `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
+ * Invisible, light, and a wall blocking sight hiding it entirely), and `controlledBy`: the source's creature is one of
+ * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer). Nothing for an event
  * without a source Token on the Scene, so a predicate reading it fails (no "creature you can see").
  */
-export function relationsToSource(scene, event, { includeSource = false } = {}) {
+export function relationsToSource(scene, event, { includeSource = false, turns = [] } = {}) {
     const sourceId = (event?.source?.tokenId ?? event?.tokenId);
     const tokens = [...(scene.tokens ?? [])];
     const source = sourceId ? tokens.find(token => token.id === sourceId) : null;
@@ -317,21 +511,90 @@ export function relationsToSource(scene, event, { includeSource = false } = {}) 
                 const to = footprintOf(token);
                 const fields = (from && to) ? footprintDistance(from, to) : NaN;
                 const distance = Number.isFinite(fields) ? fields * fieldDistance : null;
-                const collides = foundrySightCollision(scene);
-                const walled = collides ? coverBetween({ source: token, target: source, collides }) === "total" : false;
-                const sees = !walled && attackSight({ attacker: token.actor, target: source.actor, attackerToken: token,
-                    targetToken: source, distance }).seesTarget;
+                const sees = tokenSees(scene, token, source, { distance });
                 // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
-                memo = { hostile: isHostile(token, source), distance, sees, undeceived: piercesIllusion(source.actor, { distance }) };
+                memo = { hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor, { distance }),
+                    controlledBy: (token.actor.system?.companion?.controllers ?? []).includes(source.actor.uuid) };
                 return memo;
             } });
     }
     return relations;
 }
-/** Friendly and hostile Tokens are hostile to each other; neutral Tokens are hostile to no one. */
-function isHostile(token, mover) {
-    return ((token.disposition ?? 0) * (mover.disposition ?? 0)) < 0;
+/**
+ * Each Token's distance in feet to where `event`'s Action placed its area (`toArea.<id>.distance`, wave E B14: a Robe of
+ * Eyes' "a Daylight spell cast within 5 feet of the robe"): from its space to the field holding the area's origin, its
+ * first point (a radial area's centre), the nearest of the fields meeting there when that point is a grid corner. Worked
+ * out when a predicate reads it; nothing for an Action with no area, so a predicate reading it fails.
+ */
+export function relationsToArea(scene, event) {
+    const origin = event?.data?.areaPoints?.[0];
+    const relations = {};
+    if (!origin)
+        return relations;
+    const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
+    const fields = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => grid.pointToField({ x: origin.x + dx, y: origin.y + dy }))
+        .filter(result => result.ok).map(result => ({ topology: result.topology, fields: [result.field] }));
+    const fieldDistance = Number(scene.grid?.distance) || 5;
+    for (const token of scene.tokens ?? []) {
+        if (!token.actor)
+            continue;
+        let memo = null;
+        Object.defineProperty(relations, token.id, { enumerable: true, get() {
+                if (memo)
+                    return memo;
+                const own = grid.tokenToFootprint(token);
+                const apart = own.ok ? fields.map(to => footprintDistance(own.footprint, to))
+                    .filter(Number.isFinite) : [];
+                memo = { distance: apart.length ? Math.min(...apart) * fieldDistance : null };
+                return memo;
+            } });
+    }
+    return relations;
 }
+/**
+ * The creatures on `scene` a reaction may pick (Cloud Rune, Redirect Attack, Superior Hunter's Prey): those within `range`
+ * feet of the Token `around`, by the distance between their spaces, other than it and `exclude`, never a Token the GM hides
+ * (its player mustn't learn of it, even by name) or a dead creature; with `notHostile`, none hostile to its own creature
+ * `viewer` (`around` when not given; tokensHostile with an Action's own `turns`: "an ally", a neutral creature counting
+ * until it turns hostile); with `notAllied`, none of its allies (alliedTokens, by disposition: a used Action's "pick", Q148
+ * default); with `eligible`, only those its predicate admits (ineligibleTarget, `viewer` as its source: "a
+ * Small or Medium ally" is `{oneOf: {path: "size", values: [...]}}`, "that you can see" `seenBySource`). The runtime's
+ * redirectCandidates and a pick's offer gate (`redirectable`) both read it, so the prompt and the pick agree.
+ */
+export function redirectTokens(scene, { around, viewer = null, range = 5, exclude = [], notHostile = false, notAllied = false, eligible = null, turns = [] } = {}) {
+    const tokens = [...(scene?.tokens ?? [])];
+    const from = around ? tokens.find(token => token.id === around) ?? null : null;
+    if (!scene || !from)
+        return [];
+    const own = (viewer ? tokens.find(token => token.id === viewer) : null) ?? from;
+    const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
+    const footprintOf = (token) => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; };
+    const origin = footprintOf(from);
+    const within = (token) => {
+        const to = origin ? footprintOf(token) : null;
+        return !!to && (footprintDistance(origin, to) * (Number(scene.grid?.distance) || 5) <= Number(range));
+    };
+    return tokens.filter(token => token.actor && (token.id !== from.id) && !exclude.includes(token.id) && (token.hidden !== true)
+        && !deadCreature(token.actor) && !(notHostile && tokensHostile(own, token, null, turns))
+        && !(notAllied && alliedTokens(own, token)) && within(token)
+        && !ineligibleTarget(eligible, token, own));
+}
+/**
+ * What a reaction picks from the creatures around it (redirectChoice), when it needs one there to be offered: a redirect
+ * to a creature it chooses (not its own, nor given Tokens), a retarget, or a reaction's target among creatures in range
+ * (not with itself among them). Null otherwise.
+ */
+const pickAround = (definition) => {
+    const redirect = definition.rider?.redirectDamage;
+    if (redirect)
+        return ((redirect.to !== "self") && !redirect.tokenIds && !redirect.includeSelf) ? redirect : null;
+    const retarget = definition.retarget;
+    if (retarget)
+        return { range: retarget.range, eligible: retarget.eligible, aroundTarget: true };
+    const choice = definition.targetChoice;
+    return ((choice?.from === "creatures") && !choice.includeSelf) ? { range: choice.range, eligible: choice.eligible, exclude: [],
+        notAllied: choice.notAllied === true } : null;
+};
 /** Replace `{self}` in predicate `path`s with this reactor's observer id. */
 export function bindSelf(predicate, observerId) {
     if (Array.isArray(predicate))

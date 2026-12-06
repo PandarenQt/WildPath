@@ -162,8 +162,9 @@ add `resize` as a WildPath `movementKind`.
 - `stepCostPolicy`: returns the cost of a transition.
 
 The Foundry movement authority supplies the runtime's own for voluntary movement: creatures' spaces
-(`creatureOccupancyPolicy`), Frightened (`directedMovementPolicy`) and Difficult Terrain (`difficultTerrainPolicy`,
-with `creatureSpaceTerrainPolicy`). They can later express walls, squeezing, or movement-mode restrictions. They are not persisted inside `MovementPath`, and the
+(`creatureOccupancyPolicy`), Frightened (`directedMovementPolicy`), a lasting area's bars (`areaBarPolicy`, areas.md;
+composed with Frightened's, the first refusal winning, and judging the GM's drags too) and Difficult Terrain
+(`difficultTerrainPolicy`, with `creatureSpaceTerrainPolicy`). They can later express walls, squeezing, or movement-mode restrictions. They are not persisted inside `MovementPath`, and the
 returned result contains only plain data.
 
 ## Budget Integration
@@ -657,7 +658,8 @@ The installed source was inspected only; no Foundry private method is called by 
 ## Outside an encounter (2026-10-20)
 
 Movement is tracked only in an encounter: a creature that is a combatant of a started combat (`movementTracked`,
-`module/helpers/combat.mjs`). Outside one:
+`module/helpers/combat.mjs`), or that one controls (`companion.controllers`: a summon with no turn, whose movement comes
+back on its controller's turn; companions.md, 2026-11-20). Outside one:
 - a move is not limited by Speed (`movementBudgetForActor` gives a budget no move reaches); walls and terrain still
   apply;
 - a move is not paid for (the movement authority skips its payment), and any write of `movement.spent` or `.value` keeps
@@ -681,6 +683,13 @@ and it "can't willingly move closer to the source of its fear" (`adapters/foundr
 - **Moving.** The movement authority's transition policy (`directedMovementPolicy`, for voluntary movement) refuses a
   step that brings it closer to a source of its fear. Commanded Flee works the same way; Commanded Approach refuses a
   step away. Forced movement is not willing.
+- **Compulsions (2026-11-29, gap-analysis framework 8).** What directs a creature is data, a `Compel` RuleElement on
+  its effect (rule-elements.md), measured from that effect's giver, no longer a table of status ids. Frightened's is in
+  its condition's rules (config.mjs), read live by status so a Frightened effect made before it still directs; Command's
+  Approach and Flee carry theirs on the converted effect, and a Command effect written before (only its status) reads as
+  the rule it now carries. Beside `away` and `toward`, `within` (a leash: no willing step farther while more than `feet`
+  from the giver, Compelled Duel) and `outside` (a keep-out: no willing step closer while within `feet`, Abjure the
+  Extraplanar), measured in feet between the nearest spaces. Each refusal names the effect (`WILDPATH.REFUSAL.Compel*`).
 
 Live (GM browser, 14.369): QA Ally Frightened of the Bandit Captain could not step toward it, but stepped away. With a
 wall between them its attacks had no Disadvantage.
@@ -700,6 +709,15 @@ wall between them its attacks had no Disadvantage.
   `ignoredDifficultTerrain` "all" (Freedom of Movement, Ring of Free Action). `terrain.ignore.<kind>` ignores only a
   lasting area's terrain of that kind (`flags.wildpath.area.difficultTerrain.types`: Boots of the Winterlands' ice and
   snow against Sleet Storm's ice). Terrain the GM paints has no kind, so only "all" ignores it.
+- **One side only (2026-11-22).** A lasting area's terrain slows only the creatures its `persistence.affects` acts on
+  (areas.md; `areaSpares` with the area's caster, `sourceTokenId`, found on the mover's Scene): `"enemies"` terrain
+  (Conjure Minor Elementals) lets its caster's side walk, `"allies"` terrain slows only them. shortcut: Foundry's core
+  ruler still shows the doubled cost to a spared creature (the core behavior has no Token filter, unverified in V14);
+  the authority charges it nothing. Upgrade if V14 can filter a Modify Movement Cost behavior by Token.
+- **Not its own carrier (2026-11-28, wave E A15).** An attached area's terrain never slows the Token it is attached to
+  (`anchorTokenId`, else `sourceTokenId`), which is not inside its own area unless it `includesAnchor`: a gibbering
+  mouther crosses its own Aberrant Ground (a `CarriedArea`, areas.md) at single cost. The same shortcut on Foundry's
+  ruler applies.
 - **Which areas.** The converter reads dnd5e's `difficultTerrain` region behavior on an activity (Web's `web`, Entangle
   and Spike Growth's `plants`, Sleet Storm's `ice`), else 2024 text such as "its space is Difficult Terrain" (Grease,
   Blade Barrier, Earthquake), but not one its caster only may make ("you can turn": Speak with Plants). Such an area
@@ -717,7 +735,8 @@ walk, fly, swim, burrow, crawl, climb and jump at 2 and blink and displace at 1.
 (`tokenToFootprint`, `foundryTokenCreatureSize`).
 - **Through.** A step into an ally's (or a neutral creature's) space is allowed; into a hostile one's (opposite
   dispositions) only if it is Tiny, they are two or more sizes apart, or it is Incapacitated (incapacitated, stunned,
-  paralyzed, petrified, unconscious). A dead creature is not in the way. The origin is never checked.
+  paralyzed, petrified, unconscious). A dead creature is not in the way, nor one on another plane than the mover's
+  (`planeOf`, an Ethereal creature: rule-elements.md "Planes"). The origin is never checked.
 - **Height.** A creature on another Scene Level (`TokenDocument#level`), or above or below the mover (their
   `footprint.levels` cubes don't overlap), is not in the way: a flyer passes over a hostile creature and may hover above
   it. The mover's cubes come from its own elevation, and from the destination's on the last step; the anchors carry no
@@ -732,6 +751,18 @@ walk, fly, swim, burrow, crawl, climb and jump at 2 and blink and displace at 1.
   `occupancy.pass` moves through any creature (Incorporeal Movement's "can move through other creatures": Ghost,
   Specter, Will-o'-Wisp, Wraith, Avatar of Death); `occupancy.pass.larger` through any larger one (dnd5e's
   `halflingNimbleness` flag: Halfling Nimbleness). None of them may stop in another's space except a swarm.
+  `occupancy.enter` (wave E) moves into and ends its move in any creature's space, one way: another mover still reads
+  only `occupancy.share`, so it may not end in the creature's own space (the 2024 Fire and Air Elementals' "can enter a
+  creature's space and stop there"; a homebrew phasing creature). `occupancy.enter.hostile` does so in a hostile
+  creature's space only (opposite-sign disposition), moving through it too, never ending in an ally's or a neutral
+  one's (the 2024 Water Elemental's and Invisible Stalker's "can enter an enemy's space and stop there"; a homebrew
+  shadow that hides inside its foes). Both are plain Modifier domains (value 1); no shipped content writes them until the
+  converter reads them.
+  `occupancy.ram` (2026-11-21, Q33) moves into any creature's space, ally or not, and its move ends in the first one it
+  enters: a step on past it is refused ("A ram stops in the first creature's space it enters."). A creature it already
+  shares a space with when it sets out is not entered again, so it moves on within or out of it. After such a move
+  its creature moves no more that turn and the areas it carries answer `area.rammed` (areas.md). Flaming Sphere's Roll
+  gives it until its caster's turn ends.
 - **Difficult Terrain.** The world setting "Moving through another creature is Difficult Terrain"
   (`creatureSpaceDifficultTerrain`, off by default) makes a step into the space of a creature that isn't Tiny or the
   mover's ally (same-sign disposition) cost twice its default; `occupancy.difficult` (Incorporeal Movement's "as if they
@@ -747,8 +778,8 @@ like any other.
 carry adapter (`module/adapters/foundry-v14-carry.mts`) is the first consumer of the informational movement events:
 on the carrier's `movement.completed` or `movement.interrupted` (voluntary moves only), it walks each Token whose
 creature has `carried` from the mover through the same steps. Both events carry `completedAnchors`, the route walked.
-Each step is the carrier's anchor delta, applied to the carried Token. It stops at the Scene's edge, a wall or another
-creature's space (forced movement's `forcedStepBlocker`), passes through the carrier's spaces, but never stops on the
+Each step is the carrier's anchor delta, applied to the carried Token. It stops at the Scene's edge, a wall, another
+creature's space or a lasting area's edge whose `bars` judge forced moves (forced movement's `forcedStepBlocker`; areas.md), passes through the carrier's spaces, but never stops on the
 space the carrier ends in. The move is one `forced` update with the steps as waypoints. It spends no Speed, provokes
 no Opportunity Attack, and starts no chain, because only voluntary moves carry. The authority sends each terminal
 event once. Carries run one at a time, so a quick second move starts from where the first left the creature. Only a

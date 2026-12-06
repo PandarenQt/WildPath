@@ -76,7 +76,22 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "scaleTargets",
+              "levelChoiceId": "spell-slot",
+              "baseLevel": 7,
+              "perLevel": 3,
+              "range": {
+                "type": "ranged",
+                "normal": {
+                  "value": 10,
+                  "unit": "ft"
+                }
+              },
+              "notHostile": true
+            }
+          ]
         }
       ],
       "metadata": {
@@ -107,9 +122,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "upcast: the more targets its text gives for each slot level above its own are by hand"
-        ]
+        "notes": []
       }
     }
   }

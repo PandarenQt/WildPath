@@ -64,6 +64,10 @@ export function createGridFootprint({
 
 /* -------------------------------------------- */
 
+/**
+ * The fields within `radiusDistance` of `origin`. With `widthDistance` (feet, below the radius) it is hollow: only the
+ * fields farther than `radiusDistance - widthDistance` (Blade Barrier's ring, Prismatic Wall's globe).
+ */
 export function createRadialFootprint({
   topology=GRID_TOPOLOGIES.SQUARE,
   origin,
@@ -71,15 +75,21 @@ export function createRadialFootprint({
   gridDistance=5,
   layers=null,
   includeOrigin=true,
+  widthDistance=0,
   metadata={}
 }={}) {
   const normalizedTopology = normalizeTopology(topology);
   const resolvedLayers = layers ?? distanceToLayers(radiusDistance, gridDistance);
+  const center = normalizeGridField(origin, normalizedTopology);
   const source = {
     topology: normalizedTopology,
-    fields: [normalizeGridField(origin, normalizedTopology)]
+    fields: [center]
   };
-  const fields = expandFootprint(source, resolvedLayers, {includeOrigin});
+  // At least its outer row: a size and inside flooring to one layer (15 and 10 feet on a 10-ft grid) would leave none.
+  const inside = (Number(widthDistance) > 0)
+    ? Math.min(distanceToLayers(radiusDistance - widthDistance, gridDistance), resolvedLayers - 1) : -1;
+  const fields = expandFootprint(source, resolvedLayers, {includeOrigin})
+    .filter(field => fieldDistance(center, field, normalizedTopology) > inside);
   return createGridFootprint({
     topology: normalizedTopology,
     fields,
@@ -104,19 +114,94 @@ export function createCubeFootprint({topology=GRID_TOPOLOGIES.SQUARE, corner, si
 
 /**
  * A wall on a square grid: the fields of a straight grid path from `start` toward `end`, at most `length` fields long
- * (Wall of Fire's 60 feet; a panel wall's panels, end to end). Null on other grids.
- * @param {{topology?: string, start: {x: number, y: number}, end: {x: number, y: number}, length: number, metadata?: object}} options
+ * (Wall of Fire's 60 feet; a panel wall's panels, end to end), `thickness` fields thick (Tsunami's 50 feet: 10). Null on
+ * other grids. A thick wall grows across its main axis (the one it steps a field a time on) only, `floor((thickness - 1) / 2)`
+ * fields to one side and the rest to the other, so its length stays its own.
+ * shortcut: a diagonal wall grows along y, so it is about 0.7 of its thickness thick across; upgrade with a true normal.
+ * @param {{topology?: string, start: {x: number, y: number}, end: {x: number, y: number}, length: number, thickness?: number, metadata?: object}} options
  */
-export function createWallFootprint({topology=GRID_TOPOLOGIES.SQUARE, start, end, length, metadata={}}={}) {
+export function createWallFootprint({topology=GRID_TOPOLOGIES.SQUARE, start, end, length, thickness=1, metadata={}}={}) {
   if ( normalizeTopology(topology) !== GRID_TOPOLOGIES.SQUARE ) return null;
   const [x0, y0, x1, y1] = [start.x, start.y, end.x, end.y].map(Number);
   const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
   // The direction from start to end, walked a field at a time, as far as the wall reaches.
   const [dx, dy] = steps ? [(x1 - x0) / steps, (y1 - y0) / steps] : [0, 0];
   const count = steps ? Math.max(1, length) : 1;
+  const across = Math.max(1, Math.trunc(thickness) || 1);
+  const [ax, ay] = (Math.abs(dy) > Math.abs(dx)) ? [1, 0] : [0, 1];
   const fields = [];
-  for ( let i = 0; i < count; i++ ) fields.push({x: Math.round(x0 + (dx * i)), y: Math.round(y0 + (dy * i))});
-  return createGridFootprint({topology, fields, shape: AREA_SHAPES.WALL, origin: start, metadata: {length: count, ...metadata}});
+  for ( let i = 0; i < count; i++ ) {
+    for ( let j = -Math.floor((across - 1) / 2); j <= Math.ceil((across - 1) / 2); j++ ) {
+      fields.push({x: Math.round(x0 + (dx * i)) + (ax * j), y: Math.round(y0 + (dy * i)) + (ay * j)});
+    }
+  }
+  return createGridFootprint({topology, fields, shape: AREA_SHAPES.WALL, origin: start,
+    metadata: {length: count, ...metadata}});
+}
+
+/**
+ * A wall's fields (createWallFootprint's), in order along it, split into sections of `perSection` fields (Wall of Ice's
+ * 10-foot sections on a 5-foot grid: 2); the last may be shorter. A footprint's fields are sorted by their string keys
+ * ("square:10,7" before "square:9,7"), so they are put in order again along the wall's longer axis, where each field
+ * has its own coordinate (the wall steps one field a time on it). A section is `perSection` steps along it, every field
+ * of each step, so a thick wall's sections cut across its whole thickness.
+ * shortcut: the wall's start is not kept, so the short last section is at its high-coordinate end; keep the footprint's
+ * origin if which end matters. A wall thicker than it is long is cut along its thickness; keep the wall's axis if one is.
+ */
+export function wallSections(fields, perSection) {
+  const size = Math.max(1, Math.trunc(perSection) || 1);
+  const span = axis => Math.max(...fields.map(field => field[axis])) - Math.min(...fields.map(field => field[axis]));
+  const axis = (span("x") >= span("y")) ? "x" : "y";
+  const steps = [...new Set(fields.map(field => field[axis]))].sort((a, b) => a - b)
+    .map(step => fields.filter(field => field[axis] === step));
+  return Array.from({length: Math.ceil(steps.length / size)}, (_, index) => steps.slice(index * size, (index + 1) * size).flat());
+}
+
+/**
+ * The lanes a field lies in along each of a topology's own lines, one function per direction: square, its two axes and two
+ * diagonals; hex, its three axes. Fields with the same lane form one line in that direction.
+ */
+const LANES = Object.freeze({
+  [GRID_TOPOLOGIES.SQUARE]: [field => field.y, field => field.x, field => field.x - field.y, field => field.x + field.y],
+  [GRID_TOPOLOGIES.HEX]: [field => field.r, field => field.q, field => field.q + field.r]
+});
+
+/**
+ * Up to `count` bands across an area's `fields` (an Earthquake's fissures, lines of cracking ice), each `width` feet of
+ * adjacent lanes along one of the topology's own lines, so through a disc each runs from edge to edge. The bands are spaced
+ * evenly with at least one lane between two of them, so each field is in one band at most; fewer when `count` do not fit.
+ * The evenly spaced set may slide whole across the area, so a structure under a band moves it aside. Of every direction and
+ * slide, the one placing the most bands wins, then the lowest summed `cost` of their fields (`cost(field)`: the walls
+ * crossing it, for openings kept off structures), then the smallest slide, then the first. Pure and deterministic: field
+ * lists, which become Regions through the grid adapter as any area does.
+ * shortcut: a band is `width` lanes in every direction, so a diagonal band on a square grid is about 0.7 of it wide; upgrade
+ * if diagonal openings must be as wide as straight ones.
+ */
+export function suggestLanes({fields=[], topology=GRID_TOPOLOGIES.SQUARE, gridDistance=5, width=5, count=1, cost=() => 0}={}) {
+  if ( !fields.length ) return [];
+  const size = Math.max(1, Math.round((Number(width) || 0) / (Number(gridDistance) || 5)));
+  const costs = fields.map(field => Number(cost(field)) || 0);
+  let best = null;
+  for ( const laneOf of LANES[normalizeTopology(topology)] ?? LANES[GRID_TOPOLOGIES.SQUARE] ) {
+    const lanes = fields.map(field => Number(laneOf(field)));
+    const low = Math.min(...lanes);
+    const span = Math.max(...lanes) - low + 1;
+    const placed = Math.max(0, Math.min(Math.trunc(Number(count)) || 0, Math.floor((span + 1) / (size + 1))));
+    // One lane between bands first, then what is left shared evenly before, between and after them.
+    const spare = span - (placed * size) - Math.max(placed - 1, 0);
+    const starts = Array.from({length: placed}, (_, index) => low + Math.floor(((index + 1) * spare) / (placed + 1)) + (index * (size + 1)));
+    // How far the set slides: its first band to the area's first lane, its last band to its last.
+    const [from, to] = placed ? [low - starts[0], (low + span - size) - starts.at(-1)] : [0, 0];
+    for ( let shift = from; shift <= to; shift++ ) {
+      const bands = starts.map(start => fields.flatMap((_, at) => (((lanes[at] >= start + shift) && (lanes[at] < start + shift + size)) ? [at] : [])))
+        .filter(band => band.length);
+      const total = bands.flat().reduce((sum, at) => sum + costs[at], 0);
+      const slide = Math.abs(shift);
+      if ( !best || (bands.length > best.bands.length) || ((bands.length === best.bands.length)
+        && ((total < best.total) || ((total === best.total) && (slide < best.slide)))) ) best = {bands, total, slide};
+    }
+  }
+  return best.bands.map(band => band.map(at => fields[at]));
 }
 
 /**
@@ -394,9 +479,8 @@ export function resolveTacticalDirection({topology=GRID_TOPOLOGIES.SQUARE, origi
     const vector = hexVertexVector(originVertex, directionVertex);
     return nearestDirection(vector, normalizedTopology);
   }
-  const dx = Math.sign(Number(directionVertex.x) - Number(originVertex.x));
-  const dy = Math.sign(Number(directionVertex.y) - Number(originVertex.y));
-  return nearestDirection({x: dx, y: dy}, normalizedTopology);
+  return nearestDirection({x: Number(directionVertex.x) - Number(originVertex.x), y: Number(directionVertex.y) - Number(originVertex.y)},
+    normalizedTopology);
 }
 
 /* -------------------------------------------- */
@@ -479,14 +563,26 @@ function nearestDirection(vector, topology) {
     return {ok: false, code: TACTICAL_AREA_CODES.INVALID_DIRECTION, reason: "direction must not be zero"};
   }
   const directions = getGridDirections(normalizedTopology, {includeDiagonals: normalizedTopology === GRID_TOPOLOGIES.SQUARE});
-  const exact = directions.find(candidate => directionKey(candidate, normalizedTopology) === directionKey(vector, normalizedTopology));
-  if ( exact ) return {ok: true, code: TACTICAL_AREA_CODES.OK, direction: normalizeDirection(exact, normalizedTopology)};
+  // The grid direction nearest the aim by angle on the canvas, so a click a little off an axis keeps that axis.
+  const aim = canvasVector(vector, normalizedTopology);
+  const cosine = candidate => {
+    const along = canvasVector(candidate, normalizedTopology);
+    return ((along.x * aim.x) + (along.y * aim.y)) / Math.hypot(along.x, along.y);
+  };
   const best = [...directions].sort((a, b) => {
-    const projection = dotDirection(b, vector, normalizedTopology) - dotDirection(a, vector, normalizedTopology);
-    if ( projection ) return projection;
+    const projection = cosine(b) - cosine(a);
+    if ( Math.abs(projection) > 1e-9 ) return projection;
     return directionKey(a, normalizedTopology).localeCompare(directionKey(b, normalizedTopology));
   })[0];
   return {ok: true, code: TACTICAL_AREA_CODES.OK, direction: normalizeDirection(best, normalizedTopology)};
+}
+
+// Axial hex to Euclidean (pointy layout; a flat layout is the same lattice rotated, so angles between vectors agree).
+function canvasVector(vector, topology) {
+  if ( topology !== GRID_TOPOLOGIES.HEX ) return {x: Number(vector.x ?? 0), y: Number(vector.y ?? 0)};
+  const q = Number(vector.q ?? 0);
+  const r = Number(vector.r ?? 0);
+  return {x: q + (r / 2), y: r * Math.sqrt(3) / 2};
 }
 
 function hexVertexVector(originVertex, directionVertex) {

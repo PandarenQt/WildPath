@@ -234,32 +234,19 @@ test("ActionPipeline reads only choices from a configuration answer, never the c
   assert.equal(resumed.state.actionDefinition.label, "Focused Stance");
 });
 
-test("ActionPipeline requests target selection but never accepts targets the authority did not offer", () => {
+test("ActionPipeline refuses a required target with nothing targeted or offered", () => {
   const waiting = planStagedActionResolution({
     id: "resolution:targets",
     actorSystem: actorSystem(1),
     action: definitionAction(targetedDefinition()),
     source: {actorId: "actor-source"}
   });
-  const resumed = resumeStagedActionResolution({
-    state: waiting.state,
-    response: {
-      resolutionId: "resolution:targets",
-      requestId: "request:resolution:targets:targets",
-      type: RESOLUTION_REQUEST_TYPES.TARGET_SELECTION,
-      value: {
-        targets: [target("orc", {defenses: {ac: {value: 1}}})],
-        decisions: [{operation: "select", targetId: "orc"}]
-      }
-    }
-  });
 
-  assert.equal(waiting.state.status, RESOLUTION_STATE_STATUS.AWAITING_TARGETS);
-  assert.equal(waiting.state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.TARGET_SELECTION);
-  // A chooser-supplied target (and its defense) is never trusted: nothing was offered, so nothing resolves.
-  assert.equal(resumed.ok, false);
-  assert.equal(resumed.state.status, RESOLUTION_STATE_STATUS.FAILED);
-  assert.equal(JSON.stringify(resumed.state.results.actionResult?.context?.targets ?? []).includes("orc"), false);
+  // No empty chooser (live round 11: Cape of the Mountebank's damage opened "Choose targets" with no one in it).
+  assert.equal(waiting.ok, false);
+  assert.equal(waiting.state.status, RESOLUTION_STATE_STATUS.FAILED);
+  assert.equal(waiting.state.errors.at(-1).code, "NO_TARGETS");
+  assert.equal(waiting.state.pendingRequests.length, 0);
 });
 
 test("ActionPipeline target refinement accepts only decisions about the authority's own candidates", () => {
@@ -1160,6 +1147,240 @@ test("a foe's offer on a hit: its dice taken off (named on the card), its critic
   assert.equal(state.results.attackResolution.hits.length, 0, "the new 6 misses");
 });
 
+test("a roll-mode offer before the d20 (Restore Balance, Q72): asked first, the d20 then rolls normally and its bearer pays; a reroll keeps the mode", () => {
+  const definition = {schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}};
+  const sorcerer = {kind: "specific", userIds: ["player-s"]};
+  const plan = {ok: true, updates: {"system.pools.0.value": 1, "system.resources.reaction.value": 0}, payments: []};
+  const balance = {value: `roll-mode-offer:Actor.sorcerer:rb`, name: "Restore Balance", payerRef: "Actor.sorcerer", plan,
+    authority: sorcerer, label: "Sorcerer's Restore Balance: it rolls normally"};
+  // The roller's own miss may then be rerolled with Heroic Inspiration, from its own pool.
+  const inspiration = {own: true, chooser: "source-controller", label: "x", options: [{value: "heroic", payerRef: "Actor.orc",
+    plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}, label: "Reroll"}]};
+  let state = null;
+  const answer = value => {
+    const request = state.pendingRequests[0];
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: typeof value === "function" ? value(request) : value}}).state;
+    return request;
+  };
+  const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
+    natural: total, total});
+  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
+      {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
+  const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
+
+  // A foe's Advantage: its bearer is asked before any d20, in its own words; taken, the d20 rolls normally.
+  state = strike("resolution:balance", {rollMode: "advantage", rollModeOffer: offer([balance]), inspiration});
+  const asked = answer(balance.value);
+  assert.deepEqual([asked.type, asked.stageId, asked.authority, asked.payload.label, asked.payload.labelData, asked.metadata.title,
+    asked.payload.options.map(option => option.value)],
+  [RESOLUTION_REQUEST_TYPES.CHOICE, "action.attack-roll", sorcerer, "WILDPATH.ROLLMODEOFFER.Advantage", {name: "Orc"},
+    "WILDPATH.ROLLMODEOFFER.Title", [balance.value, "keep"]]);
+  assert.deepEqual(projectPendingRequestPayloadForChooser(asked.type, asked.payload).labelData, {name: "Orc"}, "the question reaches its chooser");
+  assert.deepEqual([state.pendingRequests[0].type, state.pendingRequests[0].payload.rollRequest.rollMode], [RESOLUTION_REQUEST_TYPES.ROLL, "normal"]);
+  // It misses; Heroic Inspiration's reroll keeps the attack's own Advantage (the cancel was for that roll only).
+  answer(roll(9));
+  answer("heroic");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "advantage", "the reroll");
+  answer(roll(18));
+  assert.equal(state.results.attackResolution.hits.length, 1);
+  assert.deepEqual(state.mutationPlans.filter(entry => entry.payerRef === "Actor.sorcerer").map(entry => entry.plan.updates), [plan.updates],
+    "its use and Reaction, in the Action's transaction");
+
+  // Kept: the d20 keeps its Advantage and nothing is paid.
+  state = strike("resolution:balance-kept", {rollMode: "advantage", rollModeOffer: offer([balance])});
+  answer("keep");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "advantage");
+  answer(roll(18));
+  assert.equal(state.mutationPlans.some(entry => entry.payerRef === "Actor.sorcerer"), false);
+  // Not asked on a normal roll; asked on Disadvantage as on Advantage, whoever rolls (the owner's answer: either mode).
+  state = strike("resolution:balance-normal", {rollMode: "normal", rollModeOffer: offer([balance])});
+  assert.deepEqual([state.pendingRequests[0].type, state.pendingRequests[0].payload.rollRequest.rollMode], [RESOLUTION_REQUEST_TYPES.ROLL, "normal"]);
+  state = strike("resolution:balance-disadvantage", {rollMode: "disadvantage", rollModeOffer: offer([balance])});
+  assert.deepEqual([state.pendingRequests[0].type, state.pendingRequests[0].payload.label], [RESOLUTION_REQUEST_TYPES.CHOICE,
+    "WILDPATH.ROLLMODEOFFER.Disadvantage"]);
+  // An ally's (here its own) Disadvantage, paid from elsewhere: a later offer spending the same Reaction is not asked again.
+  const flash = {value: "ally-offer:Actor.sorcerer:fg", payerRef: "Actor.sorcerer", plan, authority: sorcerer, addFlat: 3, label: "Flash"};
+  state = strike("resolution:balance-paid", {rollMode: "disadvantage", rollModeOffer: offer([balance]),
+    inspiration: {own: true, chooser: "source-controller", label: "x", options: [flash]}});
+  answer(balance.value);
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
+  answer(roll(9));
+  assert.deepEqual([state.pendingRequests.length, state.results.attackResolution.hits.length], [0, 0],
+    "no Flash of Genius on the miss: its Reaction is spent");
+});
+
+test("a roll-mode offer before a check's d20 and before each saver's, a bearer paying once", () => {
+  const plan = {ok: true, updates: {"system.pools.0.value": 1, "system.resources.reaction.value": 0}, payments: []};
+  const balance = {value: "roll-mode-offer:Actor.sorcerer:rb", name: "Restore Balance", payerRef: "Actor.sorcerer", plan,
+    label: "Restore Balance"};
+  let state = null;
+  const answer = value => {
+    const request = state.pendingRequests[0];
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: typeof value === "function" ? value(request) : value}}).state;
+    return request;
+  };
+  // A check: the creature's own option, asked of the roll's own chooser.
+  const sneak = {schemaVersion: 1, id: "action:sneak", label: "Sneak", costs: {allOf: []}, targeting: {type: "self"},
+    check: {skill: "stealth", ability: "agility", dc: {value: 12}}};
+  state = planStagedActionResolution({id: "resolution:balance-check", actorSystem: actorSystem(1), action: definitionAction(sneak),
+    source: {actorId: "actor-sorcerer"}, check: {modifier: 2, rollMode: "disadvantage", rollModeOffer: {chooser: "source-controller",
+      rollerName: "Sorcerer", options: [balance]}}}).state;
+  const asked = answer(balance.value);
+  assert.deepEqual([asked.stageId, asked.authority, asked.payload.label], ["action.check-roll", {kind: "source-controller"},
+    "WILDPATH.ROLLMODEOFFER.Disadvantage"]);
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
+  answer(request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 12, total: 14}));
+  assert.equal(state.mutationPlans.filter(entry => entry.payerRef === "Actor.sorcerer").length, 1);
+
+  // Two savers with Disadvantage: the first's offer is asked, then nobody else's (its one Reaction), then both roll.
+  const blast = {schemaVersion: 1, id: "action:blast", label: "Blast", costs: {allOf: []}, targeting: {type: "multiple", required: true, count: 2},
+    save: {ability: "agility", dc: {value: 13}}};
+  const offer = name => ({chooser: "target-controller", rollerName: name, options: [{...balance, authority: {kind: "gm"}}]});
+  const run = (id, choice) => {
+    state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(blast), source: {actorId: "actor-source"},
+      targets: ["orc", "goblin"].map(name => target(name, {disposition: "friendly"})),
+      save: {rollModesByTarget: {"token-orc": "disadvantage", "token-goblin": "disadvantage"},
+        rollModeOfferByTarget: {"token-orc": offer("Orc"), "token-goblin": offer("Goblin")}}}).state;
+    const choices = [];
+    while ( state.pendingRequests[0]?.type === RESOLUTION_REQUEST_TYPES.CHOICE ) choices.push(answer(choice).payload.labelData.name);
+    return choices;
+  };
+  assert.deepEqual(run("resolution:balance-saves", balance.value), ["Orc"]);
+  assert.deepEqual(state.pendingRequests.map(request => request.payload.rollRequest.rollMode), ["normal", "disadvantage"]);
+  for ( const request of [...state.pendingRequests] ) {
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 15, total: 15}}}).state;
+  }
+  assert.equal(state.results.saveResolution.successes.length, 2);
+  assert.equal(state.mutationPlans.filter(entry => entry.payerRef === "Actor.sorcerer").length, 1, "paid once");
+  // Kept for the first: the second saver's is asked, and both keep their Disadvantage when that is kept too.
+  assert.deepEqual(run("resolution:balance-saves-kept", "keep"), ["Orc", "Goblin"]);
+  assert.deepEqual(state.pendingRequests.map(request => request.payload.rollRequest.rollMode), ["disadvantage", "disadvantage"]);
+});
+
+test("a roll-mode offer taken on an Action's attack is not asked again on its save: one Reaction cancels once", () => {
+  const plan = {ok: true, updates: {"system.pools.0.value": 1, "system.resources.reaction.value": 0}, payments: []};
+  const balance = {value: "roll-mode-offer:Actor.sorcerer:rb", name: "Restore Balance", payerRef: "Actor.sorcerer", plan,
+    authority: {kind: "gm"}, label: "Restore Balance"};
+  const bite = {schemaVersion: 1, id: "action:bite", label: "Bite", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}, save: {ability: "fortitude", dc: {value: 13}}};
+  let state = null;
+  const answer = value => {
+    const request = state.pendingRequests[0];
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: typeof value === "function" ? value(request) : value}}).state;
+    return request;
+  };
+  const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
+    natural: total, total});
+  const offer = {chooser: "source-controller", rollerName: "x", options: [balance]};
+  const run = (id, choice) => {
+    state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(bite), source: {actorId: "actor-wolf"},
+      attack: {rollMode: "advantage", rollModeOffer: offer},
+      save: {rollModesByTarget: {"token-hero": "disadvantage"}, rollModeOfferByTarget: {"token-hero": {...offer, chooser: "target-controller"}}},
+      targeting: {required: true, candidates: [{id: "hero", target: target("hero", {defenses: {ac: {value: 10}}}), actor: {id: "actor-hero"},
+        disposition: "enemy", kind: "creature"}]}}).state;
+    const asked = [];
+    while ( state.pendingRequests.length ) {
+      const request = state.pendingRequests[0];
+      if ( request.type === RESOLUTION_REQUEST_TYPES.CHOICE ) {
+        asked.push(request.stageId);
+        answer(choice);
+      } else if ( request.type === RESOLUTION_REQUEST_TYPES.ROLL ) {
+        asked.push(`${request.payload.rollRequest.type}:${request.payload.rollRequest.rollMode}`);
+        answer(roll(15));
+      } else break;
+    }
+    return asked;
+  };
+  // Taken on the attack: its save rolls with its Disadvantage, unasked, and the bearer pays once.
+  assert.deepEqual(run("resolution:balance-bite", balance.value).filter(entry => !entry.startsWith("damage")),
+    ["action.attack-roll", "attack:normal", "saving-throw:disadvantage"]);
+  assert.equal(state.mutationPlans.filter(entry => entry.payerRef === "Actor.sorcerer").length, 1, "paid once");
+  // Kept on the attack: the save's is asked.
+  assert.deepEqual(run("resolution:balance-bite-kept", "keep").filter(entry => !entry.startsWith("damage")),
+    ["action.attack-roll", "attack:advantage", "action.save-roll", "saving-throw:disadvantage"]);
+});
+
+test("a roll-mode offer that adds a mode (Lucky, Storm Rune): asked on any roll it would change, one more source on that d20 only", () => {
+  const definition = {schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}};
+  const plan = {ok: true, updates: {"system.pools.0.value": 0}, payments: []};
+  const lucky = {value: "roll-mode-offer:Actor.orc:lucky:0:advantage", name: "Lucky", payerRef: "Actor.orc", plan, add: "advantage", label: "Advantage"};
+  const hinder = {value: "roll-mode-offer:Actor.knight:rune:disadvantage", name: "Storm Rune", payerRef: "Actor.knight", add: "disadvantage",
+    plan: {ok: true, updates: {"system.resources.reaction.value": 0}, payments: []}, authority: {kind: "gm"}, label: "Disadvantage"};
+  const inspiration = {own: true, chooser: "source-controller", label: "x", options: [{value: "heroic", payerRef: "Actor.orc",
+    plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}, label: "Reroll"}]};
+  let state = null;
+  const answer = value => {
+    const request = state.pendingRequests[0];
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: typeof value === "function" ? value(request) : value}}).state;
+    return request;
+  };
+  const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
+    natural: total, total});
+  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
+      {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
+  const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
+
+  // A normal roll: asked, in the plain question; taken, this d20 has Advantage and Lucky's point is paid. A reroll of it
+  // keeps the attack's own (normal) mode.
+  state = strike("resolution:lucky", {rollMode: "normal", rollModeOffer: offer([lucky]), inspiration});
+  const asked = answer(lucky.value);
+  assert.deepEqual([asked.payload.label, asked.payload.options.map(option => option.value)],
+    ["WILDPATH.ROLLMODEOFFER.Normal", [lucky.value, "keep"]]);
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "advantage");
+  answer(roll(9));
+  answer("heroic");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal", "the reroll");
+  answer(roll(18));
+  assert.equal(state.mutationPlans.filter(entry => entry.plan?.updates?.["system.pools.0.value"] === 0).length, 1, "its point, once");
+  // Already with Advantage, adding it changes nothing: not asked. Disadvantage added to it is (the roll is then normal).
+  state = strike("resolution:lucky-moot", {rollMode: "advantage", rollModeOffer: offer([lucky])});
+  assert.equal(state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL);
+  state = strike("resolution:rune", {rollMode: "advantage", rollModeOffer: offer([lucky, hinder])});
+  const ruled = answer(hinder.value);
+  assert.deepEqual([ruled.payload.label, ruled.payload.options.map(option => option.value)],
+    ["WILDPATH.ROLLMODEOFFER.Advantage", [hinder.value, "keep"]], "only the option that would change it");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
+  // Source for source: one Advantage against two Disadvantages leaves Disadvantage, so it is not asked.
+  state = strike("resolution:lucky-outweighed", {rollMode: "disadvantage", rollModeSources: ["disadvantage", "disadvantage"],
+    rollModeOffer: offer([lucky])});
+  assert.equal(state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL);
+  state = strike("resolution:lucky-even", {rollMode: "disadvantage", rollModeSources: ["disadvantage"], rollModeOffer: offer([lucky])});
+  answer(lucky.value);
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal", "one against one");
+  // Two deciders who both add: the attacker's own Lucky taken, the target's Disadvantage is still asked about the roll as
+  // it now stands, and both are paid; declined, the target is asked about the normal roll.
+  state = strike("resolution:lucky-both", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});
+  answer(lucky.value);
+  assert.deepEqual(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Advantage", "the target asked after the attacker");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal");
+  answer(roll(12));
+  for ( const path of ["system.pools.0.value", "system.resources.reaction.value"] ) {
+    assert.equal(state.mutationPlans.filter(entry => entry.plan?.updates?.[path] === 0).length, 1, path);
+  }
+  state = strike("resolution:lucky-declined", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});
+  answer("keep");
+  assert.equal(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Normal");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "disadvantage");
+
+  // A saver's: Storm Rune gives a foe's save Disadvantage before its d20.
+  const blast = {schemaVersion: 1, id: "action:blast", label: "Blast", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "agility", dc: {value: 13}}};
+  state = planStagedActionResolution({id: "resolution:rune-save", actorSystem: actorSystem(1), action: definitionAction(blast),
+    source: {actorId: "actor-source"}, targets: [target("orc", {disposition: "hostile"})],
+    save: {rollModeOfferByTarget: {"token-orc": {chooser: "target-controller", rollerName: "Orc", options: [hinder]}}}}).state;
+  assert.equal(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Normal");
+  assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "disadvantage");
+});
+
 test("Savage Attacker: a hit's weapon dice are rolled twice, the higher kept, doubled on a critical; the hit records its use", () => {
   const definition = {schemaVersion: 1, id: "action:axe", label: "Axe", costs: {allOf: []}, tags: ["weapon"],
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
@@ -1215,6 +1436,48 @@ test("Piercer: a critical piercing hit rolls one more die; a hit's lowest die be
   assert.deepEqual(used(missed.state), [], "a miss rolls nothing");
 });
 
+test("maximumDice (a RollOutcome maximum on damage: Sword of Sharpness against an object): its own dice unrolled at their highest, its extras rolled", () => {
+  const definition = {schemaVersion: 1, id: "action:sword", label: "Sword", costs: {allOf: []}, tags: ["weapon"],
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
+  const strike = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    source: {actorId: "actor-source"}, damage: {modifierTotal: 2, extraComponents: [{id: "extra:fire", expression: {type: "dice", number: 1,
+      faces: 6}, damageType: "fire", provenance: "additional"}], ...damage},
+    targeting: {required: true, candidates: [{id: "door", target: target("door", {defenses: {ac: {value: 12}}}),
+      actor: {id: "actor-door"}, disposition: "neutral", kind: "creature"}]}});
+  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
+    requestId: state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}).state;
+  const formula = state => rollFormulaForRequest(state.pendingRequests[0].payload.rollRequest).formula;
+  let state = answer(strike("resolution:maximum", {maximumDice: true}).state, {total: 15, die: 15});
+  assert.equal(formula(state), "1d6", "the blade is not rolled: only the fire is");
+  state = answer(state, {total: 3, dice: [{number: 1, faces: 6, results: [{result: 3, active: true}]}]});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(state.input.damage.components.map(component => component.amount), [10, 3], "8 and its 2, then the rolled 3");
+  const rolled = answer(strike("resolution:rolled", {}).state, {total: 15, die: 15});
+  assert.equal(formula(rolled), "1d8 + 2", "without it the blade is rolled");
+});
+
+test("damageTypeOptions (a RollOutcome damage-types: Exceptional Training's Force): its own damage deals the option a resistant target takes more of", () => {
+  const definition = {schemaVersion: 1, id: "action:bite", label: "Bite", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "bite", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
+  const bite = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    source: {actorId: "actor-source"}, damage,
+    targeting: {required: true, candidates: [{id: "golem", target: target("golem", {defenses: {ac: {value: 10}}}),
+      actor: {id: "actor-golem"}, disposition: "enemy", kind: "creature"}]},
+    durability: {targetSystems: {"actor:actor-golem": {resources: {health: {value: 30, max: 30}}}},
+      adjustmentProfiles: {"actor:actor-golem": {resistances: [{damageTypes: ["piercing"], multiplier: 0.5}]}}}});
+  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
+    requestId: state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}).state;
+  const dealt = damage => {
+    const state = answer(answer(bite(`resolution:bite-${Boolean(damage.damageTypeOptions)}`, damage).state, {total: 15, die: 15}), {total: 8});
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return state.mutationPlans.find(entry => entry.type === "durabilityDamage")?.plan.appliedAmount;
+  };
+  assert.equal(dealt({damageTypeOptions: ["force"]}), 8, "Force, which it does not resist");
+  assert.equal(dealt({}), 4, "without it: piercing, halved");
+});
+
 test("extra damage gated on the d20 (natural: Mace of Smiting's 20) counts only when the kept die shows it, critical or not", () => {
   const definition = {schemaVersion: 1, id: "action:mace", label: "Mace", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
@@ -1249,6 +1512,113 @@ test("extra damage gated on the d20 (natural: Mace of Smiting's 20) counts only 
   // Boon of Irresistible Offense's amount (Q85): the higher of Strength and Dexterity.
   assert.equal(run("resolution:smite-boon", {total: 25, die: 20}, {expression: {type: "max", terms: [{type: "ability-score", ability: "might"},
     {type: "ability-score", ability: "agility"}]}}).total, 22);
+});
+
+test("extra damage gated on the roll mode (rollModes: Sneak Attack's Advantage) counts only when its hit was rolled with one, as a cancel or rider left it", () => {
+  const definition = {schemaVersion: 1, id: "action:rapier", label: "Rapier", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "blade", expression: {type: "constant", value: 4}, damageType: "piercing", provenance: "weapon-base"}]};
+  const run = (id, rollMode, roll, rollModes=["advantage"]) => {
+    const events = [];
+    const services = {reactions: {discover: ({event}) => { events.push(event); return {}; }}};
+    let state = planStagedActionResolution({id, actorSystem: {...actorSystem(1), abilities: {might: {value: 10}, agility: {value: 10}}},
+      action: definitionAction(definition), source: {actorId: "actor-source"}, attack: {rollMode},
+      damage: {extraComponents: [{id: "extra:sneak", expression: {type: "constant", value: 7}, damageType: "piercing",
+        provenance: "additional", metadata: {ruleId: "sneak-attack", rollModes}, once: {key: "sneak", turn: "c:1:0"}}]},
+      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
+        actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}, services}).state;
+    const request = state.pendingRequests[0];
+    assert.equal(request.payload.rollRequest.rollMode, rollMode);
+    state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: request.id,
+      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: state.id,
+        type: request.payload.rollRequest.type, natural: 15, total: 15, ...roll}}}).state;
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    const hit = events.find(event => event?.type === AUTOMATION_EVENT_TYPES.ATTACK_HIT);
+    return {total: state.results.damageResolution.results[0].total, tagged: hit.tags.includes("extra:sneak-attack"),
+      used: state.mutationPlans.some(entry => (entry.type === "sourceUpdate") && ("flags.wildpath.onceUsed.sneak" in entry.updates)),
+      rolled: state.input.damage.extraComponents.length};
+  };
+  assert.deepEqual(run("resolution:sneak-advantage", "advantage", {}), {total: 11, tagged: true, used: true, rolled: 1});
+  // A Warding Flare's Disadvantage (or a cancel) left it normal before the d20: no Sneak Attack, no tag, its use kept,
+  // and its dice are not rolled.
+  assert.deepEqual(run("resolution:sneak-flared", "normal", {}), {total: 4, tagged: false, used: false, rolled: 0});
+  assert.deepEqual(run("resolution:sneak-claimed", "normal", {rollMode: "advantage"}), {total: 4, tagged: false, used: false, rolled: 0},
+    "a roller's answer can't claim the mode it was asked for is Advantage");
+  // An ally beside the target: normal or Advantage, not Disadvantage.
+  assert.equal(run("resolution:sneak-ally", "normal", {}, ["normal", "advantage"]).total, 11);
+  assert.equal(run("resolution:sneak-ally-disadvantage", "disadvantage", {}, ["normal", "advantage"]).total, 4);
+});
+
+test("damage dealt with no roll has its own card row, after the damage roll and seen as openly as it (live 9, 4c)", () => {
+  const strike = (id, attackRoll, {head={type: "dice", number: 2, faces: 6}, save=false, extras=[]}={}) => {
+    const definition = {schemaVersion: 1, id: "action:mace", label: "Mace", costs: {allOf: []},
+      targeting: {type: "single", required: true, count: 1},
+      ...(save ? {save: {ability: "might", dc: {type: "fixed", value: 15}}}
+        : {attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}}),
+      damage: [{id: "head", expression: head, damageType: "bludgeoning", provenance: "weapon-base",
+        ...(save ? {saveOutcomePolicy: "half"} : {})}]};
+    let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+      source: {actorId: "actor-source"}, damage: {extraComponents: [
+        {id: "extra:smiting", expression: {type: "constant", value: 7}, damageType: "bludgeoning", provenance: "additional",
+          metadata: {ruleId: "smiting", natural: 20, sourceName: "Mace of Smiting"}},
+        {id: "extra:flame", expression: {type: "constant", value: 2}, damageType: "fire", provenance: "additional",
+          metadata: {ruleId: "flame", sourceName: "Flame Tongue"}}, ...extras]},
+      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
+        actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}}).state;
+    for ( const value of [attackRoll, {total: 9, visibility: "gm-only"}] ) {
+      const request = state.pendingRequests[0];
+      if ( !request ) break;
+      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
+        type: RESOLUTION_REQUEST_TYPES.ROLL, value: {...value, metadata: {visibility: value.visibility ?? "public"}}}}).state;
+    }
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return {dealt: state.results.damageResolution?.results[0]?.total ?? 0, rows: sanitizeResolutionResultForTransport({state}).rolls
+      .map(entry => [entry.type, entry.label, entry.rollResult?.total, entry.visibility])};
+  };
+  const named = (type, name, total) => ["fixed-damage", {key: "WILDPATH.CHAT.Roll.NamedDamage", damageType: type, name}, total, "gm-only"];
+  const smite = strike("resolution:card-smite-20", {total: 25, die: 20});
+  assert.equal(smite.dealt, 18, "9 + 7 + 2");
+  assert.deepEqual(smite.rows.slice(1), [
+    ["damage-roll", {key: "WILDPATH.CHAT.Roll.Damage", damageType: "bludgeoning"}, 9, "gm-only"],
+    named("bludgeoning", "Mace of Smiting", 7), named("fire", "Flame Tongue", 2)], "every amount dealt, adding up to 18");
+  assert.deepEqual(strike("resolution:card-smite-15", {total: 20, die: 15}).rows.slice(2), [named("fire", "Flame Tongue", 2)],
+    "the gated 7 a 15 did not deal has no row; the ungated 2 has");
+  assert.deepEqual(strike("resolution:card-miss", {total: 3, die: 3}).rows.slice(1), [], "a miss deals nothing");
+  // A fixed head with no roll of damage (an Unarmed Strike's 1): its row, unnamed, as openly as the attack roll.
+  assert.deepEqual(strike("resolution:card-fixed", {total: 25, die: 20}, {head: {type: "constant", value: 4}}).rows, [
+    ["attack-roll", {key: "WILDPATH.CHAT.Roll.Attack"}, 25, "public"],
+    ["fixed-damage", {key: "WILDPATH.CHAT.Roll.Damage", damageType: "bludgeoning"}, 4, "public"],
+    [...named("bludgeoning", "Mace of Smiting", 7).slice(0, 3), "public"], [...named("fire", "Flame Tongue", 2).slice(0, 3), "public"]]);
+  // A save's half: the amount as a roll of it shows, before the save halved it.
+  const saved = strike("resolution:card-save", {total: 20, die: 18}, {save: true});
+  assert.deepEqual([saved.dealt, saved.rows.at(-1)], [5, named("fire", "Flame Tongue", 2)], "half of 9 + 2, its row the whole 2");
+  // All of a save's damage fixed: no roll of damage, and its first roll is the target's own (a GM's private save). The
+  // source's damage is not hidden as that save is.
+  const fixedSave = strike("resolution:card-fixed-save", {total: 3, die: 3, visibility: "gm-only"},
+    {head: {type: "constant", value: 4}, save: true});
+  assert.deepEqual(fixedSave.rows.map(row => [row[0], row[2], row[3]]), [["save-roll", 3, "gm-only"], ["fixed-damage", 4, "public"],
+    ["fixed-damage", 2, "public"]], "after the save, public: no roll of the source's to follow");
+  // A fixed penalty (Reduce's, written as a number) took 3 off: its row says so, so the card still adds up (9 + 7 + 2 - 3).
+  const reduced = strike("resolution:card-reduce", {total: 25, die: 20}, {extras: [{id: "extra:reduce", expression: {type: "constant", value: 3},
+    damageType: "bludgeoning", provenance: "additional", metadata: {ruleId: "reduce", subtract: true, sourceName: "Reduce"}}]});
+  assert.deepEqual([reduced.dealt, reduced.rows.at(-1)], [15, ["fixed-damage", {key: "WILDPATH.CHAT.Roll.LessDamage"}, 3, "gm-only"]]);
+});
+
+test("healing given with no roll has its own card row (Heal's 70), a rolled one none", () => {
+  const heal = (id, expression) => planStagedActionResolution({id, actorSystem: actorSystem(1), source: {actorId: "actor-source"},
+    action: definitionAction({schemaVersion: 1, id: "action:heal", label: "Heal", costs: {allOf: []},
+      targeting: {type: "single", required: true, count: 1}, healing: [{id: "heal", healingType: "healing", expression}]}),
+    targets: [target("ally", {disposition: "friendly"})],
+    durability: {targetSystems: {"actor:actor-ally": {resources: {health: {value: 3, max: 100}}}}}}).state;
+  const rows = state => sanitizeResolutionResultForTransport({state}).rolls.map(entry => [entry.type, entry.label, entry.rollResult?.total,
+    entry.visibility]);
+  assert.deepEqual(rows(heal("resolution:card-heal", {type: "constant", value: 70})),
+    [["fixed-healing", {key: "WILDPATH.CHAT.Roll.Healing"}, 70, "public"]]);
+  const cure = heal("resolution:card-cure", {type: "dice", number: 1, faces: 8});
+  const request = cure.pendingRequests[0];
+  const cured = resumeStagedActionResolution({state: cure, response: {resolutionId: cure.id, requestId: request.id,
+    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: 5}}}).state;
+  assert.deepEqual(rows(cured).map(row => [row[0], row[2]]), [["healing-roll", 5]], "its roll only");
 });
 
 test("a penalty die is rolled once even on a critical, then taken off the hit's damage, down to its minimum", () => {
@@ -1408,6 +1778,38 @@ test("a reaction that counters (Counterspell): its target's failed save asks the
   assert.deepEqual(cast("resolution:wasted", 4).state.results.parentDirective.data, {wastes: true});
 });
 
+test("a rider gated on its save (saveOutcomePolicy: a Jinx's certain miss) changes the parent only on that outcome", async () => {
+  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const jinx = {schemaVersion: 1, id: "action:jinx", label: "Jinx", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 13}},
+    rider: {missChance: {dice: {type: "constant", value: 1}, atLeast: 1}, saveOutcomePolicy: "failure"}};
+  const use = (id, natural, definition=jinx) => {
+    const plan = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+      source: {actorId: "actor-source"}, targets: [target("attacker")]});
+    const request = plan.state.pendingRequests[0];
+    return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
+      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: plan.state.id,
+        type: request.payload.rollRequest.type, natural, total: natural}}});
+  };
+  const failed = use("resolution:jinxed", 4).state;
+  assert.equal(failed.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
+  assert.deepEqual([failed.results.parentDirective.type, failed.results.parentDirective.data.missChance.missed], ["augment", true]);
+  assert.equal(use("resolution:shrugged", 18).state.results.parentDirective, undefined, "a success leaves the hit a hit");
+  // Without the gate the same rider makes the miss whatever the save did.
+  const {saveOutcomePolicy: _gate, ...ungated} = jinx.rider;
+  assert.equal(use("resolution:ungated", 18, {...jinx, rider: ungated}).state.results.parentDirective.data.missChance.missed, true);
+  // "success" is the other way round: only a save lets the rider through.
+  const onSuccess = {...jinx, rider: {...jinx.rider, saveOutcomePolicy: "success"}};
+  assert.equal(use("resolution:success-saved", 18, onSuccess).state.results.parentDirective.data.missChance.missed, true);
+  assert.equal(use("resolution:success-failed", 4, onSuccess).state.results.parentDirective, undefined);
+  // Validation: "failure" or "success" only, and only beside a save.
+  assert.equal(validateActionDefinition(jinx).ok, true);
+  assert.equal(validateActionDefinition(onSuccess).ok, true);
+  assert.equal(validateActionDefinition({...jinx, rider: {...jinx.rider, saveOutcomePolicy: true}}).ok, false);
+  const {save: _save, ...unsaved} = jinx;
+  assert.equal(validateActionDefinition(unsaved).ok, false);
+});
+
 test("a counter with no save but a check cancels only when its check succeeds, as the check gates stabilize", () => {
   const definition = {schemaVersion: 1, id: "action:dispel", label: "Dispel", costs: {allOf: []}, counters: true,
     targeting: {type: "single", required: true, count: 1}, check: {ability: "wits", dc: {value: 10}}};
@@ -1457,6 +1859,25 @@ test("a restore worked out from the event it answers (Staff of the Magi's Spell 
   assert.equal(absorbed(48, 5), 50, "clamped: its explosion is by hand");
 });
 
+test("damageTypeFrom: \"event\" deals the first damage type its event carries, else its own damageType", () => {
+  const redirect = {schemaVersion: 1, id: "action:redirect", label: "Redirect", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "redirect", expression: {type: "constant", value: 4}, damageType: "force", damageTypeFrom: "event"},
+      {id: "own", expression: {type: "constant", value: 1}, damageType: "psychic"}]};
+  const types = sourceEvent => {
+    const planned = planStagedActionResolution({id: `resolution:redirect-${sourceEvent?.tags?.length ?? 0}`, actorSystem: actorSystem(1),
+      action: definitionAction(redirect), source: {actorId: "actor-source"}, targets: [target("orc")], sourceEvent,
+      durability: {targetSystems: {"actor:actor-orc": {resources: {health: {value: 30, max: 30}}}}}});
+    assert.equal(planned.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(planned.state.errors));
+    return planned.state.mutationPlans.find(entry => entry.type === "durabilityDamage").plan.metadata.damageResult.byDamageType;
+  };
+  assert.deepEqual(types({type: "damage.reduced", tags: ["damage:acid", "hit", "damage:cold", "damage:fire"],
+    data: {damageTypes: ["cold", "fire"]}}), {cold: 4, psychic: 1},
+  "the event's first dealt type, not a static Action tag; a component without the key keeps its own");
+  assert.deepEqual(types({type: "action.declared", tags: ["spell", "damage:acid"]}), {force: 4, psychic: 1}, "no dealt damage type on the event");
+  assert.deepEqual(types(null), {force: 4, psychic: 1}, "used with no event");
+});
+
 test("a target's save floor (Indomitable Might) rides its save request: a typed 2 at +1 counts as 18 against DC 15", () => {
   const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 15}}};
@@ -1469,6 +1890,66 @@ test("a target's save floor (Indomitable Might) rides its save request: a typed 
     type: RESOLUTION_REQUEST_TYPES.ROLL, value: {die: 2}}});
   assert.equal(rolled.state.results.saveResolution?.results?.[0]?.success ?? rolled.state.results.saveResolution?.success, true,
     JSON.stringify(rolled.state.results.saveResolution));
+});
+
+test("a target's d20 floor (Trance of Order) rides its save request: min10, and a typed 1 at +2 counts as 12 against DC 12", () => {
+  const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 12}}};
+  const saving = (id, key) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(shove),
+    source: {actorId: "actor-source"}, targets: [target("sorcerer")],
+    save: {modifiersByTarget: {"token-sorcerer": 2}, naturalMinimumByTarget: {[key]: 10}}});
+  const plan = saving("resolution:floored-save", "token-sorcerer");
+  const floored = plan.state.pendingRequests[0];
+  assert.deepEqual([floored.payload.rollRequest.definition.dice[0].modifiers, floored.payload.rollRequest.expected.naturalMinimum],
+    [["min10"], 10]);
+  const plain = saving("resolution:unfloored-save", "token-orc").state.pendingRequests[0];
+  assert.deepEqual([plain.payload.rollRequest.definition.dice[0].modifiers, plain.payload.rollRequest.expected.naturalMinimum],
+    [[], undefined], "only the creature with the floor");
+  assert.equal(rollFormulaForRequest(floored.payload.rollRequest).formula, "1d20min10 + 2");
+  const rolled = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: floored.id,
+    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {die: 1}}});
+  assert.equal(rolled.state.rollResults[0].rollResult.total, 12, "1 counts as 10");
+  assert.equal(rolled.state.rollResults[0].rollResult.natural, 1, "the die stays as rolled");
+  assert.equal(rolled.state.results.saveResolution.results[0].roll.naturalMinimum, 10, "its judged roll keeps the floor");
+});
+
+test("a Portent on a floored save (Trance of Order) counts its die at the floor too: a 3 at +2 (12) set to 15 is 17, set to 4 is 12", () => {
+  const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 20}}};
+  const total = (setNatural, id) => {
+    const offer = {own: true, chooser: "target-controller", label: "x", options: [{value: "use:0", setNatural, label: "Portent"}]};
+    let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(shove),
+      source: {actorId: "actor-source"}, targets: [target("sorcerer")], save: {modifiersByTarget: {"token-sorcerer": 2},
+        naturalMinimumByTarget: {"token-sorcerer": 10}, inspirationByTarget: {"token-sorcerer": offer}}}).state;
+    const answer = value => {
+      const request = state.pendingRequests[0];
+      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type, value}}).state;
+    };
+    answer({die: 3});
+    answer("use:0");
+    return state.results.saveResolution.results[0].total;
+  };
+  assert.equal(total(15, "resolution:portent-high"), 17, "not 12 - 3 + 15 = 24");
+  assert.equal(total(4, "resolution:portent-low"), 12, "a 4 counts as 10");
+});
+
+test("an attack's d20 floor (Trance of Order) rolls min10, and a typed natural 1 at +5 counts as 15: a hit on AC 14, no miss", () => {
+  const strike = (attack, id) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(attackDefinition()),
+    source: {actorId: "actor-source"}, attack, targeting: {required: true, candidates: [{id: "orc",
+      target: target("orc", {defenses: {ac: {value: 14}}}), actor: {id: "actor-orc", name: "Orc"}, disposition: "enemy", kind: "creature"}]}});
+  const floored = strike({modifierTotal: 5, naturalMinimum: 10}, "resolution:floored-attack");
+  const request = floored.state.pendingRequests[0];
+  assert.equal(rollFormulaForRequest(request.payload.rollRequest).formula, "1d20min10 + 5");
+  assert.equal(request.payload.rollRequest.expected.naturalMinimum, 10);
+  const roll = (plan, die) => resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id,
+    requestId: plan.state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {die}}})
+    .state.results.actionResult.consequences.find(entry => entry.type === "attackResolved").attackResolution;
+  const hit = roll(floored, 1);
+  assert.deepEqual([hit.hits.length, hit.results[0].outcome, hit.results[0].roll.die], [1, "hit", 1]);
+  assert.equal(roll(strike({modifierTotal: 5, naturalMinimum: 10}, "resolution:floored-twenty"), 20).results[0].outcome, "criticalHit",
+    "a natural 20 still a Critical Hit");
+  const plain = roll(strike({modifierTotal: 5}, "resolution:unfloored-attack"), 1);
+  assert.deepEqual([plain.hits.length, plain.results[0].outcome], [0, "criticalMiss"], "without one, a natural 1 misses");
 });
 
 test("an Action its creature cannot pay for is refused before anything is rolled (Command's Halt, Incapacitated)", () => {
@@ -1522,8 +2003,50 @@ test("drop to 0: Relentless Endurance keeps 1 HP for a use; a save keeps it up (
     requestId: asked.state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total, die: total - 3}}});
   assert.equal(health(answer(15).state), 1, "15 against DC 5 + 10");
   assert.equal(health(answer(14).state), 0);
+  // Its d20's floor (Trance of Order) rides the request as on any save: a typed 1 at +3 counts as 13.
+  const floored = run(blast("slashing", 10), {...fortitude, naturalMinimum: 10}).state.pendingRequests[0].payload.rollRequest;
+  assert.deepEqual([rollFormulaForRequest(floored).formula, floored.expected.naturalMinimum], ["1d20min10 + 3", 10]);
   const radiant = run(blast("radiant", 10), fortitude);
   assert.deepEqual([radiant.state.pendingRequests.length, health(radiant.state)], [0, 0], "radiant damage bars it");
+});
+
+test("drop to 0 at commit: a creature healed after it was kept up was not kept, and its Relentless Endurance use is not spent", async () => {
+  const blast = {schemaVersion: 1, id: "action:blast", label: "Blast", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "blast", expression: {type: "constant", value: 10}, damageType: "force"}]};
+  const run = async healedTo => {
+    const orc = {id: "actor-orc", uuid: "Actor.orc", now: {resources: {health: {value: 3, max: 30}}, pools: [{id: "relentless", value: 1, max: 1}]},
+      async update(updates) {
+        for ( const [path, next] of Object.entries(updates) ) {
+          const keys = path.replace(/^system\./, "").split(".");
+          keys.slice(0, -1).reduce((node, key) => node[key], this.now)[keys.at(-1)] = next;
+        }
+        return true;
+      }};
+    const targetActors = {"actor:actor-orc": orc, "token:token-orc": orc, "Actor.orc": orc};
+    const services = {targetActors, snapshotActor: actor => structuredClone(actor.now)};
+    const payment = {plan: {ok: true, updates: {"system.pools.0.value": 0},
+      payments: [{resourceId: "relentless", path: "system.pools.0.value", from: 1, to: 0, amount: 1}]}, payerRef: "Actor.orc"};
+    const planned = planStagedActionResolution({id: `resolution:kept-${healedTo}`, actorSystem: actorSystem(1), action: definitionAction(blast),
+      source: {actorId: "actor-source"}, targets: [target("orc")], services,
+      durability: {targetSystems: {"actor:actor-orc": {resources: {health: {value: 3, max: 30}}}},
+        zeroHpByTarget: {"token-orc": {name: "Relentless Endurance", mode: "set", hitPoints: 1, payment}}}});
+    assert.equal(planned.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(planned.state.errors));
+    assert.equal(planned.state.results.zeroHp[0].kept, true, "planned on 3 Hit Points: kept up");
+    // Healed by another Action before this one commits.
+    if ( healedTo ) orc.now.resources.health.value = healedTo;
+    const done = await executeStagedActionResolution({state: planned.state, actor: {id: "actor-source", system: actorSystem(1), async update() { return true; }},
+      targetActors, services, authority: true});
+    assert.equal(done.ok, true, JSON.stringify(done.state.errors));
+    return {orc: orc.now, zeroHp: done.state.results.zeroHp, payers: done.state.mutationPlans.map(entry => entry.payerRef).filter(Boolean)};
+  };
+  const healed = await run(20);
+  assert.deepEqual([healed.orc.resources.health.value, healed.orc.pools[0].value], [10, 1]);
+  assert.deepEqual(healed.zeroHp.map(record => [record.kept, record.hitPoints]), [[false, 0]], "no longer kept: its card and ward follow");
+  assert.deepEqual(healed.payers, [], "the use it no longer spent is not among what committed");
+  const kept = await run(null);
+  assert.deepEqual([kept.orc.resources.health.value, kept.orc.pools[0].value], [1, 0]);
+  assert.deepEqual(kept.zeroHp.map(record => [record.kept, record.hitPoints]), [[true, 1]]);
+  assert.deepEqual(kept.payers, ["Actor.orc"]);
 });
 
 test("Blessed Healer: healing another creature with a spell heals its caster 2 + the slot's level, once; on top when it is healed too", () => {
@@ -1750,6 +2273,58 @@ test("healing its own user resumes cleanly: two dice entries keep their request 
   assert.deepEqual(healingPlansOn(checked(9), "token-source"), [], "a failed check (checkOutcomePolicy success) does not");
 });
 
+test("healing paid with Hit Point Dice (metadata.hitDie) reads context.hitDie: unrolled under maximum, floored at its minimum, doubled once", () => {
+  let n = 0;
+  const vigor = ({hitDie={count: 3}, context=null, dice=[[1, 10], [2, 8]], flat=3, appliesTo=null, extra=[], damage=null}={}) => planStagedActionResolution({
+    id: `resolution:vigor-${n++}`, actorSystem: userAt(10), source: ownHealingSource, targets: [target("ally")], ...(context ? {context} : {}),
+    action: definitionAction({schemaVersion: 1, id: "action:vigor", label: "Vigor", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      ...(damage ? {damage} : {}),
+      healing: [{id: "dice", healingType: "healing", ...(appliesTo ? {appliesTo} : {}), metadata: {hitDie},
+        expression: {type: "add", terms: [...dice.map(([number, faces]) => ({type: "dice", number, faces})), {type: "constant", value: flat}]}},
+      ...extra]}),
+    durability: {targetSystems: {"token-ally": targetActorSystem(1, 60)}}}).state;
+  const rollKinds = state => state.pendingRequests.map(request => [request.payload.rollKind, request.payload.rollRequest.metadata.componentId]);
+
+  const plain = vigor();
+  assert.deepEqual(rollKinds(plain), [["healing", "dice"]], "no outcomes: rolled as any healing");
+  assert.deepEqual(healingPlansOn(answerFirst(plain, {total: 10}).state, "token-ally"), [[1, 11]]);
+
+  const maximum = vigor({context: {hitDie: {maximum: true, factor: 1}}});
+  assert.equal(maximum.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "maximum: nothing to roll");
+  assert.deepEqual(healingPlansOn(maximum, "token-ally"), [[1, 30]], "10 + 16 + its flat 3");
+  const other = vigor({context: {hitDie: {maximum: true, factor: 1}},
+    extra: [{id: "boost", healingType: "temporary", expression: {type: "dice", number: 1, faces: 4}}]});
+  assert.deepEqual(rollKinds(other), [["healing", "boost"]], "a healing not paid with Hit Point Dice still rolls");
+  const doubled = vigor({context: {hitDie: {maximum: true, factor: 2}}});
+  assert.deepEqual(healingPlansOn(doubled, "token-ally"), [[1, 59]], "29 doubled, the flat part too (Q154 (b))");
+
+  // Lifedrinker's: 1d8 at Fortitude -3, at least 1 (its own minimum), rolled a 1.
+  const floored = (hitDie, factor=1) => healingPlansOn(answerFirst(vigor({hitDie, dice: [[1, 8]], flat: -3,
+    ...(factor !== 1 ? {context: {hitDie: {maximum: false, factor}}} : {})}), {total: -2}).state, "token-ally");
+  assert.deepEqual(floored({count: 1, minimum: 1}), [[1, 2]], "floored at 1");
+  assert.deepEqual(floored({count: 1, minimum: 1}, 2), [[1, 3]], "floored at 1, then doubled");
+  assert.deepEqual(floored({count: 1}), [[1, 1]], "no minimum: 0 healed, never less");
+
+  // A resumed state keeps the doubled amount: the second roll's wait does not double the first again.
+  const twice = vigor({hitDie: {count: 1}, dice: [[1, 8]], flat: 0, context: {hitDie: {maximum: false, factor: 2}},
+    extra: [{id: "boost", healingType: "healing", expression: {type: "dice", number: 1, faces: 4}}]});
+  const waiting = answerFirst(twice, {total: 5}).state;
+  assert.deepEqual(rollKinds(waiting), [["healing", "boost"]]);
+  const done = answerFirst(waiting, {total: 3}).state;
+  assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
+  assert.deepEqual(done.input.healing.components.map(component => [component.id, component.amount]), [["dice", 10], ["boost", 3]]);
+
+  const own = vigor({appliesTo: "source", context: {hitDie: {maximum: true, factor: 2}}});
+  assert.equal(own.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "its own healing is unrolled too");
+  assert.deepEqual(healingPlansOn(own, "token-source"), [[10, 40]], "58, up to its maximum");
+
+  const paid = vigor({context: {hitDie: {maximum: true, factor: 2}}, damage: [{id: "drain", damageType: "necrotic",
+    metadata: {hitDie: {count: 1}}, expression: {type: "dice", number: 1, faces: 8}}]});
+  assert.deepEqual(rollKinds(paid), [["damage", "drain"]], "damage paid with Hit Point Dice is rolled");
+  const dealt = answerFirst(paid, {total: 4}).state;
+  assert.deepEqual(dealt.results.damageResolution.results.map(result => result.total), [4], "and never doubled");
+});
+
 test("healing one creature its user picks: within range of the creature it hit (never that one), asked before any roll; or one its area covered", () => {
   const asked = [];
   const candidate = (id, health) => ({target: {id, actorId: `actor-${id}`, tokenId: `token-${id}`, name: id}, keys: [`token-${id}`],
@@ -1775,7 +2350,7 @@ test("healing one creature its user picks: within range of the creature it hit (
   const [choice] = hit.state.pendingRequests;
   assert.deepEqual([choice.type, choice.chooser, choice.payload.id, choice.payload.options.map(option => option.value)],
     [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller", "healing-choice", ["token-source", "token-ally"]], "itself first, before any roll");
-  assert.deepEqual(asked.find(spec => spec.around), {around: "token-orc", range: 10, notHostile: false, exclude: ["token-source"]},
+  assert.deepEqual(asked.find(spec => spec.around), {around: "token-orc", viewer: "token-source", range: 10, notHostile: false, exclude: ["token-source"]},
     "within 10 ft of the creature hit, which is never offered");
   const rolled = answerFirst(hit.state, {choices: {"healing-choice": "token-ally"}}, services([candidate("ally", {value: 5, max: 20, temp: 2})]));
   assert.equal(rolled.state.pendingRequests[0].payload.rollKind, "ownHealing", "then its 1d10");
@@ -1819,4 +2394,158 @@ test("healing one creature its user picks: within range of the creature it hit (
   assert.deepEqual(picked.mutationPlans.filter(entry => entry.target?.tokenId === "token-ally" && entry.type.startsWith("durability"))
     .map(entry => [entry.type, entry.plan.from, entry.plan.to]), [["durabilityDamage", 4, 0], ["durabilityHealing", 4, 9]],
   "its own plan after the damage's, each from the same snapshot: the commit rebases the healing on what the damage left");
+});
+
+test("divided healing: its rolled total is split as its user chooses among the creatures it heals, after the roll", async () => {
+  const plan = (id, targets, healingType="healing", extra={}) => planStagedActionResolution({id, actorSystem: userAt(10),
+    source: {...ownHealingSource, disposition: "friendly"},
+    targets: targets.map(name => target(name, {name, disposition: (name === "orc") ? "enemy" : "friendly", ...extra.targets?.[name]})),
+    ...(extra.healing ? {healing: extra.healing} : {}),
+    action: definitionAction({schemaVersion: 1, id: "action:share", label: "Share", costs: {allOf: []},
+      targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
+      healing: [{id: "pool", healingType, expression: {type: "dice", number: 2, faces: 8}, divided: true}]}),
+    durability: {targetSystems: Object.fromEntries(targets.map(name => [`token-${name}`, {...targetActorSystem(2, 30),
+      resources: {health: {value: 2, max: 30, temp: 0}}}]))}}).state;
+  const rolled = answerFirst(plan("resolution:share", ["ally", "friend", "orc"]), {total: 10}).state;
+  const [ask] = rolled.pendingRequests;
+  assert.deepEqual([ask.type, ask.chooser, ask.payload.id, ask.payload.type, ask.payload.max, ask.payload.options.map(option => option.value),
+    ask.payload.defaultValue], [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller", "healing-shares:pool", "shares", 10,
+    ["token-ally", "token-friend", "token-orc"], {"token-ally": 5, "token-friend": 5, "token-orc": 0}],
+  "asked once rolled, an even split among its allies offered, none to the foe");
+  // Its chooser's prompt: a number for each creature, read back as the shares.
+  let rendered = "";
+  const {createFoundryV14PromptAdapter} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
+  const prompt = createFoundryV14PromptAdapter({DialogV2: {input: async ({content}) => {
+    rendered = content;
+    return {"share:token-ally": "7", "share:token-friend": "3", "share:token-orc": "0"};
+  }}});
+  const answer = await prompt.request({...ask, payload: projectPendingRequestPayloadForChooser(ask.type, ask.payload)}, {isGM: true});
+  assert.equal((rendered.match(/type="number"/g) ?? []).length, 3);
+  assert.ok(rendered.includes("value=\"5\""), "the even split filled in");
+  assert.deepEqual(answer.value, {choices: {"healing-shares:pool": {"token-ally": 7, "token-friend": 3, "token-orc": 0}}});
+  const done = answerFirst(rolled, answer.value).state;
+  assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
+  assert.deepEqual(["token-ally", "token-friend", "token-orc"].map(id => healingPlansOn(done, id)), [[[2, 9]], [[2, 5]], []],
+    "each its share; one given none is not healed");
+  assert.equal(done.input.healing.components[0].amount, 10, "the undivided total is kept, so a resume divides it again");
+
+  const less = answerFirst(rolled, {choices: {"healing-shares:pool": {"token-ally": 4}}}).state;
+  assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(less, id)), [[[2, 6]], []], "up to the total, not all of it");
+  const none = answerFirst(rolled, {choices: {"healing-shares:pool": {}}}).state;
+  assert.equal(none.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(none.errors));
+  assert.deepEqual(none.mutationPlans.filter(entry => entry.type === "durabilityHealing"), [], "nothing given, nobody healed");
+  for ( const bad of [{"token-ally": 11}, {"token-ally": 6, "token-orc": 5}, {"token-ally": -1}, {"token-ally": 2.5}, {"token-elf": 1}] ) {
+    assert.equal(answerFirst(rolled, {choices: {"healing-shares:pool": bad}}).state.status, RESOLUTION_STATE_STATUS.FAILED, JSON.stringify(bad));
+  }
+
+  const alone = answerFirst(plan("resolution:share-alone", ["ally"]), {total: 10}).state;
+  assert.equal(alone.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "one creature takes it all, unasked");
+  assert.deepEqual(healingPlansOn(alone, "token-ally"), [[2, 12]]);
+  const temporary = answerFirst(answerFirst(plan("resolution:share-temp", ["ally", "friend"], "temporary"), {total: 9}).state,
+    {choices: {"healing-shares:pool": {"token-ally": 5, "token-friend": 4}}}).state;
+  assert.deepEqual(temporary.mutationPlans.filter(entry => entry.type === "durabilityHealing").map(entry => [entry.target.tokenId,
+    entry.plan.updates]), [["token-ally", {"system.resources.health.temp": 5}], ["token-friend", {"system.resources.health.temp": 4}]],
+  "Temporary Hit Points divide the same way");
+
+  // A creature with no public name (GM-hidden) in it: the GM divides, so a player's prompt never lists it.
+  const hidden = answerFirst(plan("resolution:share-hidden", ["ally", "orc"], "healing", {targets: {orc: {name: null}}}), {total: 10}).state;
+  assert.equal(hidden.pendingRequests[0].chooser, "gm");
+  // A healing bonus (Disciple of Life's +3, in its roll's 13) goes to each creature given a share, not into the pool.
+  const bonused = answerFirst(plan("resolution:share-bonus", ["ally", "friend", "orc"], "healing", {healing: {modifierTotal: 3}}),
+    {total: 13}).state;
+  assert.deepEqual([bonused.pendingRequests[0].payload.max, bonused.pendingRequests[0].payload.labelData],
+    [10, {total: 10}], "the pool is its roll alone, the bonus kept out");
+  const each = answerFirst(bonused, {choices: {"healing-shares:pool": {"token-ally": 6, "token-friend": 4}}}).state;
+  assert.deepEqual(["token-ally", "token-friend", "token-orc"].map(id => healingPlansOn(each, id)), [[[2, 11]], [[2, 9]], []],
+    "6 and 4, each with its +3; none for one given none");
+  const bonusedAlone = answerFirst(plan("resolution:share-bonus-alone", ["ally"], "healing", {healing: {modifierTotal: 3}}), {total: 13}).state;
+  assert.deepEqual(healingPlansOn(bonusedAlone, "token-ally"), [[2, 15]], "one creature alone: its roll and its bonus");
+});
+
+test("a part one creature gets (metadata.oneTarget: a held die on a spell) goes to its user's pick among its targets, once rolled", () => {
+  const held = {id: "held-die:inspired", expression: {type: "constant", value: 3}, metadata: {oneTarget: true, sourceName: "Inspired"}};
+  const plan = (id, names, kind="damage", extra={}) => planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
+    targets: names.map(name => target(name, {name, ...extra[name]})),
+    action: definitionAction({schemaVersion: 1, id: `action:${kind}`, label: "Burst", tags: ["spell"], costs: {allOf: []},
+      targeting: {type: "multiple", required: true, count: 2, refinementPolicy: {minSelections: 1}},
+      ...((kind === "damage") ? {damage: [{id: "fire", expression: {type: "constant", value: 6}, damageType: "fire"},
+        {...held, damageType: "fire", provenance: "additional"}]}
+        : {healing: [{id: "mend", healingType: "healing", expression: {type: "constant", value: 5}}, held]})}),
+    durability: {targetSystems: Object.fromEntries(names.map(name => [`token-${name}`, targetActorSystem(10, 30)]))}}).state;
+  const damageOn = (state, tokenId) => state.mutationPlans.filter(entry => (entry.type === "durabilityDamage")
+    && (entry.target?.tokenId === tokenId)).map(entry => [entry.plan.from, entry.plan.to]);
+
+  const asked = plan("resolution:held-damage", ["imp", "orc"]);
+  const [ask] = asked.pendingRequests;
+  assert.deepEqual([ask.type, ask.chooser, ask.payload.id, ask.payload.type, ask.payload.label, ask.payload.labelData,
+    ask.payload.options.map(option => option.value)], [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller", "one-target:held-die:inspired",
+    "select-one", "WILDPATH.PROMPT.OneTarget", {name: "Inspired", amount: 3}, ["token-imp", "token-orc"]]);
+  const picked = answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-orc"}}).state;
+  assert.equal(picked.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(picked.errors));
+  assert.deepEqual([damageOn(picked, "token-imp"), damageOn(picked, "token-orc")], [[[10, 4]], [[10, 1]]], "6 each, the 3 for the orc alone");
+  assert.equal(answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-elf"}}).state.status, RESOLUTION_STATE_STATUS.FAILED,
+    "a creature it does not target");
+  const alone = plan("resolution:held-alone", ["orc"]);
+  assert.equal(alone.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "one creature takes it unasked");
+  assert.deepEqual(damageOn(alone, "token-orc"), [[10, 1]]);
+  assert.equal(plan("resolution:held-hidden", ["imp", "orc"], "damage", {orc: {name: null}}).pendingRequests[0].chooser, "gm",
+    "a creature with no public name: the GM picks");
+
+  const mend = plan("resolution:held-healing", ["imp", "orc"], "healing");
+  assert.equal(mend.pendingRequests[0].payload.id, "one-target:held-die:inspired");
+  const mended = answerFirst(mend, {choices: {"one-target:held-die:inspired": "token-imp"}}).state;
+  assert.deepEqual([healingPlansOn(mended, "token-imp"), healingPlansOn(mended, "token-orc")], [[[10, 18]], [[10, 15]]],
+    "5 each, the 3 for the imp alone");
+});
+
+test("a part one creature gets goes only to a creature its other parts reach, as that creature's own first part's type", () => {
+  // Each creature's own part (a drawn ray's, Prismatic Spray: fire on the imp, cold on the orc, none on the elf's Indigo).
+  const held = {id: "held-die:inspired", expression: {type: "constant", value: 3}, damageType: "fire", provenance: "additional",
+    metadata: {oneTarget: true, sourceName: "Inspired"}};
+  const ray = (id, type, name) => ({id, expression: {type: "constant", value: 6}, damageType: type, metadata: {targetRefs: [`token:token-${name}`]}});
+  const plan = (id, names, parts) => planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
+    targets: names.map(name => target(name, {name})),
+    action: definitionAction({schemaVersion: 1, id: "action:rays", label: "Rays", tags: ["spell"], costs: {allOf: []},
+      targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}}, damage: [...parts, held]}),
+    durability: {targetSystems: Object.fromEntries(names.map(name => [`token-${name}`, targetActorSystem(10, 30)]))}}).state;
+  const heldOn = state => (state.results?.damageResolution?.results ?? []).flatMap(result => (result.components ?? [])
+    .filter(component => component.id === "held-die:inspired").map(component => [result.target?.tokenId, component.damageType]));
+
+  const asked = plan("resolution:held-rays", ["imp", "orc", "elf"], [ray("fire", "fire", "imp"), ray("cold", "cold", "orc")]);
+  assert.deepEqual(asked.pendingRequests[0].payload.options.map(option => option.value), ["token-imp", "token-orc"], "not the elf");
+  const picked = answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-orc"}}).state;
+  assert.equal(picked.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(picked.errors));
+  assert.deepEqual(heldOn(picked), [["token-orc", "cold"]], "the orc's ray is cold");
+  const one = plan("resolution:held-one-ray", ["imp", "elf"], [ray("fire", "fire", "imp")]);
+  assert.equal(one.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "the one creature reached takes it unasked");
+  assert.deepEqual(heldOn(one), [["token-imp", "fire"]]);
+});
+
+test("a part one creature gets keeps its critical dice for the creature picked, asked once, left out when it was no critical", () => {
+  const definition = {schemaVersion: 1, id: "action:sweep", label: "Sweep", tags: ["spell"], costs: {allOf: []},
+    targeting: {type: "multiple", required: true, count: 2}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"},
+      {id: "held-die:inspired", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "additional",
+        metadata: {oneTarget: true, sourceName: "Inspired"}}]};
+  const run = pick => {
+    let state = planStagedActionResolution({id: `resolution:sweep-held-${pick}`, actorSystem: actorSystem(1), action: definitionAction(definition),
+      source: {actorId: "actor-source"}, attack: {outcomesByTarget: {"token-b": "critical-on-hit"}},
+      targeting: {required: true, candidates: ["a", "b"].map(id => ({id, target: target(id, {name: id, defenses: {ac: {value: 10}}}),
+        actor: {id: `actor-${id}`}, disposition: "enemy", kind: "creature"}))}}).state;
+    const asked = [];
+    for ( let step = 0; (step < 10) && state.pendingRequests[0]; step++ ) {
+      const request = state.pendingRequests[0];
+      const choice = request.type === RESOLUTION_REQUEST_TYPES.CHOICE;
+      if ( choice ) asked.push(request.payload.id);
+      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+        value: choice ? {choices: {[request.payload.id]: `token-${pick}`}} : {total: step ? 4 : 17, die: 12}}}).state;
+    }
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return {asked, parts: Object.fromEntries(state.results.damageResolution.results.map(entry => [entry.target.id,
+      entry.components.map(component => component.id).sort()]))};
+  };
+  assert.deepEqual(run("b"), {asked: ["one-target:held-die:inspired"], parts: {a: ["blade"],
+    b: ["blade", "blade:critical", "held-die:inspired", "held-die:inspired:critical"]}}, "B, critically hit: its die doubled");
+  assert.deepEqual(run("a"), {asked: ["one-target:held-die:inspired"], parts: {a: ["blade", "held-die:inspired"],
+    b: ["blade", "blade:critical"]}}, "A, no critical: the die alone, its critical copy nowhere");
 });

@@ -33,9 +33,11 @@
         }
       },
       "targeting": {
-        "type": "single",
+        "type": "multiple",
         "required": true,
-        "count": 1
+        "refinementPolicy": {
+          "minSelections": 1
+        }
       },
       "healing": [
         {
@@ -44,7 +46,8 @@
             "type": "constant",
             "value": 700
           },
-          "healingType": "healing"
+          "healingType": "healing",
+          "divided": true
         }
       ],
       "configuration": [

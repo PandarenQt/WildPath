@@ -48,7 +48,9 @@ export function transliterate(text, script) {
         return (index >= 0) && (index < 26) ? String.fromCodePoint(letters[index]) : character;
     }).join("");
 }
-/** The languages a creature knows by key ("standard" and "rare" stand for all of them); a spoken-only grant only when spoken. */
+/** Whether a grant counts for spoken text or written: a spoken-only grant only when spoken, a written-only one when written. */
+const heard = (grant, spoken) => (spoken ? !grant.writtenOnly : !grant.spokenOnly);
+/** The languages a creature knows by key ("standard" and "rare" stand for all of them), by its grants that count (heard). */
 function known(creature, spoken = true) {
     const keys = new Set();
     const groups = LANGUAGES;
@@ -62,7 +64,7 @@ function known(creature, spoken = true) {
             keys.add(key);
     }
     for (const grant of creature?.grants ?? []) {
-        if (!["any", "telepathy"].includes(grant.language) && !grant.bond && (spoken || !grant.spokenOnly))
+        if (!["any", "telepathy"].includes(grant.language) && !grant.bond && heard(grant, spoken))
             keys.add(String(grant.language).toLowerCase());
     }
     return keys;
@@ -85,7 +87,7 @@ export function understands({ reader, language, spoken = false, speaker = null, 
         return false;
     if (known(reader, spoken).has(String(language).toLowerCase()))
         return true;
-    if (has(reader, grant => (grant.language === "any") && (spoken || !grant.spokenOnly)))
+    if (has(reader, grant => (grant.language === "any") && heard(grant, spoken)))
         return true;
     if (!spoken || !speaker)
         return false;

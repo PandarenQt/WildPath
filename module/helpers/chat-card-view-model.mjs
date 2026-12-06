@@ -20,6 +20,8 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
     immune: "WILDPATH.CHAT.Outcome.Immune",
     unaffected: "WILDPATH.CHAT.Outcome.Unaffected",
     redirected: "WILDPATH.CHAT.Outcome.Redirected",
+    share: "WILDPATH.CHAT.Outcome.Share",
+    shareHint: "WILDPATH.CHAT.Outcome.ShareHint",
     checkSuccess: "WILDPATH.CHAT.Outcome.CheckSuccess",
     checkFailure: "WILDPATH.CHAT.Outcome.CheckFailure"
 });
@@ -48,6 +50,7 @@ export function createResolutionCardViewModel(result, { conditionNames = {} } = 
             });
             const name = textOrNull(target.name);
             const redirectedTo = textOrNull((result.outcomes?.redirected ?? []).find(entry => sameTarget(entry.target, target))?.to?.name);
+            const share = (result.outcomes?.shares ?? []).find(entry => sameTarget(entry.target, target))?.count ?? 0;
             return {
                 name,
                 uuid: name ? textOrNull(target.uuid ?? target.actorRef) : null,
@@ -60,6 +63,7 @@ export function createResolutionCardViewModel(result, { conditionNames = {} } = 
                 ...((result.outcomes?.unaffected ?? []).some(spared => sameTarget(spared, target))
                     ? { unaffected: { label: CHAT_OUTCOME_KEYS.unaffected } } : {}),
                 ...(redirectedTo ? { redirected: { label: CHAT_OUTCOME_KEYS.redirected, name: redirectedTo } } : {}),
+                ...((share > 1) ? { share: { label: CHAT_OUTCOME_KEYS.share, hint: CHAT_OUTCOME_KEYS.shareHint, count: share } } : {}),
                 ...(effects.length ? { effects } : {})
             };
         }),

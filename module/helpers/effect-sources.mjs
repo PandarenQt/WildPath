@@ -1,8 +1,13 @@
 import {collectionContents} from "./collections.mjs";
-import {ENTITY_REF_KINDS, parseEntityRef} from "./entity-refs.mjs";
-import {collectRuleElementContributions} from "./rule-elements.mjs";
+import {RULE_ELEMENT_TYPES, collectRuleElementContributions, normalizeRuleElementType} from "./rule-elements.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
+import {effectGiverActor, sourceRefDocument} from "./related-creatures.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
+// A cycle (action-definitions reaches this module through combat-statistics); read only inside functions.
+import {validateActionDefinition} from "./action-definitions.mjs";
+
+// Moved to related-creatures.mjs (predicates read them there); kept exported here for their readers.
+export {effectGiverActor, sourceRefDocument};
 
 /**
  * Where a creature's effects came from. A condition or custom effect names its source by Actor or Token ref, or by
@@ -18,56 +23,175 @@ export function creatureRefs(actor, game=globalThis.game) {
     `token:${token.parent?.id}.${token.id}`])]);
 }
 
-/** The enabled effects on `holder` that came from `source`: its Actor, one of its Tokens, or one of its Items. */
-export function effectsFrom(holder, source, game=globalThis.game) {
+/**
+ * The enabled effects on `holder` that came from `source`: its Actor, one of its Tokens, or one of its Items.
+ * `disabled: true` keeps the disabled ones too (what ending them reaches).
+ */
+export function effectsFrom(holder, source, game=globalThis.game, {disabled=false}={}) {
   if ( !holder?.effects || !source?.uuid ) return [];
   const refs = creatureRefs(source, game);
   return collectionContents(holder.effects).filter(effect => {
     const flag = effect?.flags?.wildpath?.conditionEffect ?? {};
     const ref = String(flag.sourceRef ?? flag.originRef ?? effect?.origin ?? "").replace(/^uuid:/, "");
-    return ref && !effect.disabled && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
+    return ref && (disabled || !effect.disabled) && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
   });
 }
 
 /**
- * What an effect's source ref names, or null: an Actor for a WildPath creature ref (`actor:<id>`, or `token:<id>` /
- * `token:<scene>.<id>` on any Scene, an unlinked Token's own Actor), else the document its uuid names (`uuid:` optional).
+ * An Action an effect carries (a Trigger's `data.action`, an entry of its `grantedActions`) as its creature uses it: a
+ * save at its giver's DC (`save.dc: {valueExpression, fromSource: true}`: Sanctuary's caster's spell save DC, Dragon's
+ * Breath's) worked out now from the creature its `sourceRef` names (an Item binding's `creatorRef`), and `"{{level}}"` its effect's level (Mirror Image's
+ * duplicates left). Null when a `fromSource` DC has no giver to read.
  */
-export function sourceRefDocument(ref, {fromUuidSync=globalThis.fromUuidSync, game=globalThis.game}={}) {
-  const parsed = parseEntityRef(String(ref ?? ""));
-  if ( parsed.kind === ENTITY_REF_KINDS.ACTOR ) return collectionContents(game?.actors).find(actor => actor?.id === parsed.id) ?? null;
-  if ( parsed.kind === ENTITY_REF_KINDS.TOKEN ) return collectionContents(game?.scenes)
-    .filter(scene => !parsed.scope || (scene.id === parsed.scope))
-    .flatMap(scene => collectionContents(scene.tokens)).find(token => token?.id === parsed.id)?.actor ?? null;
-  const uuid = (parsed.kind === ENTITY_REF_KINDS.UUID) ? parsed.key : String(ref ?? "").trim();
-  return uuid ? (fromUuidSync?.(uuid) ?? null) : null;
+export function effectActionDefinition(effect, action, {fromUuidSync=globalThis.fromUuidSync}={}) {
+  const dc = action?.save?.dc ?? null;
+  let fixed = null;
+  if ( dc?.fromSource ) {
+    const sourceRef = effect?.flags?.wildpath?.conditionEffect?.sourceRef ?? effect?.flags?.wildpath?.enchantment?.creatorRef;
+    const giver = sourceRef ? sourceRefDocument(sourceRef, {fromUuidSync}) : null;
+    const source = giver?.actor ?? giver;
+    fixed = (dc.valueExpression && source)
+      ? Number(evaluateValueExpression(dc.valueExpression, {actor: source, actorSystem: source.system}).value) : null;
+    if ( !Number.isFinite(fixed) ) return null;
+  }
+  const fixedDC = Number.isFinite(fixed) ? {...action, save: {...action.save, dc: {value: fixed}}} : action;
+  return JSON.parse(JSON.stringify(fixedDC).replaceAll("\"{{level}}\"", String(Number(effect?.system?.level) || 1)));
 }
 
 /**
- * The Actor that gave `effect` (its `sourceRef`: an Actor, or a Token or Item of one), or null: what an effect's values
- * are worked out from when they are its giver's (Bardic Inspiration's die by its bard's level).
+ * The Action Items a custom effect gives its creature while it lasts (its definition's `grantedActions`: Item data, as
+ * a Spell Scroll carries, Dragon's Breath's Exhale), for its Actor to create: each with an id of its own made now
+ * (`{item}` anywhere in the entry is that id: its own pool, as a cost and a GrantResource name it), its definition as
+ * effectActionDefinition reads it, usable only while its creature has the effect's status (`requires` gains
+ * `hasCondition`, so a disabled or suppressed effect greys it), and flagged `grantedByEffect: <effect id>` to go with it.
+ * An entry whose bound definition is not a valid Action (its validator's `reason`), or whose giver's DC can't be read
+ * (a lang key, `reasonKey`), is left out and listed in `refused` (`{name, reason?, reasonKey?}`).
+ * An Item binding's (`flags.wildpath.enchantment.grantedActions`, an infusion's or a template's) go to whoever holds its
+ * Item, usable only through a working binding of its key on that Item (`requires` gains `{equals: {path:
+ * "enchantedItems.<item id>.<key>", value: true}}`: its Item equipped, and attuned when it needs it) and flagged
+ * `grantedBy: <its Item's id>` too, so they leave with the Item as its own Actions do. A `fromSource` DC is its binding's
+ * creator's (`enchantment.creatorRef`: an infusion's artificer).
+ * shortcut: the DC and `"{{level}}"` are read once, as the effect lands; a stacking effect's later level does not
+ * rebuild its Actions. Upgrade when an effect's Action must scale with its count (refresh on system.level changing).
  */
-export function effectGiverActor(effect, fromUuidSync=globalThis.fromUuidSync) {
-  const giver = sourceRefDocument(effect?.flags?.wildpath?.conditionEffect?.sourceRef, {fromUuidSync});
-  return (giver?.documentName === "Actor") ? giver : giver?.actor ?? giver?.parent ?? null;
+export function effectGrantedItems(effect, {fromUuidSync=globalThis.fromUuidSync, randomID=globalThis.foundry?.utils?.randomID}={}) {
+  const flag = effect?.flags?.wildpath?.conditionEffect ?? {};
+  const binding = (effect?.parent?.documentName === "Item") ? (effect.flags?.wildpath?.enchantment ?? null) : null;
+  const items = [];
+  const refused = [];
+  for ( const entry of flag.definition?.grantedActions ?? binding?.grantedActions ?? [] ) {
+    const id = randomID();
+    const own = JSON.parse(JSON.stringify(entry).replaceAll("{item}", id));
+    const definition = effectActionDefinition(effect, own.system?.definition ?? {}, {fromUuidSync});
+    if ( !definition ) {
+      refused.push({name: own.name, reasonKey: "WILDPATH.NOTICE.GrantedActionNoGiver"});
+      continue;
+    }
+    const gate = flag.conditionId ? {hasCondition: flag.conditionId}
+      : (binding?.key ? {equals: {path: `enchantedItems.${effect.parent.id}.${binding.key}`, value: true}} : null);
+    const requires = (definition.requires && gate) ? {all: [definition.requires, gate]} : (definition.requires ?? gate);
+    const bound = requires ? {...definition, requires} : definition;
+    const validation = validateActionDefinition(bound);
+    if ( !validation.ok ) {
+      refused.push({name: own.name, reason: validation.errors.map(entry => `${entry.path}: ${entry.reason}`).join("; ")});
+      continue;
+    }
+    items.push({...own, _id: id, type: "action", system: {...own.system, active: true, definition: bound},
+      flags: {...own.flags, wildpath: {...own.flags?.wildpath, grantedByEffect: effect.id, ...(binding ? {grantedBy: effect.parent.id} : {})}}});
+  }
+  return {items, refused};
 }
 
 /**
- * The dice `effect` lets its creature add to a d20 test (`metadata.addDie: {faces, number?, tests?, predicate?}`), worked
+ * Makes the Action Items `effect` gives (effectGrantedItems) on `holder`, telling the user each one it refused: an effect
+ * on its creature as it lands, an Item binding as it lands or as its Item reaches a new holder.
+ */
+export async function createEffectGrantedItems(effect, holder) {
+  const {items, refused} = effectGrantedItems(effect);
+  for ( const {name, reason, reasonKey} of refused ) {
+    globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.format("WILDPATH.NOTICE.GrantedActionRefused",
+      {effect: effect.name, name, reason: reasonKey ? globalThis.game.i18n.localize(reasonKey) : reason}));
+  }
+  if ( items.length ) await holder.createEmbeddedDocuments("Item", items, {keepId: true});
+}
+
+/**
+ * An Item's own rules less those its working bindings drop (`flags.wildpath.enchantment.dropsRules`: `[{type, domain}]`,
+ * each dropping the Item's rules of that type whose `data.domains` holds that domain): Mithral Armor's `{type:
+ * "Modifier", domain: "speed"}` (the armor's Strength speed penalty) and `{type: "RollMode", domain: "check.stealth"}`.
+ * A binding works while not disabled and not itemEffectSuppressed (flag reads only, so reading it cannot recurse
+ * through a creature's Suppress rules). shortcut: an Antimagic Field does not give the dropped rules back; upgrade if a
+ * field must restore an Item's mundane drawbacks.
+ */
+export function keptItemRules(item) {
+  const rules = item?.system?.ruleElements ?? [];
+  const drops = [...(item?.effects ?? [])].filter(effect => !effect.disabled && !itemEffectSuppressed(effect))
+    .flatMap(effect => effect.flags?.wildpath?.enchantment?.dropsRules ?? []);
+  if ( !drops.length ) return rules;
+  return rules.filter(rule => !drops.some(drop => (normalizeRuleElementType(rule?.type) === normalizeRuleElementType(drop?.type))
+    && (rule?.data?.domains ?? []).includes(drop?.domain)));
+}
+
+/**
+ * How an effect ends early, as `[{when, actions?}]`: a custom effect's own `endsWhen` and any row's `metadata.endsWhen`
+ * together, each a string (one of EFFECT_ENDS_WHEN in action-definitions.mjs), a `{when}` object or a list of them. `effect` is
+ * an applied ActiveEffect (its `flags.wildpath.conditionEffect`), a resolver entry or stored flag (`{definition,
+ * metadata}`) or an Action definition's effect row (`{endsWhen, metadata}`).
+ */
+export function effectEndings(effect) {
+  const entry = effect?.flags?.wildpath?.conditionEffect ?? effect;
+  return [entry?.definition?.endsWhen ?? entry?.endsWhen, entry?.metadata?.endsWhen].flatMap(value => [value ?? []].flat())
+    .map(ending => ((typeof ending === "string") ? {when: ending} : ending)).filter(ending => ending?.when);
+}
+
+/**
+ * The ending of `effect` (effectEndings) that is `when`, else null: every reader of an effect's endings asks this. One
+ * narrowed to some Actions (`actions`, a predicate) is matched against `tags`, the acting Action's (actionCompletedEvent's:
+ * Hide's `{when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}}`), so without them it never matches.
+ */
+export function endsOn(effect, when, tags=[]) {
+  return effectEndings(effect).find(ending => (ending.when === when) && evaluatePredicate(ending.actions ?? null, {tags}).ok) ?? null;
+}
+
+/**
+ * The dice `effect` lets its creature add to a d20 test (`metadata.addDie: {faces, number?, tests?, predicate?, anyResult?}`;
+ * `anyResult: true` offers them whatever the roll shows, read by the runtime's withAddedDice), worked
  * out from its giver (a bard's or sidekick's level), as `{number, faces}`. Null when it has none, it names other `tests`
  * ("attack", "check", "save"), or its `predicate` doesn't fit the roll's `context` (Inspiring Help's attack: an ally
- * beside the target).
+ * beside the target). `refundOnFail` (true, or a predicate judged with the roller as `actor` and the effect as `owner`, so
+ * `related` reads its giver: Unfailing Inspiration's bard) keeps the effect when the test still fails, as a test offer's.
  */
 export function effectAddedDice(effect, roller, {test=null, context={}}={}) {
   const die = effect?.flags?.wildpath?.conditionEffect?.metadata?.addDie;
-  if ( effect?.disabled || !die ) return null;
+  if ( effect?.disabled || !die || sourceSuppressed(effect, roller) ) return null;
   if ( Array.isArray(die.tests) && !die.tests.includes(test) ) return null;
   if ( !evaluatePredicate(die.predicate ?? null, context).ok ) return null;
-  const giver = effectGiverActor(effect) ?? roller;
+  const dice = heldDice(effect, die, roller);
+  if ( !dice ) return null;
+  const kept = (die.refundOnFail === true) || (Boolean(die.refundOnFail) && (typeof die.refundOnFail === "object")
+    && evaluatePredicate(die.refundOnFail, {...context, actor: roller, actorSystem: roller?.system, owner: effect}).ok);
+  return {...dice, ...(kept ? {refundOnFail: true} : {})};
+}
+
+/** An effect's held dice (`addDie.faces`, `number`) worked out from its giver, else its holder, as `{number, faces}`; null when unworkable. */
+function heldDice(effect, die, holder) {
+  const giver = effectGiverActor(effect) ?? holder;
   const faces = evaluateValueExpression(die.faces, {actor: giver, actorSystem: giver?.system});
   const number = (die.number == null) ? {ok: true, value: 1} : evaluateValueExpression(die.number, {actor: giver, actorSystem: giver?.system});
   if ( !faces.ok || !(faces.value > 0) || !number.ok || !(number.value >= 1) ) return null;
   return {number: Math.trunc(number.value), faces: faces.value};
+}
+
+/**
+ * The dice `effect` lets its creature add to one creature's damage or healing from a spell it casts (`addDie.spell`: true,
+ * or a predicate judged with the caster as `actor` and the effect as `owner`, so `related` reads its giver: Magical
+ * Inspiration's bard), as `{number, faces}`, whatever `addDie.tests` names. Null when it has none or it does not hold.
+ */
+export function effectSpellDice(effect, caster) {
+  const die = effect?.flags?.wildpath?.conditionEffect?.metadata?.addDie;
+  if ( effect?.disabled || !die?.spell || sourceSuppressed(effect, caster) ) return null;
+  if ( (die.spell !== true) && !evaluatePredicate(die.spell, {actor: caster, actorSystem: caster?.system, owner: effect}).ok ) return null;
+  return heldDice(effect, die, caster);
 }
 
 /**
@@ -80,12 +204,132 @@ export function conditionsFrom(holder, source, game=globalThis.game) {
   return from;
 }
 
-/** Whether `target` reveals `detail` (`defenses`) to `viewer`: a `Reveal` rule on an effect `viewer` applied to it. */
+/**
+ * Whether `target` reveals `detail` (`defenses`, `damage`) to `viewer`: a `Reveal` rule on an effect `viewer` applied to
+ * it, or one with `toBearer` on `viewer`'s own features, gear and effects whose predicate holds for it.
+ */
 export function revealedTo(target, viewer, detail="defenses", game=globalThis.game) {
   return effectsFrom(target, viewer, game).some(effect => collectRuleElementContributions({ruleElements: effect.system?.ruleElements ?? [],
-    context: {actor: target, actorSystem: target.system}}).contributions.reveals.includes(detail));
+    context: {actor: target, actorSystem: target.system}}).contributions.reveals.includes(detail))
+    || (viewer?.knownDetailsOf?.(target)?.includes(detail) ?? false);
 }
 
+
+/**
+ * Whether an effect on an Item (an infusion, a magic item's binding) gives nothing now: its Item is not equipped or needs
+ * attunement, or the binding itself needs attunement (`flags.wildpath.enchantment.attunement: "required"`, Q43: a Luck
+ * Blade bound to a base Longsword, which has no attunement of its own), or the gear that brought it is not attuned on its
+ * creature (`attunedWith`, that gear's id: Armor of Resistance bound to a base Plate).
+ */
+export function itemEffectSuppressed(effect) {
+  const system = effect?.parent?.system ?? {};
+  const binding = effect?.flags?.wildpath?.enchantment ?? {};
+  return (system.active === false) || (system.attunement === "required") || (binding.attunement === "required")
+    || (Boolean(binding.attunedWith) && (effect.parent?.actor?.items?.get?.(binding.attunedWith)?.system?.attunement !== "attuned"));
+}
+
+/** The creature whose rules a document's are: an Item's, or an effect's (on it, or on one of its Items). */
+function ownerOf(document) {
+  const parent = document?.parent ?? null;
+  if ( parent?.documentName === "Item" ) return parent.actor ?? null;
+  return (document?.documentName === "Item") ? (document.actor ?? parent) : parent;
+}
+
+const stringsOf = value => (Array.isArray(value) ? value.filter(tag => typeof tag === "string") : []);
+
+/**
+ * An Item's own source tags: an Action's tags, and `magical` for gear with a rarity. `granted`: read for an Item it
+ * grants, which the armor shortcut does not cover (Dwarven Plate's reaction is suppressed).
+ */
+function ownItemTags(item, {granted=false}={}) {
+  const system = item?.system ?? {};
+  // shortcut: worn magic armor (an ArmorClass rule) and a magic Shield keep all their own rules, as the converter folds
+  // the magic bonus into the base AC and their mundane rules (Strength, Stealth) sit beside the magic ones (Armor of
+  // Invulnerability's Resistance stays); upgrade when the magic is rules of its own.
+  const worn = !granted && ((system.armor === "shield")
+    || (system.ruleElements ?? []).some(rule => normalizeRuleElementType(rule?.type) === RULE_ELEMENT_TYPES.ARMOR_CLASS));
+  const magical = (item?.type === "gear") && Boolean(String(system.rarity ?? "").trim()) && !worn;
+  return [...((item?.type === "action") ? stringsOf(system.definition?.tags) : []), ...(magical ? ["magical"] : [])];
+}
+
+/**
+ * What a document's rules come from, as tags a `Suppress` rule's predicate is tested against (`{tags}`):
+ * - an Item: an Action's tags; `magical` for gear with a rarity (not worn armor or a Shield: the shortcut above); and the
+ *   tags of the Item granting it (`flags.wildpath.grantedBy`: a ring's feature, a wand's Action, magic armor's reaction);
+ * - an effect: its `metadata.tags` (its Action's tags, stamped as it is committed); `spell` for one with a
+ *   `metadata.spellLevel` (a spell's, committed before the stamp); a binding's Action's tags (`spell` or `magical` for
+ *   one bound before they were stored); and, on an Item, that Item's tags.
+ * Class features, GM-toggled conditions and concentration markers have none.
+ */
+export function sourceTags(document, actor=ownerOf(document)) {
+  const itemTags = item => {
+    const grantedBy = item?.flags?.wildpath?.grantedBy;
+    const granter = grantedBy ? collectionContents(actor?.items).find(entry => (entry?.id === grantedBy) && (entry !== item)) : null;
+    return [...ownItemTags(item), ...ownItemTags(granter, {granted: true})];
+  };
+  if ( document?.documentName !== "ActiveEffect" ) return [...new Set(itemTags(document))];
+  const flags = document.flags?.wildpath ?? {};
+  const metadata = flags.conditionEffect?.metadata ?? {};
+  const binding = flags.enchantment;
+  const leveled = (metadata.spellLevel != null) && Number.isFinite(Number(metadata.spellLevel));
+  return [...new Set([...stringsOf(metadata.tags), ...(leveled ? ["spell"] : []),
+    // A binding's creating Action's tags (`binding.tags`); one written before them, `spell` or `magical`.
+    ...(binding ? (Array.isArray(binding.tags) ? stringsOf(binding.tags) : [(binding.spellLevel != null) ? "spell" : "magical"]) : []),
+    ...((document.parent?.documentName === "Item") ? itemTags(document.parent) : [])])];
+}
+
+/** Whether a document carries a `Suppress` rule: one never silences itself, nor another (two Antimagic Fields). */
+export function carriesSuppress(document) {
+  return (document?.system?.ruleElements ?? []).some(rule => normalizeRuleElementType(rule?.type) === RULE_ELEMENT_TYPES.SUPPRESS);
+}
+
+/**
+ * Whether a document's rules count for nothing now: a `Suppress` rule its creature holds (`suppressingRules`) matches its
+ * source tags (an Antimagic Field's `{tagsAny: ["spell", "magical"]}`). Never one that itself carries a Suppress.
+ */
+export function sourceSuppressed(document, actor=ownerOf(document)) {
+  const suppressions = actor?.suppressingRules?.() ?? [];
+  if ( !suppressions.length || carriesSuppress(document) ) return false;
+  const tags = sourceTags(document, actor);
+  return suppressions.some(entry => evaluatePredicate(entry.actions, {tags}).ok);
+}
+
+/** Whether an Item's rules and rule flags count: it is active (gear: equipped) and not suppressed (sourceSuppressed). */
+export function itemCounts(item, actor=ownerOf(item)) {
+  return (item?.system?.active !== false) && !sourceSuppressed(item, actor);
+}
+
+/**
+ * The keys of an Item's bindings (`flags.wildpath.enchantment.key`) that give their benefits now: enabled and not
+ * suppressed (its Item equipped, and attuned when it needs it).
+ */
+export function workingEnchantmentKeys(item) {
+  return [...(item?.effects ?? [])].filter(effect => effect.flags?.wildpath?.enchantment?.key && !effect.disabled && !effect.isSuppressed)
+    .map(effect => String(effect.flags.wildpath.enchantment.key));
+}
+
+/**
+ * 2024: the magic items a creature attunes to at once before its `attunement.max` Modifiers raise it. A converted
+ * "attune to up to N" stores N less this (an `upgrade` Modifier), so both read this one base.
+ */
+export const ATTUNEMENT_SLOTS = 3;
+
+/** How many magic items a creature is attuned to: its attuned Items and the attuned bindings on its Items. */
+export function attunedCount(items) {
+  return [...(items ?? [])].reduce((count, item) => count + ((item.system?.attunement === "attuned") ? 1 : 0)
+    + [...(item.effects ?? [])].filter(effect => effect.flags?.wildpath?.enchantment?.attunement === "attuned").length, 0);
+}
+
+/**
+ * What a copy of `item` handed to another creature changes (Q107 (a)'s default): attunement belongs to a creature, so the
+ * Item and each binding on it that was attuned needs attuning again. `{system, effects}` for `item.update` and
+ * `updateEmbeddedDocuments("ActiveEffect")`, each null or empty when nothing was attuned.
+ */
+export function unattunedOnArrival(item) {
+  return {system: (item?.system?.attunement === "attuned") ? {"system.attunement": "required"} : null,
+    effects: [...(item?.effects ?? [])].filter(effect => effect.flags?.wildpath?.enchantment?.attunement === "attuned")
+      .map(effect => ({_id: effect.id, "flags.wildpath.enchantment.attunement": "required"}))};
+}
 
 /** Rules already bound to their host Item, by their rules array (so each read doesn't bind them again). */
 const HOSTED = new WeakMap();

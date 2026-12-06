@@ -71,7 +71,7 @@
       "img": "icons/weapons/daggers/dagger-straight-blue.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +5, reach 20 ft. Hit: 5 (1d4 + 3) Piercing damage.</p>",
+        "description": "<p>Melee or Ranged Attack Roll: +5, reach 5 ft or range 20/60 ft. Hit: 5 (1d4 + 3) Piercing damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-dagger",
@@ -285,7 +285,13 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
           },
           "save": {
             "ability": "wits",
@@ -302,7 +308,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnStart"
               }
             }
           ],

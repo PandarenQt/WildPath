@@ -13,7 +13,8 @@ export const RESOLUTION_TRANSACTION_CODES = Object.freeze({
 
 /** @param {{id?: string|null, type?: string, actor?: unknown, actorRef?: unknown, mutationPlan?: object|null,
  * updates?: object|null, rollbackUpdates?: object|null, metadata?: object, persistencePort?: import("../types/contracts.js").DocumentPersistencePort|null,
- * commit?: ((operation: object) => Promise<boolean>)|null, rollback?: ((operation: object) => Promise<boolean>)|null}} [options] */
+ * commit?: ((operation: object) => Promise<boolean>)|null, rollback?: ((operation: object) => Promise<boolean>)|null,
+ * afterCommit?: ((operation: object) => void)|null}} [options] */
 export function createActorUpdateTransactionOperation({
   id=null,
   type="actorUpdate",
@@ -25,7 +26,8 @@ export function createActorUpdateTransactionOperation({
   metadata={},
   persistencePort=null,
   commit=null,
-  rollback=null
+  rollback=null,
+  afterCommit=null
 }={}) {
   const plannedUpdates = clonePlain(updates ?? mutationPlan?.updates ?? {}) ?? {};
   const plannedRollbackUpdates = clonePlain(
@@ -43,7 +45,8 @@ export function createActorUpdateTransactionOperation({
     metadata: clonePlain(metadata) ?? {},
     persistencePort,
     commit,
-    rollback
+    rollback,
+    afterCommit
   };
 }
 
@@ -102,6 +105,8 @@ export async function executeResolutionTransaction({
     }
   }
 
+  // What must wait for the whole transaction (an ended effect's `effect.ended` Actions): never run for a rolled-back one.
+  for ( const operation of committedOperations ) operation.afterCommit?.(operation);
   return {
     ok: true,
     code: RESOLUTION_TRANSACTION_CODES.OK,

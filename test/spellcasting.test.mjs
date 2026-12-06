@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {casterLevel, deriveClassData, effectiveSpellcasting, hitDiceSpend, pactMagic, preparedSpellLimit, spellSlots} from "../module/helpers/spellcasting.mjs";
+import {casterLevel, deriveClassData, effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, pactMagic, preparedSpellLimit, spellSlots} from "../module/helpers/spellcasting.mjs";
 
 test("spent Hit Dice heal each roll plus Fortitude, at least 1 a die (2024) or 0 (2014), from their total alone", () => {
   const plain = hitDiceSpend(2, 8, 2);
@@ -14,6 +14,19 @@ test("spent Hit Dice heal each roll plus Fortitude, at least 1 a die (2024) or 0
   // A floor above the die: every die heals its minimum.
   const frail = hitDiceSpend(3, 6, -7);
   assert.deepEqual([frail.formula, frail.healing(18)], ["3d6min6", 3]);
+});
+
+test("Hit Die outcomes: maximum gives the unrolled total, a factor doubles the floored healing, two doubles give 2", () => {
+  assert.deepEqual(hitDieOutcomes([]), {maximum: false, factor: 1});
+  assert.deepEqual(hitDieOutcomes([{outcome: "double"}, {outcome: "double"}]), {maximum: false, factor: 2});
+  assert.deepEqual(hitDieOutcomes([{outcome: "maximum"}, {outcome: "evasion"}]), {maximum: true, factor: 1});
+  assert.equal(hitDiceSpend(2, 8, 2).fixed, null, "rolled as before");
+  const full = hitDiceSpend(2, 8, 2, {maximum: true});
+  assert.deepEqual([full.fixed, full.healing(full.fixed)], [16, 20]);
+  // Fortitude -5: each die counts as at least 6 and heals at least 1 before the doubling: 1 + 1, doubled to 4.
+  const doubled = hitDiceSpend(2, 8, -5, {factor: 2});
+  assert.deepEqual([doubled.formula, doubled.healing(12)], ["2d8min6", 4]);
+  assert.equal(hitDiceSpend(1, 10, 1, {maximum: true, factor: 2}).healing(10), 22, "both: (10 + 1) x 2");
 });
 import {evaluateValueExpression} from "../module/helpers/value-expressions.mjs";
 

@@ -148,7 +148,7 @@
       "img": "icons/magic/unholy/hands-cloud-light-pink.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +6, reach 5 ft. Hit: 16 (3d8 + 3) Force damage.</p>",
+        "description": "<p>Melee or Ranged Attack Roll: +6, reach 5 ft or range 120 ft. Hit: 16 (3d8 + 3) Force damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-arcane-burst",
@@ -239,7 +239,8 @@
             "school:divination",
             "spell:detect-magic",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -253,14 +254,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {
@@ -807,7 +801,21 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  "attacks",
+                  "damages",
+                  {
+                    "when": "acts",
+                    "actions": {
+                      "tagsAny": [
+                        "cast"
+                      ]
+                    }
+                  }
+                ]
+              }
             }
           ],
           "metadata": {

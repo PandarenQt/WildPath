@@ -31,7 +31,6 @@
       },
       "conversion": {
         "notes": [
-          "damage: what its text deals apart from the save is by hand",
           "save: a failure gives restrained (its text); the rest is by hand"
         ]
       },

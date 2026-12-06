@@ -86,6 +86,11 @@
           "type": "condition",
           "conditionId": "blinded",
           "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 1,
+            "units": "rounds",
+            "expiry": "sourceTurnStart"
+          },
           "concentration": true
         }
       ],

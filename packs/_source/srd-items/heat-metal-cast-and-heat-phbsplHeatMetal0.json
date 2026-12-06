@@ -133,6 +133,115 @@
               }
             }
           ]
+        },
+        {
+          "id": "effect-choice",
+          "type": "option",
+          "label": "Heated object",
+          "required": true,
+          "defaultValue": "effect-option-1",
+          "options": [
+            {
+              "id": "effect-option-1",
+              "label": "Held",
+              "value": "effect-option-1"
+            },
+            {
+              "id": "effect-option-2",
+              "label": "Worn",
+              "value": "effect-option-2"
+            }
+          ],
+          "effects": [
+            {
+              "type": "keepEffect",
+              "effectIds": [
+                "heated-held",
+                "heated-worn"
+              ],
+              "keep": {
+                "effect-option-1": [
+                  "heated-held"
+                ],
+                "effect-option-2": [
+                  "heated-worn"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "save": {
+        "ability": "fortitude",
+        "dc": {
+          "valueExpression": {
+            "type": "add",
+            "terms": [
+              {
+                "type": "constant",
+                "value": 8
+              },
+              {
+                "type": "proficiency-bonus"
+              },
+              {
+                "type": "spellcasting-modifier"
+              }
+            ]
+          }
+        }
+      },
+      "effects": [
+        {
+          "id": "heated-held",
+          "type": "effect",
+          "name": "Heat Metal",
+          "img": "icons/magic/fire/flame-burning-chain.webp",
+          "duration": {
+            "value": 1,
+            "units": "rounds",
+            "expiry": "sourceTurnStart"
+          },
+          "saveOutcomePolicy": "success",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "heated",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "attack",
+                  "check"
+                ],
+                "mode": "disadvantage"
+              }
+            }
+          ]
+        },
+        {
+          "id": "heated-worn",
+          "type": "effect",
+          "name": "Heat Metal",
+          "img": "icons/magic/fire/flame-burning-chain.webp",
+          "duration": {
+            "value": 1,
+            "units": "rounds",
+            "expiry": "sourceTurnStart"
+          },
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "heated",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "attack",
+                  "check"
+                ],
+                "mode": "disadvantage"
+              }
+            }
+          ]
         }
       ],
       "concentration": {
@@ -167,6 +276,7 @@
       },
       "conversion": {
         "notes": [
+          "save: the held object dropped on a failure is by hand",
           "concentration: its caster concentrates; what it sustains is by hand"
         ]
       }

@@ -36,6 +36,41 @@ well.
   it only through a removed controller returns to the default. GMs, and owners the GM set by hand, are not
   touched (`companionOwnershipChanges`, `module/adapters/foundry-v14-companions.mts`).
 
+## Control by an effect (2026-11-21, Q18.6)
+
+An effect row's `metadata.control: true` (a custom effect or a condition) makes its creature its giver's companion while
+the effect lasts. When such an effect lands, the active GM adds its giver (`effectGiverActor`) to the creature's
+`controllers`, so the giver's Player owns and commands it. Each such effect notes the controller it holds
+(`flags.wildpath.controlRef`). When the last effect holding that controller goes, the GM takes it off again
+(`onEffectCreated` and `onEffectDeleted` in `foundry-v14-companions.mts`, on `createActiveEffect` and
+`deleteActiveEffect`), even when its giver can no longer be found (a slain piper's deleted Token). A controller the
+creature had before (a summon's caster) is not noted, so the effect's end never takes it. Whatever ends the effect ends
+the control: its duration, concentration, a Trigger's `ends`, or the GM deleting it. While controlled, a creature under
+`dyingMode: "auto"` makes death saves as any Player-controlled companion does (dying-and-death.md); one left Unconscious at
+0 once the control ends dies as its turn starts.
+
+- **Pipes of the Sewers** (Q18.6, Q92 (d) default) puts three parts together, each usable alone:
+  - Play the Pipes is a Magic action. It gives its piper "Playing the Pipes" until the start of its next turn.
+  - Call Swarm of Rats (`summon.uncontrolled`) and Sway Rats each require that marker.
+  - Sway Rats is the separate, free Action the owner asked for. It targets one creature within 30 feet that
+    `targeting.eligible` admits (targeting.md): its stat block is named "Swarm of Rats" and nothing controls it
+    (`actor.system.companion.controllers` empty). It is available only while such a swarm stands in its range
+    (`requires` reads `eligibleTargetInRange`, action-definitions.md), as the owner's application of Q18 asks.
+  - A failed DC 15 Wisdom save gives "Swayed" (`metadata.control`). A success gives 24 hours of being Unaffected by
+    Sway Rats.
+  - Swayed carries two `turn.started` Triggers that read its giver (`related`: rule-elements.md, "Related creatures"). If its piper
+    is more than 30 feet away (or off the Scene), the swarm's turn start ends Swayed (`ends.statuses`) and gives the
+    24-hour immunity. If its piper is near but no longer playing, it ends Swayed alone.
+- **Other uses:** a domination's Charmed with `metadata.control` and concentration (the controller drives the creature
+  until the spell ends), a bound or tamed creature, or a homebrew "command" effect.
+- **Limits.**
+  - shortcut: disabling a control effect by hand leaves the control in place. Upgrade by also answering
+    `updateActiveEffect`.
+  - Outside combat no turn starts, so Swayed lasts until the GM ends it.
+  - Swayed sets no disposition, so the swarm keeps its own, though the text makes it Friendly to its piper's allies.
+  - "Called swarms move toward the music" is the GM's.
+  - The swarm is matched by its stat block's name, so a renamed Actor no longer matches.
+
 ## Controller costs
 
 An ActionDefinition may carry `controllerCosts`, in the same shape as `costs`:
@@ -53,6 +88,11 @@ An ActionDefinition may carry `controllerCosts`, in the same shape as `costs`:
   commits in the same transaction as the companion's own payment and the Action's effects.
 - **Payment rules.** The ordinary payment rules apply to the controller's share. For example,
   `allowActionForSpentBonusAction` lets a controller whose Bonus Action is spent pay with its Action.
+- **Free, but the controller's (2026-11-21, Q33).** `byController: true` makes an Action its controller's to take
+  though it costs nothing (`controllerPaid`): it is on the controller's bar, not its own creature's, needs a controller
+  the sender owns, and does not make its creature act on a turn of its own. Its `requires` reads that controller
+  through `requiresContext`'s `controller`: `controller.actorSystem` and `controller.ownTurn` (the running turn is the
+  controller's). 2024 Conjure Animals' pack has one, a free Move.
 
 ## Sidekicks
 
@@ -93,7 +133,10 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   `Actor.create(import.toObject())`) gets a new id, so it is never reused or deleted (2026-11-14). Imports made before
   that flag existed are left alone as well: they stay in the Actors directory and the next summon imports afresh.
 - **Control.** Each Token is a `summon` whose controller is the caster, so the caster's Player owns and
-  commands it, through the same shared control as companions.
+  commands it, through the same shared control as companions. `summon.uncontrolled: true` (2026-11-21, Q18.6) makes it
+  no one's: no controller is set and its Token keeps its creature's own disposition, so the GM runs it until something
+  takes control of it (Pipes of the Sewers' called swarms, "aren't under your control otherwise": "Control by an effect",
+  below).
 - **Ending.**
   - With `concentration`, the caster gets a concentration marker, and the summons go when it ends. That
     happens when concentration breaks, including when the caster becomes Incapacitated, or when the marker
@@ -101,9 +144,47 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   - With `rounds`, they leave at the start of the turn they arrived on, that many rounds later, as lasting
     areas do.
   - Summons leave the combat with their Tokens.
+  - As it leaves (2026-11-29): `dismiss` raises `creature.dismissed` on each living summon it removes, its Token still
+    on the Scene, before any of them goes, so its automatic Triggers on that event reach those around it (a spirit's
+    Death Throes, "drops to 0 Hit Points or the spell ends": the converter's twin of its `creature.died` Trigger,
+    `spellEndsToo`). A dead one is skipped whatever later removes it (its death's settle with `leavesAtDeath`, or a later
+    ending): it had `creature.died`, so a burst on both runs once. A copy pushed out by its limit leaves through a
+    standing Token's dismissal, so it raises the event too. A Token a trigger's own consequences dismiss again (its
+    burst breaking the caster's concentration) is left to the dismissal under way, so it raises once; Tokens are read
+    again after the triggers, so one removed meanwhile is not deleted twice. A Token deleted by hand raises nothing. A
+    failing trigger is logged and the summon still leaves.
+  - A concentration summon's spell ends with its last creature (2026-11-21): `dismiss` deletes its caster's marker once
+    none of the Tokens it names is on the Scene, whatever dismissed them (dispelled, a carried area's budget, rounds).
+  - Dispel Magic (Q31, Q99 (f)): a lasting spell's summon (`rounds` or `concentration`, with `summon.spellLevel` or its
+    Action's `metadata.spellLevel`, a cantrip's 0 included: Mage Hand, Dancing Lights) keeps
+    the level it was cast at as `flags.wildpath.summon.castLevel`, so Dispel Magic targeting the creature judges it as a
+    spell of that level (within the slot it ends, above it on its caster's check) and `dismissCast` dismisses its whole
+    cast (the Tokens with its caster, Action and `at`: one dispelled wolf takes the other seven). An instantaneous
+    spell's creature (Find Familiar, Animate Dead, Find Steed) and a feature's (no spell level) have none and stay. Choosing
+    the area it carries ends it the same way (areas.md `end`). A spell lasting "until dispelled" has no rounds in
+    the data, so Dispel Magic does not end its summon unless the data says `dispellable` (below). The converter writes
+    it for a spell whose dnd5e duration is `disp` (2026-11-22, wave D SI1): the SRD Continual Flame, Programmed
+    Illusion and Simulacrum; not an activity with its own instantaneous duration (Secret Chest's recalled chest).
+  - `summon.dispellable` (2026-11-22, wave D S7; a boolean, unset by default): whether Dispel Magic ends it, in place
+    of "lasting". `true` keeps the cast level of a spell's summon with no rounds or concentration (a Simulacrum, Continual
+    Flame's flame); `false` keeps none on a lasting one, nor on the area it carries (`summon.area` gets
+    `persistence.dispellable: false`, as dispelling that area would end the summon). A summon with no spell level (a
+    feature's) never has one. The same key as an area's `persistence.dispellable` (areas.md).
+  - The same cast level is a `targeting.eligible` fact, `summon.castLevel` (2026-11-22, wave D B12; targeting.md), so a
+    predicate can pick out the creatures Dispel Magic could end: the SRD Antimagic Field's Winked Out (converted, wave D
+    AM1) reaches a conjured creature and a Simulacrum's copy, not a familiar.
+  - `summon.leavesAtDeath: true` (2026-11-22, wave D B10; a boolean, unset by default): its Tokens carry
+    `flags.wildpath.leavesAtDeath`, so its death's settle dismisses them (dying-and-death.md "What ends with a death"); without
+    it its corpse stays. Any summon may carry it: a Simulacrum's copy, and later the 2024 summons that "disappear when
+    reduced to 0 Hit Points" (Q137 (d), held for the converter). A copy's prototype Token carries it too.
 - **What it gains with the spell's level (2026-10-15).** `summon.bonuses: {hp, ac, attackDamage, saveDamage}` are
   ValueExpressions of `castLevel`, the slot it was cast with (else `summon.spellLevel`).
   - Each summoned Token's own Actor gains the Hit Points and the AC.
+  - The context also carries `summon.hp`, the placed creature's own current Hit Points, and a bonus may read its
+    summoner's current ones (`resource-current` of `health`). The `hp` bonus is added to both its maximum and current Hit
+    Points, so `X - summon.hp` sets them to X (2026-12-05): the SRD Black Pudding's and Ochre Jelly's Split give each copy
+    half the original's current Hit Points, rounded down. When it may split (its trigger), the original staying and the
+    copies' smaller size are by hand.
   - Its damage bonuses become a feature, "Summoned at level N": a Modifier for a number, or an ExtraDamage for dice.
     `attackDamage` is on its attacks (`melee`, `ranged`), `saveDamage` on its other damage.
   - `healing` (2026-11-01) is a Modifier on its healing (`healing` domain): a Find Steed steed's Healing Touch heals the
@@ -111,13 +192,28 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   - Live (two browsers): Player1 cast the SRD Find Steed with a 2nd-level slot and chose the Celestial Steed. It
     arrived where Player1 clicked, owned by Player1, with 25 Hit Points (5 + 20) and AC 13 (11 + 2). Its Otherworldly
     Slam added +2 damage.
+- **What its summoner's features give it (2026-12-05).** A `SummonRules` rule on its caster whose predicate holds for
+  the summoning Action's tags (kept on its summon link, `flags.wildpath.summon.tags`) gives each summoned creature its
+  `rules`, read live while it stays (Bestial Fury's extra damage on a Primal Companion beast; rule-elements.md "What a
+  summoner's features give its summons"). A copy (`copyTarget`) reads them too.
 - **The level it was summoned at** is `flags.wildpath.summonLevel` on each summoned creature, which its own rules may
   read (a spirit's Multiattack: half of it). Live (GM): a 9th-level wizard's Summon Dragon at 5th level brought a
   Draconic Spirit with 50 Hit Points, AC 19 and a Multiattack of 2 attacks and its Breath Weapon.
 - **Combat (2024).** If the caster is a Combatant, its summons join its combat (a started one first, else one not
-  yet begun), whatever combat the GM's tracker shows, and their rounds count there. They share its Initiative and
-  take their turns right after the caster's, at its Initiative less a thousandth for each one. A creature tied
-  with the caster but sorted after it still goes before the summons.
+  yet begun), whatever combat the GM's tracker shows, and their rounds count there.
+  - **Whose turn (2026-11-20, Q32's scope, Q99 (a) and (b) defaults).** `summon.initiative` (`summonInitiative`):
+    - `"own"`: the active GM rolls one Initiative for the cast through `Combat#rollInitiative` (the dice policy: a
+      physical roll asks the GM), and every creature of that cast shares it. One that rolls above the current turn first
+      acts next round. Closing the prompt leaves them unrolled.
+    - `"summoner"`: a controlled mount (Find Steed: the converter reads "functions as a controlled mount") keeps its
+      rider's turn, at the caster's Initiative less a thousandth for each one. A creature tied with the caster but sorted
+      after it still goes before it.
+    - `"none"`: no Combatant (Mage Hand, Arcane Eye, a sensor, an illusion, Flaming Sphere, Guardian of Faith).
+    - Unset: `"own"` when its creature acts (an Action it pays for itself, or a Trigger on its own turn's start or end,
+      a Faithful Hound's bite), else `"none"`. An Action its summoner pays (`controllerCosts`) is not its own.
+  - **Rounds** count from the turn it arrived on by the Combatant whose turn it was (`createdAt.combatantId`,
+    `roundsPassed`, shared with lasting areas), so a summon rolling above that turn, or any Combatant joining or leaving
+    ahead of it, does not end it a turn early. One created before `combatantId` existed keeps its recorded index.
 
 Live (two browsers, 14.369): Player1's summoner used Call Wolves. Two wolves appeared beside it, owned by
 Player1 and controllable, each listing the summoner as its controller. Stunning the summoner broke its
@@ -165,26 +261,55 @@ by Player1.
   spell, as its own DC reads it) + its summoner's `dc.spell` statistic for the summoning Action (Innate Sorcery, a Robe
   of the Archmagi), so its creature's saves and its spell's own (its carried area's) use one DC. It is frozen then,
   like `match.attacks`.
+- **Fixed matched numbers (2026-11-29).** `match.attacks` and `match.saves` may be numbers, and `match.modifier` a
+  number: the attack bonus, save DC and spellcasting modifier (its damage's `summon.mod`) its creature gets, in place of
+  its caster's. A spell gear holds writes its storer's there (action-definitions.md "Spells gear holds").
 - **Converter.** A spell whose summon has one save (or damage) of the same activation beside it, and whose text says
   its creature does it "within N feet of the <it>" on a turn boundary or entering (Flaming Sphere, Guardian of Faith,
   Conjure Animals), converts that save into `summon.area` instead of a second cast (`carriedArea`): its reach, events
-  ("moves to a space within" is entering), "enemy" or "you can force" (its caster's enemies, Q30), "half as much" in
+  ("moves to a space within" is entering), "enemy" or "you can force" (its caster's enemies, Q30), "a creature you can
+  see" (only those its caster sees: its triggers' `targeting.eligible`, areas.md, Q30), "half as much" in
   that sentence or the next, its light, and "vanishes when it has dealt a total of N damage" as a budget. The spell's
   creature reads its own feature with the same sentence reader (its biography embeds the spell: `madeBy`), so Flames,
   Guarded Area and Pack Damage are the spell's area and Guarded Area's pool is its budget. dnd5e's `match.saves`
   converts for spells and class features (Arcane Hand, Summon Dragon, Investment of the Chain Master).
-- **Not yet (Q32, Q33).** A spell-made creature its caster commands "as a Bonus Action on your later turns"
-  (Spiritual Weapon, Arcane Sword, Arcane Hand, Conjure Fey's spirit) still acts on its own turn with its own Bonus
-  Action; each such Action is noted. Flaming Sphere's ram, the pack's and sphere's moves with their caster, Conjure
-  Animals' Advantage on Strength saves near the pack are by hand. Faithful Hound's bite (2026-11-14) is an automatic
-  `turn.started` Trigger on the hound, on one enemy within 5 feet its controller picks, at its caster's DC
-  (`match.saves`); it bites at the start of the hound's own turn, which comes right after its caster's (Q67).
+- **Summons act on their own turn (Q32, 2026-11-20).** A spell-made creature its caster commands "as a Bonus Action on
+  your later turns" (Spiritual Weapon, Arcane Sword, Arcane Hand, Conjure Fey's spirit) acts on its own turn at its own
+  Initiative with its own Bonus Action, its first turn included, and its caster keeps theirs. Conjure Fey's caster-side
+  "Teleport and Attack" is not converted: it is the spirit's own Command (Q99 (i) default; the converter drops a spell's
+  Bonus Action utility beside a summon whose text says so). Faithful Hound's bite is an automatic `turn.started`
+  Trigger on the hound, on one enemy within 5 feet its controller picks, at its caster's DC (`match.saves`), at the
+  start of the hound's own turn at its own Initiative (Q67).
+- **Moves on the caster's turn (2026-11-21, Q33, Q99 (c), (d) and (e)'s first half defaults).** A creature moved only at its
+  caster's word (an Action its controller takes whose effect has the `moved` Modifier: an Arcane Eye, a Flaming Sphere,
+  the spectral pack) has Speed 0 of its own (the converter's `commandedMove`), so it moves only what that Move gives:
+  30 feet of movement until its caster's turn ends. That turn is its caster's: a creature with no Combatant that a
+  combatant controls starts what it gives itself on its controller's Combatant (`sourceCombatant`), so "until the end
+  of the turn" ends as its caster's turn does. The sphere's Roll costs the caster's Bonus Action and rams
+  (`occupancy.ram`, areas.md "A ram"); its old DC 5 save is gone. The pack's Move (`byController`, read from "when
+  you move on your turn, you can also move the pack up to 30 feet") is enabled once its caster has moved on its own
+  turn (`controller.ownTurn`, `controller.actorSystem.resources.movement.spent` at least 1) and once a turn (its own
+  effect's status; "in one go" is not enforced: its 30 feet may be dragged in several steps that turn); its saves
+  stay its carried area's (Q30). Conjure Animals' Advantage on Strength saves near the pack is by hand. Faithful Hound's "Move Hound" stays a caster-side Action by hand: its hound has no move of its own to
+  host it (Q99 (i)'s second half).
+- **Movement without a turn (Q99 (c), 2026-11-20).** A creature with no Combatant that a combatant of a started combat
+  controls (`companion.controllers`: an Arcane Eye, a Flaming Sphere, the pack) is in that encounter: its movement is
+  tracked (`movementTracked`) and comes back at the start of its controller's turn (`Combat#_onStartTurn`), so it moves
+  its own Speed once a round, plus what a caster-paid Move grants. The converted Arcane Eye, Flaming Sphere and pack have
+  Speed 0 (Q33, above), so they move only by their caster's Move.
+- **On the controller's bar (2026-11-20, Q99 (h) default).** A controlled creature's Actions its controller pays
+  (`controllerCosts`: an Arcane Eye's Move, a Flaming Sphere's Roll, a Steel Defender's commanded Rend) show on the bar of
+  each creature in its `companion.controllers` (its caster, and a friend the caster shares it with), in a group named for
+  it, used with that creature as the controller (greyed once it can't pay), as a vehicle's crew Actions are
+  (vehicles-and-mythic.md). They are left off the controlled creature's own bar. Only creatures on the viewed Scene.
 
 ## Chosen by Challenge Rating, counted by formula (2026-10-19)
 
 - **By Challenge Rating:** a dnd5e summon chosen by Challenge Rating (`mode: "cr"`) converts to the usual creature choice.
   Its options are every converted Beast of its profile's CR or lower: Find Familiar's CR 0 Beasts, and Pact of the
-  Chain, Investment of the Chain Master and Wild Companion the same way. shortcut: Celestial, Fey and Fiend forms.
+  Chain, Investment of the Chain Master and Wild Companion the same way. A Beast several profiles allow takes the
+  lowest-CR profile's count, the most creatures, whatever order dnd5e lists them in (2014 Conjure Animals: a CR 1/4 Wolf
+  comes eight at a time, Q30); each option is one kind of Beast (Q99's default). shortcut: Celestial, Fey and Fiend forms.
 - **Counts:** `summon.counts: [{actorRef, count}]` gives each creature its own count. It is a list because a uuid's dots
   would be read as nested keys when stored.
   - A count is a whole number (Dancing Lights: 4 small lights or 1 medium) or a ValueExpression worked out when cast,
@@ -198,15 +323,127 @@ by Player1.
 
 - `summon.fromKilled: {types: ["humanoid"]}`: each target of a listed creature type the Action killed rises as the
   summon, one each, in its corpse's space (the corpse no obstacle, its caster's range and sight not checked). Killed
-  by it: the dying adapter's `afterResolution` returns the uuids of the creatures the Action's damage killed (its
-  `die`), which the runtime hands to the summons adapter. One already dead, even one healed since, is never killed
+  by it: the dying adapter's `afterResolution` returns the uuids of the creatures the Action's damage or Dead condition
+  killed (its `die`), which the runtime hands to the summons adapter. One already dead, even one healed since, is never killed
   again, so a corpse does not rise twice; a dying creature finished off at 0 is killed and rises. None killed:
   nothing, and no notice. Nothing to click when used. Control, combat order and the world import are the usual summon's.
 - The converter folds a summon activity with no activation into its document's damaging Action when its text says
   "<Type> killed by this ... rises" or "<Type> reduced to 0 Hit Points by this ... dies ... rises": Finger of Death and
   its casts (a Lich's), a Shadow Dragon's Shadow Breath.
+- `fromKilled.inArea: true` (additive, gap cluster corpses): every corpse of those types its area covers rises too, not
+  only those it killed. The summons adapter reads the Action's `areaFootprints` (each placement's fields, the runtime's)
+  through `foundryAreaTokens`, the same grid geometry an area's targets come from, and keeps the dead ones
+  (`deadCreature`) of the listed types, its own kills among them once. A corpse any `fromKilled` raises (with
+  or without `inArea`) is marked `flags.wildpath.risen` on its Token, which stays, and never rises again; a corpse the GM clears that flag from can. Shape:
+
+  ```js
+  {targeting: {type: "area"}, area: {shape: "cone", size: {value: 150, unit: "ft"}},
+    summon: {actorRef: "<Zombie>", fromKilled: {types: ["humanoid"], inArea: true}},
+    effects: [{id: "effect-1", type: "effect", name: "Can't Regain Hit Points", duration: {value: 1, units: "rounds", expiry: "sourceTurnStart"},
+      ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", data: {resources: ["healing"], maximum: 0}}]}]}
+  ```
+
+  The converter (`corpsesRise`) builds this from a utility activity with an area whose text says "<Type> corpse there
+  (or in that area) ... rises" and a summon activity with no activation (a Death Tyrant's Negative Energy Cone), with
+  "in that area can't regain Hit Points until the start of <its> next turn" as the healing cap beside it, and a risen creature that "takes its turn immediately after" its creature rolls its own Initiative (Q32's scope: only a controlled mount keeps its summoner's turn).
 - shortcut: it rises at once, not "at the start of your next turn" (Finger of Death); a character "reduced to 0 Hit Points dies" (Shadow Breath) is dying, so none rises from one (noted
-  by hand). A Death Tyrant's Negative Energy Cone (any corpse in the cone) and a Wight's "24 hours later" stay by hand.
+  by hand). `inArea` raises the corpses there when the Action resolves, not one dying in the area later before its effect
+  ends; its height band is not compared. A Wight's "24 hours later" stays by hand.
+
+## Dismissing one's own summon (2026-12-06, gap cluster p-dismiss-own)
+
+An Action with `ends: {summons: true, fromSource: true}` targeting a creature its user summoned dismisses that Token
+through `dismiss` (action-definitions.md "`summons: true`"): a summon that lasts "until you render it inanimate" or
+"revert it to its figurine form" ends when its user says so, at whatever cost the Action carries. The converter's
+`dismissesOwnSummon` reads "render(s) it inanimate" or "revert(s) to <its> ... form" in a document with a summon activity,
+and gives that document's activated utility single targeting with these `ends` (range `special` when dnd5e left it
+`self`), dropping its "not automated (utility)" note (Baba Yaga's Dancing Broom's Bonus Action). A condition its text sets
+on the dismissal (a boat with no creatures aboard) is not read, nor a summon whose text dismisses it with no activity of
+its own ("when you dismiss it as a Bonus Action"); those stay by hand.
+
+## A stat block's kind (2026-12-06, gap cluster p-variant)
+
+One stat block printed for several kinds of creature (the SRD Giant Insect's centipede, spider or wasp; a stat block whose
+kind the GM picks) marks some rows "(Spider Only)". The creature's kind is a word in `flags.wildpath.variant`
+(`helpers/variants.mjs`), and such a row's Action `requires` it (action-definitions.md "Requires"):
+`{equals: {path: "actor.flags.wildpath.variant", value: "spider"}}`, or `{oneOf: {path, values: ["hunter", "sage"]}}` for
+"(Hunter or Sage Only)". A summon's `variantChoiceId` names a select-one configuration choice whose chosen option id is
+written as each summoned creature's variant as it appears (not on a `copyTarget` copy, which keeps its original's); the
+creature's sheet shows a Kind select (`flags.wildpath.variant`) whenever its Items' `requires` name variants
+(`creatureVariants`), so the GM picks one for a placed stat block or changes it later; only the GM's sheet can change it, a
+summon's kind being fixed as it is cast. With no variant ("None chosen"), every kind's row is greyed. Any homebrew stat block can mark its rows the same way, by data.
+
+The converter's `variantOnly` reads the kinds from a row's name ("(Spider Only)", "(Beetle or Hornet Only)"; not
+"(Self Only)" nor a form, "(Bat or Vampire Form Only)", which is a transformation), and `variantRows` gives each Action of a
+stat block naming two or more kinds that `requires`; a passive row limited so (a trait), or one beside them whose kind it
+cannot read (two words, "(Star Spawn Only)", or an "and" list), is noted by hand, and one kind named alone is not read. A summon of one stat block in several forms (`summonDefinition`'s single stat block) gets the
+"summon-variant" choice of its forms by their names, each option's id the name's last word ("Giant Spider": spider).
+shortcut: a passive row, a Speed ("Fly 40 ft. (Wasp Only)") and an Animal Lord's turn-aura rows by kind are not gated.
+
+## A copy of its target (2026-11-22, wave D B9)
+
+`summon.copyTarget` makes the summoned creature a copy of the Action's target, as its own world Actor:
+
+```js
+{summon: {copyTarget: {pools: {"spell-slot": "full", "heroic-inspiration": "empty"}}, limit: 1, initiative: "summoner",
+  system: {details: {type: "construct"}, dyingMode: "dies"},
+  rules: [{schemaVersion: 1, id: "half", type: "Modifier",
+    data: {domains: ["resources.health.max.multiplier"], modifierType: "untyped", value: 0.5}}]}}
+```
+
+- **Shape.** `copyTarget: true | {pools?: {<pool family>: "full" | "empty"}}`, in place of `actorRef` or `choiceId`
+  (validation wants exactly one). A family names a pool id equal to it or starting with `<family>.`, so `spell-slot`
+  covers `spell-slot.1` to `.9` and `spell-slot.pact`. A pool not named keeps the original's value (Q137 (b)). A copy is
+  one creature changed by its rules and system: `count` other than 1, `counts`, `fromKilled`, `bonuses` and `match` are
+  refused beside it rather than ignored. The Action Builder shows it as Advanced only.
+- **What it becomes.** `summon.system` (system data merged into the copy, never `companion`) and `summon.rules` (rule
+  elements, made into one active feature named after the Action, which the GM can turn off) are read for a copy only;
+  validation refuses them on any other summon until a later slice gives token summons them.
+- **Made by the active GM** (`copyActor` in `foundry-v14-summons.mts`), from the first target's Token on its caster's
+  Scene. Its Actor's data as that Token shows it (`token.actor.toObject()`: an unlinked Token's own) goes through
+  `copiedActorData`:
+  - a new Actor (no `_id` or `_stats`), owned by no Player until its controllers are set, in no folder;
+  - named "{the Token's name} ({the Action})" (`WILDPATH.SUMMON.CopyName`), on the Actor and its prototype Token, with
+    the Token's art, so a disguised creature's real name and art never reach the table;
+  - its gear as it is (Q137 (a)); without its ActiveEffects, the Items a transformation gave it, its biography, its
+    controllers (`companion` becomes `{kind: "summon", controllers: []}`), its turn's spending, its death saves and its
+    temporary Hit Points, and with only the WildPath flags `source`, `conversion` and `summonLevel` (Q137 (c));
+  - its prototype Token linked, on its caster's side (unless `uncontrolled`), carrying the summon flag with
+    `of: <the target's Actor uuid>`, which marks a copy; a Token dragged from the sidebar is its summon too.
+- **Its own maxima.** The data is first built into an unsaved Actor (Foundry prepares a Document as it is constructed
+  once the game is ready, `ClientDocumentMixin#_initialize`), and `filledCopyData` sets its Hit Points to that
+  prepared maximum (after its rules: a Simulacrum's halving) and each pool `pools` names to its prepared maximum or 0.
+  Then one `create`, after `limit` has dismissed the oldest.
+- **Placed** as any summon, as one linked Token of the copy; its caster becomes its controller and it joins its
+  caster's combat as `initiative` says. The spell-level writes are skipped, so a copied Giant Insect keeps its own
+  `summonLevel`. A copy is never an import, so a summon Token's deletion never removes it. Should its Token not be
+  placed (the create refused), its Actor is deleted at once and the failure raised.
+- **No target** on the caster's Scene (gone since it was chosen): the GM is told (`WILDPATH.NOTICE.SummonNoTarget`) and
+  nothing is made.
+- **Not a party member.** `partyMembers` (party-rest.mjs) leaves out every creature whose `companion.kind` is `summon`,
+  and the party rest, journeys, encounter difficulty and XP split, Bastion turns, crafting and Heroic Inspiration payers
+  (the chat card's and the runtime's `monsterRerollPayers`) all read it, so a copy of a player character never joins the party (Q137 (f)). Today's summons are `npc` imports, so no
+  existing creature changes.
+- **Other uses.** The 2024 Clone's inert body (`copyTarget: true` with a blanket Forbid, `{type: "Forbid", data:
+  {actions: {}}}`, in `rules`); a homebrew "shadow twin" boss phase (`copyTarget`, `uncontrolled`, and a damage Modifier
+  in `rules`, keeping its original's side).
+- shortcut: only the first target is copied; upgrade with a footprint per copy when an Action copies several creatures.
+- **Its end (2026-11-22, wave D B10).** A copy is its own world Actor, so it ends whole. Only the system's own copy is
+  ever deleted: it is created with its id chosen (keepId) and `flags.wildpath.summonCopy` naming that id, as an import's
+  `summonImport` does. A GM's sidebar Duplicate of it (its flags copied under a new id), or a copy made before the mark,
+  is the GM's Actor: its Tokens are dismissed like any summon's (and counted by `limit` as such), never the Actor.
+  - `dismiss` of any Token whose summon flag has `of` also runs `dismissCopy`: the copy's Tokens on every Scene go
+    (with their Combatants and its caster's marker), then its Actor. So every ending destroys it: its `limit`, its
+    death (`leavesAtDeath`), Dispel Magic (`dispellable`, through `dismissCast`), rounds and concentration. `dismiss`
+    skips a Token already gone (a copy's other Tokens, which its first one's dismissal took).
+  - A Token the GM deletes by hand never goes through `dismiss`, so the copy stays: it can move between Scenes.
+  - `limit` counts a copy once, by its Actor's prototype Token flag (caster, Action and `at`), with any number of
+    Tokens or none, so a recast ends a copy left on no Scene too. Its placed Tokens are not counted again.
+  - The Simulacrum's data (the converter's `ACTIONS_BY_HAND` row, wave D SI1; its repair stays by hand, in its note):
+    `{copyTarget: {...}, limit: 1, initiative: "own", leavesAtDeath: true, dispellable: true, system: {dyingMode:
+    "dies"}, ...}`, so a copy at 0 Hit Points dies, and its death settles it away. Though its text says it "acts on
+    your turn", it rolls its own Initiative (Q32's scope: only a controlled mount keeps its summoner's turn).
+  - Repair stays by hand (Q137 (e)).
 
 ## An artificer's summons (2026-10-20)
 
@@ -225,11 +462,39 @@ Tasha's Steel Defender, Homunculus Servant and Eldritch Cannon, through the loca
     dismissed first.
   - `endsWithSummoner`: the Homunculus is dismissed when its summoner has the Dead condition.
 - **Commanded.** The Steel Defender's and Homunculus's Actions that cost its Action also cost its summoner's Bonus
-  Action (`controllerCosts`). Its reactions and its free Dodge stay its own. shortcut: an Eldritch Cannon's features
-  are its description.
+  Action (`controllerCosts`). Its reactions and its free Dodge stay its own.
+- **Activated.** An Eldritch Cannon's features (`ACTIVATED`, dnd5e leaves them with no activation) cost its summoner's
+  Bonus Action and the cannon nothing, read as "Bonus Action used by summoner" (`summonerPaid`). Its 60-foot activation
+  distance, the 15-foot move, a Protector's minimum of +1 and a Flamethrower's igniting stay by hand (its note).
 - **The converter** now takes an activity's own activation over an Item's leftover "none" (the Steel Defender's Rend
   became an attack).
 
 Live (two browsers, 14.369): QA Caster as a level-5 artificer (Intelligence 18) summoned the converted Steel Defender.
 It had 31 Hit Points, attacked at +7 (spell +4, Proficiency +3), and its Rend cost QA Caster's Bonus Action. A second
 summon dismissed the first.
+
+## Commanded summons (2026-12-06, gap cluster fw-companion, first slice)
+
+- **`summon.controllerCosts`** (a cost shape, as an Action's `controllerCosts`; additive): as each creature appears, every
+  Action of its own that costs its Action also costs its controller this (`commandedActions`, the summons adapter), as the
+  Steel Defender's converted Actions do. Its reactions, its movement and the common actions (Dodge) stay its own; an
+  Action already its controller's keeps its terms. An attack its Multiattack also makes (`costs.anyOf`, an Action way
+  beside the Multiattack's) loses its Action ways instead, so it is made only through the Multiattack its controller pays
+  for (shortcut: a single attack with the Attack action when commanded is its Multiattack's). So its commanded Actions are on its summoner's bar and spend its
+  summoner's Bonus Action with its own Action (Controller costs, above). Validated as a cost shape.
+- **Converter.** A summoning document whose text says "the only action it takes is the Dodge action unless you take a
+  Bonus Action to command it" (2024 Primal Companion; Tasha's Steel Defender's wording too) gets `controllerCosts:
+  {allOf: [{capability: "bonus-action", amount: 1}]}`, and its Bonus Action utility beside the summon (dnd5e's "Command")
+  is no Action of its own, as a spell's later-turn Command is (Q99 (i)). "Acts during your turn" still rolls its own
+  Initiative (`initiative: "own"`, Q32's scope), set outright so it never depends on the Actions of the world Actor
+  `summonInitiative` reads (`controllerCosts` marks only its placed Tokens' copies, so a beast with an Action of its own
+  would get "own" without it too).
+- **Exceptional Training** is data on the feature: "whenever it hits with an attack roll and deals damage, it can deal
+  your choice of Force damage or its normal damage type" is a `SummonRules` naming Primal Companion's summoning Action
+  (`SUMMONING_FEATURES`) with a `damage-types` RollOutcome on its attacks' damage (rule-elements.md), and dnd5e's
+  enchantment for it is dropped (`summonDamageTypes`). Its further Dash, Disengage, Dodge or Help with the beast's own
+  Bonus Action when commanded is by hand (its Bonus Action use is dropped, noted): nothing records that a creature was
+  commanded this turn.
+- By hand (noted on the summoning Action): the common actions need no command (the Steel Defender's shortcut too);
+  commanding the beast's Strike by giving up one of its summoner's attacks; its acting freely while its summoner is
+  Incapacitated. Primal Companion's revival within an hour stays its converted healing use.

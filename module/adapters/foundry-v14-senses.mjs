@@ -3,23 +3,39 @@
  * senses (`system.senses`, helpers/senses.mts) as dnd5e's do. Darkvision, Truesight and Devil's Sight see in the dark
  * (vision mode `darkvision`, the best range of the three); Truesight and Devil's Sight also see through magical Darkness
  * (registerDarknessSight); Truesight sees everything within its range (`seeAll`); Tremorsense feels what touches the
- * ground (`feelTremor`); Blindsight perceives without sight (`blindsight`, registered here).
+ * ground (`feelTremor`); Blindsight perceives without sight (`blindsight`, registered here). A `blindBeyond` limit caps
+ * its sight, light perception, Truesight and See Invisibility at that range.
  */
 import { obscured, onGround, perceives } from "../helpers/senses.mjs";
-import { lightAt } from "./foundry-v14-sunlight.mjs";
-import { heavilyObscuredAt } from "./foundry-v14-persistent-areas.mjs";
+import { inBrightLight, lightAt, sunlightContext } from "./foundry-v14-sunlight.mjs";
+import { areaObscurityAt, heavilyObscuredAt } from "./foundry-v14-persistent-areas.mjs";
+import { environmentContext } from "./foundry-v14-environment.mjs";
+import { tokensHostile } from "./foundry-v14-hostility.mjs";
+import { COVER_ORDER, coverBetween, foundrySightCollision, heldCover } from "./foundry-v14-cover.mjs";
+import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { footprintDistance } from "../helpers/grid-footprints.mjs";
+import { evaluatePredicate } from "../helpers/predicates.mjs";
+import { actionTags } from "../helpers/rule-elements.mjs";
+import { deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { WILDPATH } from "../config.mjs";
 /** Its creature's senses applied to a Token's prepared sight and detection modes (before Foundry fills the rest). */
 export function applySensesToToken(token) {
     const senses = token.actor?.system?.senses;
     if (!senses)
         return;
     const range = (sense) => Math.max(Number(senses[sense]) || 0, 0);
+    const limit = range("blindBeyond");
     const sight = Math.max(range("darkvision"), range("truesight"), range("devilsSight"));
     // Its sight stays on or off as its Token is set; its range and mode are its senses'.
-    token.sight.range = sight;
+    token.sight.range = limit ? Math.min(sight, limit) : sight;
+    // Blind beyond a radius: lit places past it are unseen too (Foundry's light perception is otherwise unlimited).
+    if (limit)
+        token.detectionModes.lightPerception = { enabled: true, range: limit };
     token.sight.visionMode = sight > 0 ? "darkvision" : "basic";
-    const modes = [["seeAll", range("truesight")], ["feelTremor", range("tremorsense")], ["blindsight", range("blindsight")],
-        ["seeInvisibility", range("seeInvisibility")]];
+    // The sight-based modes stop at the limit too; Tremorsense and Blindsight perceive without sight.
+    const seen = (distance) => (limit ? Math.min(distance, limit) : distance);
+    const modes = [["seeAll", seen(range("truesight"))], ["feelTremor", range("tremorsense")], ["blindsight", range("blindsight")],
+        ["seeInvisibility", seen(range("seeInvisibility"))]];
     for (const [id, distance] of modes) {
         if (distance > 0)
             token.detectionModes[id] = { enabled: true, range: distance };
@@ -37,6 +53,16 @@ export function registerDarknessSight(config) {
     if (!tokens || !Base)
         return;
     class WildPathToken extends Base {
+        /**
+         * @inheritDoc A Token never drawn has no mesh: core makes one for an in-memory TokenDocument still among its Actor's
+         * dependents (Actor#getTokenDocument's, a config preview) on that Actor's next update, then fails setting the
+         * Invisible filter on it when a special status changes (live QA round 1). Its draw applies the statuses then.
+         */
+        _onApplyStatusEffect(statusId, active) {
+            if (!this.mesh)
+                return;
+            super._onApplyStatusEffect?.(statusId, active);
+        }
         /** @inheritDoc */
         _getVisionSourceData() {
             const data = super._getVisionSourceData();
@@ -49,14 +75,16 @@ export function registerDarknessSight(config) {
 /**
  * Whether an attacker and its target see each other (2024): despite Blinded and Invisible (`perceives`), and in the
  * light each stands in (`obscured`): `seesTarget`, `seenByTarget`. `targetHidden` and `attackerHidden` mark one that
- * only light hides (it would be perceived in light): every creature's unseen rules read those (documents/actor.mjs), so
+ * only light or distance hides (it would be perceived in light, or nearer a creature blind beyond a radius): every
+ * creature's unseen rules read those (documents/actor.mjs), so
  * Invisible in Darkness is still one source of Disadvantage. `distance` in feet.
  */
-export function attackSight({ attacker, target, attackerToken = null, targetToken = null, distance = null }) {
+export function attackSight({ attacker, target, attackerToken = null, targetToken = null, distance = null, targetLit = false }) {
     // Fog hides more than any darkness (Truesight doesn't pierce it), so a Heavily Obscured area wins over its light.
     const at = (token) => (heavilyObscuredAt(token) ? "heavilyObscured" : lightAt(token));
     const attackerLight = at(attackerToken);
-    const targetLight = at(targetToken);
+    const ownLight = at(targetToken);
+    const targetLight = (targetLit && (ownLight === "dark")) ? "light" : ownLight;
     const perceivesTarget = perceives(attacker, target, { distance, grounded: onGround(targetToken) });
     const perceivedByTarget = perceives(target, attacker, { distance, grounded: onGround(attackerToken) });
     const targetHidden = perceivesTarget && obscured(attacker, { distance, grounded: onGround(targetToken), observerLight: attackerLight,
@@ -64,6 +92,158 @@ export function attackSight({ attacker, target, attackerToken = null, targetToke
     const attackerHidden = perceivedByTarget && obscured(target, { distance, grounded: onGround(attackerToken), observerLight: targetLight,
         observedLight: attackerLight });
     return { seesTarget: perceivesTarget && !targetHidden, seenByTarget: perceivedByTarget && !attackerHidden, targetHidden, attackerHidden };
+}
+/**
+ * Whether `viewer`'s creature sees `seen`'s on `scene` ("a creature you can see", one way): it perceives it (Blinded,
+ * Invisible, light, Heavily Obscured: attackSight) and no wall blocking sight hides it entirely (Total Cover). A Token
+ * sees itself. `distance` in feet between their spaces, worked out here when not given; `lit`: `seen` sheds its own
+ * light as it acts, so plain darkness doesn't hide it (attackSight's `targetLit`); `space`: whether it sees the space
+ * `seen` stands in, its creature's Invisible aside (a search for the hidden: foundry-v14-search.mts).
+ */
+export function tokenSees(scene, viewer, seen, { distance, lit = false, space = false } = {}) {
+    if (!viewer?.actor || !seen?.actor)
+        return false;
+    if (viewer.id === seen.id)
+        return true;
+    if (distance === undefined) {
+        const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
+        const [from, to] = [viewer, seen].map(token => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; });
+        const fields = (from && to) ? footprintDistance(from, to) : NaN;
+        distance = Number.isFinite(fields) ? fields * (Number(scene?.grid?.distance) || 5) : null;
+    }
+    const collides = foundrySightCollision(scene);
+    if (collides && (coverBetween({ source: viewer, target: seen, collides }) === "total"))
+        return false;
+    // Its space: only `perceives` reads the seen creature, for its Invisible.
+    const actor = seen.actor;
+    const target = space ? { system: actor.system, statuses: new Set([...(actor.statuses ?? [])].filter(status => status !== "invisible")) } : actor;
+    return attackSight({ attacker: viewer.actor, target: target, attackerToken: viewer, targetToken: seen,
+        distance, targetLit: lit }).seesTarget;
+}
+/**
+ * How obscured the place a Token stands in is (2024), the strongest source winning: "heavily" in a Heavily Obscured
+ * lasting area (Fog Cloud) or in darkness, magical or not; "lightly" in a Lightly Obscured lasting area (Web), in Dim
+ * Light, or where the GM tags a Region or Scene `lightlyObscured` (fog, foliage: environmentContext); else null. A Scene
+ * without Token vision is all Bright Light (Q60), so only an area or a tag obscures it there.
+ */
+export function obscurityAt(token) {
+    if (!token?.parent)
+        return null;
+    const area = areaObscurityAt(token);
+    if ((area === "heavily") || (lightAt(token) !== "light"))
+        return "heavily";
+    if (area || !inBrightLight(token) || (environmentContext(token).environment?.lightlyObscured === true))
+        return "lightly";
+    return null;
+}
+/**
+ * The least cover a Token has from the creatures hostile to it on its Scene, from each the better of the cover condition
+ * it holds (heldCover) and the walls and creatures between (coverBetween), as an attack from that foe counts it: what 2024
+ * Hide asks ("behind Three-Quarters Cover or Total Cover"). Null with no Scene or no foe there. A dead foe sees no one,
+ * and a GM-hidden one is left out, so a player's action bar doesn't tell of it.
+ */
+export function coverFromFoes(token) {
+    const scene = token?.parent;
+    const collides = foundrySightCollision(scene);
+    if (!token || !scene || !collides)
+        return null;
+    const defeated = globalThis.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
+    let least = null;
+    for (const foe of scene.tokens ?? []) {
+        if (!foe.actor || (foe.id === token.id) || (foe.hidden === true) || foe.actor.statuses?.has?.(defeated) || !tokensHostile(token, foe))
+            continue;
+        const held = heldCover(token, foe);
+        const walls = (held === "total") ? held : coverBetween({ source: foe, target: token, collides });
+        const degree = (COVER_ORDER.indexOf(walls) >= COVER_ORDER.indexOf(held)) ? walls : held;
+        if ((least === null) || (COVER_ORDER.indexOf(degree) < COVER_ORDER.indexOf(least)))
+            least = degree;
+        if (least === "none")
+            break;
+    }
+    return least;
+}
+/**
+ * 2024 Ranged Attacks in Close Combat ("within 5 feet of an enemy who can see you and who doesn't have the Incapacitated
+ * condition"): whether a creature hostile to `token` (tokensHostile), on its plane, not Incapacitated nor dead, stands within
+ * 5 feet of it and sees it (tokenSees), what `attack.enemyNear` reads (documents/actor.mjs gives a ranged attack roll its
+ * Disadvantage). A GM-hidden foe counts, as the rule does; `counts` leaves out a foe its caller may not tell of (the odds a
+ * player sees). `footprints` gives a creature's space by Token id where its document is not where it stands (a mover
+ * mid-step, whose document stays at its origin until its movement commits); its sight line is still read from its document.
+ */
+export function enemyNear(token, { footprints = {}, counts = () => true } = {}) {
+    const scene = token?.parent;
+    if (!token?.actor || !scene)
+        return false;
+    const conditions = WILDPATH.CONDITIONS ?? {};
+    const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
+    const footprintOf = (each) => {
+        if (footprints[each.id])
+            return footprints[each.id];
+        const result = grid.tokenToFootprint(each);
+        return result.ok ? result.footprint : null;
+    };
+    const at = footprintOf(token);
+    if (!at)
+        return false;
+    return [...(scene.tokens ?? [])].some(foe => {
+        if (!foe.actor || (foe.id === token.id) || !counts(foe) || deadCreature(foe.actor) || !tokensHostile(token, foe))
+            return false;
+        if ([...(foe.actor.statuses ?? [])].some(status => conditions[status]?.endsConcentration) || (planeOf(foe.actor) !== planeOf(token.actor)))
+            return false;
+        const there = footprintOf(foe);
+        const distance = there ? footprintDistance(there, at) * (Number(scene.grid?.distance) || 5) : NaN;
+        return (distance <= 5) && tokenSees(scene, foe, token, { distance });
+    });
+}
+/**
+ * What a ranged attack's rules see of close combat, for both its own and a reaction's attack: `attack.enemyNear` (enemyNear)
+ * and `attack.enemyNearIgnored`, whether its creature's rules lift close combat's Disadvantage for it (`enemyNear.ignored`
+ * Modifiers above 0, by its Action's tags with its attack's type and statistic and its `item`'s own, as `cover.ignored` is
+ * read). Nothing for another attack. `footprints` and `counts` as enemyNear reads them.
+ */
+export function closeCombatContext(token, { item = null, definition, ...near }) {
+    if (definition?.attack?.type !== "ranged")
+        return {};
+    const tags = [...actionTags(definition), definition.attack.type, definition.attack.statistic]
+        .filter(Boolean);
+    return { enemyNear: enemyNear(token, near), enemyNearIgnored: Number(token?.actor?.getStatistic?.("enemyNear.ignored", { item, tags })?.totalModifier) > 0 };
+}
+/**
+ * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),
+ * its place's tags (environmentContext: `environment.<tag>`), how obscured it is (`obscured`: obscurityAt) and the least
+ * cover it has from its foes (`coverFromFoes`); none of them without a Token. The authority and the action bar both read it.
+ */
+export function placeContext(token) {
+    const obscured = obscurityAt(token);
+    const cover = coverFromFoes(token);
+    return { ...sunlightContext(token), ...environmentContext(token), ...(obscured ? { obscured } : {}), ...(cover ? { coverFromFoes: cover } : {}) };
+}
+/**
+ * Whether a creature's Token fails a `targeting.eligible` predicate (Dreadful Glare: "If the target can see the mummy"; a
+ * Vrock's screech: "that can hear it and that isn't a demon"), judged on what the Scene says of it: its statuses
+ * (`conditions`), its creature data (`actor.system.details`: type, subtype), its stat block's name (`actor.name`: Pipes
+ * of the Sewers' "a Swarm of Rats"), who controls it (`actor.system.companion.controllers`: "that isn't under another
+ * creature's control" is none, `atMost` its `length` 0), its size (`size`: its Token's, as a push judges
+ * it; a redirect's "a Small or Medium ally"), the level a dispellable summon was cast at (`summon.castLevel`, its Token's
+ * summon flag; null for any other creature: Antimagic Field's "creatures summoned by ongoing spells" is `atLeast` 0),
+ * and whether it sees `sourceToken` and is seen
+ * by it (`seesSource`, `seenBySource`: tokenSees; `seesLitSource`: seeing a source that sheds its own light as it acts,
+ * the Robe of Scintillating Colors), each sight worked out only when read. Read by the Foundry runtime (declared targets,
+ * an area's creatures), lasting areas, automatic triggers and a redirect's candidates (redirectTokens); not by the pipeline,
+ * whose candidates carry none of these.
+ */
+export function ineligibleTarget(predicate, token, sourceToken) {
+    if (!predicate)
+        return false;
+    const scene = token?.parent ?? sourceToken?.parent;
+    const facts = { conditions: [...(token?.actor?.statuses ?? [])], actor: { name: token?.actor?.name ?? "",
+            system: { details: token?.actor?.system?.details ?? {}, companion: { controllers: [...(token?.actor?.system?.companion?.controllers ?? [])] } } },
+        summon: { castLevel: token?.flags?.wildpath?.summon?.castLevel ?? null },
+        get size() { return foundryTokenCreatureSize(token); },
+        get seesSource() { return tokenSees(scene, token, sourceToken); },
+        get seesLitSource() { return tokenSees(scene, token, sourceToken, { lit: true }); },
+        get seenBySource() { return tokenSees(scene, sourceToken, token); } };
+    return !evaluatePredicate(predicate, facts).ok;
 }
 /** A key that changes when its creature's senses do (its Token's vision is then prepared again). */
 export function sensesKey(token) {

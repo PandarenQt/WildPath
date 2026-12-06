@@ -24,7 +24,14 @@ Foundry's Compendium Packs sidebar tab.
     (ForcedReplacement).
   - Kept: name, image, active, prepared, quantity, identified, and the flags play writes (`KEPT_FLAGS`: reaction
     setting, training, Arcanum, replaced, grantedBy, build cost).
-  - Not walked: an unlinked Token's own Items.
+  - An unlinked Token's own Items (those its ActorDelta manages) are walked too and written through its synthetic
+    Actor, which Foundry routes to the delta; the Items it inherits are refreshed on its world Actor.
+  - A stat block's Items carry no compendium link of their own (Foundry links only the imported Actor), so each is
+    matched to the Item of its converted source id on its Actor's compendium copy (a summon's `summonSource`).
+  - An Item whose own compendium copy a rebuild removed, from a pack still installed, is listed apart (one that only
+    failed to load is not); the GM may delete it after a confirmation. An Item from a pack no longer installed is neither
+    refreshed nor listed. A stat block's Item missing from its Actor's copy is not listed (it may have been dropped on
+    from elsewhere without a link).
   - Found live: the QA Fighter's Improved Critical had no rules (no 19–20 critical range) until refreshed.
 
 ## Checks
@@ -61,12 +68,26 @@ itself is `dnd5e-to-wildpath.mjs`.
   are rewritten so or left as their label; only Foundry's own art is kept (`convertTable`). Foundry draws them as any
   table. An item whose table picks its creature (a Bag of Tricks: its description embeds the table) draws it when used
   (`definition.draw: {table, choiceId}`, `Item#use`): the result names the option its summon takes. A rolled option
-  may run another Action of its creature (`useAction`: Eye Rays). shortcut: a Wand of Wonder's result is still applied by
-  hand (its results are points of origin and other documents' casts, not Actions of its own); upgrade with follow-ups
-  placed at the drawing Action's point. Live (14.369): the Gray Bag of Tricks table rolled 8, Giant Elk, the SRD creature; using the
+  may run another Action of its creature (`useAction`: Eye Rays; a Wand of Wonder's Invisibility and burst, `tableDraw`,
+  wave E C6b below). shortcut: a Wand of Wonder result placed at its chosen point (a Fireball, Heavy Rain) is still named
+  for the GM; upgrade with follow-ups placed at the drawing Action's point. Live (14.369): the Gray Bag of Tricks table rolled 8, Giant Elk, the SRD creature; using the
   Gray Bag of Tricks drew it and summoned a Dire Wolf beside its holder.
 - **Reading dnd5e's packs.** Copy them out of the dnd5e system folder, extract the copy with the Foundry CLI
   (`extractPack`), and point the script at the extracted folder. Opening a LevelDB pack writes to it.
+- **Zero-diff check.** `npm run check:srd -- <extracted-dir>` (`scripts/content/check-srd-zero-diff.mjs`) runs the
+  conversion into the checkout and fails, listing the files, when anything under `packs/_source`,
+  `docs/content/srd-conversion.md`, `docs/content/srd-conversion-notes.json` or system.json's
+  `flags.wildpath.contentStamp` differs from HEAD; line-ending-only differences are ignored. Run it on a clean tree
+  for a converter refactor or a read that must change no SRD document; the converted files are left in place, so a
+  failure is read with `git diff`.
+- **Read fixtures.** Each new wording read in `scripts/content/dnd5e-to-wildpath.mjs` exports its reader (a function
+  from the text to what it reads) and ships positive and negative wording fixtures through `assertReads(read, {reads,
+  misses, none})` (`test/fixtures/converter-reads.mjs`): every `reads` case `{text, expected, name?}` must give its
+  `expected`, every `misses` case `{text, name?}` must give nothing (null or undefined, or `none` when the read's empty
+  answer is another value, such as `[]`), at least one of each is required, and a failure names its case. A negative
+  fixture is the near-miss wording the read must not take, so a regex grown too wide fails there. Older reads are
+  tested through `convertItem` and keep their tests; Multiattack's count, the Failure by 5 or More section and the
+  healing block use the helper.
 - **The mapping.**
   - Abilities map one to one: str, dex, con, int, wis, cha become might, agility, fortitude, intellect, wits,
     presence.
@@ -82,7 +103,8 @@ itself is `dnd5e-to-wildpath.mjs`.
   - class scale values as tables on the class level (Sneak Attack's dice, Martial Arts' die).
   - Cantrips are tables of dice on character level, which the engine resolves before rolling.
   - A higher slot adds damage and healing dice, targets and area size (`scaleDamage`, `scaleHealing`, `scaleTargets`,
-    `scaleArea`).
+    `scaleArea`). A self spell's `scaleTargets` makes it reach that many willing creatures, its user one of them, within
+    its `range` (Etherealness: `perLevel: 3`, 10 feet).
   - A part's slot scaling is read as dnd5e's `DamageData#scaledFormula` does (`slotScaling`, 2026-11-08). Only mode
     `whole` grows; `""` is none, though dnd5e stores `number: 1` on every part. `number` more dice of the first die
     (a missing key is 1, `null` none); a constant `formula` is a flat `bonus` per level (False Life's 5, Heal's 10), a
@@ -116,9 +138,16 @@ itself is `dnd5e-to-wildpath.mjs`.
       Hold Person's; an upcast's longer duration is not read, as the SRD Bestow Curse's is not). With neither (a
       legacy Dominate Monster whose data dropped concentration), nothing is applied, never an endless condition. Every
       reader of the failure's words (the save fallback, a dnd5e effect with no status, a hit) applies this rule.
+    - A condition whose sentence gives it no time or end (2024 Earthquake: "has the Prone condition, and its
+      Concentration is broken") is not held by its spell's concentration, so it stays when the spell ends; one its
+      sentence times ("for 1 minute", "for the duration", "until it escapes", "while in the webs") keeps it
+      (2026-11-22, wave D EQ1; failedSaveOutcome's `untimed`). Keyed on the wording, never on a condition; only the
+      readers of the failure's words apply it, so a condition a dnd5e status effect gives keeps its spell's concentration.
     - "Each creature within 30 feet of it must" on an item with no target of its own but that range is a self
       emanation of that size (a Shadow Spirit's Dreadful Scream; Q74). One that qualifies its creatures first (a
-      Vrock's "that can hear it and that isn't a demon") stays a single chosen target.
+      Vrock's "that can hear it and that isn't a demon") is that emanation with `targeting.eligible` from its words
+      ("that can hear it": not Deafened; "that can see it": it sees its user; "that isn't a demon": neither its type nor
+      its subtype; targeting.md); a qualifier it can't read stays a single chosen target.
     - Mummy Lord's Blinding Dust and Blasphemous Word and a Vrock's Stunning Screech had no duration (their conditions
       never ended); they now end with the turn their text names. A turn aura's 2014 ", other than you," is noted by
       hand as "(other than you)" is (Q76).
@@ -277,6 +306,28 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   - A creature's spell finds the tables its text links (2026-10-24): a Glabrezu's Confusion draws its behavior each turn.
   - A cantrip's later activity (Dancing Lights' Move Lights) no longer says it sustains nothing (2026-10-24); it goes on with
     its first's concentration.
+  - A cast keeps every Action of its spell (wave E CS, 2026-11-22; `castSpell`). Each of the spell's other Actions (Wall
+    of Ice's Panels beside its Globe, Scrying's eight other forms, Gate's other portals)
+    is another cast of it: `<item>: <spell Action>` on an item, the spell Action's name on a creature, with the first's
+    costs (the same pool: "1/Day each", a staff's charges, a Helm of Brilliance's gem through `TEXT_POOLS`), DC,
+    casting ability and level rules. On a creature only the first keeps the stat block's section; the others take the
+    spell's own timing (the Green Hag's Bonus Action Move Lights). The pool's `GrantResource` rides on the first; the
+    others only spend it. A later use is carried as the spell's own, at its own timing and cost with no pool (the
+    "Caster-granted actions" decision): one that spends a pool the cast fills, one that requires the cast's marker,
+    one dnd5e spends no slot on (`metadata.followUp`: Dispel Evil and Good's Dismissal, Hunter's Mark's Move Mark,
+    Detect Thoughts' Probe Deeper, whose text gives it "on your next turn" though dnd5e spends a slot: `laterTurnUse`,
+    requiring the marker its cast leaves on its caster, not begun this turn, as Telekinesis (Again) does, so a Potion of
+    Mind Reading's drinker probes deeper too,
+    Prismatic Spray's Indigo save, which spends no Helm gem), and one that moves an area one of the cast's Actions
+    leaves (Moonbeam (Move), its `moveArea.of` re-pointed to that Action's cast). It keeps its own notes. shortcut: a
+    later use nothing of its cast gates is offered without the cast, as the spell's own is; upgrade when its cast
+    leaves a marker it can require, as Telekinesis (Again) does. A later use with no cost of its own (Control
+    Weather's 10-minute Change Conditions) would be free and unlimited, so it stays by hand: `cast: <it>, with no cost
+    of its own, is by hand`. Where the text gives "the effect of" the spell (Potion of Mind Reading), the drinker gains
+    the first Action only and the note `cast: only <first> is offered; <others> is (are) by hand` stays. An item whose
+    cast is its only activity spends one of the item's uses on it though dnd5e's activity spends nothing (Cape of the
+    Mountebank's 1/dawn Dimension Door, a Succubus's Recharge 5-6 Charm). Other uses of the same read: a homebrew
+    wand of a spell with two shapes, a creature's 1/Day Wall of Fire cast as a ring.
 - **Uses.**
   - Each activity with uses has a pool of its own.
   - "Day" and "dawn" recover on a long rest.
@@ -296,7 +347,11 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
     numbers on its Actions when it appears (`withSummonNumbers`). Live: a Large Animated Object summoned at 6th by QA
     Wizard (+2) had a Slam of 3d6 + Strength + 2.
   - A weapon attack's `@mod` is its own ability's (dnd5e's blank: Strength in melee, Dexterity at range), never a
-    spellcasting modifier (a Chimera's had read one it doesn't have).
+    spellcasting modifier (a Chimera's had read one it doesn't have). A non-spell save's is dnd5e's SaveActivityData
+    ability: its DC's ability, else its first save's (a Vampire's Bite, 1d4 + Charisma), its text's average the same; a
+    spellcasting DC's stays the spellcasting modifier, as a spell's always does. Known departures from the SRD 5.2 book,
+    following dnd5e's data (a Constitution DC): the Horned Devil's Infernal Tail rolls and reads 9 (1d8 + 5), the book
+    10 (1d8 + 6); the Wight's Life Drain 7 (1d8 + 3), the book 6 (1d8 + 2). The converter has no per-creature correction.
   - Left by hand:
     - a creature chosen by Challenge Rating (Find Familiar);
     - a count from a formula;
@@ -341,7 +396,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Heavy armor's Strength requirement is a Speed Modifier: -10 feet below that Might score.
   - Armor that gives Disadvantage on Stealth has a `RollMode` on `check.stealth`.
   - Magic armor naming only its base (Dwarven Plate) gets that armor's kind. Armor of any kind ("Armor, +1, +2, or
-    +3", Mithral Armor) is left to the GM.
+    +3", Mithral Armor) is a template Action binding the creature's armor (inventory.md, Item enchantments); Mithral
+    Armor's binding drops the armor's Strength and Stealth rules (`dropsRules`).
 - **Worn magic items** carry their passive effects' rules (a Cloak of Protection's +1 AC and saves). Disabled
   effects, which dnd5e uses for variants, are left out. Features get their passive effects' rules the same way
   (Unarmored Defense, the Defense fighting style).
@@ -364,7 +420,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   which armor training reads; magic armor "of any kind" has none.
 - **Checks (2026-10-18).** An item's check activity (Thieves' Tools, escaping Manacles or a Chain, a Grappling Hook)
   becomes its user's own check (`definition.check`, `checkOf`): its ability, or the first skill it names, and its DC.
-  The card shows success or failure. A spell's check stays by hand, because Maze's is its target's escape.
+  The card shows success or failure. A spell's check stays by hand, because it is its target's (Maze's is its target's
+  escape, read as a `banished` hold since wave E C7).
   - shortcut: a tool's proficiency bonus is not added yet.
   - The census row fell from 179 to 10; automated SRD Items went from 522 to 607, and the Player's Handbook's from
     400 to 475.
@@ -389,7 +446,20 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Spirit Guardians ("you can designate creatures to be unaffected") spares its caster's side.
   - One whose wording is "enters it for the first time on a turn or starts its turn there", with nothing when it
     appears (2024 Sleet Storm, Web, Zone of Truth), has no save of its own when cast: a creature already inside saves
-    as its turn starts (2026-11-07). Sleet Storm's lost Concentration stays by hand.
+    as its turn starts (2026-11-07). Its triggers carry what the cast ends; a cast that does nothing ends nothing.
+  - "at the end (start) of each of your turns ..., each creature ... in the area makes a <ability> saving throw" (2024
+    Earthquake and the Earth Ring's copy) repeats the cast's save and effects as its caster's turn ends (starts): a
+    trigger with `turnOf: "source"`, beside the cast's own save (2026-11-22, wave D EQ1). "each creature on the ground
+    in the area" gives the area a ground band (`elevation: {bottom: 0, top: 0}`), so a flyer is not reached. Its
+    fissures and structures stay by hand.
+  - "its Concentration is broken" or "lose(s) Concentration" (2024 Earthquake, Sleet Storm, the Tarrasque's
+    World-Shaking Movement) breaks its targets' concentration: `ends: {concentration: true}`, with `on: "failure"` when
+    it has a save (2026-11-22, wave D EQ2; `concentrationEnds`). Both lasting builders copy it into the area's trigger
+    Action beside the save (a repeat activity's own, else the cast's); a cast that does nothing as it appears (Sleet
+    Storm) and an unsaved repeat (Wall of Fire's) do not carry it, as `ends` without a save reaches every creature. A
+    creature's turn aura and its own turn's Trigger carry it too. Not a sentence naming another save (the Thunderous
+    Greatclub's Constitution save, by hand), nor one naming any save for an Action with none, "you lose", "can't
+    (cannot, doesn't) lose" or "your Concentration", nor an attack's.
   - A higher slot's dice reach the repeat too, for the area's whole life: the slot's scaling applies to the triggers'
     damage (same ids), and the Region stores the configured definition (2026-10-18).
   - Live (2026-10-18): QA Caster's Moonbeam at 3rd level hit the Bandit Captain for 10 and left a lasting Moonbeam
@@ -399,6 +469,441 @@ equipped. Equipping it (`system.active`) turns its rules on.
     a second Action, "Moonbeam (Move)", costing that action, with `moveArea: {of, distance}` (`moveAreaDefinition`).
     Only Moonbeam has that wording in the SRD.
   - Something with no duration of its own (a flask of Oil) is not a lasting area.
+- **Area reads (2026-11-28, wave E C1, srd-area-reads).** Twelve SRD documents and two item copies of the walls'
+  Panels:
+  - A creature's own areas (`ownCarriedArea`, feats only): a passive radius utility from itself on a feat whose text
+    makes Difficult Terrain is a `CarriedArea` of that terrain (Aberrant Ground; areas.md); "The first time it enters a
+    creature's space on a turn" is a 0-foot `CarriedArea` with `includesSpace` and a `mover: "anchor"` entering trigger,
+    once a turn, holding that activity's damage (Fire Form). "can enter a creature's (an enemy's) space and stop there"
+    is `occupancy.enter` (`occupancy.enter.hostile`: Water Form, the Invisible Stalker's Air Form; Q155 (c) default).
+  - Behaviour rows (`textRowDraw`, in `convertActivity`): a save that does nothing itself but "rolls 1dN to determine
+    what it does", followed by rows "a–b. text" tiling the dice, is a draw for each target (`draw {formula, choiceId:
+    "behavior", perTarget: true}`), each row a custom effect for the current turn on a failure: "does nothing" caps
+    Action, Bonus Action, Reaction and movement at 0, "takes no action or Bonus Action" those two, the rest is noted by
+    hand (Gibbering; Q155 (a) default: its creature rolls). Any save Action or Trigger reads them; an aura's "Roll dN"
+    utility is folded. A gap or an overlap leaves it passive. The row reader (`textRows`, `rowsTile`, `drawnChoice`) is shared with `drawnOptions` and
+    `numberedDraw` (S10).
+  - A set trap (`gearTrap`): "As a(n) Utilize/Magic/Bonus action, you can set" and a passive save "A creature that steps
+    on (moves onto, enters) ... must succeed on ... saving throw or ..." is `trapDefinition` at that action's cost and
+    the trap's own use (one trap, one set trap), within 5 feet, springing once (`once: "area"`); its failure clause is
+    what its effect reads, so "Speed reduced to 0" is `ResourceCap movement 0` until the start of its next turn (Hunting Trap (Set)). A DMG trap tier still
+    re-arms. The chain tether, taking the trap up again (giving its use back) and a hidden trap's visible Region stay
+    by hand (a "trap:" note).
+  - A held zone (`heldEffects`): a utility spell's area whose text says creatures "have the X condition while
+    (entirely) inside it", one "inside the Sphere has Immunity to X damage" or "Casting a spell that includes a Verbal
+    component is impossible there" is placed from its template as a lasting area with one entering trigger, no save,
+    holding the condition, `silenced` and a custom GrantImmunity effect while inside (`leavesArea`) (Silence).
+  - Panel walls (`sectionedWall`): a utility spell's `wall` template whose text says "If the wall cuts through a
+    creature's space when it appears, the creature is pushed to one side" is a lasting wall: "AC N and N Hit Points per
+    inch of thickness" gives panel sections of the template's size and that many Hit Points per inch of its width
+    (Wall of Stone: 180 and 90); "It is immune to all damage" none; "An Invisible wall" blocks movement only. "can't be
+    dispelled by Dispel Magic" is `dispellable: false` on any lasting area (`lastingArea`; Wall of Force's Panels). Its Sphere or Globe stays by hand
+    (Q143); enclosing a creature, permanence and Disintegrate stay by hand (an "area:" note).
+  - Census: SRD real gaps 167 to 167 (document-reason pairs; informational 321 to 319): the Hunting Trap's passive gap
+    became its "trap:" note. An item's cast copy of a spell carries the whole spell's notes, so Staff of Power's and Cube of Force's Wall of Force gain the Panels' "area:" note beside the Globe's.
+- **Area bars and sides (2026-11-28, wave E C2, area-eligibility-bars).** Eight SRD documents (areas.md, "What the
+  converter reads"): Antilife Shell (bars both ways, its reach and its press; its marker gone), Hallow (the chosen types
+  can't willingly enter; until dispelled), Forbiddance (Create Ward) (a 200-ft cube banded at 30 ft, no teleporting in,
+  its passive damage the chosen types' entering and end-of-turn repeat with its Radiant or Necrotic choice; a day),
+  Magic Circle (the chosen types can't willingly enter; its gating-nothing save dropped), Conjure Minor Elementals (Cast)
+  (Difficult Terrain for enemies only), Nature's Sanctuary (Spectral Trees and Vines) and Rod of Alertness (Plant Rod)
+  (held on "you and your allies" only) and Nature's Sanctuary (Move) (`moveArea` of its sibling). Unchanged: Holy Aura
+  (no side read), Pass without Trace, Guards and Wards, Flaming Sphere, Antipathy/Sympathy.
+  - By hand ("area:" notes): Hallow's Extra Effect and charm suppression, Forbiddance's password, portals and
+    permanence, Magic Circle's teleport save, Disadvantage, charm protection and reverse direction, Conjure Minor
+    Elementals' extra 2d8, Nature's Sanctuary's ending on Incapacitated or death and where its Move may take the Cube
+    ("within 120 feet of yourself"), the planted Rod (an emanation that goes with its user, its planter inside it) and
+    its sense of Invisible creatures; Magic Circle's longer duration at a higher slot ("upcast:"). Since 2026-11-29
+    (gap-analysis fw-area-wards) Hallow's and Magic Circle's charm, fear and possession protection and Magic Circle's
+    Disadvantage are read (areas.md), as is Protection from Evil and Good's charm and fear protection; the rest of
+    Hallow and Magic Circle stays by hand.
+  - Census: SRD real gaps 167 to 167 (informational 319 to 318): utility 26 to 22, passive 42 to 41, marker 6 to 5,
+    rolled save 6 to 5, while "area:" went 2 to 8 and "upcast" 1 to 2; one concentration note gone.
+- **Hit riders (2026-11-28, wave E C4, hit-riders).** A magic weapon's wording becomes existing parts: ExtraDamage, and
+  reaction Triggers (`attack.hit` or the `damage.applied` interrupt) whose Action is always inline (`data.action`), so
+  no rider is a free Action Item a player could use by hand, `policy: "always"` unless the text gives a choice. No
+  engine code names an item. One carrier per document: a template's riders ride its enchantment's Action Item, a
+  weapon's its first attack's, so no two Items answer one hit. A passive save activity the sentence names (DC and
+  ability) is that inline rider and no Item (`textRiderSave`); a used one keeps its own Item as it was.
+  - W1 (`typeExtraDamage`): "When you hit a <Type>( or a <Type>) with (this (magic) weapon|it), (that creature|that
+    target|the <Type>) takes an extra NdM (<Type>) damage (of the weapon's type)" is ExtraDamage `<identifier>-<types>`
+    on `attack.targetType` (`equals`, or `oneOf`): in the binding with `weapon:{{host}}` for a template (Giant Slayer,
+    Holy Avenger), else on each attack's own rules (Sun Blade and its Two-Handed copy, Mace of Disruption, whose dnd5e
+    "0" part of that type is dropped). Types come only from the creature-type list, so "a creature" (Sword of Wounding)
+    reads nothing; Dragon Slayer's "if the target is a Dragon" keeps its `ENCHANT_TEXT_RULES` row.
+  - W2: W1's sentence going on "and must succeed on a DC N <Ability> saving throw or have the <Condition> condition" is
+    an `attack.hit` rider on `extra:<W1 id>` (Giant Slayer's Prone).
+  - W3: "If (the target|a <Type>) has N Hit Points or fewer after taking this damage, (it is destroyed|it must succeed on
+    a DC N <Ability> saving throw or be destroyed)" and "On a successful save, the creature has the <Condition> condition
+    until the end of your next turn" is a `damage.applied` interrupt rider on W1's (else the 20's) `extra:` tag,
+    `{atMost: {path: "event.data.health.to", value: N}}` and the type's `targetType`: Dead, on a failure when it saves,
+    the condition on a success (Mace of Smiting, and Mace of Disruption with its passive save, inline on the first attack).
+  - W4: the rest of a 20's sentence (naturalTwentyRule): "and gains N Exhaustion level(s)" is an Exhaustion rider, "you
+    gain Temporary Hit Points equal to the amount of <Type> damage taken" a `rider.healing` entry (`appliesTo:
+    "source"`, `amount: {damage: [<type>]}`, temporary), both on `extra:<the 20's id>` (Sword of Sharpness, Sword of
+    Life Stealing).
+  - W5: "When you (attack a creature that has fewer than N Hit Points with this weapon and) roll a 20 on the d20 for
+    (an|the) attack roll (made with this weapon)( against a <Type>), the creature must succeed on a DC N <Ability>
+    saving throw or (be slain|die)" copies its matching save activity's Action (only that one; `slainRider`) inline as an
+    `attack.hit` rider (`hit-rider-slain`) on `enchanted:<binding key>` for a template, else `hit:<item>` (riderTag, on
+    its attacks): the d20 (`event.data.attackResults.0.roll.die` at least 20), `targetHealth.value` at most N - 1, the
+    type, "<Type>s and <Type>s succeed on the save automatically" as a `not oneOf`, and "wearing either a <Item> or
+    <Item> to which you are also attuned" as `whileFeature: [slugs]` (noted: only those identifiers count). The copy
+    drops the Action cost, `requires` and damage parts (Hammer of Thunderbolts' Giants' Bane, its 1000 untyped now Dead)
+    and keeps its charge (Nine Lives Stealer's Life Stealing). The save makes no Item of its own (no save-or-die Action to use by hand); its GrantResource
+    rules (the charges the rider spends) move to the carrier, and a first activity folded this way leaves the document's
+    id to no other Item.
+  - Vorpal Sword: "roll a 20 ... you cut off one of the creature's heads" with "Such a creature instead takes an extra N
+    <Type> damage" is two offered options on `enchanted:<key>` sharing an `onceKey`, "(Cut Off a Head)" (Dead) and
+    "(Extra N <Type>)" (`rider.damage`); whether it has a head, is too big or immune, and Legendary Resistance stay its
+    chooser's (a "hit rider:" note), and dnd5e's Critical Hit bonus is no longer noted.
+  - Homebrew writes the same: a Banebrand template saying "When you hit a Fiend with this weapon, the Fiend takes an
+    extra 1d6 Radiant damage and must succeed on a DC 13 Charisma saving throw or have the Frightened condition" gets W1
+    and W2.
+  - Limits: a rider on `enchanted:<key>` answers every binding of that key (two copies of one template each answer
+    either weapon), where rule-elements.md asks a binding's own rider for `weapon:{{host}}`; that waits on the reaction
+    provider finding Triggers on an Item's enchantment effects. Nine Lives Stealer's charge is spent on any firing, not
+    only a kill. The Hill belt's identifier (`hil-belt-of-giant-strength`) does not open Giants' Bane (noted). Vorpal
+    Sword's options are read on a template only.
+  - Census: SRD real gaps 164 to 161 (informational 315 to 315): Giant Slayer's, Mace of Smiting's and Life Stealing's
+    notes and Mace of Disruption's passive save gone; Hammer of Thunderbolts gains the paired-identifier note; Sword of
+    Sharpness's note narrowed to objects, Vorpal Sword's replaced. No document added or removed.
+- **A reduction's answer and its zero outcome (2026-11-28, wave E C5, reduce-to-zero-redirect).** Two wording reads
+  onto existing parts (reactions.md, "After a reduction"); no engine code names a feature.
+  - `reductionAnswer`, after `REACTIONS` and `spellAnswer` (`reactionOf`): a reaction `heal` activity whose condition, else
+    its text, says "reduces the damage (it|you) take(s)" is a `damage.applied` before-phase Trigger on itself, `hit`
+    and the kind from "hit by a (ranged|melee) attack roll", `tagsAny` from "takes X, Y, or Z damage", and
+    `rider.reduceDamage` with the heal's dice and bonus apart (`dice` a plain dice, `bonus` the formula), so the heal is
+    gone (2024 Stone Giant's Deflect Missile: 1d10 + its Strength modifier off a ranged B/P/S hit).
+  - `zeroOutcomeTriggers` (the passive chain): a passive `save` or `damage` activity, on a document whose own reaction
+    reduces (`reactionOf(...).reduces`), saying "reduce the damage to 0" or "(that|the) damage is reduced to 0" in its
+    condition or its text, is reaction Triggers on `damage.reduced` in the interrupt phase, on the reducing Item, bound
+    by `triggerPredicate` to `event.data.reducers.{self}.to` at most 0 and `.actionId` that reaction's Action id. Its
+    Action is the activity's own (cost, save, damage), at one creature picked (`targetChoice: {from: "creatures",
+    range}`): "N feet for melee attacks or M feet for ranged attacks" in its range is one Trigger per kind
+    (`tagsAll: [kind]`, `-melee`/`-ranged` ids), else its range for the one kind the reduction answers. "can see" or
+    "isn't behind Total Cover" is `eligible: seenBySource`; "the same type dealt by the attack", or a damage part offering
+    several types (dnd5e's pick in its roll dialog), is `damageTypeFrom: "event"` with no damage-type choice. A
+    template with no size is no area. The gate is the activity and a reducing reaction, not the wording alone: Gloves of
+    Missile Snaring say "If you reduce the damage to 0" with no such activity, the Ring of Warmth has no reaction.
+  - SRD documents: Deflect Attacks (Reduce) and Deflect Energy (Reduce) (two Redirect Triggers each, a Focus Point,
+    the Focus DC, 2 Martial Arts dice + Dexterity of the attack's type), Stone Giant (its Reduce Damage a reduction, its
+    Save a ranged Trigger: DC 17, 1d10 + 6 Force, 60 ft, seen, free). Unchanged: Gloves of Missile Snaring (both), Ring
+    of Warmth.
+  - Homebrew writes the same: a Mirror Shield whose reaction "reduces the damage you take" and whose passive save says
+    "if that damage is reduced to 0" gets both reads.
+  - Limits: `seenBySource` misses a held Total Cover (a swallowed creature) and asks sight of Deflect Energy too (its
+    Deflect Attacks' "can see"); several dealt types redirect the first (Q153 default); the premium PHB and MM copies
+    keep their notes until reconverted.
+  - Census: SRD real gaps 161 to 158 (informational 315 to 315): the three "passive or triggered" notes gone.
+- **What an effect does after it lands (2026-11-28, wave E C6a, srd-effect-reads R1-R4, R6-R9).** Wording reads onto
+  existing parts; no engine code names a feature.
+  - R1: a spell whose activation condition says "immediately after hitting (a|the) (target|creature)" and that dnd5e
+    leaves at `self` with no affected type is the creature hit (`range: special`, one target), beside the existing
+    creature-type rule (Searing Smite, Ensnaring Strike; Divine Smite and Shining Smite were already).
+  - R2 (`turnSaveRepeat`): "At the start of each of its turns until the spell ends, the target takes ... damage and then
+    makes a <Ability> saving throw" with "On a successful save, the spell ends", and a save activity of that ability
+    with damage, is the first custom effect's own: a `turn.started` Trigger dealing that activity's damage (a table on
+    the slot, bound by `bindChoice`) and `metadata.repeatSave: {timing: "turnStart", ability, dc}` with the save's own
+    DC (an expression frozen as it lands, B12). The save activity is no Action and the marker note goes.
+  - R3: a damaging save with a lasting duration whose document deals damage at the start of each turn gets the wound
+    marker beside its damage (`givesLastingSave` counts it; the Horned Devil's Infernal Tail, as the Bearded Devil's).
+  - R4 (`restSave`, `restSaveEffects`): "Whenever the <Condition> target finishes a (Long|Short) Rest" with a drain
+    ("Hit Point maximum decreases by <dice>") and "Success: The <Condition> condition ends" is a companion effect of
+    that condition: a `rest.completed` Trigger on that rest while its creature has it, whose self Action is the save at
+    its DC, a failure a drain whose Modifier holds only while the condition does, a success its removal (an Otyugh's
+    Bite). shortcut (commented): the companion and drains stay, inert, after the condition ends. Gap F3 (`elapsedSave`):
+    "While <Condition>, ... it repeats the save every <N> hours that elapse, ending the effect on itself on a success"
+    with such a drain is the same companion on the save Action giving that condition, a `time.elapsed` Trigger every N
+    hours rolling that Action's own save; "Hit Point maximum doesn't return to normal when finishing a Long Rest" makes
+    the condition hold `resources.health.max` and each drain end on the first Long Rest after (`restsLeft: 1`), as a
+    Mummy's curse. The utility rolling the drain's dice ("Max HP Decrease") is no Action (a Death Dog's Bite). A new failure of
+    that Action while the condition already lasts drains by hand, noted (an effect has no gate on a condition held
+    before its Action).
+  - R6: "If the <name> dies, (a|the) swallowed (creature|target) is no longer Restrained" gives the Restrained row
+    `metadata.endsWhen: "sourceDies"` (Giant Toad, Behir, Giant Frog); a swallower's damage activity the swallowed
+    Trigger reads becomes that Trigger whatever its activation (the toad's was an Action). The frog's "next turn"
+    damage is unchanged.
+  - R7 (`restatedStatuses`): a passive utility whose dnd5e effects only give statuses another Item of its creature
+    applies through a save or attack is a restatement, with no note (`creature.appliedStatuses`; Ooze Cube's Total
+    Cover, which Engulf gives). shortcut (commented): the same status is taken to hold in the same circumstance.
+  - R8a: a Cube or square dnd5e never places on an activity affecting one creature is that creature (the `path` rule,
+    Phantasmal Force's cast; not Oil's Douse Space, a space). `turnFollowUp`: "On each of your turns, ... can deal ...
+    damage to the target" on a passive damage activity beside a marker is a follow-up (`metadata.followUp`) at the
+    marked creature only (the marker gets its name's `slug`; `targeting.sourceCondition`), on its user's turn
+    (`requires` ownTurn), once a turn (its own GrantResource, `recovery: "turn"`); where the target must be is noted.
+    A cast copy brings it (Hat of Many Spells).
+  - R8b (`hitMark`): `hitOffer` also takes a passive utility giving an effect, from its feature's own text; its mark
+    gets its name's `slug` and `replacesEarlier` for "only one creature under the effect of this feature at a time",
+    and the document's "End <...>" Action gets `sourceCondition` and `ends: {statuses, fromSource: true}` (Quivering
+    Palm's Instill and End Vibrations; targeting.md). Its duration in days and other endings are noted.
+  - R9 (`bloodiedRoll`): "Whenever the <name> starts its turn Bloodied, roll 1dN. On a K, the <name> goes <state>"
+    with "no longer Bloodied" is a `turn.started` Trigger while Bloodied and not in that state, drawing 1dN, K keeping
+    the dnd5e effect as a marker (slug of the state) that ends itself at a turn start once not Bloodied (Flesh and Clay
+    Golems' Berserk; noted as a draw's result text). A homebrew Cursed Idol's "roll 1d4; on a 1 the holder goes
+    frenzied" writes the same.
+  - SRD documents: Searing Smite (Damage) (Start of Turn Save removed), Ensnaring Strike (save), Horned Devil, Otyugh,
+    Giant Toad (its swallowed damage no longer an Action), Behir, Giant Frog (Restrained row), Gelatinous Cube (note),
+    Phantasmal Force (Cast) and the Hat of Many Spells copy, Phantasmal Force (Phantasm Damage) and the Hat's copy
+    (new), Quivering Palm (Instill Vibrations, new; End Vibrations) and Warrior of the Open Hand's grant list, Flesh
+    and Clay Golems. Not built here: the Robe of Eyes' Daylight (R5, its engine part cut) and the Wand of Wonder (R10, C6b).
+  - Limits: the wound's and the swallowed creature's escapes, Phantasmal Force's Study check, the golem creator's calm
+    and what a berserk golem attacks stay by hand; the premium books are not reconverted. (The wound's escape and the
+    Study check are read since wave E C7, below.)
+- **Holds on any effect, read from wording (2026-11-28, wave E C7, escape-any-effect reads 1-4 and 6-10).** Each read
+  writes a hold key that already exists (action-definitions.md "Escape", areas.md "A hold's body"); no engine code
+  names a feature. Read 5 (a spell healing ends a wound) is not here: it is wave E C8's (plan conflict 2).
+  - Read 1 (`escapeCheckOf`, on the described text for its two new forms): "The target [or a creature within N feet of
+    it] can take an action to try to (detach|escape|stanch|break|free|pull) ..., doing so (by succeeding on|with a
+    successful) [DC N] <Ability> (<Skill>) check" (`ESCAPE_TRY`; "A creature ... from itself" only), and "The target can
+    take a Study action to ..." with the check in that sentence or the next (`ESCAPE_STUDY`, "against your spell save
+    DC" giving `"save"`). The existing form also takes "can try to escape by taking an action to make" (Engulf). A DC
+    the text leaves out (a Cloaker's lookup) is its check activity's rolling that skill (`skillChecks`, `activityDC`).
+  - Read 2 (`anyRow`): a hold read 1 reads lands on the first row its activity applies when no Grappled or Restrained
+    holds (a Cloaker's and a Darkmantle's Blinded, the devils' wounds, Phantasmal Force's Seeing Illusions); "detach
+    the <creature>" also gives `escapeEndsAll`.
+  - Read 3 (`ENDS_ALL`): "If (it|the check) succeeds, ..., and the spell ends" and "On a successful check, the target
+    escapes" give `escapeEndsAll` too.
+  - Read 4 (`escapeConsumed`): a check activity rolling the read's skill that is an escape check, has its DC (or one
+    not written as a number), or gives the DC the text left out, on a document with a save or attack, is that hold's
+    escape and no Action or note: the Bearded Devil's Stanch Wound, the Darkmantle's Crush (check), Falling Net's four
+    Escape Checks, the Cloaker's Detach Attempt, the Horned Devil's Stanch Wound Check. A tiered trap pairs each
+    trigger with its own tier's Escape Check (`tierOf`), so Falling Net's escape DCs are 10, 12, 14 and 16.
+  - Read 6 (`holderOf`): "Destroying the X (AC N; N HP; Immunity to ... damage) also frees" gives `metadata.holder`
+    (its traits as `holder-immunity` and the like, `objectTraits`, shared with a wall's sections); "Reducing the X to 0
+    Hit Points frees ... (see ... for the X's statistics)" reads them from that document through the name index
+    (`holder:<name>`). The Net and Falling Net; their "destroying what holds it" note goes.
+  - Read 7 (`ESCAPE_LOCKOUT`): "any further attempts made by that creature automatically fail until N hours have
+    elapsed" gives `escapeAdds.escape` and `.free` a lockout row on a failed check (`appliesTo: "source"`, a Forbid on
+    `escape:<the hold's Action id>`, for N hours; Q147 (b) default). Iron Bands' note narrows to its destruction.
+  - Read 8 (`releaseOf`): "can detach itself by (spending|using) N feet of [its] movement" and "take a Bonus Action to
+    issue a command that releases it" give a Detach or Release Action beside the one applying the hold, costing that
+    movement or a Bonus Action, with `ends: {statuses: <its hold conditions>, fromSource: true}` (Cloaker, Darkmantle,
+    Iron Bands). A Stirge's attachment, with no hold row, gets none.
+  - Read 9 (`PULLER`, `pullers` after `moveThenAttack`): a stat block's "As an action, a creature within N ft. of the X
+    can pull a creature ... out ... by succeeding on a DC N ... check, and the puller takes N (XdY) <Type> damage" gives
+    its holds of that DC `escapeByOthers` and `escapeAdds.free.sourceDamage` (Q147 (a) default), and its passive check
+    and damage activities are no notes (Gelatinous Cube; a Water Elemental's Whelm, with no damage, is unchanged).
+  - Read 10 (`BANISHED_TO_DEMIPLANE`): "You banish ... into a ... demiplane" with read 1's Study escape makes the spell's
+    check activity a one-creature cast of a `banished` hold on concentration (Maze).
+  - Other plausible uses, as wording only: a homebrew Strangling Vine ("The target or a creature within 5 feet of it can
+    take an action to try to break the vine, doing so by succeeding on a DC 13 Strength (Athletics) check") or a trap's
+    cage with its own AC and HP.
+  - SRD documents: Net, Falling Net (its trigger tiers; its four Escape Check documents removed), Cloaker (Detach new),
+    Darkmantle (Detach new, Crush (check) removed), Gelatinous Cube, Bearded Devil (Stanch Wound removed), Horned Devil
+    (plan conflict 6), Maze, Phantasmal Force (Cast) and the Hat of Many Spells copy, Iron Bands (Release new).
+    Unchanged: Poisoned Needle, Bag of Devouring, the Flesh Golem's calm, the Stirge, the swallow escapes, Rolling Stone,
+    the Fire-Casting Statue's Study check.
+  - Census: SRD real gaps 159 to 154, informational 314 to 313. The Ooze Cube's two passive notes became one "silent"
+    note: its text's Disadvantage on the save of a creature entering it and its capacity stay by hand.
+  - Limits: a spell healing the wounds stays by hand (C8); the Gelatinous Cube escapee's landing space and the puller's
+    reach from the cube's edge (Free measures from the held creature); the Darkmantle's own Speed 0 row stays on it when
+    its target escapes; Iron Bands' contracting and destruction; the premium books are not reconverted.
+- **Effect endings, read from wording (2026-11-28, wave E C8, effect-end-conditions phase 5).** Each read appends to an
+  effect row's `metadata.endsWhen` list (`withEndings`; action-definitions.md "Endings"), after any ending it already
+  has; no engine code names a feature.
+  - `ENDS_ON_ACTING`: "makes an attack roll, deals damage, or casts a spell" (a Potion's "make ... deal ... cast"), in
+    its document's text or its dnd5e effect's own words (One with Shadows), gives every row that effect became
+    `["attacks", "damages", {when: "acts", actions: {tagsAny: ["cast"]}}]`. Sanctuary's other order ("casts a spell, or
+    deals damage") is its Warded effect's own data (`EFFECTS_BY_NAME`), the same list; its shortcut comment narrows to
+    choosing a new target.
+  - `ENDS_WITH_SOURCE_AWAY`: "until the <creature> dies or is on a different plane" gives a failed save's conditions
+    `["sourceDies", "sourceAway"]`.
+  - `ENDS_ON_SPELL_HEALING`: "after a spell restores Hit Points to the target" gives a lasting wound `{when: "healed",
+    actions: {tagsAny: ["spell"]}}`; with its stanch read as its escape (C7's read 1), its "what ends its wound early"
+    note goes.
+  - Other plausible uses, as wording only: a homebrew Shroud spell "ends early if the target makes an attack roll, deals
+    damage, or casts a spell"; a homebrew binding "until the warlock dies or is on a different plane"; a curse "until a
+    spell restores Hit Points to the target".
+  - SRD documents (25): Invisibility, Potion of Invisibility, Dust of Disappearance, Hat of Many Spells: Invisibility,
+    Staff of the Magi: Invisibility, One with Shadows, Sanctuary (Cast); the Invisibility copies on the Adult and Ancient
+    Blue Dragon (two copies), Archmage, Djinni, Efreeti, Green Hag, Imp, Lich, Mage, Oni, Planetar, Quasit, Rakshasa and
+    Sprite; the Priest Acolyte's Sanctuary, the Aboleth's Dominate Mind, the Bearded Devil's Infernal Glaive and the
+    Horned Devil's Infernal Tail (plan conflict 6). Unchanged: Greater Invisibility, Mislead (it converts no effect),
+    the Ring and Cloak of Invisibility.
+  - Census: SRD real gaps 152 to 150 (the two devils' wound notes), informational 313 unchanged.
+  - Not read here (no SRD wording, the books stay frozen): the 2014 "attacks or casts a spell", Armor of Agathys' "ends
+    early if you have no Temporary Hit Points" (`temporaryHealthGone`, its note stays), Vitality of the Tree's "when
+    your Rage ends, they vanish" (`statusEnds` with `of: "source"`, its note stays), Booming Blade's "willingly moves 5
+    feet or more" and Evasive Footwork's "until you stop moving" (`moves`). Limits: the Aboleth's control and telepathy
+    stay by hand; nothing checked in live Foundry.
+- **What ends an item (2026-11-29, wave E C9, item-lifecycle reads).** Wording reads onto the existing parts: the item
+  row (`{type: "item", item: "granting", outcome: "destroy", appliesTo: "source", withPool: true}`: `destroysOwn`;
+  `{item: "held", outcome: "drop"}`), `pool.changed` and `action.completed` Triggers with a `draw`, and a hold's
+  `escapeItem` (action-definitions.md "Item rows", "Escape"; rule-elements.md `pool.changed`). No engine code names a
+  feature; no persisted key is new.
+  - Last charge (`lastChargeEnd`, `withItemEnds`): "last charge, roll 1d20. On a 1, ..." with "is destroyed",
+    "destroys", "disappears", "vanishes" or "lost forever" is a `pool.changed` Trigger (`to` 0, its own pool) drawing
+    1d20 whose 1 keeps the destroy row; "is destroyed when its last charge is expended" / "When you expend the last
+    charge, ... is destroyed" the same Trigger with no draw. It goes beside every copy of the pool's GrantResource, as
+    identical Triggers answer once (S11). Becoming nonmagical and "On a 20, ... regains" are noted by hand.
+  - "The staff is destroyed" in a split Action's paragraph (dnd5e's "X" and "X: Save": Retributive Strike) adds the
+    destroy row; its note narrows to what it does to its user. Explosive Emanation (`ACTIONS_BY_HAND`) gains it too, its
+    d20 on Fire damage still by hand (Q92 (c)).
+  - "explodes as if you activated its <Action>" (Spell Absorption: `spellAnswer`'s `overfillsAs`) is a `pool.changed`
+    Trigger on that reaction (`past` at least 1, `around` the named Action's Emanation, `affects: "others"`) running a
+    copy of the named Action's save, damage and destroy row. Without that Action it stays noted.
+  - "N percent chance of causing the <item> to explode. The explosion deals XdY <type> damage to the user and destroys
+    the <item>" (`explosionChance`) is an `action.completed` Trigger on each of its Actions drawing 1d100, its 1-N
+    keeping the damage on its user and the destroy row; dnd5e's explosion damage and 1d100 chance activities are folded
+    (the Horn's Explosion Damage document goes).
+  - "On a successful check, the item is destroyed" (a word of the item's name, or "item") gives the hold
+    `escapeItem: "destroy"` (`holdMetadata`); with its lockout read too, nothing of Iron Bands' check is noted.
+  - "saving throw or drop whatever it is holding" (Fear) adds the held drop row on a failure (Q151 (a) default);
+    Command's "drops whatever it is holding" stays its status.
+  - "must succeed on a <Ability> saving throw or drop the object if it can. If it doesn't drop the object, it has
+    Disadvantage on attack rolls and ability checks until the start of your next turn" (`heatedObject`) gives each damage
+    Action that save at the spell save DC, its damage full, and a "Heated object" choice (Held first, Worn): a RollMode
+    Disadvantage until the start of the caster's next turn on a held object's success, on any outcome for a worn one; the
+    passive save is folded; the drop stays noted (Q151 (b) default).
+  - Other plausible uses, as wording only: a homebrew Wand of Sparks crumbling at its last charge; a homebrew Battery
+    Staff that "explodes as if you activated its Discharge"; a Bottle of Fizz with "a 10 percent chance of causing the
+    bottle to explode"; a homebrew snare whose escape destroys "the item"; a Terror Cry "or drop whatever it is holding".
+  - SRD documents (about 75): the pool documents of nine wands (Binding, Enemy Detection, Fear, Fireballs, Lightning
+    Bolts, Magic Missiles, Paralysis, Polymorph, Web), of the Staves of Charming, Fire, Frost, Healing and Swarming
+    Insects, the Rod of Resurrection, the Scarab of Protection's feature and both Talismans' Actions (Triggers); Striking,
+    Woodlands, Power and the Magi's attacks and the Ring of Three Wishes (notes); both Retributive Strikes, Spell
+    Absorption, Explosive Emanation and the Helm; the Horn (gear, Blow Horn; Explosion Damage removed); Iron Bands
+    (gear, Throw Bands, Release); Heat Metal (2); Fear, Wand of Fear: Fear, Ring of Animal Influence: Fear, and the Fear
+    casts of the Adult and Ancient Black and White Dragons and the Lich. The Wand of Wonder is left for C6b, whose draw
+    makes its pool documents (C6b gave it its last-charge Trigger).
+  - Census: SRD real gaps 150 to 153 (six honest last-charge notes for silent gaps, three closed), informational 313.
+  - Limits: an overfill with nobody within its Emanation runs nothing, so the staff is kept (the dispatcher skips an
+    `around` Trigger reaching no one); a reaction child's own item rows are not applied (B23), which the overfill's
+    Trigger avoids; what Retributive Strike does to its user, becoming nonmagical, a 20 regaining charges, the Horn's
+    glass objects and Heat Metal's drop stay by hand; the premium books are not reconverted; nothing checked in live
+    Foundry.
+- **A use rolling its table (2026-11-29, wave E C6b, srd-effect-reads R10).** `numberedDraw` (Eye Rays' "Roll 1d10" over
+  numbered activities) also takes a table's rows (`tableDraw`): an item whose paragraph reads "take a Magic action (Bonus
+  Action, action) to expend N charge(s) ... determined by rolling on the" and embeds that table (`rollTables`), with no
+  "Roll <dice>" or numbered activity of its own, gets a "Roll <table formula>" use at that action and charge, converted
+  last (so no result takes the document's id) and renamed the item; each row tiling the dice is an option over its
+  range. A row's activity is the one named "<label> (<lo>-<hi>)", or a cast whose spell is the only one the row links
+  and which rolls nothing more (a spell two rows cast maps to neither); dnd5e leaves those activities passive. A row's
+  "on yourself" makes its Action self-only. An option `useAction`s its Action when the roll aims at one creature (Eye
+  Rays, unchanged) or that Action needs no creature of its own: `self`, `none` or an instant Emanation from its user
+  (`runsUnaimed` in action-definitions.mjs, shared with the dispatcher, wave E B30). Only such a row's activity becomes
+  an Action, at the use's cost (Q26); any other row's is dropped, so a held wand never offers its holder a result of its
+  choice (a Lightning Bolt at will), and a cast no row is alone in (the nested Fireball) stays passive. Those rows, and a
+  row with no activity (labelled by its range), are named only, in one "draw: results ... are named only" note (its own
+  census reason); a kept row's Action has "draw: what else its result's text says". No persisted key is new.
+  - SRD reconverted: only the Wand of Wonder (the gear's notes and grants, 3 new Actions: the use, Invisibility and the
+    Burst of Colorful Light), each carrying its charges and C9's last-charge Trigger. The Hat of Many Spells, Candle of
+    Invocation, Deck of Illusions, Necklace of Prayer Beads, Bags of Tricks and Feather Token are unchanged (no charge
+    sentence, or no row with an activity). Census: SRD real gaps 148 to 150 (the honest named-only and "what else" notes),
+    informational 312.
+  - Not built: the design's `castSpell` DC change (C15). dnd5e's wand casts now carry `challenge.save: 15` (only
+    Darkness, which has no save, is null), so every wand save is DC 15 without it.
+  - Limits: the chosen point of origin, row 1-20's nested d10, Enlarge (two rows), Polymorph's nested d4, the rows
+    aimed elsewhere and the text-only rows are the GM's; shortcut: Invisibility and the burst are also on their holder's
+    bar at a Magic action and a charge (Q26, as Eye Rays' rays), so a player may pick them, until a "follow-up only"
+    Action exists; the burst's repeat save at the end of each turn is not in dnd5e's data (noted); the premium books are
+    not reconverted; nothing checked in live Foundry.
+- **An Action using another (2026-11-29, wave E C10, use-action-within).** Two wording reads onto the existing `uses`
+  and `reaction.actionId` parts (action-definitions.md "An Action that uses another", reactions.md); no engine code and
+  no persisted key is new, and nothing names a feature.
+  - `weaponUse`: a spell's enchantment whose text says "make one attack with the weapon used in the spell's casting" is
+    one attack with a weapon its user picks as it is cast (`each: "attack"`, `target: "pick"`), `proficient` when its
+    material or text says "a weapon with which you have proficiency"; its `with` is what dnd5e's enchantment changes on
+    the weapon (its attack ability, its added damage as a table by level that adds nothing below its first row, and an
+    added damage type as a choice of the weapon's type or that one). The rider attacks its enchantments carry fold in.
+    A sentence past what `with` reads (Booming Blade's later-move thunder) keeps the note "uses: the rest of its text is
+    by hand". Other uses: a 2024 Booming Blade or Green-Flame Blade worded the same way would take the shape on a reconvert.
+  - `reactionUses`: a stat block reaction whose whole text is "Trigger: An attack roll hits the <creature>. Response: The
+    <creature> uses <Action>." gets a reaction Trigger naming that Action of its creature (`reaction.actionId`) on the
+    attack hitting it, within that Action's reach or range of the attacker. A Response doing more, another trigger, or a
+    name no other Action of the creature has keeps its note. Other uses: any stat block reaction worded that way.
+  - SRD reconverted: True Strike (renamed from "True Strike (Enchant Weapon)", its document id and definition id kept)
+    and the Rust Monster's Reflexive Antennae; both True Strike (Spellcasting Attack) documents are removed (nothing
+    referenced their ids). Census: SRD real gaps 154 to 151, informational 313.
+  - Limits: a used Action's own `uses` do not nest (a True Strike a Contingency releases does nothing past its casting);
+    the premium books are not reconverted; nothing checked in live Foundry.
+- **Hit Point Dice (2026-11-29, wave E C11, hit-dice-spend).** Three reads onto the existing `spendAmount` `pools` /
+  `hitDie`, the number bounds reading earlier choices (action-configuration.md, "Several pools") and the `RollOutcome`
+  outcomes on `healing.hitDie` (rule-elements.md, "Hit Point Dice outcomes"); no engine code and no persisted key is new,
+  and nothing names a feature.
+  - `hitDiceHealing`: dnd5e heal activities with no activation that spend `hitDice`, in a document whose text says "your
+    (unexpended) Hit Point Dice", fold into the Action being converted as one healing entry (a placeholder die plus the
+    healing's own flat part, dnd5e's `@attributes.hd.*` dice and `max(1, ...)` floor dropped) and a `hit-dice` number
+    choice spending the dice from `hit-die.d12` down to `hit-die.d6` (largest first, Q154 (a) default). Its maximum is
+    the activity's count, raised with the slot by a spell's "amount" scaling (`choices.spell-slot.metadata.castingLevel`),
+    never by slot dice; "(minimum of N Hit Point)" gives `hitDie: {minimum: N}`. A self spell with no targets heals its
+    caster (self range and targeting); otherwise it is own healing its target earns (`appliesTo: "source"`). At least one
+    die when the healing is all it does, else none by default. Its activities' "passive or triggered" notes and a
+    utility's "not automated" note go. Other uses: a homebrew weapon property worded as Lifedrinker, a feat spending
+    Hit Point Dice to heal. shortcut: heal activities with their own activation (the PHB's Durable) are left as before;
+    upgrade when that book is reconverted.
+  - `hitDieOutcomeRules`: "regain the maximum number of Hit Points for any Hit Point Die you spend" is `maximum`, "roll a
+    Hit Point Die to regain Hit Points, double the number of Hit Points it restores" is `double`, on an Action's empty
+    effect (`textEffect`) or on the Item's own passive rules, skipped there when an Action's effect already carries the
+    same rule (so a carried item never gives an effect's 24 hours for good). "Whenever you make a Death Saving Throw,
+    you can change a roll" is noted by hand (`minimum-natural` reads checks only). Other use: a tonic or shrine worded the same way.
+  - `magicalSaveRules` (gap cluster p-success-none): on an Action's empty effect (`textEffect`), its item's "Advantage
+    on saving throws against spells and other magical effects" is a RollMode on `save` against `magical` Actions, and
+    "a saving throw ... to take only half damage, it instead takes no damage if it succeeds" a `none-on-success`
+    RollOutcome (that ability's save if one is named; against magic only when the sentence says "a spell or magical
+    effect"). Evasion's "... and only half damage if you fail" is not read. Circle of Power's ward; book-only, no SRD
+    document changes. The aura's own shape is the converter's existing emanation Action.
+  - `focusSpellBonus` (gap cluster p-focus-tag): a feat's "cast a spell using your <tool> as the spellcasting focus"
+    with "one roll of the spell" that restores Hit Points or "deals <types> damage", the bonus "your <Ability> modifier
+    (minimum of +1)", is a focus cast option (`hasFeature` the tool, adding the tag `focus:<tool>`) and the healing and
+    one-roll damage Modifiers that tag gates (classes-and-spellcasting.md, "Cast options"). Tasha's Alchemical Savant;
+    book-only, no SRD document changes.
+  - `consumedRemovals`: a consumable's "removes any Exhaustion levels" ends all six levels and "ends the <Condition>
+    condition on you" one (a `condition` effect with negative `levels`), only where `REMOVALS` has no entry, and only on
+    a consumable (a feature's "ends the Charmed condition on you" may mean something else).
+  - SRD reconverted: only Arcane Vigor (Cast), Lifedrinker (damage), Potion of Vitality and Periapt of Wound Closure
+    change; no cost changes. Census: SRD real gaps 151 to 148 (four closed, the Periapt's honest death-save note added),
+    informational 313.
+  - Limits: a doubled heal also doubles its flat part (Q154 (b) default); Supreme Healing is still a silent gap (not in
+    this slice); Lifedrinker still answers any weapon; the premium books are not reconverted; nothing checked in live
+    Foundry.
+- **Actions an effect gives (2026-11-29, wave E C12, effect-grants-action).** Two reads onto a custom effect's existing
+  `grantedActions` (action-definitions.md, "Actions an effect gives"), in `withEffectGrants`, only on a spell whose cast
+  is otherwise "not automated (utility)"; no engine code and no persisted key is new, and nothing names a feature.
+  - `grantedFollowUp`: "(the target|it|that creature) can take a(n) (Magic action|Bonus Action|action) to <verb>", the
+    verb not "make", "repeat", "collect" or "free" (Ensnaring Strike's check and Irresistible Dance's "collect itself"
+    are that effect's way out), on a touch spell with a follow-up that spends no slot: the follow-up is folded out of its
+    own document into the cast's concentration effect as Item data. It rolls at the cast's slot (slotGrowth's table on
+    `{{spell-slot}}`, its cast-level choice dropped), saves against its caster's DC (`fromSource`), loses its component
+    tags, and a damage type the cast's text has it "choose" moves to the cast (`bindChoice`; `{{damage-type-1}}` in the
+    damage and its tag), else it is asked at each use. The cast touches one willing creature, maybe its caster (the
+    potion's ADMINISTERED shape). Other uses: a 2014 Dragon's Breath or a homebrew "gift of flame" worded the same way;
+    the DMG's Potion of Fire Breath needs a "you can take a Bonus Action to" read on its drink when that book is reconverted.
+  - `conjuredConsumable`: "<number> <things> appear", "A creature can take a <cost> to <verb> one <thing>" and "<Verb>ing
+    a <thing> restores N Hit Point(s)" make the cast a self effect for the spell's duration, `stack: "separate"` (each
+    casting its own batch and clock), giving "<Spell> (<Verb>)" in a potion's shape: the read cost plus its own pool
+    (`<spell>.{item}`, that many, never regained), touch at 5 feet, healing N. What its heal sentence goes on to say
+    (", and the berry provides enough nourishment") is noted by hand, and so is who pays: its holder feeds itself or a
+    creature within 5 feet with its own cost, where the text has the eater spend its own. Other use: a homebrew "healing
+    mushrooms" spell.
+  - SRD reconverted: Dragon's Breath (Cast) and Goodberry change; Dragon's Breath (Exhale) is removed (only Draconic
+    Sorcery's grant list named it, and it drops the id; the Exhale's definition id lives on in the grant). Census: SRD
+    real gaps unchanged (both utility notes closed; Goodberry's nourishment and who pays noted), informational one
+    fewer (Dragon's Breath's concentration note).
+  - Limits: only a cast at touch is read (shortcut); another creature eating from its caster's batch with its own
+    Bonus Action is by hand (noted on the item), as for a potion; an Actor holding the old Exhale keeps it as it worked before; the premium
+    books are not reconverted; nothing checked in live Foundry.
+- **Wave E's closing census (2026-11-29, wave E C13).** No new read. The SRD was reconverted with the converter as it
+  stands after C1-C12 and C6b: `srd-conversion.md`, the notes and the packs came out identical (the converter is at a
+  fixed point). Census (`gap-census.mjs`, document-reason pairs), against the plan's baseline (9b44e8c7): SRD real gaps
+  160 to 150 as printed, informational 323 to 312; with wave D Phase 3's seven documents left out on both sides, as
+  the plan counted them (8 then, 7 now), real gaps 152 to 143. The books are frozen (PHB 269, DMG 163, MM 109, Tasha's
+  347 real). The plan's estimate was about 95-105.
+  - Why it missed: the reads closed 63 pairs (passive or triggered 47 to 24, utility 31 to 15, enchant 4 to 2, effect
+    marker 6 to 3, the rolled-consequences, escape and one-off notes), above the estimate's 45-60, but 53 pairs were
+    added: honest notes for what the reads left by hand (the "area:" rest-of-text note on 15 lasting areas, C1-C3;
+    last charge's nonmagical and regaining notes on 6 items, C9; the draws' "what else" and "named only" on 5, C6a and
+    C6b), the cast-keeps-every-Action slice's Control Weather note on 7 stat blocks, and one-off notes (wave D Phase 3's
+    among them). A narrowed note is still one pair, so the metric falls only when a document's last reason of a kind
+    goes.
+  - Every removal the plan listed happened (True Strike's two Spellcasting Attacks, Dragon's Breath (Exhale), Searing
+    Smite (Start of Turn Save), the Horn's Explosion Damage, Falling Net's four Escape Checks, the Darkmantle's Crush
+    (check), the Bearded Devil's Stanch Wound, the folded area activities). Flame Tongue's attunement note is gone.
+    Still open from the plan's findings, not built: Supreme Healing (a silent gap), Shield of the Cavalier's Protective
+    Field as an area ward, the Giant Frog's Swallow aimed at itself, reaction Actions offered with an unmet `requires`.
+  - Two-browser live check of one converted document per design: `docs/development/wave-e-live-qa.md` (plan section 5,
+    Phase 4); not run yet.
 - **Effects by hand (2026-10-18).** Three spell effects dnd5e leaves empty get their 2024 rules from a small table
   (`EFFECTS_BY_HAND`):
   - Faerie Fire: attacks against it have Advantage;
@@ -473,6 +978,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
     creature that gave it, its roller rolls it and the total grows by it, and the effect ends (a condition removal plan).
     Live: QA Caster (a d8 copy) inspired QA Fighter; on a failed Grapple save (1, total 0) Player1 added the d8 (4): still
     a failure at 4, both rolls on the card, Inspired gone.
+    Its die also carries `addDie.spell` (2026-12-06): while its bard has Magical Inspiration it is a cast choice on a spell
+    that deals damage or heals, added for one creature the caster picks (classes-and-spellcasting.md "A held die on a spell").
   - An added die may be several (`addDie.number`, worked out from the giver too) and only for one kind of roll
     (`addDie.tests`: "attack", "check", "save"; unset is any). Inspiring Help (an Expert sidekick, 2026-11-01): the
     feature brings its own "Help" and "Assist" Actions (FEATURE_ACTIONS), each putting "Inspiring Help" on another
@@ -625,7 +1132,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Nature's Ward, Second-Story Work, Alter Self's swim Speed and Sear Undead's dice now convert
     (classes-and-spellcasting.md).
 - **Metamagic (2026-10-19):** its options are features flagged `metamagic`, which a sorcerer's spells offer
-  (classes-and-spellcasting.md). Empowered Spell is a choice on the cast (2026-10-20: its Action is gone). The class lists only what brings its Actions
+  (classes-and-spellcasting.md). Since 2026-12-05 each also carries its `castOption` (the data the engine reads). Empowered Spell is a choice on the cast (2026-10-20: its Action is gone). The class lists only what brings its Actions
   with it (`convertedIds`: gear, or a feature with `grants`).
 - **Effects as markers (2026-10-19).** A dnd5e effect with no status and nothing WildPath maps (Alter Self's Aquatic
   Adaptation, Acid Arrow's lingering acid, a dragon's Detect Magic) is no longer dropped. It is a custom effect with
@@ -659,6 +1166,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   creature within ..." / "or another creature" / "a creature that can touch" adds `escapeByOthers` (the common Free).
   Destroying what holds it ("Destroying the Net ... frees", "until the net is destroyed") is noted ("escape:
   destroying what holds it is by hand"), and so is a check's outcome that does more ("the item is destroyed", "further attempts ... automatically fail": Iron Bands).
+  Since wave E C7 a body with statistics is the hold's `holder` and the lockout its `escapeAdds` (above), so those
+  notes stay only where nothing is read.
   Web keeps its "the rest is by hand" note (Lightly Obscured, anchoring, the first time on a turn). SRD: Entangle, Black Tentacles, Ensnaring Strike, Web and its casts (Cloak of Arachnida,
   Wand of Web, Staff of the Magi, the Drider), Iron Bands, the Net and the Falling Net; the Druid's, Dryad's and
   Unicorn's Entangle.
@@ -714,7 +1223,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **A follow-up spends no slot (2026-10-19).** An activity dnd5e marks as spending no spell slot
   (`consumption.spellSlot: false`) has no slot choice. Before, 26 SRD follow-ups spent a slot each time:
   - Hunter's Mark's Move Mark and Hex's Curse New Creature;
-  - Flame Blade's attack, Heat Metal's reheat, Dragon's Breath's exhale, Sunbeam's new beam, and more.
+  - Flame Blade's attack, Heat Metal's reheat, Sunbeam's new beam, and more (Dragon's Breath's exhale was one until
+    wave E C12 made it an Action its effect gives the creature touched, above).
   - shortcut: such a follow-up rolls its base level's dice.
 - **Weapon kind (G8).** A weapon's attack carries `attack.weapon`: its base weapon (`longsword`, `light-crossbow`),
   `simple` or `martial`, and its 2024 mastery (`sap`), which weapon training and Weapon Mastery read. 93 SRD weapon

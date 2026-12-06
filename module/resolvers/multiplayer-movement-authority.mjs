@@ -338,12 +338,14 @@ export function createMultiplayerMovementAuthority({
     const key = recordKey(sanitized);
     const record = approvedMovements.get(key);
     if ( record?.authorityUserId === localUserId ) {
-      const result = await applyMovementCompletion(sanitized, {
+      const committed = await applyMovementCompletion(sanitized, {
         senderUserId: sanitized.sourceUserId ?? record.initiatorUserId ?? null,
         tokenDocument,
         sourcePosition
       });
-      if ( result.ok && !result.stale ) await dispatchMovementReactions(record);
+      const pressedAreas = (committed.ok && !committed.stale) ? await dispatchMovementReactions(record) : [];
+      // The areas its step ended go back to its mover, whose client tells its user (receiveMovementResult).
+      const result = pressedAreas.length ? {...committed, pressedAreas} : committed;
       if ( record.initiatorUserId && record.initiatorUserId !== localUserId ) {
         const sent = await sendMovementResult({
           recipientUserId: record.initiatorUserId,
@@ -500,6 +502,8 @@ export function createMultiplayerMovementAuthority({
       result
     };
     pushBounded(notifications, notification, duplicateCacheLimit);
+    // Only a result for a movement this client asked for, from its authority, tells of ended areas (as a continuation must).
+    if ( expectedAuthorityUserId ) for ( const area of result?.pressedAreas ?? [] ) notify?.({type: "areaPressed", area});
     if ( result?.ok === false ) {
       pushBounded(errors, notification, duplicateCacheLimit);
       notify?.(notification);
@@ -566,8 +570,10 @@ export function createMultiplayerMovementAuthority({
     let stepReactions = null;
     let areaEntries = [];
     let areaExits = [];
+    let stepEnd = null;
     let areaMoves = {};
     let auraSweeps = [];
+    let areaPresses = [];
     const authorizing = chain.length ? {...intent, movementKind: record.approval.path.movementKind,
       movementMode: record.approval.path.movementMode} : intent;
     const authorize = () => authorizeMovement({intent: authorizing, game, measurementMode: record?.progress?.measurementMode ?? measurementMode});
@@ -629,12 +635,16 @@ export function createMultiplayerMovementAuthority({
             const step = {previous: intent.origin, position: {...intent.origin, ...(intent.foundry?.passedWaypoints?.at(-1) ?? {})}};
             areaEntries = areas.entered(documents.token, step).map(({region}) => region.id);
             areaExits = (areas.exited?.(documents.token, step) ?? []).map(({region}) => region.id);
+            // Exits resolve after the Token may have moved on: an area it left hands over what it held where this step ended.
+            stepEnd = areaExits.length ? clonePlainData(step.position, "areaExitPosition") : null;
             // How far the step moved in each area answering moving in it (Spike Growth); a teleport moves through none.
             if ( approval.path.movementKind !== MOVEMENT_KINDS.TELEPORT ) {
               areaMoves = Object.fromEntries((areas.moved?.(documents.token, step) ?? []).map(({region, feet}) => [region.id, feet]));
             }
             auraSweeps = (areas.swept?.(documents.token, step) ?? [])
               .map(({region, tokens, event}) => ({regionId: region.id, tokenIds: tokens.map(token => token.id), event}));
+            // Its own areas this step carries across a creature they bar end once it commits (Antilife Shell).
+            areaPresses = (areas.pressed?.(documents.token, step) ?? []).map(region => region.id);
           }
           if ( (afterStepReactions || areaEntries.length) && (approval.evaluation.transitions.length > 1) ) {
             approval.reactionBoundary = movementReactionBoundary(record?.progress ?? progress, intent.movementId, baseTransitionCount);
@@ -668,8 +678,8 @@ export function createMultiplayerMovementAuthority({
       const currentAuthority = verifyCurrentAuthority(authorityContext, intent);
       if ( !currentAuthority.ok ) return {...currentAuthority, approved: false, resolutionId: intent.resolutionId};
       const operation = {id: intent.movementId, chain, subpathId: intent.foundry?.subpathId ?? null,
-        reactionTriggers, afterStepReactions, areaEntries, areaExits, areaMoves, auraSweeps,
-        baseTransitionCount, observedTransitionCount: null,
+        reactionTriggers, afterStepReactions, areaEntries, areaExits, areaExitPosition: stepEnd, areaMoves, auraSweeps,
+        areaPresses, baseTransitionCount, observedTransitionCount: null,
         intent: clonePlainData(intent), approval: clonePlainData(approval)};
       if ( chain.length ) record.operations.push(operation);
       else approvedMovements.set(key, {
@@ -974,18 +984,23 @@ export function createMultiplayerMovementAuthority({
 
   async function retryMovementPayment(completion, senderUserId) {
     const result = await applyMovementCompletion(completion, {senderUserId});
-    if ( result.ok ) await dispatchMovementReactions(approvedMovements.get(recordKey(completion)));
-    return result;
+    const pressedAreas = result.ok ? await dispatchMovementReactions(approvedMovements.get(recordKey(completion))) : [];
+    return pressedAreas.length ? {...result, pressedAreas} : result;
   }
 
+  /** Resolves each committed step's areas and reactions once; returns the labels of the areas its steps pressed and ended. */
   async function dispatchMovementReactions(record) {
-    if ( !actionCoordinator || record.paymentFailure || record.paidTransitionCount !== record.progress?.completedTransitionCount ) return;
+    const pressed = [];
+    if ( !actionCoordinator || record.paymentFailure || record.paidTransitionCount !== record.progress?.completedTransitionCount ) return pressed;
     for ( const event of record.semanticEvents ) {
       if ( event.type !== "movement.transition" || record.handledReactionEventIds.includes(event.id) ) continue;
       const operation = record.operations.find(entry => entry.baseTransitionCount === event.data.transitionIndex);
       record.handledReactionEventIds.push(event.id);
       // Leaving an area never holds the mover; it applies before any area this step enters.
-      if ( operation?.areaExits?.length ) await resolveAreaCrossings(operation, operation.areaExits, "area.exited");
+      if ( operation?.areaExits?.length ) {
+        await resolveAreaCrossings(operation, operation.areaExits, "area.exited", {}, operation.areaExitPosition);
+      }
+      if ( operation?.areaPresses?.length ) pressed.push(...await resolveAreaPresses(operation));
       if ( operation?.auraSweeps?.length ) await resolveAuraSweeps(operation);
       // Moving in an area acts once per step, never holding the mover, before any area the step enters.
       if ( Object.keys(operation?.areaMoves ?? {}).length ) {
@@ -1017,13 +1032,14 @@ export function createMultiplayerMovementAuthority({
         await closeMovementReaction(record, boundary, {status: "failed", metadata: {}});
       }
     }
+    return pressed;
   }
 
   /**
    * Applies each lasting area the step entered (or left, or moved in: `feet` by Region id); returns the name of the first
-   * that affected the mover.
+   * that affected the mover. `position`: where the step ended, for leaving (the areas adapter's release).
    */
-  async function resolveAreaCrossings(operation, regionIds, event, feet={}) {
+  async function resolveAreaCrossings(operation, regionIds, event, feet={}, position=null) {
     const documents = await resolveMovementCompletionDocuments({completion: operation.intent, game});
     if ( !documents.ok ) return null;
     let stoppedBy = null;
@@ -1032,7 +1048,7 @@ export function createMultiplayerMovementAuthority({
       const flag = region?.flags?.wildpath?.area;
       if ( !flag ) continue;
       try {
-        const results = await areas.apply(region, flag, documents.token, event, {feet: feet[regionId] ?? 0});
+        const results = await areas.apply(region, flag, documents.token, event, {feet: feet[regionId] ?? 0, position});
         if ( results.length ) stoppedBy ??= flag.label;
       } catch (error) {
         logger?.error?.(`Wild Path | A lasting area failed on ${event}`, error);
@@ -1041,7 +1057,10 @@ export function createMultiplayerMovementAuthority({
     return stoppedBy;
   }
 
-  /** The mover's aura entered (or left) these creatures on this step; each is affected as if it had walked in (or out). */
+  /**
+   * The mover's aura entered (or left) these creatures on this step; each is affected as if it had walked in (or out), and
+   * a trigger waiting for its anchor's step (`mover: "anchor"`) answers too (`swept`).
+   */
   async function resolveAuraSweeps(operation) {
     const documents = await resolveMovementCompletionDocuments({completion: operation.intent, game});
     if ( !documents.ok ) return;
@@ -1050,10 +1069,23 @@ export function createMultiplayerMovementAuthority({
       const flag = region?.flags?.wildpath?.area;
       for ( const token of tokenIds.map(id => documents.scene.tokens?.get?.(id)).filter(Boolean) ) {
         if ( !flag ) break;
-        try { await areas.apply(region, flag, token, event); }
+        try { await areas.apply(region, flag, token, event, {swept: true}); }
         catch (error) { logger?.error?.(`Wild Path | An aura failed on ${event}`, error); }
       }
     }
+  }
+
+  /** The step pressed these areas of the mover across a creature they bar: each ends before anything it would sweep. */
+  async function resolveAreaPresses(operation) {
+    const ended = [];
+    const documents = await resolveMovementCompletionDocuments({completion: operation.intent, game});
+    if ( !documents.ok ) return ended;
+    for ( const region of operation.areaPresses.map(id => documents.scene.regions?.get?.(id)).filter(Boolean) ) {
+      const flag = region.flags?.wildpath?.area;
+      try { await areas.press(region); if ( flag ) ended.push(String(flag.label ?? "")); }
+      catch (error) { logger?.error?.("Wild Path | A pressed area failed to end", error); }
+    }
+    return ended;
   }
 
   function notifyAreaStop(payload) {

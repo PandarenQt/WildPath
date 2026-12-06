@@ -448,11 +448,11 @@ export function simpleFormulaBounds(formula) {
   // A pool of one term twice, the higher kept (`{2d6,2d6}kh`), has that term's bounds.
   const text = String(formula ?? "").replace(/\s+/gu, "").replace(/\{([^,{}]+),\1\}kh/gu, "$1");
   // Dice may keep their highest or lowest (advantage: 2d20kh), which keeps one die unless a count is given.
-  // A die may count as at least a minimum (`1d20min10`, Reliable Talent).
-  if ( !text || !/^[+-]?(\d+d\d+(min\d+)?(k[hl]\d*)?|\d+)([+-](\d+d\d+(min\d+)?(k[hl]\d*)?|\d+))*$/iu.test(text) ) return null;
+  // A die may count as at least a minimum (`1d20min10`, Reliable Talent), and a low one be rolled again (`1d6r1`).
+  if ( !text || !/^[+-]?(\d+d\d+(r(<=)?\d+)?(min\d+)?(k[hl]\d*)?|\d+)([+-](\d+d\d+(r(<=)?\d+)?(min\d+)?(k[hl]\d*)?|\d+))*$/iu.test(text) ) return null;
   let min = 0;
   let max = 0;
-  for ( const [, sign, number, faces, floor, keep, kept, constant] of text.matchAll(/([+-]?)(?:(\d+)d(\d+)(?:min(\d+))?(k[hl](\d*))?|(\d+))/giu) ) {
+  for ( const [, sign, number, faces, floor, keep, kept, constant] of text.matchAll(/([+-]?)(?:(\d+)d(\d+)(?:r(?:<=)?\d+)?(?:min(\d+))?(k[hl](\d*))?|(\d+))/giu) ) {
     const direction = sign === "-" ? -1 : 1;
     const count = keep ? (Number(kept) || 1) : Number(number);
     const low = constant != null ? Number(constant) : count * Math.min(Math.max(Number(floor) || 1, 1), Number(faces));
@@ -515,6 +515,7 @@ export function rollResultToResolverRoll(result) {
     total: data.total,
     // What its total counts as at least when judged (Indomitable Might), whatever changes it later.
     ...(data.totalMinimum ? {totalMinimum: data.totalMinimum} : {}),
+    ...(data.naturalMinimum ? {naturalMinimum: data.naturalMinimum} : {}),
     die: data.natural,
     natural: data.natural,
     d20: data.natural,
@@ -640,6 +641,8 @@ function normalizeRollResult(raw={}, {skipSerializableClone=false}={}) {
       : null);
   // The request's floor when there is one: a roller's answer can't set its own (a trust boundary).
   const totalMinimum = finiteInteger(request ? request.expected?.totalMinimum : source.totalMinimum);
+  // Its d20's floor, from the request too (Trance of Order: an attack's natural 1 counts as 10, so it is no miss).
+  const naturalMinimum = finiteInteger(request ? request.expected?.naturalMinimum : source.naturalMinimum);
 
   return {
     schemaVersion: finiteInteger(source.schemaVersion) ?? ROLL_SCHEMA_VERSION,
@@ -648,12 +651,15 @@ function normalizeRollResult(raw={}, {skipSerializableClone=false}={}) {
     type: normalizeRollType(source.type ?? source.semanticType ?? request?.type ?? ROLL_TYPES.CUSTOM),
     total,
     ...((totalMinimum > 1) ? {totalMinimum} : {}),
+    ...((naturalMinimum > 1) ? {naturalMinimum} : {}),
     natural,
     dice,
     formula: stringOrNull(source.formula ?? resultData.formula) ?? rollFormulaForRequestOrNull(request),
     terms: clonePlainData(source.terms ?? resultData.terms ?? [], "rollResult.terms") ?? [],
     modifiers: normalizeRollModifiers(source.modifiers ?? request?.modifiers ?? []),
-    rollMode: normalizeRollMode(source.rollMode ?? source.mode ?? request?.rollMode),
+    // The request's mode when there is one: a roller's answer can't set its own (a trust boundary; extra damage gated on
+    // the mode reads it, gateShown).
+    rollMode: normalizeRollMode(request?.rollMode ?? source.rollMode ?? source.mode),
     provider,
     provenance: normalizeRollProvenance({
       type: provider.type,
@@ -840,6 +846,7 @@ function diceTermsFromValueExpression(expression) {
   if ( expression.type === "dice" ) return [{
     number: finiteInteger(expression.number ?? expression.count ?? 1) ?? 1,
     faces: finiteInteger(expression.faces ?? expression.sides) ?? 0,
+    modifiers: diceRerollModifiers(expression),
     purpose: expression.purpose ?? "expression",
     metadata: clonePlainData(expression.metadata ?? {}, "expression.metadata") ?? {}
   }];
@@ -855,6 +862,16 @@ function diceTermsFromValueExpression(expression) {
   ].flatMap(diceTermsFromValueExpression);
 }
 
+/**
+ * A dice ValueExpression's `reroll` (Healer's and Tavern Brawler's "reroll the die if it rolls a 1"): each die showing
+ * that number or lower is rolled once more and the new roll kept, as Foundry's `r` modifier (`r1`, `r<=2`), so physical
+ * dice see it in the formula too.
+ */
+export function diceRerollModifiers(expression) {
+  const reroll = finiteInteger(expression?.reroll);
+  return (reroll >= 1) ? [(reroll === 1) ? "r1" : `r<=${reroll}`] : [];
+}
+
 function formulaFromValueExpression(expression) {
   if ( expression == null ) return null;
   if ( typeof expression === "number" ) return String(expression);
@@ -866,7 +883,7 @@ function formulaFromValueExpression(expression) {
       const number = finiteInteger(expression.number ?? expression.count ?? 1) ?? 1;
       const faces = finiteInteger(expression.faces ?? expression.sides);
       if ( faces == null || faces <= 0 ) return null;
-      const dice = `${number}d${faces}`;
+      const dice = `${number}d${faces}${diceRerollModifiers(expression).join("")}`;
       return joinFormulaTerms([dice, formulaFromValueExpression(expression.bonus)]);
     }
     case "add":

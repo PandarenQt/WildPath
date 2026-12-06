@@ -20,7 +20,8 @@
         "data": {
           "outcome": "half-on-success",
           "domains": [
-            "imposed.save"
+            "imposed.save",
+            "attack"
           ]
         }
       }
@@ -40,9 +41,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "Potent Cantrip: half damage on a missed cantrip attack is by hand"
-        ]
+        "notes": []
       }
     }
   }

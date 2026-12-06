@@ -8,6 +8,7 @@
 import {WILDPATH} from "../config.mjs";
 import {claimCard, isRecentRoll} from "../helpers/chat-card-view-model.mjs";
 import {writeInOrder} from "../helpers/crafting.mjs";
+import {partyMembers} from "./party-rest.mjs";
 import {commitActorResourceMutationPlan, resolveActorResourcePayment} from "../resolvers/resource-resolver.mjs";
 import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
@@ -23,7 +24,7 @@ interface RollActor {
   update(data: Data): Promise<unknown>;
   rollTest(options: Data): Promise<unknown>;
 }
-interface RollTestFlag {actorUuid?: string; ability?: string | null; skill?: string | null; save?: string | null; rerolled?: boolean}
+interface RollTestFlag {actorUuid?: string; ability?: string | null; skill?: string | null; save?: string | null; rerolled?: boolean; search?: boolean}
 interface RollMessage {
   id: string; timestamp?: number; flags?: {wildpath?: {rollTest?: RollTestFlag}};
   canUserModify(user: object, action: "update"): boolean;
@@ -56,8 +57,7 @@ function payersFor(actor: RollActor): RollActor[] {
   if ( actor.hasPlayerOwner ) return (actor.isOwner && (points(actor) > 0)) ? [actor] : [];
   if ( !game.user?.isGM || (game.settings?.get("wildpath", "inspirationMonsterRerolls") === false) ) return [];
   const actors = [...(canvas?.scene?.tokens ?? [])].map(token => token.actor);
-  return [...new Set(actors.filter((entry): entry is RollActor => !!entry && (entry.type === "character") && !!entry.hasPlayerOwner
-    && (points(entry) > 0)))];
+  return [...new Set((partyMembers(actors) as RollActor[]).filter(entry => points(entry) > 0))];
 }
 
 /** The GM picks whose point pays for a monster's reroll; null when the dialog is closed. */
@@ -90,7 +90,8 @@ async function claim(message: RollMessage | undefined, user: User, payerUuid?: u
   if ( !message ) return false;
   return (await claimCard(message, async () => {
     const test = message.flags?.wildpath?.rollTest;
-    if ( !test?.actorUuid || test.rerolled || !isRecentRoll(message) ) return false;
+    // Not a Search card: the GM searched on its first total, so a reroll would find no one.
+    if ( !test?.actorUuid || test.rerolled || test.search || !isRecentRoll(message) ) return false;
     const payer = globals().fromUuidSync(String((user.isGM && payerUuid) || test.actorUuid)) as RollActor | null;
     if ( !payer?.hasPlayerOwner || !payer.testUserPermission(user, "OWNER") || !inspirationPayment(payer) ) return false;
     await writeInOrder([[message, {"flags.wildpath.rollTest.rerolled": true}], () => serializeActorWrite(payer, async () => {
@@ -130,7 +131,7 @@ export function registerInspirationRerolls() {
   globals().CONFIG.queries[INSPIRATION_QUERY] = claimForUser;
   globals().Hooks.on("renderChatMessageHTML", (message, html) => {
     const test = message.flags?.wildpath?.rollTest;
-    if ( !test?.actorUuid || test.rerolled || !isRecentRoll(message) ) return;
+    if ( !test?.actorUuid || test.rerolled || test.search || !isRecentRoll(message) ) return;
     const actor = globals().fromUuidSync(test.actorUuid) as RollActor | null;
     const payers = actor ? payersFor(actor) : [];
     if ( !actor || !payers.length ) return;

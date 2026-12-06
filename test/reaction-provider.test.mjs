@@ -84,6 +84,45 @@ test("every creature makes Opportunity Attacks, unless its own content does, it 
     "Disengage stops the common Opportunity Attack");
 });
 
+test("a movement reaction marked besideOpportunity keeps its creature's common Opportunity Attack (Reactive Strike)", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const entering = {schemaVersion: 1, id: "reactive-strike", type: "Trigger", data: {kind: "reaction", event: "movement.transition-proposed",
+    match: {phase: "interrupt"}, besideOpportunity: true,
+    triggerPredicate: {equals: {path: "event.data.relations.{self}.context.hostile", value: true}},
+    eachAction: {all: [{tagsAll: ["attack:melee"]}, {oneOf: {path: "action.attack.weapon.base", values: ["glaive"]}}]},
+    replaceCost: {from: "action", to: "reaction"}}};
+  const weapon = (id, base, reach) => ({id, name: id, type: "action", system: {active: true, definition: {schemaVersion: 1, id: `action:${id}`,
+    label: id, costs: {allOf: [{capability: "action", amount: 1}]}, range: {type: "reach", distance: {value: reach, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac", weapon: {base}},
+    damage: [{id: "blade", expression: {type: "constant", value: 4}, damageType: "slashing"}]}}});
+  const feat = data => ({id: "haft", name: "Long Haft", type: "feature", system: {active: true, ruleElements: [{...entering, data}]}});
+  const ids = (data, swordFirst=false) => {
+    const mover = token("mover", 1);
+    const glaive = weapon("glaive", "glaive", 10);
+    const sword = weapon("sword", "longsword", 5);
+    const guard = token("guard", -1, [feat(data), ...(swordFirst ? [sword, glaive] : [glaive, sword])]);
+    const services = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, guard]}, token: mover});
+    return services;
+  };
+  const services = ids(entering.data);
+  assert.deepEqual(services.reactions.triggers.map(trigger => trigger.id),
+    ["reaction:guard:haft:reactive-strike:glaive", "reaction:guard:common-opportunity"], "its glaive only, and the Opportunity Attack stays");
+  const [glaive] = services.reactions.triggers;
+  assert.deepEqual(glaive.reaction.action.costs.allOf.map(cost => cost.capability), ["reaction"]);
+  assert.equal(services.movement.observers[0].reachFields, 2, "its glaive Opportunity Attack watches 10 ft");
+  const step = (before, after) => ({event: {data: {relations: {guard: {before, after, context: {hostile: true}}}}}});
+  assert.deepEqual([[3, 2], [2, 1], [3, 3]].map(([before, after]) => evaluatePredicate(glaive.predicate, step(before, after)).ok),
+    [true, false, false], "offered on entering the glaive's 10 ft only");
+  // A 5-ft longsword Opportunity Attack keeps its own reach; the glaive's option still judges 10 ft.
+  const swordFirst = ids(entering.data, true);
+  assert.equal(swordFirst.movement.observers[0].reachFields, 1, "the Opportunity Attack watches the longsword's 5 ft");
+  const [early] = swordFirst.reactions.triggers;
+  assert.deepEqual([[3, 2], [2, 1]].map(([before, after]) => evaluatePredicate(early.predicate, step(before, after)).ok), [true, false]);
+  const {besideOpportunity: _beside, ...replacing} = entering.data;
+  assert.deepEqual(ids(replacing).reactions.triggers.map(trigger => trigger.id), ["reaction:guard:haft:reactive-strike:glaive"],
+    "without it, its own movement reaction replaces the common one");
+});
+
 test("Flyby: a creature that avoids Opportunity Attacks while flying provokes none when it flies out of reach", async () => {
   const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const {opportunityAttackAvoidanceFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
@@ -166,6 +205,53 @@ test("a reaction is offered only while its creature has its status (whileStatus:
   assert.equal(offered(), false, "forbidden");
 });
 
+test("whileFeature names one feature or a list of them (any one), and an Item needing attunement counts only when attuned (Giants' Bane)", () => {
+  const gatedBy = whileFeature => ({...strike(), system: {...strike().system, ruleElements: [{...opportunityTrigger,
+    data: {...opportunityTrigger.data, whileFeature}}]}});
+  const gear = (identifier, system={}) => ({id: identifier, type: "equipment", system: {active: true, ruleElements: [], ...system},
+    flags: {wildpath: {source: {identifier}}}});
+  const offered = (whileFeature, ...items) => {
+    const scene = {grid: {distance: 5}, tokens: [token("mover", 1), token("guard", -1, [gatedBy(whileFeature), ...items])]};
+    return (createFoundryReactionProvider()({scene, token: scene.tokens[0]}).reactions?.triggers ?? [])
+      .some(trigger => trigger.owner.tokenId === "guard");
+  };
+  const either = ["belt-of-giant-strength", "gauntlets-of-ogre-power"];
+  assert.equal(offered(either), false, "neither");
+  assert.equal(offered(either, gear("gauntlets-of-ogre-power", {attunement: "attuned"})), true, "the second, attuned");
+  assert.equal(offered(either, gear("belt-of-giant-strength", {attunement: "attuned"})), true, "the first, attuned");
+  assert.equal(offered(either, gear("belt-of-giant-strength", {attunement: "required"})), false, "worn but not attuned");
+  assert.equal(offered(either, gear("belt-of-giant-strength", {active: false, attunement: "attuned"})), false, "not worn");
+  assert.equal(offered(either, gear("cloak-of-protection", {attunement: "attuned"})), false, "another item");
+  // One identifier, as before; a feature with no attunement counts while active.
+  assert.equal(offered("potent-spellcasting", gear("potent-spellcasting")), true);
+  assert.equal(offered("potent-spellcasting", gear("other")), false);
+});
+
+test("the Hit Points of an event's first creature (targetHealth): a Nine Lives Stealer-style rider on one with fewer than 100", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const rider = {id: "rider", type: "action", system: {active: true, definition: {schemaVersion: 1, id: "action:rider", label: "Rider",
+    costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1}},
+  ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", sourceTokenId: "{self}"}, triggerPredicate: {atMost: {path: "targetHealth.value", value: 99}}}}]}};
+  const knight = token("knight", 1, [rider]);
+  const giant = token("giant", -1);
+  giant.actor.system = {resources: {health: {base: 120, value: 99, max: 120, temp: 5}}};
+  const services = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [knight, giant]}, token: knight});
+  const context = event => services.reactions.context({event});
+  const [trigger] = services.reactions.triggers;
+  const hit = {source: {tokenId: "knight"}, targets: [{tokenId: "giant"}]};
+  assert.deepEqual(context(hit).targetHealth, {value: 99, max: 120, temp: 5});
+  assert.equal(evaluatePredicate(trigger.predicate, context(hit)).ok, true, "99 Hit Points");
+  giant.actor.system.resources.health.value = 100;
+  assert.equal(evaluatePredicate(trigger.predicate, context(hit)).ok, false, "100 Hit Points");
+  delete giant.actor.system.resources.health.temp;
+  assert.equal(context(hit).targetHealth.temp, 0, "no Temporary Hit Points");
+  giant.actor.system = {};
+  assert.equal(context(hit).targetHealth, null, "a creature with no Hit Points");
+  assert.equal(evaluatePredicate(trigger.predicate, context(hit)).ok, false, "a missing value fails the check");
+  assert.equal(context({targets: []}).targetHealth, null, "no creature");
+});
+
 test("options sharing a onceKey (Cunning Strike's three) are one use a turn between them", t => {
   const option = id => ({...strike(), id, system: {...strike().system, ruleElements: [{...opportunityTrigger, id,
     data: {...opportunityTrigger.data, once: "turn", onceKey: "cunning-strike"}}]}});
@@ -189,6 +275,21 @@ test("a creature that can't make Opportunity Attacks (Staggering Blow) reacts to
   assert.deepEqual(reactors(), ["guard"]);
   guard.actor.statuses = new Set(["no-opportunity-attacks"]);
   assert.deepEqual(reactors(), []);
+});
+
+test("a creature on another plane than the mover (Banished, Ethereal) reacts to nothing it does, and the mover's own still do", () => {
+  const guard = token("guard", -1, [strike(10)]);
+  const mover = token("mover", 1);
+  const scene = {grid: {distance: 5}, tokens: [mover, guard]};
+  const reactors = () => (createFoundryReactionProvider()({resolutionKind: "movement", scene, token: mover}).reactions?.triggers ?? [])
+    .map(trigger => trigger.owner.tokenId);
+  guard.actor.statuses = new Set(["banished"]);
+  assert.deepEqual(reactors(), [], "a Banished guard's hidden Token watches no world mover");
+  guard.actor.statuses = new Set();
+  mover.actor.statuses = new Set(["ethereal"]);
+  assert.deepEqual(reactors(), [], "nor does a world guard an Ethereal mover");
+  guard.actor.statuses = new Set(["ethereal"]);
+  assert.deepEqual(reactors(), ["guard"], "two Ethereal creatures still do");
 });
 
 test("outside a started encounter, movement provokes nothing: no Opportunity Attack, no movement reaction", (t) => {
@@ -225,6 +326,28 @@ test("a Trigger naming a common Action (Retaliation) reacts with that Action, at
   assert.equal((never.reactions?.triggers ?? []).some(trigger => trigger.id.includes("retaliation")), false, "its Item set to Never");
 });
 
+test("the common Opportunity Attack and Retaliation pass over a melee Action whose `requires` does not hold", () => {
+  const retaliation = {id: "retaliation", name: "Retaliation", type: "action", system: {active: true, definition: {schemaVersion: 1,
+    id: "action:retaliation", label: "Retaliation", costs: {allOf: [{capability: "reaction", amount: 1}]}},
+  ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "interrupt", targetTokenId: "{self}", notSourceTokenId: "{self}"}, commonAction: "opportunity"}}]}};
+  // A Martial Arts strike's shape: a melee Action only while its creature is unarmored (here: while "bound").
+  const martial = {...strike(), id: "martial", system: {...strike().system, ruleElements: [],
+    definition: {...strike().system.definition, id: "action:martial", requires: {hasCondition: "bound"}}}};
+  const actions = (statuses) => {
+    const mover = token("mover", 1);
+    const monk = token("monk", -1, [martial, retaliation]);
+    monk.actor.statuses = new Set(statuses);
+    const triggers = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, monk]},
+      token: mover}).reactions.triggers;
+    return triggers.map(trigger => [trigger.id, trigger.reaction.action.id]);
+  };
+  assert.deepEqual(actions([]), [["reaction:monk:retaliation:reaction", "common:unarmed"],
+    ["reaction:monk:common-opportunity", "common:unarmed"]], "unmet: both fall back to an Unarmed Strike");
+  assert.deepEqual(actions(["bound"]), [["reaction:monk:retaliation:reaction", "action:martial"],
+    ["reaction:monk:common-opportunity", "action:martial"]], "met: both take it");
+});
+
 test("its own Action's damage to itself (a fall, its Bleeding) offers its own reactions on itself (Stone's Endurance)", () => {
   const stone = {id: "stone", name: "Stone's Endurance", type: "action", system: {active: true, definition: {schemaVersion: 1,
     id: "action:stone", label: "Stone's Endurance", costs: {allOf: [{capability: "reaction", amount: 1}]}, range: {type: "self"},
@@ -252,6 +375,49 @@ test("a magic item's reaction is offered only while its item is equipped and, wh
   assert.equal(offered({active: true, attunement: ""}), true, "no attunement needed");
 });
 
+test("an Action Item whose Trigger names another Action (reaction.actionId) answers with it, at its own costs and setting", () => {
+  const onHit = extra => [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", targetTokenId: "{self}"}, triggerPredicate: {atMost: {path: "toSource.{self}.distance", value: 5}}, ...extra}}];
+  const reactionCost = {allOf: [{capability: "reaction", amount: 1}]};
+  const antennae = (active = true) => ({id: "antennae", name: "Antennae", type: "action", system: {active, definition: {schemaVersion: 1,
+    id: "action:antennae", label: "Antennae", costs: {allOf: [{capability: "action", amount: 1}]}, controllerCosts: reactionCost,
+    range: {type: "reach", distance: {value: 5, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}, effects: [{id: "corrode", type: "condition", conditionId: "corroded"}]}}});
+  const reflexive = {id: "reflexive", name: "Reflexive Antennae", type: "action", flags: {wildpath: {reactionPolicy: "always"}},
+    system: {active: true, definition: {schemaVersion: 1, id: "action:reflexive", label: "Reflexive Antennae", costs: reactionCost},
+      ruleElements: onHit({reaction: {actionId: "action:antennae"}})}};
+  const feature = {id: "retort", name: "Retort", type: "feature", system: {active: true, ruleElements: onHit({reaction: {actionId: "action:antennae"}})}};
+  const parry = {id: "parry", name: "Parry", type: "action", system: {active: true, definition: {schemaVersion: 1, id: "action:parry",
+    label: "Parry", costs: reactionCost, targeting: {type: "self"}}, ruleElements: onHit({reaction: {actionId: "action:parry"}})}};
+  const triggers = items => {
+    const monster = token("monster", -1, items);
+    return createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [monster]}, token: monster})
+      .reactions?.triggers ?? [];
+  };
+  const [reflex, retort, own] = triggers([antennae(), reflexive, feature, parry]);
+  assert.deepEqual([reflex.id, reflex.reaction.actionId, reflex.reaction.action.label, reflex.reaction.action.costs.allOf.map(cost => cost.capability),
+    reflex.reaction.action.controllerCosts, reflex.reaction.action.attack.type, reflex.reaction.action.effects[0].conditionId,
+    reflex.metadata?.reactionPolicy], ["reaction:monster:reflexive:reaction", "action:antennae", "Reflexive Antennae (Antennae)",
+    ["reaction"], undefined, "melee", "corroded", "always"], "the named Action, at the Reaction and the carrying Item's setting");
+  assert.equal(JSON.stringify(reflex.predicate), JSON.stringify({atMost: {path: "toSource.monster.distance", value: 5}}));
+  assert.deepEqual([retort.reaction.actionId, retort.reaction.action.label, retort.reaction.action.costs.allOf[0].capability, retort.metadata.reactionPolicy],
+    ["action:antennae", "Antennae", "action", undefined], "a feature's named Action is offered as itself, unchanged");
+  assert.deepEqual([own.reaction.actionId, own.reaction.action.label], ["action:parry", "Parry"],"naming itself, an Action Item is its own Action");
+  assert.equal(triggers([antennae(false), reflexive]).some(trigger => trigger.id.includes("reflexive")), false,
+    "not while the named Action's Item is inactive");
+  // A named Action's limited pool is still spent beside the Reaction, on each way to pay it.
+  const breath = costs => ({id: "breath", name: "Acid Breath", type: "action", system: {active: true, definition: {schemaVersion: 1,
+    id: "action:breath", label: "Acid Breath", costs, targeting: {type: "self"}}}});
+  const retortOn = {...reflexive, system: {...reflexive.system, ruleElements: onHit({reaction: {actionId: "action:breath"}})}};
+  const [pooled] = triggers([breath({allOf: [{capability: "action", amount: 1}, {capability: "acid-breath", amount: 1}]}), retortOn]);
+  const paid = way => way.map(cost => cost.capability);
+  assert.deepEqual(paid(pooled.reaction.action.costs.allOf), ["acid-breath", "reaction"], "the recharge pool's charge kept beside the Reaction");
+  const [either] = triggers([breath({anyOf: [[{capability: "action", amount: 1}, {capability: "acid-breath", amount: 1}],
+    [{capability: "action", amount: 1}, {capability: "spell-slot", amount: 1}]]}), retortOn]);
+  assert.deepEqual(either.reaction.action.costs.anyOf.map(paid), [["acid-breath", "reaction"], ["spell-slot", "reaction"]],
+    "each way to pay keeps its charge and adds the Reaction");
+});
+
 test("each reactor's relation to an event's source: hostile, how far, and whether it sees it", async () => {
   const {relationsToSource} = await import("../module/adapters/foundry-v14-reaction-provider.mjs");
   const at = (id, disposition, x, statuses=[]) => ({...token(id, disposition), x, y: 0, width: 1, height: 1, elevation: 0,
@@ -276,8 +442,25 @@ test("each reactor's relation to an event's source: hostile, how far, and whethe
   scene.tokens[0].actor.statuses.add("invisible");
   assert.equal(relationsToSource(scene, {source: {tokenId: "caster"}}).wizard.sees, false, "an Invisible caster is not seen");
   assert.deepEqual(relationsToSource(scene, {source: {}}), {}, "no source on the Scene: nothing to read");
+  // `controlledBy`: the source's creature is among its controllers (a Shield Guardian's amulet wearer).
+  assert.equal(relations.imp.controlledBy, false, "nobody controls the imp");
+  scene.tokens[2].actor.system.companion = {controllers: [scene.tokens[0].actor.uuid]};
+  assert.deepEqual([relationsToSource(scene, {source: {tokenId: "caster"}}).imp.controlledBy,
+    relationsToSource(scene, {source: {tokenId: "caster"}}).wizard.controlledBy], [true, false], "the caster controls the imp only");
   const services = createFoundryReactionProvider({resolve: () => null})({scene, token: scene.tokens[0]});
   assert.equal(typeof services.reactions?.context, "function", "each event's predicates see them (toSource)");
+});
+
+test("each reactor's distance to where an event's Action placed its area (toArea, wave E B14)", async () => {
+  const {relationsToArea} = await import("../module/adapters/foundry-v14-reaction-provider.mjs");
+  const at = (id, x) => ({...token(id, 1), x, y: 0, width: 1, height: 1, elevation: 0});
+  const scene = {grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [at("robed", 0), at("far", 500)]};
+  for ( const entry of scene.tokens ) entry.parent = scene;
+  // A radial area's origin on the grid corner at the robed creature's right edge: its own space touches it.
+  const placed = points => relationsToArea(scene, {data: {areaPoints: points}});
+  assert.deepEqual([placed([{x: 100, y: 0}]).robed.distance, placed([{x: 100, y: 0}]).far.distance], [0, 20]);
+  assert.equal(placed([{x: 250, y: 50}]).robed.distance, 10, "a point in a field two squares off");
+  assert.deepEqual([relationsToArea(scene, {data: {}}), relationsToArea(scene, undefined)], [{}, {}], "no area: nothing to read");
 });
 
 test("Grappler's Punch and Grab: its own Unarmed Strike's hit offers the common Grapple, free, once a turn", () => {
@@ -333,4 +516,258 @@ test("the creature type of an event's source (sourceType): Holy Aura's ward answ
   assert.equal(services.reactions.context({event: {source: {tokenId: "cleric"}, targets: [{tokenId: "fiend"}]}}).sourceType, null,
     "a creature of no type");
   assert.equal(services.reactions.context({event: {targets: []}}).sourceType, null, "no source");
+});
+
+test("a redirect to a creature it picks is offered only while one qualifies, with its limits on side and size (Q47)", async () => {
+  const at = (id, disposition, x, {size="medium", statuses=[], hidden=false, items=[]}={}) => ({...token(id, disposition, items), x, y: 0,
+    width: 1, height: 1, elevation: 0, hidden, actor: {...token(id, disposition, items).actor, statuses: new Set(statuses),
+      system: {senses: {}, traits: {size}}}});
+  const redirect = (spec, id="redirect") => ({id, type: "action", system: {active: true, definition: {schemaVersion: 1, id: `action:${id}`,
+    label: id, costs: {allOf: [{capability: "reaction", amount: 1}]}, range: {type: "self"}, targeting: {type: "self"},
+    rider: {redirectDamage: spec, protects: "target"}},
+  ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "before", tagsAll: ["hit"], targetTokenId: "{self}"}, triggerPredicate: {equals: {path: "toSource.{self}.sees", value: true}}}}]}});
+  const smallOrMedium = {oneOf: {path: "size", values: ["small", "medium"]}};
+  const boss = at("boss", -1, 100, {items: [redirect({to: "chosen", range: 5, notHostile: true, eligible: smallOrMedium}),
+    redirect({to: "self"}, "own")]});
+  const knight = at("knight", 1, 0);
+  const scene = {tokenVision: false, grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [knight, boss]};
+  const gate = others => {
+    scene.tokens = [knight, boss, ...others];
+    for ( const entry of scene.tokens ) entry.parent = scene;
+    const services = createFoundryReactionProvider({resolve: () => null})({scene, token: knight});
+    const trigger = services.reactions.triggers.find(entry => entry.id === "reaction:boss:redirect:reaction");
+    const context = services.reactions.context({event: {source: {tokenId: "knight"}, targets: [{tokenId: "boss"}]}});
+    return {trigger, value: context.redirectable["boss-redirect-reaction"]};
+  };
+  const {trigger} = gate([]);
+  assert.deepEqual(trigger.predicate, {all: [{equals: {path: "toSource.boss.sees", value: true}},
+    {equals: {path: "redirectable.boss-redirect-reaction", value: true}}]}, "its own predicate, and a qualifying creature");
+  assert.equal(gate([]).value, false, "nobody near: not offered");
+  assert.equal(gate([at("goblin", -1, 200)]).value, true, "a Medium ally 5 ft away");
+  assert.equal(gate([at("goblin", -1, 300)]).value, false, "10 ft away");
+  assert.equal(gate([at("squire", 1, 200)]).value, false, "a creature hostile to it");
+  assert.equal(gate([at("ogre", -1, 200, {size: "large"})]).value, false, "a Large ally");
+  assert.equal(gate([at("rat", -1, 200, {size: "tiny"})]).value, false, "a Tiny ally: Small or Medium excludes it too");
+  assert.equal(gate([at("goblin", -1, 200, {size: "small"})]).value, true, "a Small ally");
+  assert.equal(gate([at("goblin", -1, 200, {hidden: true})]).value, false, "one the GM hides");
+  assert.equal(gate([at("goblin", -1, 200, {statuses: ["dead"]})]).value, false, "a dead one");
+  assert.equal(gate([at("peddler", 0, 200)]).value, true, "a neutral creature counts as friendly");
+  // Its own creature taking it (`to: "self"`) needs nobody else: no gate.
+  const own = createFoundryReactionProvider({resolve: () => null})({scene, token: knight}).reactions.triggers
+    .find(entry => entry.id === "reaction:boss:own:reaction");
+  assert.deepEqual(own.predicate, {equals: {path: "toSource.boss.sees", value: true}});
+  // An Action's own turns to hostility (`turned`, before they are recorded): the neutral creature attacking the knight is
+  // hostile to the knight's side from that attack on.
+  scene.tokens = [knight, boss, at("peddler", 0, 200)];
+  for ( const entry of scene.tokens ) entry.parent = scene;
+  const turned = createFoundryReactionProvider({resolve: () => null})({scene, token: knight,
+    turned: [{id: "peddler", side: 1, combat: {}}]}).reactions.context({event: {source: {tokenId: "peddler"}, targets: [{tokenId: "knight"}]}});
+  assert.equal(turned.toSource.knight.hostile, true, "the knight answers the neutral attacker as a hostile creature");
+});
+
+test("a retarget's and a reaction target's pick are gated like a redirect's, its `eligible` judged from the reactor (Q47)", async () => {
+  const at = (id, disposition, x, {statuses=[], items=[], type="humanoid"}={}) => ({...token(id, disposition, items), x, y: 0,
+    width: 1, height: 1, elevation: 0, actor: {...token(id, disposition, items).actor, statuses: new Set(statuses),
+      system: {senses: {}, traits: {size: "medium"}, details: {type}}}});
+  const prey = (retarget, id="prey") => ({id, type: "feature", system: {active: true, ruleElements: [{schemaVersion: 1, id: "reaction",
+    type: "Trigger", data: {kind: "reaction", event: "damage.applied", match: {phase: "interrupt", sourceTokenId: "{self}"},
+      action: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: []}, range: {type: "special"},
+        targeting: {type: "single", required: true, count: 1}, retarget}}}]}});
+  const choice = (targetChoice, id) => ({...prey(null, id), system: {active: true, ruleElements: [{...prey(null, id).system.ruleElements[0],
+    data: {...prey(null, id).system.ruleElements[0].data, action: {...prey(null, id).system.ruleElements[0].data.action, retarget: undefined,
+      targetChoice}}}]}});
+  const scene = {tokenVision: false, grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: []};
+  // The ranger (x 0) hits the orc (x 100); `others` stand beyond the orc.
+  const gate = (others, {statuses=[], items=[prey({range: 30})], orcSide=-1}={}) => {
+    const ranger = at("ranger", 1, 0, {statuses, items});
+    scene.tokens = [ranger, at("orc", orcSide, 100), ...others];
+    for ( const entry of scene.tokens ) entry.parent = scene;
+    const services = createFoundryReactionProvider({resolve: () => null})({scene, token: ranger});
+    const context = services.reactions.context({event: {source: {tokenId: "ranger"}, targets: [{tokenId: "orc"}]}});
+    return Object.fromEntries(services.reactions.triggers.map(trigger => [trigger.id, trigger.predicate?.all?.at(-1)?.equals?.path
+      ? context.redirectable[trigger.predicate.all.at(-1).equals.path.slice("redirectable.".length)] : null]));
+  };
+  const key = "reaction:ranger:prey:reaction";
+  assert.equal(gate([])[key], false, "nobody near the orc but the ranger");
+  assert.equal(gate([at("goblin", -1, 700)])[key], true, "30 ft from the orc, 35 ft from the ranger: around the creature it hit");
+  assert.equal(gate([at("goblin", -1, 800)])[key], false, "35 ft from the orc");
+  // "That you can see" is the ranger's sight, not the orc's: a Blinded ranger sees nobody.
+  const seen = [prey({range: 30, eligible: {equals: {path: "seenBySource", value: true}}})];
+  assert.equal(gate([at("goblin", -1, 300)], {items: seen})[key], true);
+  assert.equal(gate([at("goblin", -1, 300)], {items: seen, statuses: ["blinded"]})[key], false);
+  // A reaction's target among creatures in range: gated unless it may pick itself.
+  const picks = [choice({from: "creatures", range: 10}, "pick"), choice({from: "creatures", range: 10, includeSelf: true}, "own")];
+  const far = gate([], {items: picks});
+  assert.deepEqual([far["reaction:ranger:pick:reaction"], far["reaction:ranger:own:reaction"]], [true, null], "the orc 5 ft away; no gate with itself");
+  assert.equal(gate([], {items: [choice({from: "creatures", range: 10, eligible: {equals: {path: "actor.system.details.type", value: "undead"}}},
+    "pick")]})["reaction:ranger:pick:reaction"], false, "nobody its `eligible` admits");
+  // `notAllied` (a used Action's pick): only an ally of the ranger in range, nobody to offer it to.
+  const notAllied = [choice({from: "creatures", range: 10, notAllied: true}, "pick")];
+  assert.deepEqual([gate([], {items: notAllied})["reaction:ranger:pick:reaction"],
+    gate([], {items: notAllied, orcSide: 1})["reaction:ranger:pick:reaction"]], [true, false], "an enemy offered, an ally not");
+});
+
+test("a neutral creature turns hostile to a side once it attacks one of it or is attacked by one, kept on the Combat (Q47)", async () => {
+  const {recordTurnedHostile, tokensHostile} = await import("../module/adapters/foundry-v14-hostility.mjs");
+  const scene = {id: "s"};
+  const placed = (id, disposition) => ({id, disposition, parent: scene});
+  const [hero, orc, peddler, hermit] = [placed("hero", 1), placed("orc", -1), placed("peddler", 0), placed("hermit", 0)];
+  const combat = {started: true, combatants: [hero, orc, peddler].map(entry => ({tokenId: entry.id, sceneId: "s"})), flags: {},
+    writes: 0, async setFlag(scope, key, value) { this.writes += 1; this.flags = {[scope]: {...this.flags[scope], [key]: value}}; }};
+  const game = {combats: [combat], user: {isGM: true}};
+  assert.deepEqual([tokensHostile(hero, orc, game), tokensHostile(hero, hero, game), tokensHostile(hero, peddler, game),
+    tokensHostile(peddler, hermit, game)], [true, false, false, false], "neutral is hostile to no one yet");
+  // The peddler attacks the hero: hostile to the hero's side, both ways, and not to the orcs'.
+  assert.equal(await recordTurnedHostile(peddler, [hero], game), true);
+  assert.deepEqual(combat.flags.wildpath.turnedHostile, {peddler: [1]});
+  assert.deepEqual([tokensHostile(peddler, hero, game), tokensHostile(hero, peddler, game), tokensHostile(orc, peddler, game)], [true, true, false]);
+  // The orc attacks it: now hostile to both sides; attacking again writes nothing.
+  await recordTurnedHostile(orc, [peddler], game);
+  assert.deepEqual(combat.flags.wildpath.turnedHostile, {peddler: [1, -1]});
+  assert.equal(await recordTurnedHostile(peddler, [hero, orc], game), false, "already recorded");
+  assert.equal(combat.writes, 2);
+  // A secret Token is on the hostile side; two sides or two neutrals record nothing; nor does a player, nor anyone out of combat.
+  assert.equal(tokensHostile({...orc, disposition: -2}, peddler, game), true);
+  assert.equal(await recordTurnedHostile(hero, [orc, hero], game), false, "two sides, or itself");
+  assert.equal(await recordTurnedHostile(peddler, [hermit], game), false, "two neutral creatures");
+  assert.equal(await recordTurnedHostile(hermit, [hero], {...game, user: {isGM: false}}), false, "a player writes nothing");
+  assert.equal(await recordTurnedHostile(hermit, [{...hero, id: "stranger"}], game), false, "out of combat: nowhere to keep it");
+  assert.equal(tokensHostile(hero, peddler, {combats: []}), false, "the record goes with its Combat");
+  // One not in the combat is kept on its attacker's or target's Combat.
+  await recordTurnedHostile(hero, [hermit], game);
+  assert.deepEqual([combat.flags.wildpath.turnedHostile.hermit, tokensHostile(hermit, hero, game)], [[1], true]);
+});
+
+/** War Caster's reactive spell: its converted Trigger, and the one-action spells its creature might cast with it. */
+const WAR_CASTER_TRIGGER = {schemaVersion: 1, id: "war-caster-reactive-spell", type: "Trigger", data: {kind: "reaction",
+  event: "movement.transition-proposed", match: {phase: "interrupt"}, asOpportunity: true,
+  eachAction: {all: [{tagsAll: ["spell", "cost:action"]}, {equals: {path: "action.targeting.count", value: 1}}]},
+  replaceCost: {from: "action", to: "reaction"}}};
+const spell = (id, {cost = "action", targeting = {type: "single", required: true, count: 1}, extra = {}, flags, prepared,
+  range = {type: "ranged", normal: {value: 60, unit: "ft"}}} = {}) => ({id, name: id, type: "action", ...(flags ? {flags} : {}),
+  system: {active: true, ...(prepared === false ? {prepared} : {}), definition: {schemaVersion: 1, id: `action:${id}`, label: id,
+    tags: ["spell", "component:verbal"], costs: {allOf: [{capability: cost, amount: 1}]}, range, targeting, ...extra}}});
+// Eldritch Blast's beams: one below 5th level, two from it.
+const eldritch = spell("eldritch-blast", {targeting: {type: "multiple", required: true, repeatable: true,
+  count: {type: "table", key: {type: "character-level"}, rows: {1: 1, 5: 2, 11: 3, 17: 4}}}});
+function warCasterWorld({policy, moverStatuses = [], forbids = false, avoidance, level = 4, casterStatuses = []} = {}) {
+  const feat = {id: "war-caster", name: "War Caster", type: "feature", ...(policy ? {flags: {wildpath: {reactionPolicy: policy}}} : {}),
+    system: {active: true, ruleElements: [WAR_CASTER_TRIGGER]}};
+  const glaive = {id: "glaive", name: "Glaive", type: "action", system: {active: true, definition: {schemaVersion: 1, id: "action:glaive",
+    label: "Glaive", costs: {allOf: [{capability: "action", amount: 1}]}, range: {type: "reach", distance: {value: 10, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "blade", expression: {type: "constant", value: 4}, damageType: "slashing"}]}}};
+  const slot = {configuration: [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
+    cost: {anyOf: [[{capability: "spell-slot.2", amount: 1}], [{capability: "spell-slot.3", amount: 1}]]},
+    levelByResourceId: {"spell-slot.2": 2, "spell-slot.3": 3}, effects: [{type: "scaleTargets", levelChoiceId: "spell-slot", baseLevel: 2, perLevel: 1}]}]};
+  const caster = token("caster", -1, [feat, glaive, spell("fire-bolt"), spell("hold-person", {extra: slot}),
+    spell("healing-word", {cost: "bonus-action"}), spell("magic-missile", {targeting: {type: "multiple", required: true, count: 3}}),
+    spell("fireball", {targeting: {type: "area", required: true}}), spell("shield", {cost: "reaction"}),
+    {...spell("inactive"), system: {...spell("inactive").system, active: false}}, spell("unprepared", {extra: slot, prepared: false}),
+    eldritch, spell("shocking-grasp", {range: {type: "touch", distance: {value: 5, unit: "ft"}}}),
+    spell("telekinesis-again", {extra: {requires: {hasCondition: "telekinesis"}}})]);
+  caster.actor.system = {details: {level}};
+  caster.actor.statuses = new Set(casterStatuses);
+  if ( forbids ) caster.actor.forbiddingRule = definition => (definition.tags.includes("component:verbal") ? {id: "silenced"} : null);
+  const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set(moverStatuses),
+    ...(avoidance ? {getOpportunityAttackAvoidance: () => avoidance} : {})}};
+  return createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, caster]}, token: mover});
+}
+
+test("War Caster: each one-action spell at one creature is a Reaction option beside the Opportunity Attack, gated as it is", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const services = warCasterWorld();
+  const triggers = services.reactions.triggers;
+  const option = id => `reaction:caster:war-caster:war-caster-reactive-spell:${id}`;
+  assert.deepEqual(triggers.map(trigger => trigger.id), [option("fire-bolt"), option("hold-person"), option("eldritch-blast"),
+    option("shocking-grasp"), "reaction:caster:common-opportunity"],
+  "not a Bonus Action, a Reaction, a several-target, an area, an inactive or an unprepared spell, nor its glaive; Eldritch Blast's "
+    + "one beam at 4th level; and its Opportunity Attack stays");
+  assert.equal(warCasterWorld({level: 5}).reactions.triggers.some(trigger => trigger.id === option("eldritch-blast")), false,
+    "two beams from 5th level");
+  const [bolt, hold, , grasp] = triggers;
+  assert.deepEqual([bolt.reaction.action.label, hold.reaction.action.label], ["War Caster (fire-bolt)", "War Caster (hold-person)"]);
+  assert.deepEqual([bolt, hold].map(trigger => trigger.reaction.action.costs.allOf.map(cost => cost.capability)), [["reaction"], ["reaction"]],
+    "cast with the Reaction, so one Reaction between them and the Opportunity Attack");
+  assert.equal(hold.reaction.action.configuration[0].id, "spell-slot", "its slot is still asked");
+  assert.equal(services.movement.observers[0].reachFields, 2, "it watches its Opportunity Attack's 10-ft reach, not a spell's range");
+  const leaving = (extra = {}) => ({event: {data: {movementKind: "voluntary", movementMode: "walk",
+    relations: {caster: {leavesReach: true, before: 2, context: {hostile: true}}}, ...extra}}});
+  assert.equal(evaluatePredicate(bolt.predicate, leaving()).ok, true, "a hostile creature leaving its reach");
+  assert.equal(evaluatePredicate(bolt.predicate, leaving({movementKind: "forced"})).ok, false, "not when pushed out");
+  assert.equal(evaluatePredicate(bolt.predicate, {event: {data: {movementKind: "voluntary",
+    relations: {caster: {leavesReach: false, before: 1, context: {hostile: true}}}}}}).ok, false, "not while it stays in reach");
+  assert.equal(evaluatePredicate(grasp.predicate, leaving()).ok, false, "a touch spell not at a mover leaving from 10 ft");
+  assert.equal(evaluatePredicate(grasp.predicate, {event: {data: {movementKind: "voluntary", movementMode: "walk",
+    relations: {caster: {leavesReach: true, before: 1, context: {hostile: true}}}}}}).ok, true, "... but from 5 ft");
+  const flyby = warCasterWorld({avoidance: {always: false, movementModes: ["fly"]}}).reactions.triggers[0];
+  assert.equal(evaluatePredicate(flyby.predicate, leaving({movementMode: "fly"})).ok, false, "not against Flyby's flight");
+  assert.equal(evaluatePredicate(flyby.predicate, leaving()).ok, true);
+});
+
+test("War Caster offers a spell only while its own `requires` holds (Telekinesis (Again) with Telekinesis running)", () => {
+  const offered = casterStatuses => warCasterWorld({casterStatuses}).reactions.triggers
+    .some(trigger => trigger.id === "reaction:caster:war-caster:war-caster-reactive-spell:telekinesis-again");
+  assert.equal(offered([]), false, "no Telekinesis running: not offered");
+  assert.equal(offered(["telekinesis"]), true, "while it runs");
+});
+
+test("an ordinary reaction, and an answering Item, is offered only while its Action's own `requires` holds", () => {
+  const needs = (item, status) => ({...item, system: {...item.system, definition: {...item.system.definition,
+    requires: {hasCondition: status}}}});
+  const ids = (items, statuses = []) => {
+    const mover = token("mover", 1);
+    const guard = token("guard", -1, items);
+    guard.actor.statuses = new Set(statuses);
+    return (createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, guard]}, token: mover})
+      .reactions?.triggers ?? []).map(trigger => trigger.id).filter(id => !id.includes("common"));
+  };
+  assert.deepEqual(ids([needs(strike(), "bound")]), [], "its requirement unmet: not offered");
+  assert.deepEqual(ids([needs(strike(), "bound")], ["bound"]), ["reaction:guard:strike:opportunity"], "met: offered");
+  // An Item answering with another Action (reaction.actionId) is barred by its own requires, and by the named Action's.
+  const named = {...strike(), id: "blade", system: {...strike().system, ruleElements: [],
+    definition: {...strike().system.definition, id: "action:blade"}}};
+  const answer = {id: "answer", name: "Answer", type: "action", system: {active: true, definition: {schemaVersion: 1, id: "action:answer",
+    label: "Answer", costs: {allOf: [{capability: "reaction", amount: 1}]}},
+  ruleElements: [{...opportunityTrigger, data: {...opportunityTrigger.data, reaction: {actionId: "action:blade"}}}]}};
+  assert.deepEqual(ids([named, needs(answer, "bound")]), [], "the answering Item's own requirement unmet");
+  assert.deepEqual(ids([needs(named, "bound"), answer]), [], "the named Action's unmet");
+  assert.deepEqual(ids([named, needs(answer, "bound")], ["bound"]), ["reaction:guard:answer:opportunity"]);
+});
+
+test("War Caster's gated options each have their own redirectable key (Q47)", () => {
+  const at = (id, disposition, x, items = []) => ({...token(id, disposition, items), x, y: 0, width: 1, height: 1, elevation: 0,
+    actor: {...token(id, disposition, items).actor, statuses: new Set(), system: {senses: {}, traits: {size: "medium"}, details: {type: "humanoid"}}}});
+  const pick = (id, range) => spell(id, {extra: {targetChoice: {from: "creatures", range}}});
+  const feat = {id: "wc", name: "War Caster", type: "feature", system: {active: true, ruleElements: [{schemaVersion: 1, id: "reaction",
+    type: "Trigger", data: {kind: "reaction", event: "damage.applied", match: {phase: "interrupt", sourceTokenId: "{self}"},
+      eachAction: {tagsAll: ["spell"]}}}]}};
+  const caster = at("caster", 1, 0, [feat, pick("near", 5), pick("far", 30)]);
+  const scene = {tokenVision: false, grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5},
+    tokens: [caster, at("orc", -1, 300)]};
+  for ( const entry of scene.tokens ) entry.parent = scene;
+  const services = createFoundryReactionProvider({resolve: () => null})({scene, token: caster});
+  const context = services.reactions.context({event: {source: {tokenId: "caster"}, targets: [{tokenId: "orc"}]}});
+  const paths = services.reactions.triggers.filter(trigger => trigger.id.startsWith("reaction:caster:wc:"))
+    .map(trigger => trigger.predicate.all.at(-1).equals.path);
+  assert.deepEqual(paths, ["redirectable.caster-wc-reaction-near", "redirectable.caster-wc-reaction-far"]);
+  assert.deepEqual(paths.map(path => context.redirectable[path.slice("redirectable.".length)]), [false, true],
+    "the orc 15 ft away: only the 30-ft pick qualifies");
+});
+
+test("War Caster offers nothing under Disengage, when set to Never, or for a spell its rules forbid", () => {
+  const ids = options => (warCasterWorld(options).reactions?.triggers ?? []).map(trigger => trigger.id);
+  assert.deepEqual(ids({moverStatuses: ["disengaged"]}), [], "Disengage stops it as the Opportunity Attack");
+  assert.deepEqual(ids({policy: "never"}), ["reaction:caster:common-opportunity"], "its feature set to Never");
+  assert.deepEqual(ids({forbids: true}), ["reaction:caster:common-opportunity"], "a Silenced caster's verbal spells");
+});
+
+test("a Trigger's asOpportunity, eachAction and replaceCost are validated", async () => {
+  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+  const check = data => evaluateRuleElement({...WAR_CASTER_TRIGGER, data: {...WAR_CASTER_TRIGGER.data, ...data}}, {}).ok;
+  assert.equal(check({}), true);
+  assert.equal(check({event: "attack.hit"}), false, "asOpportunity answers movement only");
+  assert.equal(check({eachAction: {unknown: 1}}), false, "eachAction is a predicate");
+  assert.equal(check({replaceCost: {from: "action"}}), false, "replaceCost names both capabilities");
 });

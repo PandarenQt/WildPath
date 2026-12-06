@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readdirSync, readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {ECONOMY_CAPABILITIES} from "../module/helpers/action-economy.mjs";
 import {CREATURE_SIZES} from "../module/helpers/grid-footprints.mjs";
-import {RESOLUTION_STATE_STATUS, validateResolutionStateSerializable} from "../module/helpers/resolution-state.mjs";
+import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS, validateResolutionStateSerializable} from "../module/helpers/resolution-state.mjs";
 import {createActionResolutionState, planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
 import {portentHolders, portentPayment} from "../module/adapters/foundry-v14-portent.mjs";
@@ -13,20 +13,25 @@ import {
   MULTIPLAYER_MESSAGE_TYPES,
   createResolutionSocketEnvelope
 } from "../module/helpers/multiplayer-authority.mjs";
-import {isPlainSerializableData, sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authority.mjs";
+import {isPlainSerializableData, projectPendingRequestPayloadForChooser, sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authority.mjs";
 import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
 import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosure.mjs";
 import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
 import {createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider, createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
+import {CHOICE_COORDINATOR_CODES, PROMPT_PORT_OUTCOMES} from "../module/resolvers/choice-coordinator.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
-import {areaCovers, areaExpired, areaFields, createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
-import {automationTriggers, createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {areaCovers, areaExpired, areaFields, areaTicks, createFoundryPersistentAreas, DERIVED_AREA_COLORS, OBJECT_IMG, objectActorData,
+  sectionTokenPlacement, spellAreasWithin} from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {automationTriggers, createFoundryAutomationDispatcher, playerOf, RELEASE_QUERY, storedCastOf, storedReleaseLabel}
+  from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
+import {createFoundryRemoved} from "../module/adapters/foundry-v14-removed.mjs";
 import {inspectResolution} from "../module/helpers/resolution-inspection.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {ACTION_DEFINITION_CODES, validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {damageProfileFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {damageProfileFromRuleElements, OBJECT_RULE, rollModesFromRuleElements, rollOutcomesFromRuleElements, unaffectingRule} from "../module/helpers/rule-elements.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
 import {
@@ -34,10 +39,21 @@ import {
   actionCover,
   buildFoundryActionUseIntent,
   conditionsFrom,
+  counteredCastEvent,
   foundryActionIntentToStagedOptions,
   foundryActionOdds,
+  recordAttackHostility,
+  recordCastLevel,
   reportActionCompleted,
-  usedOptionActions
+  actionCompletedFollowUps,
+  reportCountered,
+  reportReactionCompleted,
+  usedOptionActions,
+  usedDefinitionActions,
+  answeredMissed,
+  useDrawnActions,
+  monsterRerollPayers,
+  prepareTargetSave
 } from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {
   FOUNDRY_GRID_TYPES,
@@ -46,7 +62,7 @@ import {
 
 // The real Actor class, for what the authority asks of its Actor (its rules' Forbids). Only the globals importing it
 // needs, restored once it is loaded so the rest of this file runs without them.
-const {default: WildPathActor} = await (async () => {
+const {default: WildPathActor, CLOSE_COMBAT} = await (async () => {
   const saved = {Actor: globalThis.Actor, foundry: globalThis.foundry};
   globalThis.Actor = class {};
   globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
@@ -441,7 +457,8 @@ async function firstRollRequest(definition, options={}) {
 
 /** The planned resolution of an Action between two conditioned creatures (`attackRoll` answers the attack). */
 async function plannedWithConditions(definition, {attacker=[], target=[], offset={i: 1, j: 0}, targetStatistics={}, attackRoll=null,
-  allies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null}={}) {
+  allies=[], enemies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null, configuration=null,
+  sourceTokenFlags=null, combat=null}={}) {
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-roll-modes"});
   if ( sunlit ) scene.flags = {wildpath: {sunlight: true}};
   const sourceActor = withConditions(fakeActor("roll-source", {system: actorSystem(),
@@ -451,25 +468,35 @@ async function plannedWithConditions(definition, {attacker=[], target=[], offset
   prepareTarget?.(targetActor);
   prepareSource?.(sourceActor);
   const sourceToken = fakeTokenDocument({id: "source", actor: sourceActor, scene, offset: {i: 0, j: 0}});
+  // Its summon link, as the summons adapter writes it (a summoned beast's `attack.fromSummoner`).
+  if ( sourceTokenFlags ) sourceToken.flags = sourceTokenFlags;
   const targetToken = fakeTokenDocument({id: "enemy", actor: targetActor, scene, offset});
   sourceActor.tokens = [sourceToken];
   targetActor.tokens = [targetToken];
   // The attacker's allies (its disposition), each at an offset and under its own conditions.
   const allyTokens = allies.map(({offset: at, conditions=[]}, index) => fakeTokenDocument({id: `ally-${index}`, scene, offset: at,
     actor: Object.assign(fakeActor(`roll-ally-${index}`, {system: actorSystem()}), {statuses: new Set(conditions)})}));
+  // Creatures hostile to the attacker (the other disposition), each at an offset and under its own conditions.
+  const enemyTokens = enemies.map(({offset: at, conditions=[], hidden=false}, index) => Object.assign(fakeTokenDocument({id: `foe-${index}`,
+    scene, offset: at, disposition: 1, actor: Object.assign(fakeActor(`roll-foe-${index}`, {system: actorSystem()}), {statuses: new Set(conditions)})}),
+  {hidden}));
   // Others at the table: each has a Token on the Scene, out of the way.
   const extraTokens = extraActors.map((actor, index) => fakeTokenDocument({id: `extra-${index}`, actor, scene, offset: {i: 6 + index, j: 6}}));
   for ( const [index, actor] of extraActors.entries() ) if ( !actor.tokens?.length ) actor.tokens = [extraTokens[index]];
-  scene.tokens = [sourceToken, targetToken, ...allyTokens, ...extraTokens];
+  scene.tokens = [sourceToken, targetToken, ...allyTokens, ...enemyTokens, ...extraTokens];
+  scene.tokens.get = id => scene.tokens.find(token => token.id === id);
   const action = actionItem(definition, sourceActor);
   if ( actionFlags ) action.flags = actionFlags;
-  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fakeGame({actors: [sourceActor, targetActor,
-    ...extraActors], scenes: [scene]}), intent: {actorRef: sourceActor.uuid, actionRef: action.uuid,
-    targetRefs: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}]}});
+  const game = fakeGame({actors: [sourceActor, targetActor, ...extraActors], scenes: [scene]});
+  // The combat its Tokens fight in, made from them (`attack.round`, `attack.targetActed`).
+  if ( combat ) game.combats = [combat({sourceToken, targetToken, scene})];
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {actorRef: sourceActor.uuid, actionRef: action.uuid,
+    targetRefs: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}], ...(configuration ? {configuration} : {})}});
   assert.equal(resolved.ok, true, resolved.reason);
   if ( attackRoll ) resolved.options.attack = {...resolved.options.attack, roll: attackRoll};
   if ( saveRoll ) resolved.options.save = {...resolved.options.save, roll: saveRoll};
-  return planStagedActionResolution(resolved.options);
+  // Who its commit writes to besides its source (a paying ally).
+  return {...planStagedActionResolution(resolved.options), targetActors: resolved.options.targetActors};
 }
 
 test("an Action's source carries its Token's name for the events it makes (a reaction prompt), never a hidden Token's", async () => {
@@ -503,22 +530,78 @@ test("2024 advantage: an attack on a Prone creature within 5 ft has advantage, c
     "a Prone creature farther than 5 ft is harder to hit");
 });
 
+test("2024 Ranged Attacks in Close Combat: a ranged attack beside a hostile creature that sees the attacker has Disadvantage (live QA round 1)", async () => {
+  // Every creature's own close-combat rule (documents/actor.mjs) on the fake attacker; its target 15 ft off.
+  const shot = {...meleeStrikeDefinition(), id: "action:runtime-shot", attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
+    range: {type: "ranged", normal: {value: 80, unit: "ft"}}, tags: ["weapon"]};
+  const mode = async (enemies, {definition=shot, attacker=[[CLOSE_COMBAT]], offset={i: 3, j: 0}}={}) => (await firstRollRequest(definition,
+    {attacker, offset, enemies})).rollMode;
+  assert.equal(await mode([]), "normal", "no enemy beside it");
+  assert.equal(await mode([{offset: {i: 0, j: 1}}]), "disadvantage", "a hostile creature beside it");
+  assert.equal(await mode([{offset: {i: 0, j: 2}}]), "normal", "one 10 ft away");
+  assert.equal(await mode([{offset: {i: 0, j: 1}, conditions: ["unconscious"]}]), "normal", "an Incapacitated one");
+  assert.equal(await mode([{offset: {i: 0, j: 1}, hidden: true}]), "disadvantage", "a GM-hidden one, as the authority rolls it");
+  assert.equal(await mode([{offset: {i: 0, j: 1}}], {definition: meleeStrikeDefinition(), offset: {i: 1, j: 0}}), "normal",
+    "a melee attack on its target within reach");
+  // 2024 Sharpshooter's lift for its ranged weapon attacks (enemyNear.ignored), as the attacker's statistic gives it.
+  const sharpshooter = await plannedWithConditions(shot, {attacker: [[CLOSE_COMBAT]], offset: {i: 3, j: 0}, enemies: [{offset: {i: 0, j: 1}}],
+    prepareSource: actor => { const own = actor.getStatistic; actor.getStatistic = (domain, options={}) => ((domain === "enemyNear.ignored")
+      ? {totalModifier: (options.tags ?? []).includes("ranged") ? 1 : 0} : own?.call(actor, domain, options)); }});
+  assert.equal(sharpshooter.state.rollRequests[0].rollMode, "normal", "lifted for this attack");
+});
+
 test("rays (repeatable attacks): each creature's roll-mode sources by its Token, one an attack uses up marked so one ray has it", async () => {
   // Guiding Bolt's Advantage on the next attack against its creature (an effect that ends when it is attacked).
-  const guided = target => {
-    target.effects = [{id: "guided", name: "Guided", flags: {wildpath: {conditionEffect: {definition: {endsWhen: "attacked"}}}}}];
+  const guidedBy = endsWhen => target => {
+    target.effects = [{id: "guided", name: "Guided", flags: {wildpath: {conditionEffect: {definition: {endsWhen}}}}}];
     target.getRollModes = domains => (domains.includes("attacked")
       ? [{id: "guided", mode: "advantage", source: {type: "ruleElement", parent: {type: "effect", id: "guided"}}}] : []);
   };
+  const guided = guidedBy("attacked");
   const rays = {...meleeStrikeDefinition(), id: "action:runtime-rays", targeting: {type: "multiple", required: true, count: 3,
     repeatable: true, refinementPolicy: {minSelections: 1}}};
   const planned = await plannedWithConditions(rays, {prepareTarget: guided});
   assert.deepEqual(planned.state.input.attack.rollModeSourcesByTarget, {enemy: [{mode: "advantage", once: "attacked"}]});
   assert.deepEqual(planned.state.pendingRequests.map(entry => entry.payload.rollRequest.rollMode), ["advantage", "normal", "normal"],
     "the first ray at it has the Advantage, the other two not");
+  // Its ending written in a list (effectEndings) is read the same.
+  const listed = await plannedWithConditions(rays, {prepareTarget: guidedBy(["saves", {when: "attacked"}])});
+  assert.deepEqual(listed.state.input.attack.rollModeSourcesByTarget, {enemy: [{mode: "advantage", once: "attacked"}]});
   // An attack with one roll needs none (its `rollMode` is the creature's).
   const single = await plannedWithConditions(meleeStrikeDefinition(), {prepareTarget: guided});
   assert.equal(single.state.input.attack.rollModeSourcesByTarget, undefined);
+});
+
+test("rays: an Invisible attacker's Advantage is spent by its first ray unless Greater Invisibility gives it too; an ending narrowed to other Actions spends nothing", async () => {
+  // Each of the attacker's effects gives Advantage on its attacks (the Invisible condition's own-attacks RollMode).
+  const advantagedBy = effects => source => {
+    source.effects = effects.map(([id, endsWhen]) => ({id, flags: {wildpath: {conditionEffect: endsWhen ? {metadata: {endsWhen}} : {}}}}));
+    source.getRollModes = domains => (domains.includes("attack")
+      ? effects.map(([id]) => ({id, mode: "advantage", source: {type: "ruleElement", parent: {type: "effect", id}}})) : []);
+  };
+  const invisibility = ["attacks", "damages", {when: "acts", actions: {tagsAny: ["cast"]}}];
+  const rays = {...meleeStrikeDefinition(), id: "action:runtime-rays", targeting: {type: "multiple", required: true, count: 3,
+    repeatable: true, refinementPolicy: {minSelections: 1}}};
+  const modes = planned => planned.state.pendingRequests.map(entry => entry.payload.rollRequest.rollMode);
+  const invisible = await plannedWithConditions(rays, {prepareSource: advantagedBy([["invisible", invisibility]])});
+  assert.deepEqual(invisible.state.input.attack.rollModeSourcesByTarget, {enemy: [{mode: "advantage", once: "attacks"}]});
+  assert.deepEqual(modes(invisible), ["advantage", "normal", "normal"]);
+  const greater = await plannedWithConditions(rays, {prepareSource: advantagedBy([["invisible", invisibility], ["greater", null]])});
+  assert.deepEqual(greater.state.input.attack.rollModeSourcesByTarget, {enemy: [{mode: "advantage", once: "attacks"}, {mode: "advantage"}]});
+  assert.deepEqual(modes(greater), ["advantage", "advantage", "advantage"], "Greater Invisibility keeps it for rays 2 and 3");
+  // An attacker's ending that only a spell's attack brings about: these weapon rays all keep it.
+  const narrowed = await plannedWithConditions(rays, {prepareSource: advantagedBy([["focus", [{when: "attacks", actions: {tagsAny: ["spell"]}}]]])});
+  assert.deepEqual(narrowed.state.input.attack.rollModeSourcesByTarget, {enemy: [{mode: "advantage"}]});
+  assert.deepEqual(modes(narrowed), ["advantage", "advantage", "advantage"]);
+  const matching = await plannedWithConditions(rays, {prepareSource: advantagedBy([["poised", [{when: "attacks", actions: {tagsAny: ["attack:melee"]}}]]])});
+  assert.deepEqual(modes(matching), ["advantage", "normal", "normal"], "one these melee rays bring about is spent by the first");
+  // Read against the configured definition: a Subtle cast drops its Verbal component, so a Verbal-only ending stays.
+  const verbalRays = {...rays, tags: ["spell", "component:verbal"], configuration: [{id: "subtle", type: "select-one", label: "Subtle",
+    required: false, options: [{id: "on", value: "on", label: "On", effects: [{type: "remove-components"}]}]}]};
+  const verbal = advantagedBy([["hush", [{when: "attacks", actions: {tagsAny: ["component:verbal"]}}]]]);
+  assert.deepEqual(modes(await plannedWithConditions(verbalRays, {prepareSource: verbal})), ["advantage", "normal", "normal"]);
+  assert.deepEqual(modes(await plannedWithConditions(verbalRays, {prepareSource: verbal, configuration: {choices: {subtle: "on"}}})),
+    ["advantage", "advantage", "advantage"], "a Subtle cast is no Verbal one");
 });
 
 const fortitudeBlast = ability => ({schemaVersion: 1, id: `action:runtime-${ability}-blast`, label: "Blast", costs: {allOf: []},
@@ -554,6 +637,54 @@ test("common traits (G5): Magic Resistance is Advantage on saves against spells,
     "an ally 10 ft from the target");
   assert.equal((await firstRollRequest(strike, {attacker: [packTactics], allies: [{offset: {i: 2, j: 0}, conditions: ["unconscious"]}]}))
     .rollMode, "normal", "an Incapacitated ally");
+});
+
+test("a summon's attack sees what its target has from its summoner (attack.fromSummoner): a beast's Bestial Fury on its ranger's Hunter's Mark", async t => {
+  const {extraDamageFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const ranger = fakeActor("ranger", {system: actorSystem()});
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = uuid => ((uuid === ranger.uuid) ? ranger : (previous?.(uuid) ?? null));
+  t.after(() => { globalThis.fromUuidSync = previous; });
+  const fury = {schemaVersion: 1, id: "fury", type: "ExtraDamage", predicate: {equals: {path: "attack.fromSummoner.hunters-mark", value: true}},
+    data: {domains: ["damage"], expression: {type: "constant", value: 7}, damageType: "force"}};
+  const beast = actor => { actor.getExtraDamage = (domains, {tags=[], context={}}={}) => extraDamageFromRuleElements([{ruleElements: [fury]}],
+    {domains, context: {...context, tags}}); };
+  const markedBy = ref => actor => { actor.effects = [{id: "mark", statuses: new Set(["hunters-mark"]),
+    flags: {wildpath: {conditionEffect: {sourceRef: ref}}}}]; };
+  const summoned = {wildpath: {summon: {casterUuid: ranger.uuid, kind: "summon"}}};
+  const extra = async ({by=ranger.uuid, flags=summoned}={}) => {
+    const {state} = await plannedWithConditions(meleeStrikeDefinition(), {attackRoll: {total: 25, natural: 15, die: 15}, prepareSource: beast,
+      prepareTarget: markedBy(by), sourceTokenFlags: flags, extraActors: [ranger]});
+    return state.results.damageResolution.results[0].byDamageType;
+  };
+  assert.deepEqual(await extra(), {slashing: 6, force: 7}, "its ranger's mark: the beast's extra Force damage");
+  assert.deepEqual(await extra({by: "Actor.another-ranger"}), {slashing: 6}, "another ranger's mark");
+  assert.deepEqual(await extra({flags: null}), {slashing: 6}, "a creature nobody summoned");
+});
+
+test("an attack sees its target as a related creature (its statuses), the combat round and whether its target has acted (attack.targetActed)", async () => {
+  const advantage = (id, predicate) => [{schemaVersion: 1, id, type: "RollMode", predicate, data: {domains: ["attack"], mode: "advantage"}}];
+  const frenzy = advantage("frenzy", {related: {creature: "target", predicate: {hasCondition: "frightened"}}});
+  const frightened = actor => { actor.statuses = new Set(["frightened"]); };
+  const strike = meleeStrikeDefinition();
+  assert.equal((await firstRollRequest(strike, {attacker: [frenzy], prepareTarget: frightened})).rollMode, "advantage", "a Frightened target");
+  assert.equal((await firstRollRequest(strike, {attacker: [frenzy]})).rollMode, "normal", "one that is not");
+
+  const ambush = advantage("ambush", {all: [{equals: {path: "attack.round", value: 1}}, {equals: {path: "attack.targetActed", value: false}}]});
+  // Its Combatants in turn order: the attacker first, unless `targetFirst`.
+  const fight = ({round=1, turn=0, started=true, targetFirst=false, targetIn=true}={}) => ({sourceToken, targetToken, scene}) => {
+    const placed = [{id: "c-source", tokenId: sourceToken.id, sceneId: scene.id},
+      ...(targetIn ? [{id: "c-target", tokenId: targetToken.id, sceneId: scene.id}] : [])];
+    const turns = targetFirst ? [...placed].reverse() : placed;
+    return {id: "fight", started, round, turn, combatants: placed, turns};
+  };
+  const mode = async combat => (await firstRollRequest(strike, {attacker: [ambush], combat})).rollMode;
+  assert.equal(await mode(fight()), "advantage", "round 1, its target still to act");
+  assert.equal(await mode(fight({targetFirst: true, turn: 1})), "normal", "its target acted earlier this round");
+  assert.equal(await mode(fight({round: 2})), "normal", "round 2");
+  assert.equal(await mode(fight({targetIn: false})), "advantage", "a target outside the combat has not acted");
+  assert.equal(await mode(fight({started: false})), "normal", "a combat not begun");
+  assert.equal(await mode(null), "normal", "outside combat");
 });
 
 test("Legendary Resistance: a failed save succeeds instead, at once or when its controller chooses, paid from its own pool", async () => {
@@ -620,6 +751,14 @@ test("succeed instead (a test offer): a failed save its item covers succeeds, fo
   assert.equal(await offered({}, fortitudeBlast("might")), 0, "not on a Might save");
   assert.equal(await offered({active: false}), 0, "not while unequipped");
   assert.equal(await offered({attunement: "required"}), 0, "not while unattuned");
+  // A magic ring (a rarity) inside an Antimagic Field: a Suppress rule of its creature on magical sources silences its offer.
+  const field = suppressing => actor => {
+    wearing()(actor);
+    actor.items[0].system.rarity = "rare";
+    if ( suppressing ) actor.suppressingRules = () => [{id: "antimagic.suppress", actions: {tagsAny: ["spell", "magical"]}}];
+  };
+  assert.equal(await offered({}, fortitudeBlast("agility"), {prepareTarget: field(false)}), 1, "a rare ring outside the field");
+  assert.equal(await offered({}, fortitudeBlast("agility"), {prepareTarget: field(true)}), 0, "not inside it");
   assert.equal(await offered({charges: 0}), 0, "no charge left");
   assert.equal(await offered({reaction: 0}), 0, "no Reaction left");
 
@@ -634,6 +773,15 @@ test("succeed instead (a test offer): a failed save its item covers succeeds, fo
   assert.equal(await asleep(["unconscious"]), 0, "not while Unconscious");
   assert.equal(await asleep(["stunned"]), 1, "still while only Stunned");
   assert.equal(await asleep(["unconscious"], {...RING, reaction: false}), 1, "an offer without the key is unchanged");
+  // `requires` (Luck Blade's Luck): offered only while its bearer has a working binding of that key on one of its Items.
+  const bound = (binding) => offered({}, fortitudeBlast("agility"), {prepareTarget: actor => {
+    wearing({offer: {...RING, requires: {equals: {path: "enchantments.luck-blade", value: true}}}})(actor);
+    actor.items.push({id: "sword", name: "Longsword", type: "weapon", system: {active: true},
+      effects: binding ? [{flags: {wildpath: {enchantment: {key: "luck-blade"}}}, disabled: binding === "disabled"}] : []});
+  }});
+  assert.equal(await bound("working"), 1, "with its working binding");
+  assert.equal(await bound("disabled"), 0, "not while its binding gives nothing");
+  assert.equal(await bound(null), 0, "not without its binding");
   // A success needs no Legendary Resistance: it is not asked after the ring.
   const legendary = await plannedWithConditions(fortitudeBlast("agility"), {saveRoll: failing, prepareTarget: wearing({legendary: true})});
   const afterRing = choose(legendary.state, "test-offer:ring");
@@ -651,6 +799,38 @@ test("succeed instead (a test offer): a failed save its item covers succeeds, fo
   const GUARDED = {tests: ["save"], succeed: true, pool: "charges", predicate: {oneOf: {path: "save.ability", values: ["intellect", "wits", "presence"]}}};
   assert.deepEqual([await offered({offer: GUARDED, reaction: 0}, fortitudeBlast("wits")), await offered({offer: GUARDED}, fortitudeBlast("agility"))],
     [1, 0]);
+});
+
+test("a given test offer (Protection of the Talisman, Q34): its wearer's failed save, asked of the wearer, paid by its warlock", async () => {
+  const warlock = Object.assign(fakeActor("talisman-warlock", {system: {...actorSystem(), pools: [{id: "protection-of-the-talisman",
+    label: "Protection", value: 2, max: 2}]}}), {documentName: "Actor"});
+  warlock.items = [{id: "protection", name: "Protection of the Talisman", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["save"],
+    givenStatus: "talisman", pool: "protection-of-the-talisman", faces: {type: "constant", value: 4}}}}}];
+  const wearing = actor => actor.effects.push({id: "talisman", name: "Talisman", statuses: new Set(["talisman"]),
+    flags: {wildpath: {conditionEffect: {conditionId: "talisman", sourceRef: `actor:${warlock.id}`}}}});
+  const asked = await plannedWithConditions(fortitudeBlast("agility"), {saveRoll: {total: 5, natural: 5, die: 5}, prepareTarget: wearing,
+    extraActors: [warlock]});
+  const [request] = asked.state.pendingRequests;
+  assert.deepEqual([request.authority.kind, request.payload.options.map(option => option.value)],
+    ["target-controller", [`given-offer:${warlock.uuid}:protection`, "keep"]], "its wearer decides");
+  const taken = resumeStagedActionResolution({state: asked.state, response: {resolutionId: asked.state.id, requestId: request.id,
+    type: request.type, value: {choices: {[request.payload.id]: `given-offer:${warlock.uuid}:protection`}}}}).state;
+  assert.equal(taken.pendingRequests[0]?.payload?.rollRequest?.formula, "1d4");
+  assert.equal(asked.targetActors?.[warlock.uuid], warlock, "its warlock is committed on");
+  assert.equal((await plannedWithConditions(fortitudeBlast("agility"), {saveRoll: {total: 5, natural: 5, die: 5}, extraActors: [warlock]}))
+    .state.pendingRequests.length, 0, "not without the talisman");
+  // Pact of the Talisman on the wearer's own check: the warlock is committed on there too.
+  warlock.items.push({id: "pact", name: "Pact of the Talisman", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["check"],
+    givenStatus: "talisman", pool: "protection-of-the-talisman", faces: {type: "constant", value: 4}}}}});
+  const sneak = {schemaVersion: 1, id: "action:runtime-talisman-sneak", label: "Sneak", costs: {allOf: []}, targeting: {type: "self"},
+    check: {ability: "agility", skill: "stealth", dc: {value: 15}}};
+  const checking = await plannedWithConditions(sneak, {prepareSource: wearing, extraActors: [warlock]});
+  const check = checking.state.pendingRequests[0];
+  const failed = resumeStagedActionResolution({state: checking.state, response: {resolutionId: checking.state.id, requestId: check.id,
+    type: check.type, value: {requestId: check.payload.rollRequest.id, resolutionId: checking.state.id, type: check.payload.rollRequest.type,
+      natural: 2, total: 2}}}).state;
+  assert.deepEqual(failed.pendingRequests[0]?.payload?.options?.map(option => option.value), [`given-offer:${warlock.uuid}:pact`, "keep"]);
+  assert.equal(checking.targetActors?.[warlock.uuid], warlock, "its warlock is committed on for a check");
 });
 
 test("Heroic Inspiration (BG3): a player character rerolls its own failure with its own point; the GM a monster's roll with a player's", async () => {
@@ -704,6 +884,11 @@ test("Heroic Inspiration (BG3): a player character rerolls its own failure with 
     ["gm", ["spend:Actor.hero", "keep"], "WILDPATH.INSPIRATION.Title"]);
   assert.deepEqual([gm.payload.label, gm.payload.labelData], ["WILDPATH.INSPIRATION.Outcome.attack.PassedAgainst",
     {name: "roll-source", total: 25, against: 14}], "the GM's question has the AC it hit");
+  // Live 9: behind Half cover the question read "21 hit AC 15" where the card showed 23. Cover raises the AC (2024): the
+  // total stays the card's, the AC the one it had to meet.
+  const behindCover = await plannedWithConditions(meleeStrikeDefinition(), {attackRoll: {total: 25, natural: 20, die: 20},
+    extraActors: [hero], prepareTarget: actor => { actor.statuses = new Set(["coverHalf"]); }});
+  assert.deepEqual(behindCover.state.pendingRequests[0].payload.labelData, {name: "roll-source", total: 25, against: 16});
   const monsterRerolled = answer(answer(monster.state, "spend:Actor.hero").state, 2).state;
   assert.equal(monsterRerolled.results.attackResolution.hits.length, 0, "the monster's reroll misses");
   assert.ok(monsterRerolled.mutationPlans.some(plan => plan.payerRef === "Actor.hero"), "paid by the hero");
@@ -730,6 +915,14 @@ test("Heroic Inspiration (BG3): a player character rerolls its own failure with 
     [true, true]);
 });
 
+test("a monster's reroll is paid by the party on its Scene, never by a summoned copy of a player character (Q137 (f))", () => {
+  const hero = {type: "character", hasPlayerOwner: true, system: {}};
+  const copy = {type: "character", hasPlayerOwner: true, system: {companion: {kind: "summon", controllers: ["Actor.hero"]}}};
+  const goblin = {type: "npc", hasPlayerOwner: false, system: {}};
+  const scene = {tokens: [{actor: hero}, {actor: hero}, {actor: copy}, {actor: goblin}]};
+  assert.deepEqual(monsterRerollPayers({}, scene), [hero]);
+});
+
 test("Evasion: an Agility save that halves takes none on a success and half on a failure, unless the creature is Incapacitated", async () => {
   const evasion = [{schemaVersion: 1, id: "evasion", type: "RollOutcome", data: {domains: ["save.agility"], outcome: "evasion"},
     predicate: {not: {any: [{hasCondition: "stunned"}, {hasCondition: "incapacitated"}]}}}];
@@ -745,6 +938,22 @@ test("Evasion: an Agility save that halves takes none on a success and half on a
   const wits = {...burst, id: "action:runtime-wits-burst", save: {ability: "wits", dc: {value: 13}}};
   assert.equal((await plannedWithConditions(wits, {target: [evasion], saveRoll: {total: 15, natural: 15, die: 15}}))
     .state.results.damageResolution.results[0].total, 5, "only Agility saves");
+});
+
+test("none-on-success: a save that halves takes none on a success and all of it on a failure; Evasion beside it wins", async () => {
+  const ward = [{schemaVersion: 1, id: "ward", type: "RollOutcome", data: {domains: ["save"], outcome: "none-on-success"},
+    predicate: {tagsAny: ["magical"]}}];
+  const evasion = {schemaVersion: 1, id: "evasion", type: "RollOutcome", data: {domains: ["save.agility"], outcome: "evasion"}};
+  const burst = {...fortitudeBlast("agility"), id: "action:runtime-ward-burst", tags: ["magical"], damage: [{id: "burst",
+    expression: {type: "constant", value: 10}, damageType: "fire", provenance: "spell-base", saveOutcomePolicy: {success: "half", failure: "full"}}]};
+  const taken = async (roll, rules=ward, definition=burst) => (await plannedWithConditions(definition, {target: [rules],
+    saveRoll: {total: roll, natural: roll, die: roll}})).state.results.damageResolution.results[0].total;
+  assert.equal(await taken(15), 0, "a success: none");
+  assert.equal(await taken(5), 10, "a failure: all of it");
+  assert.equal(await taken(5, [...ward, evasion]), 5, "Evasion's halved failure wins");
+  assert.equal(await taken(15, ward, {...burst, id: "action:runtime-plain-burst", tags: []}), 5, "only against magic");
+  const full = {...burst, id: "action:runtime-full-burst", damage: [{...burst.damage[0], saveOutcomePolicy: {success: "full", failure: "full"}}]};
+  assert.equal(await taken(15, ward, full), 10, "a save that does not halve is unchanged");
 });
 
 test("Sunlight Sensitivity: Disadvantage on attacks while the attacker stands in sunlight", async () => {
@@ -1519,7 +1728,8 @@ test("two unlinked Tokens of one base Actor each make their own save, and take i
 
 /** A GM-controlled target whose Token answers "a hit on me" by striking back (authored Trigger RuleElement). */
 function counterattackFixture(t, {decision="use", reactor="target", event="attack.hit", natural=null, once=false, rider=null, extra=null,
-  queue=null, pick=null, items=null, holderItems=null, gmQueue=null, gmMessageMode=null, choose=null}={}) {
+  queue=null, pick=null, items=null, holderItems=null, gmQueue=null, gmMessageMode=null, choose=null, point=null, afterChild=null,
+  afterResumed=null, playerPrompts=false}={}) {
   const fixture = syntheticRuntimeFixture(t, undefined, {targetHealth: 30});
   const {scene, sourceActor, targetActor, targetSource, game} = fixture;
   scene.tokens.get = id => scene.tokens.find(token => token.id === id);
@@ -1579,7 +1789,8 @@ function counterattackFixture(t, {decision="use", reactor="target", event="attac
   const gmRolls = {...gmProvider, execute: request => { gmRollRequests.push(request); return gmProvider.execute(request); }};
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
     transport: hub.createEndpoint({userId: "gm-a"}), publishResult: post => { posts.push(post); },
-    ...(gmMessageMode ? {rollContext: {messageMode: gmMessageMode}} : {}),
+    ...(gmMessageMode ? {rollContext: {messageMode: gmMessageMode}} : {}), ...(afterChild ? {afterChildCompleted: afterChild} : {}),
+    ...(afterResumed ? {afterChildResumed: afterResumed} : {}),
     // One answer for each creature asked in turn (a bard's Cutting Words, then the target's own reaction).
     promptPorts: [createTestPromptAdapter({id: "counterattack-choice", queue: Array.from({length: 2}, () => request => {
       offers.push(request);
@@ -1590,16 +1801,25 @@ function counterattackFixture(t, {decision="use", reactor="target", event="attac
       senderUserId: envelope.senderUserId, game, persistencePort})});
   const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(),
     activeGMUserId: "gm-a", transport: hub.createEndpoint({userId: "player-a"}),
-    // Its own reactions: the first candidate, or the one `pick` names (a Brutal Strike's blow).
-    ...(reactor === "source" ? {promptPorts: [createTestPromptAdapter({id: "smite-choice", queue: Array.from({length: 4}, () => request => {
+    // Its own reactions: the first candidate, or the one `pick` names (a Brutal Strike's blow); its choices too
+    // (`playerPrompts`: a choice about its creature in another's reaction).
+    ...((reactor === "source") || playerPrompts ? {promptPorts: [createTestPromptAdapter({id: "smite-choice", queue: Array.from({length: 4}, () => request => {
       // A choice its reaction asks for (whom it acts on): the Token `choose` names (or returns), else the default.
       if ( !request.payload?.candidates ) {
         asked.push(request);
+        // Its Action's configuration (a damage type): `choose` for each choice it asks, or closed ("close").
+        if ( (request.type === "action-configuration") && (decision === "close") ) return {ok: false,
+          status: PROMPT_PORT_OUTCOMES.CANCELLED, code: CHOICE_COORDINATOR_CODES.PROMPT_CANCELLED, reason: "Prompt was cancelled."};
+        if ( request.type === "action-configuration" ) return {choices: Object.fromEntries(request.payload.requests
+          .map(entry => [entry.id, choose ?? entry.defaultValue]))};
         return {choices: {[request.payload.id]: (typeof choose === "function" ? choose(request, scene) : choose) ?? request.payload.defaultValue}};
       }
       offers.push(request);
+      if ( decision === "decline" ) return {decision};
       const candidates = request.payload.candidates;
-      return {decision: "use", candidateId: (candidates.find(candidate => pick && String(candidate.actionId ?? "").includes(pick)) ?? candidates[0]).id};
+      // A landing for an aimed push (`point`), as the client's placement gives it.
+      return {decision: "use", candidateId: (candidates.find(candidate => pick && String(candidate.actionId ?? "").includes(pick)) ?? candidates[0]).id,
+        ...(point ? {point} : {})};
     })})]} : {}),
     // Its attack, then (its own reaction's) 2d8 or 4d8.
     rollProviders: [playerRolls(createTestRollProvider({queue: queue ?? (reactor === "source" ? [{natural: natural ?? 18, total: (natural ?? 18) + 4}, {total: 9}] : []),
@@ -1620,7 +1840,7 @@ for ( const decision of ["use", "decline"] ) test(`a counterattack Trigger on th
     pending: record.state.pendingRequests.map(r => [r.id, r.type, r.chooser]), child: active && {status: active.status,
       pending: active.pendingRequests?.map(r => [r.id, r.type, r.chooser, r.authority]), errors: active.errors},
     expectations: [...record.requestExpectations.values()].map(e => [e.request?.id, e.recipientUserIds ?? e.userIds]),
-    gmErrors: gm.errors, playerErrors: player.errors}).slice(0, 3000));
+    gmErrors: gm.errors, playerErrors: player.errors}).slice(-2500));
   assert.equal(offers.length, 1, "the GM, who controls the target, was offered the reaction once");
   assert.equal(offers[0].payload.candidates.length, 1);
   assert.equal(targetActor.system.resources.health.value, 24, "the attack's own damage still lands");
@@ -1639,15 +1859,68 @@ for ( const decision of ["use", "decline"] ) test(`a counterattack Trigger on th
   }
 });
 
+test("a hit offer's aimed push (Gathered Swarm, Q56): accepted with a landing, its completed child goes to the push follow-up with it", async t => {
+  const swarm = dc => ({id: "swarm", type: "action", name: "Swarm (Push)", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:swarm-push", label: "Swarm (Push)", costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: dc}}, push: {distance: 15, choose: "space"}},
+    ruleElements: [{schemaVersion: 1, id: "swarm", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}});
+  const run = async (dc, point) => {
+    const followed = [];
+    const {gm, player, offers, intent} = counterattackFixture(t, {reactor: "source", items: [swarm(dc)], point,
+      afterChild: ({state}) => { followed.push(state); }});
+    const declared = await player.declareActionIntent(intent);
+    assert.equal(gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+    return {offers, followed};
+  };
+  const failed = await run(20, {x: 160, y: 10});
+  const aim = failed.offers[0].payload.candidates[0].aim;
+  assert.deepEqual([aim.tokenId, aim.push, aim.range.type], ["target-token", {distance: 15, choose: "space"}, "special"], "the offer says whom it moves");
+  assert.equal(failed.followed.length, 1, "its completed child, once");
+  assert.deepEqual(failed.followed[0].input.pushTo, {tokenId: "target-token", x: 160, y: 10});
+  assert.equal(failed.followed[0].results.saveResolution.results[0].success, false, "the push follows the child's own save");
+  const saved = await run(10, {x: 160, y: 10});
+  assert.equal(saved.followed[0].results.saveResolution.results[0].success, true, "a made save: forced movement moves nobody (pushedTargets)");
+});
+
+test("a reaction's plain push (Open Hand Technique (Push)) moves the creature that failed its save once the reaction completes, not one that saved", async t => {
+  const {createFoundryForcedMovement} = await import("../module/adapters/foundry-v14-forced-movement.mjs");
+  const push = dc => ({id: "palm", type: "action", name: "Open Hand (Push)", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:palm-push", label: "Open Hand (Push)", costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: dc}}, push: {distance: 15}},
+    ruleElements: [{schemaVersion: 1, id: "palm", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}});
+  const run = async dc => {
+    let fixture = null;
+    // As the runtime wires it (afterChildCompleted: the forced-movement adapter on the child's own state).
+    const afterChild = async ({state}) => createFoundryForcedMovement({game: {user: {id: "gm-a"}, users: {activeGM: {id: "gm-a"}}},
+      fromUuid: () => fixture.sourceToken}).afterResolution({state});
+    fixture = counterattackFixture(t, {reactor: "source", items: [push(dc)], afterChild});
+    fixture.scene.walls = [];
+    for ( const token of fixture.scene.tokens ) Object.assign(token, {updates: [],
+      getCenterPoint: (at=token) => ({x: at.x + 25, y: at.y + 25}),
+      getSnappedPosition: at => ({x: Math.round(at.x / 50) * 50, y: Math.round(at.y / 50) * 50}),
+      getOccupiedGridSpaceOffsets: (at=token) => [{i: Math.floor(at.x / 50), j: Math.floor(at.y / 50)}],
+      update: async (data, operation) => { token.updates.push({data, operation}); Object.assign(token, data); }});
+    const declared = await fixture.player.declareActionIntent(fixture.intent);
+    assert.equal(fixture.gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+    return fixture.targetToken.updates;
+  };
+  assert.deepEqual(await run(20), [{data: {x: 200, y: 0}, operation: {wildpath: {movementKind: "forced"}}}], "failed: pushed 15 feet away");
+  assert.deepEqual(await run(10), [], "saved: not moved");
+});
+
 test("a reaction's card follows its chooser's message mode", async t => {
   const {gm, player, posts, intent} = counterattackFixture(t, {gmMessageMode: "gm"});
   const declared = await player.declareActionIntent(intent);
   assert.equal(gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
   assert.deepEqual(posts.map(post => [post.result.action?.name, post.messageMode]), [["Counterattack", "gm"], ["Runtime Melee Strike", null]],
     "the GM chose the counterattack in GM-only mode; the player's own Action keeps theirs");
-  // Live 2026-11-14: a GM-only card showed the GM none of its rolls. Whispered to the GMs alone, it shows them all.
+  // Live 2026-11-14: a GM-only card showed the GM none of its rolls. Whispered to the GMs alone, it shows them all, and
+  // the counterattack's fixed 3 damage as openly as its attack roll (live 9, 4c).
   assert.deepEqual(posts.map(post => [post.result.disclosure, post.result.rolls.map(roll => [roll.type, roll.visibility, roll.total])]),
-    [["GM_PRIVATE", [["attack-roll", "gm-only", 15]]], ["BROADCAST_SAFE", []]], "the public card keeps public rolls only");
+    [["GM_PRIVATE", [["attack-roll", "gm-only", 15], ["fixed-damage", "gm-only", 3]]], ["BROADCAST_SAFE", []]],
+    "the public card keeps public rolls only");
 });
 
 test("a counterattack Trigger on a bystander's Token ignores an attack on someone else", async t => {
@@ -1688,6 +1961,33 @@ test("a reaction's rider on the attack it answers (Cunning Strike): a Sneak Atta
     .map(die => `${die.number}d${die.faces}`).join("+"));
   assert.deepEqual(rolled, ["2d8", "2d6", "1d10"], "the smite; then 3d6 less one, and the rider's 1d10");
   assert.equal(targetActor.system.resources.health.value, 6, "the smite's 9, the weapon's 6, 5 and 4");
+});
+
+test("a rider's healing heals the attacker after the stages rebuild its input: Temporary Hit Points equal to the Slashing dealt, and a rolled heal", async t => {
+  const {sourceActor, targetActor, player, gm, offers, intent} = counterattackFixture(t, {reactor: "source",
+    rider: {healing: [{id: "drain", appliesTo: "source", amount: {damage: ["slashing"]}, healingType: "temporary"},
+      {appliesTo: "source", expression: {type: "dice", number: 1, faces: 4}, healingType: "healing"}]},
+    queue: [{natural: 18, total: 22}, {total: 9}, {total: 3}]});
+  sourceActor.system.resources.health = {value: 10, max: 20, temp: 0};
+  const declared = await player.declareActionIntent(intent);
+  const record = gm.getRecord(declared.resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(offers.length, 1);
+  assert.equal(targetActor.system.resources.health.value, 15, "the weapon's 6 and the smite's 9");
+  assert.deepEqual([sourceActor.system.resources.health.value, sourceActor.system.resources.health.temp], [13, 6],
+    "the 1d4's 3 healed; 6 Temporary Hit Points, the Slashing alone");
+});
+
+test("a rider's damage is one hit with its attack's: Resistance halves the type's total, not each part (Q20)", async t => {
+  const {targetActor, player, gm, intent} = counterattackFixture(t, {reactor: "source",
+    rider: {forgoDice: {ruleId: "sneak-attack", dice: 1}, damage: [{id: "brutal", expression: {type: "dice", number: 1, faces: 10}}]},
+    extra: [{id: "sneak-attack", expression: {type: "dice", number: 3, faces: 6}}],
+    queue: [{natural: 18, total: 22}, {total: 9}, {total: 5}, {total: 3}]});
+  targetActor.getDamageProfile = () => damageProfileFromRuleElements([{ruleElements: [
+    {schemaVersion: 1, id: "hide", type: "GrantResistance", data: {damageTypes: ["slashing"]}}]}]);
+  const declared = await player.declareActionIntent(intent);
+  assert.equal(gm.getRecord(declared.resolutionId).state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.equal(targetActor.system.resources.health.value, 14, "the smite's 9 radiant, and half of 6 + 5 + 3 slashing (7, not 3 + 2 + 1)");
 });
 
 test("Brutal Strike: a reckless Strength attack gives up its Advantage for 1d10 more, and a blow follows the hit", async t => {
@@ -1779,6 +2079,27 @@ test("two options sharing a once-key with uses 2 (Improved Cunning Strike) are b
   assert.deepEqual(offers.map(offer => offer.payload.candidates.map(candidate => candidate.actionId)),
     [["action:poison", "action:trip"], ["action:trip"]], "the other offered again after the first");
   assert.equal(targetActor.system.resources.health.value, 30 - 6 - 2 - 3);
+});
+
+test("two options sharing a key with uses 2 and no once a turn (Rend Mind's free and paid uses, Q53) are both taken on one hit and recorded nowhere", async t => {
+  const previous = globalThis.game;
+  globalThis.game = {combat: {id: "c", round: 1, turn: 0, started: true}};
+  t.after(() => { globalThis.game = previous; });
+  const option = (id, value) => ({id, type: "action", name: id, system: {active: true,
+    definition: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1},
+      damage: [{id, expression: {type: "constant", value}, damageType: "psychic", provenance: "spell-base"}]},
+    ruleElements: [{schemaVersion: 1, id, type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}, onceKey: "rend-mind", uses: 2}}]}});
+  const {sourceActor, targetActor, player, gm, offers, intent} = counterattackFixture(t, {reactor: "source",
+    items: [option("free", 2), option("paid", 3)], queue: [{natural: 18, total: 22}]});
+  const declared = await player.declareActionIntent(intent);
+  const record = gm.getRecord(declared.resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.deepEqual(offers.map(offer => offer.payload.candidates.map(candidate => candidate.actionId)),
+    [["action:free", "action:paid"], ["action:paid"]], "the other offered again after the first");
+  assert.equal(targetActor.system.resources.health.value, 30 - 6 - 2 - 3);
+  assert.equal(sourceActor.flags?.wildpath?.onceUsed?.["rend-mind"], undefined, "no once-a-turn record: a later hit offers both again");
 });
 
 for ( const decision of ["use", "decline"] ) test(`an effect's retaliation and the attacker's own save, both used at once at no cost, wait for the target's asked reaction (${decision}) and both resolve`, async t => {
@@ -1898,12 +2219,72 @@ for ( const turn of ["own", "another's"] ) test(`an ownTurn Trigger on its own h
   assert.equal(offers.length, (turn === "own") ? 1 : 0);
 });
 
+/** Divine Fury (Q52): an own-hit Trigger once a turn, its 2 Necrotic or Radiant chosen; `attack` makes another hit. */
+function divineFuryFixture(t, {policy="always", decision="use"}={}) {
+  const previous = globalThis.game;
+  globalThis.game = {combat: {id: "c", round: 1, turn: 0, started: true, combatant: null}};
+  t.after(() => { globalThis.game = previous; });
+  const fury = {id: "fury", type: "action", name: "Fury", flags: {wildpath: {reactionPolicy: policy}}, system: {active: true,
+    definition: {schemaVersion: 1, id: "action:fury", label: "Fury", costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1},
+      damage: [{id: "damage-1", expression: {type: "constant", value: 2}, damageType: "necrotic", provenance: "additional"}],
+      configuration: [{id: "damage-type-1", type: "damage-type", label: "Damage type", required: true, allowedDamageTypes: ["necrotic", "radiant"],
+        effects: [{type: "replaceDamageType", componentIds: ["damage-1"], damageTypeChoiceId: "damage-type-1"}]}]},
+    ruleElements: [{schemaVersion: 1, id: "fury", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}, once: "turn", onceKey: "divine-fury", ownTurn: true}}]}};
+  const {sourceActor, sourceToken, targetActor, gm, player, offers, asked, intent} = counterattackFixture(t, {reactor: "source", items: [fury],
+    decision, choose: "radiant", queue: Array.from({length: 3}, () => ({natural: 18, total: 22}))});
+  globalThis.game.combat.combatant = {tokenId: sourceToken.id};
+  // Immune to Necrotic: the chosen type, not the listed one, is what lands.
+  targetActor.getDamageProfile = () => damageProfileFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "ward", type: "GrantImmunity",
+    data: {damageTypes: ["necrotic"]}}]}]);
+  const attack = async (status=RESOLUTION_STATE_STATUS.COMPLETED) => {
+    // Another attack the same turn (Extra Attack).
+    sourceActor.system.resources.action = {value: 1, max: 1};
+    const declared = await player.declareActionIntent(intent);
+    const record = gm.getRecord(declared.resolutionId);
+    assert.equal(record.state.status, status, JSON.stringify(record.state.errors).slice(0, 1500));
+  };
+  return {sourceActor, targetActor, offers, asked, attack};
+}
+
+test("an automatic once-a-turn Trigger on its own hit with a damage-type choice (Divine Fury, Q52) asks only the type, deals it and waits for the next turn", async t => {
+  const {sourceActor, targetActor, offers, asked, attack} = divineFuryFixture(t);
+  await attack();
+  assert.equal(offers.length, 0, "no Use or Decline: it is used on the hit");
+  assert.deepEqual(asked.map(request => [request.type, request.payload.requests.map(entry => entry.id)]),
+    [["action-configuration", ["damage-type-1"]]], "only its type, asked of its controller");
+  assert.equal(targetActor.system.resources.health.value, 30 - 6 - 2, "the attack's 6 and Fury's 2 Radiant");
+  assert.deepEqual(sourceActor.flags?.wildpath?.onceUsed, {"divine-fury": "c:1:0"}, "spent for this turn");
+  await attack();
+  assert.equal(asked.length, 1, "a second hit this turn asks nothing");
+  assert.equal(targetActor.system.resources.health.value, 30 - 6 - 2 - 6);
+  globalThis.game.combat.round = 2;
+  await attack();
+  assert.equal(asked.length, 2, "its next turn's first hit uses it again");
+});
+
+// Q116 (a)'s default: only the rider's own commit spends the turn's use.
+for ( const [policy, decision] of [["ask", "decline"], ["always", "close"]] ) test(`a once-a-turn hit rider ${decision === "decline"
+  ? "declined" : "whose type prompt is closed"} spends nothing, so the turn's next hit offers it again (Q116)`, async t => {
+  const {sourceActor, targetActor, offers, asked, attack} = divineFuryFixture(t, {policy, decision});
+  const prompts = () => offers.length + asked.length;
+  // A closed prompt ends its whole Action, as any closed prompt does: that attack then lands nothing either.
+  const closed = decision === "close";
+  await attack(closed ? RESOLUTION_STATE_STATUS.CANCELLED : RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.equal(prompts(), 1);
+  assert.equal(targetActor.system.resources.health.value, closed ? 30 : 30 - 6, closed ? "nothing" : "the attack's 6 only");
+  assert.equal(sourceActor.flags?.wildpath?.onceUsed?.["divine-fury"], undefined, "not spent");
+  await attack(closed ? RESOLUTION_STATE_STATUS.CANCELLED : RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.equal(prompts(), 2, "asked again on the same turn");
+});
+
 /** A 5-ft radial burst, 6 damage, cast from (0,0) at range 30 ft. A bystander stands at (5,0). */
-function areaFixture(t, {range=30, persistence=null, shape="radial", size=5, self=false, tags=null}={}) {
+function areaFixture(t, {range=30, persistence=null, shape="radial", size=5, height=null, self=false, tags=null}={}) {
   const definition = {schemaVersion: 1, id: "action:runtime-burst", label: "Runtime Burst", ...(tags ? {tags} : {}),
     costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
     range: self ? {type: "self"} : {type: "ranged", normal: {value: range, unit: "ft"}}, targeting: {type: "area"},
-    area: {shape, size: {value: size, unit: "ft"}, ...(persistence ? {persistence} : {})},
+    area: {shape, size: {value: size, unit: "ft"}, ...(height ? {height} : {}), ...(persistence ? {persistence} : {})},
     damage: [{id: "burst", expression: {type: "constant", value: 6}, damageType: "fire", provenance: "spell-base"}]};
   const fixture = syntheticRuntimeFixture(t, definition, {targetHealth: 30});
   const {scene} = fixture;
@@ -1947,6 +2328,25 @@ test("an area Action hits the creatures in its fields, recomputed by the authori
   assert.equal(sourceActor.system.resources.action.value, 0);
 });
 
+test("a circle on the ground (a radial area of height 0) leaves out a creature flying above it, as a Sphere would not", async t => {
+  // A 30-ft radius at field (2,0) covers the caster, the target and the bystander across; the target flies 30 ft up.
+  const caught = async (height, point = {x: 125, y: 25}) => {
+    const {game, intent, targetToken} = areaFixture(t, {size: 30, height});
+    targetToken.elevation = 30;
+    const resolved = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [point]}},
+      senderUserId: "player-a", game});
+    assert.equal(resolved.ok, true, resolved.reason);
+    return resolved.options.targets.map(target => target.tokenId);
+  };
+  const circle = await caught({value: 0, unit: "ft"});
+  assert.equal(circle.includes("target-token"), false, "Earthquake: only creatures on the ground");
+  assert.ok(circle.includes("far-token"), "the creature on the ground is in it");
+  assert.ok((await caught(null)).includes("target-token"), "a Sphere of 30 ft reaches it");
+  // Aimed at the flyer's own field it still lies on the ground: it does not rise to the flyer and miss the ground.
+  const aimed = await caught({value: 0, unit: "ft"}, {x: 75, y: 25});
+  assert.deepEqual([aimed.includes("target-token"), aimed.includes("far-token")], [false, true], "aimed at the flyer");
+});
+
 test("a Cube (2024) is a block of fields: centered where it is cast, or against its caster's edge toward the click", async t => {
   // The caster stands on field (0,0), the target on (1,0) and a bystander on (5,0); fields are 50 px.
   const caught = async (options, point) => {
@@ -1955,8 +2355,9 @@ test("a Cube (2024) is a block of fields: centered where it is cast, or against 
     assert.equal(resolved.ok, true, resolved.reason);
     return resolved.options.targets.map(target => target.tokenId);
   };
-  assert.deepEqual(await caught({size: 10}, {x: 75, y: 25}), ["target-token"], "a 10-ft Cube at the target: two fields across");
-  assert.deepEqual(await caught({size: 10}, {x: 275, y: 25}), ["far-token"], "and at the bystander");
+  // An even Cube has no center field: it is centered on the grid corner clicked (live QA round 1).
+  assert.deepEqual(await caught({size: 10}, {x: 100, y: 0}), ["target-token"], "a 10-ft Cube on the corner past the target: two fields across");
+  assert.deepEqual(await caught({size: 10}, {x: 300, y: 0}), ["far-token"], "and on the bystander's far corner");
   assert.deepEqual(await caught({size: 15, self: true}, {x: 175, y: 25}), ["target-token"],
     "a 15-ft Cube originating from the caster lies against its edge, toward the click, and leaves the caster out");
   // A "self" range limits where the area goes, not whom it covers: the target 5 ft away is hit.
@@ -1965,8 +2366,9 @@ test("a Cube (2024) is a block of fields: centered where it is cast, or against 
     senderUserId: "player-a", game: fixture.game});
   const planned = planStagedActionResolution(resolved.options);
   assert.equal(planned.state.status, "ready-to-commit", JSON.stringify(planned.state.errors ?? planned.state.trace?.at(-1)));
+  assert.deepEqual(planned.state.input.context.areaPoints, [{x: 175, y: 25}], "its placement, which action.declared reports (toArea)");
   const {game, intent} = areaFixture(t, {shape: "cube", size: 10, range: 5});
-  const far = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 275, y: 25}]}}, senderUserId: "player-a", game});
+  const far = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 300, y: 0}]}}, senderUserId: "player-a", game});
   assert.deepEqual([far.ok, far.reason], [false, "That point is out of range."]);
 });
 
@@ -1996,10 +2398,13 @@ test("an area placed out of range, or not placed at all, is refused by the autho
 const SPELL_A_IMMUNITY = {name: "Spell Immunity", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1,
   id: "immune", type: "Unaffected", data: {actions: {tagsAny: ["spell:spell-a"]}}}]}};
 
-/** Declares `intent` from player-a and resolves it on gm-a (every d20 a 1); the GM's record of it, and its card's data. */
-async function declaredRecord(game, intent) {
+/**
+ * Declares `intent` from player-a and resolves it on gm-a (every d20 a 1, or `rolls` first, in order); the GM's record of
+ * it, and its card's data.
+ */
+async function declaredRecord(game, intent, {rolls=[]}={}) {
   const posts = [];
-  const rollProviders = [createTestRollProvider({result: {natural: 1, total: 1}})];
+  const rollProviders = [createTestRollProvider({result: {natural: 1, total: 1}, queue: rolls})];
   const hub = createTestResolutionTransportHub({users: [{id: "gm-a", active: true, isGM: true, isActiveGM: true},
     {id: "player-a", active: true, isGM: false}]});
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
@@ -2013,7 +2418,7 @@ async function declaredRecord(game, intent) {
   const declared = await player.declareActionIntent(intent);
   assert.equal(declared.ok, true, JSON.stringify(declared));
   const record = gm.getRecord(declared.resolutionId);
-  assert.equal(record?.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify([record?.state.trace?.slice(-3), record?.state.pendingRequests]).slice(0, 3000));
+  assert.equal(record?.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify([record?.state.trace?.slice(-3), record?.state.pendingRequests]).slice(-2500));
   return {...record, posts};
 }
 
@@ -2054,6 +2459,148 @@ test("Unaffected: a spell aimed at a creature immune to it is cast, its slot spe
   assert.equal(other.record.options.context.unaffected, undefined);
 });
 
+test("Unaffected's reflect: a spell aimed at a reflecting creature is turned on its caster when the creature's d6 shows a 6 (Reflective Carapace)", async t => {
+  const reflecting = reflect => ({name: "Reflective Carapace", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1,
+    id: "reflective-carapace", type: "Unaffected", data: {actions: {tagsAny: ["spell:spell-a"]}, ...(reflect ? {reflect} : {})}}]}});
+  const cast = async ({reflect, rolls=[], definition}) => {
+    const fixture = syntheticRuntimeFixture(t, definition);
+    Object.assign(fixture.sourceActor.system, {resources: {...fixture.sourceActor.system.resources, health: {value: 20, max: 20}},
+      defenses: {ac: {value: 12}}});
+    fixture.targetActor.effects = [reflecting(reflect)];
+    return {...fixture, record: await declaredRecord(fixture.game, fixture.intent, {rolls})};
+  };
+  const saveSpell = {schemaVersion: 1, id: "action:spell-a", label: "Spell A", tags: ["spell", "spell:spell-a"],
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 120, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "agility", dc: {value: 30}},
+    damage: [{id: "bolt", expression: {type: "constant", value: 6}, damageType: "force", provenance: "spell-base"}]};
+  const D6 = {formula: "1d6", atLeast: 6};
+  const six = await cast({reflect: D6, rolls: [{total: 6}], definition: structuredClone(saveSpell)});
+  assert.equal(six.targetActor.system.resources.health.value, 20, "the creature is untouched");
+  assert.equal(six.sourceActor.system.resources.health.value, 14, "its caster fails its own save and takes the damage");
+  assert.deepEqual(six.record.state.results.saveResolution.results
+    .filter(result => result.code !== "TARGET_SKIPPED").map(result => result.target.tokenId), ["source-token"],
+    "only the caster saves, against its own DC");
+  assert.deepEqual(six.record.state.rollResults.filter(entry => entry.requestId.endsWith(":reflect:target-token"))
+    .map(entry => [entry.rollRequest.chooser, entry.rollResult.total]), [["target-controller", 6]], "the creature's controller rolls the d6");
+  assert.deepEqual(six.record.posts.map(post => post.result.outcomes.unaffected?.map(target => target.tokenId)), [["target-token"]],
+    "its card names the creature Unaffected");
+  const five = await cast({reflect: D6, rolls: [{total: 5}], definition: structuredClone(saveSpell)});
+  assert.equal(five.sourceActor.system.resources.health.value, 20, "on a 5 the caster is untouched");
+  assert.equal(five.targetActor.system.resources.health.value, 20, "and so is the creature");
+  assert.deepEqual(five.record.state.results.targetResolution.targetContexts.map(context => context.target.target.tokenId), ["target-token"],
+    "the caster was never its target");
+  const always = await cast({reflect: {}, definition: structuredClone(saveSpell)});
+  assert.equal(always.sourceActor.system.resources.health.value, 14, "reflect {} always turns it");
+  const plain = await cast({definition: structuredClone(saveSpell)});
+  assert.equal(plain.sourceActor.system.resources.health.value, 20, "without reflect nothing turns");
+  assert.deepEqual(plain.record.options.context.reflected, undefined);
+  // A spell attack: one roll, judged against the caster's own AC.
+  const attack = {...structuredClone(saveSpell), save: undefined, attack: {type: "ranged", statistic: "attack.weapon"}};
+  delete attack.save;
+  const hit = await cast({reflect: D6, rolls: [{total: 6}, {natural: 9, total: 13}], definition: structuredClone(attack)});
+  assert.equal(hit.sourceActor.system.resources.health.value, 14, "13 hits its caster's AC 12, not the creature's 14");
+  assert.equal(hit.targetActor.system.resources.health.value, 20);
+  const miss = await cast({reflect: D6, rolls: [{total: 6}, {natural: 7, total: 11}], definition: structuredClone(attack)});
+  assert.equal(miss.sourceActor.system.resources.health.value, 20, "11 misses it");
+  // Three darts at it, all turned: no prompt to share them with the caster, who takes all three.
+  const darts = {...structuredClone(saveSpell), targeting: {type: "single", required: true, count: 3, repeatable: true},
+    damage: [{id: "dart", expression: {type: "constant", value: 2}, damageType: "force", provenance: "spell-base"}]};
+  delete darts.save;
+  const missiles = await cast({reflect: D6, rolls: [{total: 6}], definition: structuredClone(darts)});
+  assert.equal(missiles.sourceActor.system.resources.health.value, 14, "every dart turns on its caster");
+  assert.equal(missiles.targetActor.system.resources.health.value, 20);
+  assert.deepEqual(missiles.record.state.results.targetResolution.targetContexts.filter(context => !context.excluded)
+    .map(context => [context.target.target.tokenId, context.instances]), [["source-token", 3]]);
+});
+
+test("the SRD Wand of Magic Missiles at one creature sends it all three darts, and its card says so (live QA round 1)", async t => {
+  const wand = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/wand-of-magic-missiles-magic-missile-62jm8s17zi2s6000.json",
+    import.meta.url), "utf8")).system.definition;
+  // Its charge cost left out (no wand pool on this fixture) and each dart a fixed 2, so three are 6.
+  const definition = {...wand, costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    damage: [{...wand.damage[0], expression: {type: "constant", value: 2}}]};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const record = await declaredRecord(fixture.game, fixture.intent, {rolls: []});
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors));
+  assert.equal(fixture.targetActor.system.resources.health.value, 14, "three darts of 2, not one");
+  assert.deepEqual(record.posts.map(post => post.result.outcomes.shares?.map(entry => [entry.target.tokenId, entry.count])),
+    [[["target-token", 3]]], "its card shows the creature's three darts");
+});
+
+test("Unaffected's reflect: a caster Unaffected by its own reflected spell is untouched by it", async t => {
+  const rule = (id, data) => ({name: id, disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id,
+    type: "Unaffected", data: {actions: {tagsAny: ["spell:spell-a"]}, ...data}}]}});
+  const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:spell-a", label: "Spell A", tags: ["spell", "spell:spell-a"],
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 120, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "bolt", expression: {type: "constant", value: 6}, damageType: "force", provenance: "spell-base"}]});
+  Object.assign(fixture.sourceActor.system, {resources: {...fixture.sourceActor.system.resources, health: {value: 20, max: 20}}});
+  fixture.targetActor.effects = [rule("reflective-carapace", {reflect: {}})];
+  // Its own rule reflects too, but a reflected spell is not sent back again.
+  fixture.sourceActor.effects = [rule("immune", {reflect: {}})];
+  const record = await declaredRecord(fixture.game, fixture.intent);
+  assert.equal(fixture.sourceActor.system.resources.health.value, 20, "its own Unaffected keeps it out");
+  assert.equal(fixture.targetActor.system.resources.health.value, 20);
+  assert.equal(record.options.context.reflected.length, 1, "reflected once, not back again");
+  assert.deepEqual(record.options.context.unaffected.map(target => target.tokenId), ["target-token", "source-token"]);
+});
+
+test("an area's bars.unaffected leave a creature inside untouched by a spell from outside below the ward's level, at its cast level (Globe of Invulnerability)", async t => {
+  const {discoverActionConfigurationChoices} = await import("../module/helpers/action-configuration.mjs");
+  const spell = {schemaVersion: 1, id: "action:spell-a", label: "Spell A", tags: ["spell"], metadata: {spellLevel: 1},
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 120, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "agility", dc: {value: 30}},
+    damage: [{id: "bolt", expression: {type: "constant", value: 6}, damageType: "force", provenance: "spell-base"}],
+    configuration: [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
+      cost: {anyOf: [[{capability: "spell-slot.1", amount: 1}], [{capability: "spell-slot.7", amount: 1}]]},
+      levelByResourceId: {"spell-slot.1": 1, "spell-slot.7": 7}, effects: []}]};
+  // A 7th-level Globe over the target's square, its caster the target: spells below level 7 from outside leave it untouched.
+  const globe = unaffected => [{id: "globe", flags: {wildpath: {area: {schemaVersion: 1, label: "Globe", topology: "square",
+    fields: [{x: 1, y: 0}], shape: "radial", size: 5, attached: false, band: {bottom: null, top: null}, tags: ["spell"],
+    sourceTokenId: "target-token", sourceActorRef: "Scene.scene-models.Token.target-token.Actor.target-model",
+    persistence: {oncePerTurn: true, concentration: false, duration: null, triggers: [], bars: {moves: [], way: "in", unaffected}}}}}}];
+  const BELOW_7 = {all: [{tagsAny: ["spell"]}, {not: {atLeast: {path: "castLevel", value: 7}}}]};
+  const cast = async (slot, unaffected=BELOW_7) => {
+    const fixture = syntheticRuntimeFixture(t, structuredClone(spell));
+    fixture.scene.tokens.get = id => fixture.scene.tokens.find(token => token.id === id);
+    fixture.scene.regions = globe(unaffected);
+    fixture.sourceActor.system.pools = [{id: "spell-slot.1", value: 1, max: 1}, {id: "spell-slot.7", value: 1, max: 1}];
+    const option = discoverActionConfigurationChoices({definition: spell, actorSystem: fixture.sourceActor.system}).requests[0].options
+      .find(entry => entry.resources[0]?.resourceId === slot);
+    const intent = {...fixture.intent, configuration: {choices: {"spell-slot": {paymentOptionId: option.paymentOptionId}}}};
+    return {...fixture, record: await declaredRecord(fixture.game, intent)};
+  };
+  const low = await cast("spell-slot.1");
+  assert.equal(low.targetActor.system.resources.health.value, 20, "no damage");
+  assert.equal(low.sourceActor.system.pools[0].value, 0, "its slot is spent");
+  assert.equal(low.record.state.results.saveResolution ?? null, null, "no save is asked of it");
+  assert.deepEqual(low.record.posts.map(post => post.result.outcomes.unaffected?.map(target => target.tokenId)), [["target-token"]],
+    "its card names it");
+  const high = await cast("spell-slot.7");
+  assert.equal(high.targetActor.system.resources.health.value, 14, "cast with a 7th-level slot, it lands");
+  const open = await cast("spell-slot.1", {tagsAny: ["school:abjuration"]});
+  assert.equal(open.targetActor.system.resources.health.value, 14, "a ward its predicate does not name");
+});
+
+test("an Action's healing paid with Hit Point Dice reads its creature's Hit Die outcomes (context.hitDie, set on the authority)", async t => {
+  const heal = async outcomes => {
+    const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:vigor", label: "Vigor",
+      costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}, range: {type: "reach", distance: {value: 5, unit: "ft"}},
+      targeting: {type: "single", required: true, count: 1},
+      healing: [{id: "dice", healingType: "healing", metadata: {hitDie: {count: 1}}, expression: {type: "dice", number: 1, faces: 8}}]},
+    {targetHealth: 10});
+    if (outcomes) fixture.sourceActor.hitDieOutcomes = () => outcomes;
+    const record = await declaredRecord(fixture.game, fixture.intent);
+    return [record.options.context.hitDie, fixture.targetActor.system.resources.health.value];
+  };
+  assert.deepEqual(await heal(null), [undefined, 11], "no outcomes: rolled 1, nothing in its context");
+  assert.deepEqual(await heal({maximum: false, factor: 1}), [undefined, 11], "outcomes that change nothing are left out");
+  assert.deepEqual(await heal({maximum: true, factor: 1}), [{maximum: true, factor: 1}, 18], "1d8 unrolled: 8");
+  assert.deepEqual(await heal({maximum: false, factor: 2}), [{maximum: false, factor: 2}, 12], "rolled 1, doubled");
+});
+
 test("Unaffected after saving: a success's immunity leaves its creature out of the same Action, not an attack of its id", async t => {
   // A converted "Success: The target is immune to this ghost's Horrifying Visage for 24 hours" (saveImmunity).
   const immunity = {id: "effect-2", type: "effect", name: "Visage: immune", saveOutcomePolicy: "success", duration: {value: 24, units: "hours"},
@@ -2075,6 +2622,20 @@ test("Unaffected after saving: a success's immunity leaves its creature out of t
     "an attack of the same id still reaches it (a lycanthrope's Bite)");
 });
 
+test("the resolution card shows the effect and condition an Action gave its target as chips (live round 10)", async t => {
+  // Live: a custom effect landed on a failed save, but its card had no "+ name" chip: the published effect named the
+  // plan's target context, which the card could not match to its target.
+  const sway = {schemaVersion: 1, id: "action:sway", label: "Sway", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "agility", dc: {value: 30}}, effects: [{id: "effect-1", type: "effect", name: "Swayed", ruleElements: []},
+      {id: "effect-2", type: "condition", conditionId: "prone"}]};
+  const fixture = syntheticRuntimeFixture(t, sway);
+  const record = await declaredRecord(fixture.game, fixture.intent);
+  const {createResolutionCardViewModel} = await import("../module/helpers/chat-card-view-model.mjs");
+  assert.deepEqual(createResolutionCardViewModel(record.posts[0].result).targets.map(target => target.effects),
+    [[{label: "Swayed", conditionId: null, removed: false}, {label: "prone", conditionId: "prone", removed: false}]]);
+});
+
 const BURNING = {schemaVersion: 1, id: "action:burning-ground", label: "Burning Ground", costs: {allOf: []},
   damage: [{id: "flames", expression: {type: "constant", value: 4}, damageType: "fire", provenance: "spell-base"}]};
 
@@ -2092,13 +2653,31 @@ test("a lasting area's persistence is validated: rounds, an elevation band, and 
   assert.deepEqual(reasons({triggers: [{on: ["turn.started"], action: {label: "no id"}}]}), ["area.persistence.triggers.0.action"]);
   assert.deepEqual(reasons({triggers: [{on: ["turn.started"], once: "turn", action: BURNING}]}), []);
   assert.deepEqual(reasons({triggers: [{on: ["turn.started"], once: "round", action: BURNING}]}), ["area.persistence.triggers.0.once"]);
+  assert.deepEqual([reasons({obscures: "heavily"}), reasons({obscures: "lightly"}), reasons({obscures: "thickly"})],
+    [[], [], ["area.persistence.obscures"]], "Fog Cloud's and Web's degrees");
+  assert.deepEqual([reasons({dispellable: false}), reasons({dispellable: true}), reasons({dispellable: "no"})],
+    [[], [], ["area.persistence.dispellable"]], "dispellable is a boolean");
+  const surrounding = persistence => validateActionDefinition({...area(persistence), area: {shape: "emanation", size: {value: 10, unit: "ft"},
+    persistence}}).errors.map(error => error.path);
+  assert.deepEqual([surrounding({includesAnchor: true}), surrounding({includesAnchor: false}), surrounding({includesAnchor: "yes"}),
+    reasons({includesAnchor: true}), reasons({includesAnchor: true, onObject: "object"}), reasons({includesAnchor: false})],
+  [[], [], ["area.persistence.includesAnchor"], ["area.persistence.includesAnchor"], [], []],
+  "includesAnchor is a boolean, true only on an area that surrounds a Token (an emanation, or one cast on an object)");
+  assert.deepEqual([reasons({endsWhen: "sourceDies"}), reasons({endsWhen: "sourceIncapacitated"}), reasons({endsWhen: "leavesArea"}),
+    reasons({endsWhen: "sourceIncapacitated", concentration: true})],
+  [[], [], ["area.persistence.endsWhen"], ["area.persistence.endsWhen"]],
+  "a lasting area ends early only with its caster's death or Incapacitation, the latter not on a concentration area");
+  assert.deepEqual([reasons({affects: "enemies"}), reasons({affects: "allies"}), reasons({affects: "friends"})],
+    [[], [], ["area.persistence.affects"]], "a lasting area affects everyone, its caster's enemies or its caster's allies");
 });
 
 /** A burst whose ground keeps burning; the Scene can hold Regions and the GM runs the turn. */
 function lastingAreaFixture(t, {shape="radial", range=60, rounds=10, concentration=false, on=["turn.started"], light=null,
-  affects=null, dismissSummon=null, failOn=null, rollProviders=[], rollContext={}, action=BURNING}={}) {
-  const fixture = areaFixture(t, {shape, range, persistence: {duration: {unit: "round", value: rounds}, elevation: {bottom: 0, top: 0},
-    concentration, triggers: [{on, action}], ...(light ? {light} : {}), ...(affects ? {affects} : {})}});
+  affects=null, dismissSummon=null, failOn=null, rollProviders=[], rollContext={}, action=BURNING, obscures=null, triggers=null, persistence={},
+  refine=null, height=null}={}) {
+  const fixture = areaFixture(t, {shape, range, height, persistence: {duration: {unit: "round", value: rounds}, elevation: {bottom: 0, top: 0},
+    concentration, triggers: triggers ?? [{on, action}], ...(light ? {light} : {}), ...(affects ? {affects} : {}), ...(obscures ? {obscures} : {}),
+    ...persistence}});
   const {scene, game} = fixture;
   scene.regions = [];
   scene.lights = new Map();
@@ -2139,8 +2718,14 @@ function lastingAreaFixture(t, {shape="radial", range=60, rounds=10, concentrati
     {id: "player-a", active: true, isGM: false}
   ]});
   let areas = null;
+  // `refine(userId, request)`: each user's answer to a prompt it is asked (a trigger's target refinement), so a test sees whom.
+  const prompts = userId => (refine ? {promptPorts: [createTestPromptAdapter({id: `${userId}-prompt`,
+    queue: Array.from({length: 8}, () => request => refine(userId, request))})]} : {});
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "gm-a"}), afterCompleted: event => areas.create(event), rollProviders, rollContext,
+    // As the runtime: what its area reaches first (endsWhenReached), then the area it leaves.
+    transport: hub.createEndpoint({userId: "gm-a"}), afterCompleted: async event => (await areas.reach(event), areas.create(event)),
+    rollProviders, rollContext,
+    ...prompts("gm-a"),
     actionIntentResolver: ({intent: sent, envelope}) => foundryActionIntentToStagedOptions({intent: sent,
       senderUserId: envelope.senderUserId, game, persistencePort})});
   areas = createFoundryPersistentAreas({game, coordinator: gm, dismissSummon,
@@ -2148,7 +2733,7 @@ function lastingAreaFixture(t, {shape="radial", range=60, rounds=10, concentrati
   const automation = createFoundryAutomationDispatcher({game, coordinator: gm, fromUuid: globalThis.fromUuid,
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(),
-    activeGMUserId: "gm-a", transport: hub.createEndpoint({userId: "player-a"})});
+    activeGMUserId: "gm-a", transport: hub.createEndpoint({userId: "player-a"}), ...prompts("player-a")});
   gm.register();
   player.register();
   return {...fixture, gm, player, areas, automation};
@@ -2179,6 +2764,17 @@ test("a lasting area becomes a Region and burns a creature that starts its turn 
   // A creature flying above the burning ground is out of its band.
   targetToken.elevation = 30;
   assert.equal(areaCovers(flag, targetToken), false);
+});
+
+test("a lasting Cylinder without its own band keeps its height: Sleet Storm misses a creature 60 feet down a fissure", async t => {
+  const {scene, targetToken, player, intent} = lastingAreaFixture(t, {height: {value: 40, unit: "ft"}, persistence: {elevation: undefined}});
+  const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  const [region] = scene.regions;
+  assert.deepEqual(region.elevation, {bottom: 0, top: 40});
+  assert.equal(areaCovers(region.flags.wildpath.area, targetToken), true, "on the ground");
+  targetToken.elevation = -60;
+  assert.equal(areaCovers(region.flags.wildpath.area, targetToken), false, "60 feet down");
 });
 
 test("an area's start- and end-of-turn triggers share once per turn, unless oncePerTurn is false (Hunger of Hadar)", async t => {
@@ -2231,6 +2827,508 @@ test("a trigger with once: \"turn\" keeps its own record: an entering neither re
   }
 });
 
+test("a lasting area's trigger may answer its caster's turn (turnOf: \"source\") and come once in the area's life (once: \"area\")", () => {
+  const reasons = trigger => validateActionDefinition({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
+    targeting: {type: "area"}, area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {triggers: [trigger]}}})
+    .errors.map(error => error.path);
+  assert.deepEqual(reasons({on: ["turn.ended"], turnOf: "source", once: "area", action: BURNING}), []);
+  assert.deepEqual(reasons({on: ["turn.ended"], turnOf: "caster", action: BURNING}), ["area.persistence.triggers.0.turnOf"]);
+  assert.deepEqual(reasons({on: ["turn.ended"], once: "life", action: BURNING}), ["area.persistence.triggers.0.once"]);
+});
+
+test("a caster-turn trigger (turnOf: \"source\") acts as its caster's turn ends, one Action for every creature in the area, never on theirs", async t => {
+  const pulse = {on: ["turn.ended"], turnOf: "source", action: {...BURNING, id: "action:pulse"}};
+  const {targetActor, targetToken, far, farToken, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [pulse]});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(targetActor.system.resources.health.value, 24, "the cast's own burst");
+  farToken.getOccupiedGridSpaceOffsets = () => [{i: 3, j: 0}]; // a second creature in the area
+  const health = () => [targetActor.system.resources.health.value, far.system.resources.health.value];
+  assert.deepEqual(await endTurn(areas, game, targetToken, 0), [], "a creature in it ending its own turn: nothing");
+  assert.equal((await endTurn(areas, game, sourceToken, 0)).length, 1, "one Action for both");
+  assert.deepEqual(health(), [20, 26]);
+  assert.deepEqual(await endTurn(areas, game, sourceToken, 0), [], "once a turn");
+  game.combat.turn = 1;
+  await endTurn(areas, game, sourceToken, 1);
+  assert.deepEqual(health(), [16, 22], "its next turn, again");
+  farToken.elevation = 30;
+  game.combat.turn = 2;
+  await endTurn(areas, game, sourceToken, 2);
+  assert.deepEqual(health(), [12, 22], "a flyer above its band is left out");
+});
+
+test("a self-targeted caster-turn trigger with once: \"area\" acts on its caster once: at once with no combat turn, else as its turn ends", async t => {
+  const opens = {on: ["turn.ended"], turnOf: "source", once: "area", action: {...BURNING, id: "action:opens", targeting: {type: "self"}}};
+  for ( const fighting of [false, true] ) {
+    const {sourceActor, targetActor, sourceToken, scene, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [opens]});
+    sourceActor.system.resources.health = {value: 20, max: 20};
+    if ( fighting ) game.combats = [{...game.combat, started: true, combatants: [{tokenId: sourceToken.id, sceneId: scene.id}]}];
+    await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+    assert.equal(sourceActor.system.resources.health.value, fighting ? 20 : 16, fighting ? "a Combatant waits for its turn" : "at once");
+    await endTurn(areas, game, sourceToken, 0);
+    assert.equal(sourceActor.system.resources.health.value, 16, `on its caster, outside the area (fighting ${fighting})`);
+    assert.equal(targetActor.system.resources.health.value, 24, "not on the creature in it: the cast's burst only");
+    game.combat.turn = 1;
+    await endTurn(areas, game, sourceToken, 1);
+    assert.equal(sourceActor.system.resources.health.value, 16, "never again");
+    assert.equal(scene.regions[0].flags.wildpath.area.applied["area-0"], fighting ? "combat-1:1:0" : "area");
+  }
+});
+
+test("a caster-turn trigger finds its area gone once an earlier one ended it, and answers no more", async t => {
+  const triggers = ["first", "second"].map(id => ({on: ["turn.ended"], turnOf: "source", action: {...BURNING, id: `action:${id}`}}));
+  const {scene, targetActor, sourceToken, player, areas, intent, game, gm} = lastingAreaFixture(t, {triggers});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const resolve = gm.resolveAuthorityAction;
+  gm.resolveAuthorityAction = async options => { await scene.regions[0]?.delete(); return resolve.call(gm, options); };
+  assert.equal((await endTurn(areas, game, sourceToken, 0)).length, 1);
+  assert.equal(targetActor.system.resources.health.value, 20, "the first acts; the second does not");
+});
+
+test("a caster-turn trigger that breaks its caster's concentration ends the area's later triggers before its Region goes", async t => {
+  const triggers = ["first", "second"].map(id => ({on: ["turn.ended"], turnOf: "source", action: {...BURNING, id: `action:${id}`}}));
+  const {scene, targetActor, sourceToken, player, areas, intent, game, gm} = lastingAreaFixture(t, {triggers, concentration: true});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  // The Action returns as it completes; the area is deleted only by its follow-ups after that (afterResolution).
+  const resolve = gm.resolveAuthorityAction;
+  gm.resolveAuthorityAction = options => resolve.call(gm, {...options, onComplete: ({state, ...rest}) => options.onComplete({...rest,
+    state: {...state, results: {...state.results, concentrationResolution: {checks: {breakEvents: [{sourceRef: "token:source-token"}]}}}}})});
+  assert.equal((await endTurn(areas, game, sourceToken, 0)).length, 1);
+  assert.equal(scene.regions.length, 1, "its Region is still there");
+  assert.equal(targetActor.system.resources.health.value, 20, "the first acts; the second does not");
+});
+
+test("a caster-turn trigger whose ends.concentration reaches its caster ends the area's later triggers; one reaching others does not", async t => {
+  const second = {on: ["turn.ended"], turnOf: "source", action: {...BURNING, id: "action:second"}};
+  // A self trigger deals no damage unless `hurts`: a concentrating caster it hurt would wait on a check nobody answers.
+  const first = (self, ends, {hurts=!self}={}) => ({on: ["turn.ended"], turnOf: "source", action: {...BURNING, id: "action:first",
+    ...(self ? {targeting: {type: "self"}} : {}), ...(hurts ? {} : {damage: []}), ...(ends ? {ends} : {})}});
+  const run = async (trigger, status=null) => {
+    const {sourceActor, targetActor, sourceToken, scene, player, areas, intent, game, gm} = lastingAreaFixture(t,
+      {triggers: [trigger, second], concentration: true});
+    sourceActor.system.resources.health = {value: 20, max: 20};
+    await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+    // Its marker, read as a document when the caster is a target (its concentration context).
+    for ( const effect of sourceActor.effects ) effect.toObject = () => ({name: effect.name, flags: structuredClone(effect.flags)});
+    // `status`: the first trigger's Action as returned failed, with a broken check too.
+    if ( status ) {
+      const resolve = gm.resolveAuthorityAction;
+      gm.resolveAuthorityAction = options => resolve.call(gm, {...options, onComplete: ({state, ...rest}) => options.onComplete({...rest,
+        state: (state.actionDefinition?.id === "action:first") ? {...state, status, results: {...state.results,
+          concentrationResolution: {checks: {breakEvents: [{sourceRef: "token:source-token"}]}}}} : state})});
+    }
+    await endTurn(areas, game, sourceToken, 0);
+    return {regions: scene.regions.length, health: targetActor.system.resources.health.value};
+  };
+  // The runtime ends it only after the Action returns (endBrokenConcentration), so the Region is still there.
+  assert.deepEqual(await run(first(true, {concentration: true})), {regions: 1, health: 24}, "the caster's own: the second does not act");
+  assert.deepEqual(await run(first(false, {concentration: true})), {regions: 1, health: 16}, "the creatures in it only: the second acts");
+  assert.deepEqual(await run(first(true, null)), {regions: 1, health: 20}, "no ends: the second acts");
+  // A first trigger that did not complete ran no follow-ups, so it broke nothing (ends.concentration's or a check's).
+  assert.deepEqual(await run(first(true, {concentration: true}, {hurts: true})), {regions: 1, health: 20},
+    "cancelled at its caster's unanswered concentration check: the second acts");
+  assert.deepEqual(await run(first(true, {concentration: true}), "failed"), {regions: 1, health: 20}, "a failed one: the second acts");
+  const reasons = ends => validateActionDefinition({...BURNING, ends}).errors.map(error => error.path);
+  assert.deepEqual(reasons({concentration: true, on: "failure"}), []);
+  assert.deepEqual(reasons({concentration: "yes", on: "failed"}), ["ends.on", "ends.concentration"]);
+});
+
+test("an area Action ends a lasting area its area reaches that names it in endsWhenReached, never the area it leaves itself", async t => {
+  // The burst deals fire (untagged); its lasting area is ended by fire, as webs are.
+  const {scene, sourceActor, player, intent, game} = lastingAreaFixture(t, {persistence: {endsWhenReached: [{actions: {tagsAny: ["damage:fire"]}}]}});
+  const staged = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 125, y: 25}]}}, senderUserId: "player-a", game});
+  assert.deepEqual([staged.options.areaFootprints.sceneId, staged.options.areaFootprints.footprints.map(footprint => footprint.fields)],
+    [scene.id, [staged.options.persistentArea.footprint.fields]], "the options carry where its area lay");
+  const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  const [first] = scene.regions;
+  assert.deepEqual(first.flags.wildpath.area.persistence.endsWhenReached, [{actions: {tagsAny: ["damage:fire"]}}], "kept on its flag");
+  sourceActor.system.resources.action.value = 1;
+  const again = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.equal(scene.regions.length, 1, "the second burst's fire ended the first area");
+  assert.notEqual(scene.regions[0], first, "and left its own");
+});
+
+test("a caster-turn trigger that ends another area of its caster's leaves that area untouched", async t => {
+  const triggers = [{on: ["turn.ended"], turnOf: "source", action: BURNING}];
+  const {scene, sourceActor, targetActor, sourceToken, player, areas, intent, game, gm} = lastingAreaFixture(t, {triggers});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  sourceActor.system.resources.action.value = 1;
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [, second] = scene.regions;
+  const update = second.update;
+  second.update = function(changes) {
+    if ( !scene.regions.includes(this) ) throw new Error("a deleted Region");
+    return update.call(this, changes);
+  };
+  const health = targetActor.system.resources.health.value;
+  const resolve = gm.resolveAuthorityAction;
+  gm.resolveAuthorityAction = async options => {
+    if ( scene.regions.includes(second) ) await second.delete();
+    return resolve.call(gm, options); };
+  assert.equal((await endTurn(areas, game, sourceToken, 0)).length, 1);
+  assert.equal(targetActor.system.resources.health.value, health - 4, "the first area's trigger alone");
+});
+
+test("a repeating self-targeted caster-turn trigger keeps its own record and acts in an area that spares its caster", async t => {
+  const tick = {on: ["turn.ended"], turnOf: "source", action: {...BURNING, id: "action:tick", targeting: {type: "self"}}};
+  const {scene, sourceActor, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [tick], affects: "enemies"});
+  sourceActor.system.resources.health = {value: 20, max: 20};
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  // The caster's shared record already spent this turn (burned entering its own area).
+  scene.regions[0].flags.wildpath.area.applied[sourceToken.id] = "combat-1:1:0";
+  await endTurn(areas, game, sourceToken, 0);
+  assert.equal(sourceActor.system.resources.health.value, 16);
+  game.combat.turn = 1;
+  await endTurn(areas, game, sourceToken, 1);
+  assert.equal(sourceActor.system.resources.health.value, 12, "again its next turn");
+});
+
+test("an area's clock ticks on its caster's turn start, once a turn and never on another's; its triggers read the new age (area.ticks)", async t => {
+  // A homebrew rising flood: 1 + its age in damage on each of its caster's turn starts.
+  const grow = {on: ["turn.started"], turnOf: "source", action: {...BURNING, id: "action:grow", damage: [{id: "flood", damageType: "cold",
+    provenance: "spell-base", expression: {type: "add", terms: [{type: "constant", value: 1}, {type: "context", path: "area.ticks"}]}}]}};
+  const {scene, targetActor, targetToken, sourceToken, player, areas, intent, game} = lastingAreaFixture(t,
+    {triggers: [grow], persistence: {clock: {}}});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(targetActor.system.resources.health.value, 24, "the cast's own burst");
+  const flag = () => scene.regions[0].flags.wildpath.area;
+  assert.deepEqual(flag().persistence.clock, {}, "its Region keeps the clock");
+  const startTurn = (token, turn) => areas.onTurn("turn.started", {combatant: {token, combat: game.combat},
+    context: {round: game.combat.round, turn}});
+  await startTurn(targetToken, 1);
+  assert.equal(flag().clock, undefined, "another creature's turn: no tick");
+  await startTurn(sourceToken, 0);
+  assert.deepEqual(flag().clock, {seconds: 6, last: "combat-1:1:0"});
+  assert.equal(targetActor.system.resources.health.value, 22, "1 + 1 tick");
+  await startTurn(sourceToken, 0);
+  assert.deepEqual([flag().clock.seconds, targetActor.system.resources.health.value], [6, 22], "the same turn again: no tick, no run");
+  game.combat.round = 2;
+  await startTurn(sourceToken, 0);
+  assert.equal(targetActor.system.resources.health.value, 19, "1 + 2 ticks");
+  assert.equal((await endTurn(areas, game, sourceToken, 0)).length, 0);
+  assert.equal(flag().clock.seconds, 12, "a turn.started clock ignores the turn end");
+});
+
+test("a creature's own turn-start trigger reads its area's age as its caster's last turn left it (area.ticks)", async t => {
+  const grow = {on: ["turn.started"], action: {...BURNING, id: "action:grow", damage: [{id: "flood", damageType: "cold",
+    provenance: "spell-base", expression: {type: "add", terms: [{type: "constant", value: 1}, {type: "context", path: "area.ticks"}]}}]}};
+  const {targetActor, targetToken, sourceToken, player, areas, intent, game} = lastingAreaFixture(t,
+    {triggers: [grow], persistence: {clock: {}}});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const startTurn = (token, turn) => areas.onTurn("turn.started", {combatant: {token, combat: game.combat},
+    context: {round: game.combat.round, turn}});
+  await startTurn(sourceToken, 0);
+  const health = targetActor.system.resources.health.value;
+  await startTurn(targetToken, 1);
+  assert.equal(targetActor.system.resources.health.value, health - 2, "1 + 1 tick, on its own turn");
+});
+
+test("a clock at turn.ended ticks as its caster's turn ends; a trigger's ticks gate stages the area's life (a storm's rounds)", async t => {
+  const stage = (id, ticks, value) => ({on: ["turn.ended"], turnOf: "source", ticks, action: {...BURNING, id: `action:${id}`,
+    damage: [{id, expression: {type: "constant", value}, damageType: "fire", provenance: "spell-base"}]}});
+  const {targetActor, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {persistence: {clock: {at: "turn.ended"}},
+    triggers: [stage("second", {from: 1, to: 1}, 4), stage("later", {from: 2}, 1), stage("unaged", {to: 0}, 10)]});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(targetActor.system.resources.health.value, 24, "the cast's own burst");
+  const healths = [];
+  for ( const round of [1, 2, 3] ) {
+    game.combat.round = round;
+    await areas.onTurn("turn.started", {combatant: {token: sourceToken, combat: game.combat}, context: {round, turn: 0}});
+    await endTurn(areas, game, sourceToken, 0);
+    healths.push(targetActor.system.resources.health.value);
+  }
+  assert.deepEqual(healths, [20, 19, 18], "the first turn end is tick 1: the second stage once, then the later one; tick 0 never comes");
+});
+
+test("a lasting area's trigger that refines its targets asks its caster's player, not the GM; one without a policy asks no one (AL P10)", async t => {
+  const refining = {type: "multiple", required: true, count: 1, refinementPolicy: {requiresSelection: true}};
+  // Whoever is asked spares the target ("one creature of your choice in it").
+  const run = async (trigger, act) => {
+    const asked = [];
+    const fixture = lastingAreaFixture(t, {triggers: [trigger], refine: (userId, request) => {
+      asked.push([userId, request.type]);
+      const spared = request.payload.candidates.find(candidate => candidate.target?.tokenId === "target-token");
+      return {decisions: [{operation: "deselect", targetId: spared.id}]};
+    }});
+    await fixture.player.declareActionIntent({...fixture.intent, area: {points: [{x: 125, y: 25}]}});
+    // The bystander walks in beside the target after the cast's burst.
+    fixture.farToken.getOccupiedGridSpaceOffsets = () => [{i: 3, j: 0}];
+    const states = await act(fixture);
+    return [asked, states.map(state => state?.status), fixture.targetActor.system.resources.health.value,
+      fixture.far.system.resources.health.value];
+  };
+  // Its caster's turn: one Action for everyone in it (runGroup), its player keeping one of the two.
+  const storm = {on: ["turn.ended"], turnOf: "source", action: {...BURNING, id: "action:pick", targeting: refining}};
+  assert.deepEqual(await run(storm, ({areas, game, sourceToken}) => endTurn(areas, game, sourceToken, 0)),
+    [[["player-a", "target-refinement"]], ["completed"], 24, 26], "the target spared, the bystander burned");
+  // A creature's own turn in it (runOne): that creature alone. One its caster may spare (`minSelections: 0`) is asked of the
+  // caster's player and spared, the Action completing on no one.
+  const own = {on: ["turn.started"], action: {...BURNING, id: "action:own",
+    targeting: {...refining, refinementPolicy: {requiresSelection: true, minSelections: 0}}}};
+  const ownTurn = ({areas, targetToken}) => areas.onTurn("turn.started", {combatant: {token: targetToken}});
+  assert.deepEqual(await run(own, ownTurn), [[["player-a", "target-refinement"]], ["completed"], 24, 30], "spared");
+  // One that must keep its count (1 of the 1 given) leaves no choice: nobody is asked and it burns.
+  assert.deepEqual(await run({...own, action: {...own.action, targeting: refining}}, ownTurn), [[], ["completed"], 20, 30]);
+  // Without a refinementPolicy nobody is asked and everyone in it burns, as before.
+  assert.deepEqual(await run({...storm, action: BURNING}, ({areas, game, sourceToken}) => endTurn(areas, game, sourceToken, 0)),
+    [[], ["completed"], 20, 26]);
+  // A pick on a trigger whose effect lasts only while in the area is refused: that Action runs once per creature (runGroup).
+  const held = {...storm, action: {...storm.action, effects: [{id: "stuck", type: "condition", conditionId: "restrained", metadata: {endsWhen: "leavesArea"}}]}};
+  const {action} = lastingAreaFixture(t, {triggers: [held]});
+  assert.deepEqual(validateActionDefinition(action.system.definition).errors.map(error => error.path),
+    ["area.persistence.triggers.0.action.targeting.refinementPolicy"]);
+});
+
+test("a choice keeps a lasting area's trigger by its id: the area holds and runs only the kept one and those it does not list (S2, AL P4)", async t => {
+  const stage = (id, value) => ({...(id ? {id} : {}), on: ["turn.ended"], turnOf: "source", action: {...BURNING, id: `action:${id ?? "always"}`,
+    damage: [{id: `${id ?? "always"}-damage`, expression: {type: "constant", value}, damageType: "fire", provenance: "spell-base"}]}});
+  const {scene, targetActor, sourceToken, player, areas, intent, game, action} = lastingAreaFixture(t,
+    {triggers: [stage("flames", 4), stage("frost", 2), stage(null, 1)]});
+  action.system.definition.configuration = [{id: "pick", type: "option", label: "Pick", required: true,
+    options: [{id: "flames", label: "Flames", value: "flames"}, {id: "frost", label: "Frost", value: "frost"}],
+    effects: [{type: "keepEffect", effectIds: ["flames", "frost"]}]}];
+  assert.deepEqual(validateActionDefinition(action.system.definition).errors, []);
+  const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}, configuration: {choices: {pick: "frost"}}});
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  assert.equal(targetActor.system.resources.health.value, 24, "the cast's own burst");
+  assert.deepEqual(scene.regions[0].flags.wildpath.area.persistence.triggers.map(trigger => trigger.id ?? null), ["frost", null]);
+  await endTurn(areas, game, sourceToken, 0);
+  assert.equal(targetActor.system.resources.health.value, 21, "the kept 2 and the unlisted 1; never the dropped 4");
+  assert.equal(action.system.definition.area.persistence.triggers.length, 3, "its Item keeps all three");
+  // A trigger's id is a non-empty string, as keepEffect lists it.
+  const withId = id => ({...action.system.definition, area: {...action.system.definition.area, persistence: {
+    ...action.system.definition.area.persistence, triggers: [{...stage(null, 1), id}]}}});
+  assert.deepEqual([3, "", " "].map(id => validateActionDefinition(withId(id)).errors.map(error => error.path)),
+    [["area.persistence.triggers.0.id"], ["area.persistence.triggers.0.id"], ["area.persistence.triggers.0.id"]]);
+});
+
+/** Each clock or shape update's operation on a Region, so a test sees whether each is marked as no GM drag (areaMove). */
+const recordUpdates = region => {
+  const operations = [];
+  const update = region.update;
+  region.update = function(changes, operation) {
+    if ( ("shapes" in changes) || ("flags.wildpath.area.clock" in changes) ) operations.push(operation);
+    return update.call(this, changes, operation);
+  };
+  return operations;
+};
+const startCasterTurn = (areas, game, token, round) => {
+  game.combat.round = round;
+  return areas.onTurn("turn.started", {combatant: {token, combat: game.combat}, context: {round, turn: 0}});
+};
+
+test("a clock's resize grows an emanation each tick up to its max, redrawn and entering whom it reaches; no update is a GM drag", async t => {
+  // Eversmoking Bottle's smoke, by the round: 5 ft, then 15, then 25 (the far creature, 25 ft off), then no further.
+  const {scene, far, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {shape: "emanation",
+    triggers: [{on: ["area.entered"], action: BURNING}], persistence: {clock: {resize: {size: 10, max: 25}}}});
+  await player.declareActionIntent({...intent, area: {points: []}});
+  const [region] = scene.regions;
+  const operations = recordUpdates(region);
+  const flag = () => region.flags.wildpath.area;
+  const sizes = [];
+  const drawn = [];
+  for ( const round of [1, 2, 3] ) {
+    await startCasterTurn(areas, game, sourceToken, round);
+    sizes.push(flag().size);
+    drawn.push(region.shapes[0].offsets.length === areaFields(flag(), scene).length);
+  }
+  assert.deepEqual(sizes, [15, 25, 25], "10 ft a tick, kept at its max");
+  assert.deepEqual(drawn, [true, true, true], "its Region drawn as it now is");
+  assert.ok(region.shapes[0].offsets.length > 8, "wider than the 5-ft ring it was cast as");
+  assert.equal(far.system.resources.health.value, 26, "the far creature entered once it reached it, and only then");
+  assert.ok(operations.length && operations.every(operation => operation?.wildpath?.areaMove === true),
+    "every clock update is the area's own move, not a GM drag (onRegionUpdated)");
+});
+
+test("a clock's resize ends an area at a size of 0 or a top at its bottom; its ends ends it at that many ticks", async t => {
+  const ended = async (options, rounds) => {
+    const {scene, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [], ...options});
+    await player.declareActionIntent({...intent, area: {points: options.shape === "emanation" ? [] : [{x: 125, y: 25}]}});
+    const [region] = scene.regions;
+    const standing = [];
+    for ( const round of Array.from({length: rounds}, (_, index) => index + 1) ) {
+      await startCasterTurn(areas, game, sourceToken, round);
+      standing.push(scene.regions.includes(region) ? (region.flags.wildpath.area.band.top ?? region.flags.wildpath.area.size) : null);
+    }
+    return [standing, region];
+  };
+  const [shrinking] = await ended({shape: "emanation", persistence: {clock: {resize: {size: -5}}}}, 2);
+  assert.deepEqual(shrinking, [null, null], "a 5-ft aura shrinking 5 ft a tick ends at its first");
+  const [sinking, wall] = await ended({persistence: {elevation: {bottom: 0, top: 20}, clock: {resize: {top: -10}}}}, 2);
+  assert.deepEqual(sinking, [10, null], "its top falls 10 ft a tick, and at its bottom it ends");
+  assert.equal(wall.elevation.top, 10, "its Region's top fell with it");
+  const [fused] = await ended({persistence: {clock: {ends: 2}}}, 3);
+  assert.deepEqual(fused, [0, null, null], "a fuse of two ticks");
+});
+
+test("a minute clock ticks on world time outside its caster's combat, 24 ticks a change at most; a round clock never does", async t => {
+  const aged = async (clock, changes, {fighting=false, gm=true}={}) => {
+    const {scene, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [], persistence: {clock}});
+    await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+    const [region] = scene.regions;
+    const operations = recordUpdates(region);
+    if ( fighting ) game.combats = [{...game.combat, started: true, combatants: [{tokenId: sourceToken.id, sceneId: scene.id}]}];
+    if ( !gm ) game.user = game.users.get("player-a");
+    for ( const seconds of changes ) await areas.onWorldTime(seconds);
+    assert.ok(operations.every(operation => operation?.wildpath?.areaMove === true));
+    return scene.regions.includes(region) ? areaTicks(region.flags.wildpath.area) : null;
+  };
+  const MINUTE = {every: {value: 1, units: "minutes"}};
+  assert.equal(await aged(MINUTE, [30, 30, 60]), 2, "a minute a tick, carried across changes");
+  assert.equal(await aged(MINUTE, [3600]), 24, "an hour's jump: 24 ticks, the rest dropped");
+  assert.equal(await aged({}, [3600]), 0, "a round clock counts its caster's turns only");
+  assert.equal(await aged(MINUTE, [600], {fighting: true}), 0, "its caster in a started combat: its turns count instead");
+  assert.equal(await aged(MINUTE, [600], {gm: false}), 0, "only the active GM counts");
+  assert.equal(await aged({...MINUTE, ends: 10}, [300, 300]), null, "a bottle's smoke dispersing after 10 minutes");
+});
+
+/** An area.ended trigger dealing 1 + the area's age (a homebrew fused bomb; Delayed Blast Fireball's explosion). */
+const BURST_AT_END = {on: ["area.ended"], action: {...BURNING, id: "action:explode", damage: [{id: "blast", damageType: "fire",
+  provenance: "spell-base", expression: {type: "add", terms: [{type: "constant", value: 1}, {type: "context", path: "area.ticks"}]}}]}};
+
+test("an area's end answers area.ended once, with its age, after its light is gone; nothing before it ends", async t => {
+  const {scene, targetActor, far, sourceToken, player, gm, areas, intent, game} = lastingAreaFixture(t,
+    {triggers: [BURST_AT_END], persistence: {clock: {at: "turn.ended"}}, light: {bright: 20, dim: 40}});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(targetActor.system.resources.health.value, 24, "the cast's own burst");
+  for ( const round of [1, 2] ) {
+    game.combat.round = round;
+    await endTurn(areas, game, sourceToken, 0);
+  }
+  assert.equal(targetActor.system.resources.health.value, 24, "it waits for its end");
+  const [region] = scene.regions;
+  assert.equal(scene.lights.size, 1);
+  const lightsWhenRun = [];
+  const resolve = gm.resolveAuthorityAction;
+  gm.resolveAuthorityAction = async options => {
+    lightsWhenRun.push(scene.lights.size);
+    return resolve.call(gm, options); };
+  await endArea(areas, region);
+  assert.deepEqual(lightsWhenRun, [0], "one Action, once its light has gone");
+  assert.equal(targetActor.system.resources.health.value, 21, "1 + 2 ticks");
+  assert.equal(far.system.resources.health.value, 30, "outside it, untouched");
+});
+
+test("area.ended: a spent budget's end still answers it; a pending opening, a Scene gone and an emanation's lost anchor answer nothing", async t => {
+  const ended = async (setup, shape="radial") => {
+    const fixture = lastingAreaFixture(t, {shape, triggers: [BURST_AT_END], persistence: {budget: {damage: 5}}});
+    await fixture.player.declareActionIntent({...fixture.intent, area: {points: (shape === "emanation") ? [] : [{x: 125, y: 25}]}});
+    const [region] = fixture.scene.regions;
+    setup(region.flags.wildpath.area, fixture);
+    await endArea(fixture.areas, region);
+    return fixture.targetActor.system.resources.health.value;
+  };
+  assert.equal(await ended(flag => { flag.dealt = 5; }), 23, "its budget dealt in all: its end, as any, explodes (1 + 0 ticks)");
+  assert.equal(await ended(flag => { flag.pending = true; }), 24, "an opening never opened");
+  assert.equal(await ended((flag, {game, scene}) => game.scenes.delete(scene.id)), 24, "its Scene deleted");
+  assert.equal(await ended((flag, {scene, sourceToken}) => scene.tokens.splice(scene.tokens.indexOf(sourceToken), 1), "emanation"), 24,
+    "the Token it surrounded is gone");
+});
+
+/** A glyph of `springs` (Symbol's, a homebrew rune trap): its trigger, with no Action by default, only springs it. */
+const glyph = ({leaves=null, springs=1, trigger={on: ["area.entered"]}}={}) => ({triggers: [trigger],
+  persistence: {budget: {springs, ...(leaves ? {leaves} : {})}}});
+/** What the glyph leaves: a 15-ft radial area lasting 2 rounds that burns everyone in it as it appears. */
+const EMBERS = {shape: "radial", size: {value: 15, unit: "ft"}, persistence: {duration: {unit: "round", value: 2},
+  triggers: [{on: ["area.created"], action: BURNING}]}};
+const health = actor => actor.system.resources.health.value;
+
+test("a glyph springs once on an action-less trigger, ends, and leaves a radial area at its center that burns everyone in it and expires", async t => {
+  const {scene, targetActor, far, farToken, player, areas, intent, game} = lastingAreaFixture(t, glyph({leaves: EMBERS}));
+  // On field (4,0): its 5 ft covers the far creature at (5,0), not the target at (1,0).
+  await player.declareActionIntent({...intent, area: {points: [{x: 225, y: 25}]}});
+  assert.deepEqual([health(targetActor), health(far)], [30, 24], "the cast's own burst");
+  const [region] = scene.regions;
+  const flag = region.flags.wildpath.area;
+  assert.deepEqual(flag.persistence.budget, {damage: 0, springs: 1, leaves: EMBERS}, "the Region keeps its springs and what it leaves");
+  // What it leaves acting on the mover is the step's result, so a voluntary move stops there (resolveAreaCrossings).
+  assert.equal((await areas.apply(region, flag, farToken, "area.entered")).length, 1, "stepped on, only its leavings act");
+  assert.equal(region.flags.wildpath.area.sprung, 1);
+  assert.equal(scene.regions.length, 1);
+  const [left] = scene.regions;
+  assert.notEqual(left, region, "the glyph is gone, its leavings in its place");
+  assert.deepEqual([health(targetActor), health(far)], [26, 20], "everyone in 15 ft of its center burns as it appears");
+  const area = left.flags.wildpath.area;
+  assert.deepEqual([area.shape, area.size, area.parentRegionId ?? null, area.castLevel, area.band, area.sourceTokenId],
+    ["radial", 15, null, flag.castLevel, flag.band, "source-token"], "standing alone, its caster's, at its band and cast level");
+  assert.deepEqual([areaExpired(area, {...game.combat, round: 2}), areaExpired(area, {...game.combat, round: 3})], [false, true],
+    "its rounds count in its caster's combat, so it expires");
+  assert.deepEqual(await areas.apply(region, flag, farToken, "area.entered"), [], "spent, the glyph answers nothing more");
+  assert.deepEqual([scene.regions.length, health(far)], [1, 20], "and leaves nothing again");
+});
+
+test("what a glyph leaves works out a duration that is a ValueExpression as it appears, so it still expires", async t => {
+  // Its fixture casts at no level, so a plain product stands in for a cast-level or class-level expression.
+  const leaves = {...EMBERS, persistence: {...EMBERS.persistence, duration: {unit: "round", value: {type: "multiply", terms: [2, 3]}}}};
+  const {scene, farToken, player, areas, intent} = lastingAreaFixture(t, glyph({leaves}));
+  await player.declareActionIntent({...intent, area: {points: [{x: 225, y: 25}]}});
+  const [region] = scene.regions;
+  const flag = region.flags.wildpath.area;
+  await areas.apply(region, flag, farToken, "area.entered");
+  assert.notEqual(scene.regions[0], region);
+  assert.deepEqual(scene.regions[0].flags.wildpath.area.persistence.duration, {unit: "round", value: 6},
+    "a number areaExpired reads");
+});
+
+test("a glyph whose last spring also deals the last of its damage budget still leaves its area", async t => {
+  const {scene, targetActor, far, farToken, player, areas, intent} = lastingAreaFixture(t, {triggers: [{on: ["area.entered"], action: BURNING}],
+    persistence: {budget: {damage: 4, springs: 1, leaves: EMBERS}}});
+  await player.declareActionIntent({...intent, area: {points: [{x: 225, y: 25}]}});
+  const [region] = scene.regions;
+  assert.equal((await areas.apply(region, region.flags.wildpath.area, farToken, "area.entered")).length, 2, "its own burn, then its leavings'");
+  assert.equal(scene.regions.length, 1);
+  assert.notEqual(scene.regions[0], region, "its leavings stand in its place");
+  assert.deepEqual([health(targetActor), health(far)], [26, 16], "the mover burns twice, the target once as the leavings appear");
+});
+
+test("two creatures stepping onto a one-spring glyph at once spring it once (its count is queued per area)", async t => {
+  const {scene, targetActor, far, targetToken, farToken, player, areas, intent} = lastingAreaFixture(t,
+    glyph({trigger: {on: ["area.entered"], action: BURNING}}));
+  await player.declareActionIntent({...intent, area: {points: [{x: 225, y: 25}]}});
+  const [region] = scene.regions;
+  // A server round trip: one step's count is not back on the Region before the other step reads it.
+  const write = region.update;
+  region.update = async function (changes, operation) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return write.call(this, changes, operation);
+  };
+  const flag = region.flags.wildpath.area;
+  const states = await Promise.all([targetToken, farToken].map(token => areas.apply(region, flag, token, "area.entered")));
+  assert.deepEqual(states.map(list => list.length), [1, 0], "the first burns, the second finds it spent");
+  assert.deepEqual([health(targetActor), health(far), scene.regions.length], [26, 24, 0], "and it ended");
+});
+
+test("a glyph ended before it springs leaves nothing; one spring on a caster's turn passes the creatures after it by", async t => {
+  const dispelled = lastingAreaFixture(t, glyph({leaves: EMBERS}));
+  await dispelled.player.declareActionIntent({...dispelled.intent, area: {points: [{x: 225, y: 25}]}});
+  const [region] = dispelled.scene.regions;
+  await endArea(dispelled.areas, region);
+  await dispelled.areas.apply(region, region.flags.wildpath.area, dispelled.farToken, "area.entered");
+  assert.deepEqual([dispelled.scene.regions.length, health(dispelled.targetActor)], [0, 30], "Dispel Magic first: no leavings");
+
+  const {scene, targetActor, far, farToken, sourceToken, player, areas, intent, game} = lastingAreaFixture(t,
+    glyph({trigger: {on: ["turn.ended"], turnOf: "source", action: BURNING}}));
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  farToken.getOccupiedGridSpaceOffsets = () => [{i: 3, j: 0}];
+  assert.equal((await endTurn(areas, game, sourceToken, 0)).length, 1, "one Action");
+  assert.deepEqual([health(targetActor), health(far), scene.regions.length], [20, 30, 0],
+    "the target (the cast's 6, then 4) springs it; the creature after it is passed by, and it ended");
+});
+
+test("a caster-turn trigger giving what it holds only while in the area resolves once per creature, each stamped with its Region", async t => {
+  const webs = {on: ["turn.ended"], turnOf: "source", action: {schemaVersion: 1, id: "action:webs", label: "Webs", costs: {allOf: []},
+    effects: [{id: "stuck", type: "condition", conditionId: "restrained", metadata: {endsWhen: "leavesArea"}}]}};
+  const {scene, targetActor, far, farToken, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [webs]});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  farToken.getOccupiedGridSpaceOffsets = () => [{i: 3, j: 0}];
+  assert.equal((await endTurn(areas, game, sourceToken, 0)).length, 2, "one Action per creature");
+  for ( const actor of [targetActor, far] ) {
+    assert.deepEqual([...actor.effects].filter(effect => effect.system?.type === "restrained")
+      .map(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.regionId), [scene.regions[0].id]);
+  }
+});
+
 test("once per turn keys a move on the creature's own combat, as its turn does, not the one the GM's tracker shows", async t => {
   const {scene, targetActor, targetToken, player, areas, intent, game} = lastingAreaFixture(t, {on: ["area.entered", "turn.started"]});
   await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
@@ -2253,6 +3351,18 @@ test("a Heavily Obscured lasting area (Fog Cloud) hides a creature in it from si
   assert.equal(heavilyObscuredAt(targetToken), false, "an area that doesn't obscure hides nothing");
   region.flags.wildpath.area.persistence.obscures = "heavily";
   assert.deepEqual([heavilyObscuredAt(targetToken), heavilyObscuredAt(farToken)], [true, false]);
+  const {areaObscurityAt} = await import("../module/adapters/foundry-v14-persistent-areas.mjs");
+  const {obscurityAt} = await import("../module/adapters/foundry-v14-senses.mjs");
+  assert.deepEqual([areaObscurityAt(targetToken), obscurityAt(targetToken), obscurityAt(farToken)], ["heavily", "heavily", null]);
+  // A Lightly Obscured area (Web) hides no one, but obscures a creature in it in Bright Light (Nature's Mantle).
+  region.flags.wildpath.area.persistence.obscures = "lightly";
+  assert.deepEqual([heavilyObscuredAt(targetToken), areaObscurityAt(targetToken), obscurityAt(targetToken), obscurityAt(farToken)],
+    [false, "lightly", "lightly", null]);
+  region.flags.wildpath.area.persistence.obscures = "heavily";
+  // Its area's flag keeps either degree it was cast with.
+  const web = lastingAreaFixture(t, {obscures: "lightly"});
+  await web.player.declareActionIntent({...web.intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(web.scene.regions[0].flags.wildpath.area.persistence.obscures, "lightly");
   const creature = senses => ({statuses: new Set(), system: {senses}});
   const sight = senses => attackSight({attacker: creature(senses), target: creature({}), attackerToken: farToken, targetToken, distance: 10});
   assert.deepEqual(sight({truesight: 120}), {seesTarget: false, seenByTarget: false, targetHidden: true, attackerHidden: true},
@@ -2289,6 +3399,839 @@ test("moving a lasting area takes its fields and its cast level along, and a cre
   assert.equal(region.flags.wildpath.area.persistence.triggers[0].action.id, BURNING.id, "its triggers go with it");
 });
 
+test("a lasting area's blocks: a list of wall senses, on an area placed where it stays only", () => {
+  const area = (persistence, shape="wall") => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape, size: {value: 30, unit: "ft"}, persistence}});
+  const reasons = (...args) => validateActionDefinition(area(...args)).errors.map(error => error.path);
+  assert.deepEqual(reasons({blocks: ["move", "sight"]}), []);
+  assert.deepEqual([reasons({blocks: ["move", "smell"]}), reasons({blocks: []}), reasons({blocks: "move"})],
+    [["area.persistence.blocks"], ["area.persistence.blocks"], ["area.persistence.blocks"]], "only Wall senses, at least one");
+  assert.deepEqual(reasons({blocks: ["move"]}, "emanation"), ["area.persistence.blocks"], "an emanation moves with its creature");
+  assert.deepEqual(reasons({blocks: ["move"], onObject: "on-object"}, "radial"), ["area.persistence.blocks"], "nor one cast on an object");
+  const summon = {schemaVersion: 1, id: "action:s", label: "S", costs: {allOf: []}, summon: {actorRef: "Actor.x",
+    area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {blocks: ["move"]}}}};
+  assert.ok(validateActionDefinition(summon).errors.some(error => error.path === "summon.area.persistence.blocks"), "nor a summon's carried area");
+});
+
+test("a lasting area's walls: \"open\" only, not beside blocks, on an area placed where it stays only", () => {
+  const area = (persistence, shape="line") => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape, size: {value: 30, unit: "ft"}, persistence}});
+  const reasons = (...args) => validateActionDefinition(area(...args)).errors.map(error => error.path);
+  assert.deepEqual(reasons({walls: "open"}), []);
+  assert.deepEqual([reasons({walls: "block"}), reasons({walls: true})], [["area.persistence.walls"], ["area.persistence.walls"]]);
+  assert.deepEqual(reasons({walls: "open", blocks: ["move"]}), ["area.persistence.walls"], "it opens walls or raises its own");
+  assert.deepEqual(reasons({walls: "open"}, "emanation"), ["area.persistence.walls"], "an emanation moves with its creature");
+  assert.deepEqual(reasons({walls: "open", onObject: "on-object"}, "radial"), ["area.persistence.walls"], "nor one cast on an object");
+  const summon = {schemaVersion: 1, id: "action:s", label: "S", costs: {allOf: []}, summon: {actorRef: "Actor.x",
+    area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {walls: "open"}}}};
+  assert.ok(validateActionDefinition(summon).errors.some(error => error.path === "summon.area.persistence.walls"), "nor a summon's carried area");
+});
+
+test("a lasting area's sourceRules are a list of RuleElements the engine knows", () => {
+  const extra = {schemaVersion: 1, id: "hit", type: "ExtraDamage", data: {domains: ["damage"], expression: {type: "dice", number: 2, faces: 8},
+    damageTypes: ["acid", "cold"]}};
+  const reasons = sourceRules => validateActionDefinition({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
+    targeting: {type: "area"}, area: {shape: "emanation", size: {value: 15, unit: "ft"}, persistence: {sourceRules}}}).errors.map(error => error.path);
+  assert.deepEqual([reasons([extra]), reasons(undefined)], [[], []]);
+  assert.deepEqual([reasons(extra), reasons([{schemaVersion: 1, id: "x", type: "Unknown", data: {}}])],
+    [["area.persistence.sourceRules"], ["area.persistence.sourceRules.0"]]);
+});
+
+test("includesSpace is a boolean on an area that surrounds a Token, a size-0 lasting emanation does not need it, and mover is \"anchor\" or \"creature\" on its entering or leaving", () => {
+  const area = (persistence, shape="emanation", size=5) => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []},
+    targeting: {type: "area"}, area: {shape, size: {value: size, unit: "ft"}, persistence}});
+  const reasons = (...args) => validateActionDefinition(area(...args)).errors.map(error => error.path);
+  assert.deepEqual([reasons({includesSpace: true}), reasons({includesSpace: false}), reasons({includesSpace: true, onObject: "o"}, "radial"),
+    reasons({includesSpace: "yes"}), reasons({includesSpace: true}, "radial")],
+  [[], [], [], ["area.persistence.includesSpace"], ["area.persistence.includesSpace"]],
+  "a boolean, true only on an emanation or an area cast on an object");
+  // An area covering nobody still sheds its light and holds concentration (shedLight), so size 0 alone is valid.
+  const light = {light: {bright: 20, dim: 40}, concentration: true};
+  assert.deepEqual([reasons(light, "emanation", 0), reasons({includesSpace: true}, "emanation", 0)], [[], []],
+    "a size-0 lasting emanation that only sheds light from its creature");
+  const summon = {schemaVersion: 1, id: "action:s", label: "S", costs: {allOf: []}, summon: {actorRef: "Actor.x",
+    area: {shape: "emanation", size: {value: 0, unit: "ft"}, persistence: {light: {bright: 10, dim: 20}}}}};
+  assert.deepEqual(validateActionDefinition(summon).errors.filter(error => error.path.startsWith("summon.area")), [], "a summon's carried area of size 0 too");
+  const trigger = (fields, on=["area.entered"]) => ({includesSpace: true, triggers: [{on, action: BURNING, ...fields}]});
+  assert.deepEqual([reasons(trigger({mover: "anchor"})), reasons(trigger({mover: "anchor"}, ["area.exited", "area.entered"])),
+    reasons(trigger({mover: "anchor"}, ["area.entered"]), "radial").filter(path => path.endsWith("mover")),
+    reasons(trigger({mover: "anchor"}, ["area.entered", "turn.started"])), reasons(trigger({mover: "other"})),
+    reasons(trigger({mover: "creature"})), reasons(trigger({mover: "creature"}, ["turn.ended"]))],
+  [[], [], ["area.persistence.triggers.0.mover"], ["area.persistence.triggers.0.mover"], ["area.persistence.triggers.0.mover"],
+    [], ["area.persistence.triggers.0.mover"]],
+  "only \"anchor\" or \"creature\", only on entering or leaving, only on an area that moves with its Token");
+});
+
+/**
+ * A lasting area fixture whose Scene keeps Wall documents and whose Tokens move: each Token's footprint follows its x/y
+ * (50-px fields, field {x, y} the offset {i: x, j: y}) and its update moves it.
+ */
+function walledAreaFixture(t) {
+  const fixture = lastingAreaFixture(t);
+  const {scene} = fixture;
+  const created = scene.createEmbeddedDocuments;
+  scene.walls = [];
+  fixture.log = [];
+  scene.createEmbeddedDocuments = async (type, data) => {
+    if ( type !== "Wall" ) return created(type, data);
+    fixture.log.push("walls");
+    const walls = data.map((source, index) => ({id: `wall-${scene.walls.length + index + 1}`, ...structuredClone(source)}));
+    scene.walls.push(...walls);
+    return walls;
+  };
+  scene.deleteEmbeddedDocuments = async (type, ids) => {
+    assert.equal(type, "Wall");
+    await null; // a database round trip, as Foundry's
+    // Foundry refuses to delete a document that is already gone.
+    assert.ok(ids.every(id => scene.walls.some(wall => wall.id === id)), `no wall is deleted twice: ${ids}`);
+    scene.walls = scene.walls.filter(wall => !ids.includes(wall.id));
+  };
+  scene.updateEmbeddedDocuments = async (type, updates) => {
+    assert.equal(type, "Wall");
+    for ( const {_id, ...changes} of updates ) {
+      const wall = scene.walls.find(entry => entry.id === _id);
+      for ( const [path, value] of Object.entries(changes) ) {
+        const keys = path.split(".");
+        const last = keys.pop();
+        keys.reduce((node, key) => (node[key] ??= {}), wall)[last] = value;
+      }
+    }
+  };
+  Object.assign(scene.grid, {getTopLeftPoint: ({i, j}) => ({x: i * 50, y: j * 50}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 50 * 5})});
+  for ( const token of scene.tokens ) Object.assign(token, {width: 1, height: 1, updates: [],
+    getCenterPoint(data={}) { return {x: (data.x ?? this.x) + 25, y: (data.y ?? this.y) + 25}; },
+    getOccupiedGridSpaceOffsets(data={}) { return [{i: Math.floor((data.x ?? this.x) / 50), j: Math.floor((data.y ?? this.y) / 50)}]; },
+    async update(data, operation) {
+      fixture.log.push(`moved ${this.id}`);
+      this.updates.push({data, operation});
+      Object.assign(this, data);
+    }});
+  return fixture;
+}
+
+/** A Wall of Ice-like area: three fields down column 3, blocking movement and sight. */
+const ICE_WALL = {id: "action:ice-wall", label: "Ice Wall", area: {shape: "wall", size: {value: 15, unit: "ft"},
+  persistence: {duration: {unit: "round", value: 10}, blocks: ["move", "sight"]}}};
+const ICE_FIELDS = [{x: 3, y: 2}, {x: 3, y: 3}, {x: 3, y: 4}];
+
+test("a blocking area (persistence.blocks) pushes the creatures in it aside, then walls its outline; its Region's end removes only its walls", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken, targetToken} = fixture;
+  sourceToken.level = "level-1";
+  Object.assign(targetToken, {x: 150, y: 150, level: "level-1"});
+  scene.walls.push({id: "hand-drawn", c: [0, 0, 0, 50], flags: {}}, {id: "other-area", c: [0, 0, 50, 0], flags: {wildpath: {areaRegion: "region-9"}}});
+  const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition: ICE_WALL,
+    sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  assert.deepEqual(region.flags.wildpath.area.persistence.blocks, ["move", "sight"], "its flag keeps what its walls block");
+  assert.deepEqual(fixture.log, ["moved target-token", "walls"], "the creature steps out before any wall stands");
+  assert.deepEqual(targetToken.updates.map(update => [update.data, update.operation.wildpath.movementKind]), [[{x: 100, y: 100}, "forced"]],
+    "to the nearest free space beside the wall (field 2, 2: not one of its own), as forced movement");
+  const own = scene.walls.filter(wall => wall.flags?.wildpath?.areaRegion === region.id);
+  assert.equal(own.length, 8, "three fields in a column: eight outline edges");
+  assert.deepEqual([...new Set(own.map(wall => [wall.move, wall.sight, wall.light, wall.sound, wall.dir, wall.levels.join()].join()))],
+    ["20,20,0,0,0,level-1"], "two-way, the listed senses only, on the caster's Level");
+  assert.equal(scene.walls.length, 10);
+  await areas.onRegionDeleted(region);
+  assert.deepEqual(scene.walls.map(wall => wall.id), ["hand-drawn", "other-area"], "a hand-drawn wall and another area's stay");
+});
+
+test("a blocking area's walls stand the whole height of its Level: a flier above its band steps out, a creature on another Level stays", async t => {
+  const band = {...ICE_WALL, area: {...ICE_WALL.area, persistence: {...ICE_WALL.area.persistence, elevation: {bottom: 0, top: 10}}}};
+  for ( const [level, moved] of [["level-1", 1], ["level-2", 0]] ) {
+    const {scene, areas, sourceToken, targetToken} = walledAreaFixture(t);
+    sourceToken.level = "level-1";
+    Object.assign(targetToken, {x: 150, y: 150, elevation: 30, level});
+    await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition: band,
+      sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+    assert.equal(targetToken.updates.length, moved, `on ${level}`);
+  }
+});
+
+test("a blocking area pushes no creature on another plane than its caster: an Ethereal one stays, until the caster is Ethereal too", async t => {
+  for ( const [casterStatuses, moved] of [[[], 0], [["ethereal"], 1]] ) {
+    const fixture = walledAreaFixture(t);
+    const {scene, areas, sourceToken, targetToken} = fixture;
+    Object.assign(targetToken, {x: 150, y: 150});
+    targetToken.actor.statuses = new Set(["ethereal"]);
+    sourceToken.actor.statuses = new Set(casterStatuses);
+    await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition: ICE_WALL,
+      sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+    assert.equal(targetToken.updates.length, moved, `a caster with [${casterStatuses}]`);
+    assert.ok(fixture.log.includes("walls"), "the walls stand either way");
+  }
+});
+
+test("a blocking area pushes no Token its rules leave untouched by the area's Action: an object (another wall's section) stays", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken, targetToken} = fixture;
+  Object.assign(targetToken, {x: 150, y: 150});
+  targetToken.actor.unaffectingRule = definition => unaffectingRule([{ruleElements: [OBJECT_RULE], source: {name: "Section"}}], definition);
+  await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition: ICE_WALL,
+    sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  assert.deepEqual(fixture.log, ["walls"], "the walls stand, the object is not moved");
+});
+
+test("an area without blocks raises no walls and moves nobody, as before", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken, targetToken} = fixture;
+  Object.assign(targetToken, {x: 150, y: 150});
+  const {blocks: _blocks, ...persistence} = ICE_WALL.area.persistence;
+  await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS},
+    definition: {...ICE_WALL, area: {...ICE_WALL.area, persistence}}, sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  assert.deepEqual([fixture.log, scene.walls], [[], []]);
+});
+
+test("a blocking area stays where it was made: a GM drag is drawn back, and its Action's move is refused before anything is spent", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken} = fixture;
+  const warned = t.mock.method(console, "warn", () => {});
+  const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition: ICE_WALL,
+    sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  const drawn = structuredClone(region.shapes);
+  region.shapes = [{type: "grid", offsets: [{i: 9, j: 9}]}];
+  assert.deepEqual(await areas.onRegionUpdated(region, {shapes: region.shapes}), []);
+  assert.deepEqual([region.shapes, region.flags.wildpath.area.fields], [drawn, ICE_FIELDS], "drawn back on its own fields");
+  assert.match(String(warned.mock.calls.at(-1)?.arguments[0]), /WILDPATH\.NOTICE\.AreaFixed/, "and the GM is told");
+  // Without blocks the drag moves it, as before.
+  delete region.flags.wildpath.area.persistence.blocks;
+  region.shapes = [{type: "grid", offsets: [{i: 9, j: 9}]}];
+  await areas.onRegionUpdated(region, {shapes: region.shapes});
+  assert.deepEqual(region.flags.wildpath.area.fields, [{x: 9, y: 9}]);
+  region.flags.wildpath.area.persistence.blocks = ["move"];
+
+  const mover = {schemaVersion: 1, id: "action:move-wall", label: "Move Wall", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    targeting: {type: "none"}, moveArea: {of: ICE_WALL.id, distance: 60}};
+  const moving = syntheticRuntimeFixture(t, mover);
+  moving.scene.grid.measurePath = ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 50 * 5});
+  moving.scene.regions = [{...region, flags: {wildpath: {area: {...region.flags.wildpath.area, sourceActorRef: moving.sourceActor.uuid,
+    fields: ICE_FIELDS, shape: "radial", size: 5}}}}];
+  const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: moving.game,
+    intent: {...moving.intent, area: {points: [{x: 175, y: 175}]}}});
+  const refused = await use();
+  assert.deepEqual([refused.ok, refused.reason], [false, "WILDPATH.REFUSAL.AreaFixed"]);
+  assert.equal(moving.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+  delete moving.scene.regions[0].flags.wildpath.area.persistence.blocks;
+  const moved = await use();
+  assert.equal(moved.ok, true, `an area without blocks moves: ${moved.reason}`);
+  // A ring is laid out at its new place as hollow as it was made (its flag's width).
+  Object.assign(moving.scene.regions[0].flags.wildpath.area, {size: 10, width: 5});
+  const ring = await use();
+  assert.equal(ring.options.areaMove.fields.length, 25 - 9, "a 5x5 block less its 3x3 middle");
+  delete moving.scene.regions[0].flags.wildpath.area.width;
+  assert.equal((await use()).options.areaMove.fields.length, 25, "filled without one");
+});
+
+/** Wall of Ice-like sections: 10 feet each, AC 12 and 30 HP, immune to cold and vulnerable to fire. */
+const ICE_SECTIONS = {size: 10, ac: 12, hp: 30, ruleElements: [
+  {schemaVersion: 1, id: "section-immune", type: "GrantImmunity", data: {damageTypes: ["cold"]}},
+  {schemaVersion: 1, id: "section-vulnerable", type: "GrantVulnerability", data: {damageTypes: ["fire"]}}]};
+
+/** walledAreaFixture whose Scene also makes and deletes Tokens, and whose Actor class makes world Actors (game.actors). */
+function sectionedFixture(t) {
+  const fixture = walledAreaFixture(t);
+  const {scene, game} = fixture;
+  const [create, remove] = [scene.createEmbeddedDocuments, scene.deleteEmbeddedDocuments];
+  scene.createEmbeddedDocuments = async (type, data) => {
+    if ( type !== "Token" ) return create(type, data);
+    fixture.log.push("tokens");
+    const tokens = data.map((source, index) => ({id: `section-${scene.tokens.length + index + 1}`, parent: scene, ...structuredClone(source)}));
+    scene.tokens.push(...tokens);
+    return tokens;
+  };
+  scene.deleteEmbeddedDocuments = async (type, ids) => {
+    if ( type !== "Token" ) return remove(type, ids);
+    assert.ok(ids.every(id => scene.tokens.some(token => token.id === id)), `no Token is deleted twice: ${ids}`);
+    for ( const id of ids ) scene.tokens.splice(scene.tokens.findIndex(token => token.id === id), 1);
+  };
+  game.actors = new Map();
+  const saved = globalThis.CONFIG;
+  t.after(() => { globalThis.CONFIG = saved; });
+  globalThis.CONFIG = {...(saved ?? {}), Actor: {documentClass: {async create(data) {
+    fixture.log.push("actor");
+    const actor = {id: `actor-${game.actors.size + 1}`, source: structuredClone(data),
+      async getTokenDocument(tokenData, {parent}) {
+        assert.equal(parent, scene);
+        return {toObject: () => ({...structuredClone(data.prototypeToken), actorId: this.id, ...structuredClone(tokenData)})};
+      },
+      async delete() { game.actors.delete(this.id); }};
+    game.actors.set(actor.id, actor);
+    return actor;
+  }}}};
+  return fixture;
+}
+
+test("a wall in sections (persistence.sections): one object Actor, a Token and its own walls per section; its Region's end removes them all", async t => {
+  const fixture = sectionedFixture(t);
+  const {scene, areas, sourceToken, targetToken, game} = fixture;
+  sourceToken.level = "level-1";
+  Object.assign(targetToken, {x: 150, y: 150, level: "level-1"});
+  scene.walls.push({id: "hand-drawn", c: [0, 0, 0, 50], flags: {}});
+  const definition = {...ICE_WALL, area: {...ICE_WALL.area, persistence: {...ICE_WALL.area.persistence, sections: ICE_SECTIONS}}};
+  const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition,
+    sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  assert.deepEqual(fixture.log, ["moved target-token", "actor", "tokens", "walls"], "the creature steps out before anything stands");
+  assert.deepEqual(region.flags.wildpath.area.persistence.sections, ICE_SECTIONS, "its flag keeps the sections");
+  const actor = game.actors.get(region.flags.wildpath.area.sectionActorId);
+  assert.deepEqual(actor.source, objectActorData(ICE_SECTIONS, "Ice Wall"));
+  const sections = scene.tokens.filter(token => token.flags?.wildpath?.section);
+  assert.deepEqual(sections.map(token => [token.x, token.y, token.width, token.height]), [[150, 100, 1, 2], [150, 200, 1, 1]],
+    "three fields in 10-foot sections: one over the first two, one over the last");
+  assert.deepEqual(sections.map(token => [token.flags.wildpath.section, token.flags.wildpath.leavesAtDeath, token.actorId,
+    token.actorLink, token.disposition, token.level]),
+  [[{regionId: region.id, index: 0}, true, actor.id, false, 0, "level-1"], [{regionId: region.id, index: 1}, true, actor.id, false, 0, "level-1"]],
+  "unlinked and neutral, each knowing its section, and leaving at its death");
+  assert.deepEqual(sections.map(token => token.texture?.src), [OBJECT_IMG, OBJECT_IMG], "a standing object's image, not the creature silhouette");
+  const own = section => scene.walls.filter(wall => (wall.flags?.wildpath?.areaRegion === region.id) && (wall.flags.wildpath.section === section));
+  assert.deepEqual([own(0).length, own(1).length], [12, 8], "each section's own outline, a movement and a sight wall per edge");
+  assert.equal(scene.walls.length, 21);
+  scene.tokens.push({id: "bystander", flags: {}});
+  await areas.onRegionDeleted(region);
+  assert.deepEqual(scene.walls.map(wall => wall.id), ["hand-drawn"], "its walls go, a hand-drawn one stays");
+  assert.equal(scene.tokens.some(token => token.flags?.wildpath?.section), false, "its sections' Tokens go");
+  assert.ok(scene.tokens.some(token => token.id === "bystander"));
+  assert.equal(game.actors.size, 0, "and the Actor they stood for");
+});
+
+/** A sectioned Ice Wall cast in sectionedFixture: its Region, its section Tokens and a helper for a section's walls. */
+async function castSections(fixture) {
+  const {scene, areas, sourceToken} = fixture;
+  sourceToken.level = "level-1";
+  scene.walls.push({id: "hand-drawn", c: [0, 0, 0, 50], flags: {}});
+  const definition = {...ICE_WALL, area: {...ICE_WALL.area, persistence: {...ICE_WALL.area.persistence, sections: ICE_SECTIONS}}};
+  const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition,
+    sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  const own = section => scene.walls.filter(wall => (wall.flags?.wildpath?.areaRegion === region.id) && (wall.flags.wildpath.section === section));
+  return {region, sections: scene.tokens.filter(token => token.flags?.wildpath?.section), own};
+}
+
+test("a section's Token deleted opens that section: its own walls go, its neighbour's and a hand-drawn wall stay (wave D A15)", async t => {
+  const fixture = sectionedFixture(t);
+  const {scene, areas, game, targetToken} = fixture;
+  const {region, sections, own} = await castSections(fixture);
+  assert.deepEqual([own(0).length, own(1).length], [12, 8]);
+  // Foundry's deleteToken hook runs on every client after the Token is gone; only the active GM opens the section.
+  await scene.deleteEmbeddedDocuments("Token", [sections[0].id]);
+  const activeGM = game.users.activeGM;
+  game.users.activeGM = {id: "someone-else"};
+  await areas.onTokenDeleted(sections[0]);
+  assert.equal(own(0).length, 12, "not on a client other than the active GM");
+  game.users.activeGM = activeGM;
+  await areas.onTokenDeleted(sections[0]);
+  assert.deepEqual([own(0).length, own(1).length], [0, 8], "the section's walls go, its neighbour's stay");
+  assert.ok(scene.walls.some(wall => wall.id === "hand-drawn"));
+  await areas.onTokenDeleted(targetToken);
+  assert.equal(scene.walls.length, 9, "a creature's Token leaving opens nothing");
+  // The Region's end then deletes the rest, never a wall twice (the fixture refuses it).
+  await areas.onRegionDeleted(region);
+  assert.deepEqual(scene.walls.map(wall => wall.id), ["hand-drawn"]);
+  await areas.onTokenDeleted(sections[1]);
+  assert.deepEqual(scene.walls.map(wall => wall.id), ["hand-drawn"], "a section Token its Region's end removed finds no walls left");
+});
+
+test("a pasted copy of a section Token deleted leaves the section standing in its original closed (wave D A15 review)", async t => {
+  const fixture = sectionedFixture(t);
+  const {scene, areas} = fixture;
+  const {sections, own} = await castSections(fixture);
+  // Foundry's copy and paste keeps the Token's flags.
+  const copy = {...sections[0], id: "section-0-copy", flags: structuredClone(sections[0].flags)};
+  scene.tokens.push(copy);
+  await scene.deleteEmbeddedDocuments("Token", [copy.id]);
+  await areas.onTokenDeleted(copy);
+  assert.equal(own(0).length, 12, "the original still stands, so its walls stay");
+  await scene.deleteEmbeddedDocuments("Token", [sections[0].id]);
+  await areas.onTokenDeleted(sections[0]);
+  assert.deepEqual([own(0).length, own(1).length], [0, 8], "the last Token of the section gone opens it");
+});
+
+test("a section brought to 0 opens through the death settle step: settleDeaths removes its Token, whose deletion takes its walls (wave D A15)", async t => {
+  const fixture = sectionedFixture(t);
+  const {scene, areas} = fixture;
+  const {sections, own} = await castSections(fixture);
+  const section = {uuid: "Scene.scene.Token.section-1.Actor.ice", isToken: true, token: sections[1], effects: []};
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], actors: [], scenes: []},
+    coordinator: {}, resolveAction: async () => ({ok: false}), fromUuid: uuid => (uuid === section.uuid ? section : null),
+    // The runtime's removeTokens deletes the Token; Foundry's deleteToken hook then reaches the areas adapter.
+    removeTokens: async (parent, ids) => {
+      const tokens = ids.map(id => parent.tokens.find(token => token.id === id));
+      await parent.deleteEmbeddedDocuments("Token", ids);
+      for ( const token of tokens ) await areas.onTokenDeleted(token);
+    }});
+  await dying.settleDeaths([section.uuid]);
+  assert.equal(scene.tokens.includes(sections[1]), false, "its Token leaves at its death");
+  assert.deepEqual([own(0).length, own(1).length], [12, 0], "the dead section's walls go; the standing one keeps its own");
+});
+
+/** Frigid Air-like: what an opened section leaves, its one trigger on entering and leaving, once a turn. */
+const FRIGID_AIR = {...BURNING, id: "action:frigid-air", label: "Frigid Air"};
+const FRIGID_LEAVES = {triggers: [{on: ["area.entered", "area.exited"], once: "turn", action: FRIGID_AIR}]};
+
+/** An Ice Wall whose sections leave FRIGID_LEAVES, cast at level 7 in a band, on a Scene that deletes Regions too. */
+async function castLeavingSections(fixture, leaves=FRIGID_LEAVES) {
+  const {scene, areas, sourceToken} = fixture;
+  sourceToken.level = "level-1";
+  const remove = scene.deleteEmbeddedDocuments;
+  scene.deleteEmbeddedDocuments = async (type, ids) => {
+    if ( type !== "Region" ) return remove(type, ids);
+    for ( const id of ids ) await scene.regions.find(region => region.id === id).delete();
+  };
+  const definition = {...ICE_WALL, area: {...ICE_WALL.area, persistence: {...ICE_WALL.area.persistence, elevation: {bottom: 0, top: 10},
+    sections: {...ICE_SECTIONS, leaves}}}};
+  const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition,
+    sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {castingLevel: 7}}});
+  const sections = scene.tokens.filter(token => token.flags?.wildpath?.section);
+  const open = async section => {
+    await scene.deleteEmbeddedDocuments("Token", [section.id]);
+    await areas.onTokenDeleted(section);
+  };
+  const children = () => scene.regions.filter(entry => entry.flags.wildpath.area.parentRegionId === region.id);
+  return {region, sections, open, children};
+}
+
+test("an opened section leaves its child area (sections.leaves) over its own fields, with the wall's caster, band, Level and cast level (wave D A16)", async t => {
+  const fixture = sectionedFixture(t);
+  const {scene, sourceToken} = fixture;
+  fixture.game.user.color = "#cc2889";
+  const {region, sections, open, children} = await castLeavingSections(fixture);
+  assert.deepEqual(region.flags.wildpath.area.persistence.sections.leaves, FRIGID_LEAVES, "the wall's flag keeps what it leaves");
+  assert.deepEqual(children(), [], "nothing is left while every section stands");
+  await open(sections[0]);
+  const [child] = children();
+  const flag = child.flags.wildpath.area;
+  assert.deepEqual([child.name, flag.actionDefinitionId, flag.sourceTokenId, flag.shape, flag.fields],
+    ["Frigid Air", "action:ice-wall:leaves", sourceToken.id, "wall", [{x: 3, y: 2}, {x: 3, y: 3}]], "the first section's two fields");
+  assert.deepEqual([flag.band, child.elevation, child.levels, flag.castLevel], [{bottom: 0, top: 10}, {bottom: 0, top: 10}, ["level-1"], 7],
+    "the wall's band, Level and cast level, so Dispel Magic sees it as the wall's spell");
+  assert.deepEqual([region.color, child.color], ["#cc2889", DERIVED_AREA_COLORS.derived], "drawn in its own colour, not its caster's");
+  assert.deepEqual([flag.persistence.triggers, flag.persistence.concentration, flag.persistence.duration], [FRIGID_LEAVES.triggers, false, null],
+    "an ordinary lasting area of its triggers, lasting as long as the wall");
+  await open(sections[1]);
+  assert.deepEqual(children().map(entry => entry.flags.wildpath.area.fields), [[{x: 3, y: 2}, {x: 3, y: 3}], [{x: 3, y: 4}]],
+    "each opened section leaves its own");
+  assert.equal(scene.regions.length, 3);
+});
+
+test("crossing what a section left is one save on a turn; stopping in it and leaving on a later turn is two (Q144 default)", async t => {
+  const fixture = sectionedFixture(t);
+  const {areas, targetActor, targetToken, game} = fixture;
+  const {sections, open, children} = await castLeavingSections(fixture);
+  await open(sections[0]);
+  const [child] = children();
+  const health = () => targetActor.system.resources.health.value;
+  const start = health();
+  await areas.apply(child, child.flags.wildpath.area, targetToken, "area.entered");
+  await areas.apply(child, child.flags.wildpath.area, targetToken, "area.exited");
+  assert.equal(health(), start - 4, "in and out on one turn: one save");
+  game.combat.turn = 1;
+  await areas.apply(child, child.flags.wildpath.area, targetToken, "area.entered");
+  assert.equal(health(), start - 8, "it stops in it on its next turn");
+  game.combat.turn = 2;
+  await areas.apply(child, child.flags.wildpath.area, targetToken, "area.exited");
+  assert.equal(health(), start - 12, "and leaving on a later turn saves again");
+});
+
+test("outside combat a once-a-turn trigger acts once while its creature stays: crossing what a section left is one save, entering again another", async t => {
+  const fixture = sectionedFixture(t);
+  const {areas, targetActor, targetToken, game} = fixture;
+  const {sections, open, children} = await castLeavingSections(fixture);
+  await open(sections[0]);
+  const [child] = children();
+  game.combat = null;
+  const health = () => targetActor.system.resources.health.value;
+  const start = health();
+  await areas.apply(child, child.flags.wildpath.area, targetToken, "area.entered");
+  await areas.apply(child, child.flags.wildpath.area, targetToken, "area.exited");
+  assert.equal(health(), start - 4, "in and out: one save, not one for each");
+  await areas.apply(child, child.flags.wildpath.area, targetToken, "area.entered");
+  assert.equal(health(), start - 8, "its leaving freed it: entering again is another");
+});
+
+test("what a section leaves is made as any area: a light it sheds that dispels ends an overlapping weaker Darkness", async t => {
+  const fixture = sectionedFixture(t);
+  const {scene} = fixture;
+  const {sections, open, children} = await castLeavingSections(fixture, {light: {bright: 10, dim: 20, dispels: 3}});
+  scene.regions.push({id: "shadow", flags: {wildpath: {area: {fields: [{x: 3, y: 3}], topology: "square", castLevel: 2,
+    persistence: {light: {bright: 15, darkness: true}}}}},
+  async delete() { scene.regions.splice(scene.regions.indexOf(this), 1); }});
+  await open(sections[0]);
+  const [child] = children();
+  assert.equal(scene.regions.some(region => region.id === "shadow"), false, "the Darkness over the opened space ended");
+  assert.equal(scene.lights.get(child.flags.wildpath.area.lightId)?.config.bright, 10, "and its light is shed");
+});
+
+test("what a section left ends with its wall, and ending it ends the wall; a section its wall's end removes leaves nothing (wave D A16)", async t => {
+  const fixture = sectionedFixture(t);
+  const {scene, areas} = fixture;
+  const {region, sections, open, children} = await castLeavingSections(fixture);
+  await open(sections[0]);
+  const [child] = children();
+  // Dispel Magic choosing the sheet (endEffectsOnTargets' endArea) ends the wall's Region instead.
+  await areas.end(child);
+  assert.deepEqual(scene.regions.map(entry => entry.id), [child.id], "the wall's Region is deleted");
+  // Foundry's deleteRegion hook: the wall's end takes its walls, its standing section, its Actor and the sheet.
+  await areas.onRegionDeleted(region);
+  assert.deepEqual([scene.regions, scene.walls.length, scene.tokens.some(token => token.flags?.wildpath?.section)], [[], 0, false]);
+  await areas.onTokenDeleted(sections[1]);
+  assert.deepEqual(scene.regions, [], "the section its end removed finds no wall Region, so leaves nothing");
+});
+
+test("an opened section leaves nothing without leaves, and nothing with its caster's Token gone (the GM is told)", async t => {
+  const fixture = sectionedFixture(t);
+  const {scene, areas} = fixture;
+  const {sections} = await castSections(fixture);
+  await scene.deleteEmbeddedDocuments("Token", [sections[0].id]);
+  await areas.onTokenDeleted(sections[0]);
+  assert.equal(scene.regions.length, 1, "a wall without leaves leaves nothing");
+  const other = sectionedFixture(t);
+  const warned = t.mock.method(console, "warn", () => {});
+  const {sections: leaving, open, children} = await castLeavingSections(other);
+  other.scene.tokens.splice(other.scene.tokens.indexOf(other.sourceToken), 1);
+  await open(leaving[0]);
+  assert.deepEqual(children(), []);
+  assert.match(String(warned.mock.calls.at(-1)?.arguments[0]), /WILDPATH\.NOTICE\.AreaLeavesNoCaster/u);
+});
+
+test("what a wall's sections leave is a lasting area's persistence on a wall that lasts and stands as the wall does", () => {
+  const area = persistence => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "wall", size: {value: 30, unit: "ft"}, persistence: {blocks: ["move"], sections: {...ICE_SECTIONS, ...persistence}}}});
+  const reasons = persistence => validateActionDefinition(area(persistence)).errors.map(error => error.path);
+  assert.deepEqual(reasons({leaves: FRIGID_LEAVES}), []);
+  assert.deepEqual(reasons({leaves: {difficultTerrain: {}, obscures: "lightly"}}), [], "rubble or shards, with no trigger");
+  assert.deepEqual(reasons({leaves: "frigid"}), ["area.persistence.sections.leaves"]);
+  assert.deepEqual([reasons({img: "icons/svg/frozen.svg"}), reasons({img: "worlds/w/ice.WEBP?v=2"}), reasons({img: ""}), reasons({img: 3}),
+    reasons({img: "ice"}), reasons({img: "icons/wall.mp4"})],
+  [[], [], ...Array(4).fill(["area.persistence.sections"])], "an img is a path Foundry takes as an image");
+  assert.deepEqual(reasons({leaves: {triggers: [{on: ["area.left"], action: FRIGID_AIR}]}}), ["area.persistence.sections.leaves.triggers.0.on"],
+    "its triggers are checked as any area's");
+  for ( const key of ["duration", "concentration", "blocks"] ) {
+    const own = {duration: {unit: "round", value: 10}, concentration: true, blocks: ["move"]}[key];
+    assert.deepEqual(reasons({leaves: {...FRIGID_LEAVES, [key]: own}}), ["area.persistence.sections.leaves"], `no ${key} of its own`);
+  }
+});
+
+test("the runtime opens a section from its deleteToken hook", () => {
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /Hooks\?\.on\?\.\("deleteToken", token => void areas\.onTokenDeleted\(token\)/u);
+});
+
+test("a section is an object: the object rule passes it by but for attacks and Actions that affect objects; its own rules make its damage profile", () => {
+  const data = objectActorData(ICE_SECTIONS, "Ice Wall");
+  assert.deepEqual([data.type, data.system.details.threat, data.system.defenses.ac.value, data.system.resources.health.base,
+    data.system.resources.health.value, data.prototypeToken], ["npc", 0, 12, 30, 30, {actorLink: false, disposition: 0, texture: {src: OBJECT_IMG}}]);
+  assert.equal(data.img, OBJECT_IMG, "a neutral object image when the sections name none");
+  assert.equal(data.system.details.type, "object", "its type, which an attack's rules read (attack.targetType)");
+  const painted = objectActorData({...ICE_SECTIONS, img: "icons/svg/frozen.svg"}, "Ice Wall");
+  assert.deepEqual([painted.img, painted.prototypeToken.texture.src], ["icons/svg/frozen.svg", "icons/svg/frozen.svg"], "its own img when given");
+  const [feature] = data.items;
+  assert.deepEqual(feature.system.ruleElements[0], OBJECT_RULE, "the object rule first, then its own");
+  const owners = [{ruleElements: feature.system.ruleElements, source: {name: "Ice Wall"}}];
+  const blast = {schemaVersion: 1, id: "action:blast", tags: ["spell"], save: {ability: "agility", dc: {value: 15}}};
+  assert.ok(unaffectingRule(owners, blast), "a save spell passes it by");
+  assert.equal(unaffectingRule(owners, {...blast, attack: {type: "ranged", statistic: "spell"}}), null, "an attack reaches it");
+  assert.equal(unaffectingRule(owners, {...blast, tags: ["spell", "affects:objects"]}), null, "so does an Action that affects objects");
+  const profile = damageProfileFromRuleElements(owners);
+  assert.deepEqual([profile.immunities.flatMap(entry => entry.damageTypes), profile.vulnerabilities.flatMap(entry => entry.damageTypes)],
+    [["cold"], ["fire"]]);
+  const grid = {isSquare: true, getTopLeftPoint: ({i, j}) => ({x: i * 50, y: j * 50})};
+  assert.deepEqual(sectionTokenPlacement({grid}, [{x: 0, y: 0}, {x: 1, y: 1}]), {x: 0, y: 0, width: 1, height: 1},
+    "a diagonal section's Token stands on its first field");
+  assert.deepEqual(sectionTokenPlacement({grid}, [{x: 3, y: 1}, {x: 2, y: 1}]), {x: 100, y: 50, width: 2, height: 1},
+    "a straight one's covers it, whichever way the wall runs");
+});
+
+test("a lasting area's sections: {size, ac, hp, ruleElements?} on a wall whose blocks stop movement", () => {
+  const area = (persistence, shape="wall") => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape, size: {value: 30, unit: "ft"}, persistence}});
+  const reasons = (...args) => validateActionDefinition(area(...args)).errors.map(error => error.path);
+  assert.deepEqual(reasons({blocks: ["move", "sight"], sections: ICE_SECTIONS}), []);
+  assert.deepEqual(reasons({blocks: ["move"], sections: {size: 10, ac: 12, hp: 30}}), [], "its own rules are optional");
+  for ( const sections of [{size: 10, ac: 12, hp: 30.5}, {size: 0, ac: 12, hp: 30}, {size: 10, ac: "12", hp: 30},
+    {size: 10, ac: 12, hp: 30, ruleElements: {}}, "10"] ) {
+    assert.deepEqual(reasons({blocks: ["move"], sections}), ["area.persistence.sections"], JSON.stringify(sections));
+  }
+  assert.deepEqual(reasons({blocks: ["sight"], sections: ICE_SECTIONS}), ["area.persistence.sections"], "its walls must stop movement");
+  assert.deepEqual(reasons({sections: ICE_SECTIONS}), ["area.persistence.sections"], "nor without walls");
+  assert.deepEqual(reasons({blocks: ["move"], sections: ICE_SECTIONS}, "line"), ["area.persistence.sections"], "only a wall");
+  const nonsense = area({blocks: ["move"], sections: {...ICE_SECTIONS, ruleElements: [{schemaVersion: 1, id: "x", type: "Nonsense", data: {}}]}});
+  assert.deepEqual(validateActionDefinition(nonsense).errors.map(error => [error.path, error.code]),
+    [["area.persistence.sections.ruleElements.0", ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT]], "its rules are checked as any, with their code");
+});
+
+/** A fissure-like area that opens the walls under it (`walls: "open"`), and a full wall (all senses NORMAL) on Level 1. */
+const FISSURE = {id: "action:fissure", label: "Fissure", area: {shape: "line", size: {value: 10, unit: "ft"},
+  persistence: {duration: {unit: "round", value: 10}, walls: "open"}}};
+const fullWall = (id, c, extra={}) => ({id, c, move: 20, sight: 20, light: 20, sound: 20, dir: 0, door: 0, levels: ["level-1"], flags: {},
+  ...extra});
+const openArea = (fixture, fields) => fixture.areas.create({options: {persistentArea: {footprint: {topology: "square", fields},
+  definition: FISSURE, sourceTokenId: fixture.sourceToken.id, sceneId: fixture.scene.id}}, state: {configuration: {}}});
+const piecesOf = (scene, id) => scene.walls.filter(wall => wall.flags?.wildpath?.pieceOf === id).map(wall => wall.c)
+  .sort((a, b) => a[0] - b[0]);
+const endArea = async (areas, region) => {
+  await region.delete();
+  await areas.onRegionDeleted(region);
+};
+
+test("an opening area (walls: \"open\") hides each original wall its cells cut and stands it again outside them; its end restores it", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken, game} = fixture;
+  sourceToken.level = "level-1";
+  // Field (3, 2) is pixels 150-200 by 100-150: the first four walls cross it.
+  scene.walls.push(fullWall("crossing", [0, 125, 400, 125]), fullWall("upstairs", [0, 120, 400, 120], {levels: ["level-2"]}),
+    fullWall("door", [175, 0, 175, 400], {door: 1}), fullWall("ice", [160, 0, 160, 400], {flags: {wildpath: {areaRegion: "region-9"}}}),
+    fullWall("beside", [0, 25, 400, 25]));
+  const region = await openArea(fixture, [{x: 3, y: 2}]);
+  assert.equal(region.flags.wildpath.area.persistence.walls, "open", "its flag keeps the key");
+  const crossing = scene.walls.find(wall => wall.id === "crossing");
+  assert.deepEqual([crossing.move, crossing.sight, crossing.light, crossing.sound], [0, 0, 0, 0], "the original stops nothing");
+  assert.deepEqual([crossing.c, crossing.flags.wildpath.openedBy, crossing.flags.wildpath.senses],
+    [[0, 125, 400, 125], [region.id], {move: 20, sight: 20, light: 20, sound: 20}], "hidden, not moved, its own senses kept");
+  assert.deepEqual(piecesOf(scene, "crossing"), [[0, 125, 150, 125], [200, 125, 400, 125]], "its pieces stand outside the cell");
+  const piece = scene.walls.find(wall => wall.flags?.wildpath?.pieceOf === "crossing");
+  assert.deepEqual([piece.move, piece.sight, piece.dir, piece.levels, piece.id !== "crossing"], [20, 20, 0, ["level-1"], true],
+    "a piece is the original as drawn, as a wall of its own");
+  const door = scene.walls.find(wall => wall.id === "door");
+  assert.deepEqual([door.move, piecesOf(scene, "door")], [0, []], "a door is opened whole (shortcut)");
+  for ( const id of ["upstairs", "ice", "beside"] ) {
+    assert.deepEqual(scene.walls.find(wall => wall.id === id).move, 20, `${id} is untouched`);
+    assert.equal(scene.walls.find(wall => wall.id === id).flags?.wildpath?.openedBy, undefined, `${id} is not opened`);
+  }
+  // Only the active GM writes walls.
+  game.users.activeGM = {id: "gm-b"};
+  await areas.onRegionDeleted(region);
+  assert.equal(scene.walls.length, 7, "a client that is not the active GM changes nothing");
+  game.users.activeGM = game.user;
+  await endArea(areas, region);
+  assert.deepEqual(scene.walls.map(wall => [wall.id, wall.move, wall.sight, wall.light, wall.sound, wall.flags?.wildpath?.openedBy ?? null]),
+    [["crossing", 20, 20, 20, 20, null], ["upstairs", 20, 20, 20, 20, null], ["door", 20, 20, 20, 20, null], ["ice", 20, 20, 20, 20, null],
+      ["beside", 20, 20, 20, 20, null]], "its end restores every wall and removes the pieces");
+});
+
+test("two opening areas over one wall, ended in either order, give the same pieces and then the original", async t => {
+  for ( const order of [[0, 1], [1, 0]] ) {
+    const fixture = walledAreaFixture(t);
+    const {scene, areas} = fixture;
+    scene.walls.push(fullWall("crossing", [0, 125, 400, 125], {levels: []}));
+    const regions = [await openArea(fixture, [{x: 3, y: 2}]), await openArea(fixture, [{x: 6, y: 2}])];
+    assert.deepEqual(piecesOf(scene, "crossing"), [[0, 125, 150, 125], [200, 125, 300, 125], [350, 125, 400, 125]], "cut by both");
+    assert.deepEqual(scene.walls.find(wall => wall.id === "crossing").flags.wildpath.openedBy, ["region-1", "region-2"]);
+    await endArea(areas, regions[order[0]]);
+    assert.deepEqual(piecesOf(scene, "crossing"), order[0] ? [[0, 125, 150, 125], [200, 125, 400, 125]] : [[0, 125, 300, 125], [350, 125, 400, 125]],
+      `the area still standing still cuts it (${order})`);
+    assert.equal(scene.walls.find(wall => wall.id === "crossing").move, 0);
+    await endArea(areas, regions[order[1]]);
+    assert.deepEqual([scene.walls.length, scene.walls[0].move, scene.walls[0].flags.wildpath.openedBy], [1, 20, null], "then restored");
+  }
+  // Ended in one batch, their delete hooks run at once: one after the other on the walls, never deleting a piece twice.
+  const fixture = walledAreaFixture(t);
+  const {scene, areas} = fixture;
+  scene.walls.push(fullWall("crossing", [0, 125, 400, 125], {levels: []}));
+  const regions = [await openArea(fixture, [{x: 3, y: 2}]), await openArea(fixture, [{x: 6, y: 2}])];
+  for ( const region of regions ) await region.delete();
+  await Promise.all(regions.map(region => areas.onRegionDeleted(region)));
+  assert.deepEqual([scene.walls.length, scene.walls[0].move], [1, 20], "both ended together restore the wall");
+});
+
+test("a wall on several Levels is opened on each only by the areas there, and stands whole on a Level none opens it", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken} = fixture;
+  scene.levels = new Map([["level-1", {elevation: {bottom: 0}}], ["level-2", {elevation: {bottom: 20}}]]);
+  scene.walls.push(fullWall("crossing", [0, 125, 400, 125], {levels: []}));
+  const piecesOn = () => scene.walls.filter(wall => wall.flags?.wildpath?.pieceOf === "crossing")
+    .map(wall => [wall.levels.join(), wall.c.join()]).sort((a, b) => a.join().localeCompare(b.join()));
+  sourceToken.level = "level-1";
+  const below = await openArea(fixture, [{x: 3, y: 2}]);
+  assert.deepEqual(piecesOn(), [["level-1", "0,125,150,125"], ["level-1", "200,125,400,125"], ["level-2", "0,125,400,125"]],
+    "an all-Level wall is cut on the area's Level and stands whole on the other");
+  sourceToken.level = "level-2";
+  const above = await openArea(fixture, [{x: 6, y: 2}]);
+  assert.deepEqual(piecesOn(), [["level-1", "0,125,150,125"], ["level-1", "200,125,400,125"],
+    ["level-2", "0,125,300,125"], ["level-2", "350,125,400,125"]], "each Level cut only by its own area");
+  await endArea(areas, below);
+  assert.deepEqual(piecesOn(), [["level-1", "0,125,400,125"], ["level-2", "0,125,300,125"], ["level-2", "350,125,400,125"]]);
+  await endArea(areas, above);
+  assert.deepEqual([scene.walls.length, scene.walls[0].move, scene.walls[0].levels], [1, 20, []], "then restored");
+});
+
+test("dragging an opening area restores the walls it left and opens the ones it now crosses", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas} = fixture;
+  scene.walls.push(fullWall("left", [0, 125, 400, 125]), fullWall("reached", [0, 425, 400, 425]));
+  const region = await openArea(fixture, [{x: 3, y: 2}]);
+  assert.deepEqual([scene.walls.find(wall => wall.id === "left").move, piecesOf(scene, "reached")], [0, []]);
+  region.shapes = [{type: "grid", offsets: [{i: 3, j: 8}]}];
+  await areas.onRegionUpdated(region, {shapes: region.shapes});
+  assert.deepEqual(region.flags.wildpath.area.fields, [{x: 3, y: 8}], "the drag moved it");
+  const left = scene.walls.find(wall => wall.id === "left");
+  assert.deepEqual([left.move, left.flags.wildpath.openedBy, piecesOf(scene, "left")], [20, null, []], "the wall it left stands whole again");
+  assert.deepEqual([scene.walls.find(wall => wall.id === "reached").move, piecesOf(scene, "reached")],
+    [0, [[0, 425, 150, 425], [200, 425, 400, 425]]], "the wall it now crosses is opened");
+});
+
+/**
+ * Earthquake-like openings (hand-written, no converter yet: wave D A19): 1d4 fissures, each 1d10 x 10 feet deep and 10 feet
+ * wide, not dispellable, opening the walls under them; each burns the creatures in it as it opens and those who enter it.
+ */
+const OPENINGS = {label: "Fissure", count: {type: "dice", number: 1, faces: 4},
+  depth: {type: "multiply", terms: [{type: "dice", number: 1, faces: 10}, {type: "constant", value: 10}]}, width: {value: 10, unit: "ft"},
+  persistence: {walls: "open", dispellable: false, elevation: {bottom: 0, top: 0},
+    triggers: [{on: ["area.created", "area.entered"], action: BURNING}]}};
+/** A 5 by 5 block of fields, columns and rows 0 to 4, as the area that ran the Action stood. */
+const QUAKE_FIELDS = [0, 1, 2, 3, 4].flatMap(x => [0, 1, 2, 3, 4].map(y => ({x, y})));
+/** The fixture's dice: the policy answers each RollRequest with the next total, and Foundry's Roll is a stand-in. */
+function openingDice(t, game, totals) {
+  const asked = [];
+  game.wildpath = {...game.wildpath, requestRoll: async request => (asked.push(request.formula), (totals.length ? {total: totals.shift()} : null))};
+  // Once a test (a second table in it keeps the first's), so its end puts the real globals back.
+  if ( globalThis.foundry?.dice?.openingStub ) return asked;
+  const saved = globalThis.foundry;
+  globalThis.foundry = {...saved, utils: {...saved?.utils, randomID: () => "roll"},
+    dice: {openingStub: true, Roll: class { constructor(formula) { this.formula = formula; } async evaluate() { return this; } }}};
+  t.after(() => { globalThis.foundry = saved; });
+  return asked;
+}
+async function laidOpenings(t, totals=[2, 3, 5], {walls=null, prepare=() => {}}={}) {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken, game} = fixture;
+  sourceToken.level = "level-1";
+  // A wall along row 2 and a post down column 4: the bands that cross fewest of them are rows 0-1 and 3-4.
+  scene.walls.push(...(walls ?? [fullWall("row", [0, 125, 400, 125]), fullWall("post", [225, 0, 225, 400])]));
+  prepare(fixture);
+  const asked = openingDice(t, game, totals);
+  const card = {sceneId: scene.id, sourceTokenId: sourceToken.id};
+  const entry = {opens: OPENINGS, parentArea: {sceneId: scene.id, regionId: "quake", topology: "square", fields: QUAKE_FIELDS, castLevel: 8},
+    actionId: "action:quake", name: "Fissure", tags: ["spell"]};
+  const laid = await areas.rollOpenings(entry, card);
+  return {...fixture, asked, card, laid};
+}
+
+test("opens rolls its count and each depth once and lays pending openings across the area, off the walls, seen by the GM only", async t => {
+  const {scene, laid, asked, targetToken, targetActor, areas, game} = await laidOpenings(t);
+  assert.deepEqual(asked, ["1d4", "1d10", "1d10"], "the count, then one depth for each opening placed, by the dice policy");
+  assert.deepEqual([laid.count, laid.depths, laid.regionIds], [2, [30, 50], ["region-1", "region-2"]]);
+  assert.deepEqual(laid.definition, {id: "action:quake:opens", label: "Fissure", tags: ["spell"], area: {shape: "line", persistence: OPENINGS.persistence}});
+  const rows = region => [...new Set(region.flags.wildpath.area.fields.map(field => field.y))].sort();
+  assert.deepEqual(scene.regions.map(rows), [[0, 1], [3, 4]], "along the row wall, off it: fewest walls crossed");
+  assert.deepEqual(scene.regions.map(region => [region.visibility, region.flags.wildpath.area.pending, region.flags.wildpath.area.depth,
+    region.flags.wildpath.area.castLevel]), [[1, true, 30, null], [1, true, 50, null]],
+    "the GM's only, pending, its own depth, and no cast level (dispellable: false)");
+  assert.deepEqual(scene.regions.map(region => region.color), [DERIVED_AREA_COLORS.pending, DERIVED_AREA_COLORS.pending],
+    "marked pending in their own colour, not the caster's");
+  assert.deepEqual(scene.walls.map(wall => [wall.id, wall.move]), [["row", 20], ["post", 20]], "a pending opening opens no wall");
+  Object.assign(targetToken, {x: 100, y: 0});
+  assert.deepEqual(await areas.apply(scene.regions[0], scene.regions[0].flags.wildpath.area, targetToken, "area.entered"), [],
+    "and answers nothing");
+  assert.equal(targetActor.system.resources.health.value, 30);
+  // The GM drags one before Open (Q92 (b)): it lies where drawn, still opening nothing.
+  scene.regions[0].shapes = [{type: "grid", offsets: [{i: 3, j: 6}, {i: 4, j: 6}]}];
+  await areas.onRegionUpdated(scene.regions[0], {shapes: scene.regions[0].shapes});
+  assert.deepEqual([scene.regions[0].flags.wildpath.area.fields, scene.walls.map(wall => wall.move)], [[{x: 3, y: 6}, {x: 4, y: 6}], [20, 20]],
+    "dragged across the post, it still opens nothing");
+  // A die closed unrolled (physical dice): nothing is written.
+  const closed = await laidOpenings(t, [2, 3]);
+  assert.deepEqual([closed.laid, closed.scene.regions.length], [null, 0], "the second depth closed: no opening, the roll to press again");
+  assert.equal(game.users.activeGM.id, game.user.id);
+});
+
+test("Open brings each pending opening into effect: seen by all, the walls under it opened, one Action over the creatures in it", async t => {
+  const {scene, laid, card, areas, targetToken, targetActor, farToken, far, sourceToken, gm, game} = await laidOpenings(t);
+  Object.assign(sourceToken, {x: 400, y: 400});
+  Object.assign(targetToken, {x: 100, y: 0});
+  // Over the second opening, but 30 feet up: above its ground band.
+  Object.assign(farToken, {x: 100, y: 200, elevation: 30});
+  const seen = [];
+  const persistencePort = createTestDocumentPersistenceAdapter();
+  const spied = createFoundryPersistentAreas({game, coordinator: gm, resolveAction: options => {
+    seen.push(options);
+    return foundryActionIntentToStagedOptions({...options, game, persistencePort});
+  }});
+  // The GM deleted the second before Open: only the first opens.
+  const second = scene.regions[1];
+  await second.delete();
+  const opened = await spied.openOpenings({regionIds: laid.regionIds, definition: laid.definition}, card);
+  assert.deepEqual(opened, {regionIds: ["region-1"]});
+  const [region] = scene.regions;
+  assert.deepEqual([region.visibility, region.flags.wildpath.area.pending, region.color], [2, false, DERIVED_AREA_COLORS.derived],
+    "seen by everyone, in effect, in an opened area's colour");
+  assert.deepEqual(scene.walls.find(wall => wall.id === "post").move, 0, "the post under it is opened");
+  assert.deepEqual(piecesOf(scene, "post").length > 0, true);
+  assert.equal(targetActor.system.resources.health.value, 26, "the creature in it as it opens: one Action");
+  assert.equal(far.system.resources.health.value, 30);
+  assert.deepEqual(seen.map(options => [options.intent.targetRefs.map(target => target.tokenId), options.noCover, options.parentArea]),
+    [[["target-token"], true, {sceneId: scene.id, regionId: "region-1"}]], "with no cover, and the opening as its parentArea");
+  assert.equal(await spied.openOpenings({regionIds: laid.regionIds, definition: laid.definition}, card).then(result => result.regionIds.length), 0,
+    "an opened one opens no more");
+  // Its caster's Token gone: nothing opens, and the GM is told.
+  const warned = t.mock.method(console, "warn", () => {});
+  assert.equal(await spied.openOpenings({regionIds: laid.regionIds, definition: laid.definition}, {...card, sourceTokenId: "gone"}), null);
+  assert.match(String(warned.mock.calls[0]?.arguments[0]), /WILDPATH\.NOTICE\.OpensNoCaster/);
+});
+
+test("walls drawn on grid lines steer the openings off them and are opened under them at Open", async t => {
+  // Walls on the grid lines inside each row band (y 50 and 200): a row band runs along one (every cell of it touching it),
+  // any other band only crosses them. Uncounted, every band would cost nothing and the first direction (rows) win.
+  const {scene, laid, card, areas} = await laidOpenings(t, [2, 3, 5],
+    {walls: [fullWall("north", [0, 50, 250, 50]), fullWall("south", [0, 200, 250, 200])]});
+  const rows = region => new Set(region.flags.wildpath.area.fields.map(field => field.y)).size;
+  assert.deepEqual(scene.regions.map(rows).map(count => count > 2), [true, true], "the grid-line walls counted: not along them");
+  await areas.openOpenings({regionIds: laid.regionIds, definition: laid.definition}, card);
+  assert.deepEqual(scene.walls.filter(wall => ["north", "south"].includes(wall.id)).map(wall => wall.move), [0, 0],
+    "both opened: each runs between two cells of an opening");
+});
+
+test("a creation that fails partway deletes the openings it made; none laid tells the GM and adds nothing", async t => {
+  let failed = null;
+  const failing = laidOpenings(t, [2, 3, 5], {prepare: ({scene}) => {
+    failed = scene;
+    const create = scene.createEmbeddedDocuments;
+    let regions = 0;
+    scene.createEmbeddedDocuments = async (type, data) => {
+      if ( (type === "Region") && (++regions === 2) ) throw new Error("refused");
+      return create(type, data);
+    };
+  }});
+  await assert.rejects(failing, /refused/);
+  assert.deepEqual(failed.regions.length, 0, "the first opening, made before the second failed, is gone");
+  const warned = t.mock.method(console, "warn", () => {});
+  const none = await laidOpenings(t, [0]);
+  assert.deepEqual([none.laid.regionIds, none.scene.regions.length, none.asked], [[], 0, ["1d4"]], "a count of 0: no depth rolled");
+  assert.match(String(warned.mock.calls[0]?.arguments[0]), /WILDPATH\.NOTICE\.OpensNone/);
+});
+
+test("a lasting area made in effect answers area.created at once; the Action it runs reads that area as its parentArea", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken, targetToken, targetActor, game} = fixture;
+  Object.assign(sourceToken, {x: 400, y: 400});
+  Object.assign(targetToken, {x: 100, y: 0});
+  const definition = {id: "action:pit", label: "Pit", area: {shape: "line", size: {value: 10, unit: "ft"},
+    persistence: {depth: 10, triggers: [{on: ["area.created"], action: BURNING}]}}};
+  const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 2, y: 0}, {x: 3, y: 0}]},
+    definition, sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  assert.equal(targetActor.system.resources.health.value, 26, "the creature in it as it appears");
+  assert.equal(region.flags.wildpath.area.depth, 10, "its own depth (a pit's), for a fall with no feet");
+  await areas.apply(region, region.flags.wildpath.area, targetToken, "area.entered");
+  assert.equal(targetActor.system.resources.health.value, 26, "area.created answers its appearing only");
+  // The authority reads the area that runs an Action as it stands when the Action starts.
+  Object.assign(region.flags.wildpath.area, {depth: 40, castLevel: 7});
+  const options = await foundryActionIntentToStagedOptions({intent: {actorRef: fixture.sourceActor.uuid, source: {tokenId: sourceToken.id,
+    sceneId: scene.id}, targetRefs: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}]}, game,
+    senderUserId: game.user.id, action: {id: "x", type: "action", name: "X", system: {definition: BURNING}},
+    parentArea: {sceneId: scene.id, regionId: region.id}, persistencePort: createTestDocumentPersistenceAdapter()});
+  assert.equal(options.ok, true, JSON.stringify(options.reason ?? ""));
+  assert.deepEqual(options.options.parentArea, {sceneId: scene.id, regionId: region.id, topology: "square",
+    fields: [{x: 2, y: 0}, {x: 3, y: 0}], castLevel: 7, depth: 40});
+});
+
+test("an area without walls: \"open\" leaves the walls under it alone, as before", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken} = fixture;
+  scene.walls.push(fullWall("crossing", [0, 125, 400, 125]));
+  const {walls: _walls, ...persistence} = FISSURE.area.persistence;
+  const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 3, y: 2}]},
+    definition: {...FISSURE, area: {...FISSURE.area, persistence}}, sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  await endArea(areas, region);
+  assert.deepEqual(scene.walls, [fullWall("crossing", [0, 125, 400, 125])]);
+});
+
 test("Unaffected: a lasting area's trigger leaves out a creature immune to its spell, spending nothing of its turn", async t => {
   const {scene, areas, sourceToken, targetActor, targetToken} = lastingAreaFixture(t);
   const onto = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(targetToken).footprint.fields;
@@ -2319,6 +4262,45 @@ test("a lasting area for enemies only (Spirit Guardians) spares its caster's sid
   game.combat.turn = 1;
   await areas.onTurn("turn.started", {combatant: {token: targetToken}});
   assert.equal(targetActor.system.resources.health.value, cast - 4, "an enemy burns");
+});
+
+test("a lasting area for allies only (\"you and your allies\") acts on its caster's side and spends nothing on the rest", async t => {
+  const {scene, targetActor, targetToken, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {affects: "allies"});
+  const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  const [region] = scene.regions;
+  assert.equal(region.flags.wildpath.area.persistence.affects, "allies", "the Region's flag keeps its side");
+  const cast = targetActor.system.resources.health.value;
+  sourceToken.disposition = 1;
+  for ( const disposition of [-1, 0] ) {
+    targetToken.disposition = disposition;
+    await areas.onTurn("turn.started", {combatant: {token: targetToken}});
+  }
+  assert.equal(targetActor.system.resources.health.value, cast, "a hostile and a neutral creature are spared");
+  assert.deepEqual(region.flags.wildpath.area.applied, {}, "and spend none of its once-per-turn use");
+  targetToken.disposition = 1;
+  await areas.onTurn("turn.started", {combatant: {token: targetToken}});
+  assert.equal(targetActor.system.resources.health.value, cast - 4, "an ally is affected");
+});
+
+test("a dead creature is an object: a lasting area and an aura pass it by", async t => {
+  // Live 9: a dead creature in an area still rolled its save.
+  const {targetActor, targetToken, sourceActor, sourceToken, player, areas, automation, intent, game} = lastingAreaFixture(t);
+  const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  const cast = targetActor.system.resources.health.value;
+  targetActor.statuses = new Set(["dead"]);
+  assert.deepEqual(await areas.onTurn("turn.started", {combatant: {token: targetToken}}), [], "a lasting area");
+  // Its caster's own Emanation as its turn starts, and the aura around it as the dead creature's turn starts.
+  sourceActor.items = [triggerFeature("fire-aura", {event: "turn.started", around: {radius: 5, affects: "others"}})];
+  assert.deepEqual(await automation.dispatch("turn.started", {actor: sourceActor, token: sourceToken}), [], "its own Emanation");
+  sourceActor.items = [triggerFeature("fear-aura", {event: "turn.started", around: {radius: 5, affects: "others", on: "others"}})];
+  assert.deepEqual(await automation.dispatch("turn.started", {actor: targetActor, token: targetToken}), [], "another's aura");
+  assert.equal(targetActor.system.resources.health.value, cast, "untouched");
+  targetActor.statuses = new Set();
+  game.combat.turn = 1;
+  await areas.onTurn("turn.started", {combatant: {token: targetToken}});
+  assert.equal(targetActor.system.resources.health.value, cast - 4, "alive, the area reaches it");
 });
 
 test("a lasting area that sheds light (Daylight) places it at its center, as sunlight, and takes it away when it ends", async t => {
@@ -2371,6 +4353,280 @@ test("Daylight cast on an object follows it with that Token's own light, and end
   assert.ok(scene.regions.includes(deep), "Darkness cast at level 4 outlasts Daylight");
 });
 
+test("a lasting area with dispellable: false keeps no cast level: Dispel Magic never lists it and no light ends it (S7)", async t => {
+  const {scene, sourceToken, areas} = lastingAreaFixture(t);
+  const cast = (label, persistence, castingLevel) => areas.create({options: {persistentArea: {footprint: {topology: "square",
+    fields: [{x: 1, y: 0}]}, definition: {id: `action:${label}`, label, metadata: {spellLevel: 2}, area: {shape: "radial",
+      size: {value: 15, unit: "ft"}, persistence}}, sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {castingLevel}}});
+  const darkness = {light: {bright: 15, darkness: true, spellLevel: 2}};
+  const ward = await cast("Ward", {...darkness, dispellable: false}, 2);
+  const shadow = await cast("Shadow", {...darkness, dispellable: true}, 2);
+  const plain = await cast("Plain", darkness, null);
+  assert.deepEqual([ward, shadow, plain].map(region => region.flags.wildpath.area.castLevel), [null, 2, 2],
+    "no cast level whatever its slot or spell level; true and absent as before");
+  assert.deepEqual(spellAreasWithin(sourceToken, 120).map(entry => entry.region), [shadow, plain], "Dispel Magic lists only the others");
+  await cast("Daylight", {light: {bright: 60, dim: 120, sunlight: true, dispels: 9, spellLevel: 3}}, 3);
+  assert.deepEqual([ward, shadow, plain].map(region => scene.regions.includes(region)), [true, false, false],
+    "a light dispelling darkness of any level ends the others, not it");
+});
+
+test("a lasting area's duration that is a ValueExpression is worked out as it is placed: Magic Circle's hour more a slot level", async t => {
+  const {scene, sourceToken, areas} = lastingAreaFixture(t);
+  const warn = t.mock.method(console, "warn", () => {});
+  const cast = (value, castingLevel) => areas.create({options: {persistentArea: {footprint: {topology: "square",
+    fields: [{x: 1, y: 0}]}, definition: {id: "action:circle", label: "Circle", tags: ["spell"], metadata: {spellLevel: 3},
+      area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "round", value}}}}, sourceTokenId: sourceToken.id,
+    sceneId: scene.id}}, state: {configuration: {castingLevel}}});
+  const hours = {type: "multiply", terms: [600, {type: "subtract", terms: [{type: "context", path: "castLevel"}, 2]}]};
+  const circles = [await cast(hours, 5), await cast(hours, null), await cast(10, 5)];
+  assert.deepEqual(circles.map(region => region.flags.wildpath.area.persistence.duration), [{unit: "round", value: 1800},
+    {unit: "round", value: 600}, {unit: "round", value: 10}], "a 5th-level slot: 3 hours; with no slot, its own level 3; a number unchanged");
+  assert.equal(warn.mock.callCount(), 0);
+  const lost = await cast({type: "class-level", class: "monk"}, 5);
+  assert.equal(lost.flags.wildpath.area.persistence.duration, null, "one its caster can't give lasts until ended");
+  assert.equal(warn.mock.callCount(), 1, "and the GM is told");
+});
+
+test("endWithSource ends only its creature's lasting areas with endsWhen: \"sourceDies\" (S2)", async t => {
+  const {scene, sourceToken, sourceActor, targetToken, targetActor, game, areas} = lastingAreaFixture(t);
+  const cast = (label, token, persistence) => areas.create({options: {persistentArea: {footprint: {topology: "square",
+    fields: [{x: 1, y: 0}]}, definition: {id: `action:${label}`, label, area: {shape: "radial", size: {value: 5, unit: "ft"},
+      persistence}}, sourceTokenId: token.id, sceneId: scene.id}}, state: {}});
+  const mirror = await cast("Mirror", sourceToken, {endsWhen: "sourceDies"});
+  const lasting = await cast("Lasting", sourceToken, {});
+  const theirs = await cast("Theirs", targetToken, {endsWhen: "sourceDies"});
+  assert.deepEqual([mirror, lasting].map(region => region.flags.wildpath.area.persistence.endsWhen), ["sourceDies", undefined],
+    "the key reaches the Region's flag");
+  game.users.activeGM = game.users.get("player-a");
+  await areas.endWithSource(sourceActor);
+  assert.equal(scene.regions.length, 3, "only the active GM ends them");
+  game.users.activeGM = game.user;
+  await areas.endWithSource(null);
+  await areas.endWithSource(sourceActor);
+  assert.deepEqual(scene.regions, [lasting, theirs], "its own keyed area ends; one without the key and another's stay");
+  await areas.endWithSource(targetActor);
+  assert.deepEqual(scene.regions, [lasting]);
+});
+
+test("endWithSource with \"sourceIncapacitated\" ends only its creature's areas keyed so, and a death only its sourceDies ones", async t => {
+  const {scene, sourceToken, sourceActor, targetToken, areas} = lastingAreaFixture(t);
+  const cast = (label, token, persistence) => areas.create({options: {persistentArea: {footprint: {topology: "square",
+    fields: [{x: 1, y: 0}]}, definition: {id: `action:${label}`, label, area: {shape: "radial", size: {value: 5, unit: "ft"},
+      persistence}}, sourceTokenId: token.id, sceneId: scene.id}}, state: {}});
+  const grove = await cast("Grove", sourceToken, {endsWhen: "sourceIncapacitated"});
+  await cast("Mirror", sourceToken, {endsWhen: "sourceDies"});
+  const theirs = await cast("Theirs", targetToken, {endsWhen: "sourceIncapacitated"});
+  assert.equal(grove.flags.wildpath.area.persistence.endsWhen, "sourceIncapacitated", "the key reaches the Region's flag");
+  await areas.endWithSource(sourceActor);
+  assert.deepEqual(scene.regions, [grove, theirs], "a death ends its sourceDies area alone (Dead's own condition ends the other)");
+  await areas.endWithSource(sourceActor, "sourceIncapacitated");
+  assert.deepEqual(scene.regions, [theirs], "its Incapacitation ends its own keyed area; another creature's stays");
+});
+
+test("endWithSource dismisses a summoned cast once and leaves its other Tokens' Regions to Foundry, then ends the rest (S2)", async t => {
+  const dismissed = [];
+  const fixture = lastingAreaFixture(t, {dismissSummon: async (scene, ids) => {
+    dismissed.push(...ids);
+    // dismissCast: the whole cast leaves, and V14 deletes the Tokens' attached Regions itself.
+    for ( const token of scene.tokens.filter(entry => entry.flags?.wildpath?.summon) ) scene.tokens.splice(scene.tokens.indexOf(token), 1);
+    for ( const region of scene.regions.filter(entry => entry.flags.wildpath.area.anchorTokenId) ) await region.delete();
+  }});
+  const {scene, sourceToken, sourceActor, areas} = fixture;
+  const wolves = [summonedToken(fixture, "wolf-a", {i: 2, j: 0}), summonedToken(fixture, "wolf-b", {i: 4, j: 0})];
+  const carried = await areas.carry({state: {source: {tokenId: sourceToken.id},
+    actionDefinition: carrying(4, {persistence: {endsWhen: "sourceDies"}})}}, wolves);
+  const placed = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 1, y: 0}]},
+    definition: {id: "action:mirror", label: "Mirror", area: {shape: "radial", size: {value: 5, unit: "ft"},
+      persistence: {endsWhen: "sourceDies"}}}, sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {}});
+  assert.equal(carried.length, 2);
+  // A Region Foundry already deleted cannot be deleted again (the server's "does not exist").
+  for ( const region of scene.regions ) {
+    const remove = region.delete;
+    region.delete = async function() {
+      if ( !scene.regions.includes(this) ) throw new Error(`Region "${this.id}" does not exist!`);
+      return remove.call(this);
+    };
+  }
+  await areas.endWithSource(sourceActor);
+  assert.deepEqual([dismissed, scene.regions.includes(placed), scene.regions.length], [["wolf-a"], false, 0],
+    "the cast is dismissed once, the second wolf's Region is not deleted again, and the placed area after it still ends");
+});
+
+test("a death settled by settleDeaths ends its sourceDies areas before the sourceDies effects it gave (Checkpoint 1, S2)", async t => {
+  const {scene, sourceToken, sourceActor, areas} = lastingAreaFixture(t);
+  const cast = (label, persistence) => areas.create({options: {persistentArea: {footprint: {topology: "square",
+    fields: [{x: 1, y: 0}]}, definition: {id: `action:${label}`, label, area: {shape: "radial", size: {value: 5, unit: "ft"},
+      persistence}}, sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {}});
+  const mirror = await cast("Mirror", {endsWhen: "sourceDies"});
+  const lasting = await cast("Lasting", {});
+  const deleted = [];
+  const effect = (id, metadata) => ({id, flags: {wildpath: {conditionEffect: {sourceRef: sourceActor.uuid, metadata}}}});
+  const prisoner = {uuid: "Actor.prisoner", id: "prisoner", effects: [effect("trapped", {endsWhen: "sourceDies"}), effect("lasting", {})],
+    async deleteEmbeddedDocuments(type, ids) { deleted.push({type, ids, mirrorStanding: scene.regions.includes(mirror)}); }};
+  // The runtime's wiring: the dying adapter's endWithSource port is the areas adapter's.
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], actors: [prisoner], scenes: []},
+    coordinator: {}, resolveAction: async () => ({ok: false}), fromUuid: uuid => (uuid === sourceActor.uuid ? sourceActor : null),
+    endWithSource: actor => areas.endWithSource(actor)});
+  await dying.settleDeaths([sourceActor.uuid]);
+  assert.deepEqual(scene.regions, [lasting], "its sourceDies area ended; its area without the key stays");
+  assert.deepEqual(deleted, [{type: "ActiveEffect", ids: ["trapped"], mirrorStanding: false}],
+    "its sourceDies effect is deleted after its area is gone; its other effect stays");
+});
+
+/*
+ * Mirror of Life Trapping as data (wave D B6): the converter's SRD Actions (wave D MI1), free Actions its GM uses from the
+ * mirror's own object Token, as for a trap (its user's Magic action by hand). Its trap asks the save only of a creature
+ * that sees it (Q92 (e)) and is not a Construct (Q126 (b) not built).
+ */
+const mirrorDefinition = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${
+  readdirSync("packs/_source/srd-items").find(file => file.startsWith(prefix))}`, "utf8")).system.definition;
+const MIRROR_ACTIVATE = mirrorDefinition("mirror-of-life-trapping-activate-");
+const MIRROR_FREE = mirrorDefinition("mirror-of-life-trapping-free-trapped-creature-");
+
+/**
+ * The lasting area fixture's caster as the mirror at (0,0), the target 15 feet away at (3,0) and the far creature at
+ * (5,0), every save failing. Each creature's statuses come from its effects, and a change to its effects runs the
+ * removed adapter as Foundry's effect hooks do (not awaited); its Tokens move, hide and are marked a server trip later,
+ * the movement authority fixing a move's area entries as it approves it (`entered`).
+ */
+function mirrorFixture(t) {
+  const rolls = [];
+  const provider = createTestRollProvider({result: {natural: 2, total: 2}});
+  const execute = provider.execute;
+  provider.execute = request => { rolls.push(request); return execute.call(provider, request); };
+  const fixture = lastingAreaFixture(t, {rollProviders: [provider]});
+  const {scene, game, areas, sourceActor, sourceToken, targetActor, targetToken, far, farToken, action} = fixture;
+  action.system.definition = MIRROR_ACTIVATE;
+  const free = actionItem(MIRROR_FREE, sourceActor);
+  free.uuid = `${sourceActor.uuid}.Item.${free.id}`;
+  const resolveFirst = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => (ref === free.uuid ? free : resolveFirst(ref));
+  const {grid} = scene;
+  Object.assign(grid, {getTopLeftPoint: offset => ({x: offset.i * grid.sizeX, y: offset.j * grid.sizeY}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / grid.sizeX * grid.distance})});
+  scene.dimensions.sceneRect = {contains: (x, y) => (x >= 0) && (y >= 0) && (x < 1000) && (y < 1000)};
+  sourceActor.documentName = "Actor";
+  // A Foundry Collection iterates its documents, as the fixture's Scenes already do.
+  game.actors[Symbol.iterator] = function* () { yield* this.values(); };
+  const removed = createFoundryRemoved({game, fromUuidSync: ref => [sourceActor, targetActor, far].find(actor => actor.uuid === ref) ?? null});
+  const hooks = [];
+  const entered = [];
+  for ( const [token, field] of [[sourceToken, 0], [targetToken, 3], [farToken, 5]] ) {
+    Object.assign(token, {x: field * grid.sizeX, y: 0, hidden: false, flags: {},
+      getCenterPoint(position) { return {x: (position?.x ?? this.x) + (grid.sizeX / 2), y: (position?.y ?? this.y) + (grid.sizeY / 2)}; },
+      getOccupiedGridSpaceOffsets(position) { return [grid.getOffset({x: (position?.x ?? this.x) + 1, y: (position?.y ?? this.y) + 1})]; },
+      async update(data, operation) {
+        if ( operation?.movement ) entered.push(...areas.entered(this, {previous: {x: this.x, y: this.y}, position: {x: data.x, y: data.y}}));
+        await new Promise(resolve => setTimeout(resolve));
+        for ( const [path, value] of Object.entries(data) ) {
+          if ( path === "flags.wildpath.removed" ) this.flags = {...this.flags, wildpath: {...this.flags.wildpath, removed: value}};
+          else this[path] = value;
+        }
+      }});
+    const actor = token.actor;
+    let effects = [...(actor.effects ?? [])];
+    Object.defineProperties(actor, {
+      statuses: {configurable: true, get: () => new Set(effects.flatMap(effect => [...(effect.statuses ?? [])]))},
+      effects: {configurable: true, get: () => effects, set(next) {
+        const before = effects;
+        effects = [...next];
+        for ( const effect of [...before.filter(entry => !effects.includes(entry)), ...effects.filter(entry => !before.includes(entry))] ) {
+          hooks.push(removed.onEffectChanged(effect));
+        }
+      }}});
+    actor.deleteEmbeddedDocuments = async (type, ids) => { actor.effects = effects.filter(effect => !ids.includes(effect.id)); };
+  }
+  const trapped = actor => [...actor.effects].filter(effect => effect.statuses?.includes?.("trapped") || effect.statuses?.has?.("trapped"));
+  const settled = () => Promise.all(hooks.splice(0));
+  const startTurn = async (token, turn) => {
+    game.combat.turn = turn;
+    await areas.onTurn("turn.started", {combatant: {token}});
+    await settled();
+  };
+  const activate = async () => {
+    const declared = await fixture.player.declareActionIntent({...fixture.intent, area: {points: []}});
+    assert.equal(declared.ok, true, JSON.stringify(declared));
+    await settled();
+  };
+  return {...fixture, free, removed, entered, rolls, trapped, settled, startTurn, activate};
+}
+
+test("Mirror of Life Trapping (converted): a creature that sees it within 30 feet and fails its save is trapped and removed from the scene; a Blinded one and a Construct are not asked", async t => {
+  assert.equal(validateActionDefinition(MIRROR_ACTIVATE).ok, true, JSON.stringify(validateActionDefinition(MIRROR_ACTIVATE).errors));
+  assert.equal(validateActionDefinition(MIRROR_FREE).ok, true, JSON.stringify(validateActionDefinition(MIRROR_FREE).errors));
+  const {scene, game, areas, sourceActor, targetActor, targetToken, far, farToken, rolls, trapped, settled, startTurn, activate} = mirrorFixture(t);
+  far.system.details = {type: "construct"};
+  await activate();
+  const [region] = scene.regions;
+  assert.deepEqual([region.attachment.token, region.flags.wildpath.area.persistence.endsWhen], ["source-token", "sourceDies"]);
+  assert.deepEqual([trapped(targetActor), trapped(far)], [[], []], "appearing around a creature asks no save; entering or a turn start does");
+
+  targetActor.effects = [{id: "blind", statuses: new Set(["blinded"]), flags: {}}];
+  await startTurn(targetToken, 1);
+  assert.deepEqual(trapped(targetActor), [], "a Blinded creature sees no reflection");
+  targetActor.effects = [];
+  await areas.apply(region, region.flags.wildpath.area, targetToken, "area.entered");
+  await settled();
+  const [cell] = trapped(targetActor);
+  assert.deepEqual([cell?.flags.wildpath.conditionEffect.metadata.returns, cell?.flags.wildpath.conditionEffect.metadata.endsWhen],
+    ["source", "sourceDies"], "seeing it in the same turn (being left out spent nothing), it fails the Charisma save and is trapped");
+  assert.equal(conditionsFrom(targetActor, sourceActor, game).trapped, true, "by the mirror");
+  assert.deepEqual([targetToken.hidden, targetToken.flags.wildpath.removed], [true, {hidden: false}], "its Token is hidden");
+
+  await startTurn(farToken, 2);
+  assert.deepEqual(trapped(far), [], "a Construct is not asked");
+  const asked = rolls.length;
+  assert.ok(asked > 0, "the trapped creature's save was rolled");
+  game.combat.turn = 3;
+  const spent = structuredClone(region.flags.wildpath.area.applied);
+  // Live round 10: the run went ahead and the authority, leaving out a creature on another plane, asked the GM for targets.
+  assert.deepEqual(await areas.onTurn("turn.started", {combatant: {token: targetToken}}), [], "a prisoner's turn start in the area runs nothing");
+  await settled();
+  assert.deepEqual(region.flags.wildpath.area.applied, spent, "nor spends its once per turn there");
+  assert.equal(trapped(targetActor).length, 1, "a prisoner's turn start in the area traps it no further");
+  assert.equal(rolls.length, asked, "and asks it no save");
+});
+
+test("Mirror of Life Trapping (converted): Free from the mirror brings its prisoner back beside it, saved against only at its next turn start (Q135)", async t => {
+  const {scene, gm, sourceActor, sourceToken, targetActor, targetToken, free, entered, trapped, settled, startTurn, activate} = mirrorFixture(t);
+  await activate();
+  await startTurn(targetToken, 1);
+  assert.equal(trapped(targetActor).length, 1, "caught as its turn starts in sight of the mirror");
+  // The mirror carried 60 feet away: where it was caught is outside the area now, so reappearing beside it is a step in.
+  sourceToken.x = 600;
+  const area = scene.regions[0].flags.wildpath.area;
+  assert.equal(areaCovers(area, targetToken), false, "its hidden Token stands outside the area");
+  const intent = buildFoundryActionUseIntent({actor: sourceActor, action: free, game: {user: {targets: new Set([{document: targetToken}])}}});
+  const declared = await gm.declareActionIntent(intent.intent);
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  await settled();
+  assert.deepEqual(trapped(targetActor), [], "freed");
+  assert.deepEqual([Math.abs(targetToken.x - 600) <= 50, targetToken.y <= 50, targetToken.hidden, targetToken.flags.wildpath.removed],
+    [true, true, false, null], "beside the mirror, shown again");
+  assert.equal(areaCovers(area, targetToken), true, "in the mirror's area");
+  assert.deepEqual(entered, [], "reappearing in the mirror's area enters it as no walk in does: no save");
+  await startTurn(targetToken, 2);
+  assert.equal(trapped(targetActor).length, 1, "its next turn start in sight of the mirror: saved against again");
+  assert.equal(scene.regions.length, 1, "the mirror stays active");
+});
+
+test("Mirror of Life Trapping (converted): the mirror shattering ends its area and frees every prisoner, each beside it in its own space", async t => {
+  const {scene, game, sourceActor, targetActor, targetToken, far, farToken, areas, trapped, settled, startTurn, activate} = mirrorFixture(t);
+  await activate();
+  await startTurn(targetToken, 1);
+  await startTurn(farToken, 2);
+  assert.deepEqual([trapped(targetActor).length, trapped(far).length, targetToken.hidden, farToken.hidden], [1, 1, true, true]);
+  const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false}),
+    fromUuid: uuid => (uuid === sourceActor.uuid ? sourceActor : null), endWithSource: actor => areas.endWithSource(actor)});
+  // Its object Token's 10 Hit Points gone: the Action that killed it settles its death (settleDeaths).
+  await dying.settleDeaths([sourceActor.uuid]);
+  await settled();
+  assert.deepEqual(scene.regions, [], "its area ended with it");
+  assert.deepEqual([trapped(targetActor), trapped(far)], [[], []], "every prisoner freed");
+  assert.deepEqual([[targetToken.x, targetToken.y, targetToken.hidden], [farToken.x, farToken.y, farToken.hidden]],
+    [[50, 0, false], [50, 50, false]], "each beside the mirror, the second beside the first rather than on it");
+});
+
 test("an emanation is attached to its caster and covers whoever is next to the caster now", async t => {
   const {scene, sourceToken, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {shape: "emanation"});
   const declared = await player.declareActionIntent({...intent, area: {points: []}});
@@ -2410,6 +4666,28 @@ test("a creature that steps out of a lasting area exits it, and only an area ans
   assert.deepEqual(areas.entered(targetToken, {previous: outside, position: inside}), [], "an exit-only area ignores entries");
   await areas.apply(region, region.flags.wildpath.area, targetToken, "area.exited");
   assert.equal(targetActor.system.resources.health.value, 20, "leaving it burns (after the cast's own 6)");
+});
+
+test("a Token removed from the scene (flags.wildpath.removed) enters and moves in no lasting area, but still leaves one", async t => {
+  const {scene, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered", "area.exited"]});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [region] = scene.regions;
+  targetToken.getOccupiedGridSpaceOffsets = position => [position ? scene.grid.getOffset(position) : {i: 1, j: 0}];
+  const into = {previous: {x: 500, y: 0}, position: {x: 50, y: 0}};
+  const out = {previous: {x: 50, y: 0}, position: {x: 500, y: 0}};
+  const ids = entries => entries.map(entry => entry.region.id);
+  assert.deepEqual(ids(areas.entered(targetToken, into)), [region.id], "unmarked, it enters");
+  // Hand-set as the removed adapter leaves it while the release places the Token.
+  targetToken.flags = {...targetToken.flags, wildpath: {...targetToken.flags?.wildpath, removed: {hidden: false}}};
+  assert.deepEqual(areas.entered(targetToken, into), [], "marked, it enters nothing: reappearing calls for no save");
+  assert.deepEqual(ids(areas.exited(targetToken, out)), [region.id], "marked, it still leaves, releasing what it held there");
+});
+
+test("a Token removed from the scene moves in no area answering moving in it", async t => {
+  const {region, feet, targetToken} = await thornsFixture(t);
+  assert.deepEqual(feet(2, 5), [[region.id, 15]]);
+  targetToken.flags = {...targetToken.flags, wildpath: {...targetToken.flags?.wildpath, removed: {hidden: true}}};
+  assert.deepEqual(feet(2, 5), [], "marked, no feet are counted");
 });
 
 /** A strip of thorns over fields 2 to 6 of row 0 that hurt 2d4 for every 5 feet moved in it (Spike Growth's shape). */
@@ -2520,14 +4798,42 @@ test("a hold its area gives only while in it (Web's Restrained: endsWhen leavesA
   await areas.onRegionDeleted(region);
   assert.deepEqual(held(), []);
 
-  // A Restrained it already has from elsewhere (a Net) is one effect with the webs': leaving the webs leaves it held.
+  // A Restrained it already has from elsewhere (a Net: another Action and source) is its own instance (Q19): the webs'
+  // is stamped beside it, and leaving the webs ends only theirs.
+  targetActor.effects = [...targetActor.effects, {id: "net", type: "condition", name: "Restrained", statuses: new Set(["restrained"]),
+    system: {type: "restrained"}, flags: {wildpath: {conditionEffect: {conditionId: "restrained", sourceRef: "uuid:Actor.hunter",
+      metadata: {actionDefinitionId: "action:net", escapeDC: 10}}}}}];
   flag.applied = {};
   await areas.apply(region, flag, targetToken, "area.entered");
-  delete held()[0].flags.wildpath.conditionEffect.metadata.regionId;
-  flag.applied = {};
-  await areas.apply(region, flag, targetToken, "area.entered");
+  assert.deepEqual(held().map(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.regionId ?? null), [null, region.id],
+    "the webs' Restrained beside the Net's, naming the Region");
   await areas.apply(region, flag, targetToken, "area.exited");
-  assert.equal(held().length, 1, "the Net still holds it");
+  assert.deepEqual(held().map(effect => effect.id), ["net"], "the Net still holds it");
+});
+
+test("an area's leavesArea ending is read in any form: in a list, as {when}, as a custom effect's own endsWhen (wave E A16)", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"]});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [region] = scene.regions;
+  const flag = region.flags.wildpath.area;
+  // A homebrew bog: Restrained until hurt or out of it, and a custom Mired held only while in it.
+  flag.persistence.triggers = [{on: ["area.entered"], action: {schemaVersion: 1, id: "action:bog", label: "Bog", costs: {allOf: []},
+    effects: [{id: "stuck", type: "condition", conditionId: "restrained", metadata: {endsWhen: ["damaged", {when: "leavesArea"}]}},
+      {id: "effect-1", type: "effect", name: "Mired", endsWhen: "leavesArea", ruleElements: [{schemaVersion: 1, id: "mired-1",
+        type: "Modifier", data: {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5}}]}]}}];
+  targetToken.getOccupiedGridSpaceOffsets = position => [position ? scene.grid.getOffset(position) : {i: 1, j: 0}];
+  assert.deepEqual(areas.exited(targetToken, {previous: {x: 50, y: 0}, position: {x: 500, y: 0}}).map(entry => entry.region.id),
+    [region.id], "an area whose hold ends on leaving, in a list, notices exits without a trigger of its own");
+  targetActor.deleteEmbeddedDocuments = async (type, ids) => {
+    assert.equal(type, "ActiveEffect");
+    targetActor.effects = [...targetActor.effects].filter(effect => !ids.includes(effect.id));
+  };
+  const held = () => [...targetActor.effects].filter(effect => (effect.system?.type === "restrained") || (effect.name === "Mired"))
+    .map(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.regionId);
+  await areas.apply(region, flag, targetToken, "area.entered");
+  assert.deepEqual(held(), [region.id, region.id], "both name the Region they came from");
+  await areas.apply(region, flag, targetToken, "area.exited");
+  assert.deepEqual(held(), [], "leaving the bog ends both");
 });
 
 test("a custom effect its area gives only while in it (Spirit Guardians' Half Speed) is on it while it is in the area, beside other effects", async t => {
@@ -2563,6 +4869,173 @@ test("a custom effect its area gives only while in it (Spirit Guardians' Half Sp
   assert.deepEqual([...targetActor.effects].map(effect => effect.id), ["blessed"], "the other spell's effect stays");
 });
 
+/** A lasting area's trigger that only holds a custom effect on whoever is in it (an Antimagic Field's, by hand). */
+const FIELD = {schemaVersion: 1, id: "action:field:lasting", label: "Field", costs: {allOf: []}, effects: [{id: "effect-1", type: "effect",
+  name: "In the Field", ruleElements: [{schemaVersion: 1, id: "field-1", type: "Modifier", data: {domains: ["speed.multiplier"],
+    modifierType: "untyped", value: 0.5}}], metadata: {endsWhen: "leavesArea"}}]};
+
+test("an emanation that includesAnchor covers its own Token from the cast on and through its steps (Antimagic Field, Q138 (a))", async t => {
+  for ( const includesAnchor of [true, false] ) {
+    const {scene, sourceActor, sourceToken, targetActor, player, areas, intent} = lastingAreaFixture(t, {shape: "emanation",
+      on: ["area.entered"], action: FIELD, persistence: {includesAnchor}});
+    await player.declareActionIntent({...intent, area: {points: []}});
+    const [region] = scene.regions;
+    const flag = region.flags.wildpath.area;
+    const fielded = actor => [...actor.effects].filter(effect => effect.name === "In the Field")
+      .map(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.regionId);
+    assert.deepEqual([flag.persistence.includesAnchor, areaCovers(flag, sourceToken), fielded(sourceActor), fielded(targetActor)],
+      includesAnchor ? [true, true, [region.id], [region.id]] : [undefined, false, [], [region.id]],
+      `includesAnchor ${includesAnchor}: the caster is inside its own field, held by it as it appears, as the creature beside it is`);
+    sourceToken.getOccupiedGridSpaceOffsets = position => [position ? scene.grid.getOffset(position) : {i: 0, j: 0}];
+    const step = {previous: {x: 0, y: 0}, position: {x: 500, y: 0}};
+    assert.deepEqual([areas.exited(sourceToken, step), areas.entered(sourceToken, {previous: step.position, position: step.previous})],
+      [[], []], "a long step neither leaves nor enters the field it carries");
+    flag.persistence.triggers.push({on: ["area.moved"], action: BURNING});
+    assert.deepEqual(areas.moved(sourceToken, step), [], "nor moves in it");
+  }
+});
+
+test("a cast emanation that includesSpace is placed with its caster's own space: a creature sharing it is caught, the caster never", async t => {
+  for ( const includesSpace of [true, false] ) {
+    const {game, intent, targetToken} = areaFixture(t, {shape: "emanation", persistence: {includesSpace, triggers: []}});
+    targetToken.getOccupiedGridSpaceOffsets = () => [{i: 0, j: 0}];
+    const resolved = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: []}}, senderUserId: "player-a", game});
+    assert.equal(resolved.ok, true, resolved.reason);
+    assert.deepEqual([resolved.options.targets.map(target => target.tokenId), resolved.options.persistentArea.footprint.fields.length],
+      includesSpace ? [["target-token"], 9] : [[], 8], `includesSpace ${includesSpace}: its ring, and its caster's space with it`);
+  }
+});
+
+test("overlapping areas holding one custom effect hand it over: entering the second keeps the first's, leaving or ending the first hands it on", async t => {
+  const {scene, sourceToken, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"], action: FIELD});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [first] = scene.regions;
+  const [second] = await scene.createEmbeddedDocuments("Region", [{name: first.name, shapes: first.shapes,
+    flags: {wildpath: {area: {...structuredClone(first.flags.wildpath.area), applied: {}}}}}]);
+  const writes = [];
+  targetActor.deleteEmbeddedDocuments = async (type, ids) => {
+    writes.push(["delete", ids]);
+    targetActor.effects = [...targetActor.effects].filter(effect => !ids.includes(effect.id));
+  };
+  targetActor.updateEmbeddedDocuments = async (type, updates) => {
+    assert.equal(type, "ActiveEffect");
+    writes.push(["update", updates.map(update => update._id)]);
+    for ( const update of updates ) {
+      [...targetActor.effects].find(effect => effect.id === update._id).flags.wildpath.conditionEffect.metadata.regionId
+        = update["flags.wildpath.conditionEffect.metadata.regionId"];
+    }
+  };
+  const fielded = () => [...targetActor.effects].filter(effect => effect.name === "In the Field")
+    .map(effect => [effect.id, effect.flags?.wildpath?.conditionEffect?.metadata?.regionId]);
+  const [[id]] = fielded();
+  assert.deepEqual(fielded(), [[id, first.id]], "the first field appearing around it gives it the effect");
+  assert.equal((await areas.apply(second, second.flags.wildpath.area, targetToken, "area.entered")).length, 1,
+    "entering the second still acts (refreshing it), so it stops a mover as entering any area does (Q139 (b) default)");
+  assert.deepEqual(fielded(), [[id, first.id]], "the first keeps its stamp");
+  await areas.apply(first, first.flags.wildpath.area, targetToken, "area.exited");
+  assert.deepEqual([fielded(), writes], [[[id, second.id]], [["update", [id]]]], "leaving the first hands it to the second: one update");
+  const away = {x: 500, y: 0};
+  targetToken.getOccupiedGridSpaceOffsets = position => [position ? scene.grid.getOffset(position) : {i: 1, j: 0}];
+  await areas.apply(first, first.flags.wildpath.area, targetToken, "area.entered");
+  await areas.apply(second, second.flags.wildpath.area, targetToken, "area.exited", {position: away});
+  assert.deepEqual(fielded(), [], "a step that left both (judged where it ended, not where the Token stands now) removes it");
+  writes.length = 0;
+  first.flags.wildpath.area.applied = {};
+  await areas.apply(first, first.flags.wildpath.area, targetToken, "area.entered");
+  await areas.onRegionDeleted(first);
+  assert.deepEqual([fielded().map(([, regionId]) => regionId), writes], [[second.id], [["update", [fielded()[0][0]]]]],
+    "the first ending hands it on too");
+  await areas.apply(second, second.flags.wildpath.area, targetToken, "area.exited", {position: away});
+  assert.deepEqual(fielded(), [], "leaving the last removes it");
+  // An area that spares the creature (its caster's side, affects: "enemies") takes nothing over.
+  second.flags.wildpath.area.persistence.affects = "enemies";
+  targetToken.disposition = sourceToken.disposition;
+  first.flags.wildpath.area.applied = {};
+  await areas.apply(first, first.flags.wildpath.area, targetToken, "area.entered");
+  await areas.apply(first, first.flags.wildpath.area, targetToken, "area.exited");
+  assert.deepEqual(fielded(), [], "spared by the second, it loses the effect with the first");
+  // A removed Token (it enters no area) or a dead creature (passed by) is not handed over either.
+  second.flags.wildpath.area.persistence.affects = null;
+  for ( const [removed, statuses] of [[true, []], [false, ["dead"]]] ) {
+    targetToken.flags = {wildpath: removed ? {removed: {}} : {}};
+    first.flags.wildpath.area.applied = {};
+    await areas.apply(first, first.flags.wildpath.area, targetToken, "area.entered");
+    assert.equal(fielded().length, 1, "the first gives it while the creature can still enter");
+    targetActor.statuses = new Set(statuses);
+    await areas.apply(first, first.flags.wildpath.area, targetToken, "area.exited");
+    assert.deepEqual(fielded(), [], removed ? "a removed Token loses it with the first" : "so does a dead creature");
+    targetActor.statuses = new Set();
+  }
+});
+
+/** Antimagic Field's second trigger, hand-written (wave D B12): creatures summoned by ongoing spells wink out while inside. */
+const WINKED_OUT_RULES = [{schemaVersion: 1, id: "winked-out.unaffected", type: "Unaffected", data: {actions: {}}},
+  {schemaVersion: 1, id: "winked-out.sealed", type: "Forbid", data: {actions: {}}},
+  {schemaVersion: 1, id: "winked-out.still", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}];
+const WINKED_OUT = {schemaVersion: 1, id: "action:field:lasting-summons", label: "Field", costs: {allOf: []},
+  targeting: {eligible: {atLeast: {path: "summon.castLevel", value: 0}}},
+  effects: [{id: "effect-1", type: "effect", name: "Winked Out", metadata: {endsWhen: "leavesArea"}, ruleElements: WINKED_OUT_RULES}]};
+
+test("a lasting area's trigger for creatures ongoing spells summoned (summon.castLevel, wave D B12): Winked Out while inside, a Simulacrum's copy too, never a familiar", async t => {
+  assert.deepEqual(validateActionDefinition({schemaVersion: 1, id: "action:field", label: "Field", costs: {allOf: []},
+    targeting: {type: "area"}, area: {shape: "emanation", size: {value: 10, unit: "ft"},
+      persistence: {triggers: [{on: ["area.entered"], action: WINKED_OUT}]}}}).errors, []);
+  const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"], action: WINKED_OUT});
+  targetActor.deleteEmbeddedDocuments = async (type, ids) => {
+    targetActor.effects = [...targetActor.effects].filter(effect => !ids.includes(effect.id));
+  };
+  const winked = () => [...targetActor.effects].filter(effect => effect.name === "Winked Out");
+  // Its Token's summon flag, as the summons adapter writes it: a level only when Dispel Magic could end it.
+  const summoned = extra => { targetToken.flags = {wildpath: {summon: {casterUuid: "Actor.wizard", kind: "summon", ...extra}}}; };
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  assert.deepEqual(winked(), [], "a creature no spell summoned stays itself as the field appears around it");
+  const [region] = scene.regions;
+  const flag = region.flags.wildpath.area;
+  const enter = async extra => { summoned(extra); await areas.apply(region, flag, targetToken, "area.entered"); return winked().length; };
+  assert.equal(await enter({}), 0, "an instantaneous spell's creature (Find Familiar) has no cast level");
+  assert.equal(await enter({castLevel: 3}), 1, "a conjured creature winks out");
+  assert.deepEqual(winked()[0].flags.wildpath.conditionEffect.metadata.regionId, region.id, "held by the field");
+  await areas.apply(region, flag, targetToken, "area.exited");
+  assert.equal(winked().length, 0, "back when it leaves");
+  assert.equal(await enter({castLevel: 0}), 1, "a lasting cantrip's (Mage Hand) at level 0");
+  await areas.apply(region, flag, targetToken, "area.exited");
+  // The Simulacrum cross-check (plan S7): a dispellable copy keeps its cast level, so it winks out as the 2024 text says.
+  assert.equal(await enter({castLevel: 7, of: "Actor.simulacrum"}), 1, "a Simulacrum's copy winks out");
+});
+
+test("two overlapping fields: the first ending hands its Winked Out and its other held effect to the second, not barred by Winked Out's own Unaffected", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"], action: WINKED_OUT});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [first] = scene.regions;
+  // Antimagic Field's two triggers: its held effect (here FIELD's), then Winked Out for a conjured creature.
+  first.flags.wildpath.area.persistence.triggers.unshift({on: ["area.entered"], action: FIELD});
+  first.flags.wildpath.area.applied = {};
+  targetActor.effects = [];
+  targetToken.flags = {wildpath: {summon: {casterUuid: "Actor.wizard", kind: "summon", castLevel: 3}}};
+  await areas.apply(first, first.flags.wildpath.area, targetToken, "area.entered");
+  const [second] = await scene.createEmbeddedDocuments("Region", [{name: first.name, shapes: first.shapes,
+    flags: {wildpath: {area: {...structuredClone(first.flags.wildpath.area), applied: {}}}}}]);
+  const writes = [];
+  targetActor.deleteEmbeddedDocuments = async (type, ids) => {
+    writes.push(["delete", ids]);
+    targetActor.effects = [...targetActor.effects].filter(effect => !ids.includes(effect.id));
+  };
+  targetActor.updateEmbeddedDocuments = async (type, updates) => {
+    writes.push(["update", updates.map(update => update._id)]);
+    for ( const update of updates ) {
+      [...targetActor.effects].find(effect => effect.id === update._id).flags.wildpath.conditionEffect.metadata.regionId
+        = update["flags.wildpath.conditionEffect.metadata.regionId"];
+    }
+  };
+  const held = () => [...targetActor.effects].filter(effect => ["Winked Out", "In the Field"].includes(effect.name))
+    .map(effect => [effect.name, effect.flags.wildpath.conditionEffect.metadata.regionId]).sort();
+  assert.deepEqual(held(), [["In the Field", first.id], ["Winked Out", first.id]]);
+  assert.ok(targetActor.unaffectingRule(WINKED_OUT), "Winked Out leaves it untouched by the second field's trigger");
+  await areas.apply(first, first.flags.wildpath.area, targetToken, "area.exited");
+  assert.deepEqual(held(), [["In the Field", second.id], ["Winked Out", second.id]], "both handed to the second");
+  assert.equal(writes.some(([kind]) => kind === "delete"), false, "nothing deleted");
+});
+
 test("an aura whose caster walks away exits the creatures it leaves behind", async t => {
   const {scene, sourceToken, targetToken, player, areas, intent} = lastingAreaFixture(t, {shape: "emanation", on: ["area.exited"]});
   await player.declareActionIntent({...intent, area: {points: []}});
@@ -2573,34 +5046,57 @@ test("an aura whose caster walks away exits the creatures it leaves behind", asy
     "walking back covers the creature again, which an exit-only aura does not answer");
 });
 
+test("an aura enters no creature while it or its caster is removed from the scene (flags.wildpath.removed), but still exits", async t => {
+  const {scene, sourceToken, targetToken, player, areas, intent} = lastingAreaFixture(t, {shape: "emanation",
+    on: ["area.entered", "area.exited"]});
+  await player.declareActionIntent({...intent, area: {points: []}});
+  sourceToken.getOccupiedGridSpaceOffsets = position => [position ? scene.grid.getOffset(position) : {i: 0, j: 0}];
+  const away = {previous: {x: 0, y: 0}, position: {x: 500, y: 0}};
+  const back = {previous: {x: 500, y: 0}, position: {x: 0, y: 0}};
+  const sweeps = step => areas.swept(sourceToken, step).map(({event, tokens}) => [event, tokens.map(token => token.id)]);
+  assert.deepEqual(sweeps(back), [["area.entered", [targetToken.id]]], "unmarked, walking back enters it");
+  const mark = token => { token.flags = {...token.flags, wildpath: {...token.flags?.wildpath, removed: {hidden: false}}}; };
+  const unmark = token => { delete token.flags.wildpath.removed; };
+  mark(targetToken);
+  assert.deepEqual(sweeps(back), [], "a marked creature is not entered");
+  assert.deepEqual(sweeps(away), [["area.exited", [targetToken.id]]], "a marked creature is still exited");
+  unmark(targetToken);
+  mark(sourceToken);
+  assert.deepEqual(sweeps(back), [], "a marked caster's aura enters nobody");
+  assert.deepEqual(sweeps(away), [["area.exited", [targetToken.id]]], "a marked caster's aura still exits");
+});
+
 /** A summoned creature's Token (a Flaming Sphere, a Guardian of Faith) beside the lasting area fixture's creatures. */
-function summonedToken(fixture, id, offset) {
+function summonedToken(fixture, id, offset, actionId="action:sphere") {
   const {scene, sourceActor} = fixture;
   const actor = withFoundryActorSystem(fakeActor(`${id}-model`, {system: targetActorSystem(10, 10)}));
   const token = fakeTokenDocument({id, actor, scene, offset});
   Object.assign(actor, {uuid: `${token.uuid}.Actor.${actor.id}`, isToken: true, token, tokens: [token]});
-  token.flags = {wildpath: {summon: {casterUuid: sourceActor.uuid, kind: "summon"}}};
+  token.flags = {wildpath: {summon: {casterUuid: sourceActor.uuid, kind: "summon", actionId}}};
   token.update = async data => { token.light = data.light; };
   scene.tokens.push(token);
   return token;
 }
 
 /** A summon Action whose creature carries a lasting area of BURNING, `damage` a time, on `on` (summon.area). */
-const carrying = (damage, {on=["turn.ended"], size=5, persistence={}}={}) => ({schemaVersion: 1, id: "action:sphere", label: "Sphere",
+const carrying = (damage, {on=["turn.ended"], size=5, persistence={}, targeting=null}={}) => ({schemaVersion: 1, id: "action:sphere", label: "Sphere",
   costs: {allOf: []}, summon: {actorRef: "Actor.sphere", count: 1, area: {shape: "emanation", size: {value: size, unit: "ft"},
-    persistence: {...persistence, triggers: [{on, action: {...BURNING, damage: [{...BURNING.damage[0], expression: {type: "constant", value: damage}}]}}]}}}});
+    persistence: {...persistence, triggers: [{on, action: {...BURNING, damage: [{...BURNING.damage[0], expression: {type: "constant", value: damage}}],
+      ...(targeting ? {targeting} : {})}}]}}}});
 
 test("a summon's carried area: attached to its creature, drawn as it is worked out, its caster's, its slot's, never itself (summon.area)", async t => {
   const fixture = lastingAreaFixture(t);
   const {scene, sourceToken, targetActor, targetToken, far, farToken, areas, game} = fixture;
   const sphere = summonedToken(fixture, "sphere", {i: 2, j: 0});
   const light = {persistence: {light: {bright: 20, dim: 40}}};
-  const event = {state: {source: {tokenId: sourceToken.id}, actionDefinition: carrying(4, light),
-    configuration: {effectiveDefinition: carrying(6, light)}}};
+  const spell = definition => ({...definition, metadata: {spellLevel: 2}});
+  const event = {state: {source: {tokenId: sourceToken.id}, actionDefinition: spell(carrying(4, light)),
+    configuration: {castingLevel: 3, effectiveDefinition: spell(carrying(6, light))}}};
   const [region] = await areas.carry(event, [sphere]);
   const flag = region.flags.wildpath.area;
-  assert.deepEqual([region.attachment.token, flag.anchorTokenId, flag.sourceTokenId, flag.castLevel], ["sphere", "sphere", "source-token", null],
-    "it follows the sphere; it is its caster's; no cast level of its own (Dispel Magic ends the summon)");
+  assert.deepEqual([region.attachment.token, flag.anchorTokenId, flag.sourceTokenId, flag.castLevel], ["sphere", "sphere", "source-token", 3],
+    "it follows the sphere; it is its caster's; the slot it was cast with, so Dispel Magic can choose it (Q31)");
+  assert.deepEqual(spellAreasWithin(sourceToken, 120).map(entry => entry.region), [region], "Dispel Magic lists it");
   assert.deepEqual(flag.fields, areaFields(flag, scene), "drawn where it is worked out");
   assert.equal(region.shapes[0].offsets.length, flag.fields.length);
   assert.ok(flag.fields.length > 1, "its ring, not the sphere's own space");
@@ -2612,8 +5108,235 @@ test("a summon's carried area: attached to its creature, drawn as it is worked o
   await endTurn(areas, game, farToken, 0);
   assert.deepEqual([sphere.actor.system.resources.health.value, far.system.resources.health.value], [sphereHealth, 30],
     "never the sphere itself, nor one out of reach");
+  const [unslotted] = await areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: spell(carrying(4))}},
+    [summonedToken(fixture, "sphere-2", {i: 6, j: 0})]);
+  assert.equal(unslotted.flags.wildpath.area.castLevel, 2, "with no slot chosen, its spell's own level");
+  // An undispellable summon's area keeps no level either: dispelling it would end the summon (wave D S7).
+  const undispellable = spell(carrying(4));
+  undispellable.summon.dispellable = false;
+  const [kept] = await areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: undispellable,
+    configuration: {castingLevel: 3}}}, [summonedToken(fixture, "sphere-3", {i: 8, j: 0})]);
+  assert.equal(kept.flags.wildpath.area.castLevel, null, "summon.dispellable: false reaches the area it carries");
   game.users.activeGM = game.users.get("player-a");
   assert.deepEqual(await areas.carry(event, [sphere]), [], "only the active GM");
+});
+
+/** A CarriedArea rule (a gibbering mouther's Aberrant Ground: 10-foot Difficult Terrain around it), `rest` its other rule keys. */
+const aberrantGround = (rest={}) => ({schemaVersion: 1, id: "aberrant-ground", type: "CarriedArea", data: {label: "Aberrant Ground",
+  area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {difficultTerrain: {types: []}, triggers: []}}}, ...rest});
+
+test("validateCarriedArea: an emanation with no lifetime of its own, a valid lasting area, and no predicate; a summon's area keeps its own rules", () => {
+  assert.deepEqual(validateCarriedArea(aberrantGround()), {ok: true, errors: []});
+  const paths = rule => validateCarriedArea(rule).errors.map(entry => entry.path);
+  const persisting = extra => aberrantGround({data: {area: {...aberrantGround().data.area, persistence: {...aberrantGround().data.area.persistence, ...extra}}}});
+  assert.deepEqual([{concentration: true}, {duration: {unit: "round", value: 10}}, {onObject: "o"}, {budget: {damage: 60}}, {endsWhen: "sourceDies"}]
+    .map(extra => paths(persisting(extra))), Array(5).fill(["data.area.persistence"]), "concentration, a duration, an object, a budget, an ending");
+  assert.deepEqual(paths(aberrantGround({predicate: {equals: {path: "a", value: 1}}})), ["predicate"], "gated by an effect, not a predicate");
+  assert.deepEqual([paths({...aberrantGround(), data: {area: {shape: "radial"}}}), paths({...aberrantGround(), data: {}})],
+    [["data.area"], ["data.area"]], "not an emanation, or none");
+  assert.deepEqual(paths(persisting({affects: "everyone"})), ["data.area.persistence.affects"], "then its persistence as any lasting area's");
+  // A summon's carried area may still spend a budget (Guardian of Faith), but has no duration of its own.
+  const summon = persistence => validateActionDefinition({schemaVersion: 1, id: "action:guardian", label: "Guardian", costs: {allOf: []},
+    summon: {actorRef: "Actor.guardian", area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence}}}).errors
+    .filter(entry => entry.path.startsWith("summon.area")).map(entry => entry.path);
+  assert.deepEqual([summon({budget: {damage: 60}}), summon({duration: {unit: "round", value: 1}})], [[], ["summon.area.persistence"]]);
+});
+
+test("a creature's own carried areas: one Region per counted CarriedArea rule, its own, GM-only while hidden, gone with its owner (ownAreas)", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {scene, game, areas} = fixture;
+  const mouther = summonedToken(fixture, "mouther", {i: 4, j: 0});
+  const actor = mouther.actor;
+  const item = {id: "feat", uuid: `${actor.uuid}.Item.feat`, name: "Aberrant Ground", type: "feature", system: {ruleElements: [aberrantGround()]}};
+  Object.assign(actor, {items: [item], effects: [], statuses: new Set()});
+  const own = () => scene.regions.filter(region => region.flags.wildpath.area.carriedBy);
+  // Two runs at once (a Token placed while its creature's effects change) make one Region.
+  await Promise.all([areas.ownAreas(mouther), areas.ownAreas(mouther)]);
+  assert.equal(own().length, 1, "one, however often it runs");
+  const [region] = own();
+  const flag = region.flags.wildpath.area;
+  assert.deepEqual([flag.carriedBy.owner, flag.carriedBy.rule, flag.anchorTokenId, flag.sourceTokenId, flag.sourceActorRef, flag.castLevel, region.attachment.token,
+    region.name, flag.actionDefinitionId, region.visibility, region.behaviors?.[0]?.type],
+  [item.uuid, "aberrant-ground", "mouther", "mouther", actor.uuid, null, "mouther", "Aberrant Ground", "carried:feat:aberrant-ground",
+    2, "modifyMovementCost"], "the creature's own, carried around it, seen by everyone, Difficult Terrain");
+  assert.deepEqual(flag.fields, areaFields(flag, scene));
+  await areas.ownAreas(mouther);
+  assert.deepEqual(own(), [region], "a second run keeps it");
+  // Hidden, only the GM sees it; revealed, everyone again.
+  mouther.hidden = true;
+  await areas.ownAreas(mouther);
+  assert.deepEqual([own().length, region.visibility], [1, 1], "the same Region, the GM's only");
+  mouther.hidden = false;
+  await areas.ownAreas(mouther);
+  assert.equal(region.visibility, 2);
+  // Gone while its owner doesn't count; back when it does.
+  const cases = [["unequipped", () => { item.system.active = false; }, () => { delete item.system.active; }],
+    ["needing attunement", () => { item.system.attunement = "required"; }, () => { item.system.attunement = "attuned"; }],
+    ["the rule disabled", () => { item.system.ruleElements[0].enabled = false; }, () => { delete item.system.ruleElements[0].enabled; }],
+    ["dead", () => actor.statuses.add("dead"), () => actor.statuses.delete("dead")],
+    ["deleted", () => actor.items.splice(0), () => actor.items.push(item)]];
+  for ( const [label, off, on] of cases ) {
+    off();
+    await areas.ownAreas(mouther);
+    assert.equal(own().length, 0, `${label}: it ends`);
+    on();
+    await areas.ownAreas(mouther);
+    assert.equal(own().length, 1, `${label} no more: it is made again`);
+  }
+  // A hidden Token's area is made the GM's only.
+  mouther.hidden = true;
+  actor.items.splice(0);
+  await areas.ownAreas(mouther);
+  actor.items.push(item);
+  await areas.ownAreas(mouther);
+  assert.equal(own()[0].visibility, 1, "made hidden");
+  mouther.hidden = false;
+  // An effect's rule: while it is enabled and not suppressed (an Antimagic Field over its source).
+  actor.items.splice(0);
+  const effect = {id: "cloak", uuid: `${actor.uuid}.ActiveEffect.cloak`, name: "Cloak of Hush", disabled: false, isSuppressed: false,
+    system: {ruleElements: [aberrantGround({id: "hush", data: {area: {shape: "emanation", size: {value: 5, unit: "ft"}}}})]}};
+  actor.effects.push(effect);
+  await areas.ownAreas(mouther);
+  assert.deepEqual(own().map(entry => [entry.name, entry.flags.wildpath.area.carriedBy.rule]), [["Cloak of Hush", "hush"]],
+    "the Item's gone, the effect's made, named by its owner when the rule has no label");
+  effect.isSuppressed = true;
+  await areas.ownAreas(mouther);
+  assert.equal(own().length, 0, "suppressed");
+  effect.isSuppressed = false;
+  effect.disabled = true;
+  await areas.ownAreas(mouther);
+  assert.equal(own().length, 0, "disabled");
+  effect.disabled = false;
+  // Each Token of one creature carries its own.
+  const twin = summonedToken(fixture, "twin", {i: 9, j: 0});
+  twin.actor = actor;
+  await areas.ownAreas(mouther);
+  await areas.ownAreas(twin);
+  assert.deepEqual(own().map(entry => entry.flags.wildpath.area.anchorTokenId).sort(), ["mouther", "twin"]);
+  // Only the active GM makes or ends any.
+  game.users.activeGM = game.users.get("player-a");
+  actor.effects.splice(0);
+  assert.deepEqual(await areas.ownAreas(mouther), []);
+  assert.equal(own().length, 2, "a non-GM client ends nothing");
+});
+
+test("ownAreas reads rules as its creature does: suppressed is not wanted, an edit is made again, id-less rules are each one, {{host}} is bound", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {scene, areas} = fixture;
+  const mouther = summonedToken(fixture, "mouther", {i: 4, j: 0});
+  const item = {id: "feat", uuid: "Item.feat", name: "Aberrant Ground", type: "feature", system: {ruleElements: [aberrantGround()]}};
+  Object.assign(mouther.actor, {items: [item], effects: [], statuses: new Set()});
+  const own = () => scene.regions.filter(region => region.flags.wildpath.area.carriedBy);
+  await areas.ownAreas(mouther);
+  item.system.ruleElements[0].suppressed = true;
+  await areas.ownAreas(mouther);
+  assert.equal(own().length, 0, "a suppressed rule carries nothing");
+  delete item.system.ruleElements[0].suppressed;
+  await areas.ownAreas(mouther);
+  const [before] = own();
+  item.system.ruleElements[0].data.area.size.value = 15;
+  await areas.ownAreas(mouther);
+  assert.deepEqual([own().length, own()[0] === before, own()[0].flags.wildpath.area.size], [1, false, 15], "an edited rule is made again");
+  await areas.ownAreas(mouther);
+  assert.equal(own()[0].flags.wildpath.area.size, 15, "and then kept");
+  // Two rules with no id (the sheet's default) are two areas.
+  item.system.ruleElements = [aberrantGround({id: ""}), aberrantGround({id: ""})];
+  await areas.ownAreas(mouther);
+  assert.deepEqual(own().map(region => region.flags.wildpath.area.carriedBy.rule).sort(), ["#0", "#1"]);
+  // An effect's {{host}} is the Item holding it.
+  mouther.actor.items.splice(0);
+  mouther.actor.effects.push({id: "ward", uuid: "Item.staff.ActiveEffect.ward", name: "Ward", parent: {documentName: "Item", id: "staff"},
+    system: {ruleElements: [aberrantGround({data: {label: "{{host}} ward", area: {shape: "emanation", size: {value: 5, unit: "ft"}}}})]}});
+  await areas.ownAreas(mouther);
+  assert.deepEqual(own().map(region => region.name), ["staff ward"]);
+});
+
+test("every area attached to a Token is the GM's only while it is hidden, a summon's too (create, ownAreas)", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {sourceToken, areas} = fixture;
+  const sphere = summonedToken(fixture, "sphere", {i: 2, j: 0});
+  Object.assign(sphere.actor, {items: [], effects: [], statuses: new Set()});
+  sphere.hidden = true;
+  const [region] = await areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: carrying(4)}}, [sphere]);
+  assert.equal(region.visibility, 1, "made hidden");
+  sphere.hidden = false;
+  await areas.ownAreas(sphere);
+  assert.equal(region.visibility, 2, "revealed with its Token");
+});
+
+test("an invalid CarriedArea rule makes nothing, and the GM is told once (ownAreas)", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {scene, areas} = fixture;
+  const mouther = summonedToken(fixture, "mouther", {i: 4, j: 0});
+  const warn = t.mock.method(globalThis.console, "warn", () => {});
+  Object.assign(mouther.actor, {effects: [], statuses: new Set(), items: [{id: "feat", uuid: "Item.feat", name: "Aberrant Ground", type: "feature",
+    system: {ruleElements: [aberrantGround({predicate: {equals: {path: "a", value: 1}}}), aberrantGround({id: "lasting",
+      data: {area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "round", value: 10}}}}})]}}]});
+  await areas.ownAreas(mouther);
+  await areas.ownAreas(mouther);
+  assert.equal(scene.regions.length, 0, "neither is made");
+  assert.equal(warn.mock.calls.filter(call => String(call.arguments[0]).includes("CarriedAreaInvalid")).length, 2, "once for each rule");
+});
+
+test("an area that includesSpace covers its anchor's space, not its anchor, and a mover: \"anchor\" trigger answers only its anchor's step (Fire Form), a \"creature\" one only a creature's own (Ooze Cube)", async t => {
+  for ( const mover of ["anchor", "creature", null] ) {
+    const fixture = lastingAreaFixture(t);
+    const {scene, sourceToken, targetActor, targetToken, far, farToken, areas} = fixture;
+    let at = {i: 2, j: 0};
+    const elemental = summonedToken(fixture, "elemental", at);
+    elemental.getOccupiedGridSpaceOffsets = position => [position ? scene.grid.getOffset(position) : at];
+    const fireForm = carrying(5, {on: ["area.entered"], size: 0, persistence: {includesSpace: true}});
+    Object.assign(fireForm.summon.area.persistence.triggers[0], {once: "turn", ...(mover ? {mover} : {})});
+    assert.deepEqual(validateActionDefinition(fireForm).errors.filter(error => error.path.startsWith("summon.area")), []);
+    const [region] = await areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: fireForm}}, [elemental]);
+    const flag = region.flags.wildpath.area;
+    assert.deepEqual([flag.persistence.includesSpace, flag.fields.length, region.shapes[0].offsets.length], [true, 1, 1],
+      "drawn as its own space, the only field it covers");
+    assert.deepEqual([areaCovers(flag, elemental), areaCovers(flag, targetToken)], [false, false], "neither itself nor the creature beside it");
+    const step = {previous: {x: 100, y: 0}, position: {x: 50, y: 0}};
+    assert.deepEqual(areas.swept(elemental, step).map(({event, tokens}) => [event, tokens.map(token => token.id)]),
+      [["area.entered", [targetToken.id]]], "its step into the target's space enters it");
+    at = {i: 1, j: 0};
+    assert.deepEqual([areaCovers(flag, elemental), areaCovers(flag, targetToken)], [false, true], "a creature sharing its space is in it");
+    await areas.apply(region, flag, targetToken, "area.entered", {swept: true});
+    const sweeps = mover !== "creature";
+    assert.equal(targetActor.system.resources.health.value, sweeps ? 25 : 30,
+      sweeps ? "burned as the elemental enters its space" : "mover \"creature\": the elemental moving onto it burns nobody");
+    await areas.apply(region, flag, targetToken, "area.entered", {swept: true});
+    assert.equal(targetActor.system.resources.health.value, sweeps ? 25 : 30, "only the first time on a turn");
+    // Another creature walks into the elemental's space: its own step, not the elemental's.
+    farToken.getOccupiedGridSpaceOffsets = () => [{i: 1, j: 0}];
+    await areas.apply(region, flag, farToken, "area.entered");
+    assert.equal(far.system.resources.health.value, (mover === "anchor") ? 30 : 25,
+      (mover === "anchor") ? "mover \"anchor\": walking into it burns nobody" : "without mover or with \"creature\", walking into it burns");
+  }
+});
+
+test("a ram ending in a creature's space: the area its creature carries answers area.rammed there, and its move is over (Q33)", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {scene, sourceToken, targetActor, far, areas, game} = fixture;
+  // Rolled into the target's square (1,0); the far creature at (5,0) is out of its 5-foot reach.
+  const sphere = summonedToken(fixture, "sphere", {i: 1, j: 0});
+  await areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: carrying(4, {on: ["turn.ended", "area.rammed"]})}}, [sphere]);
+  const updates = [];
+  sphere.actor.update = async data => { updates.push(data); };
+  sphere.actor.system.resources.movement = {spent: 10, max: 30};
+  const event = {type: "movement.completed", data: {movementKind: "voluntary", tokenRef: `token:${scene.id}.sphere`}};
+  assert.deepEqual(await areas.rammed(event), [], "a creature without occupancy.ram rams nothing");
+  sphere.actor.getStatistic = domains => ([domains].flat().includes("occupancy.ram") ? {totalModifier: 1} : null);
+  assert.deepEqual(await areas.rammed({...event, data: {...event.data, movementKind: "forced"}}), [], "only its own move");
+  assert.deepEqual(await areas.rammed({...event, type: "movement.interrupted"}), [], "only a completed one");
+  assert.equal(targetActor.system.resources.health.value, 30);
+  assert.equal((await areas.rammed(event)).length, 1);
+  assert.deepEqual([targetActor.system.resources.health.value, far.system.resources.health.value], [26, 30],
+    "the creature it was rolled into takes its spell's damage, no one else");
+  assert.deepEqual(updates, [{"system.resources.movement.spent": 30}], "it moves no more this turn");
+  const {footprint} = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(sphere);
+  assert.deepEqual(await areas.rammed({...event, data: {...event.data, origin: {footprint}}}), [],
+    "a move that set out in the creature's space (on within a Large one) rams it no more");
+  assert.deepEqual([targetActor.system.resources.health.value, updates.length], [26, 1]);
+  game.users.activeGM = game.users.get("player-a");
+  assert.deepEqual(await areas.rammed(event), [], "only the active GM");
 });
 
 test("a lasting area's budget: it ends once its triggers dealt that much, dismissing the summon carrying it; the rest of a sweep is spared", async t => {
@@ -2646,6 +5369,64 @@ test("a lasting area's budget: it ends once its triggers dealt that much, dismis
   game.combat.turn = 5;
   await areas.apply(placed, placed.flags.wildpath.area, targetToken, "area.entered");
   assert.equal(scene.regions.includes(placed), false);
+});
+
+test("a carried area's spell ends with it: its summon dismissed when it is dispelled or 2024 Darkness of its level covers its light (Q31, Q99 (f))", async t => {
+  const dismissed = [];
+  const fixture = lastingAreaFixture(t, {dismissSummon: async (scene, ids) => dismissed.push(...ids)});
+  const {scene, sourceToken, areas} = fixture;
+  const sphere = summonedToken(fixture, "sphere", {i: 2, j: 0});
+  const lit = {...carrying(4, {persistence: {light: {bright: 20, dim: 40}}}), metadata: {spellLevel: 2}};
+  const carry = castingLevel => areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: lit,
+    configuration: {castingLevel}}}, [sphere]);
+  const [region] = await carry(2);
+  await areas.end(region);
+  assert.deepEqual([dismissed, scene.regions.includes(region)], [["sphere"], true],
+    "the sphere is dismissed (its Region goes with its Token), not its Region deleted alone");
+  // 2024 Darkness at level 2 cast over the sphere's light ends a sphere cast at level 2, not one cast at level 3.
+  const darkness = castingLevel => areas.create({options: {persistentArea: {footprint: {topology: region.flags.wildpath.area.topology,
+    fields: region.flags.wildpath.area.fields}, definition: {id: "action:darkness", label: "Darkness", area: {shape: "radial",
+    size: {value: 15, unit: "ft"}, persistence: {light: {bright: 15, darkness: true, dispels: 2, spellLevel: 2}}}},
+    sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {castingLevel}}});
+  dismissed.length = 0;
+  await darkness(2);
+  assert.deepEqual(dismissed, ["sphere"], "Darkness ends the sphere's spell");
+  scene.regions.splice(0);
+  dismissed.length = 0;
+  const [stronger] = await carry(3);
+  await darkness(2);
+  assert.deepEqual([dismissed, scene.regions.includes(stronger)], [[], true], "a sphere cast at level 3 outlasts it");
+  // An area no summon carries: its Region is deleted.
+  await areas.end(stronger);
+  assert.deepEqual(dismissed, ["sphere"]);
+  const placed = scene.regions.find(entry => entry.flags.wildpath.area.label === "Darkness");
+  await areas.end(placed);
+  assert.equal(scene.regions.includes(placed), false);
+  // Darkness cast on another spell's summon (a Spiritual Weapon): dispelling it ends only the Darkness.
+  const weapon = summonedToken(fixture, "weapon", {i: 9, j: 9}, "action:spiritual-weapon");
+  const anchored = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 9, y: 9}]},
+    definition: {id: "action:darkness", label: "Darkness", area: {shape: "radial",
+      size: {value: 15, unit: "ft"}, persistence: {light: {bright: 15, darkness: true}}}}, sourceTokenId: sourceToken.id,
+    sceneId: scene.id}}}, {anchor: weapon});
+  await areas.end(anchored);
+  assert.deepEqual([dismissed, scene.regions.includes(anchored)], [["sphere"], false], "the weapon stays; the Darkness goes");
+});
+
+test("2024 Darkness ends a carried area's light where it reaches, its dim light, not only its own ring (Q99 (f))", async t => {
+  const dismissed = [];
+  const fixture = lastingAreaFixture(t, {dismissSummon: async (scene, ids) => dismissed.push(...ids)});
+  const {scene, sourceToken, areas} = fixture;
+  const sphere = summonedToken(fixture, "sphere", {i: 2, j: 0});
+  const lit = {...carrying(4, {persistence: {light: {bright: 20, dim: 40}}}), metadata: {spellLevel: 2}};
+  await areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: lit, configuration: {castingLevel: 2}}}, [sphere]);
+  const darkness = x => areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x, y: 0}]},
+    definition: {id: "action:darkness", label: "Darkness", area: {shape: "radial", size: {value: 15, unit: "ft"},
+      persistence: {light: {bright: 15, darkness: true, dispels: 2, spellLevel: 2}}}}, sourceTokenId: sourceToken.id, sceneId: scene.id}},
+    state: {configuration: {castingLevel: 2}}});
+  await darkness(14);
+  assert.deepEqual(dismissed, [], "past its 40 feet of dim light");
+  await darkness(8);
+  assert.deepEqual(dismissed, ["sphere"], "30 feet off, in its dim light, though far from its 5-foot ring");
 });
 
 test("a lasting area's budget counts only completed runs, and two runs resolved together both", async t => {
@@ -2687,6 +5468,34 @@ test("a carried area's trigger gives no cover (Q37): not from its caster behind 
   assert.equal(state.input.context.cover, undefined, "nothing between the guardian and it: no cover");
 });
 
+test("a carried area's trigger for those its caster sees (targeting.eligible seenBySource, 2024 Conjure Animals, Q30): not one behind a wall or its caster Blinded", async t => {
+  const fixture = lastingAreaFixture(t);
+  const {scene, sourceToken, sourceActor, far, farToken, areas} = fixture;
+  const pack = summonedToken(fixture, "pack", {i: 4, j: 0});
+  const carry = async targeting => (await areas.carry({state: {source: {tokenId: sourceToken.id},
+    actionDefinition: carrying(4, {on: ["turn.ended", "area.entered"], persistence: {oncePerTurn: true}, targeting})}}, [pack]))[0];
+  const seen = await carry({type: "single", eligible: {equals: {path: "seenBySource", value: true}}});
+  // Its caster Blinded: the creature beside the pack is left alone, on entering and ending its turn alike.
+  sourceActor.statuses = new Set(["blinded"]);
+  for ( const event of ["area.entered", "turn.ended"] ) {
+    assert.deepEqual(await areas.apply(seen, seen.flags.wildpath.area, farToken, event), [], event);
+  }
+  assert.equal(far.system.resources.health.value, 30);
+  sourceActor.statuses = new Set();
+  // A wall across x = 150 (a 50 px grid): between the caster at (0,0) and the creature at (5,0), not the pack at (4,0).
+  const unwalled = await carry(null);
+  walled(t, scene, (a, b) => (Math.min(a.x, b.x) < 150) && (Math.max(a.x, b.x) > 150));
+  assert.deepEqual(await areas.apply(seen, seen.flags.wildpath.area, farToken, "turn.ended"), [], "unseen behind the wall");
+  assert.equal(far.system.resources.health.value, 30);
+  // Without the flag the same creature is reached (Flaming Sphere: any creature).
+  await areas.apply(unwalled, unwalled.flags.wildpath.area, farToken, "turn.ended");
+  assert.equal(far.system.resources.health.value, 26);
+  // Seen again, it saves, in the same turn: being left out spent none of its once per turn.
+  globalThis.CONFIG.Canvas.polygonBackends.sight.testCollision = () => false;
+  await areas.apply(seen, seen.flags.wildpath.area, farToken, "turn.ended");
+  assert.equal(far.system.resources.health.value, 22);
+});
+
 /** Walls everywhere `blocks(a, b)` says on the fixture's Scene, for the length of the test. */
 function walled(t, scene, blocks=() => true) {
   const saved = {canvas: globalThis.canvas, CONFIG: globalThis.CONFIG};
@@ -2708,12 +5517,28 @@ test("no cover against a lasting area's or an aura's own trigger (Q37); a creatu
   assert.deepEqual(covered(await resolve(["coverHalf"], {action, noCover: true})), [[], 0], "a lasting area's trigger: none");
   assert.deepEqual(covered(await resolve(["coverHalf"], {noCover: true})), [["half"], 2], "only the authority's own Actions");
   const swallowed = await resolve(["coverTotal"], {action, noCover: true});
-  assert.deepEqual([swallowed.ok, swallowed.options.targets.length], [true, 0], "a swallowed creature is left out");
+  assert.deepEqual([swallowed.ok, swallowed.noTargets], [false, true], "a swallowed creature is left out, so none is left");
   targetActor.statuses = new Set();
   walled(t, fixture.scene);
   const definition = fortitudeBlast("agility");
   assert.deepEqual([actionCover({definition, sourceToken, targetToken}), actionCover({definition, sourceToken, targetToken, noCover: true})],
     ["total", "none"], "walls give it nothing");
+});
+
+test("an authority Action whose every creature is left out ends with noTargets instead of waiting for targets", async t => {
+  const fixture = syntheticRuntimeFixture(t, fortitudeBlast("agility"));
+  const {action, intent, game} = fixture;
+  walled(t, fixture.scene);
+  const resolve = options => foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game, action, ...options});
+  const behind = await resolve({});
+  assert.deepEqual([behind.ok, behind.noTargets, behind.reason], [false, true, "WILDPATH.NOTICE.AuthorityNoTargets"],
+    "Total Cover from its source left none");
+  const chosen = await resolve({noCover: true});
+  assert.deepEqual([chosen.ok, chosen.options.targets.length], [true, 1], "a GM's chosen creature (noCover) is reached");
+  const definition = action.system.definition;
+  const sparing = {...action, system: {...action.system, definition: {...definition, targeting: {...definition.targeting, required: false}}}};
+  const optional = await resolve({action: sparing});
+  assert.deepEqual([optional.ok, optional.options.targets.length], [true, 0], "one that may complete on no one still does");
 });
 
 test("a placed area's trigger reaches a creature its caster sees only through a wall, with no cover (Q37)", async t => {
@@ -2742,6 +5567,42 @@ test("an aura on a turn gives no cover (Q37); a death burst keeps cover from its
   walls = false;
   await automation.dispatch("creature.died", {actor: sourceActor, token: sourceToken});
   assert.equal(targetActor.system.resources.health.value, 18, "without the wall it burns");
+});
+
+test("a Trigger's around.anchor centres its burst on its event's first target, that creature in it, cover judged from there", async t => {
+  // The caster at (0,0), the target at (1,0), the bystander at (5,0): Ice Knife's shard bursting where it was flung.
+  const {scene, sourceActor, sourceToken, targetActor, targetToken, far, farToken, automation} = lastingAreaFixture(t);
+  sourceActor.system.resources.health = structuredClone(targetActor.system.resources.health);
+  const health = () => [sourceActor, targetActor, far].map(actor => actor.system.resources.health.value);
+  const [caster, target, bystander] = health();
+  sourceActor.items = [triggerFeature("shard", {event: "action.completed", around: {radius: 5, anchor: "trigger-target"}})];
+  let key = 0;
+  const completed = async tokenId => (await automation.dispatch("action.completed", {actor: sourceActor, token: sourceToken,
+    targets: [{tokenId}], key: `ice-knife-${++key}`})).flatMap(state => state.targets.map(entry => entry.tokenId)).sort();
+  assert.deepEqual(await completed(farToken.id), [farToken.id], "on the bystander alone, 20 feet from anyone");
+  assert.deepEqual(health(), [caster, target, bystander - 4]);
+  assert.deepEqual(await completed(targetToken.id), [sourceToken.id, targetToken.id], "on the target and its caster beside it");
+  assert.deepEqual(health(), [caster - 4, target - 4, bystander - 4]);
+  assert.deepEqual(await completed("gone-token"), [], "no anchor on the scene: nothing");
+  // Behind walls everywhere: the target is its centre, so no wall stands between it and the burst; its caster is behind one.
+  walled(t, scene);
+  assert.deepEqual(await completed(targetToken.id), [targetToken.id], "cover from the burst's centre, not from its caster");
+  assert.deepEqual(health(), [caster - 4, target - 8, bystander - 4]);
+});
+
+test("an aura's trigger leaves out a creature its Action's targeting.eligible doesn't admit (\"that can hear it\"), its own and another's", async t => {
+  const {sourceActor, sourceToken, targetActor, targetToken, automation} = lastingAreaFixture(t);
+  const hearing = {...BURNING, targeting: {type: "single", eligible: {missingCondition: "deafened"}}};
+  const aura = (id, event, around) => triggerFeature(id, {event, around, action: hearing});
+  targetActor.statuses = new Set(["deafened"]);
+  sourceActor.items = [aura("whisper", "turn.ended", {radius: 5, affects: "others"})];
+  await automation.dispatch("turn.ended", {actor: sourceActor, token: sourceToken});
+  sourceActor.items = [aura("whisper-others", "turn.started", {radius: 5, affects: "others", on: "others"})];
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(targetActor.system.resources.health.value, 30, "a Deafened creature: neither its own aura's nor another's");
+  targetActor.statuses = new Set();
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(targetActor.system.resources.health.value, 26, "one that hears it burns");
 });
 
 /** A feature carrying one Trigger RuleElement whose inline Action is BURNING. */
@@ -2779,6 +5640,22 @@ test("another creature's aura its creature may use on one starting its turn ther
   assert.equal(targetActor.system.resources.health.value, 26, "Always uses it");
 });
 
+test("a summon's aura with around.notSummoner spares its summoner, not the summoner's allies (Festering Aura, Q76)", async t => {
+  const {sourceActor, sourceToken, targetActor, targetToken, automation} = lastingAreaFixture(t);
+  sourceActor.items = [triggerFeature("festering", {event: "turn.started", around: {radius: 5, affects: "others", on: "others",
+    notSummoner: true}})];
+  sourceToken.flags = {wildpath: {summon: {casterUuid: targetActor.uuid}}};
+  assert.deepEqual(await automation.dispatch("turn.started", {actor: targetActor, token: targetToken}), []);
+  assert.equal(targetActor.system.resources.health.value, 30, "its summoner starting its turn beside it");
+  // Another's summon (the creature is that summoner's ally), and one placed by hand, naming nobody: it is reached.
+  for ( const flags of [{wildpath: {summon: {casterUuid: "Actor.someone-else"}}}, {}] ) {
+    sourceToken.flags = flags;
+    targetActor.system.resources.health.value = 30;
+    await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+    assert.equal(targetActor.system.resources.health.value, 26, JSON.stringify(flags));
+  }
+});
+
 test("an aura skips a creature immune to its Action: an Unaffected effect, or the immuneTo mark of effects converted before it", async t => {
   const {sourceActor, targetActor, targetToken, automation} = lastingAreaFixture(t);
   sourceActor.items = [triggerFeature("fear-aura", {event: "turn.started", around: {radius: 5, affects: "others", on: "others"}})];
@@ -2793,6 +5670,86 @@ test("an aura skips a creature immune to its Action: an Unaffected effect, or th
   targetActor.effects = [];
   await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
   assert.equal(targetActor.system.resources.health.value, 26, "without it the aura reaches it");
+});
+
+test("an effect's automatic trigger sees its giver through related, and the legacy giver path: how far its nearest Token stands and its statuses (Pipes of the Sewers' Swayed, Q18.6)", async t => {
+  const {sourceActor, sourceToken, targetActor, targetToken, scene, automation} = lastingAreaFixture(t);
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = ref => ((ref === sourceActor.uuid) ? sourceActor : null);
+  t.after(() => { if ( previous === undefined ) delete globalThis.fromUuidSync; else globalThis.fromUuidSync = previous; });
+  sourceActor.documentName = "Actor";
+  sourceActor.statuses = new Set(["pipes-playing"]);
+  // A world Actor's linked Token (creatureTokens), so its Token can leave the Scene while it is still found.
+  Object.assign(sourceActor, {isToken: false, getDependentTokens: () => scene.tokens.filter(each => each === sourceToken)});
+  const burns = async (predicate, {item=false}={}) => {
+    targetActor.system.resources.health.value = 30;
+    const trigger = {id: "trigger", type: "Trigger", data: {event: "turn.started", predicate, action: BURNING}};
+    const owner = item ? triggerFeature("feature", {event: "turn.started", predicate})
+      : {id: "swayed", type: "effect", name: "Swayed", disabled: false, flags: {wildpath: {conditionEffect: {sourceRef: sourceActor.uuid}}},
+        system: {ruleElements: [trigger]}};
+    targetActor.effects = item ? [] : [owner];
+    targetActor.items = item ? [owner] : [];
+    await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+    return targetActor.system.resources.health.value < 30;
+  };
+  const giver = predicate => ({related: {creature: "giver", predicate}});
+  for ( const [within, legacy] of [[giver({atMost: {path: "distance", value: 5}}), {atMost: {path: "giver.distance", value: 5}}],
+    [giver({atMost: {path: "distance", value: 0}}), {atMost: {path: "giver.distance", value: 0}}]] ) {
+    const expected = within.related.predicate.atMost.value === 5;
+    assert.equal(await burns(within), expected, `related: its giver stands 5 feet away (within ${within.related.predicate.atMost.value})`);
+    assert.equal(await burns(legacy), expected, "the legacy giver.distance the same");
+  }
+  const playing = giver({hasCondition: "pipes-playing"});
+  const legacyPlaying = {equals: {path: "giver.statuses.pipes-playing", value: true}};
+  assert.equal(await burns(playing), true, "its giver is playing");
+  assert.equal(await burns(legacyPlaying), true);
+  sourceActor.statuses = new Set();
+  assert.equal(await burns(playing), false, "and once it stops");
+  assert.equal(await burns(legacyPlaying), false);
+  assert.equal(await burns(playing, {item: true}), false, "an Item's Trigger has no giver");
+  assert.equal(await burns(legacyPlaying, {item: true}), false);
+  // Its giver gone from the Scene: no distance, so "more than 30 feet away" holds.
+  scene.tokens.splice(scene.tokens.indexOf(sourceToken), 1);
+  assert.equal(await burns({not: giver({atMost: {path: "distance", value: 30}})}), true);
+  assert.equal(await burns({not: {atMost: {path: "giver.distance", value: 30}}}), true);
+});
+
+test("an effect's Trigger with actsFor giver runs its Action as the effect's giver: a held creature's death heals the creature holding it", async t => {
+  const {sourceActor, targetActor, targetToken, automation} = lastingAreaFixture(t);
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = ref => ((ref === sourceActor.uuid) ? sourceActor : null);
+  t.after(() => { if ( previous === undefined ) delete globalThis.fromUuidSync; else globalThis.fromUuidSync = previous; });
+  sourceActor.documentName = "Actor";
+  const ABSORB = {schemaVersion: 1, id: "action:absorb", label: "Absorb", costs: {allOf: []}, range: {type: "self"},
+    targeting: {type: "self"}, healing: [{id: "fixed", expression: {type: "constant", value: 10}}]};
+  const dies = async ({actsFor="giver", sourceRef=sourceActor.uuid}={}) => {
+    sourceActor.system.resources.health = {value: 5, max: 30};
+    targetActor.system.resources.health = {value: 5, max: 30};
+    targetActor.effects = [{id: "held", type: "effect", name: "Held", disabled: false,
+      flags: {wildpath: {conditionEffect: {sourceRef}}}, system: {ruleElements: [{id: "absorb", type: "Trigger",
+        data: {event: "creature.died", ...(actsFor ? {actsFor} : {}), action: ABSORB}}]}}];
+    const states = await automation.dispatch("creature.died", {actor: targetActor, token: targetToken});
+    return [states.length, sourceActor.system.resources.health.value, targetActor.system.resources.health.value];
+  };
+  assert.deepEqual(await dies(), [1, 15, 5], "its giver regains 10; the creature carrying it none");
+  assert.deepEqual(await dies({actsFor: null}), [1, 5, 15], "without actsFor it acts as its own creature");
+  assert.deepEqual(await dies({sourceRef: "Actor.gone"}), [0, 5, 5], "no giver found: nothing runs");
+  sourceActor.statuses = new Set(["dead"]);
+  assert.deepEqual(await dies(), [0, 5, 5], "a dead giver acts for nothing");
+});
+
+test("an automatic trigger's predicate sees form.distance, how far a possession's Token stands from its body's (wave D B18)", async t => {
+  const {targetActor, targetToken, automation} = lastingAreaFixture(t);
+  targetActor.items = [triggerFeature("far", {event: "turn.started", predicate: {atLeast: {path: "form.distance", value: 101}}})];
+  const burns = async distance => {
+    targetActor.system.resources.health.value = 30;
+    targetActor.formDistance = distance;
+    await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+    return targetActor.system.resources.health.value < 30;
+  };
+  assert.equal(await burns(120), true, "more than 100 feet from its body");
+  assert.equal(await burns(100), false);
+  assert.equal(await burns(null), false, "no possession standing in its body's place");
 });
 
 test("an automatic trigger's predicate sees its creature: Regeneration needs at least 1 Hit Point", async t => {
@@ -2840,6 +5797,11 @@ test("a turn Trigger acts on the creatures a condition binds to its own (around.
     assert.deepEqual([targetActor.system.resources.health.value, far.system.resources.health.value], [30, 30],
       "no relation named, nobody reached: never both ways");
   }
+  // A creature that died held (or swallowed, which is held the same way) is an object: no longer reached.
+  hide("it");
+  far.statuses = new Set(["dead"]);
+  await automation.dispatch("turn.started", {actor: sourceActor, token: sourceToken});
+  assert.deepEqual([targetActor.system.resources.health.value, far.system.resources.health.value], [26, 30], "not the dead one");
 });
 
 /** An Item whose time.elapsed Trigger runs `action` every 10 minutes, keeping what its update writes (its carry). */
@@ -3053,6 +6015,31 @@ test("a concentration area marks its caster, and ends when that concentration en
   assert.equal(scene.regions.length, 0);
 });
 
+test("a lasting area's sourceRules are its caster's on its marker while it lasts, its cast level written in", async t => {
+  const rule = {schemaVersion: 1, id: "own-area-hit", type: "ExtraDamage", predicate: {atMost: {path: "attack.distance", value: 15}},
+    data: {domains: ["damage"], expression: {type: "dice", number: {type: "add", terms: [-2, {type: "context", path: "castLevel"}]}, faces: 8}}};
+  const {scene, sourceActor, sourceToken, player, areas, intent, action} = lastingAreaFixture(t, {persistence: {sourceRules: [rule]}});
+  action.system.definition.metadata = {spellLevel: 4};
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [region] = scene.regions;
+  const [marker] = sourceActor.effects;
+  assert.equal(marker.flags.wildpath.conditionEffect, undefined, "no concentration: the area is not a concentration one");
+  assert.deepEqual(marker.system.ruleElements, [{...rule, data: {...rule.data, expression: {type: "dice", number: 2, faces: 8}}}],
+    "cast at its own level 4: 2d8");
+  assert.equal(marker.name, "Runtime Burst");
+  assert.equal(region.flags.wildpath.area.concentrationEffect, marker.uuid);
+  await areas.onEffectDeleted(marker);
+  assert.equal(scene.regions.length, 0, "the marker and the area end together");
+  // One Dispel Magic never lists (no castLevel kept) still has its upcast's dice.
+  await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 1, y: 0}]},
+    definition: {id: "action:ward", label: "Ward", metadata: {spellLevel: 4}, area: {shape: "radial", size: {value: 15, unit: "ft"},
+      persistence: {dispellable: false, sourceRules: [rule]}}}, sourceTokenId: sourceToken.id, sceneId: scene.id}},
+    state: {configuration: {castingLevel: 6}}});
+  assert.equal(scene.regions[0].flags.wildpath.area.castLevel, null);
+  assert.deepEqual(sourceActor.effects.at(-1).system.ruleElements[0].data.expression, {type: "dice", number: 4, faces: 8},
+    "an undispellable area cast at 6th level: 4d8");
+});
+
 test("Action targets carry the Token's public name, never a hidden Token's or the base Actor's", async t => {
   const {targetActor, targetToken, game, intent} = syntheticRuntimeFixture(t, undefined, {targetHealth: 30});
   targetActor.name = "Vampire Lord";
@@ -3166,6 +6153,31 @@ test("a companion's controller cost needs a controller the sender owns, with eno
     "nothing is paid or done when the controller cannot pay");
 });
 
+test("a free Action its controller takes (byController) needs a controller the sender owns, read on its turn and movement (Q33)", async t => {
+  const definition = {schemaVersion: 1, id: "action:pack-move", label: "Move", costs: {allOf: []}, byController: true,
+    requires: {all: [{equals: {path: "controller.ownTurn", value: true}},
+      {atLeast: {path: "controller.actorSystem.resources.movement.spent", value: 1}}]},
+    range: {type: "reach", distance: {value: 5, unit: "ft"}}, targeting: {type: "single", required: true, count: 1}};
+  const {sourceActor, game, intent} = syntheticRuntimeFixture(t, definition, {targetHealth: 30});
+  const [caster, stranger] = ["caster", "stranger"].map(id => withFoundryActorSystem(fakeActor(id, {system: actorSystem(),
+    owners: (id === "caster") ? ["player-a"] : []})));
+  const resolve = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => [caster, stranger].find(actor => actor.uuid === ref) ?? resolve(ref);
+  sourceActor.system.companion = {kind: "summon", controllers: [caster.uuid]};
+  const turnOf = actor => ({id: "combat-1", started: true, round: 1, turn: 0, combatant: {actor}, combatants: []});
+  game.combat = turnOf(caster);
+  const sent = async () => (await foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game})).ok;
+  assert.equal(await sent(), false, "its caster has not moved yet");
+  caster.system.resources.movement.spent = 10;
+  assert.equal(await sent(), true, "its caster has moved on its own turn");
+  game.combat = turnOf(stranger);
+  assert.equal(await sent(), false, "not on another creature's turn");
+  game.combat = turnOf(caster);
+  sourceActor.system.companion.controllers = [stranger.uuid];
+  const unowned = await foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game});
+  assert.deepEqual([unowned.ok, unowned.code], [false, MULTIPLAYER_AUTHORITY_CODES.WRONG_USER], "only its controller takes it");
+});
+
 /** A vehicle's Claw: no cost of its own (it has no turn); its crew member's Action, while that creature is aboard as crew. */
 function crewFixture(t, {roles=["passenger", "crew"]}={}) {
   const definition = {schemaVersion: 1, id: "action:vehicle-claw", label: "Claw", costs: {allOf: []},
@@ -3218,6 +6230,62 @@ test("an Action's `requires` reads where its user's Token stands: its light (Sha
   wet.scene.flags = {wildpath: {environment: {water: true}}};
   const underwater = await foundryActionIntentToStagedOptions({intent: wet.intent, senderUserId: "player-a", game: wet.game});
   assert.equal(underwater.ok, true, "a Scene tagged water");
+
+  // Nature's Mantle (Q59): where its Token is obscured at all (`obscured`), Heavily Obscured too (Q118 (a) default).
+  const mantle = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), requires: {oneOf: {path: "obscured", values: ["lightly", "heavily"]}}});
+  const use = async () => (await foundryActionIntentToStagedOptions({intent: mantle.intent, senderUserId: "player-a", game: mantle.game})).ok;
+  assert.equal(await use(), false, "an untagged Scene without Token vision is all Bright Light (Q60)");
+  mantle.scene.flags = {wildpath: {environment: {lightlyObscured: true}}};
+  assert.equal(await use(), true, "fog the GM tags is Lightly Obscured, even in Bright Light");
+  mantle.scene.flags = {};
+  mantle.scene.tokenVision = true;
+  assert.equal(await use(), true, "darkness is Heavily Obscured");
+
+  // 2024 Hide (Q118 (b) default): only while Heavily Obscured, or behind Three-Quarters or Total Cover from every foe.
+  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+  const hide = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), requires: commonAction({}, "hide").system.definition.requires});
+  const hides = async () => (await foundryActionIntentToStagedOptions({intent: hide.intent, senderUserId: "player-a", game: hide.game})).ok;
+  assert.equal(await hides(), true, "no foe on the Scene sees it");
+  hide.scene.tokens.push(fakeTokenDocument({id: "foe-token", actor: fakeActor("foe", {system: actorSystem()}), scene: hide.scene,
+    offset: {i: 0, j: 1}, disposition: 1}));
+  assert.equal(await hides(), false, "a foe beside it in Bright Light, with no cover");
+  hide.scene.walls = [{c: [-1000, 50, 1000, 50], sight: 20}];
+  assert.equal(await hides(), true, "a wall that blocks sight between them: Total Cover");
+  hide.scene.walls = [];
+  hide.scene.tokenVision = true;
+  assert.equal(await hides(), true, "in darkness, Heavily Obscured");
+});
+
+test("the authority refuses what a magic item's binding carries while no binding of its key gives its benefits (Q43)", async t => {
+  const f = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), requires: {equals: {path: "enchantments.luck-blade", value: true}}});
+  const unbound = await foundryActionIntentToStagedOptions({intent: f.intent, senderUserId: "player-a", game: f.game});
+  assert.deepEqual([unbound.ok, unbound.code], [false, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED]);
+  // A Foundry Collection lists its documents, not [id, document] pairs.
+  const binding = {flags: {wildpath: {enchantment: {key: "luck-blade", attunement: "required"}}}, disabled: false, isSuppressed: true};
+  const longsword = {id: "longsword", type: "action", system: {active: true}, effects: [binding]};
+  f.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([[f.action.id, f.action], [longsword.id, longsword]]);
+  const unattuned = await foundryActionIntentToStagedOptions({intent: f.intent, senderUserId: "player-a", game: f.game});
+  assert.deepEqual([unattuned.ok, unattuned.code], [false, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED], "bound but not attuned");
+  binding.isSuppressed = false;
+  const attuned = await foundryActionIntentToStagedOptions({intent: f.intent, senderUserId: "player-a", game: f.game});
+  assert.equal(attuned.ok, true);
+});
+
+test("the authority's attack carries the working binding keys of its weapon, for its events' enchanted:<key> (wave E B6)", async t => {
+  const strike = meleeStrikeDefinition();
+  const f = syntheticRuntimeFixture(t, {...strike, attack: {...strike.attack, weapon: {category: "martial", melee: true}}});
+  // A weapon that is its own attack Action (an SRD Dagger) carries the binding itself.
+  f.action.effects = [{flags: {wildpath: {enchantment: {key: "slayer"}}}, disabled: false, isSuppressed: false}];
+  f.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([[f.action.id, f.action]]);
+  const resolved = await foundryActionIntentToStagedOptions({intent: f.intent, senderUserId: "player-a", game: f.game});
+  assert.equal(resolved.ok, true, resolved.reason);
+  assert.deepEqual(resolved.options.attack.enchantments, ["slayer"]);
+  assert.equal(resolved.options.attack.weaponId, f.action.id);
+  // A client's intent cannot add one.
+  f.action.effects = [];
+  const forged = await foundryActionIntentToStagedOptions({intent: {...f.intent, attack: {enchantments: ["slayer"]}}, senderUserId: "player-a",
+    game: f.game});
+  assert.equal(forged.options.attack.enchantments, undefined);
 });
 
 test("the authority only resolves Actions sent by an owner of the acting Actor, using that Actor's own Item", async t => {
@@ -3409,15 +6477,121 @@ test("resolution result/error envelopes are rejected unless they come from the e
     "A forged resolution error from a non-authoritative sender must be rejected before being recorded.");
 });
 
-test("an ethereal creature and one that is not can't target each other; two ethereal ones can", async t => {
+test("an area's bars.attacks refuse a short reach across its edge at the authority (Antilife Shell); a long reach passes", async t => {
+  const strike = syntheticRuntimeFixture(t);
+  strike.scene.tokens.get = id => strike.scene.tokens.find(token => token.id === id);
+  // A placed ward over the target's square, barring a 5-ft reach in either way.
+  strike.scene.regions = [{id: "ward", flags: {wildpath: {area: {schemaVersion: 1, label: "Ward", topology: "square",
+    fields: [{x: 1, y: 0}], shape: "radial", size: 5, attached: false, band: {bottom: null, top: null},
+    sourceTokenId: "target-token", sourceActorRef: strike.targetActor.uuid, persistence: {oncePerTurn: true, concentration: false,
+      duration: null, triggers: [], bars: {way: "both", attacks: {all: [{tagsAny: ["range:reach"]}, {notTagsAny: ["range:reach-long", "spell"]}]}}}}}}}];
+  const refused = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
+  assert.equal(refused.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+  assert.match(refused.reason, /REFUSAL.AreaBarredReach/);
+  strike.action.system.definition.range.distance.value = 10;
+  const glaive = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
+  assert.equal(glaive.ok, true, JSON.stringify(glaive.reason));
+});
+
+test("creatures on different planes can't target each other (an ethereal one, a homebrew plane); two ethereal ones can", async t => {
   const strike = syntheticRuntimeFixture(t, meleeStrikeDefinition());
   strike.targetActor.statuses = new Set(["ethereal"]);
   const refused = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
   assert.equal(refused.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
-  assert.match(refused.reason, /REFUSAL.Ethereal|Ethereal Plane/);
+  assert.match(refused.reason, /REFUSAL.OtherPlane|different planes/);
   strike.sourceActor.statuses = new Set(["ethereal"]);
   const both = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
   assert.equal(both.ok, true, JSON.stringify(both.reason));
+  // A homebrew status's plane is another one: neither ethereal nor the world (the old ethereal-or-not check let it through).
+  WILDPATH.CONDITIONS.shadowed = {id: "shadowed", plane: "shadow", ruleElements: []};
+  t.after(() => { delete WILDPATH.CONDITIONS.shadowed; });
+  strike.targetActor.statuses = new Set(["shadowed"]);
+  const shadow = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
+  assert.match(shadow.reason, /REFUSAL.OtherPlane|different planes/);
+  strike.sourceActor.statuses = new Set();
+  const world = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
+  assert.match(world.reason, /REFUSAL.OtherPlane|different planes/, "the world creature and the shadowed one");
+});
+
+test("a Banished creature (Q147 (c)) reaches only itself: its strike at another is refused, even one banished too, its own Action is not", async t => {
+  const strike = syntheticRuntimeFixture(t, meleeStrikeDefinition());
+  strike.sourceActor.statuses = new Set(["banished"]);
+  for ( const statuses of [[], ["banished"]] ) {
+    strike.targetActor.statuses = new Set(statuses);
+    const refused = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
+    assert.match(refused.reason, /REFUSAL.OtherPlane|different planes/, statuses.join());
+  }
+  const actor = withFoundryActorSystem(fakeActor("banished-actor", {system: actorSystem()}));
+  actor.statuses = new Set(["banished"]);
+  const action = actionItem({schemaVersion: 1, id: "action:study", label: "Study", targeting: {type: "self", required: true},
+    costs: {allOf: [{capability: "action", amount: 1}]}}, actor);
+  const own = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: {actorRef: actor.uuid, actionRef: action.uuid},
+    game: fakeGame({actors: [actor]})});
+  assert.equal(own.ok, true, JSON.stringify(own.reason));
+  // Nor does it place, move or end anything on the scene: an area, a teleport, a summon, a moved area, a dispelled area.
+  const scenePart = async (parts, intent={}) => {
+    const item = actionItem({schemaVersion: 1, id: "action:reach", label: "Reach", targeting: {type: "self", required: true},
+      costs: {allOf: []}, ...parts}, actor);
+    return (await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: {actorRef: actor.uuid, actionRef: item.uuid, ...intent},
+      game: fakeGame({actors: [actor]})})).reason;
+  };
+  const area = {shape: "radial", size: {value: 20, unit: "ft"}};
+  for ( const [parts, intent] of [[{targeting: {type: "area"}, area}], [{teleport: {distance: 30}}], [{summon: {actorRef: "Actor.x"}}],
+    [{moveArea: {of: "action:moonbeam", distance: 60}}], [{ends: {areas: true}}, {dispelArea: {regionId: "r"}}]] ) {
+    assert.match(await scenePart(parts, intent), /REFUSAL.RemovedFromScene/, Object.keys(parts).join());
+  }
+  // An Action it uses itself (ownUse: a definition's `uses`) is refused alike; one the authority runs for it is not.
+  const teleporting = actionItem({schemaVersion: 1, id: "action:blink", label: "Blink", targeting: {type: "self", required: true},
+    costs: {allOf: []}, teleport: {distance: 30}}, actor);
+  const run = async ownUse => String((await foundryActionIntentToStagedOptions({senderUserId: "gm-a", action: teleporting, ownUse,
+    intent: {actorRef: actor.uuid, actionRef: teleporting.uuid}, game: fakeGame({actors: [actor]})})).reason);
+  assert.match(await run(true), /RemovedFromScene/, "its own use");
+  assert.doesNotMatch(await run(false), /RemovedFromScene/, "the authority's run");
+  actor.statuses = new Set(["ethereal"]);
+  assert.doesNotMatch(String(await scenePart({teleport: {distance: 30}})), /RemovedFromScene/, "another plane is not away from the scene");
+});
+
+test("an Action reaching a creature its source holds with a plane status (sourceCondition: trapped) is not refused for the plane", async t => {
+  // A mirror's Free: only its own prisoner, held away from the scene on the plane "removed".
+  const trapped = sourceRef => ({id: "cell", statuses: new Set(["trapped"]), flags: {wildpath: {conditionEffect: {sourceRef}}}});
+  const holding = () => {
+    const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:free", label: "Free", costs: {allOf: []},
+      targeting: {type: "single", required: true, count: 1, sourceCondition: "trapped"},
+      effects: [{id: "freed", type: "condition", conditionId: "trapped", levels: -1}]});
+    fixture.targetActor.statuses = new Set(["trapped"]);
+    fixture.targetActor.effects = [trapped(fixture.sourceActor.uuid)];
+    return fixture;
+  };
+  const free = holding();
+  const own = await foundryActionIntentToStagedOptions({intent: free.intent, senderUserId: "player-a", game: free.game});
+  assert.equal(own.ok, true, JSON.stringify(own.reason));
+  // Another mirror's prisoner: not held by this one, so still on another plane from it.
+  free.targetActor.effects = [trapped("Actor.another-mirror")];
+  const other = await foundryActionIntentToStagedOptions({intent: free.intent, senderUserId: "player-a", game: free.game});
+  assert.match(other.reason, /REFUSAL.OtherPlane|different planes/);
+  const otherAutomatic = await foundryActionIntentToStagedOptions({intent: free.intent, senderUserId: "player-a", game: free.game, action: free.action});
+  assert.deepEqual([otherAutomatic.ok, otherAutomatic.noTargets], [false, true], "an automatic Action leaves it out, so none is left");
+  // An Action without the key, or one naming a status with no plane, still can't reach it.
+  const strike = syntheticRuntimeFixture(t, meleeStrikeDefinition());
+  strike.targetActor.statuses = new Set(["trapped"]);
+  strike.targetActor.effects = [trapped(strike.sourceActor.uuid)];
+  assert.match((await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game})).reason,
+    /REFUSAL.OtherPlane|different planes/);
+  const grab = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:reel", label: "Reel", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1, sourceCondition: "grappled"}});
+  grab.targetActor.statuses = new Set(["trapped", "grappled"]);
+  grab.targetActor.effects = [{...trapped(grab.sourceActor.uuid), statuses: new Set(["trapped", "grappled"])}];
+  assert.match((await foundryActionIntentToStagedOptions({intent: grab.intent, senderUserId: "player-a", game: grab.game})).reason,
+    /REFUSAL.OtherPlane|different planes/);
+  // A wall now between the mirror and where its own prisoner was caught: still reached, with no cover; by the authority
+  // too (a broken mirror frees everyone in it), where an automatic Action leaves out a creature on another plane.
+  const walledFree = holding();
+  walled(t, walledFree.scene);
+  const behind = await foundryActionIntentToStagedOptions({intent: walledFree.intent, senderUserId: "player-a", game: walledFree.game});
+  assert.deepEqual([behind.ok, behind.options?.context?.cover ?? []], [true, []], JSON.stringify(behind.reason));
+  const automatic = await foundryActionIntentToStagedOptions({intent: walledFree.intent, senderUserId: "player-a", game: walledFree.game,
+    action: walledFree.action});
+  assert.deepEqual(automatic.options.targets.map(target => target.tokenId), ["target-token"]);
 });
 
 test("a target's cover reaches its card only where it changed a roll: an attack's AC or a Dexterity save's bonus", async t => {
@@ -3432,6 +6606,25 @@ test("a target's cover reaches its card only where it changed a roll: an attack'
   const {save: _save, ...damageOnly} = fortitudeBlast("agility");
   assert.deepEqual([await coverOf(meleeStrikeDefinition()), await coverOf(fortitudeBlast("agility")), await coverOf(fortitudeBlast("wits")),
     await coverOf(damageOnly)], [[["half"], 0], [["half"], 2], [[], 0], [[], 0]], "an attack, a Dexterity save, a Wisdom save, damage alone");
+});
+
+test("an Action's own cover.ignored (Sacred Flame's save) leaves out Half and Three-Quarters Cover, its chip too; Total Cover stays", async t => {
+  // Live 9: Sacred Flame's target still got +2 and the cover chip.
+  const fixture = syntheticRuntimeFixture(t, fortitudeBlast("agility"));
+  // Its own rule counts for that Action alone (the Action Item's Modifiers: actor.getStatistic's `item`).
+  fixture.sourceActor.getStatistic = (domain, {item=null}={}) => (((domain === "cover.ignored") && (item === fixture.action))
+    ? {totalModifier: 2} : null);
+  const resolve = statuses => {
+    fixture.targetActor.statuses = new Set(statuses);
+    return foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game});
+  };
+  const covered = resolved => [(resolved.options.context.cover ?? []).map(entry => entry.degree),
+    resolved.options.save?.modifiersByTarget?.["target-token"] ?? 0];
+  assert.deepEqual([covered(await resolve(["coverHalf"])), covered(await resolve(["coverThreeQuarters"]))], [[[], 0], [[], 0]]);
+  assert.equal((await resolve(["coverTotal"])).ok, false, "Total Cover still keeps it from being targeted");
+  fixture.targetActor.statuses = new Set(["coverThreeQuarters"]);
+  assert.equal(actionCover({definition: fortitudeBlast("agility"), sourceToken: fixture.sourceToken, targetToken: fixture.targetToken}),
+    "threeQuarters", "another Action of its creature keeps the cover");
 });
 
 test("a creature in Gaseous Form can't attack or cast spells; it can still Dash", async t => {
@@ -3496,6 +6689,49 @@ test("an effect's Forbid (Spell Taxed) refuses its creature's spells, saying whi
   assert.equal(struck.ok, true, JSON.stringify(struck.reason));
 });
 
+test("a component Forbid (Silenced, a hold's bar) reads the cast as configured: a Subtle cast is not refused", async t => {
+  const silenced = {name: "Silenced", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id: "silenced",
+    type: "Forbid", data: {actions: {tagsAny: ["component:verbal"]}}}]}};
+  const spell = {...meleeStrikeDefinition(), tags: ["spell", "component:verbal", "component:somatic"], configuration: [{id: "subtle",
+    type: "select-one", label: "Subtle", required: false, options: [{id: "on", value: "on", label: "On", effects: [{type: "remove-components"}]}]}]};
+  const plain = syntheticRuntimeFixture(t, spell);
+  plain.sourceActor.effects = [silenced];
+  const refused = await foundryActionIntentToStagedOptions({intent: plain.intent, senderUserId: "player-a", game: plain.game});
+  assert.equal(refused.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+  const subtle = syntheticRuntimeFixture(t, spell);
+  subtle.sourceActor.effects = [silenced];
+  const intent = {...subtle.intent, configuration: {...(subtle.intent.configuration ?? {}), choices: {subtle: "on"}}};
+  const cast = await foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game: subtle.game});
+  assert.equal(cast.ok, true, JSON.stringify(cast.reason));
+});
+
+test("ownUse: an Action the authority runs as its creature's own use is checked for Forbid, its gear, ammunition and Charmed; without it, or sent in an intent, it is not", async t => {
+  const cases = {
+    forbid: ({sourceActor}) => { sourceActor.effects = [{name: "Spell Taxed", disabled: false, isSuppressed: false,
+      system: {ruleElements: [{schemaVersion: 1, id: "taxed", type: "Forbid", data: {actions: {tagsAny: ["spell"]}}}]}}]; },
+    gear: ({sourceActor, action}) => {
+      action.flags = {wildpath: {grantedBy: "wand"}};
+      sourceActor.items.set("wand", {id: "wand", type: "gear", name: "Wand", system: {active: false}});
+    },
+    // A character's (the fixture's creature is one) weapon with no arrows.
+    ammunition: ({action}) => { action.system.definition.ammunition = "arrow"; },
+    charmed: ({sourceActor, targetActor}) => { sourceActor.effects = [{id: "charm", statuses: new Set(["charmed"]),
+      flags: {wildpath: {conditionEffect: {sourceRef: `uuid:${targetActor.uuid}`}}}}]; }
+  };
+  for ( const [name, prepare] of Object.entries(cases) ) {
+    const fixture = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), tags: ["spell"]});
+    prepare(fixture);
+    const {action, intent, game} = fixture;
+    const resolve = options => foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game, action, ...options});
+    const clicked = await foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game});
+    assert.equal(clicked.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED, `${name}: a click is refused`);
+    assert.equal((await resolve({})).ok, true, `${name}: the authority's own run (an area, a Trigger) goes on`);
+    assert.equal((await resolve({intent: {...intent, ownUse: true}})).ok, true, `${name}: never read from an intent`);
+    const used = await resolve({ownUse: true});
+    assert.deepEqual([used.code, used.reason], [clicked.code, clicked.reason], `${name}: its creature's own use is refused as a click is`);
+  }
+});
+
 test("a save knows what it is against: a target's \"Advantage on saves against Poisoned\" applies to a poisoning save only", async t => {
   const sting = condition => ({schemaVersion: 1, id: "action:sting", label: "Sting", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 12}},
@@ -3530,9 +6766,10 @@ test("Dispel Magic takes a creature or a lasting spell area within its range, ne
   };
   const none = {targetRefs: [], targets: []};
   // A spell on an object (2024 RAW): Magic Weapon on the target's sword, 5 ft away; an enchantment of no spell level beside it.
-  const enchanted = async (range, effectUuid, extra={}) => {
+  const enchanted = async (range, effectUuid, extra={}, targetStatuses=[]) => {
     const fixture = syntheticRuntimeFixture(t, dispel(range));
     fixture.scene.regions = [];
+    fixture.targetActor.statuses = new Set(targetStatuses);
     fixture.targetActor.items = [{id: "sword", name: "Longsword", effects: [
       {uuid: "Actor.target.Item.sword.ActiveEffect.magic", name: "Magic Weapon", flags: {wildpath: {enchantment: {key: "magic-weapon", spellLevel: 2}}}},
       {uuid: "Actor.target.Item.sword.ActiveEffect.infused", name: "Enhanced Weapon", flags: {wildpath: {enchantment: {key: "infusion"}}}}]}];
@@ -3545,6 +6782,8 @@ test("Dispel Magic takes a creature or a lasting spell area within its range, ne
   assert.match((await enchanted(0, "Actor.target.Item.sword.ActiveEffect.magic")).reason, /DISPEL.OutOfRange|out of range/);
   assert.match((await enchanted(120, "Actor.target.Item.sword.ActiveEffect.infused")).reason, /DISPEL.OutOfRange|out of range/,
     "an enchantment that is no spell");
+  assert.match((await enchanted(120, "Actor.target.Item.sword.ActiveEffect.magic", {}, ["ethereal"])).reason, /DISPEL.OutOfRange|out of range/,
+    "a sword held on another plane (an Ethereal creature's)");
   const chosen = await use(120, {...none, dispelArea: {regionId: "web"}});
   assert.equal(chosen.ok, true, JSON.stringify(chosen.reason));
   assert.deepEqual(chosen.options.dispelArea, {sceneId: "scene-models", regionId: "web"});
@@ -3577,6 +6816,42 @@ test("a weapon attack adds the attacker's Might to the attack and its damage; a 
   const cast = await foundryActionIntentToStagedOptions({intent: spell.intent, senderUserId: "player-a", game: spell.game});
   assert.equal(cast.options.attack.modifierTotal, 6, "the statistic's 4 plus the spellcasting ability's 2");
   assert.equal(cast.options.damage, undefined);
+});
+
+test("a spell's rules see the tags its chosen cast option adds: a focus's healing bonus (gap cluster p-focus-tag)", async t => {
+  const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:mend", label: "Mend", tags: ["spell"], costs: {allOf: []},
+    range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "mend", expression: {type: "constant", value: 4}}]});
+  const tag = "focus:herbalism-kit";
+  const savant = {id: "savant", type: "feature", name: "Kit Savant", system: {active: true},
+    flags: {wildpath: {castOption: {choice: "focus", value: tag, when: {hasFeature: "herbalism-kit"}, effects: [{type: "add-tags", tags: [tag]}]}}}};
+  const kit = {id: "kit", type: "gear", name: "Herbalism Kit", system: {active: true}, flags: {wildpath: {source: {identifier: "herbalism-kit"}}}};
+  fixture.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...fixture.sourceActor.items.entries(),
+    ["savant", savant], ["kit", kit]]);
+  // Its rules, as a Modifier on healing.spell gated on the tag would give them (the fake Actor has no rule engine).
+  fixture.sourceActor.getStatistic = (domains, {tags=[]}={}) => ((domains.includes("healing.spell") && tags.includes(tag))
+    ? runtimeStatistic("healing.spell", 3) : null);
+  const healing = async choices => (await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game,
+    intent: {...fixture.intent, configuration: {choices}}})).options.healing;
+  assert.deepEqual(await healing({focus: tag}), {modifierTotal: 3});
+  assert.equal(await healing({focus: "none"}), undefined, "None: no tag, no bonus");
+});
+
+test("a spell attack's damage rules see the tags its chosen cast option adds: a focus's damage bonus (gap cluster p-focus-tag)", async t => {
+  const fixture = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), tags: ["spell", "damage:fire"]});
+  const tag = "focus:herbalism-kit";
+  const savant = {id: "savant", type: "feature", name: "Kit Savant", system: {active: true},
+    flags: {wildpath: {castOption: {choice: "focus", value: tag, when: {hasFeature: "herbalism-kit"}, effects: [{type: "add-tags", tags: [tag]}]}}}};
+  const kit = {id: "kit", type: "gear", name: "Herbalism Kit", system: {active: true}, flags: {wildpath: {source: {identifier: "herbalism-kit"}}}};
+  fixture.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...fixture.sourceActor.items.entries(),
+    ["savant", savant], ["kit", kit]]);
+  // Its rules, as a damage Modifier gated on the tag would give them (the fake Actor has no rule engine).
+  const own = fixture.sourceActor.getStatistic;
+  fixture.sourceActor.getStatistic = (domains, options={}) => ((domains.includes("damage") && (options.tags ?? []).includes(tag))
+    ? runtimeStatistic("damage.spell", 3) : own?.call(fixture.sourceActor, domains, options) ?? null);
+  const damage = async choices => (await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game,
+    intent: {...fixture.intent, configuration: {choices}}})).options.damage;
+  assert.equal((await damage({focus: tag}))?.modifierTotal, 3);
+  assert.equal(await damage({focus: "none"}), undefined, "None: no tag, no bonus");
 });
 
 test("a self-targeted Action targets its own creature whatever the Player has targeted; a no-target Action targets nobody", async t => {
@@ -3618,6 +6893,54 @@ test("an aura grants its rules to allies within its radius and to its bearer, bu
   assert.deepEqual(granted(paladin), ["ward"], "the bearer itself");
   assert.deepEqual(granted(far), [], "an ally 15 ft away");
   assert.deepEqual(granted(enemy), [], "an enemy inside the aura");
+  // A creature on another plane (planeOf) is out of reach: no aura across it, and no ally by the target across it.
+  const ghost = creature("ghost", {i: 6, j: 6}, 1);
+  ghost.statuses = new Set(["ethereal"]);
+  assert.deepEqual(granted(ghost), [], "an Ethereal ally inside the aura");
+  const {allyNearTarget} = await import("../module/adapters/foundry-v14-auras.mjs");
+  assert.equal(allyNearTarget(near.token, enemy.token), true, "the paladin stands by the enemy");
+  paladin.statuses = new Set(["ethereal"]);
+  assert.equal(allyNearTarget(near.token, enemy.token), false, "not once it is Ethereal");
+  assert.deepEqual(granted(near), [], "nor does its aura reach the world");
+  assert.deepEqual(granted(ghost), ["ward"], "it reaches an Ethereal ally");
+});
+
+test("Rage of the Wilds' Wolf: an ally's attack on an enemy within 5 ft of the barbarian has Advantage, not the barbarian's own (Q120 (a))", async () => {
+  const {createFoundryAuras, alliesOf} = await import("../module/adapters/foundry-v14-auras.mjs");
+  const {evaluateRuleElement, rollModesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  const [eagle] = convertItem({_id: "ragewilds0000002", name: "Rage of the Wilds", type: "feat", img: "icons/svg/walk.svg", effects: [],
+    system: {source: {license: "CC-BY-4.0", rules: "2024", book: ""}, identifier: "rage-of-the-wilds", activation: {type: "bonus"}, range: {},
+      target: {affects: {}, template: {}}, description: {value: "<p><strong>Eagle.</strong> While your Rage is active, you can take a Bonus "
+        + "Action to take both of those actions.</p>"}, activities: {a: {_id: "actEagle", type: "utility", name: "Eagle",
+        activation: {type: "bonus", override: false}, range: {override: false}, target: {affects: {}, template: {}}, effects: [],
+        consumption: {targets: []}}}}}).items;
+  const wolf = eagle.flags.wildpath.choiceFor.choice.options.find(option => option.value === "wolf").effects[0].ruleElements[0];
+  const scene = fakeScene(new FakeSquareGrid(), {id: "wolf-scene"});
+  const creature = (id, offset, disposition, auras=[]) => {
+    const actor = {id, isToken: true, getAuras: () => auras};
+    actor.token = fakeTokenDocument({id: `token-${id}`, actor, scene, offset, disposition});
+    scene.tokens.push(actor.token);
+    return actor;
+  };
+  const barbarian = creature("barbarian", {i: 5, j: 5}, 1, evaluateRuleElement(wolf).contributions.auras);
+  const ally = creature("ally", {i: 9, j: 9}, 1);
+  const enemy = creature("enemy", {i: 6, j: 5}, -1);
+  const farEnemy = creature("far-enemy", {i: 8, j: 5}, -1);
+  const otherEnemy = creature("other-enemy", {i: 7, j: 7}, -1);
+  const auras = createFoundryAuras();
+  const modes = (attacker, target) => rollModesFromRuleElements(auras.ownersFor(target), {domains: ["attacked"],
+    context: {attack: {attackerAllies: alliesOf(attacker.token)}}}).map(entry => entry.mode);
+  assert.deepEqual(modes(ally, enemy), ["advantage"], "an ally anywhere, against an enemy beside the barbarian");
+  assert.deepEqual(modes(barbarian, enemy), [], "never the barbarian's own attack");
+  assert.deepEqual(modes(otherEnemy, enemy), [], "nor an enemy's");
+  assert.deepEqual(modes(ally, farEnemy), [], "nor against an enemy 15 ft from the barbarian");
+  assert.deepEqual(alliesOf(barbarian.token), ["token-ally"]);
+  // A second Wolf barbarian beside the same enemy: each bearer's copy is kept, so each barbarian's attack has the other's
+  // Wolf (one copy, the lower Token id's, used to be kept, and the first barbarian lost it).
+  const second = creature("barbarian-2", {i: 6, j: 4}, 1, evaluateRuleElement(wolf).contributions.auras);
+  assert.deepEqual([modes(barbarian, enemy), modes(second, enemy)], [["advantage"], ["advantage"]], "each by the other's Wolf");
+  assert.deepEqual(modes(ally, farEnemy), [], "still not against an enemy 15 ft from both");
 });
 
 test("a creature benefits from one copy of the same aura, the most potent, while different auras stack", async () => {
@@ -3716,6 +7039,11 @@ test("the odds of an attack and of a save use the authority's own numbers, and s
   const [hit] = odds(meleeStrikeDefinition());
   assert.deepEqual([hit.kind, hit.modifier, hit.defense, hit.rollMode], ["attack", 4, 14, "advantage"], "Prone within 5 ft: advantage");
   assert.equal(hit.chance.toFixed(4), "0.7975", "+4 against AC 14 is 55%, with advantage 79.75%");
+  // Its Half cover raises the AC shown, as the attack is judged; the attack's own modifier is unchanged.
+  target.statuses = new Set(["coverHalf"]);
+  const [covered] = odds(meleeStrikeDefinition());
+  assert.deepEqual([covered.modifier, covered.defense, covered.chance.toFixed(4)], [4, 16, "0.6975"], "+4 against AC 16: 45%, 69.75%");
+  delete target.statuses;
   const [save] = odds(fortitudeBlast("might"));
   assert.deepEqual([save.kind, save.dc, save.modifier, save.chance.toFixed(2)], ["save", 13, 3, "0.45"], "+3 against DC 13 fails 45%");
   withConditions(target, "stunned");
@@ -3728,6 +7056,39 @@ test("the odds of an attack and of a save use the authority's own numbers, and s
   game.settings = {get: (scope, key) => key === "playersSeeOdds"};
   target.effects = [];
   assert.equal(odds(meleeStrikeDefinition(), {isGM: false}).length, 1, "or the house rule shows odds to players");
+  // A target the GM hid, or one out of the player's sight, stays targeted in Foundry: no odds of it reach the player.
+  for ( const unseen of [{hidden: true}, {object: {visible: false}}] ) {
+    const hiddenOdds = user => foundryActionOdds({actor: attacker, action: actionItem(meleeStrikeDefinition(), attacker),
+      sourceToken, targetTokens: [{...targetToken, ...unseen}], user, game});
+    assert.deepEqual(hiddenOdds({isGM: false}), [], JSON.stringify(unseen));
+    assert.equal(hiddenOdds({isGM: true}).length, 1, `the GM still sees ${JSON.stringify(unseen)}`);
+  }
+});
+
+test("the odds of a ranged attack show close combat's Disadvantage, but never of a foe the player may not be told of", () => {
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-close-odds"});
+  const attacker = withConditions(fakeActor("close-source", {system: actorSystem(),
+    statistics: {"attack.weapon": runtimeStatistic("attack.weapon", 4)}}), [CLOSE_COMBAT]);
+  const target = withConditions(fakeActor("close-target", {system: targetActorSystem(20, 20, {ac: 14})}));
+  const foe = withConditions(fakeActor("close-foe", {system: actorSystem()}));
+  const sourceToken = fakeTokenDocument({id: "close-source", actor: attacker, scene, offset: {i: 0, j: 0}});
+  const targetToken = fakeTokenDocument({id: "close-target", actor: target, scene, offset: {i: 3, j: 0}});
+  const foeToken = fakeTokenDocument({id: "close-foe", actor: foe, scene, offset: {i: 0, j: 1}, disposition: 1});
+  attacker.tokens = [sourceToken];
+  target.tokens = [targetToken];
+  scene.tokens = [sourceToken, targetToken, foeToken];
+  const game = fakeGame({actors: [attacker, target, foe], scenes: [scene]});
+  game.settings = {get: (scope, key) => key === "playersSeeOdds"};
+  const shot = {...meleeStrikeDefinition(), id: "action:runtime-close-odds", attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
+    range: {type: "ranged", normal: {value: 80, unit: "ft"}}, tags: ["weapon"]};
+  const mode = isGM => foundryActionOdds({actor: attacker, action: actionItem(shot, attacker), sourceToken, targetTokens: [targetToken],
+    user: {isGM}, game})[0].rollMode;
+  assert.deepEqual([mode(true), mode(false)], ["disadvantage", "disadvantage"], "a hostile creature beside the attacker");
+  foeToken.hidden = true;
+  assert.deepEqual([mode(true), mode(false)], ["disadvantage", "normal"], "a GM-hidden one: the GM sees it, the player learns nothing");
+  foeToken.hidden = false;
+  foeToken.object = {visible: false};
+  assert.equal(mode(false), "normal", "nor of one out of the player's sight");
 });
 
 test("a save's own Advantage while its target fights the caster's side (Charm Person): the target loop and the odds agree", async () => {
@@ -3773,6 +7134,43 @@ test("a save's own Advantage while its target fights the caster's side (Charm Pe
   assert.deepEqual(await modes(), ["normal", "normal"], "the combat not started");
 });
 
+test("a save's own outcomes by its saver's creature type (save.rollOutcomes, the Vrock's \"demons succeed automatically\"): the target loop, the choice of save and the odds agree", async () => {
+  const {bestSaveAbility} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-screech"});
+  const vrock = withConditions(fakeActor("screech-source", {system: actorSystem()}));
+  const target = withConditions(fakeActor("screech-target", {system: targetActorSystem(20, 20, {ac: 14}),
+    statistics: {"save.fortitude": runtimeStatistic("save.fortitude", 0)}}));
+  const sourceToken = fakeTokenDocument({id: "screech-source", actor: vrock, scene, offset: {i: 0, j: 0}});
+  const targetToken = fakeTokenDocument({id: "screech-target", actor: target, scene, offset: {i: 1, j: 0}});
+  vrock.tokens = [sourceToken];
+  target.tokens = [targetToken];
+  scene.tokens = [sourceToken, targetToken];
+  scene.tokens.get = id => scene.tokens.find(token => token.id === id);
+  const game = fakeGame({actors: [vrock, target], scenes: [scene]});
+  const demons = domains => [{schemaVersion: 1, id: "demons-succeed", type: "RollOutcome", data: {domains, outcome: "automatic-success"},
+    predicate: {equals: {path: "save.saverSubtype", value: "demon"}}}];
+  const screech = {...fortitudeBlast("fortitude"), id: "action:runtime-screech", save: {ability: "fortitude", dc: {value: 15}, rollOutcomes: demons(["save"])}};
+  const action = actionItem(screech, vrock);
+  const judged = async () => {
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {actorRef: vrock.uuid,
+      actionRef: action.uuid, targetRefs: [{actorRef: target.uuid, tokenId: targetToken.id, sceneId: scene.id}]}});
+    assert.equal(resolved.ok, true, resolved.reason);
+    const planned = planStagedActionResolution({...resolved.options, save: {...resolved.options.save, roll: {total: 1, natural: 1, die: 1}}});
+    const odds = foundryActionOdds({actor: vrock, action, sourceToken, targetTokens: [targetToken], user: {isGM: true}, game})[0];
+    return [planned.state.results.saveResolution.results[0].success, odds.automatic, odds.chance];
+  };
+  target.system.details = {type: "fiend", subtype: ""};
+  assert.deepEqual(await judged(), [false, false, 0.7], "another fiend rolls: +0 against DC 15 fails 70%");
+  target.system.details = {type: "fiend", subtype: "demon"};
+  assert.deepEqual(await judged(), [true, true, 0], "a demon succeeds unrolled, and its odds say so");
+  // A choice of saves (Grapple's): the one the Action's outcome passes.
+  const choice = {save: {abilities: ["might", "agility"], dc: {value: 13}, rollOutcomes: demons(["save.agility"])}};
+  assert.equal(bestSaveAbility({definition: choice, targetActor: target, saverToken: targetToken, actor: vrock, sourceToken, game}), "agility");
+  target.system.details = {type: "fiend", subtype: ""};
+  assert.equal(bestSaveAbility({definition: choice, targetActor: target, saverToken: targetToken, actor: vrock, sourceToken, game}), "might",
+    "another fiend: equal odds keep the first");
+});
+
 test("a common action is built by the authority from its id: a client names it, never supplies its rules", async () => {
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-common"});
   const hero = fakeActor("common-hero", {system: {...actorSystem(), abilities: {might: {value: 16}}, details: {level: 5}},
@@ -3807,6 +7205,14 @@ test("a common action is built by the authority from its id: a client names it, 
   assert.equal(free.options.targetActors[free.options.targets[0].actorRef], ogre, "endEffectsWhenEscaped's held creature");
   const shoved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: intent("common:shove")});
   assert.equal(shoved.ok, false, "a Shove of its charmer is still harmful");
+
+  // Two nets from two hunters (Q19): the helper frees it from the harder net alone, with no choice (Q19 (a)).
+  ogre.effects = [...ogre.effects, {id: "net-2", statuses: new Set(["restrained"]), system: {type: "restrained"},
+    flags: {wildpath: {conditionEffect: {sourceRef: "uuid:Actor.other-hunter", metadata: {escapeDC: 13, escapeByOthers: true}}}}}];
+  const twoNets = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: intent("common:free")});
+  assert.equal(twoNets.ok, true, twoNets.reason);
+  const twoNetsState = (await planStagedActionResolution(twoNets.options)).state;
+  assert.equal(twoNetsState.rollRequests.find(request => request.type === "skill-check")?.dc?.value, 13, "the harder net's DC");
 });
 
 test("a reaction's attack rolls with the same advantage as any attack: a Prone attacker within 5 ft is easier to hit", async t => {
@@ -3853,6 +7259,163 @@ test("a reaction to taking damage (Hellish Rebuke) is offered once the damage is
   assert.equal(offers[0].payload.candidates[0].event?.type ?? "damage.applied", "damage.applied");
   assert.equal(sourceActor.system.resources.health.value, 17, "the reaction hit the attacker for 3");
   assert.equal(targetActor.system.resources.health.value, 24, "and the Action's own damage still lands");
+});
+
+// As a committed Incapacitated would: a free reaction of its own is still offered.
+for ( const [health, offered, free] of [[6, false, false], [7, true, false], [6, true, true]] ) test(`a creature the same Action drops to 0 Hit Points is not asked for a reaction to its damage (${health} Hit Points before a 6${free ? ", a free reaction" : ""})`, async t => {
+  const {sourceActor, targetActor, targetSource, player, offers, intent} = counterattackFixture(t, {event: "damage.applied"});
+  for ( const system of [targetSource, targetActor.system] ) system.resources.health.value = health;
+  if ( free ) targetActor.items[0].system.definition.costs = {allOf: []};
+  const declared = await player.declareActionIntent(intent);
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  assert.equal(offers.length, offered ? 1 : 0);
+  assert.equal(sourceActor.system.resources.health.value, offered ? 17 : 20, "its counterattack lands only while it stays up");
+  assert.equal(targetActor.system.resources.health.value, health - 6, "the Action's own damage lands either way");
+});
+
+/** A hand-written reaction spell with a save (Hellish Rebuke's shape): 10 Fire, half on a success against DC 13. */
+function reactionSaveSpell(ability, extra={}) {
+  return {id: "rebuke", type: "action", name: "Hellish Rebuke", system: {active: true, definition: {schemaVersion: 1,
+    id: "action:hellish-rebuke", label: "Hellish Rebuke", tags: ["spell"], costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    save: {ability, dc: {value: 13}}, ...extra,
+    damage: [{id: "flames", expression: {type: "constant", value: 10}, damageType: "fire", provenance: "spell-base",
+      saveOutcomePolicy: {success: "half", failure: "full"}}]},
+  ruleElements: [{schemaVersion: 1, id: "rebuke", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "interrupt", targetTokenId: "{self}", notSourceTokenId: "{self}"}}}]}};
+}
+
+/** `actor`'s save bonus on `domain` (and its other statistics as before). */
+function withSaveBonus(actor, domain, value) {
+  const statistic = actor.getStatistic;
+  actor.getStatistic = (domains, options) => ([domains].flat().includes(domain) ? runtimeStatistic(domain, value)
+    : statistic.call(actor, domains, options));
+}
+
+test("a reaction's save is prepared for its target (Hellish Rebuke): the attacker's Dexterity bonus and Disadvantage reach its roll, the caster's spell DC bonus its DC", async t => {
+  // The attack's 18 (22), then the save's 9: 14 with its +5, a failure only against the caster's DC 15. The attacker's
+  // player rolls it, not the GM whose creature (the attack's target) casts it.
+  const {sourceActor, targetActor, gm, player, offers, intent, playerRollRequests, gmRollRequests} = counterattackFixture(t, {
+    holderItems: [reactionSaveSpell("agility")], queue: [{natural: 18, total: 22}, {natural: 9, total: 14}]});
+  withSaveBonus(sourceActor, "save.agility", 5);
+  sourceActor.getRollModes = domains => (domains.includes("save.agility") ? [{id: "slowed", mode: "disadvantage"}] : []);
+  withSaveBonus(targetActor, "dc.spell", 2);
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(offers.length, 1, "offered to the damaged creature's controller");
+  assert.equal(gmRollRequests.some(request => request.type === "saving-throw"), false, "the GM rolls no save");
+  const save = playerRollRequests.find(request => request.type === "saving-throw");
+  assert.deepEqual([save?.source?.tokenId, save?.expected?.modifierTotal, save?.rollMode], ["source-token", 5, "disadvantage"]);
+  assert.equal(sourceActor.system.resources.health.value, 10, "14 fails against 13 + 2: the full 10");
+});
+
+test("addConcentrationHolders keeps an ambiguous base-Actor key dropped, across a second pass over a filled map (a reaction child's)", async () => {
+  const {addConcentrationHolders} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  // Two unlinked Goblins: one base Actor id X, each its own synthetic uuid.
+  const g1 = {id: "X", uuid: "Scene.s.Token.g1.Actor.X"};
+  const g2 = {id: "X", uuid: "Scene.s.Token.g2.Actor.X"};
+  const targetActors = {};
+  addConcentrationHolders(targetActors, {holders: [g2]});
+  assert.equal(targetActors["actor:X"], g2);
+  // The child's pass sees both: neither copy may own the base-Actor keys afterwards.
+  addConcentrationHolders(targetActors, {holders: [g1, g2]});
+  assert.equal("actor:X" in targetActors, false);
+  assert.equal("X" in targetActors, false);
+  assert.equal(targetActors[g1.uuid], g1);
+  assert.equal(targetActors[g2.uuid], g2);
+  // Three copies in one pass: the third does not re-add the key the second dropped.
+  const g3 = {id: "X", uuid: "Scene.s.Token.g3.Actor.X"};
+  const once = {};
+  addConcentrationHolders(once, {holders: [g1, g2, g3]});
+  assert.equal("actor:X" in once, false);
+  assert.equal(once[g3.uuid], g3);
+});
+
+test("a reaction's damage makes its concentrating target's Concentration check (Hellish Rebuke, a Riposte): a failure ends what it sustains on another creature", async t => {
+  // The attack's 18 (22), then the rebuke's save (a failed 9: 10 Fire) or none (the riposte's 3), then the attacker's check.
+  for ( const [spell, roll, kept] of [[true, 2, false], [true, 15, true], [false, 2, false]] ) {
+    const fixture = counterattackFixture(t, {...(spell ? {holderItems: [reactionSaveSpell("agility")]} : {}),
+      queue: [{natural: 18, total: 22}, ...(spell ? [{natural: 9, total: 9}] : []), {natural: roll, total: roll}]});
+    const {sourceActor, gm, player, intent, playerRollRequests, game} = fixture;
+    // A creature off the Scene holds the condition the attacker concentrates on (its Hold Person): only the check's commit
+    // reaches it.
+    const held = fakeActor("held", {system: targetActorSystem(), owners: []});
+    const paralyzed = {id: "paralyzed", type: "condition", name: "Paralyzed", system: {type: "paralyzed", level: null},
+      flags: {wildpath: {conditionEffect: {conditionId: "paralyzed", sourceRef: "token:source-token",
+        concentration: {required: true, sourceRef: "token:source-token", breakRemovesEffect: true}}}}};
+    held.effects = [{...paralyzed, parent: held, toObject: () => structuredClone(paralyzed)}];
+    game.actors.set(held.id, held);
+    const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    assert.equal(sourceActor.system.resources.health.value, spell ? 10 : 17, "the reaction's damage landed");
+    assert.equal(playerRollRequests.filter(request => request.metadata?.rollKind === "concentration").length, 1,
+      "the attacker's player rolls its check");
+    assert.equal(held.effects.length, kept ? 1 : 0, kept ? "a 15 keeps it" : "a 2 against DC 10 ends it");
+  }
+});
+
+test("a spell's effect row with its own repeated save DC expression gets its caster's spell save DC bonus, though the spell has no save", async () => {
+  const seared = rowDC => ({schemaVersion: 1, id: "action:seared", label: "Seared", costs: {allOf: []}, tags: ["spell"],
+    targeting: {type: "single", required: true, count: 1}, effects: [{id: "effect-1", type: "condition", conditionId: "frightened",
+      metadata: {repeatSave: {timing: "turnStart", ability: "fortitude", dc: rowDC}}}]});
+  const landedDC = async (definition, bonus) => (await plannedWithConditions(definition, {prepareSource: actor => withSaveBonus(actor, "dc.spell", bonus)}))
+    .state.mutationPlans.find(entry => entry.type === "conditionEffect")?.metadata?.repeatSave?.dc;
+  const thirteen = {valueExpression: {type: "constant", value: 13}};
+  assert.equal(await landedDC(seared(thirteen), 2), 15, "13 + the Robe of the Archmagi's 2");
+  assert.equal(await landedDC({...seared(thirteen), tags: []}, 2), 13, "not a spell: no spell save DC bonus");
+  assert.equal(await landedDC(seared(11), 2), 11, "a fixed DC is not raised");
+});
+
+test("a reaction's save asks its saver's controller about Legendary Resistance, not its caster's", async t => {
+  // The attacker's failed save (a 2): its own player, not the GM whose creature casts Hellish Rebuke, spends a use.
+  const {sourceActor, gm, player, offers, asked, intent} = counterattackFixture(t, {holderItems: [reactionSaveSpell("agility")],
+    queue: [{natural: 18, total: 22}, {natural: 2, total: 2}], playerPrompts: true});
+  sourceActor.system.pools = [{id: "legendary-resistance", label: "Legendary Resistance", value: 3, max: 3, recovery: "longRest"}];
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(offers.length, 1, "the GM was asked only about the reaction");
+  assert.ok(asked.some(request => request.payload?.id === "legendary-resistance"), "the attacker's player was asked");
+  assert.equal(sourceActor.system.pools[0].value, 2, "and spent a use");
+  assert.equal(sourceActor.system.resources.health.value, 15, "a success instead: half of 10");
+});
+
+test("a reaction's Dexterity save adds its saver's cover from the caster", async t => {
+  // Half cover's +2 turns the attacker's 12 into 14, a success against DC 13: half of 10.
+  const fixture = counterattackFixture(t, {holderItems: [reactionSaveSpell("agility")], queue: [{natural: 18, total: 22}, {natural: 12, total: 14}]});
+  const {sourceActor, gm, player, intent, playerRollRequests} = fixture;
+  sourceActor.statuses = new Set(["coverHalf"]);
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(playerRollRequests.find(request => request.type === "saving-throw")?.expected?.modifierTotal, 2);
+  assert.equal(sourceActor.system.resources.health.value, 15);
+});
+
+for ( const owner of [null, "player-a"] ) test(`a reaction's picked creature (targetChoice from creatures) rolls its save with its own bonus and Advantage, by its ${owner ? "player" : "GM"}`, async t => {
+  const blast = {id: "blast", type: "action", name: "Blast", system: {active: true, definition: {schemaVersion: 1, id: "action:blast",
+    label: "Blast", costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+    targetChoice: {from: "creatures", range: 30}, save: {ability: "might", dc: {value: 13}},
+    damage: [{id: "blast", expression: {type: "constant", value: 4}, damageType: "force", provenance: "additional",
+      saveOutcomePolicy: {success: "none", failure: "full"}}]},
+  ruleElements: [{schemaVersion: 1, id: "blast", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}};
+  // Its save's 11: 14 with its +3, enough against 13.
+  // Its own controller rolls it, not the reactor's.
+  const roll = [{natural: 11, total: 14}];
+  const fixture = counterattackFixture(t, {reactor: "source", items: [blast], choose: "bystander-token",
+    ...(owner ? {queue: [{natural: 18, total: 22}, ...roll]} : {gmQueue: roll})});
+  const {scene, gm, player, intent, asked, gmRollRequests, playerRollRequests} = fixture;
+  const bystander = withFoundryActorSystem(fakeActor("bystander", {system: targetActorSystem(20, 20), owners: owner ? [owner] : []}));
+  const token = fakeTokenDocument({id: "bystander-token", actor: bystander, scene, offset: {i: 0, j: 1}});
+  Object.assign(bystander, {uuid: `${token.uuid}.Actor.bystander`, isToken: true, token, tokens: [token]});
+  scene.tokens.push(token);
+  withSaveBonus(bystander, "save.might", 3);
+  bystander.getRollModes = domains => (domains.includes("save.might") ? [{id: "steady", mode: "advantage"}] : []);
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.ok(asked.some(request => request.payload?.id === "target-choice"), "its controller picked among the creatures in range");
+  const save = (owner ? playerRollRequests : gmRollRequests).find(request => request.type === "saving-throw");
+  assert.deepEqual([save?.source?.tokenId, save?.expected?.modifierTotal, save?.rollMode], ["bystander-token", 3, "advantage"]);
+  assert.equal(bystander.system.resources.health.value, 20, "14 saves against 13");
 });
 
 test("Unaffected: a reaction spell at a creature immune to it is spent, and does nothing to it", async t => {
@@ -3951,6 +7514,90 @@ test("Stone's Endurance: as an attack on it hits, 1d12 + its Fortitude modifier 
   assert.equal(holder.system.pools.find(pool => pool.id === "stone-s-endurance").value, 1);
 });
 
+/** A Reduce reaction taking `amount` off a hit on its creature, and a Redirect answering its own reduction (damage.reduced). */
+function reduceAndRedirect(amount, {boundTo="action:reduce"}={}) {
+  return [{id: "reduce", type: "action", name: "Reduce", system: {active: true, definition: {schemaVersion: 1, id: "action:reduce",
+    label: "Reduce", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]}, range: {type: "self"}, targeting: {type: "self"},
+    rider: {reduceDamage: {dice: {type: "constant", value: amount}}}},
+  ruleElements: [{schemaVersion: 1, id: "reduce", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "before", targetTokenId: "{self}", tagsAll: ["hit"]}}}]}},
+  {id: "redirect", type: "action", name: "Redirect", system: {active: true, definition: {schemaVersion: 1, id: "action:redirect",
+    label: "Redirect", costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "redirect", expression: {type: "constant", value: 4}, damageType: "force", damageTypeFrom: "event", provenance: "additional"}]},
+  ruleElements: [{schemaVersion: 1, id: "redirect", type: "Trigger", data: {kind: "reaction", event: "damage.reduced",
+    match: {phase: "interrupt", tagsAll: ["melee"]}, triggerPredicate: {all: [
+      {atMost: {path: "event.data.reducers.{self}.to", value: 0}},
+      {equals: {path: "event.data.reducers.{self}.actionId", value: boundTo}}]}}}]}}];
+}
+
+for ( const [amount, boundTo, offered] of [[10, "action:reduce", true], [4, "action:reduce", false], [10, "action:other", false]] ) test(`a reduction to 0 opens damage.reduced: a Redirect bound to ${boundTo} after a reduction of ${amount} is ${offered ? "" : "not "}offered, and deals the attack's damage type`, async t => {
+  const {sourceActor, targetActor, gm, player, offers, intent, action} = counterattackFixture(t, {holderItems: reduceAndRedirect(amount, {boundTo})});
+  // Resistant to Slashing, not Force: the Redirect's 4 is halved only when it takes the attack's type.
+  sourceActor.getDamageProfile = () => damageProfileFromRuleElements([{ruleElements: [
+    {schemaVersion: 1, id: "hide", type: "GrantResistance", data: {damageTypes: ["slashing"]}}]}]);
+  // A static type tag ahead of the dealt one (a converted Chromatic Orb's `damage:acid` cast as fire) is not what it takes.
+  action.system.definition.tags = ["damage:acid"];
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.deepEqual(offers.map(offer => offer.payload.candidates[0].actionId), offered ? ["action:reduce", "action:redirect"] : ["action:reduce"]);
+  assert.equal(targetActor.system.resources.health.value, 30 - Math.max(6 - amount, 0), "the hit's 6 Slashing less the reduction");
+  assert.equal(sourceActor.system.resources.health.value, offered ? 18 : 20, "the Redirect's 4 taken as Slashing, halved");
+  if ( !offered ) return;
+  const event = record.state.metadata.reactionWindows.find(window => window.timing === "after-damage-reduced")?.event;
+  assert.deepEqual([event?.type, event?.targets?.map(target => target.tokenId), event?.data?.reducers], ["damage.reduced", ["target-token"],
+    {"target-token": {target: "target-token", to: 0, actionId: "action:reduce"}}]);
+  assert.ok(["melee", "weapon", "hit", "damage:slashing"].every(tag => event.tags.includes(tag)), event.tags.join());
+  assert.deepEqual(event.data.damageTypes, ["slashing"]);
+});
+
+test("damageTypeFrom: \"event\" on damage.applied's interrupt phase (an Elemental Rebuke) strikes back with the type it was dealt", async t => {
+  const rebuke = {id: "rebuke", type: "action", name: "Rebuke", system: {active: true, definition: {schemaVersion: 1, id: "action:rebuke",
+    label: "Rebuke", costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "flames", expression: {type: "constant", value: 4}, damageType: "fire", damageTypeFrom: "event", provenance: "additional"}]},
+  ruleElements: [{schemaVersion: 1, id: "rebuke", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "interrupt", targetTokenId: "{self}"}}}]}};
+  const {sourceActor, gm, player, offers, intent, action} = counterattackFixture(t, {holderItems: [rebuke]});
+  sourceActor.getDamageProfile = () => damageProfileFromRuleElements([{ruleElements: [
+    {schemaVersion: 1, id: "hide", type: "GrantResistance", data: {damageTypes: ["slashing"]}}]}]);
+  action.system.definition.tags = ["damage:acid"];
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.deepEqual(offers.map(offer => offer.payload.candidates[0].actionId), ["action:rebuke"]);
+  assert.equal(sourceActor.system.resources.health.value, 18, "its 4 as Slashing, halved: not its fire, nor the static acid tag");
+  const event = record.state.metadata.reactionWindows.find(window => window.timing === "after-damage")?.event;
+  assert.deepEqual(event?.data?.damageTypes, ["slashing"]);
+  assert.ok(!event.tags.includes("damage:slashing"), "its tags unchanged");
+});
+
+for ( const [label, amount, setup, to] of [
+  ["Temporary Hit Points absorbing what is left keep it above 0", 4, ({targetActor, targetSource}) => {
+    for ( const system of [targetSource, targetActor.system] ) system.resources.health.temp = 10;
+  }, 2],
+  ["a Resistance after the reduction can bring it to 0 (2024 order)", 5, ({targetActor}) => {
+    targetActor.getDamageProfile = () => damageProfileFromRuleElements([{ruleElements: [
+      {schemaVersion: 1, id: "hide", type: "GrantResistance", data: {damageTypes: ["slashing"]}}]}]);
+  }, 0],
+  ["an Immunity leaves the reduction nothing to take: no damage.reduced", 10, ({targetActor}) => {
+    targetActor.getDamageProfile = () => damageProfileFromRuleElements([{ruleElements: [
+      {schemaVersion: 1, id: "ward", type: "GrantImmunity", data: {damageTypes: ["slashing"]}}]}]);
+  }, null]
+] ) test(`damage.reduced: ${label}`, async t => {
+  // A no-cost Hellish Rebuke on the reducer: a creature brought to 0 is not one damage.applied lists (unchanged).
+  const rebuke = {id: "rebuke", type: "action", name: "Rebuke", system: {active: true, definition: {schemaVersion: 1, id: "action:rebuke",
+    label: "Rebuke", costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "flames", expression: {type: "constant", value: 1}, damageType: "fire", provenance: "additional"}]},
+  ruleElements: [{schemaVersion: 1, id: "rebuke", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "interrupt", targetTokenId: "{self}"}}}]}};
+  const fixture = counterattackFixture(t, {holderItems: [...reduceAndRedirect(amount), rebuke]});
+  setup(fixture);
+  const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  const event = record.state.metadata.reactionWindows.find(window => window.timing === "after-damage-reduced")?.event;
+  assert.deepEqual(event?.data?.reducers?.["target-token"]?.to ?? null, to);
+  assert.deepEqual(fixture.offers.map(offer => offer.payload.candidates[0].actionId), ["action:reduce",
+    ...((to === 0) ? ["action:redirect"] : []), ...((to === 2) ? ["action:rebuke"] : [])]);
+});
+
 test("a damage event carries its attack's kind: Arrow-Catching Shield answers a converted Shortbow's hit, never a melee one", async t => {
   const fs = await import("node:fs");
   const shield = JSON.parse(fs.readFileSync("packs/_source/srd-items/arrow-catching-shield-dmgArrowcatching.json", "utf8"));
@@ -4021,11 +7668,14 @@ test("Countercharm: offered for a save failed against Charmed or Frightened, by 
   bardAt("far-bard", 7);
   bardAt("foe-bard", 1, -targetToken.disposition);
   assert.equal(offerFor(charm), null, "35 ft away, or not an ally");
-  bardAt("bard", 6);
+  const bard = bardAt("bard", 6);
   const offer = offerFor(charm);
   assert.deepEqual(offer.options.map(option => [option.payerRef, option.rollMode]), [["Actor.bard", "advantage"]], "30 ft away");
   assert.deepEqual(offer.options[0].authority, {kind: "gm"}, "an ally's is its controller's to decide; with no one active, the GM's");
   assert.deepEqual(payers, ["bard"], "registered to pay");
+  bard.statuses = new Set(["banished"]);
+  assert.equal(offerFor(charm), null, "a Banished bard (another plane) helps no ally in the world");
+  bard.statuses = new Set();
   assert.equal(offerFor({effects: [{conditionId: "prone"}]}), null, "a save against Prone");
   targetActor.items = [countercharm];
   for ( const system of [targetSource, targetActor.system] ) system.resources.reaction = {value: 1, max: 1};
@@ -4120,6 +7770,19 @@ test("a test offer's foe side (`side`): Boon of Fate's 2d4 off a hostile roller'
   bearerAt("sorcerer", 40, bend);
   assert.deepEqual(Object.keys(offered("check").options[0].plan.updates).sort(), ["system.pools.0.value", "system.resources.reaction.value"],
     "200 ft away, for a use and its Reaction");
+  // "Another creature you can see" (Q71): an ally's failure too only when its bearer sees it; an ally-only row with
+  // `seen` alike (Flash of Genius, Q125); one without either answers an ally it can't see.
+  clear();
+  bearerAt("sorcerer", 40, bend, targetToken.disposition);
+  assert.equal(offered("check").options.length, 1, "an ally seen 200 ft away");
+  targetActor.statuses = new Set(["invisible"]);
+  assert.equal(offered("check"), null, "an Invisible ally");
+  clear();
+  bearerAt("inventor", 4, {tests: ["check"], pool: "boon-of-fate", reaction: true, range: 30, add: 2, seen: true}, targetToken.disposition);
+  assert.equal(offered("check"), null, "an ally-only row with `seen`: an Invisible ally");
+  bearers.at(-1).actor.items[0].flags.wildpath.testOffer = {tests: ["check"], pool: "boon-of-fate", reaction: true, range: 30, add: 2};
+  assert.equal(offered("check").options.length, 1, "without `seen`: no sight asked of an ally");
+  targetActor.statuses = new Set();
   clear();
   targetActor.items = [{id: "own-bend", name: "Bend Luck", system: {active: true}, flags: {wildpath: {testOffer: bend}}}];
   assert.equal(offered("check"), null, "its own roll");
@@ -4137,6 +7800,13 @@ test("a test offer's foe side (`side`): Boon of Fate's 2d4 off a hostile roller'
   assert.equal(offered("attack", {targetToken: victim}), null, "an unseen target");
   victim.actor.statuses = new Set();
   assert.equal(offered("attack", {targetToken: bearers.at(-1)}), null, "the target is the knight itself");
+  // A neutral roller's first attack on the victim (Q47, Q110 (b)): a foe's for the knight on the victim's side once its own
+  // turn to hostility (`turns`, from hostileTurns) counts, before the Combat records it.
+  const side = targetToken.disposition;
+  targetToken.disposition = 0;
+  assert.equal(offered("attack", {targetToken: victim}), null, "a neutral roller is no foe");
+  assert.equal(offered("attack", {targetToken: victim, turns: [{id: targetToken.id, side: victim.disposition, combat: {}}]}).options.length, 1);
+  targetToken.disposition = side;
   // Guardian Emblem: a critical hit made normal, on a foe's attack only.
   clear();
   const emblem = {tests: ["attack"], pool: "boon-of-fate", uncritical: true, reaction: true, range: 30, rangeTo: "target", side: "foes"};
@@ -4146,6 +7816,240 @@ test("a test offer's foe side (`side`): Boon of Fate's 2d4 off a hostile roller'
   clear();
   bearerAt("cleric", 6, {...emblem, side: "both"}, targetToken.disposition);
   assert.equal(offered("attack", {targetToken: bearers.at(-1)}), null, "an ally's critical hit is never made normal");
+});
+
+test("a roll-mode offer's bearers (Restore Balance, Q72): within 60 ft and in sight, an ally's or a foe's roll, for a use and its Reaction", async t => {
+  const {withRollModeOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {scene, targetActor, targetSource, targetToken} = syntheticRuntimeFixture(t);
+  const BALANCE = {tests: ["attack", "check", "save"], range: 60, reaction: true, side: "both", pool: "restore-balance"};
+  const bearers = [];
+  // The roller (targetToken) stands at (1, 0); each square is 5 ft.
+  const bearerAt = (id, j, {offer=BALANCE, disposition=-targetToken.disposition, reaction=1, uses=2}={}) => {
+    const actor = withFoundryActorSystem(fakeActor(id, {system: {...targetActorSystem(), resources: {reaction: {value: reaction, max: 1}},
+      pools: [{id: "restore-balance", value: uses, max: 2}]}}));
+    actor.items = [{id: "balance", name: "Restore Balance", system: {active: true}, flags: {wildpath: {rollModeOffer: offer}}}];
+    const token = fakeTokenDocument({id: `${id}-token`, actor, scene, offset: {i: 1, j}, disposition});
+    scene.tokens.push(token);
+    bearers.push(token);
+    return token;
+  };
+  const clear = () => { scene.tokens = scene.tokens.filter(token => !bearers.includes(token)); };
+  const game = {i18n: {format: (key, data) => `${key}:${data.name}`}};
+  const payers = [];
+  const offered = (test="attack") => withRollModeOffers(targetToken, game, test, {chooser: "target-controller",
+    register: payer => payers.push(payer.id)});
+
+  // A foe 60 ft away, its bearer deciding, for a use and its Reaction; 65 ft away: none. The roller is named by its Token
+  // (a disguise the GM gave it), not its Actor.
+  targetToken.name = "Hooded figure";
+  bearerAt("far", 13);
+  assert.equal(offered(), null, "65 ft");
+  bearerAt("sorcerer", 12);
+  const foe = offered();
+  assert.deepEqual([foe.chooser, foe.rollerName, foe.options.map(option => [option.value, option.authority, option.label,
+    Object.keys(option.plan.updates).sort()])],
+  ["target-controller", "Hooded figure", [["roll-mode-offer:Actor.sorcerer:balance", {kind: "gm"}, "WILDPATH.ROLLMODEOFFER.Use:sorcerer",
+    ["system.pools.0.value", "system.resources.reaction.value"]]]]);
+  assert.deepEqual(payers, ["sorcerer"], "its payer is committed on");
+  assert.equal(offered("save").options.length, 1, "a save too");
+  // Not out of sight, not for a GM-hidden roller to a player's creature, not without its Reaction or a use.
+  targetActor.statuses = new Set(["invisible"]);
+  assert.equal(offered(), null, "an Invisible roller");
+  targetActor.statuses = new Set();
+  targetToken.hidden = true;
+  bearers.at(-1).actor.hasPlayerOwner = true;
+  assert.equal(offered(), null, "hidden by the GM");
+  targetToken.hidden = false;
+  clear();
+  bearerAt("tired", 6, {reaction: 0});
+  assert.equal(offered(), null, "no Reaction left");
+  clear();
+  bearerAt("spent", 6, {uses: 0});
+  assert.equal(offered(), null, "no use left");
+  // An ally's (no `side`: allies only); `side: "foes"` gives an ally nothing; a test it lacks nothing.
+  clear();
+  bearerAt("friend", 6, {disposition: targetToken.disposition, offer: {...BALANCE, side: undefined}});
+  assert.deepEqual(offered().options.map(option => option.authority), [{kind: "gm"}]);
+  // `reaction: "others"` costs a Reaction on another creature's roll, as a test offer's: none left, none offered.
+  clear();
+  bearerAt("friend", 6, {disposition: targetToken.disposition, reaction: 0, offer: {...BALANCE, reaction: "others"}});
+  assert.equal(offered(), null, "another's roll needs its Reaction");
+  clear();
+  bearerAt("friend", 6, {disposition: targetToken.disposition, offer: {...BALANCE, side: "foes"}});
+  assert.equal(offered(), null);
+  clear();
+  bearerAt("friend", 6, {disposition: targetToken.disposition, offer: {...BALANCE, tests: ["save"]}});
+  assert.equal(offered("attack"), null);
+  clear();
+  // Its own roll ("a creature you can see"): its own controller decides, as the roll's own chooser.
+  targetActor.items = [{id: "own-balance", name: "Restore Balance", system: {active: true}, flags: {wildpath: {rollModeOffer: BALANCE}}}];
+  for ( const system of [targetSource, targetActor.system] ) {
+    system.resources.reaction = {value: 1, max: 1};
+    system.pools = [{id: "restore-balance", value: 1, max: 2}];
+  }
+  assert.deepEqual(offered("check").options.map(option => option.authority), [undefined]);
+  // With `reaction: "others"` its own roll costs only the use, its Reaction spent or not.
+  targetActor.items[0].flags.wildpath.rollModeOffer = {...BALANCE, reaction: "others"};
+  for ( const system of [targetSource, targetActor.system] ) system.resources.reaction = {value: 0, max: 1};
+  assert.deepEqual(offered("check").options.map(option => Object.keys(option.plan.updates)), [["system.pools.0.value"]]);
+  targetActor.items = [];
+});
+
+test("a roll-mode offer that adds a mode (Lucky, Storm Rune): one option per mode, its own roll or others', an attack on its bearer, a list", async t => {
+  const {withRollModeOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {scene, targetActor, targetSource, targetToken} = syntheticRuntimeFixture(t);
+  const RUNE = {tests: ["attack", "check", "save"], range: 60, reaction: true, side: "both", others: true, add: ["advantage", "disadvantage"],
+    whileStatus: "storm-rune"};
+  const bearers = [];
+  const bearerAt = (id, j, {offer=RUNE, disposition=-targetToken.disposition, statuses=["storm-rune"]}={}) => {
+    const actor = withFoundryActorSystem(fakeActor(id, {system: {...targetActorSystem(), resources: {reaction: {value: 1, max: 1}},
+      pools: [{id: "lucky", value: 1, max: 3}]}}));
+    actor.statuses = new Set(statuses);
+    actor.items = [{id: "rune", name: "Storm Rune", system: {active: true}, flags: {wildpath: {rollModeOffer: offer}}}];
+    const token = fakeTokenDocument({id: `${id}-token`, actor, scene, offset: {i: 1, j}, disposition});
+    scene.tokens.push(token);
+    bearers.push(token);
+    return token;
+  };
+  const clear = () => { scene.tokens = scene.tokens.filter(token => !bearers.includes(token)); };
+  const game = {i18n: {format: (key, data) => `${key}:${data.name}`}};
+  const roll = (test, against) => withRollModeOffers(targetToken, game, test, {chooser: "target-controller", targetToken: against});
+
+  // A foe's roll within 60 ft, while its state lasts: Advantage or Disadvantage, each its own option, for its Reaction.
+  bearerAt("knight", 12);
+  assert.deepEqual(roll("save").options.map(option => [option.value, option.add, option.label, Object.keys(option.plan.updates)]), [
+    ["roll-mode-offer:Actor.knight:rune:advantage", "advantage", "WILDPATH.ROLLMODEOFFER.UseAdvantage:knight", ["system.resources.reaction.value"]],
+    ["roll-mode-offer:Actor.knight:rune:disadvantage", "disadvantage", "WILDPATH.ROLLMODEOFFER.UseDisadvantage:knight", ["system.resources.reaction.value"]]]);
+  clear();
+  bearerAt("knight", 12, {statuses: []});
+  assert.equal(roll("attack"), null, "its state has ended");
+  clear();
+  bearerAt("knight", 6, {disposition: targetToken.disposition});
+  assert.equal(roll("check").options.length, 2, "an ally's roll too (`others`)");
+  clear();
+  // `others` never answers its own roll; `self` only its own.
+  targetActor.statuses = new Set(["storm-rune"]);
+  for ( const system of [targetSource, targetActor.system] ) {
+    system.resources.reaction = {value: 1, max: 1};
+    system.pools = [{id: "lucky", value: 1, max: 3}];
+  }
+  targetActor.items = [{id: "rune", name: "Storm Rune", system: {active: true}, flags: {wildpath: {rollModeOffer: RUNE}}}];
+  assert.equal(roll("check"), null, "its own roll");
+  // Lucky: Advantage on its own roll, Disadvantage on an attack against it, from one pool, the flag a list.
+  const LUCKY = [{tests: ["attack", "check", "save"], side: "self", add: "advantage", pool: "lucky"},
+    {tests: ["attack"], side: "both", targeted: true, add: "disadvantage", pool: "lucky"}];
+  targetActor.items = [{id: "lucky", name: "Lucky", system: {active: true}, flags: {wildpath: {rollModeOffer: LUCKY}}}];
+  assert.deepEqual(roll("save").options.map(option => [option.value, option.authority, Object.keys(option.plan.updates)]),
+    [[`roll-mode-offer:${targetActor.uuid}:lucky:0:advantage`, undefined, ["system.pools.0.value"]]], "its own save, no Reaction");
+  bearerAt("lucky-ally", 6, {offer: LUCKY, disposition: targetToken.disposition, statuses: []});
+  const foeLucky = bearerAt("lucky-foe", 8, {offer: LUCKY, statuses: []});
+  assert.deepEqual(roll("attack", foeLucky).options.map(option => [option.value, option.add]),
+    [[`roll-mode-offer:${targetActor.uuid}:lucky:0:advantage`, "advantage"], ["roll-mode-offer:Actor.lucky-foe:rune:1:disadvantage", "disadvantage"]],
+    "its own Advantage and the attacked foe's Disadvantage; an ally that is not its target gets none");
+  assert.deepEqual(roll("save", foeLucky).options.map(option => option.payerRef), [targetActor.uuid], "targeted: an attack roll only");
+  targetActor.items = [];
+  targetActor.statuses = new Set();
+});
+
+test("Restore Balance end to end (Q72): an ally's attack and save with Disadvantage roll normally once its bearer takes it, paid by the bearer", async () => {
+  const sorcerer = Object.assign(fakeActor("balance-sorcerer", {system: {...actorSystem(), pools: [{id: "restore-balance",
+    label: "Restore Balance", value: 2, max: 2}]}}), {documentName: "Actor"});
+  sorcerer.items = [{id: "balance", name: "Restore Balance", system: {active: true}, flags: {wildpath: {rollModeOffer: {tests: ["attack", "check", "save"],
+    range: 60, reaction: true, side: "both", pool: "restore-balance"}}}}];
+  const take = (state, value) => {
+    const [request] = state.pendingRequests;
+    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: {choices: {[request.payload.id]: value}}}}).state;
+  };
+  const roll = (state, natural) => {
+    const [request] = state.pendingRequests;
+    return resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural,
+        total: natural + (request.payload.rollRequest.expected?.modifierTotal ?? 0)}}}).state;
+  };
+  const value = `roll-mode-offer:${sorcerer.uuid}:balance`;
+  // A Poisoned attacker's Disadvantage: asked before the d20, which then rolls normally.
+  const attacking = await plannedWithConditions(meleeStrikeDefinition(), {attacker: ["poisoned"], extraActors: [sorcerer]});
+  const [asked] = attacking.state.pendingRequests;
+  assert.deepEqual([asked.type, asked.payload.label, asked.payload.options.map(option => option.value)],
+    ["choice", "WILDPATH.ROLLMODEOFFER.Disadvantage", [value, "keep"]]);
+  assert.equal(attacking.targetActors?.[sorcerer.uuid], sorcerer, "its bearer is committed on");
+  const normal = take(attacking.state, value);
+  assert.equal(normal.pendingRequests[0].payload.rollRequest.rollMode, "normal");
+  let done = roll(normal, 15);
+  while ( done.pendingRequests.length ) done = roll(done, 3);
+  assert.deepEqual(done.mutationPlans.find(plan => plan.payerRef === sorcerer.uuid)?.plan.updates,
+    {"system.pools.0.value": 1, "system.resources.reaction.value": 0}, "a use and its Reaction");
+  assert.equal(take(attacking.state, "keep").pendingRequests[0].payload.rollRequest.rollMode, "disadvantage", "declined");
+  // Without Disadvantage: no question, straight to the d20.
+  assert.equal((await plannedWithConditions(meleeStrikeDefinition(), {extraActors: [sorcerer]})).state.pendingRequests[0].type, "roll");
+  // A Restrained creature's Dexterity save.
+  const saving = await plannedWithConditions(fortitudeBlast("agility"), {target: ["restrained"], extraActors: [sorcerer]});
+  assert.deepEqual(saving.state.pendingRequests.map(request => [request.type, request.payload.labelData?.name]), [["choice", "roll-target"]]);
+  assert.equal(take(saving.state, value).pendingRequests[0].payload.rollRequest.rollMode, "normal");
+});
+
+test("Lucky end to end: an attack on its creature is asked before the d20, which then has Disadvantage, its point paid by the target", async () => {
+  const LUCKY = [{tests: ["attack", "check", "save"], side: "self", add: "advantage", pool: "lucky"},
+    {tests: ["attack"], side: "both", targeted: true, add: "disadvantage", pool: "lucky"}];
+  const prepareTarget = actor => {
+    actor.system.pools = [{id: "lucky", label: "Lucky", value: 2, max: 3}];
+    actor.items = [{id: "lucky", name: "Lucky", system: {active: true}, flags: {wildpath: {rollModeOffer: LUCKY}}}];
+  };
+  const attacking = await plannedWithConditions(meleeStrikeDefinition(), {prepareTarget});
+  const [asked] = attacking.state.pendingRequests;
+  const value = asked.payload.options[0]?.value;
+  assert.deepEqual([asked.type, asked.payload.label, asked.payload.options.map(option => option.value)],
+    ["choice", "WILDPATH.ROLLMODEOFFER.Normal", ["roll-mode-offer:Actor.roll-target:lucky:1:disadvantage", "keep"]],
+    "the target's Disadvantage only (its Advantage is for its own rolls)");
+  const [request] = attacking.state.pendingRequests;
+  let done = resumeStagedActionResolution({state: attacking.state, response: {resolutionId: attacking.state.id, requestId: request.id,
+    type: request.type, value: {choices: {[request.payload.id]: value}}}}).state;
+  assert.equal(done.pendingRequests[0].payload.rollRequest.rollMode, "disadvantage");
+  while ( done.pendingRequests.length ) {
+    const [next] = done.pendingRequests;
+    done = resumeStagedActionResolution({state: done, response: {resolutionId: done.id, requestId: next.id, type: next.type,
+      value: {requestId: next.payload.rollRequest.id, resolutionId: done.id, type: next.payload.rollRequest.type, natural: 3,
+        total: 3 + (next.payload.rollRequest.expected?.modifierTotal ?? 0)}}}).state;
+  }
+  assert.deepEqual(done.mutationPlans.find(plan => plan.payerRef === "Actor.roll-target")?.plan.updates, {"system.pools.0.value": 1}, "its point");
+});
+
+test("a test offer's side may need its own status (`whileStatus: {allies, foes}`): Cosmic Omen's Weal or Woe, from its Long Rest roll (Q69)", async t => {
+  const {withAllyTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {scene, targetToken} = syntheticRuntimeFixture(t);
+  const omen = {tests: ["check", "save", "attack"], pool: "cosmic-omen", faces: {type: "constant", value: 6}, reaction: true, range: 30,
+    side: "both", whileStatus: {allies: "cosmic-omen-weal", foes: "cosmic-omen-woe"}};
+  const druid = withFoundryActorSystem(fakeActor("druid", {system: {...targetActorSystem(), resources: {reaction: {value: 1, max: 1}},
+    pools: [{id: "cosmic-omen", value: 3, max: 3}]}}));
+  druid.items = [{id: "omen", name: "Cosmic Omen", system: {active: true}, flags: {wildpath: {testOffer: omen}}}];
+  // The roller (targetToken) stands at (1, 0), the druid 20 ft away.
+  const token = fakeTokenDocument({id: "druid-token", actor: druid, scene, offset: {i: 1, j: 4}, disposition: -targetToken.disposition});
+  scene.tokens.push(token);
+  const game = {i18n: {format: (key, data) => `${key}:${data.name}`}};
+  const kinds = (roller=targetToken) => (withAllyTestOffers(null, roller, {}, game, "save", {chooser: "target-controller"})?.options ?? [])
+    .map(option => (option.succeededOnly ? "woe" : "weal"));
+  const asFoe = () => { token.disposition = -targetToken.disposition; return kinds(); };
+  const asAlly = () => { token.disposition = targetToken.disposition; return kinds(); };
+  // Before its first Long Rest roll neither side (Q124 default); Weal answers only an ally's failure, Woe only a foe's success.
+  druid.statuses = new Set();
+  assert.deepEqual([asAlly(), asFoe()], [[], []], "no omen yet");
+  druid.statuses = new Set(["cosmic-omen-weal"]);
+  assert.deepEqual([asAlly(), asFoe()], [["weal"], []], "Weal");
+  druid.statuses = new Set(["cosmic-omen-woe"]);
+  assert.deepEqual([asAlly(), asFoe()], [[], ["woe"]], "Woe");
+  // Its own roll is its allies' side.
+  assert.deepEqual(kinds(token), [], "its own failure, under Woe");
+  druid.statuses = new Set(["cosmic-omen-weal"]);
+  assert.deepEqual(kinds(token), ["weal"], "its own failure, under Weal");
+  // A side it leaves out is ungated, and a plain string still gates both.
+  druid.statuses = new Set();
+  druid.items[0].flags.wildpath.testOffer = {...omen, whileStatus: {foes: "cosmic-omen-woe"}};
+  assert.deepEqual([asAlly(), asFoe()], [["weal"], []], "only its foe side gated");
+  druid.items[0].flags.wildpath.testOffer = {...omen, whileStatus: "raging"};
+  assert.deepEqual([asAlly(), asFoe()], [[], []], "a plain status gates both sides");
+  druid.statuses = new Set(["raging"]);
+  assert.deepEqual([asAlly(), asFoe()], [["weal"], ["woe"]]);
 });
 
 /** The converted Boon of Spell Recall, as its bearer's feature. */
@@ -4237,6 +8141,34 @@ test("Portent (2024 Diviner, replacing a rolled d20): offered to a Diviner who s
   assert.equal(spent.state.pendingRequests.length, 0, "no dice left");
 });
 
+test("a Shield Guardian's Protection: a hit on the creature controlling it beside it offers its +5 AC to that creature, and the attack misses", async t => {
+  const fs = await import("node:fs");
+  const guardian = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/shield-guardian-mmShieldGuardian.json", "utf8"));
+  const protection = guardian.items.find(item => item.system.definition?.id === "action:srd-protection");
+  const run = async controlled => {
+    // 17 hits the target's AC 14, not 19.
+    const fixture = counterattackFixture(t, {reactor: "bystander", queue: [{natural: 13, total: 17}],
+      holderItems: [{id: protection._id, type: "action", name: protection.name, system: protection.system}]});
+    if ( controlled ) fixture.holder.system.companion = {controllers: [fixture.targetActor.uuid]};
+    // The fixture's Actor fixes its statistics; a WildPath Actor reads its effects' AC Modifiers, as this stands in for.
+    fixture.targetActor.getStatistic = domains => {
+      const value = [...fixture.targetActor.effects].flatMap(effect => effect.system?.ruleElements ?? [])
+        .filter(rule => [domains].flat().some(domain => rule.data?.domains?.includes(domain))).reduce((sum, rule) => sum + rule.data.value, 0);
+      return value ? runtimeStatistic("defense.ac", value) : null;
+    };
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    return {...fixture, record};
+  };
+  const worn = await run(true);
+  assert.equal(worn.offers.length, 1, "offered to the guardian beside its amulet's wearer");
+  assert.equal(worn.record.state.results.attackResolution.hits.length, 0, "17 against AC 14 + 5");
+  assert.deepEqual([worn.targetActor.system.resources.health.value, worn.holder.system.resources.reaction.value], [30, 0]);
+  const other = await run(false);
+  assert.equal(other.offers.length, 0, "not for a creature that does not control it");
+  assert.equal(other.targetActor.system.resources.health.value, 24, "the hit lands");
+});
+
 test("damage reactions for another creature: Interception reduces an ally's damage, Cloud Rune moves it to a third creature", async t => {
   const reaction = (id, rider, triggerPredicate) => ({id, type: "action", name: id, system: {active: true,
     definition: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
@@ -4312,6 +8244,8 @@ test("damage reactions for another creature: Interception reduces an ally's dama
   assert.equal(kept.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(kept.state.errors).slice(0, 1500));
   assert.deepEqual([picky.targetActor.system.resources.health.value, foe.system.resources.health.value], [24, 20],
     "only a hostile creature near: nobody to move it to, the target takes the 6");
+  // Q47: then it is not offered, and its Reaction is not spent.
+  assert.deepEqual([picky.offers.length, picky.holder.system.resources.reaction.value], [0, 1]);
   const friendly = counterattackFixture(t, {reactor: "bystander", holderItems: [allies]});
   const ally = withFoundryActorSystem(fakeActor("ally", {system: {...targetActorSystem(), resources: {health: {value: 20, max: 20}}}}));
   const allyToken = fakeTokenDocument({id: "ally-token", actor: ally, scene: friendly.scene, offset: {i: 0, j: 2}, disposition: 1});
@@ -4322,28 +8256,167 @@ test("damage reactions for another creature: Interception reduces an ally's dama
   assert.deepEqual([friendly.targetActor.system.resources.health.value, ally.system.resources.health.value], [30, 14], "the ally takes it");
 });
 
+test("redirect recipients (Q47): the sizes it allows, nobody to take it spending nothing, a neutral creature until it turns hostile", async t => {
+  const bicuspid = spec => ({id: "bicuspid", type: "action", name: "bicuspid", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:bicuspid", label: "bicuspid", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
+      range: {type: "self"}, targeting: {type: "self"}, rider: {redirectDamage: spec, protects: "target"}},
+    ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+      match: {phase: "before", tagsAll: ["hit"], notSourceTokenId: "{self}"}}}]}});
+  const smallOrMedium = {to: "chosen", range: 30, notHostile: true, eligible: {oneOf: {path: "size", values: ["small", "medium"]}}};
+  // The bystander's reaction, with another creature 10 ft from it of `size` and `disposition`.
+  const run = async ({spec=smallOrMedium, size="medium", disposition=1, setup=() => {}}={}) => {
+    const fixture = counterattackFixture(t, {reactor: "bystander", holderItems: [bicuspid(spec)]});
+    const other = withFoundryActorSystem(fakeActor("other", {size, system: {...targetActorSystem(), resources: {health: {value: 20, max: 20}}}}));
+    const token = fakeTokenDocument({id: "other-token", actor: other, scene: fixture.scene, offset: {i: 0, j: 3}, disposition});
+    Object.assign(other, {uuid: `${token.uuid}.Actor.other`, isToken: true, token, tokens: [token]});
+    fixture.scene.tokens.push(token);
+    await setup(fixture);
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    return [fixture.offers.length, fixture.holder.system.resources.reaction.value, fixture.targetActor.system.resources.health.value,
+      other.system.resources.health.value];
+  };
+  assert.deepEqual(await run(), [1, 0, 30, 14], "a Medium ally takes the 6");
+  assert.deepEqual(await run({size: "small"}), [1, 0, 30, 14], "a Small one too");
+  assert.deepEqual(await run({size: "large"}), [0, 1, 24, 20], "a Large ally only: not offered, nothing spent");
+  assert.deepEqual(await run({size: "tiny"}), [0, 1, 24, 20], "nor a Tiny one");
+  assert.deepEqual(await run({spec: {...smallOrMedium, eligible: {equals: {path: "actor.system.details.subtype", value: "goblinoid"}}}}),
+    [0, 1, 24, 20], "a creature type its predicate asks for (how Q111 would map \"another goblin\")");
+  // Offered, but nobody may take it when it is paid for (the ally fell meanwhile): it fails, spending nothing, and the hit lands.
+  const stale = fixture => {
+    const provider = fixture.game.wildpath.reactionServices;
+    fixture.game.wildpath.reactionServices = context => {
+      const services = provider(context);
+      const read = services.reactions?.context;
+      return read ? {...services, reactions: {...services.reactions, context: input => ({...read(input),
+        redirectable: {"bystander-token-bicuspid-reaction": true}})}} : services;
+    };
+  };
+  assert.deepEqual(await run({size: "large", setup: stale}), [1, 1, 24, 20], "taken, failed, its Reaction kept");
+  // A neutral creature counts as an ally, until the Combat records it turned hostile to the bystander's side.
+  assert.deepEqual(await run({disposition: 0}), [1, 0, 30, 14]);
+  const fighting = sides => fixture => {
+    const previous = globalThis.game;
+    globalThis.game = fixture.game;
+    t.after(() => { globalThis.game = previous; });
+    fixture.game.combats = [{started: true, combatants: fixture.scene.tokens.map(token => ({tokenId: token.id, sceneId: fixture.scene.id})),
+      flags: {wildpath: {turnedHostile: {"other-token": sides}}}}];
+  };
+  assert.deepEqual(await run({disposition: 0, setup: fighting([1])}), [0, 1, 24, 20], "turned hostile to its side: no ally near");
+  assert.deepEqual(await run({disposition: 0, setup: fighting([-1])}), [1, 0, 30, 14], "turned hostile to the other side only");
+});
+
+test("Redirect Attack's swap (rider.swap): its creature and the ally its redirect picked swap places once the attack resolves (Q49)", async t => {
+  const redirect = swap => ({id: "redirect", type: "action", name: "Redirect Attack", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:redirect-attack", label: "Redirect Attack",
+      costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]}, range: {type: "self"}, targeting: {type: "self"},
+      rider: {redirectDamage: {to: "chosen", range: 5, sameRoll: true, notHostile: true}, protects: "target", ...(swap ? {swap: true} : {})}},
+    ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+      match: {phase: "before", tagsAll: ["hit"], targetTokenId: "{self}", notSourceTokenId: "{self}"}}}]}});
+  const run = async swap => {
+    const fixture = counterattackFixture(t, {holderItems: [redirect(swap)]});
+    // An ally of the goblin (its disposition) 5 feet from it (AC 10: the same roll hits it too).
+    const ally = withFoundryActorSystem(fakeActor("ally", {system: {...targetActorSystem(20, 20, {ac: 10})}}));
+    const token = fakeTokenDocument({id: "ally-token", actor: ally, scene: fixture.scene, offset: {i: 2, j: 0}, disposition: -1});
+    Object.assign(ally, {uuid: `${token.uuid}.Actor.ally`, isToken: true, token, tokens: [token]});
+    fixture.scene.tokens.push(token);
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    return [fixture.targetActor.system.resources.health.value, ally.system.resources.health.value, record.state.input.riderSwap ?? null];
+  };
+  assert.deepEqual(await run(true), [30, 14, {"target-token": "ally-token"}],
+    "the ally takes the hit, and the two swap after the attack (the teleport adapter moves them on the active GM)");
+  assert.deepEqual(await run(false), [30, 14, null], "without the key the redirect alone");
+});
+
+test("a neutral creature's attack: hostile for its own reads from the start, recorded on the Combat once it completes (Q47, Q110 (b))", async t => {
+  // A Warding Flare-shaped reaction: a hostile creature within 30 feet declares an attack roll.
+  const flare = {id: "flare", type: "action", name: "Flare", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:flare", label: "Flare", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
+      range: {type: "self"}, targeting: {type: "self"}, rider: {addRollMode: "disadvantage"}},
+    ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "action.declared",
+      match: {phase: "interrupt", notSourceTokenId: "{self}"}, triggerPredicate: {all: [
+        {equals: {path: "toSource.{self}.hostile", value: true}}, {atMost: {path: "toSource.{self}.distance", value: 30}}]}}}]}};
+  // Dark One's Blessing's shape on the attacker: Temporary Hit Points for dropping a hostile creature.
+  const blessing = {id: "blessing", type: "feature", name: "Blessing", system: {active: true, ruleElements: [{schemaVersion: 1, id: "blessing",
+    type: "Trigger", data: {event: "health.reduced", temporaryHitPoints: {type: "constant", value: 5}, hostileOnly: true}}]}};
+  const run = async ({combat=true, payable=true}={}) => {
+    const fixture = counterattackFixture(t, {reactor: "bystander", holderItems: [flare]});
+    // The attacker is neutral; its target is on the bystander's side.
+    fixture.sourceToken.disposition = 0;
+    fixture.targetToken.disposition = 1;
+    fixture.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...fixture.sourceActor.items.entries(),
+      ["blessing", blessing]]);
+    if ( !payable ) fixture.sourceActor.system.resources.action.value = 0;
+    const previous = globalThis.game;
+    globalThis.game = fixture.game;
+    t.after(() => { globalThis.game = previous; });
+    const fight = {started: true, flags: {}, combatants: fixture.scene.tokens.map(token => ({tokenId: token.id, sceneId: fixture.scene.id})),
+      async setFlag(scope, key, value) { this.flags = {...this.flags, [scope]: {...this.flags[scope], [key]: value}}; }};
+    fixture.game.combats = combat ? [fight] : [];
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    // Nothing is written while it is planned or resolved: only the runtime's afterCompleted records it.
+    const planned = fight.flags.wildpath?.turnedHostile ?? null;
+    const fromUuid = async ref => (ref === fixture.sourceToken.uuid ? fixture.sourceToken : null);
+    if ( record.state.status === RESOLUTION_STATE_STATUS.COMPLETED ) await recordAttackHostility({state: record.state}, {game: fixture.game, fromUuid});
+    return {status: record.state.status, offers: fixture.offers.length, planned, recorded: fight.flags.wildpath?.turnedHostile ?? null,
+      hostileKeys: record.options?.durability?.onReduce?.hostileKeys ?? null};
+  };
+  assert.deepEqual(await run(), {status: RESOLUTION_STATE_STATUS.COMPLETED, offers: 1, planned: null, recorded: {"source-token": [1]},
+    hostileKeys: ["target-token"]}, "its very first attack is a hostile creature's, for the flare and the blessing alike");
+  assert.deepEqual(await run({combat: false}), {status: RESOLUTION_STATE_STATUS.COMPLETED, offers: 0, planned: null, recorded: null,
+    hostileKeys: []}, "outside combat it stays neutral");
+  // One refused when it is paid for (no Action left) never happened: nothing recorded.
+  const refused = await run({payable: false});
+  assert.notEqual(refused.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.deepEqual([refused.planned, refused.recorded], [null, null]);
+  // Nobody attacked (no attack resolution): nothing to record.
+  assert.equal(await recordAttackHostility({state: {source: {tokenRef: "x"}, results: {}}}, {fromUuid: async () => null}), false);
+});
+
 test("Glorious Defense: the paladin's Charisma modifier (at least 1) off an ally's hit, which is checked again", async t => {
   // The converted shape (REACTIONS "glorious-defense"): a fixed penalty worked out by the reactor, on the attacker.
   const glorious = {id: "glorious", type: "action", name: "Glorious Defense", system: {active: true,
     definition: {schemaVersion: 1, id: "action:glorious", label: "Glorious Defense", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
       range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
       rider: {attackPenalty: {dice: {type: "constant", value: 0}, bonus: {type: "max", terms: [{type: "constant", value: 1},
-        {type: "ability-modifier", ability: "presence"}]}}}},
+        {type: "ability-modifier", ability: "presence"}]}}},
+      uses: [{action: "common:opportunity", target: "same", when: "missed"}]},
     ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
       match: {phase: "interrupt", notSourceTokenId: "{self}"}, triggerPredicate: {all: [{equals: {path: "toTarget.{self}.sees", value: true}},
         {atMost: {path: "toTarget.{self}.distance", value: 10}}]}}}]}};
-  const defended = async ({paladin, ally, total}) => {
+  const defended = async ({paladin, ally, total, own=null}) => {
+    // Once the hit is judged again: the attack after a miss (`when: "missed"`) at the attacker, its own target.
+    const resumed = [];
     const fixture = counterattackFixture(t, {reactor: "bystander", holderItems: [glorious],
-      queue: Array.from({length: 4}, () => ({natural: total - 4, total}))});
+      queue: Array.from({length: 4}, () => ({natural: total - 4, total})),
+      afterResumed: ({state, parent}) => { resumed.push(usedDefinitionActions(state, {missed: answeredMissed(state, parent)})
+        .map(use => [use.actionId, use.targets.map(target => target.tokenId)])); }});
     fixture.holder.system.abilities = {presence: {value: paladin}};
     fixture.targetActor.system.abilities = {presence: {value: ally}};
+    if ( own ) fixture.targetActor.items = [own];
     const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
     assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
-    assert.equal(fixture.offers.length, 1, "offered to the paladin");
-    return [record.state.results.attackResolution.hits.length, fixture.targetActor.system.resources.health.value];
+    assert.equal(fixture.offers.length, own ? 2 : 1, "offered to the paladin (then to the ally)");
+    return [record.state.results.attackResolution.hits.length, fixture.targetActor.system.resources.health.value, resumed,
+      fixture.sourceToken.id];
   };
-  assert.deepEqual(await defended({paladin: 16, ally: 10, total: 15}), [0, 30], "15 less the paladin's +3 is 12 against AC 14: a miss");
-  assert.deepEqual(await defended({paladin: 12, ally: 20, total: 16}), [1, 24], "the paladin's +1, not the ally's +5: 15 still hits");
+  const [hits, health, resumed, attacker] = await defended({paladin: 16, ally: 10, total: 15});
+  assert.deepEqual([hits, health, resumed], [0, 30, [[["common:opportunity", [attacker]]]]],
+    "15 less the paladin's +3 is 12 against AC 14: a miss, so its attack at the attacker");
+  assert.deepEqual((await defended({paladin: 12, ally: 20, total: 16})).slice(0, 3), [1, 24, [[]]],
+    "the paladin's +1, not the ally's +5: 15 still hits, and no attack");
+  // The ally's own reaction in the same window (a Shield's shape: 5 off the hit on it) then turns that hit into a miss: the
+  // paladin's attack is decided once the window closes, so it is made after all.
+  const shield = {id: "shield", type: "action", name: "Shield", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:shield", label: "Shield", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
+      range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+      rider: {attackPenalty: {dice: {type: "constant", value: 0}, bonus: {type: "constant", value: 5}}}},
+    ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", targetTokenId: "{self}"}}}]}};
+  const [late, , lateResumed, lateAttacker] = await defended({paladin: 12, ally: 10, total: 16, own: shield});
+  assert.deepEqual([late, lateResumed], [0, [[["common:opportunity", [lateAttacker]]], []]],
+    "16 less the paladin's +1 still hits, less the ally's +5 misses: the paladin's attack, the ally's nothing");
 });
 
 /**
@@ -4351,11 +8424,13 @@ test("Glorious Defense: the paladin's Charisma modifier (at least 1) off an ally
  * (the ranger by default), and other creatures at `others` ({id: rows below the target}: 5 ft a row); `preyItems`, the
  * one named prey's reactions; `preyState`, it hidden by the GM ("hidden") or already dead ("dead").
  */
-async function huntersPreyFixture(t, {markedBy=null, others={prey: 3, far: 12}, natural=null, preyItems=null, preyState=null}={}) {
+async function huntersPreyFixture(t, {markedBy=null, others={prey: 3, far: 12}, natural=null, preyItems=null, preyState=null, retarget=null,
+  types={}}={}) {
   const fs = await import("node:fs");
   // The converted feature: its reaction is its own Trigger carrying the Action (no Action Item to use by hand).
   const file = fs.readdirSync("packs/_source/srd-items").find(name => name.startsWith("superior-hunter-s-prey-"));
   const item = JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}`, "utf8"));
+  if ( retarget ) item.system.ruleElements[0].data.action.retarget = retarget;
   const fixture = counterattackFixture(t, {reactor: "source", items: [{id: item._id, type: item.type, name: item.name, system: item.system}],
     natural, queue: [{natural: natural ?? 18, total: (natural ?? 18) + 4}, {total: 4}],
     // The ranger's weapon damage bonus (a Dueling): its attack's, not the mark's die.
@@ -4367,6 +8442,7 @@ async function huntersPreyFixture(t, {markedBy=null, others={prey: 3, far: 12}, 
     const actor = withFoundryActorSystem(fakeActor(id, {system: {...targetActorSystem(), resources: {health: {value: 20, max: 20},
       reaction: {value: 1, max: 1}}}}));
     if ( (id === "prey") && preyItems ) actor.items = preyItems;
+    if ( types[id] ) actor.system.details = {...actor.system.details, type: types[id]};
     const token = fakeTokenDocument({id: `${id}-token`, actor, scene: fixture.scene, offset: {i: 1, j: rows}});
     Object.assign(actor, {uuid: `${token.uuid}.Actor.${id}`, isToken: true, token, tokens: [token]});
     if ( (id === "prey") && (preyState === "hidden") ) token.hidden = true;
@@ -4407,17 +8483,29 @@ test("Superior Hunter's Prey: the creature its die moves to is the one asked abo
   assert.deepEqual([creatures.prey.system.resources.health.value, creatures.prey.system.resources.reaction.value], [19, 0], "4 less 3");
 });
 
-test("Superior Hunter's Prey: not offered for another creature's mark; with nobody else within 30 ft it rolls nothing and the hit still lands", async t => {
+test("Superior Hunter's Prey: not offered for another creature's mark, nor with nobody else within 30 ft (Q47); the hit still lands", async t => {
   const {record, offers} = await huntersPreyFixture(t, {markedBy: "Actor.another-ranger"});
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
   assert.equal(offers.length, 0, "the mark isn't its own");
 
   const alone = await huntersPreyFixture(t, {others: {far: 12}});
   assert.equal(alone.record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(alone.record.state.errors).slice(0, 1500));
-  assert.equal(alone.offers.length, 1);
+  assert.equal(alone.offers.length, 0, "nobody to move the die to: not offered");
   assert.deepEqual(preyRolls(alone.playerRollRequests), [], "no die rolled for nobody");
-  assert.equal((alone.record.state.results.reactions ?? []).some(entry => entry.childFailed), true, "it fails");
   assert.deepEqual([alone.targetActor.system.resources.health.value, alone.creatures.far.system.resources.health.value], [22, 20]);
+});
+
+test("a retarget's `eligible`: only the creatures its predicate admits are offered and picked (Q47)", async t => {
+  const previous = globalThis.game;
+  globalThis.game = {combat: {id: "c", round: 1, turn: 0, started: true}};
+  t.after(() => { globalThis.game = previous; });
+  const undead = {range: 30, eligible: {equals: {path: "actor.system.details.type", value: "undead"}}};
+  const picked = await huntersPreyFixture(t, {others: {prey: 3, other: 4, far: 12}, retarget: undead, types: {other: "undead", far: "undead"}});
+  assert.equal(picked.record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(picked.record.state.errors).slice(0, 1500));
+  assert.deepEqual([picked.offers.length, ...[picked.creatures.prey, picked.creatures.other, picked.creatures.far]
+    .map(actor => actor.system.resources.health.value)], [1, 20, 16, 20], "the one Undead within 30 ft takes it, unasked");
+  const none = await huntersPreyFixture(t, {retarget: undead, types: {far: "undead"}});
+  assert.deepEqual([none.offers.length, none.creatures.prey.system.resources.health.value], [0, 20], "none within 30 ft: not offered");
 });
 
 for ( const preyState of ["hidden", "dead"] ) test(`Superior Hunter's Prey: a ${preyState} creature within 30 ft isn't one its die can move to`, async t => {
@@ -4442,6 +8530,24 @@ test("Rod of Lordly Might's Drain Life (converted): a reaction to its own hit he
   assert.equal(fixture.offers.length, 1, "offered on its own hit");
   assert.deepEqual([fixture.targetActor.system.resources.health.value, fixture.sourceActor.system.resources.health.value], [15, 14],
     "the target fails DC 17 with 15: 6 from the hit and 9 Necrotic; its user regains 4, half of 9 rounded down");
+});
+
+test("a reaction's healing paid with Hit Point Dice (Lifedrinker's shape) reads its reactor's Hit Die outcomes: unrolled under maximum", async t => {
+  const drink = {id: "drink", type: "action", name: "Drink", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:drink", label: "Drink", costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1},
+      healing: [{id: "dice", healingType: "healing", appliesTo: "source", metadata: {hitDie: {count: 1, minimum: 1}},
+        expression: {type: "dice", number: 1, faces: 8}}]},
+    ruleElements: [{schemaVersion: 1, id: "drink", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}};
+  const fixture = counterattackFixture(t, {reactor: "source", items: [drink]});
+  fixture.sourceActor.system.resources.health.value = 10;
+  fixture.sourceActor.hitDieOutcomes = () => ({maximum: true, factor: 1});
+  const declared = await fixture.player.declareActionIntent(fixture.intent);
+  const record = fixture.gm.getRecord(declared.resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(fixture.offers.length, 1, "offered on its own hit");
+  assert.equal(fixture.sourceActor.system.resources.health.value, 18, "its d8 unrolled: 8");
 });
 
 test("Superior Hunter's Prey: nothing to use straight from the sheet; its reaction is its feature's own Trigger", async () => {
@@ -4499,18 +8605,17 @@ test("Potent Spellcasting (Improved Blessed Strikes): after its cantrip's damage
   assert.equal(alone.sourceActor.system.resources.health.temp, 6, "the default is itself");
 });
 
-test("Potent Spellcasting's pick: one candidate is taken unasked; none, or a pick no longer a candidate, fails the reaction", async t => {
+test("Potent Spellcasting's pick: one candidate is taken unasked; with none it is not offered; a pick no longer a candidate fails the reaction", async t => {
   // Without itself, only the creature it damaged is within 60 ft.
   const one = await potentSpellcastingFixture(t, {others: {far: 14}, targetChoice: {from: "creatures", range: 60}});
   assert.equal(one.record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(one.record.state.errors).slice(0, 1500));
   assert.deepEqual([one.asked.length, one.targetActor.system.resources.health.temp, one.sourceActor.system.resources.health.temp ?? 0],
     [0, 6, 0]);
 
-  // Within 1 ft of it: nobody, not even the creature it damaged 5 ft away.
+  // Within 1 ft of it: nobody, not even the creature it damaged 5 ft away, so it is not offered (Q47).
   const none = await potentSpellcastingFixture(t, {targetChoice: {from: "creatures", range: 1}});
   assert.equal(none.record.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
-  assert.equal(none.asked.length, 0);
-  assert.equal((none.record.state.results.reactions ?? []).some(entry => entry.childFailed), true, "it fails");
+  assert.deepEqual([none.offers.length, none.asked.length], [0, 0]);
   assert.deepEqual([none.sourceActor, none.targetActor, none.creatures.ally].map(actor => actor.system.resources.health.temp ?? 0),
     [0, 0, 0]);
 
@@ -4554,9 +8659,13 @@ test("Potent Spellcasting (Improved Blessed Strikes): only with that option, and
  * target; its feature's `action.completed` Trigger (`trigger`, its Item's reaction setting `policy`) is run by the GM's
  * dispatcher, as the runtime's afterCompleted does (reportActionCompleted), awaited here. Another creature, `ally` (the
  * GM's, +5 to Presence saves), stands 15 ft away and `far` 70 ft. `choose`: the Token its player picks for a `targetChoice`.
+ * `follow`: the follow-ups run as the runtime runs them (actionCompletedFollowUps, not awaited; each kept in `followUps`);
+ * `waitRoll`: awaited before each of its player's rolls. `configure` and `refine` answer its player's configuration and
+ * target refinement prompts.
  */
 async function afterCastFixture(t, {tags=["spell", "school:enchantment"], slot=true, slots=1, trigger, choose=null,
-  policy="always", pools=[], prepare=null, definition=null, actions=[], playerTotal=10, logger=undefined}={}) {
+  policy="always", pools=[], prepare=null, definition=null, actions=[], playerTotal=10, logger=undefined, follow=false,
+  waitRoll=null, configure=null, refine=null}={}) {
   const spell = definition ?? {schemaVersion: 1, id: "action:charm", label: "Charm", tags,
     costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}, ...(slot ? [{capability: "spell-slot.1", amount: 1}] : [])]},
     range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
@@ -4588,28 +8697,39 @@ async function afterCastFixture(t, {tags=["spell", "school:enchantment"], slot=t
   const hub = createTestResolutionTransportHub({users: [{id: "gm-a", active: true, isGM: true, isActiveGM: true},
     {id: "player-a", active: true, isGM: false}]});
   const completed = [];
+  const followUps = [];
   const gmRollRequests = [];
   const asked = [];
+  // The chat cards it would post, by resolution id.
+  const posted = [];
   // Its Token, by uuid, as Foundry's fromUuid finds it.
   const tokenOf = async uuid => scene.tokens.find(token => token.uuid === uuid) ?? null;
   const gmProvider = createTestRollProvider({result: {natural: 10, total: 15}});
   let automation = null;
+  const playerProvider = createTestRollProvider({result: {natural: playerTotal, total: playerTotal}});
+  const playerRolls = waitRoll ? {...playerProvider, execute: request => waitRoll(request).then(() => playerProvider.execute(request))}
+    : playerProvider;
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
     transport: hub.createEndpoint({userId: "gm-a"}),
     rollProviders: [{...gmProvider, execute: request => { gmRollRequests.push(request); return gmProvider.execute(request); }}],
+    publishResult: post => { posted.push(post.resolutionId); },
     afterCompleted: async event => {
       completed.push(event);
-      await reportActionCompleted(event, {automation, fromUuid: tokenOf});
+      if ( !follow ) return void await reportActionCompleted(event, {automation, fromUuid: tokenOf});
+      followUps.push(actionCompletedFollowUps(event, {automation, fromUuid: tokenOf, onError: error => { throw error; }}));
+      return followUps.at(-1);
     },
     actionIntentResolver: ({intent, envelope}) => foundryActionIntentToStagedOptions({intent, senderUserId: envelope.senderUserId,
       game, persistencePort})});
   automation = createFoundryAutomationDispatcher({game, coordinator: gm, fromUuid: globalThis.fromUuid, logger,
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "player-a"}), rollProviders: [createTestRollProvider({result: {natural: playerTotal, total: playerTotal}})],
-    promptPorts: [createTestPromptAdapter({id: "after-cast-choice", queue: Array.from({length: 4}, () => request => {
+    transport: hub.createEndpoint({userId: "player-a"}), rollProviders: [playerRolls],
+    promptPorts: [createTestPromptAdapter({id: "after-cast-choice", queue: Array.from({length: 8}, () => request => {
       asked.push(request);
-      // Its "you can" (an Action's configuration), as offered; then the creature it picks.
+      // Its "you can" (an Action's configuration), as offered (or as `configure` answers it); then the creature it picks.
+      if ( (request.type === "action-configuration") && configure ) return configure(request);
+      if ( (request.type === "target-refinement") && refine ) return refine(request);
       if ( request.type === "action-configuration" ) return {choices: Object.fromEntries(request.payload.requests
         .map(entry => [entry.id, entry.defaultValue]))};
       return {choices: {[request.payload.id]: choose ?? request.payload.defaultValue}};
@@ -4619,7 +8739,8 @@ async function afterCastFixture(t, {tags=["spell", "school:enchantment"], slot=t
   // The scene as it stands when the spell is cast (a creature dead, Unaffected).
   prepare?.({...fixture, ...creatures});
   const declared = await player.declareActionIntent(fixture.intent);
-  return {...fixture, ...creatures, declared, record: gm.getRecord(declared.resolutionId), completed, asked, gmRollRequests, automation, tokenOf};
+  return {...fixture, ...creatures, declared, record: gm.getRecord(declared.resolutionId), completed, asked, gmRollRequests, automation, tokenOf,
+    persistencePort, gm, player, followUps, posted};
 }
 
 /** A Beguiling Magic-shaped Trigger: after an Enchantment or Illusion spell cast with a slot, a save by a creature picked within 60 ft. */
@@ -4728,6 +8849,135 @@ test("action.completed: nothing asked when it can't be paid for or nobody it may
     onTarget.sourceActor.system.resources.health?.value], [24, 20, undefined]);
 });
 
+/** A "when you cast" rider (Q24): AFTER_CAST_SAVE on `action.cast`, which a countered cast reaches too. */
+const WHEN_CAST_SAVE = Object.freeze({...AFTER_CAST_SAVE, event: "action.cast"});
+
+/** The fixture's cast as a counter left it (cancelled, nothing paid), reported as the coordinator's afterCancelled is. */
+const counteredCast = (fixture, id, code="COUNTERED") => ({resolutionId: id, used: true, initiatorUserId: "player-a",
+  options: {actor: fixture.sourceActor}, state: {...fixture.record.state, id, status: RESOLUTION_STATE_STATUS.CANCELLED, results: {},
+    warnings: [{code, reason: "Counterspell stopped it."}]}});
+
+test("action.cast: a completed cast runs its \"when you cast\" Trigger once, as it runs an \"after\" one", async t => {
+  const {record, ally, completed, automation, tokenOf} = await afterCastFixture(t, {trigger: WHEN_CAST_SAVE, choose: "ally-token"});
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(ally.system.resources.health.value, 15, "the creature picked fails its save and takes the rider");
+  await reportActionCompleted(completed[0], {automation, fromUuid: tokenOf});
+  assert.equal(ally.system.resources.health.value, 15, "once, however often its completion is reported");
+});
+
+test("action.cast: a countered cast still runs a \"when you cast\" Trigger, as cast with the slot it would have spent; never an \"after\" one (Q24, Q97)", async t => {
+  const when = await afterCastFixture(t, {trigger: WHEN_CAST_SAVE, choose: "ally-token"});
+  const slot = when.sourceActor.system.pools.find(pool => pool.id === "spell-slot.1");
+  // Its Action back, as when a counter answers (before the cast is paid for); its slot spent by the completed cast, so a
+  // countered one now would have had none to be cast with.
+  when.sourceActor.system.resources.action.value = 1;
+  assert.equal(slot.value, 0);
+  assert.deepEqual(counteredCastEvent(counteredCast(when, "countered:0")).tags.filter(tag => ["cast", "slot", "countered"].includes(tag)),
+    ["cast", "countered"]);
+  slot.value = 1;
+  const cast = counteredCastEvent(counteredCast(when, "countered:1"));
+  assert.deepEqual(cast.tags.filter(tag => ["cast", "slot", "countered"].includes(tag)), ["cast", "slot", "countered"],
+    "the slot that would have paid, though a counter spends none (Q97 (b) default)");
+  assert.equal(slot.value, 1, "worked out, not spent");
+  await reportCountered(counteredCast(when, "countered:1"), cast, {automation: when.automation, fromUuid: when.tokenOf});
+  assert.equal(when.ally.system.resources.health.value, 10, "its rider runs on the countered cast");
+  await reportCountered(counteredCast(when, "countered:1"), cast, {automation: when.automation, fromUuid: when.tokenOf});
+  assert.equal(when.ally.system.resources.health.value, 10, "keyed by the countered resolution: once");
+
+  // An "after you cast" Trigger: the counter never reaches it.
+  const after = await afterCastFixture(t, {trigger: AFTER_CAST_SAVE, choose: "ally-token"});
+  after.sourceActor.system.pools.find(pool => pool.id === "spell-slot.1").value = 1;
+  after.sourceActor.system.resources.action.value = 1;
+  const afterCast = counteredCastEvent(counteredCast(after, "countered:2"));
+  assert.deepEqual(await reportCountered(counteredCast(after, "countered:2"), afterCast, {automation: after.automation, fromUuid: after.tokenOf}), []);
+  assert.equal(after.ally.system.resources.health.value, 15, "only its completed cast's rider");
+
+  // A GM's cancel, or a countered Action that is no cast, reports nothing (Q97 (c) default).
+  assert.equal(counteredCastEvent(counteredCast(when, "cancelled:1", "RESOLUTION_CANCELLED_BY_GM")), null);
+  const strike = counteredCast(when, "countered:3");
+  strike.state.actionDefinition = {...strike.state.actionDefinition, tags: ["weapon"]};
+  assert.equal(counteredCastEvent(strike), null);
+});
+
+test("reportActionCompleted: a completed cast reports action.cast before action.completed, under one key; anything else only action.completed", async () => {
+  const dispatched = [];
+  const automation = {dispatch: async (type, event) => { dispatched.push([type, event.key]); return []; }};
+  const actor = {id: "a", uuid: "Actor.a"};
+  await reportActionCompleted({resolutionId: "cast:1", options: {actor}, state: {id: "cast:1", actionDefinition: {id: "action:charm",
+    tags: ["spell"]}, source: {}}}, {automation, fromUuid: async () => null});
+  await reportActionCompleted({resolutionId: "strike:1", options: {actor}, state: {id: "strike:1", actionDefinition: {id: "action:strike",
+    tags: ["weapon"]}, source: {}}}, {automation, fromUuid: async () => null});
+  assert.deepEqual(dispatched, [["action.cast", "cast:1"], ["action.completed", "cast:1"], ["action.completed", "strike:1"]]);
+});
+
+test("reportReactionCompleted: a reaction reports action.cast for a spell and action.completed, on behalf of its reactor's user; not a declined one", async () => {
+  const dispatched = [];
+  const automation = {dispatch: async (type, event) => { dispatched.push([type, event.key, event.actor?.uuid, event.initiatorUserId,
+    event.tags.filter(tag => ["cast", "spell"].includes(tag)), event.token]); return []; }};
+  const actor = {id: "a", uuid: "Actor.a"};
+  const shield = {id: "shield:1", status: RESOLUTION_STATE_STATUS.COMPLETED, actionDefinition: {id: "action:shield", tags: ["spell"]},
+    source: {tokenRef: "Scene.s.Token.t"}};
+  const fromUuid = async uuid => (uuid === "Scene.s.Token.t") ? "token" : null;
+  await reportReactionCompleted({resolutionId: "shield:1", state: shield, actor, initiatorUserId: "player-a"}, {automation, fromUuid});
+  // "Not now" on its configuration: it did nothing.
+  await reportReactionCompleted({resolutionId: "shield:2", state: {...shield, id: "shield:2", configuration: {trace: [{status: "decline",
+    data: {declined: true}}]}}, actor, initiatorUserId: "player-a"}, {automation, fromUuid});
+  await reportReactionCompleted({resolutionId: "parry:1", state: {...shield, id: "parry:1", actionDefinition: {id: "action:parry", tags: ["weapon"]}},
+    actor, initiatorUserId: "player-a"}, {automation, fromUuid});
+  assert.deepEqual(dispatched, [["action.cast", "shield:1", "Actor.a", "player-a", ["spell", "cast"], "token"],
+    ["action.completed", "shield:1", "Actor.a", "player-a", ["spell", "cast"], "token"],
+    ["action.completed", "parry:1", "Actor.a", "player-a", [], "token"]],
+  "a completed cast's events (Beguiling Magic's \"after you cast\" too), keyed by the reaction's own resolution; a Parry's completion only");
+});
+
+test("reportReactionCompleted: a use with when \"missed\" runs only once the attack it answers missed the creature its event names", async () => {
+  const calls = [];
+  const automation = {dispatch: async () => [], useActions: async options => { calls.push(options.uses.map(use => use.actionId)); return []; }};
+  const ally = {actorId: "ally", tokenId: "ally-token"};
+  const attacker = {actorId: "orc", tokenId: "orc-token"};
+  const child = {id: "glory:1", status: RESOLUTION_STATE_STATUS.COMPLETED, source: {}, targets: [attacker],
+    sourceEvent: {targets: [ally]}, actionDefinition: {id: "action:glory", uses: [{action: "common:opportunity", target: "same", when: "missed"},
+      {action: "action:shout", target: "same"}]}};
+  const outcome = (hits, misses) => ({results: {attackResolution: {hits: hits.map(target => ({target})), misses: misses.map(target => ({target}))}}});
+  const run = parent => reportReactionCompleted({resolutionId: child.id, state: child, parent, actor: {id: "a", uuid: "Actor.a"}},
+    {automation, fromUuid: async () => null});
+  await run(outcome([], [ally]));
+  await run(outcome([ally], []));
+  await run(null);
+  assert.deepEqual(calls, [["common:opportunity", "action:shout"], ["action:shout"], ["action:shout"]],
+    "missed: both; still hit, or nothing answered: only the plain use");
+  // Its own event's creature, by Token: another creature's miss is not its miss.
+  assert.equal(answeredMissed(child, outcome([], [{actorId: "ally", tokenId: "other-token"}])), false);
+  assert.equal(answeredMissed(child, {results: {}}), false, "no attack");
+  // Two rolls at one creature (rays): only the one its event showed (the one lowered) counts, the other still hitting.
+  const ray = (target, instance) => ({target, targetContext: {instance}});
+  const rays = {...child, sourceEvent: {targets: [ally], data: {attackResults: [ray(ally, 1)]}}};
+  const both = (hits, misses) => ({results: {attackResolution: {hits, misses}}});
+  assert.equal(answeredMissed(rays, both([ray(ally, 0)], [ray(ally, 1)])), true, "its ray lowered to a miss, the other still hitting");
+  assert.equal(answeredMissed(rays, both([ray(ally, 1)], [ray(ally, 0)])), false, "its ray still hits");
+  // An Action that answers nothing never runs it.
+  assert.deepEqual(usedDefinitionActions(child).map(use => use.actionId), ["action:shout"]);
+});
+
+test("the coordinator hands a completed reaction's creature and its reactor's user to afterChildCompleted; the runtime reports its cast there", async t => {
+  const children = [];
+  const resumed = [];
+  const {player, gm, intent} = counterattackFixture(t, {afterChild: async event => { children.push(event); },
+    afterResumed: async event => { resumed.push(event); }});
+  const declared = await player.declareActionIntent(intent);
+  assert.equal(gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.deepEqual(children.map(child => [child.state.actionDefinition?.label, Boolean(child.actor?.uuid), child.initiatorUserId]),
+    [["Counterattack", true, "gm-a"]], "the GM answered the target's counterattack");
+  // Then, once, the Action it answered as it resumed (its attack judged again), for its uses and Triggers.
+  assert.deepEqual(resumed.map(event => [event.state.id === children[0].state.id, Boolean(event.actor?.uuid), event.initiatorUserId,
+    event.parent?.id === declared.resolutionId, event.parent?.results?.attackResolution?.hits?.length]), [[true, true, "gm-a", true, 1]]);
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
+  assert.match(child, /afterChildResumed: \(\{resolutionId, state, parent, actor, initiatorUserId\}\) => \{\s*reportReactionCompleted\(\{resolutionId, state, parent, actor, initiatorUserId\}/u);
+  // A reaction's own item rows (Reflexive Antennae's wear) are applied there: a parent never reads its child's itemOutcomes.
+  assert.match(child, /applyItemOutcomes\(\{options: \{actor\}, state, initiatorUserId\}/u);
+});
+
 /** A Faithful Hound-shaped Trigger: as its creature's turn starts, a save by one creature around it its controller picks. */
 const TURN_PICK = Object.freeze({kind: "automation", event: "turn.started", around: {radius: 20, affects: "others"},
   action: {...AFTER_CAST_SAVE.action, id: "action:turn-pick", targetChoice: {from: "around"}}});
@@ -4746,6 +8996,50 @@ test("turn.started: one of those its around reaches, picked by its creature's ow
     [15, 29, 20], "the one picked fails its save; nobody else");
 });
 
+test("a Trigger's Action that refines its targets keeps that and its count: its creature's player picks among those it reaches (AL P10)", async t => {
+  const {targetChoice: _picked, ...save} = AFTER_CAST_SAVE.action;
+  const storm = (targeting, refine=null) => afterCastFixture(t, {refine, trigger: {kind: "automation", event: "turn.started",
+    around: {radius: 20, affects: "others"}, action: {...save, id: "action:storm", targeting: {type: "multiple", required: true, ...targeting}}}});
+  const healths = ({targetActor, ally, far}) => [targetActor, ally, far].map(actor => actor.system.resources.health.value);
+  // "One creature of your choice" of the two within 20 feet: its player is asked, both ticked, and spares the target.
+  const picked = await storm({count: 1, refinementPolicy: {requiresSelection: true}}, request => ({decisions: [{operation: "deselect",
+    targetId: request.payload.candidates.find(candidate => candidate.target?.tokenId === "target-token").id}]}));
+  const states = await picked.automation.dispatch("turn.started", {actor: picked.sourceActor, token: picked.sourceToken});
+  assert.deepEqual(states.map(state => state.status), [RESOLUTION_STATE_STATUS.COMPLETED], JSON.stringify(states[0]?.errors ?? []).slice(0, 800));
+  const refinement = picked.asked.find(request => request.type === "target-refinement");
+  assert.deepEqual(refinement?.payload.candidates.map(candidate => [candidate.target?.tokenId, candidate.selected]),
+    [["target-token", true], ["ally-token", true]], "asked of its player, not the GM");
+  assert.deepEqual(healths(picked), [29, 15, 20], "only the one kept fails its save (the target took the cast's 1 before)");
+  // "Six creatures" with two in reach: both, unasked; its minimum never asks for more than it reaches.
+  const six = await storm({count: 6, refinementPolicy: {minSelections: 6}});
+  const both = await six.automation.dispatch("turn.started", {actor: six.sourceActor, token: six.sourceToken});
+  assert.deepEqual(both.map(state => state.status), [RESOLUTION_STATE_STATUS.COMPLETED], JSON.stringify(both[0]?.errors ?? []).slice(0, 800));
+  assert.deepEqual([six.asked.some(request => request.type === "target-refinement"), ...healths(six)], [false, 24, 15, 20]);
+  // Without a refinementPolicy its count is not a limit: every creature it reaches, as before.
+  const plain = await storm({count: 1});
+  await plain.automation.dispatch("turn.started", {actor: plain.sourceActor, token: plain.sourceToken});
+  assert.deepEqual(healths(plain), [24, 15, 20]);
+  // A count worked out (a table by level) is worked out as for a click: one of the two is kept, its player asked; one of
+  // six, with no minimum written, still never asks for more than the two it reaches.
+  const table = value => ({type: "table", key: {type: "constant", value: 1}, rows: {0: value}, default: value});
+  const tabled = await storm({count: table(1), refinementPolicy: {}}, request => ({decisions: [{operation: "deselect",
+    targetId: request.payload.candidates.find(candidate => candidate.target?.tokenId === "target-token").id}]}));
+  await tabled.automation.dispatch("turn.started", {actor: tabled.sourceActor, token: tabled.sourceToken});
+  assert.deepEqual([tabled.asked.some(request => request.type === "target-refinement"), ...healths(tabled)], [true, 29, 15, 20]);
+  const sixTabled = await storm({count: table(6), refinementPolicy: {}});
+  await sixTabled.automation.dispatch("turn.started", {actor: sixTabled.sourceActor, token: sixTabled.sourceToken});
+  assert.deepEqual([sixTabled.asked.some(request => request.type === "target-refinement"), ...healths(sixTabled)], [false, 24, 15, 20]);
+});
+
+test("playerOf: a creature's first active non-GM owner, else none", () => {
+  const actor = {testUserPermission: (user, level) => (level === "OWNER") && ["gm", "away", "player"].includes(user.id)};
+  const users = list => ({users: {values: () => list}});
+  assert.equal(playerOf(users([{id: "gm", active: true, isGM: true}, {id: "away", active: false}, {id: "other", active: true},
+    {id: "player", active: true}]), actor), "player");
+  assert.equal(playerOf(users([{id: "gm", active: true, isGM: true}]), actor), null);
+  assert.equal(playerOf({}, actor), null);
+});
+
 test("turn.started: another creature's aura with a \"can\" (on: \"others\") is asked of that aura's owner, not the GM listed first", async t => {
   const use = {id: "use", type: "option", label: "Use", required: true, defaultValue: "use", options: [{id: "use", label: "Use it", value: "use"},
     {id: "decline", label: "Not now", value: "decline"}], effects: [{type: "decline"}]};
@@ -4756,6 +9050,56 @@ test("turn.started: another creature's aura with a \"can\" (on: \"others\") is a
   assert.deepEqual(states.map(state => state.status), [RESOLUTION_STATE_STATUS.COMPLETED], "not cancelled waiting on the GM");
   assert.deepEqual(asked.map(request => request.type), ["action-configuration"], "its \"can\", asked of the aura's player");
   assert.equal(targetActor.system.resources.health.value, 24, "the creature starting its turn there fails its save");
+});
+
+test("a declined \"you can\" does nothing: its save is never rolled, on a creature it reaches or one it picks", async t => {
+  const notNow = {id: "use", type: "option", label: "Use", required: true, defaultValue: "decline", options: [{id: "use", label: "Use it", value: "use"},
+    {id: "decline", label: "Not now", value: "decline"}], effects: [{type: "decline"}]};
+  const {targetChoice: _picked, ...lethargy} = AFTER_CAST_SAVE.action;
+  const aura = await afterCastFixture(t, {policy: "ask", trigger: {kind: "automation", event: "turn.started",
+    around: {radius: 20, affects: "others", on: "others"}, action: {...lethargy, id: "action:lethargy", configuration: [notNow]}}});
+  const states = await aura.automation.dispatch("turn.started", {actor: aura.targetActor, token: aura.targetToken});
+  assert.deepEqual(states.map(state => state.status), [RESOLUTION_STATE_STATUS.COMPLETED]);
+  assert.deepEqual(aura.asked.map(request => request.type), ["action-configuration"]);
+  assert.deepEqual([aura.gmRollRequests.length, aura.targetActor.system.resources.health.value], [0, 29], "no save rolled, no damage");
+
+  const hound = await afterCastFixture(t, {trigger: {...TURN_PICK, action: {...TURN_PICK.action, configuration: [notNow]}},
+    choose: "ally-token", policy: "ask"});
+  const bitten = await hound.automation.dispatch("turn.started", {actor: hound.sourceActor, token: hound.sourceToken});
+  assert.deepEqual(bitten.map(state => state.status), [RESOLUTION_STATE_STATUS.COMPLETED]);
+  // shortcut: its pick (targetChoice) is still asked, the declined Action keeping whom it is aimed at, as before; upgrade
+  // by skipping the pick of an Action that does nothing.
+  assert.deepEqual(hound.asked.map(request => request.type), ["action-configuration", "choice"]);
+  assert.deepEqual([hound.gmRollRequests.length, hound.ally.system.resources.health.value, hound.targetActor.system.resources.health.value],
+    [0, 20, 29], "the one picked rolls no save and takes nothing");
+});
+
+test("a declined \"you can\" keeps nothing the runtime prepared from its Action as written: no concentration ended, no area left or moved, no teleport, no check's effect spent", async t => {
+  const {configuredOptions} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const notNow = {id: "use", type: "option", label: "Use", required: true, defaultValue: "decline", options: [{id: "use", label: "Use it", value: "use"},
+    {id: "decline", label: "Not now", value: "decline"}], effects: [{type: "decline"}]};
+  const {targetChoice: _picked, ...lethargy} = AFTER_CAST_SAVE.action;
+  const aura = await afterCastFixture(t, {policy: "ask", trigger: {kind: "automation", event: "turn.started",
+    around: {radius: 20, affects: "others", on: "others"}, action: {...lethargy, id: "action:lethargy", configuration: [notNow],
+      check: {skill: "athletics", dc: {value: 15}},
+      effects: [{id: "slowed", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure", concentration: true}]}}});
+  const states = await aura.automation.dispatch("turn.started", {actor: aura.targetActor, token: aura.targetToken});
+  assert.deepEqual(states.map(state => state.status), [RESOLUTION_STATE_STATUS.COMPLETED]);
+  const declined = aura.completed.at(-1);
+  assert.ok(Array.isArray(declined.options.endsConcentration), "the runtime prepared its concentration from the Action as written");
+  assert.equal(configuredOptions(declined).endsConcentration, undefined, "declined: its caster's earlier concentration is not ended");
+  // afterCompleted spends an "ends when it checks" effect (endEffectsWhenChecked) on the check the state's input carries.
+  assert.deepEqual([Boolean(declined.options.check), declined.state.input?.check ?? null, Boolean(declined.state.results?.checkResolution)],
+    [true, null, false], "its check was prepared from the Action as written but is not carried, nor made");
+
+  // Each option prepared for a part its configured definition no longer has is dropped; one it still has stays.
+  const options = {actor: "actor", endsConcentration: ["Effect.haste"], persistentArea: {sceneId: "s"}, areaMove: {regionId: "r"},
+    teleport: {tokenId: "t"}};
+  const used = {area: {shape: "sphere", size: 20, persistence: {concentration: true}}, moveArea: {distance: 20}, teleport: {distance: 30}};
+  assert.deepEqual(configuredOptions({options, state: {actionDefinition: used}}), options, "used: all kept");
+  assert.deepEqual(configuredOptions({options, state: {actionDefinition: {area: {shape: "sphere", size: 20}}}}), {actor: "actor"},
+    "declined: only what is not a part");
+  assert.equal(configuredOptions({options, state: {}}), options, "no definition: unchanged");
 });
 
 test("turn.started: a pick around it takes the only one there unasked, and runs nothing when nobody it may pick is there", async t => {
@@ -4785,17 +9129,20 @@ test("turn.started: a pick around it (the Faithful Hound's bite) is no aura: a w
   assert.equal(hound.targetActor.system.resources.health.value, 29, "Total Cover from the wall: not bitten");
 });
 
-test("actionCompletedEvent: cast, slot and Metamagic tags; a follow-up of a spell already cast is no cast", () => {
+test("actionCompletedEvent: cast, slot and its options' tags; a follow-up of a spell already cast is no cast", () => {
   const state = (definition, {choices={}, paid=[]}={}) => ({id: "resolution:x", actionDefinition: definition, targets: [{actorId: "a", tokenId: "t"}],
     configuration: {choices, castingLevel: 2}, results: {paymentResolution: {paymentPlan: {resources: paid.map(resourceId => ({resourceId}))}}}});
   const spell = {id: "action:sleep", tags: ["spell", "school:enchantment"], metadata: {spellLevel: 1}};
-  const event = actionCompletedEvent({state: state(spell, {choices: {metamagic: "transmuted-fire", empowered: "no"}, paid: ["spell-slot.2"]})});
-  assert.deepEqual(event.tags, ["spell", "school:enchantment", "spell:leveled", "id:action:sleep", "cast", "slot", "metamagic",
-    "metamagic:transmuted"]);
+  // A chosen Metamagic option's tags are its effective definition's (add-tags), not read from its choice.
+  const transmuted = {...state(spell, {paid: ["spell-slot.2"]})};
+  transmuted.configuration.effectiveDefinition = {...spell, tags: [...spell.tags, "metamagic", "metamagic:transmuted"]};
+  const event = actionCompletedEvent({state: transmuted});
+  assert.deepEqual(event.tags, ["spell", "school:enchantment", "metamagic", "metamagic:transmuted", "spell:leveled", "id:action:sleep",
+    "cast", "slot"]);
   assert.deepEqual([event.targets, event.data], [[{actorId: "a", tokenId: "t"}], {actionDefinitionId: "action:sleep", castLevel: 2,
     resolutionId: "resolution:x"}]);
-  assert.deepEqual(actionCompletedEvent({state: state(spell, {choices: [{id: "metamagic", value: "none"}, {id: "empowered", value: "empowered"}],
-    paid: ["spell-slot.pact"]})}).tags.slice(-4), ["cast", "slot", "metamagic", "metamagic:empowered"]);
+  assert.deepEqual(actionCompletedEvent({state: state(spell, {choices: {metamagic: "quickened"}, paid: ["spell-slot.pact"]})}).tags.slice(-3),
+    ["id:action:sleep", "cast", "slot"], "a choice's id or value is no tag");
   const flameBladeAttack = {...spell, configuration: [{id: "spell-level", fromCast: true, options: []}]};
   assert.equal(actionCompletedEvent({state: state(flameBladeAttack)}).tags.includes("cast"), false);
   // A follow-up that does not scale has no such choice, only its mark (Dispel Evil and Good's Dismissal).
@@ -4808,6 +9155,19 @@ test("actionCompletedEvent: cast, slot and Metamagic tags; a follow-up of a spel
     unslotted({id: "action:strike", tags: ["weapon"]})], [3, 0, null]);
 });
 
+test("actionCompletedEvent: `heals` for an Action restoring Hit Points, not one giving only Temporary Hit Points", () => {
+  const tags = definition => actionCompletedEvent({state: {actionDefinition: {id: "action:x", tags: ["spell"], ...definition}, configuration: {}}}).tags;
+  const heal = type => ({id: "healing-1", expression: {type: "constant", value: 5}, healingType: type});
+  assert.equal(tags({healing: [heal("healing")]}).includes("heals"), true);
+  assert.equal(tags({healing: [heal("temporary")]}).includes("heals"), false, "False Life restores none");
+  assert.equal(tags({healing: [heal("temporary"), heal("healing")]}).includes("heals"), true);
+  assert.equal(tags({}).includes("heals"), false);
+  // A chosen option's healing is its effective definition's.
+  const state = {actionDefinition: {id: "action:x", tags: ["spell"]}, configuration: {effectiveDefinition: {id: "action:x", tags: ["spell"],
+    healing: [heal("healing")]}}};
+  assert.equal(actionCompletedEvent({state}).tags.includes("heals"), true);
+});
+
 test("reportActionCompleted: a completed move (no ActionDefinition) dispatches nothing", async () => {
   const dispatched = [];
   const automation = {dispatch: (...args) => { dispatched.push(args); return []; }};
@@ -4816,6 +9176,12 @@ test("reportActionCompleted: a completed move (no ActionDefinition) dispatches n
   await reportActionCompleted({resolutionId: "use:1", options: {actor: {id: "a", uuid: "Actor.a"}},
     state: {id: "use:1", actionDefinition: {id: "action:strike", tags: ["weapon"]}, source: {}}}, {automation, fromUuid: async () => null});
   assert.equal(dispatched.length, 1, "an Action still reports");
+  // Its Triggers run, but never hold its creature: only Actions its drawn options use do (Q27).
+  const followed = actionCompletedFollowUps({resolutionId: "use:2", options: {actor: {id: "a", uuid: "Actor.a"}},
+    state: {id: "use:2", actionDefinition: {id: "action:strike", tags: ["weapon"]}, source: {}}}, {automation, fromUuid: async () => null});
+  assert.equal(followed.holdUntil, undefined);
+  await followed.reported;
+  assert.equal(dispatched.length, 2);
 });
 
 /** An Eye Rays-shaped Action: its 1d4 draws one of two rays, each another Action of its creature (`useAction`). */
@@ -4868,6 +9234,89 @@ test("useAction: a drawn option uses another of its creature's Actions at the cr
   assert.equal(warned.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), true, warned.join("\n"));
 });
 
+test("useAction: a drawn ray runs as its own Action Item (its id, rules, gear and source) and as its creature's own use, refused with its gear unequipped", async t => {
+  const magic = {schemaVersion: 1, id: "magic-damage", type: "Modifier", data: {domains: ["damage"], modifierType: "untyped", value: 1}};
+  const rays = () => {
+    const [zap, bolt] = structuredClone(RAYS);
+    return [zap, {...bolt, flags: {wildpath: {grantedBy: "wand", source: {id: "srd-bolt"}, reactionPolicy: "always"}},
+      system: {...bolt.system, ruleElements: [magic]}}];
+  };
+  const wand = active => ({id: "wand", type: "gear", name: "Wand", system: {active}});
+  const held = await afterCastFixture(t, {definition: drawsRays(), actions: [...rays(), wand(true)], playerTotal: 3});
+  assert.deepEqual(held.completed.map(event => event.state.actionDefinition.id), ["action:eye-rays", "action:bolt"]);
+  const {id, system, flags} = held.completed[1].options.action;
+  assert.deepEqual([id, system.ruleElements, flags], ["bolt-item", [magic], {wildpath: {grantedBy: "wand", source: {id: "srd-bolt"}}}],
+    "the Item's id, its rules and only its grantedBy and source");
+  assert.equal(held.targetActor.system.resources.health.value, 25);
+
+  // Its wand unequipped: the ray is refused as Bolt used by a click would be; nothing lands.
+  const told = [];
+  const stowed = await afterCastFixture(t, {definition: drawsRays(), actions: [...rays(), wand(false)], playerTotal: 3,
+    logger: {warn: (...args) => told.push(args.join(" ")), info: () => {}, error: () => {}}});
+  assert.deepEqual([stowed.completed.length, stowed.targetActor.system.resources.health.value], [1, 30]);
+  assert.equal(told.some(line => line.includes("WILDPATH.REFUSAL.Equip")), true, told.join("\n"));
+  // Drawn by an Action the authority ran (a Trigger's, a lasting area's: cast already), it is not checked again.
+  await reportActionCompleted({...stowed.completed[0], resolutionId: "eye-rays:trigger", used: false},
+    {automation: stowed.automation, fromUuid: stowed.tokenOf});
+  assert.deepEqual([stowed.completed.length, stowed.targetActor.system.resources.health.value], [2, 25]);
+
+  // A Trigger on an Action Item that runs that Item's own Action (no inline `action`) runs as that Item too; a Trigger's
+  // inline Action keeps its own identity.
+  const ward = {id: "ward-item", type: "action", name: "Ward", flags: {wildpath: {source: {id: "srd-ward"}}}, system: {active: true,
+    definition: {schemaVersion: 1, id: "action:ward", label: "Ward", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      healing: [{id: "ward", expression: {type: "constant", value: 1}, healingType: "healing"}]},
+    ruleElements: [{schemaVersion: 1, id: "ward-trigger", type: "Trigger", data: {kind: "automation", event: "action.completed",
+      match: {tagsAll: ["cast"]}}}, magic]}};
+  const hurt = ({sourceActor}) => { sourceActor.system.resources.health = {value: 10, max: 20}; };
+  const warded = await afterCastFixture(t, {actions: [ward], prepare: hurt});
+  assert.deepEqual(warded.completed.map(event => [event.state.actionDefinition.id, event.options.action.id]),
+    [["action:charm", "action:charm"], ["action:ward", "ward-item"]]);
+  assert.deepEqual(warded.completed[1].options.action.system.ruleElements, ward.system.ruleElements);
+  // So does a Trigger on gear that names it by `actionId`.
+  const named = {kind: "automation", event: "action.completed", match: {tagsAll: ["cast"]}, actionId: "action:ward"};
+  const plainWard = {...ward, system: {...ward.system, ruleElements: [magic]}};
+  const ringed = await afterCastFixture(t, {trigger: named, actions: [plainWard], prepare: hurt});
+  assert.deepEqual(ringed.completed.map(event => [event.state.actionDefinition.id, event.options.action.id]),
+    [["action:charm", "action:charm"], ["action:ward", "ward-item"]]);
+  assert.deepEqual(ringed.completed[1].options.action.flags, {wildpath: {source: {id: "srd-ward"}}});
+  const trigger = {kind: "automation", event: "action.completed", match: {tagsAll: ["cast"]}, action: {...ward.system.definition, id: "action:inline"}};
+  const inline = await afterCastFixture(t, {trigger, prepare: hurt});
+  assert.deepEqual([inline.completed[1].options.action.id, inline.completed[1].options.action.flags], ["action:inline", undefined]);
+});
+
+test("useAction: its creature's next Action waits until the drawn ray and its follow-ups have resolved, or the GM cancels the ray (Q27)", async t => {
+  const guard = "This creature is still resolving another Action.";
+  for ( const end of ["save", "cancel"] ) {
+    let reached, release;
+    const atSave = new Promise(resolve => { reached = resolve; });
+    const gate = new Promise(resolve => { release = resolve; });
+    const fixture = await afterCastFixture(t, {definition: drawsRays(), actions: structuredClone(RAYS), playerTotal: 3, follow: true,
+      waitRoll: request => { if ( request.type !== "saving-throw" ) return Promise.resolve(); reached(); return gate; }});
+    const {record, completed, followUps, gm, player, sourceActor, targetActor, targetToken, action, declared} = fixture;
+    const again = () => player.declareActionIntent(buildFoundryActionUseIntent({actor: sourceActor, action,
+      game: {user: {targets: new Set([{document: targetToken}])}}}).intent);
+    const refused = () => gm.errors.filter(entry => entry?.error?.reason === guard).length;
+    await atSave;
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, end);
+    assert.equal(typeof followUps[0].holdUntil?.then, "function", "the drawn ray holds its creature");
+    await again();
+    assert.equal(refused(), 1, `${end}: Eye Rays again is refused while its ray waits on its target's save`);
+    const ray = gm.getRecord(`${declared.resolutionId}:use:action:bolt`);
+    // Cancelled, the Player's late save (the test transport waits on it) changes nothing.
+    if ( end === "cancel" ) assert.equal((await gm.cancelResolution(ray.resolutionId)).code, "RESOLUTION_CANCELLED_BY_GM");
+    release();
+    await followUps[0].holdUntil;
+    await followUps[0].reported;
+    for ( let tick = 0; (tick < 50) && ray.followingUp; tick++ ) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(targetActor.system.resources.health.value, end === "save" ? 25 : 30, end);
+    assert.deepEqual(completed.map(event => event.state.actionDefinition.id), end === "save" ? ["action:eye-rays", "action:bolt"]
+      : ["action:eye-rays"], end);
+    const next = await again();
+    assert.equal(refused(), 1, `${end}: once the ray is done, its creature acts again`);
+    assert.notEqual(gm.getRecord(next.resolutionId), null, "it resolves (its one Action is spent)");
+  }
+});
+
 test("useAction: a drawing Action a Trigger runs uses its Action too; one targeting itself runs on its creature; an area one is the GM's", async t => {
   // After its cast, a Trigger draws a ray at the spell's target (no user's own Action): the ray still runs.
   const trigger = {kind: "automation", event: "action.completed", match: {tagsAll: ["cast"]},
@@ -4877,6 +9326,22 @@ test("useAction: a drawing Action a Trigger runs uses its Action too; one target
   assert.deepEqual(surged.completed.map(event => [event.state.actionDefinition.id, event.used]),
     [["action:charm", true], ["action:surge", false], ["action:bolt", false]]);
   assert.equal(surged.targetActor.system.resources.health.value, 24, "the spell's 1, then the drawn Bolt's 5");
+
+  // A ray a Trigger's draw uses never holds its creature: its next Action is taken while that ray waits on a save (Q27).
+  let reached, release;
+  const atSave = new Promise(resolve => { reached = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const waiting = await afterCastFixture(t, {trigger, actions: structuredClone(RAYS), playerTotal: 3, follow: true, slots: 2,
+    waitRoll: request => { if ( request.type !== "saving-throw" ) return Promise.resolve(); reached(); return gate; }});
+  await atSave;
+  assert.deepEqual(waiting.completed.map(event => event.state.actionDefinition.id), ["action:charm", "action:surge"],
+    "the drawn Bolt waits on its target's save");
+  const next = await waiting.player.declareActionIntent(buildFoundryActionUseIntent({actor: waiting.sourceActor, action: waiting.action,
+    game: {user: {targets: new Set([{document: waiting.targetToken}])}}}).intent);
+  assert.equal(waiting.gm.errors.some(entry => entry?.error?.reason === "This creature is still resolving another Action."), false);
+  assert.notEqual(waiting.gm.getRecord(next.resolutionId), null, "its next Action is taken");
+  release();
+  await Promise.all(waiting.followUps.map(followUp => followUp.reported));
 
   // A ray whose own targeting is itself lands on its creature, not on the creature the draw was aimed at.
   const ward = rayItem("ward-item", {id: "action:bolt", label: "Ward", targeting: {type: "self"}, costs: {allOf: []},
@@ -4897,6 +9362,390 @@ test("useAction: a drawing Action a Trigger runs uses its Action too; one target
     logger: {warn: (...args) => told.push(args.join(" "))}});
   assert.deepEqual([blasted.completed.length, blasted.targetActor.system.resources.health.value], [1, 30]);
   assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), true, told.join("\n"));
+});
+
+test("useAction: a used Emanation from its user acts on the creatures within it, not its user nor a dead creature; a lasting one is the GM's", async t => {
+  const burst = (area) => rayItem("burst-item", {id: "action:bolt", label: "Burst", targeting: {type: "area"}, costs: {allOf: []},
+    range: {type: "self"}, area: {shape: "emanation", size: {value: 15, unit: "ft"}, ...area},
+    damage: [{id: "burst", expression: {type: "constant", value: 3}, damageType: "fire", provenance: "feature-base"}]});
+  assert.deepEqual(validateActionDefinition(burst().system.definition).errors, []);
+  const health = fixture => [fixture.sourceActor, fixture.targetActor, fixture.ally, fixture.far]
+    .map(actor => actor.system.resources.health.value);
+  // The target 5 feet away and the ally 15 feet away are in it, the far creature 70 feet away is not, its user never.
+  const told = [];
+  const burstFixture = (options) => afterCastFixture(t, {definition: drawsRays(), actions: [structuredClone(RAYS[0]), burst(options?.area)],
+    playerTotal: 3, logger: {warn: (...args) => told.push(args.join(" ")), info: () => {}, error: () => {}},
+    prepare: ({sourceActor, ...rest}) => { sourceActor.system.resources.health = {value: 20, max: 20}; options?.prepare?.(rest); }});
+  const burned = await burstFixture();
+  assert.deepEqual(burned.completed.map(event => event.state.actionDefinition.id), ["action:eye-rays", "action:bolt"], told.join("\n"));
+  assert.deepEqual(burned.completed[1].state.targets.map(target => target.tokenId).sort(), ["ally-token", "target-token"]);
+  assert.deepEqual(health(burned), [20, 27, 17, 20]);
+  // A dead creature in it is left out.
+  const dead = await burstFixture({prepare: ({ally}) => { ally.statuses = new Set(["dead"]); }});
+  assert.deepEqual(dead.completed[1].state.targets.map(target => target.tokenId), ["target-token"]);
+  assert.deepEqual(health(dead), [20, 27, 20, 20]);
+  // Its heights are a click's: 15 feet above its user's top, so an ally flying 60 feet up is out of it.
+  const flying = await burstFixture({prepare: ({ally}) => { ally.token.elevation = 60; }});
+  assert.deepEqual(flying.completed[1].state.targets.map(target => target.tokenId), ["target-token"]);
+  // With nobody in it (both 30 feet up), it runs nothing and nobody is told.
+  const empty = await burstFixture({prepare: ({ally, targetActor}) => { ally.token.elevation = 30; targetActor.token.elevation = 30; }});
+  assert.deepEqual(empty.completed.map(event => event.state.actionDefinition.id), ["action:eye-rays"]);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), false, told.join("\n"));
+  // One it cannot measure (no size) is the GM's, not silently dropped.
+  const unsized = await burstFixture({area: {size: {value: 0, unit: "ft"}}});
+  assert.deepEqual(unsized.completed.map(event => event.state.actionDefinition.id), ["action:eye-rays"]);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), true, told.join("\n"));
+  told.length = 0;
+  // A lasting one needs its area placed: the GM is told, and nothing runs.
+  const lasting = await burstFixture({area: {persistence: {duration: {unit: "round", value: 10}}}});
+  assert.deepEqual([lasting.completed.length, ...health(lasting)], [1, 20, 30, 20, 20]);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), true, told.join("\n"));
+});
+
+/** A spell at one creature (1 Psychic) that uses other Actions of its creature once it completes (`uses`); `extra` replaces its parts. */
+const usesOthers = (uses, extra={}) => ({schemaVersion: 1, id: "action:smite", label: "Smite", tags: ["spell"],
+  costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+  targeting: {type: "single", required: true, count: 1},
+  damage: [{id: "smite", expression: {type: "constant", value: 1}, damageType: "psychic", provenance: "spell-base"}], uses, ...extra});
+// An Action that does nothing but what it uses, at no creature (True Strike's shape).
+const ONLY_USES = Object.freeze({range: {type: "self"}, targeting: {type: "none"}, damage: []});
+const tellingLogger = told => ({warn: (...args) => told.push(args.join(" ")), info: () => {}, error: () => {}});
+const toldPlayer = (fixture, key) => fixture.player.errors.some(entry => String(entry?.error?.reason ?? "").includes(key));
+
+test("usedDefinitionActions: each use of its definition as configured, with its place and completed targets; drawn uses run first, a used one uses none", async () => {
+  const targets = [{actorId: "actor-b", tokenId: "b"}];
+  const uses = [{action: "action:zap"}, {action: "common:unarmed", target: "pick"}];
+  assert.deepEqual(usedDefinitionActions({actionDefinition: {id: "action:x", uses: [{action: "{{weapon}}"}]},
+    configuration: {effectiveDefinition: {id: "action:x", uses}}, targets}),
+  [{actionId: "action:zap", use: uses[0], index: 0, targets}, {actionId: "common:unarmed", use: uses[1], index: 1, targets}], "as configured");
+  assert.deepEqual(usedDefinitionActions({actionDefinition: {id: "action:x"}, targets}), []);
+  const calls = [];
+  const automation = {useActions: async options => { calls.push(options); return []; }};
+  const state = {id: "r1", actionDefinition: {...drawsRays(), uses}, targets, results: {drawResolution: {byTarget: {all: ["bolt"]}}}, source: {}};
+  const run = resolutionId => useDrawnActions({resolutionId, options: {actor: {id: "a", uuid: "Actor.a"}}, state},
+    {automation, fromUuid: async () => null});
+  await run("r1");
+  assert.deepEqual(calls[0].uses.map(entry => [entry.actionId, entry.index ?? null]), [["action:bolt", null], ["action:zap", 0], ["common:unarmed", 1]]);
+  assert.deepEqual(calls[0].event.targets, targets, "the completed event a pick answers");
+  assert.equal(run("r1:use:0:action:zap"), null, "never nested");
+});
+
+test("uses: a used Action runs at the using Action's targets once it completes, free of its economy, with its with, as its Item; a refusal is told", async t => {
+  const extra = {id: "extra", expression: {type: "constant", value: 2}, damageType: "radiant"};
+  const {record, completed, targetActor, declared, gm} = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap",
+    with: {damage: [extra]}}]), actions: structuredClone(RAYS)});
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.deepEqual(completed.map(event => [event.state.actionDefinition.id, event.state.status]),
+    [["action:smite", "completed"], ["action:zap", "completed"]], "its Action spent on Smite, Zap pays none");
+  assert.equal(completed[1].options.action.id, "zap-item");
+  assert.notEqual(gm.getRecord(`${declared.resolutionId}:use:0:action:zap`), null, "keyed by its place");
+  assert.equal(targetActor.system.resources.health.value, 20, "Smite's 1, Zap's 7 and the 2 Radiant it adds");
+
+  // Its gear unequipped: refused as a click would be, and its user and the GM are told why.
+  const told = [];
+  const stowed = {...structuredClone(RAYS[0]), flags: {wildpath: {grantedBy: "wand"}}};
+  const refused = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap"}]),
+    actions: [stowed, {id: "wand", type: "gear", name: "Wand", system: {active: false}}], logger: tellingLogger(told)});
+  assert.deepEqual([refused.completed.length, refused.targetActor.system.resources.health.value], [1, 29]);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UseRefused")), true, told.join("\n"));
+  assert.equal(toldPlayer(refused, "WILDPATH.NOTICE.UseRefused"), true);
+
+  // Its one creature Unaffected by it (noTargets): told once, as its UseRefused, not again as the GM's own notice.
+  const once = [];
+  const unaffected = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap"}]), actions: structuredClone(RAYS),
+    logger: tellingLogger(once), prepare: ({targetActor}) => {
+      targetActor.unaffectingRule = definition => (definition.id === "action:zap") ? {reason: "immune"} : null;
+    }});
+  assert.deepEqual([unaffected.completed.length, unaffected.targetActor.system.resources.health.value], [1, 29]);
+  assert.deepEqual(once.filter(line => line.startsWith("Wild Path | WILDPATH.NOTICE")), ["Wild Path | WILDPATH.NOTICE.UseRefused"], once.join("\n"));
+  assert.equal(toldPlayer(unaffected, "WILDPATH.NOTICE.UseRefused"), true);
+});
+
+test("uses: \"same\" never turns on its own creature, \"pick\" offers creatures in range but not its allies, and common:<id> is a common action", async t => {
+  const hurt = ({sourceActor}) => { sourceActor.system.resources.health = {value: 20, max: 20}; };
+  // Nothing to act on (no completed targets, a used Action at a creature): its user and the GM are told; never itself (C5).
+  const told = [];
+  const alone = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap"}], ONLY_USES), actions: structuredClone(RAYS),
+    logger: tellingLogger(told), prepare: hurt});
+  assert.equal(alone.record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(alone.record.state.errors).slice(0, 1500));
+  assert.deepEqual([alone.completed.length, alone.sourceActor.system.resources.health.value, alone.targetActor.system.resources.health.value],
+    [1, 20, 30]);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UseFailed")), true, told.join("\n"));
+  assert.equal(toldPlayer(alone, "WILDPATH.NOTICE.UseFailed"), true);
+
+  // "pick": its caster and the ally on one side; the target 5 ft and `far` 70 ft away on the other, both offered.
+  const sides = (also=null) => fixture => { fixture.sourceToken.disposition = 1; fixture.ally.token.disposition = 1; also?.(fixture); };
+  const picked = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap", target: "pick"}], ONLY_USES),
+    actions: structuredClone(RAYS), prepare: sides(), choose: "far-token"});
+  const offer = picked.asked.find(request => request.payload?.id === "target-choice");
+  assert.deepEqual(offer?.payload.options.map(option => option.value), ["target-token", "far-token"], "its ally left out (notAllied)");
+  assert.deepEqual([picked.far.system.resources.health.value, picked.targetActor.system.resources.health.value,
+    picked.ally.system.resources.health.value], [13, 30, 20]);
+  // Run as part of its creature's own Action (ownUse): its acts endings read it as used (endEffectsOnActing).
+  assert.deepEqual(picked.completed.map(event => [event.used, Boolean(event.ownUse)]), [[true, false], [false, true]]);
+  // A creature on another plane than its own (an Ethereal `far`) is left out by the authority, so never offered.
+  const ethereal = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap", target: "pick"}], ONLY_USES),
+    actions: structuredClone(RAYS), prepare: sides(({far}) => { far.statuses = new Set(["ethereal"]); })});
+  assert.deepEqual([ethereal.asked.some(request => request.payload?.id === "target-choice"), ethereal.far.system.resources.health.value,
+    ethereal.targetActor.system.resources.health.value], [false, 20, 23]);
+  // Within a 5-ft reach, the lone creature not its ally is taken without asking.
+  const bite = rayItem("bite-item", {id: "action:bite", label: "Bite", range: {type: "reach", distance: {value: 5, unit: "ft"}},
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    damage: [{id: "bite", expression: {type: "constant", value: 4}, damageType: "piercing", provenance: "feature-base"}]});
+  const bitten = await afterCastFixture(t, {definition: usesOthers([{action: "action:bite", target: "pick"}], ONLY_USES),
+    actions: [bite], prepare: sides()});
+  assert.deepEqual([bitten.asked.some(request => request.payload?.id === "target-choice"), bitten.targetActor.system.resources.health.value],
+    [false, 26]);
+  // Nobody in reach but allies: nothing runs, and its user and the GM are told.
+  const lonely = [];
+  const befriended = await afterCastFixture(t, {definition: usesOthers([{action: "action:bite", target: "pick"}], ONLY_USES),
+    actions: [bite], prepare: sides(({targetToken}) => { targetToken.disposition = 1; }), logger: tellingLogger(lonely)});
+  assert.deepEqual([befriended.completed.length, befriended.targetActor.system.resources.health.value], [1, 30]);
+  assert.equal(lonely.some(line => line.includes("WILDPATH.NOTICE.UseFailed")), true, lonely.join("\n"));
+
+  // A common action by its id (Dodge, on its own creature), free of its Action; an unknown one is told.
+  const dodged = await afterCastFixture(t, {definition: usesOthers([{action: "common:dodge"}, {action: "common:nothing"}]),
+    logger: tellingLogger(told)});
+  assert.deepEqual(dodged.completed.map(event => [event.state.actionDefinition.id, event.state.status]),
+    [["action:smite", "completed"], ["common:dodge", "completed"]]);
+  assert.deepEqual(dodged.completed[1].state.targets.map(target => target.actorId), [dodged.sourceActor.id]);
+  assert.notEqual(dodged.gm.getRecord(`${dodged.declared.resolutionId}:use:0:common:dodge`), null);
+  assert.equal(toldPlayer(dodged, "WILDPATH.NOTICE.UseFailed"), true, "common:nothing");
+
+  // An attack used as part of another (common:opportunity: Glorious Defense's) is not an Opportunity Attack: neither tagged
+  // one (Sentinel's Halt answers those) nor named one.
+  // Its roll is left unanswered here; the Action it runs is what is checked.
+  const struck = await afterCastFixture(t, {definition: usesOthers([{action: "common:opportunity"}])});
+  const strike = struck.gm.getRecord(`${struck.declared.resolutionId}:use:0:common:opportunity`)?.state?.actionDefinition;
+  assert.deepEqual([strike?.id, strike?.label, strike?.tags?.includes("opportunity")],
+    ["common:unarmed", "WILDPATH.COMMON.UnarmedStrike", false]);
+});
+
+test("uses: a Charmed creature's Action using another at its own targets is refused at its charmer; one that picks is not refused for it", async t => {
+  const charmed = definition => {
+    const fixture = syntheticRuntimeFixture(t, definition);
+    fixture.sourceActor.effects = [{id: "charm", statuses: new Set(["charmed"]),
+      flags: {wildpath: {conditionEffect: {sourceRef: `uuid:${fixture.targetActor.uuid}`}}}}];
+    return foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game, intent: fixture.intent});
+  };
+  assert.equal((await charmed(usesOthers([{action: "action:zap"}], {damage: []}))).ok, false, "\"same\" at its charmer");
+  const picking = await charmed(usesOthers([{action: "action:zap", target: "pick"}], {damage: []}));
+  assert.equal(picking.ok, true, picking.reason);
+  const dodging = await charmed(usesOthers([{action: "common:dodge"}], {damage: []}));
+  assert.equal(dodging.ok, true, "a Dodge after it acts on its own creature, not on the charmer");
+});
+
+test("uses: a used Action keeps its targeting's limits, a pick leaves out a creature they bar, and \"same\" never strikes a self-targeting user", async t => {
+  // Zap limited as a Grapple is (no more than one size larger than its creature); the creature `far` is Huge.
+  const grabbing = [rayItem("zap-item", {...structuredClone(RAYS[0].system.definition),
+    targeting: {type: "single", required: true, count: 1, maxSizeAboveSource: 1}})];
+  const huge = token => { token.width = 3; token.height = 3; };
+  const told = [];
+  const same = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap"}]), actions: structuredClone(grabbing),
+    prepare: ({targetToken}) => huge(targetToken), logger: tellingLogger(told)});
+  assert.deepEqual([same.completed.length, same.targetActor.system.resources.health.value], [1, 29], "Smite's 1 only: too large");
+  assert.deepEqual(["WILDPATH.COMMON.TooLarge", "WILDPATH.NOTICE.UseRefused"].map(key => told.some(line => line.includes(key))), [true, true],
+    told.join("\n"));
+  // A pick within 120 ft: the ally on its side, the Huge creature barred; the target alone is left, taken without asking.
+  const picked = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap", target: "pick"}], ONLY_USES),
+    actions: structuredClone(grabbing), prepare: ({sourceToken, ally, far}) => { sourceToken.disposition = 1; ally.token.disposition = 1; huge(far.token); }});
+  assert.equal(picked.asked.some(request => request.payload?.id === "target-choice"), false, JSON.stringify(picked.asked.map(request => request.payload?.options)));
+  assert.deepEqual([picked.targetActor.system.resources.health.value, picked.far.system.resources.health.value], [23, 20]);
+  // An Action on its own creature (targeting "self") using an attack at "the same" creatures: never at itself (C5).
+  const lonely = [];
+  const self = await afterCastFixture(t, {definition: usesOthers([{action: "action:zap"}], {...ONLY_USES, targeting: {type: "self"}}),
+    actions: structuredClone(RAYS), logger: tellingLogger(lonely),
+    prepare: ({sourceActor}) => { sourceActor.system.resources.health = {value: 20, max: 20}; }});
+  assert.deepEqual([self.completed.length, self.sourceActor.system.resources.health.value], [1, 20]);
+  assert.equal(lonely.some(line => line.includes("WILDPATH.NOTICE.UseFailed")), true, lonely.join("\n"));
+});
+
+/** A Cure Wounds-shaped spell Item (2d8, 2d8 more a level above 1st): the spell a stored cast names by Item id. */
+const STORED_CURE = Object.freeze({id: "cure-item", type: "action", name: "Cure Wounds", flags: {wildpath: {source: {id: "srd-cure-wounds"}}},
+  system: {active: true, definition: {schemaVersion: 1, id: "action:cure-wounds", label: "Cure Wounds", tags: ["spell"],
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}, range: {type: "touch", distance: {value: 5, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1},
+    healing: [{id: "healing-1", expression: {type: "dice", number: 2, faces: 8}, healingType: "healing"}],
+    configuration: [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
+      cost: {anyOf: [[{capability: "spell-slot.1", amount: 1}], [{capability: "spell-slot.2", amount: 1}]]},
+      levelByResourceId: {"spell-slot.1": 1, "spell-slot.2": 2},
+      effects: [{type: "scaleHealing", levelChoiceId: "spell-slot", baseLevel: 1, componentIds: ["healing-1"], dice: {number: 2, faces: 8}}]}]}}});
+
+/** A Contingency-shaped effect on `actor` holding a stored cast (bound), given by `giver`; deleting it removes it. */
+function holdCast(actor, storedCast, {id="contingency", giver=actor}={}) {
+  const effect = {id, uuid: `${actor.uuid}.ActiveEffect.${id}`, name: "Contingency", type: "effect", disabled: false, parent: actor,
+    flags: {wildpath: {conditionEffect: {sourceRef: giver.uuid, definition: {storedCast}}}}};
+  actor.documentName = "Actor";
+  actor.effects = [effect];
+  actor.effects.get = effectId => actor.effects.find(entry => entry.id === effectId);
+  actor.deleteEmbeddedDocuments = async (type, ids) => {
+    assert.equal(type, "ActiveEffect");
+    for ( const effectId of ids ) actor.effects.splice(actor.effects.findIndex(entry => entry.id === effectId), 1);
+  };
+  return effect;
+}
+
+/** Its user's answer to a release prompt: `pick()` for Release or Not now, the one free slot option, the rest as offered. */
+const releaseAnswer = pick => request => ({choices: Object.fromEntries(request.payload.requests.map(entry => [entry.id,
+  (entry.id === "release") ? pick() : (entry.type === "resource") ? {paymentOptionId: entry.options[0].paymentOptionId} : entry.defaultValue]))});
+
+test("storedCastOf and atCastLevel: a bound stored cast, and a spell made free at a level with its own level and scaling kept", async () => {
+  const {atCastLevel, spellBaseLevel} = await import("../module/helpers/spellcasting.mjs");
+  const {discoverActionConfigurationChoices, resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+  const stored = storedCast => ({flags: {wildpath: {conditionEffect: {definition: {storedCast}}}}});
+  assert.deepEqual(storedCastOf(stored({action: "cure-item", level: 2})), {action: "cure-item", level: 2});
+  assert.deepEqual([storedCastOf(stored({action: "cure-item", level: "{{contingent-slot}}"})), storedCastOf(stored({action: "", level: 2})),
+    storedCastOf(stored({action: "cure-item", level: 10})), storedCastOf({flags: {}}), storedCastOf(null)], [null, null, null, null, null],
+  "unbound, malformed or absent");
+  // What the release prompt and the GM sheet's Release button call it: a cantrip without "at level 0" (live round 10).
+  assert.deepEqual([storedReleaseLabel("Cure Wounds", 2), storedReleaseLabel("Light", 0)],
+    [{label: "WILDPATH.STORED.ReleaseAt", labelData: {name: "Cure Wounds", level: 2}},
+      {label: "WILDPATH.STORED.Release", labelData: {name: "Light"}}]);
+  const sheet = readFileSync(new URL("../module/applications/actor-sheet.mjs", import.meta.url), "utf8");
+  assert.match(sheet, /entry\.release = label \? game\.i18n\.format\(label\.label, label\.labelData\)/u, "the sheet says it so");
+
+  const written = STORED_CURE.system.definition;
+  const free = atCastLevel(written, 2);
+  const slot = free.configuration[0];
+  assert.deepEqual([slot.cost, slot.metadata.freeCastLevel, slot.levelByResourceId, slot.effects], [{anyOf: [[]]}, 2,
+    written.configuration[0].levelByResourceId, written.configuration[0].effects]);
+  assert.equal(spellBaseLevel(free), 1, "the spell's own level");
+  assert.deepEqual(written.configuration[0].cost.anyOf.length, 2, "the written definition is unchanged");
+  const actorSystem = {resources: {action: {value: 1, max: 1}}, pools: [{id: "spell-slot.2", value: 0, max: 1}]};
+  const [option, ...more] = discoverActionConfigurationChoices({definition: free, actorSystem}).requests[0].options;
+  assert.deepEqual([option.resources.length, more.length], [0, 0], "only the free option");
+  const resolved = resolveActionConfiguration({definition: free, actorSystem, choices: {"spell-slot": {paymentOptionId: option.paymentOptionId}}});
+  assert.equal(resolved.ok, true, JSON.stringify(resolved.errors));
+  assert.equal(resolved.configuration.castingLevel, 2, "cast at the stored level with no slot left");
+  const cantrip = {id: "action:light", configuration: [{id: "use", type: "option", options: []}]};
+  assert.equal(atCastLevel(cantrip, 0), cantrip, "no slot choice: unchanged");
+});
+
+test("releaseStored: the GM's release casts the stored spell free at its level on its creature; Not now, a missing spell or a second press keep it", async t => {
+  let pick = "decline";
+  const told = [];
+  const fixture = await afterCastFixture(t, {actions: [structuredClone(STORED_CURE)], pools: [{id: "spell-slot.2", value: 1, max: 1}],
+    configure: request => releaseAnswer(() => pick)(request), logger: {warn: (...args) => told.push(args.join(" ")), info: () => {}, error: () => {}},
+    prepare: ({sourceActor}) => { sourceActor.system.resources.health = {value: 5, max: 100}; }});
+  const {sourceActor, automation, completed, asked, posted} = fixture;
+  // Its Action and its Reaction are spent already: the release needs neither.
+  sourceActor.system.resources.reaction.value = 0;
+  const effect = holdCast(sourceActor, {action: "cure-item", level: 2});
+  const health = () => sourceActor.system.resources.health.value;
+  const slots = () => sourceActor.system.pools.find(pool => pool.id === "spell-slot.2").value;
+
+  // Not now: nothing rolled, nothing spent, the effect kept.
+  const ran = completed.length;
+  assert.deepEqual(await automation.releaseStored(effect), []);
+  const prompt = asked.at(-1).payload.requests;
+  assert.deepEqual([prompt[0].id, prompt[0].label, prompt[0].options.map(option => [option.label, option.labelData])],
+    ["release", "Contingency", [["WILDPATH.STORED.ReleaseAt", {name: "Cure Wounds", level: 2}], ["WILDPATH.STORED.NotNow", undefined]]],
+    "Release (naming the spell and its level) or Not now first (Q133 default)");
+  assert.deepEqual(prompt[1].options.map(option => [option.label, option.labelData]), [["WILDPATH.PROMPT.FreeAtLevel", {level: 2}]],
+    "its slot reads free at the stored level, not \"No resource\"");
+  assert.deepEqual([health(), slots(), sourceActor.effects.length], [5, 1, 1]);
+  // It cast nothing, so no level is recorded for an active copy's follow-ups, though its configuration still has one.
+  const declined = completed.at(-1);
+  assert.deepEqual([completed.length - ran, declined.state.configuration.castingLevel], [1, 2]);
+  assert.equal(posted.includes(declined.resolutionId), false, "Not now posts no chat card");
+  const notRecorded = [];
+  await recordCastLevel({options: {...declined.options, actor: {flags: {}, setFlag: async (...args) => notRecorded.push(args)}},
+    state: declined.state});
+  assert.deepEqual(notRecorded, [], "Not now records no cast level");
+  // One held at level 0 (a cantrip) is named without a level, as its free slot reads "No resource".
+  const cantrip = holdCast(sourceActor, {action: "cure-item", level: 0}, {id: "cantrip"});
+  assert.deepEqual(await automation.releaseStored(cantrip), []);
+  assert.deepEqual(asked.at(-1).payload.requests[0].options.map(option => [option.label, option.labelData]),
+    [["WILDPATH.STORED.Release", {name: "Cure Wounds"}], ["WILDPATH.STORED.NotNow", undefined]], "not \"at level 0\"");
+  sourceActor.effects.splice(0, 1, effect);
+
+  // Inside an Antimagic Field (a Suppress over its spell's tags) it waits: nothing asked, cast or ended.
+  pick = "use";
+  const asks = asked.length;
+  const hadSuppress = Object.hasOwn(sourceActor, "suppressingRules");
+  const ownSuppress = sourceActor.suppressingRules;
+  Object.assign(effect, {documentName: "ActiveEffect"});
+  effect.flags.wildpath.conditionEffect.metadata = {spellLevel: 6};
+  sourceActor.suppressingRules = () => [{actions: {tagsAny: ["spell"]}}];
+  assert.deepEqual(await automation.releaseStored(effect), []);
+  assert.deepEqual([asked.length - asks, health(), sourceActor.effects.length], [0, 5, 1], "suppressed: refused");
+  if ( hadSuppress ) sourceActor.suppressingRules = ownSuppress;
+  else delete sourceActor.suppressingRules;
+
+  // Release: Cure Wounds at 2nd level (4d8) on its caster, no slot spent; the effect ends. Silenced since (a Forbid on its
+  // spells), it is released all the same: it was cast already (ownUse: false).
+  pick = "use";
+  const silenced = {name: "Silenced", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id: "silenced",
+    type: "Forbid", data: {actions: {tagsAny: ["spell"]}}}]}};
+  sourceActor.effects.push(silenced);
+  const [released] = await automation.releaseStored(effect);
+  sourceActor.effects.splice(sourceActor.effects.indexOf(silenced), 1);
+  assert.equal(released?.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(released?.errors ?? released).slice(0, 1500));
+  const cast = completed.at(-1);
+  assert.equal(posted.includes(cast.resolutionId), true, "a release does post its card");
+  assert.equal(cast.state.actionDefinition.id, "action:cure-wounds");
+  assert.equal(cast.state.configuration.castingLevel, 2);
+  assert.deepEqual(cast.state.actionDefinition.healing[0].expression, {type: "dice", number: 4, faces: 8}, "4d8 at 2nd level");
+  assert.deepEqual(cast.state.targets.map(target => target.actorId), [sourceActor.id], "on itself");
+  assert.equal(health() > 5, true, "healed");
+  assert.deepEqual([slots(), sourceActor.system.resources.reaction.value, sourceActor.effects.length], [1, 0, 0], "nothing spent; the effect gone");
+  // Its level is recorded under its spell, for its follow-ups (recordCastLevel reads the Item's source).
+  const recorded = [];
+  await recordCastLevel({options: {...cast.options, actor: {flags: {}, setFlag: async (...args) => recorded.push(args)}}, state: cast.state});
+  assert.deepEqual(recorded, [["wildpath", "castLevels.srd-cure-wounds", 2]]);
+
+  // Its spell gone: the GM is told and the effect stays.
+  const lost = holdCast(sourceActor, {action: "gone-item", level: 2}, {id: "lost"});
+  assert.deepEqual(await automation.releaseStored(lost), []);
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.ReleaseFailed")), true, told.join("\n"));
+  assert.equal(told.some(line => line.includes("WILDPATH.NOTICE.UsedActionFailed")), false, "not the rolled result's notice");
+  assert.equal(sourceActor.effects.length, 1);
+
+  // Two presses at once: one release.
+  const twice = holdCast(sourceActor, {action: "cure-item", level: 1}, {id: "twice"});
+  const before = completed.length;
+  const runs = await Promise.all([automation.releaseStored(twice), automation.releaseStored(twice)]);
+  assert.deepEqual([runs.map(run => run.length), completed.length - before, sourceActor.effects.length], [[1, 0], 1, 0]);
+});
+
+test("releaseStored: a GM's query, Assistant GMs too, answered at once; another GM's press goes to the active GM; another creature's held spell is its giver's", async t => {
+  let open;
+  const gate = new Promise(resolve => { open = resolve; });
+  const fixture = await afterCastFixture(t, {actions: [structuredClone(STORED_CURE)],
+    configure: async request => { await gate; return releaseAnswer(() => "use")(request); },
+    prepare: ({sourceActor}) => { sourceActor.system.resources.health = {value: 5, max: 100}; }});
+  const {sourceActor, targetActor, game, gm, persistencePort} = fixture;
+  const effect = holdCast(sourceActor, {action: "cure-item", level: 1});
+  const automation = createFoundryAutomationDispatcher({game, coordinator: gm, fromUuid: async ref => ((ref === effect.uuid) ? effect : null),
+    resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
+  assert.deepEqual(await automation.handleRelease({effectUuid: effect.uuid}, {user: {id: "player-a", isGM: false}}), {ok: false},
+    "a player may not release");
+  assert.deepEqual(await automation.handleRelease({effectUuid: "nothing"}, {user: {id: "assistant", isGM: true}}), {ok: false});
+  assert.deepEqual(await automation.handleRelease({effectUuid: effect.uuid}, {user: {id: "assistant", isGM: true}}), {ok: true},
+    "an Assistant GM may, answered before its user picks");
+  assert.equal(sourceActor.effects.length, 1);
+  open();
+  for ( let tick = 0; (tick < 200) && sourceActor.effects.length; tick++ ) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual([sourceActor.effects.length, sourceActor.system.resources.health.value > 5], [0, true]);
+
+  // Pressed on another GM's client: the active GM is asked.
+  const sent = [];
+  const other = createFoundryAutomationDispatcher({game: {user: {id: "gm-b"}, users: {activeGM: {id: "gm-a",
+    query: async (...args) => { sent.push(args); return {ok: true}; }}}}, coordinator: gm, resolveAction: async () => ({ok: false})});
+  assert.deepEqual(await other.releaseStored(effect), []);
+  assert.deepEqual(sent, [[RELEASE_QUERY, {effectUuid: effect.uuid}, {timeout: 15000}]]);
+
+  // Given to another creature: its giver casts its own spell at it.
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = uuid => ((uuid === sourceActor.uuid) ? sourceActor : null);
+  t.after(() => { if ( previous === undefined ) delete globalThis.fromUuidSync; else globalThis.fromUuidSync = previous; });
+  targetActor.system.resources.health.value = 10;
+  const boon = holdCast(targetActor, {action: "cure-item", level: 1}, {id: "boon", giver: sourceActor});
+  const healed = sourceActor.system.resources.health.value;
+  const [state] = await fixture.automation.releaseStored(boon);
+  assert.equal(state?.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state?.errors ?? state).slice(0, 1500));
+  assert.deepEqual([state.targets.map(target => target.actorId), targetActor.system.resources.health.value > 10,
+    sourceActor.system.resources.health.value, targetActor.effects.length], [[targetActor.id], true, healed, 0]);
 });
 
 test("usedOptionActions: each drawn option's Action once, at the creatures that drew it; a picked option or none uses nothing", () => {
@@ -4960,7 +9809,7 @@ test("Protective Bond: a reaction an effect gives (Bonded), offered while its gi
     match: {phase: "before", notSourceTokenId: "{self}"}, giverItem: "protective-bond", action,
     triggerPredicate: {all: [{equals: {path: "targetEffects.bonded", value: true}}, {atMost: {path: "toTarget.{self}.distance", value: 30}},
       {not: {equals: {path: "toTarget.{self}.self", value: true}}}]}}};
-  const cleric = {uuid: "Actor.cleric", items: [{system: {active: true}, flags: {wildpath: {source: {identifier: "protective-bond"}}}}]};
+  const cleric = {uuid: "Actor.cleric", documentName: "Actor", items: [{system: {active: true}, flags: {wildpath: {source: {identifier: "protective-bond"}}}}]};
   const previous = globalThis.fromUuidSync;
   globalThis.fromUuidSync = uuid => (uuid === cleric.uuid ? cleric : null);
   t.after(() => { if ( previous === undefined ) delete globalThis.fromUuidSync; else globalThis.fromUuidSync = previous; });
@@ -4975,6 +9824,15 @@ test("Protective Bond: a reaction an effect gives (Bonded), offered while its gi
   assert.deepEqual([fixture.targetActor.system.resources.health.value, fixture.holder.system.resources.health.value], [30, 14],
     "it takes the 6 instead");
   assert.deepEqual(record.state.input.riderTeleport, {tokenId: "bystander-token", nextTo: "target-token"}, "and teleports beside it");
+  // A bodyguard that swaps instead (rider.swap with a redirect to itself, Q49): it trades places with the creature it protects.
+  action.rider = {redirectDamage: {to: "self"}, protects: "target", swap: true};
+  const guard = counterattackFixture(t, {reactor: "bystander", holderItems: []});
+  guard.holder.effects = [bonded];
+  guard.targetActor.effects = [...(guard.targetActor.effects ?? []), {id: "bonded-too", name: "Bonded", system: {ruleElements: []}}];
+  const guarded = guard.gm.getRecord((await guard.player.declareActionIntent(guard.intent)).resolutionId);
+  assert.equal(guarded.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(guarded.state.errors).slice(0, 1500));
+  assert.deepEqual([guard.holder.system.resources.health.value, guarded.state.input.riderSwap], [14, {"bystander-token": "target-token"}]);
+  action.rider = {redirectDamage: {to: "self"}, protects: "target", teleportNextTo: true};
 
   // Its cleric without Protective Bond: no reaction.
   cleric.items = [];
@@ -5237,6 +10095,45 @@ test("a willing creature only (targeting.notHostile): a target hostile to its so
   assert.deepEqual([enemy.ok, enemy.reason], [false, "WILDPATH.COMMON.NotWilling"]);
 });
 
+test("a self spell a higher level spreads (scaleTargets on self) targets the chosen willing creatures, not only its user", async t => {
+  const definition = {schemaVersion: 1, id: "action:spread", label: "Spread", costs: {allOf: []}, tags: ["spell"],
+    range: {type: "self"}, targeting: {type: "self"},
+    configuration: [{id: "level", type: "option", label: "Level", required: true,
+      options: [7, 8].map(value => ({id: `level-${value}`, label: String(value), value})),
+      effects: [{type: "scaleTargets", levelChoiceId: "level", baseLevel: 7, perLevel: 3,
+        range: {type: "ranged", normal: {value: 10, unit: "ft"}}, notHostile: true}]}]};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const use = level => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game,
+    intent: {...fixture.intent, configuration: {choices: {level: `level-${level}`}}}});
+  const base = await use(7);
+  assert.equal(base.ok, true, JSON.stringify(base.reason));
+  assert.deepEqual(base.options.targets.map(target => target.tokenId), ["source-token"], "at its own level: its user alone");
+  const spread = await use(8);
+  assert.equal(spread.ok, true, JSON.stringify(spread.reason));
+  assert.deepEqual(spread.options.targets.map(target => target.tokenId), ["target-token"], "the chosen creature, not its user");
+  fixture.targetToken.disposition = 1;
+  const foe = await use(8);
+  assert.deepEqual([foe.ok, foe.reason], [false, "WILDPATH.COMMON.NotWilling"], "never a creature hostile to it");
+});
+
+test("a compulsion to attack the nearest creature it can see (Compel attack: nearest) refuses an attack on a farther one", async t => {
+  const fixture = syntheticRuntimeFixture(t);
+  const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  const bystander = fakeTokenDocument({id: "bystander", actor: withFoundryActorSystem(fakeActor("bystander", {system: actorSystem()})),
+    scene: fixture.scene, offset: {i: 0, j: 1}});
+  fixture.scene.tokens.push(bystander);
+  fixture.sourceActor.effects = [{id: "berserk", name: "Berserk", statuses: new Set(["berserk"]),
+    system: {ruleElements: [{schemaVersion: 1, id: "compel-nearest", type: "Compel", data: {attack: "nearest"}}]}}];
+  const near = await use();
+  assert.equal(near.ok, true, JSON.stringify(near.reason));
+  // The target steps back two fields: the bystander beside the golem is now the nearest.
+  Object.assign(fixture.targetToken, {x: 3 * fixture.scene.grid.sizeX, getOccupiedGridSpaceOffsets: () => [{i: 3, j: 0}]});
+  const far = await use();
+  assert.deepEqual([far.ok, far.reason], [false, "WILDPATH.REFUSAL.CompelledNearest"]);
+  fixture.sourceActor.effects = [];
+  assert.equal((await use()).ok, true, "without its Compel any target stands");
+});
+
 test("another creature only (targeting.notSelf): its source targeting itself is refused, another creature is not", async t => {
   const definition = {schemaVersion: 1, id: "action:help", label: "Help", costs: {allOf: []},
     range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, notHostile: true, notSelf: true}};
@@ -5247,6 +10144,220 @@ test("another creature only (targeting.notSelf): its source targeting itself is 
     game: {user: {targets: new Set([{document: fixture.sourceToken}])}}});
   const self = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: built.intent, game: fixture.game});
   assert.deepEqual([self.ok, self.reason], [false, "WILDPATH.COMMON.NotSelf"]);
+});
+
+test("a target size limit (targeting.maxSize): a larger creature is refused before anything is rolled or spent (Telekinesis, Q41)", async t => {
+  const definition = {schemaVersion: 1, id: "action:telekinesis", label: "Telekinesis", costs: {allOf: [{capability: "action", amount: 1}]},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, maxSize: "huge"},
+    save: {ability: "might", dc: {value: 15}}};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  Object.assign(fixture.targetToken, {width: 3, height: 3});
+  const huge = await use();
+  assert.equal(huge.ok, true, JSON.stringify(huge.reason));
+  Object.assign(fixture.targetToken, {width: 4, height: 4});
+  // The refusal names the largest size allowed.
+  const previous = globalThis.game;
+  globalThis.game = {i18n: {localize: key => `loc:${key}`, format: (key, data) => `${key}:${data.size}`}};
+  t.after(() => { globalThis.game = previous; });
+  const gargantuan = await use();
+  assert.deepEqual([gargantuan.ok, gargantuan.reason, gargantuan.options], [false, "WILDPATH.COMMON.TargetTooLarge:loc:WILDPATH.SIZES.huge", undefined]);
+  assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+});
+
+test("a swap with its target (swap: Bait and Switch) is refused before anything is spent when a creature would land on a third (Q49, Q113)", async t => {
+  const definition = {schemaVersion: 1, id: "action:bait-and-switch", label: "Bait and Switch", costs: {allOf: [{capability: "action", amount: 1}]},
+    range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, notHostile: true}, swap: true};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  Object.assign(fixture.scene.grid, {getTopLeftPoint: offset => ({x: offset.i * 50, y: offset.j * 50}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 10})});
+  // A Token `size` fields square with its top-left on field (i, j), placed as Foundry measures it.
+  const place = (token, i, j, size=1) => Object.assign(token, {x: i * 50, y: j * 50, width: size, height: size,
+    getCenterPoint(data={}) { return {x: (data.x ?? this.x) + (25 * size), y: (data.y ?? this.y) + (25 * size)}; },
+    getOccupiedGridSpaceOffsets(data={}) {
+      const [i0, j0] = [Math.floor((data.x ?? this.x) / 50), Math.floor((data.y ?? this.y) / 50)];
+      return Array.from({length: size * size}, (_, n) => ({i: i0 + (n % size), j: j0 + Math.floor(n / size)}));
+    }});
+  // A Large ally on fields (0..1, 0..1), the user beside it on (2, 0): the ally lands on (2..3, 0..1), the user on (0, 0).
+  place(fixture.targetToken, 0, 0, 2);
+  place(fixture.sourceToken, 2, 0);
+  const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  const free = await use();
+  assert.equal(free.ok, true, JSON.stringify(free.reason));
+  assert.equal(planStagedActionResolution({...free.options, services: free.services}).state.actionDefinition.swap, true,
+    "the definition the teleport adapter reads once it completes keeps it");
+  const wolf = withFoundryActorSystem(fakeActor("wolf", {system: targetActorSystem()}));
+  fixture.scene.tokens.push(place(fakeTokenDocument({id: "wolf-token", actor: wolf, scene: fixture.scene, offset: {i: 3, j: 1}}), 3, 1));
+  const crowded = await use();
+  assert.deepEqual([crowded.ok, crowded.reason, crowded.options], [false, "WILDPATH.TELEPORT.Occupied", undefined]);
+  assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+});
+
+/** A Scene whose Tokens land on 50-px fields, with a lasting area over `field` barring teleports in (`bars.moves`), `area` merged in. */
+function teleportWard(fixture, field, area={}) {
+  Object.assign(fixture.scene.grid, {getTopLeftPoint: offset => ({x: offset.i * 50, y: offset.j * 50}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 10})});
+  for ( const token of [fixture.sourceToken, fixture.targetToken] ) Object.assign(token, {width: 1, height: 1,
+    getCenterPoint(data={}) { return {x: (data.x ?? this.x) + 25, y: (data.y ?? this.y) + 25}; },
+    getOccupiedGridSpaceOffsets(data={}) { return [{i: Math.floor((data.x ?? this.x) / 50), j: Math.floor((data.y ?? this.y) / 50)}]; }});
+  fixture.scene.tokens.get = id => fixture.scene.tokens.find(token => token.id === id);
+  fixture.scene.regions = field ? [{id: "ward", flags: {wildpath: {area: {schemaVersion: 1, label: "Ward", topology: "square",
+    fields: [field], shape: "radial", size: 5, attached: false, band: {bottom: null, top: null}, sourceTokenId: null,
+    sourceActorRef: null, persistence: {oncePerTurn: true, concentration: false, duration: null, triggers: [],
+      bars: {moves: ["teleport"], way: "in"}}, ...area}}}}] : [];
+}
+
+test("the authority refuses a teleport landing across an area's teleport bar (Forbiddance), never trusting the client's point", async t => {
+  const definition = {schemaVersion: 1, id: "action:misty-step", label: "Misty Step", costs: {allOf: [{capability: "action", amount: 1}]},
+    targeting: {type: "self", required: true}, teleport: {distance: 30}};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  teleportWard(fixture, {x: 4, y: 0});
+  const use = field => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game, intent: {actorRef: fixture.sourceActor.uuid,
+    actionRef: fixture.action.uuid, teleport: {point: {x: (field * 50) + 25, y: 25}}}});
+  const barred = await use(4);
+  assert.deepEqual([barred.ok, barred.reason, barred.options], [false, "WILDPATH.TELEPORT.Barred", undefined]);
+  assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+  const outside = await use(3);
+  assert.equal(outside.ok, true, JSON.stringify(outside.reason));
+  assert.deepEqual(outside.options.teleport, {sceneId: fixture.scene.id, tokenId: "source-token", x: 150, y: 0});
+});
+
+test("the authority refuses a swap (swap: Bait and Switch) when either creature would land across an area's teleport bar", async t => {
+  const definition = {schemaVersion: 1, id: "action:bait-and-switch", label: "Bait and Switch", costs: {allOf: [{capability: "action", amount: 1}]},
+    range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, notHostile: true}, swap: true};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const use = () => foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  // The user on field (0, 0), its ally on (1, 0): a ward over the ally's field bars the user, one over the user's the ally.
+  for ( const field of [{x: 1, y: 0}, {x: 0, y: 0}] ) {
+    teleportWard(fixture, field);
+    const barred = await use();
+    assert.deepEqual([barred.ok, barred.reason, barred.options], [false, "WILDPATH.TELEPORT.Barred", undefined], JSON.stringify(field));
+  }
+  assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+  teleportWard(fixture, null);
+  const free = await use();
+  assert.equal(free.ok, true, JSON.stringify(free.reason));
+  // A 5-foot ward attached to the ally three fields away, its space included, moves with it in the swap: the user lands
+  // inside it having crossed no edge of it.
+  teleportWard(fixture, {x: 3, y: 0}, {attached: true, anchorTokenId: "target-token", persistence: {oncePerTurn: true, concentration: false,
+    duration: null, triggers: [], includesSpace: true, bars: {moves: ["teleport"], way: "in"}}});
+  fixture.targetToken.x = 150;
+  const carried = await use();
+  assert.equal(carried.ok, true, JSON.stringify(carried.reason));
+});
+
+test("only an eligible target (targeting.eligible): sight one way or the other, a condition, a subtype; refused, nothing spent (Q75, Q127)", async t => {
+  const glare = eligible => ({schemaVersion: 1, id: "action:glare", label: "Dreadful Glare", costs: {allOf: [{capability: "action", amount: 1}]},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, eligible},
+    save: {ability: "wits", dc: {value: 11}}});
+  const seesSource = {equals: {path: "seesSource", value: true}};
+  assert.equal(validateActionDefinition(glare(seesSource)).ok, true);
+  assert.deepEqual(validateActionDefinition(glare({sees: true})).errors.map(error => error.path), ["targeting.eligible"]);
+  const use = async (definition, {source=[], target=[], details}={}) => {
+    const fixture = syntheticRuntimeFixture(t, definition);
+    fixture.sourceActor.statuses = new Set(source);
+    fixture.targetActor.statuses = new Set(target);
+    if ( details ) fixture.targetActor.system.details = details;
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+    assert.equal(fixture.sourceActor.system.resources.action.value, 1, "its Action is not spent");
+    return resolved.ok ? true : resolved.reason;
+  };
+  // 2014 Dreadful Glare: "If the target can see the mummy". A Blinded target can't; the mummy Blinded still is seen.
+  assert.equal(await use(glare(seesSource)), true);
+  assert.equal(await use(glare(seesSource), {target: ["blinded"]}), "WILDPATH.COMMON.NotEligible");
+  assert.equal(await use(glare(seesSource), {source: ["blinded"]}), true, "one way: the target sees the mummy");
+  assert.equal(await use(glare(seesSource), {source: ["invisible"]}), "WILDPATH.COMMON.NotEligible", "an Invisible mummy is unseen");
+  // 2024: "one creature the mummy can see": the other way.
+  const seenBySource = glare({equals: {path: "seenBySource", value: true}});
+  assert.equal(await use(seenBySource, {source: ["blinded"]}), "WILDPATH.COMMON.NotEligible");
+  assert.equal(await use(seenBySource, {target: ["blinded"]}), true);
+  // What else it reads of the target: its conditions and its creature data.
+  const screech = glare({all: [{missingCondition: "deafened"}, {not: {equals: {path: "actor.system.details.subtype", value: "demon"}}}]});
+  assert.equal(await use(screech), true);
+  assert.equal(await use(screech, {target: ["deafened"]}), "WILDPATH.COMMON.NotEligible");
+  assert.equal(await use(screech, {details: {type: "fiend", subtype: "demon"}}), "WILDPATH.COMMON.NotEligible");
+});
+
+test("targeting.eligible reads a target's stat block name and its controllers: a Swarm of Rats no one controls (Pipes of the Sewers, Q18.6)", async t => {
+  const sway = {schemaVersion: 1, id: "action:sway", label: "Sway Rats", costs: {allOf: []}, range: {type: "ranged", normal: {value: 30, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1, eligible: {all: [{equals: {path: "actor.name", value: "Swarm of Rats"}},
+      {atMost: {path: "actor.system.companion.controllers.length", value: 0}}]}}, save: {ability: "wits", dc: {value: 15}}};
+  const use = async ({name="Swarm of Rats", controllers=[]}={}) => {
+    const fixture = syntheticRuntimeFixture(t, sway);
+    fixture.targetActor.name = name;
+    fixture.targetActor.system.companion = {kind: "companion", controllers};
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+    return resolved.ok ? true : resolved.reason;
+  };
+  assert.equal(await use(), true, "a swarm of rats no one controls");
+  assert.equal(await use({name: "Swarm of Bats"}), "WILDPATH.COMMON.NotEligible", "another swarm");
+  assert.equal(await use({controllers: ["Actor.druid"]}), "WILDPATH.COMMON.NotEligible", "under another creature's control");
+
+  // Its `requires` reads whether such a creature stands in its range at all (`eligibleTargetInRange`): the owner's "enable
+  // taking another swarm when an eligible uncontrolled swarm is available", as the action bar greys it out.
+  const available = async ({range=30, ...target}={}) => {
+    const fixture = syntheticRuntimeFixture(t, {...sway, range: {type: "ranged", normal: {value: range, unit: "ft"}},
+      requires: {equals: {path: "eligibleTargetInRange", value: true}}});
+    fixture.targetActor.name = target.name ?? "Swarm of Rats";
+    fixture.targetActor.system.companion = {kind: "companion", controllers: target.controllers ?? []};
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+    const {eligibleTargetInRange} = await import("../module/adapters/foundry-v14-auras.mjs");
+    return [resolved.ok ? true : resolved.reason, eligibleTargetInRange({range: {normal: {value: range}}, targeting: sway.targeting}, fixture.sourceToken)];
+  };
+  assert.deepEqual(await available(), [true, true], "a swarm no one controls within 30 feet");
+  assert.deepEqual(await available({name: "Swarm of Bats"}), ["WILDPATH.ITEM.CannotUse", false], "none eligible: not available");
+  assert.deepEqual(await available({controllers: ["Actor.druid"]}), ["WILDPATH.ITEM.CannotUse", false]);
+  assert.deepEqual(await available({range: 0}), ["WILDPATH.ITEM.CannotUse", false], "none in its range");
+});
+
+test("an area leaves out a creature its targeting.eligible doesn't admit (a 2014 Vrock's screech: one that can hear it and isn't a demon, Q74)", async t => {
+  const {game, intent, action, targetActor, far, scene} = areaFixture(t, {size: 30, self: true, shape: "emanation"});
+  const screech = {all: [{missingCondition: "deafened"}, {not: {any: [{equals: {path: "actor.system.details.type", value: "demon"}},
+    {equals: {path: "actor.system.details.subtype", value: "demon"}}]}}]};
+  action.system.definition.targeting = {type: "area", eligible: screech};
+  const caught = async () => {
+    const resolved = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 25, y: 25}]}}, senderUserId: "player-a", game});
+    assert.equal(resolved.ok, true, resolved.reason);
+    return resolved.options.targets.map(target => target.tokenId);
+  };
+  assert.deepEqual(await caught(), ["target-token", "far-token"], "both hear it");
+  targetActor.statuses = new Set(["deafened"]);
+  assert.deepEqual(await caught(), ["far-token"], "a Deafened creature is left out");
+  targetActor.statuses = new Set();
+  far.system.details = {type: "fiend", subtype: "demon"};
+  assert.deepEqual(await caught(), ["target-token"], "a demon is left out");
+  far.system.details = {};
+  // The Robe of Scintillating Colors in a dark room (Q75): its own Bright Light isn't on the Scene yet as its targets are
+  // judged, so `seesSource` would leave out all without Darkvision; `seesLitSource` counts its wearer lit.
+  scene.tokenVision = true;
+  action.system.definition.targeting = {type: "area", eligible: {equals: {path: "seesSource", value: true}}};
+  assert.deepEqual(await caught(), [], "in the dark, unseen by both");
+  action.system.definition.targeting = {type: "area", eligible: {equals: {path: "seesLitSource", value: true}}};
+  assert.deepEqual(await caught(), ["target-token", "far-token"], "lit by its own light, seen by both");
+  targetActor.statuses = new Set(["blinded"]);
+  assert.deepEqual(await caught(), ["far-token"], "a Blinded creature still doesn't see it");
+});
+
+test("an area and an Action the authority runs leave out a creature on another plane than their source's (planeOf)", async t => {
+  const {game, intent, sourceActor, targetActor, far} = areaFixture(t, {size: 30, self: true, shape: "emanation"});
+  const caught = async () => {
+    const resolved = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 25, y: 25}]}}, senderUserId: "player-a", game});
+    assert.equal(resolved.ok, true, resolved.reason);
+    return resolved.options.targets.map(target => target.tokenId);
+  };
+  targetActor.statuses = new Set(["ethereal"]);
+  assert.deepEqual(await caught(), ["far-token"], "an ethereal creature");
+  WILDPATH.CONDITIONS.shadowed = {id: "shadowed", plane: "shadow", ruleElements: []};
+  t.after(() => { delete WILDPATH.CONDITIONS.shadowed; });
+  far.statuses = new Set(["shadowed"]);
+  assert.deepEqual(await caught(), [], "a homebrew plane's creature too");
+  sourceActor.statuses = new Set(["shadowed"]);
+  assert.deepEqual(await caught(), ["far-token"], "the source on its plane reaches it, not the ethereal one");
+  // A lasting area's or an aura's own Action (the authority's) skips its target on another plane rather than failing.
+  const fixture = syntheticRuntimeFixture(t, fortitudeBlast("agility"));
+  fixture.targetActor.statuses = new Set(["ethereal"]);
+  const skipped = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game, action: fixture.action});
+  assert.deepEqual([skipped.ok, skipped.noTargets], [false, true], "left out, so none is left: it ends rather than waiting");
 });
 
 test("a held creature only (targeting.sourceCondition): a target without that condition from its source is refused (Reel)", async t => {
@@ -5266,6 +10377,10 @@ test("a held creature only (targeting.sourceCondition): a target without that co
   fixture.targetActor.effects = [grappled(fixture.sourceActor.uuid)];
   const held = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
   assert.equal(held.ok, true, JSON.stringify(held.reason));
+  // A custom mark (Phantasmal Force's) is no condition: its refusal names none rather than showing its slug.
+  definition.targeting.sourceCondition = "seeing-illusions";
+  const unmarked = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+  assert.deepEqual([unmarked.ok, unmarked.reason.split(":")[0], unmarked.reason.includes("seeing-illusions")], [false, "WILDPATH.COMMON.NotMarked", false]);
 });
 
 test("an aimed push (push.choose): the authority checks its landing again and passes options.pushTo; none or a far one is refused", async t => {
@@ -5297,6 +10412,61 @@ test("an aimed push (push.choose): the authority checks its landing again and pa
   assert.deepEqual([blocked.ok, blocked.reason], [false, "WILDPATH.PUSH.Blocked"]);
   const beside = await use({push: {point: {x: 160, y: 260}}});
   assert.equal(beside.ok, true, `a landing whose way passes beside it: ${beside.reason}`);
+});
+
+test("a throw (push.thrown, Fling, Q42): the creatures on its landing are targets too, each saving, unchosen; the thrown one still held and small enough", async t => {
+  const definition = {schemaVersion: 1, id: "action:fling", label: "Fling", costs: {allOf: []},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, sourceCondition: "grappled",
+      maxSize: "large"}, save: {ability: "agility", dc: {value: 25}},
+    damage: [{id: "fling", expression: {type: "dice", number: 4, faces: 8}, damageType: "bludgeoning", saveOutcomePolicy: {success: "half", failure: "full"}}],
+    effects: [{id: "prone", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}],
+    push: {distance: 60, choose: "space", thrown: true, seen: true}};
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.deepEqual(validateActionDefinition({...definition, push: {distance: 60, thrown: true}}).errors.map(error => error.path), ["push.thrown"]);
+  assert.deepEqual(validateActionDefinition({...definition, push: {...definition.push, on: "failure"}}).errors.map(error => error.path), ["push.on"],
+    "a throw only on a failed save is refused, not ignored");
+  assert.deepEqual(validateActionDefinition({...definition, targetChoice: {from: "creatures", range: 30}}).errors.map(error => error.path),
+    ["push.choose"], "an aimed push on a creature picked after its offer");
+  const fixture = syntheticRuntimeFixture(t, definition);
+  Object.assign(fixture.scene.grid, {getTopLeftPoint: ({i, j}) => ({x: i * 50, y: j * 50}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 50 * 5})});
+  fixture.scene.walls = [];
+  const shaped = token => Object.assign(token, {
+    getCenterPoint: (at=token) => ({x: at.x + (25 * (token.width ?? 1)), y: at.y + (25 * (token.width ?? 1))}),
+    getOccupiedGridSpaceOffsets: (at=token) => Array.from({length: (token.width ?? 1) ** 2}, (_, n) =>
+      ({i: Math.floor(at.x / 50) + (n % (token.width ?? 1)), j: Math.floor(at.y / 50) + Math.floor(n / (token.width ?? 1))}))});
+  for ( const token of fixture.scene.tokens ) shaped(token);
+  // An ally standing where the creature is thrown: a Huge one the kraken does not hold.
+  const ally = withFoundryActorSystem(fakeActor("ally", {system: targetActorSystem()}));
+  const allyToken = shaped(Object.assign(fakeTokenDocument({id: "ally-token", actor: ally, scene: fixture.scene, offset: {i: 6, j: 0}}),
+    {width: 3, height: 3}));
+  Object.assign(ally, {uuid: `${allyToken.uuid}.Actor.ally`, isToken: true, token: allyToken, tokens: [allyToken]});
+  fixture.scene.tokens.push(allyToken);
+  const fromFixture = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => ((ref === ally.uuid) ? ally : fromFixture(ref));
+  const use = (point=null) => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game,
+    intent: {...fixture.intent, ...(point ? {push: {point}} : {})}});
+  const previous = globalThis.game;
+  globalThis.game = {i18n: {localize: key => key, format: key => key}};
+  t.after(() => { globalThis.game = previous; });
+  assert.equal((await use({x: 310, y: 10})).reason, "WILDPATH.COMMON.NotHeld", "not held by the kraken");
+  fixture.targetActor.effects = [{id: "grab", statuses: new Set(["grappled"]), flags: {wildpath: {conditionEffect: {sourceRef: fixture.sourceActor.uuid}}}}];
+  assert.equal((await use()).reason, "WILDPATH.PUSH.Place");
+  const open = await use({x: 210, y: 210});
+  assert.equal(open.ok, true, JSON.stringify(open.reason));
+  assert.deepEqual([open.options.targets.map(target => target.tokenId), open.options.pushTo], [["target-token"], {tokenId: "target-token", x: 200, y: 200}]);
+  const onAlly = await use({x: 310, y: 10});
+  assert.equal(onAlly.ok, true, JSON.stringify(onAlly.reason));
+  assert.deepEqual(onAlly.options.targets.map(target => target.tokenId), ["target-token", "ally-token"],
+    "the ally where it lands saves too, though Huge, not held and not chosen");
+  assert.equal(onAlly.options.pushTo.x, 250, "the thrown creature ends beside it");
+  const planned = planStagedActionResolution({...onAlly.options, services: onAlly.services});
+  assert.notEqual(planned.state.status, "failed", JSON.stringify(planned.state.trace?.at?.(-1) ?? planned.state.failure ?? null));
+  assert.deepEqual(planned.state.pendingRequests.filter(request => request.payload?.rollKind === "save")
+    .map(request => request.payload.targets.map(target => target.tokenId ?? target.target?.tokenId)), [["target-token"], ["ally-token"]], "each makes its own save");
+  assert.equal((await use({x: 960, y: 10})).reason, "WILDPATH.PUSH.OutOfRange", "beyond 60 feet of the kraken");
+  Object.assign(fixture.targetToken, {width: 3, height: 3});
+  assert.equal((await use({x: 210, y: 210})).reason, "WILDPATH.COMMON.TargetTooLarge", "the thrown creature is Huge");
 });
 
 test("shared healing (a Trigger of kind shared-healing: Life Bond, homebrew): a summoned creature near its healed summoner shares the healing", async t => {
@@ -5362,9 +10532,101 @@ for ( const hiddenOrDead of ["hidden", "dead"] ) test(`healing one creature an a
   if ( hiddenOrDead === "hidden" ) fixture.farToken.hidden = true;
   else fixture.far.statuses = new Set(["dead"]);
   const record = await declaredRecord(fixture.game, {...fixture.intent, area: {points: [{x: 75, y: 25}, {x: 125, y: 25}]}});
-  assert.deepEqual(record.options.targets.map(target => target.tokenId), ["target-token", "far-token"], "both in the area");
-  assert.deepEqual([fixture.targetActor.system.resources.health.value, fixture.far.system.resources.health.value], [29, 24],
+  // Live 9: a dead creature is an object, so the area passes it by (no save, no damage); a hidden one is still in it.
+  const dead = hiddenOrDead === "dead";
+  assert.deepEqual(record.options.targets.map(target => target.tokenId), dead ? ["target-token"] : ["target-token", "far-token"],
+    dead ? "the dead creature is not in the area" : "both in the area");
+  assert.deepEqual([fixture.targetActor.system.resources.health.value, fixture.far.system.resources.health.value], [29, dead ? 30 : 24],
     "the only creature it may go to takes it unasked: 30 less 6, then 5");
+});
+
+/**
+ * A 25-foot wall over the target and the bystander, its targeting `extra` (a refinementPolicy); `prepare` changes the fixture.
+ * The plan, its target refinement request (if any) and a resume answering it with `decisions` (by Token id).
+ */
+async function chosenAreaPlan(t, extra, prepare=() => {}) {
+  const fixture = areaFixture(t, {shape: "wall", size: 25});
+  Object.assign(fixture.action.system.definition.targeting, extra);
+  prepare(fixture);
+  const resolved = await foundryActionIntentToStagedOptions({intent: {...fixture.intent, area: {points: [{x: 75, y: 25}, {x: 125, y: 25}]}},
+    senderUserId: "player-a", game: fixture.game});
+  assert.equal(resolved.ok, true, resolved.reason);
+  const planned = planStagedActionResolution({...resolved.options, services: resolved.services});
+  const request = planned.state.pendingRequests.find(entry => entry.type === RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT) ?? null;
+  const idOf = tokenId => request.payload.candidates.find(candidate => candidate.target?.tokenId === tokenId)?.id;
+  const answer = decisions => resumeStagedActionResolution({state: planned.state, services: resolved.services, response: {resolutionId: planned.state.id,
+    requestId: request.id, type: request.type, value: {decisions: decisions.map(([operation, tokenId]) => ({operation,
+      targetId: idOf(tokenId) ?? tokenId}))}}});
+  const plans = (state, type) => state.mutationPlans.filter(entry => entry.type === type).map(entry => [entry.target.tokenId, entry.plan.to]);
+  return {fixture, planned, request, answer, plans, services: resolved.services};
+}
+
+test("each creature of its user's choice in an area (refinementPolicy.requiresSelection, Q105 (b)): asked, all ticked; those left out are spared", async t => {
+  const plain = await chosenAreaPlan(t, {});
+  assert.equal(plain.request, null, "a plain area asks no one: every creature in it");
+  const {request, answer, plans} = await chosenAreaPlan(t, {refinementPolicy: {requiresSelection: true}});
+  const chooser = projectPendingRequestPayloadForChooser(request.type, request.payload);
+  assert.deepEqual(chooser.candidates.map(candidate => [candidate.target.tokenId, candidate.selected]),
+    [["target-token", true], ["far-token", true]], "its user is asked, every creature in it ticked at first");
+  const spared = answer([["deselect", "target-token"]]);
+  assert.equal(spared.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(spared.state.errors));
+  assert.deepEqual(plans(spared.state, "durabilityDamage"), [["far-token", 24]], "the creature left out takes nothing");
+  const none = answer([["deselect", "target-token"], ["deselect", "far-token"]]);
+  assert.deepEqual([none.state.status, plans(none.state, "durabilityDamage")], [RESOLUTION_STATE_STATUS.READY_TO_COMMIT, []],
+    "every creature left out: it still happens");
+  assert.equal(answer([["deselect", "source-token"]]).ok, false, "one not in the area is refused");
+  const empty = await chosenAreaPlan(t, {refinementPolicy: {requiresSelection: true}}, fixture => {
+    for ( const actor of [fixture.targetActor, fixture.far] ) actor.statuses = new Set(["dead"]);
+  });
+  assert.deepEqual([empty.request, empty.planned.state.status], [null, RESOLUTION_STATE_STATUS.READY_TO_COMMIT],
+    "an area that caught no one asks no one");
+  // Slow: "up to six creatures of your choice" - at most that many (here one) stay chosen.
+  const one = await chosenAreaPlan(t, {count: 1, refinementPolicy: {requiresSelection: true}});
+  assert.equal(one.answer([]).ok, false, "both left chosen: too many");
+  assert.deepEqual(plans(one.answer([["deselect", "far-token"]]).state, "durabilityDamage"), [["target-token", 24]]);
+});
+
+test("each creature of a player's choice in an area: a GM-hidden one is not offered to the player and stays chosen", async t => {
+  const hidden = fixture => {
+    fixture.farToken.hidden = true;
+    fixture.sourceActor.hasPlayerOwner = true;
+  };
+  const {request, answer, plans} = await chosenAreaPlan(t, {refinementPolicy: {requiresSelection: true}}, hidden);
+  const chooser = projectPendingRequestPayloadForChooser(request.type, request.payload);
+  assert.deepEqual(chooser.candidates.map(candidate => candidate.target.tokenId), ["target-token"], "not listed, not even unnamed");
+  assert.deepEqual(plans(answer([["deselect", "target-token"]]).state, "durabilityDamage"), [["far-token", 24]], "still caught");
+  const gm = await chosenAreaPlan(t, {refinementPolicy: {requiresSelection: true}}, fixture => { fixture.farToken.hidden = true; });
+  assert.deepEqual(projectPendingRequestPayloadForChooser(gm.request.type, gm.request.payload).candidates
+    .map(candidate => candidate.target.tokenId), ["target-token", "far-token"], "the GM's creature's choice lists it");
+});
+
+test("an area's from: \"area\" healing goes to a creature it covered, chosen or not, though none was chosen (Land's Aid, Q77, Q105 (b))", async t => {
+  const aid = fixture => {
+    fixture.action.system.definition.healing = [{id: "aid", healingType: "healing", expression: {type: "constant", value: 5},
+      appliesTo: {from: "area"}}];
+    fixture.targetActor.statuses = new Set(["dead"]);
+    fixture.far.system.resources.health.value = 20;
+  };
+  const {answer, plans} = await chosenAreaPlan(t, {refinementPolicy: {requiresSelection: true}}, aid);
+  const spared = answer([["deselect", "far-token"]]);
+  assert.equal(spared.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(spared.state.errors));
+  assert.deepEqual([plans(spared.state, "durabilityDamage"), plans(spared.state, "durabilityHealing")], [[], [["far-token", 25]]],
+    "the only living creature in it was left out: no damage, and it regains 5");
+  // Gated on a failed save, it is earned and received only by a target that failed it, never by one left out.
+  const gated = await chosenAreaPlan(t, {refinementPolicy: {requiresSelection: true}}, fixture => {
+    aid(fixture);
+    fixture.targetActor.statuses = new Set();
+    fixture.targetActor.system.resources.health.value = 20;
+    Object.assign(fixture.action.system.definition, {damage: [], save: {ability: "agility", dc: {value: 13}}});
+    fixture.action.system.definition.healing[0].saveOutcomePolicy = "failure";
+  });
+  const saving = gated.answer([["deselect", "far-token"]]).state;
+  const save = saving.pendingRequests.find(entry => entry.payload?.rollKind === "save");
+  const roll = save.payload.rollRequest;
+  const saved = resumeStagedActionResolution({state: saving, services: gated.services, response: {resolutionId: saving.id,
+    requestId: save.id, type: save.type, value: {requestId: roll.id, resolutionId: saving.id, type: roll.type, natural: 1, total: 1}}}).state;
+  assert.deepEqual([saved.pendingRequests.map(entry => entry.type), plans(saved, "durabilityHealing")], [[], [["target-token", 25]]],
+    "the target that failed takes it unasked; the creature left out is not offered");
 });
 
 test("an Action that may damage its own creature (a choice adding sourceDamage) plans and commits on the caster too", async t => {
@@ -5453,4 +10715,184 @@ test("a potion is drunk by a user with no Token the authority sees: its range ne
   assert.equal(planned.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(planned.state.errors));
   assert.deepEqual(planned.state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target.target.actorId),
     ["source-model"], "Hasted on its drinker");
+});
+
+// Gap-analysis multi-area: one use placing several lasting areas (`persistence.count`), each moved in turn (`moveArea.each`).
+const SPHERE = {...BURNING, id: "action:sphere-discharge", targeting: {type: "single", notSelf: true}};
+
+test("a use placing several lasting areas makes each a Region of its own from its own clicks, its creatures hit once", async t => {
+  const {scene, game, intent, targetActor, far, player} = lastingAreaFixture(t, {on: ["area.entered"], action: SPHERE,
+    persistence: {count: 2, budget: {springs: 1}}});
+  const refused = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 125, y: 25}]}}, senderUserId: "player-a", game});
+  assert.equal(refused.ok, false, "two areas need two placements");
+  const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}], more: [[{x: 275, y: 25}]]}});
+  assert.equal(declared.ok, true, JSON.stringify(declared));
+  assert.deepEqual(scene.regions.map(region => region.flags.wildpath.area.fields.length), [9, 9], "two Regions, one at each click");
+  assert.notDeepEqual(scene.regions[0].flags.wildpath.area.fields, scene.regions[1].flags.wildpath.area.fields);
+  assert.deepEqual([targetActor.system.resources.health.value, far.system.resources.health.value], [24, 24], "each burst hits its own creature");
+  // Both on one spot: a creature in both is still one target.
+  const twice = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 125, y: 25}], more: [[{x: 125, y: 25}]]}},
+    senderUserId: "player-a", game});
+  assert.deepEqual([twice.ok, twice.options.targets.map(target => target.tokenId), twice.options.persistentArea.more.length],
+    [true, ["target-token"], 1]);
+});
+
+test("a creature in a later area of a use placing several is judged for cover from that area's own origin", async t => {
+  const blast = {...fortitudeBlast("agility"), range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {count: 2, duration: {unit: "round", value: 10}}}};
+  const {scene, game, intent} = syntheticRuntimeFixture(t, blast);
+  scene.tokens.get = id => scene.tokens.find(token => token.id === id);
+  // A low wall only between the first area's origin (field 5,3, empty) and the target's top corners (Half Cover), the
+  // target at (1,0) standing in the second area (2,0).
+  walled(t, scene, (a, b) => (a.x === 275) && (a.y === 175) && (b.y < 10));
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game,
+    intent: {...intent, area: {points: [{x: 275, y: 175}], more: [[{x: 125, y: 25}]]}}});
+  assert.equal(resolved.ok, true, resolved.reason);
+  assert.deepEqual([resolved.options.targets.map(target => target.tokenId), resolved.options.context.cover ?? [],
+    resolved.options.save?.modifiersByTarget?.["target-token"] ?? 0], [["target-token"], [], 0], "no cover from its own sphere");
+});
+
+test("a creature's several areas move each in turn (moveArea.each), named by Region; a moved piece springs on a creature, not on its caster", async t => {
+  const {scene, sourceToken, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"],
+    action: SPHERE, persistence: {count: 2, budget: {springs: 1}}});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}], more: [[{x: 275, y: 25}]]}});
+  const [first, second] = scene.regions;
+  const fieldsOf = token => createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(token).footprint.fields;
+  const health = targetActor.system.resources.health.value;
+  // The first onto its caster (spared: not sprung), the second onto the target (sprung and gone).
+  await areas.move({options: {areaMove: [{sceneId: scene.id, regionId: first.id, fields: fieldsOf(sourceToken)},
+    {sceneId: scene.id, regionId: second.id, fields: fieldsOf(targetToken)}]}});
+  assert.equal(targetActor.system.resources.health.value, health - 4, "the creature it reached takes its discharge");
+  assert.deepEqual(scene.regions.map(region => region.id), [first.id], "the second sprang once and ended; the first still stands");
+  assert.deepEqual(first.flags.wildpath.area.fields, fieldsOf(sourceToken));
+
+  // Its Action: each sent Region placed by its own clicks, within its distance.
+  const mover = {schemaVersion: 1, id: "action:move-spheres", label: "Move Spheres", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION,
+    amount: 1}]}, targeting: {type: "none"}, moveArea: {of: "action:sphere", distance: 30, each: true}};
+  const moving = syntheticRuntimeFixture(t, mover);
+  moving.scene.grid.measurePath = ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 50 * 5});
+  const sphere = (id, fields) => ({id, flags: {wildpath: {area: {actionDefinitionId: "action:sphere", sourceActorRef: moving.sourceActor.uuid,
+    topology: "square", fields, shape: "radial", size: 5, persistence: {}}}}});
+  moving.scene.regions = [sphere("a", [{x: 3, y: 3}]), sphere("b", [{x: 6, y: 6}])];
+  const use = moves => foundryActionIntentToStagedOptions({senderUserId: "player-a", game: moving.game,
+    intent: {...moving.intent, area: {points: moves[0]?.points ?? [], moves}}});
+  const moved = await use([{regionId: "a", points: [{x: 225, y: 225}]}, {regionId: "b", points: [{x: 375, y: 375}]}]);
+  assert.equal(moved.ok, true, moved.reason);
+  assert.deepEqual(moved.options.areaMove.map(entry => [entry.regionId, entry.fields.length]), [["a", 9], ["b", 9]]);
+  assert.equal((await use([{regionId: "b", points: [{x: 375, y: 375}]}])).options.areaMove.length, 1, "one left where it is");
+  for ( const [moves, why] of [[[{regionId: "a", points: [{x: 225, y: 225}]}, {regionId: "a", points: [{x: 225, y: 225}]}], "one twice"],
+    [[{regionId: "z", points: [{x: 225, y: 225}]}], "not its own"], [[], "none"],
+    [[{regionId: "a", points: [{x: 225, y: 225}]}, {regionId: "b", points: [{x: 675, y: 675}]}], "one too far"]] ) {
+    assert.equal((await use(moves)).ok, false, why);
+  }
+  // Without each, its first area moves by the plain clicks, as before.
+  delete mover.moveArea.each;
+  const plain = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: moving.game,
+    intent: {...moving.intent, area: {points: [{x: 225, y: 225}]}}});
+  assert.deepEqual([plain.ok, plain.options?.areaMove?.regionId], [true, "a"], plain.reason);
+});
+
+test("a lasting area's count and moveArea.each are validated; a trigger may use a token its Action's choice binds", () => {
+  const area = (persistence, extra={}) => ({schemaVersion: 1, id: "action:a", label: "A", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {triggers: [{on: ["area.entered"], action: BURNING}], ...persistence}}, ...extra});
+  const paths = definition => validateActionDefinition(definition).errors.map(error => error.path);
+  const chosen = {configuration: [{id: "pieces", type: "number", min: 1, max: 4, effects: [{type: "bindChoice"}]}]};
+  assert.deepEqual([paths(area({count: 3})), paths(area({count: "{{pieces}}"}, chosen))], [[], []]);
+  for ( const count of [0, 1.5, "{{pieces}}", "three"] ) assert.deepEqual(paths(area({count})), ["area.persistence.count"], `count ${count}`);
+  // No more than the sanitizer passes on (MAX_AREA_PLACEMENTS), so a use is never refused after every click.
+  const most = max => ({configuration: [{...chosen.configuration[0], max}]});
+  assert.deepEqual([paths(area({count: 21})), paths(area({count: 22})), paths(area({count: "{{pieces}}"}, most(22))),
+    paths(area({count: "{{pieces}}"}, most(undefined)))], [[], ["area.persistence.count"], ["area.persistence.count"], ["area.persistence.count"]]);
+  assert.equal(sanitizeActionIntentPayload({area: {points: [{x: 0, y: 0}], more: Array.from({length: 25}, () => [{x: 0, y: 0}])}})
+    .area.more.length, 20, "the sanitizer passes on the 20 others a count of 21 sends");
+  assert.deepEqual(paths({...area({count: 2}), area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {count: 2}}}),
+    ["area.persistence.count"], "an emanation surrounds one creature");
+  const table = {...BURNING, damage: [{...BURNING.damage[0], expression: {type: "table", key: {type: "constant", value: "{{pieces}}"},
+    rows: {1: {type: "dice", number: 4, faces: 12}}}}]};
+  const keyed = {triggers: [{on: ["area.entered"], action: table}]};
+  assert.deepEqual([paths(area(keyed, chosen)), paths(area(keyed))], [[], ["area.persistence.triggers.0.action"]],
+    "bound by its choice, else no number");
+  const mover = each => ({schemaVersion: 1, id: "action:m", label: "M", costs: {allOf: []}, targeting: {type: "none"},
+    moveArea: {of: "action:a", distance: 30, each}});
+  assert.deepEqual([paths(mover(true)), paths(mover(undefined)), paths(mover("yes"))], [[], [], ["moveArea"]]);
+});
+
+test("an automatic Action on several creatures, one left out behind Total Cover, still reaches the others", async t => {
+  const {sourceActor, sourceToken, targetActor, far, automation} = lastingAreaFixture(t);
+  targetActor.statuses = new Set(["coverTotal"]);
+  sourceActor.items = [triggerFeature("burst", {event: "creature.died", around: {radius: 25, affects: "others"}})];
+  const before = far.system.resources.health.value;
+  await automation.dispatch("creature.died", {actor: sourceActor, token: sourceToken});
+  assert.equal(far.system.resources.health.value, before - 4, "its count follows the creature left out, not every one given");
+});
+
+test("targeting.within: a target a bolt leaps to is judged for cover from the other targets too, not only its user (Chain Lightning)", async t => {
+  const chain = {...fortitudeBlast("agility"), id: "action:runtime-chain", range: {type: "ranged", normal: {value: 30, unit: "ft"}},
+    targeting: {type: "multiple", required: true, count: 2, within: {anchor: "first-target", feet: 30}}};
+  const {scene, game, intent, sourceToken} = syntheticRuntimeFixture(t, chain);
+  const far = withFoundryActorSystem(fakeActor("far-model", {system: targetActorSystem(30, 30)}));
+  const farToken = fakeTokenDocument({id: "far-token", actor: far, scene, offset: {i: 5, j: 0}});
+  Object.assign(far, {uuid: `${farToken.uuid}.Actor.far-model`, isToken: true, token: farToken, tokens: [farToken]});
+  scene.tokens.push(farToken);
+  const resolveFirst = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => (ref === far.uuid ? far : resolveFirst(ref));
+  const both = {...intent, targetRefs: [...intent.targetRefs, {actorRef: far.uuid, tokenId: farToken.id, sceneId: scene.id}]};
+  const resolve = () => foundryActionIntentToStagedOptions({intent: both, senderUserId: "player-a", game});
+  // A wall between its user (column 0) and the far creature (column 5) alone, not between the two targets.
+  walled(t, scene, (a, b) => (Math.min(a.x, b.x) < 50) && (Math.max(a.x, b.x) > 250));
+  assert.equal(actionCover({definition: chain, sourceToken, targetToken: farToken}), "total", "from its user: Total Cover");
+  const leaping = await resolve();
+  assert.equal(leaping.ok, true, leaping.reason);
+  assert.deepEqual((leaping.options.context.cover ?? []).map(entry => entry.degree), [], "none from the first target");
+  // Walls between its user and every target: no first target to leap from.
+  walled(t, scene, (a, b) => Math.min(a.x, b.x) < 50);
+  assert.equal((await resolve()).ok, false, "refused: Total Cover from its user for each");
+});
+
+test("a giver-paid zero-HP rule (Gift of the Protectors) registers its giver to commit on, and an outright kill passes it over", async t => {
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-gift"});
+  const sourceActor = fakeActor("gift-foe", {system: actorSystem()});
+  const ally = fakeActor("gift-ally", {system: targetActorSystem(5, 20)});
+  // documentName "Actor", as a real Actor has, so the effect's sourceRef reads as its giver.
+  const warlock = Object.assign(fakeActor("gift-warlock", {system: {...actorSystem(), pools: [{id: "protect", value: 1, max: 1}]}}),
+    {documentName: "Actor"});
+  ally.effects = [{uuid: `${ally.uuid}.ActiveEffect.name`, name: "Name", flags: {wildpath: {conditionEffect: {sourceRef: warlock.uuid}}},
+    system: {ruleElements: [{type: "Trigger", data: {event: "health.zero",
+      zeroHp: {mode: "set", hitPoints: 1, pool: "protect", poolOf: "source", endsEffect: false, notOn: ["killed"]}}}]}}];
+  const sourceToken = fakeTokenDocument({id: "gift-foe", actor: sourceActor, scene, offset: {i: 0, j: 0}});
+  const allyToken = fakeTokenDocument({id: "gift-ally", actor: ally, scene, offset: {i: 1, j: 0}});
+  sourceActor.tokens = [sourceToken];
+  ally.tokens = [allyToken];
+  scene.tokens = [sourceToken, allyToken];
+  const previous = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = ref => [sourceActor, ally, warlock].find(actor => actor.uuid === ref) ?? null;
+  t.after(() => { if ( previous === undefined ) delete globalThis.fromUuidSync; else globalThis.fromUuidSync = previous; });
+  const resolve = extra => {
+    const action = actionItem({...meleeStrikeDefinition(), id: `action:gift-${Object.keys(extra).length}`, ...extra}, sourceActor);
+    return foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: {actorRef: sourceActor.uuid, actionRef: action.uuid,
+      targetRefs: [{actorRef: ally.uuid, tokenId: allyToken.id, sceneId: scene.id}]},
+      game: fakeGame({actors: [sourceActor, ally, warlock], scenes: [scene]}), persistencePort: createTestDocumentPersistenceAdapter()});
+  };
+  const resolved = await resolve({});
+  assert.equal(resolved.ok, true, resolved.reason);
+  assert.equal(resolved.options.durability.zeroHpByTarget?.[allyToken.id]?.payment?.payerRef, warlock.uuid);
+  assert.equal(resolved.options.targetActors[warlock.uuid], warlock, "its giver is a payer the commit can pay on");
+  const killing = await resolve({killsAtZero: true});
+  assert.equal(killing.ok, true, killing.reason);
+  assert.equal(killing.options.durability.zeroHpByTarget, undefined, "killed outright: not kept up");
+  assert.equal(killing.options.targetActors[warlock.uuid], undefined);
+});
+
+test("a saver's d20 floor (Trance of Order: minimum-natural on save) rides its save input by Token, beside its bonus", () => {
+  const floor = domains => ({schemaVersion: 1, id: "d20-floor", type: "RollOutcome", data: {domains, outcome: "minimum-natural", threshold: 10}});
+  const prepared = rules => {
+    const targetActor = {system: {abilities: {agility: {value: 14}}}, getStatistic: () => ({totalModifier: 0}), getRollModes: () => [],
+      getRollOutcomes: (domains, options) => rollOutcomesFromRuleElements([{ruleElements: rules}], {domains, ...options})};
+    const save = {};
+    prepareTargetSave(save, "token-sorcerer", {definition: {save: {ability: "agility"}}, targetActor, targetSystem: targetActor.system, game: {}});
+    return save;
+  };
+  const floored = prepared([floor(["save"])]);
+  assert.deepEqual([floored.naturalMinimumByTarget, floored.modifiersByTarget], [{"token-sorcerer": 10}, {"token-sorcerer": 2}]);
+  assert.equal(prepared([floor(["save.might"])]).naturalMinimumByTarget, undefined, "another ability's save");
 });

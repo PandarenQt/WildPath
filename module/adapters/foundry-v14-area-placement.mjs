@@ -1,6 +1,7 @@
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { AREA_SHAPES, createCubeFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst, previewSourceBoundaryArea, selectSourceBoundaryOrigin } from "../helpers/tactical-areas.mjs";
 import { createReachFootprint, footprintDistance } from "../helpers/grid-footprints.mjs";
+import { deadCreature } from "./foundry-v14-creature-tokens.mjs";
 // The JS area helpers infer narrow default types; these are the only places their shapes are asserted.
 const radialFootprint = createRadialFootprint;
 const selectOrigin = selectSourceBoundaryOrigin;
@@ -13,6 +14,20 @@ const cornersAgainst = cubeCornersAgainst;
 export function areaClickCount(definition) {
     const shape = definition.area?.shape;
     return shape === AREA_SHAPES.EMANATION ? 0 : (((shape === AREA_SHAPES.RADIAL) || (shape === AREA_SHAPES.CUBE)) ? 1 : 2);
+}
+/**
+ * How many lasting areas one use places (`persistence.count`, bound by its choice by now: a Ring of Shooting Stars'
+ * spheres), each by its own clicks; 1 without one.
+ */
+export function areaPlacementCount(definition) {
+    const count = Math.trunc(Number(definition.area?.persistence?.count));
+    return (count > 1) ? count : 1;
+}
+/** The lang key telling the player how to place this area: a wall starts on any field in range, a cone or line on the caster's edge. */
+export function areaPlacementHint(definition) {
+    if (areaClickCount(definition) === 1)
+        return "WILDPATH.AREA.PlaceRadial";
+    return definition.area?.shape === AREA_SHAPES.WALL ? "WILDPATH.AREA.PlaceWall" : "WILDPATH.AREA.PlaceFromEdge";
 }
 /**
  * The grid fields an area Action covers, from the canvas points that placed it. The client's preview and the
@@ -48,9 +63,10 @@ export function foundryAreaFootprint({ definition, sourceToken, points }) {
     const source = sourceResult.footprint;
     const shape = definition.area?.shape;
     const size = Number(definition.area?.size?.value) || 0;
-    // An emanation surrounds the caster; its own fields are not part of it.
+    // An emanation surrounds the caster; its own fields are not part of it, unless it `includesSpace` (areaFields).
     if (shape === AREA_SHAPES.EMANATION) {
-        const fields = reachFootprint({ source, reachDistance: size, gridDistance }).fields;
+        const fields = reachFootprint({ source, reachDistance: size, gridDistance,
+            includeOccupied: definition.area?.persistence?.includesSpace === true }).fields;
         return { ok: true, footprint: { topology, fields, shape } };
     }
     const [first, second] = points;
@@ -64,7 +80,9 @@ export function foundryAreaFootprint({ definition, sourceToken, points }) {
         if (Number.isFinite(range) && (footprintDistance(source, { topology, fields: [fieldResult.field] }) * gridDistance > range)) {
             return { ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin" };
         }
-        return { ok: true, footprint: radialFootprint({ topology, origin: fieldResult.field, radiusDistance: size, gridDistance }) };
+        // With a `width`, a hollow ring or globe of that thickness (createRadialFootprint).
+        return { ok: true, footprint: radialFootprint({ topology, origin: fieldResult.field, radiusDistance: size, gridDistance,
+                widthDistance: Number(definition.area?.width?.value) || 0 }) };
     }
     if (shape === AREA_SHAPES.CUBE)
         return cubeFootprint({ definition, adapter, source, point: first, topology, size, gridDistance });
@@ -111,7 +129,13 @@ function cubeFootprint({ definition, adapter, source, point, topology, size, gri
         const footprint = best ? cube(best) : null;
         return footprint ? { ok: true, footprint } : { ok: false, code: "UnsupportedShape", reason: "Cubes need a square grid.", needs: "origin" };
     }
-    const corner = cube({ x: clicked.x - Math.floor((side - 1) / 2), y: clicked.y - Math.floor((side - 1) / 2) });
+    // An odd cube is centered on the clicked field; an even one has no center field, so it is centered on the grid
+    // corner nearest the click (a square vertex x, y is the top-left corner of field x, y).
+    const vertexResult = (side % 2) ? null : adapter.pointToVertex(point);
+    if (vertexResult && (!vertexResult.ok || !vertexResult.vertex))
+        return { ok: false, code: "OffGrid", reason: "That point is not on the grid.", needs: "origin" };
+    const corner = cube(vertexResult?.vertex ? { x: vertexResult.vertex.x - (side / 2), y: vertexResult.vertex.y - (side / 2) }
+        : { x: clicked.x - ((side - 1) / 2), y: clicked.y - ((side - 1) / 2) });
     // Its point (the clicked field) decides its height (areaHeights).
     const footprint = corner ? { ...corner, point: clicked } : null;
     if (!footprint)
@@ -140,20 +164,27 @@ function wallFootprint({ definition, adapter, source, points, topology, size, gr
     const end = field(points[1]);
     if (!end)
         return { ok: false, code: "BadDirection", reason: "That direction is not on the grid.", needs: "direction" };
-    const footprint = createWall({ topology, start, end, length: Math.max(1, Math.round(size / gridDistance)) });
+    // `width` feet thick (Tsunami's 50), at least one field.
+    const thickness = Math.max(1, Math.round((Number(definition.area?.width?.value) || 0) / gridDistance));
+    const footprint = createWall({ topology, start, end, length: Math.max(1, Math.round(size / gridDistance)), thickness });
     return footprint ? { ok: true, footprint } : { ok: false, code: "UnsupportedShape", reason: "Walls need a square grid.", needs: "origin" };
 }
+/** Every Token on the caster's Scene and Level that any field of `footprint` touches, dead ones and the caster included. */
+export function foundryAreaTokens({ sourceToken, footprint }) {
+    const scene = sourceToken.parent;
+    const candidates = createFoundryV14TacticalGridAdapter({ scene }).resolveAreaTargetCandidates({ footprint, sourceToken });
+    return candidates.candidates.map(candidate => scene.tokens.get(String(candidate.metadata?.foundry?.tokenId))).filter(Boolean);
+}
 /**
- * Every Token on the caster's Scene and Level that any covered field touches, the caster included, and (given its
- * `definition`) within the heights the area reaches (areaHeights).
+ * Every Token on the caster's Scene and Level that any covered field touches, the caster included (not an emanation's), and
+ * (given its `definition`) within the heights the area reaches (areaHeights). Not a dead creature: it is an object (deadCreature).
  */
 export function foundryAreaTargetTokens({ sourceToken, footprint, definition = null }) {
     const scene = sourceToken.parent;
-    const tokensOn = (covered) => {
-        const candidates = createFoundryV14TacticalGridAdapter({ scene }).resolveAreaTargetCandidates({ footprint: covered, sourceToken });
-        return candidates.candidates.map(candidate => scene.tokens.get(String(candidate.metadata?.foundry?.tokenId))).filter(Boolean);
-    };
-    const tokens = tokensOn(footprint);
+    const tokensOn = (covered) => foundryAreaTokens({ sourceToken, footprint: covered });
+    // Its `includesSpace` covers the caster's own cells for those sharing them, never for the caster itself (areaCovers).
+    const tokens = tokensOn(footprint).filter(token => !deadCreature(token.actor)
+        && !((definition?.area?.shape === AREA_SHAPES.EMANATION) && (token.id === sourceToken.id)));
     if (!definition)
         return tokens;
     const gridDistance = Number(scene.grid?.distance) || 5;
@@ -197,7 +228,7 @@ function aimedTilt({ footprint, sourceToken, scene, gridDistance, heightOn }) {
 }
 /**
  * How high an area reaches, in feet. On a grid, 2024's 3D areas count cubes as distance does: a Sphere reaches its
- * radius above and below its point, a Cylinder its `area.height` up from it (a circle, height 0, stays on it), a Cube
+ * radius above and below its point, a Cylinder its `area.height` up from it (down when negative; a circle, height 0, lies on the ground), a Cube
  * its side up from it. From its caster (a cone, a line, an emanation, a Cube "originating from you") it is level with
  * the caster. A point is as high as the creature standing on it (`pointHeight`), else the ground.
  * A cone or line aimed up or down tilts (aimedTilt).
@@ -218,8 +249,13 @@ export function areaHeights({ definition, sourceToken, pointHeight = 0, gridDist
         const base = (definition.range?.type === "self") ? caster : pointHeight;
         return { bottom: base, top: base + size };
     }
+    // A circle (height 0) lies on the ground, even aimed at a flying creature's field (Earthquake).
+    if ((height != null) && (Number(height) === 0))
+        return { bottom: 0, top: 0 };
+    // shortcut: a negative height reaches down from its point (Control Water's whirlpool, 25 feet deep), no rule settles it;
+    // upgrade if an owner ruling says otherwise.
     if (height != null)
-        return { bottom: pointHeight, top: pointHeight + Number(height) };
+        return { bottom: pointHeight + Math.min(0, Number(height)), top: pointHeight + Math.max(0, Number(height)) };
     // A wall without a height reaches up without end; a Sphere both ways.
     return (shape === AREA_SHAPES.WALL) ? { bottom: pointHeight, top: Infinity } : { bottom: pointHeight - size, top: pointHeight + size };
 }

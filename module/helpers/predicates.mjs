@@ -5,6 +5,7 @@
  * early target and inventory foundations while keeping future Predicate/RuleElement work aligned
  * around one representation.
  */
+import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
 
 export const PREDICATE_CODES = Object.freeze({
   OK: "OK",
@@ -27,9 +28,11 @@ const PREDICATE_KEYS = new Set([
   "atLeast",
   "poolEmpty",
   "poolBelowMax",
+  "poolLeft",
   "bloodied",
   "wearing",
-  "hasFeature"
+  "hasFeature",
+  "related"
 ]);
 
 /* -------------------------------------------- */
@@ -61,6 +64,7 @@ export function evaluatePredicate(predicate, context={}) {
     if ( result.code === PREDICATE_CODES.INVALID ) return result;
     return result.ok ? fail("negated predicate matched") : pass();
   }
+  if ( "related" in predicate ) return evaluateRelated(predicate.related, context);
 
   const tests = [
     evaluateTags(predicate, context),
@@ -95,6 +99,36 @@ function evaluateAny(predicates, context) {
     failures.push(result.reason);
   }
   return fail(`none matched: ${failures.filter(Boolean).join("; ")}`);
+}
+
+/**
+ * `related: {creature, predicate}`: `predicate` holds for a related creature of the rule (related-creatures.mjs: `giver`, the
+ * creature that gave its effect; `summoner`, the one that summoned its creature), judged with that creature as `actor`
+ * (its features, pools, statistics, and its statuses as conditions). It fails when there is none; an unknown creature or
+ * a malformed inner predicate is invalid either way. Like `all`, `any` and `not`, it stands alone in its object.
+ */
+function evaluateRelated(related, context) {
+  if ( !isPlainObject(related) || !RELATED_CREATURES.includes(related.creature) || !isPredicateObject(related.predicate) ) {
+    return invalid(`Predicate 'related' must name a creature (${RELATED_CREATURES.join(", ")}) and a structured predicate.`);
+  }
+  const actor = relatedCreature(related.creature, context);
+  const result = evaluatePredicate(related.predicate, actor ? relatedContext(actor, context) : {});
+  return (actor || (result.code === PREDICATE_CODES.INVALID)) ? result : fail(`no ${related.creature}`);
+}
+
+/**
+ * `predicate` with each `related` part replaced by what it gives now in `context` (`{all: []}` holding, `{any: []}` not):
+ * for a predicate judged later where the rule's creature and carrier are not in its context (a reaction's trigger, judged
+ * on the event). An invalid part is kept, so it is still reported invalid.
+ */
+export function bindRelated(predicate, context={}) {
+  if ( Array.isArray(predicate) ) return predicate.map(entry => bindRelated(entry, context));
+  if ( !isPlainObject(predicate) ) return predicate;
+  if ( "related" in predicate ) {
+    const result = evaluateRelated(predicate.related, context);
+    return (result.code === PREDICATE_CODES.INVALID) ? predicate : (result.ok ? {all: []} : {any: []});
+  }
+  return Object.fromEntries(Object.entries(predicate).map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindRelated(value, context) : value]));
 }
 
 function evaluateTags(predicate, context) {
@@ -156,20 +190,26 @@ function evaluateAtLeast(predicate, context) {
     : fail(`${predicate.atLeast.path} was not at least ${predicate.atLeast.value}`);
 }
 
+/**
+ * `oneOf: {path, values}`: the value at `path` is one of `values`; or of the list at `valuesPath` in the same context, so
+ * two things a rule sees are compared (Rage of the Wilds' Wolf: an aura's bearer, `source.bearerTokenId`, among the
+ * attacker's allies, `attack.attackerAllies`).
+ */
 function evaluateOneOf(predicate, context) {
   if ( !("oneOf" in predicate) ) return pass();
-  if ( !isPlainObject(predicate.oneOf) || !("path" in predicate.oneOf) || !Array.isArray(predicate.oneOf.values) ) {
-    return invalid("Predicate 'oneOf' must include a path and values array.");
+  const {path, values, valuesPath} = isPlainObject(predicate.oneOf) ? predicate.oneOf : {};
+  if ( (path == null) || !(Array.isArray(values) || ((typeof valuesPath === "string") && valuesPath)) ) {
+    return invalid("Predicate 'oneOf' must include a path and a values array or valuesPath.");
   }
-  const value = resolvePath(context, predicate.oneOf.path);
-  return predicate.oneOf.values?.includes(value) ? pass() : fail(`${predicate.oneOf.path} was not in allowed values`);
+  const allowed = Array.isArray(values) ? values : resolvePath(context, valuesPath);
+  return (Array.isArray(allowed) && allowed.includes(resolvePath(context, path))) ? pass() : fail(`${path} was not in allowed values`);
 }
 
 /**
- * What its creature wears, by its equipped gear (`wearing: {armor?, shield?, heavy?}`, each true or false): 2024 Unarmored
- * Defense, Martial Arts and Unarmored Movement "while you aren't wearing armor or wielding a Shield". `armor` is any Light,
- * Medium or Heavy armor; `heavy` Heavy armor only. With no creature's Items to read (a definition checked on its own), it
- * holds.
+ * What its creature wears, by its equipped gear (`wearing: {armor?, shield?, light?, medium?, heavy?}`, each true or false):
+ * 2024 Unarmored Defense, Martial Arts and Unarmored Movement "while you aren't wearing armor or wielding a Shield". `armor`
+ * is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` that category only (Medium Armor Master). With no
+ * creature's Items to read (a definition checked on its own), it holds.
  */
 function evaluateWearing(predicate, context) {
   if ( predicate.wearing == null ) return pass();
@@ -177,7 +217,8 @@ function evaluateWearing(predicate, context) {
   if ( !items ) return pass();
   const worn = new Set([...items].filter(item => (item?.type === "gear") && (item.system?.active === true) && item.system?.armor)
     .map(item => item.system.armor));
-  const has = {armor: ["light", "medium", "heavy"].some(kind => worn.has(kind)), shield: worn.has("shield"), heavy: worn.has("heavy")};
+  const has = {armor: ["light", "medium", "heavy"].some(kind => worn.has(kind)), shield: worn.has("shield"), light: worn.has("light"),
+    medium: worn.has("medium"), heavy: worn.has("heavy")};
   for ( const [key, wanted] of Object.entries(predicate.wearing) ) {
     if ( (key in has) && (has[key] !== Boolean(wanted)) ) return fail(`wearing ${key} is not ${wanted}`);
   }
@@ -186,18 +227,25 @@ function evaluateWearing(predicate, context) {
 
 /**
  * Whether its creature has an active feature by its source identifier (`hasFeature: "infiltration-expertise"`: an
- * Assassin's Steady Aim leaves its Speed alone). With no creature's Items to read, it fails.
+ * Assassin's Steady Aim leaves its Speed alone), or any active Item by it, such as gear it holds (a focus cast option's
+ * tool). An Item that needs attunement counts only when attuned, as its own rules do; one an Item brought (`grantedBy`:
+ * a tool's Action, which shares its identifier) only while that Item does, so carried gear left unequipped does not.
+ * With no creature's Items to read, it fails.
  */
 function evaluateHasFeature(predicate, context) {
   if ( predicate.hasFeature == null ) return pass();
-  const found = [...(context.actor?.items ?? [])].some(item => (item?.system?.active !== false)
+  const items = [...(context.actor?.items ?? [])];
+  const counts = item => (item?.system?.active !== false) && (item?.system?.attunement !== "required");
+  const granter = item => (item?.flags?.wildpath?.grantedBy ? items.find(other => other?.id === item.flags.wildpath.grantedBy) : null);
+  const found = items.some(item => counts(item) && (!granter(item) || counts(granter(item)))
     && (item?.flags?.wildpath?.source?.identifier === predicate.hasFeature));
   return found ? pass() : fail(`lacks feature ${predicate.hasFeature}`);
 }
 
 /**
- * A pool of its creature, by id (`poolEmpty: "wild-shape"`, `poolBelowMax: "rage"`): Persistent Rage regains Rage when
- * it rolls Initiative only while some is spent. A pool it lacks is neither.
+ * A pool of its creature, by id (`poolEmpty: "wild-shape"`, `poolBelowMax: "rage"`, `poolLeft: "ruby"`): Persistent Rage
+ * regains Rage when it rolls Initiative only while some is spent; a Helm of Brilliance's Ruby Resistance lasts while it has
+ * a ruby left. A pool it lacks is none of them (a rolled start not yet rolled has nothing left).
  */
 function evaluatePools(predicate, context) {
   const pools = context.actorSystem?.pools ?? context.actor?.system?.pools ?? [];
@@ -209,6 +257,10 @@ function evaluatePools(predicate, context) {
   if ( predicate.poolBelowMax != null ) {
     const found = pool(predicate.poolBelowMax);
     if ( !found || ((Number(found.value) || 0) >= (Number(found.max) || 0)) ) return fail(`pool ${predicate.poolBelowMax} is not below its maximum`);
+  }
+  if ( predicate.poolLeft != null ) {
+    const found = pool(predicate.poolLeft);
+    if ( !found || !((Number(found.value) || 0) > 0) ) return fail(`pool ${predicate.poolLeft} has none left`);
   }
   return pass();
 }

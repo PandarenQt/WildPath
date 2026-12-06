@@ -1,4 +1,7 @@
 import {chaseTurnEnded} from "../applications/chases.mjs";
+import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
+import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
+import {reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {getCombatTurnStartLifecycleEvents} from "../helpers/combat.mjs";
 import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit-resolver.mjs";
 
@@ -8,6 +11,36 @@ const FoundryCombatDocument = globalThis.foundry?.documents?.Combat ?? globalThi
  * Combat document subclass for WildPath's managed turn-start automation.
  */
 export default class WildPathCombat extends FoundryCombatDocument {
+
+  /** Set while the ending creature's Actions are offered, so a second click meanwhile does not advance twice. */
+  #offering = false;
+
+  /**
+   * Foundry V14's advance, after the turn-end offers (`offerTurnEndActions`) on the client ending the turn: they come
+   * before the advance, which `_onEndTurn` (after it, on the GM) cannot. A used offer holds the turn: Item#use only
+   * declares the Action, and the authority asks its targets and spends its cost after that returns, so its user ends the
+   * turn again once it is done (Q61: spent before the turn advances). Declined, closed or failed, the turn advances,
+   * unless it was advanced meanwhile (another GM). Only in a started combat (Q119 (b) default).
+   * @override
+   */
+  async nextTurn(...args) {
+    if ( this.#offering ) return this;
+    const {round, turn} = this;
+    const actor = this.started ? (this.combatant?.actor ?? null) : null;
+    if ( actor?.isOwner ) {
+      this.#offering = true;
+      let used = false;
+      try {
+        used = await offerTurnEndActions(actor, this.combatant?.token ?? null);
+      } catch (error) {
+        console.warn("Wild Path | A turn-end offer failed", error);
+      } finally {
+        this.#offering = false;
+      }
+      if ( used || (this.round !== round) || (this.turn !== turn) ) return this;
+    }
+    return super.nextTurn(...args);
+  }
 
   /* -------------------------------------------- */
 
@@ -36,6 +69,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
       console.warn("Wild Path | Managed Combat turn recovery rejected", recovery);
       return {ok: false, recovery, events};
     }
+    await this.#refillControlled(actor);
 
     const lifecycle = await executeEffectLifecycleCommit({
       actors: [actor],
@@ -53,8 +87,10 @@ export default class WildPathCombat extends FoundryCombatDocument {
     // A condition's damage at turn start follows the dying rules too.
     // Its conditions' damage at turn start (Bleeding, applied by startTurn) and the lifecycle's: a drop to 0 may be kept
     // up first (Relentless Endurance, Undead Fortitude: rescue).
-    await globalThis.game?.wildpath?.dying?.afterPlans?.(actor, [...(recovery?.triggers?.mutationPlans ?? []),
+    const died = await globalThis.game?.wildpath?.dying?.afterPlans?.(actor, [...(recovery?.triggers?.mutationPlans ?? []),
       ...(lifecycle.mutationPlans ?? [])], {rescue: true});
+    // Its areas that end with it go now, so none answers this turn start; the rest settles last (dying.onTurnStart).
+    if ( died === true ) await globalThis.game?.wildpath?.dying?.endAreas?.(actor);
     await this.#applyTurnEvent("turn.started", combatant, context);
     // Summons whose rounds have run out leave before the turn goes on.
     try {
@@ -62,9 +98,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
     } catch (error) {
       console.warn("Wild Path | Summon expiry failed", error);
     }
-    // 2024: a dying character rolls its death save at the start of its turn.
+    // 2024: a dying character rolls its death save at the start of its turn; last, a death in this turn start settles.
     try {
-      await globalThis.game?.wildpath?.dying?.onTurnStart?.({combatant});
+      await globalThis.game?.wildpath?.dying?.onTurnStart?.({combatant, died: died === true});
     } catch (error) {
       console.warn("Wild Path | Death save failed", error);
     }
@@ -148,6 +184,20 @@ export default class WildPathCombat extends FoundryCombatDocument {
       {names: lairs.join(", ")}) ?? lairs.join(", "), whisper: globalThis.ChatMessage.getWhisperRecipients?.("GM")?.map(user => user.id) ?? []});
   }
 
+  /**
+   * A creature with no Combatant here that the incoming one controls (a summon that never acts, Q32's scope) moves in its
+   * encounter (`movementTracked`) and has its movement back on its controller's turn, so it moves then (Q99 (c)). A
+   * converted creature its controller moves has Speed 0, so it moves only by the move its controller gives it (Q33).
+   */
+  async #refillControlled(controller) {
+    const listed = new Set([...(this.combatants ?? [])].map(entry => entry.tokenId));
+    for ( const scene of globalThis.game?.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
+      const actor = token.actor;
+      if ( !actor || listed.has(token.id) || !(actor.system?.companion?.controllers ?? []).includes(controller.uuid) ) continue;
+      if ( Number(actor.system?.resources?.movement?.spent) > 0 ) await actor.update({"system.resources.movement.spent": 0});
+    }
+  }
+
   async #applyTurnEvent(event, combatant, context) {
     try {
       await globalThis.game?.wildpath?.areas?.onTurn?.(event, {combatant, context});
@@ -156,6 +206,38 @@ export default class WildPathCombat extends FoundryCombatDocument {
       console.warn(`Wild Path | Lasting areas or automatic triggers failed on ${event}`, error);
     }
   }
+}
+
+/**
+ * The Actions a creature is offered as its turn is about to end: each Action Item with `flags.wildpath.turnEndOffer: true`
+ * (a 2014 sidekick's Helpful Assist, Q61; any homebrew "before your turn ends you may ..."), active, usable now as its
+ * action bar says (its `requires` met) and its cost unspent as written, asked in turn of the user ending the turn, who
+ * owns the creature (its player, or the GM for anyone: Q119 (b) default). Its Always / Ask / Never setting is a
+ * reaction's (`reactionPolicy`): Never is not offered, Always is used without asking. The first one used (Item#use: its
+ * choices, targets and cost, as the bar does) ends the offers and is true; the next end of the turn offers again what
+ * is still unspent.
+ */
+async function offerTurnEndActions(actor, token) {
+  const i18n = globalThis.game?.i18n;
+  const localize = key => i18n?.localize?.(key) ?? key;
+  const escape = text => globalThis.foundry?.utils?.escapeHTML?.(String(text ?? "")) ?? String(text ?? "");
+  for ( const item of [...(actor.items ?? [])] ) {
+    if ( (item.type !== "action") || (item.flags?.wildpath?.turnEndOffer !== true) || (item.system?.active === false) ) continue;
+    const policy = reactionPolicyOf(item);
+    if ( (policy === "never") || actionUnavailableReason({actor, action: item, localize,
+      targetInRange: definition => eligibleTargetInRange(definition, token)}) ) continue;
+    // Its cost as written: an Action standing in for a spent Bonus Action (the project's rule) is not what it left unspent.
+    if ( !actor.canUseAction(item, {policies: {allowActionForSpentBonusAction: false}}) ) continue;
+    const format = key => i18n?.format?.(key, {name: escape(item.name), creature: escape(actor.name)}) ?? escape(item.name);
+    const yes = (policy === "always") || await globalThis.foundry?.applications?.api?.DialogV2?.confirm?.({
+      classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.COMBAT.TurnEndOfferTitle")},
+      content: `<p>${format("WILDPATH.COMBAT.TurnEndOffer")}</p>`, rejectClose: false});
+    if ( yes && (await item.use()) ) {
+      globalThis.ui?.notifications?.info?.(format("WILDPATH.COMBAT.TurnEndOfferUsed"));
+      return true;
+    }
+  }
+  return false;
 }
 
 function foundryManagedCombatAuthority() {

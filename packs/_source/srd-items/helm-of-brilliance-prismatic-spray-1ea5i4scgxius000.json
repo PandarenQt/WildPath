@@ -27,6 +27,10 @@
           {
             "capability": "action",
             "amount": 1
+          },
+          {
+            "capability": "helm-of-brilliance-diamond",
+            "amount": 1
           }
         ]
       },
@@ -126,7 +130,22 @@
           "id": "effect-1",
           "type": "condition",
           "conditionId": "restrained",
-          "saveOutcomePolicy": "failure"
+          "saveOutcomePolicy": "failure",
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "ability": "fortitude",
+              "successes": 3,
+              "failures": 3,
+              "failed": [
+                {
+                  "id": "failed-1",
+                  "type": "condition",
+                  "conditionId": "petrified"
+                }
+              ]
+            }
+          }
         },
         {
           "id": "effect-2",
@@ -281,7 +300,6 @@
       },
       "conversion": {
         "notes": [
-          "rolled (save); what it does is by hand",
           "rolled (save, narrative): who failed is all there is; its description says the rest"
         ]
       },

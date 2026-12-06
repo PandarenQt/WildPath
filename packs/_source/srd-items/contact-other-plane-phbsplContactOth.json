@@ -15,6 +15,7 @@
         "school:divination",
         "spell:contact-other-plane",
         "component:verbal",
+        "ritual",
         "damage:psychic"
       ],
       "costs": {

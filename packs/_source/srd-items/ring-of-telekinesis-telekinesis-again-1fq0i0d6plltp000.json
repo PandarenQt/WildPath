@@ -35,7 +35,8 @@
       "targeting": {
         "type": "single",
         "required": true,
-        "count": 1
+        "count": 1,
+        "maxSize": "huge"
       },
       "save": {
         "ability": "might",
@@ -83,7 +84,19 @@
         }
       ],
       "requires": {
-        "hasCondition": "telekinesis"
+        "all": [
+          {
+            "hasCondition": "telekinesis"
+          },
+          {
+            "not": {
+              "equals": {
+                "path": "startedThisTurn.telekinesis",
+                "value": true
+              }
+            }
+          }
+        ]
       },
       "label": "Telekinesis (Again)"
     },
@@ -104,7 +117,9 @@
         "castBy": "Ring of Telekinesis"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "push: objects, lifting it into the air, switching targets by hand; its creature's move is automated"
+        ]
       },
       "price": 40000,
       "rarity": "veryRare"

@@ -58,6 +58,7 @@ const RULES = [
   [/^summon: its Bonus Action should be its summoner's/, () => "summon: its Bonus Action is its own, not its summoner's (by hand)"],
   [/^draw: a result already drawn this turn/, () => "draw: no repeat in a turn (by hand)"],
   [/^draw: what else its result's text says/, () => "draw: what else a drawn result says (by hand)"],
+  [/^draw: results .* are named only/, () => "draw: results named only (by hand)"],
   [/^save: a second failure's outcome/, () => "save: a second failure's outcome (by hand)"],
   [/^push: /, () => "push: a move its text adds (a throw, objects, height: by hand)"],
   [/^common action: /, () => "common action: what else its text adds (by hand)"],
@@ -85,14 +86,15 @@ const RULES = [
   [/healing: temporary/, () => "temporary Hit Points"],
   // A feature that converted to nothing that acts while its text names a rule (convertItem's silent check).
   [/^silent: /, () => "silent: a rule in its text, nothing converted"],
-  [/^free cast: /, () => "free cast: an option of its cast (by hand)"]
+  [/^free cast: /, () => "free cast: an option of its cast (by hand)"],
+  [/^grant: .* is not in the source/, () => "grant: not in the source data (left out)"]
 ];
 /** Reasons that say how something is handled rather than what is missing: counted apart from the real gaps. */
 export const INFORMATIONAL = new Set(["narrative use (its cost is all there is)", "passive trait (its text is its rule)",
   "narrative marker (a reminder, nothing to automate)", "narrative save (it tells or hides; nothing to automate)", "effect image (how it looks)",
   "concentration sustained (its effect is noted apart)",
   "long activation (minutes, hours)", "resistance bypasses",
-  "summon: forms outside the SRD left out", "summon: Hit Dice by level (spent only on a rest)",
+  "summon: forms outside the SRD left out", "summon: Hit Dice by level (spent only on a rest)", "grant: not in the source data (left out)",
   "transform: what its form's anatomy allows (the GM's call)"]);
 
 export const noteReason = note => {

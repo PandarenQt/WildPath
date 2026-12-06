@@ -19,6 +19,8 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
     maximum health.
 - **Death saves.** At the start of each of its turns, a character at 0 health that is neither stable nor
   dead rolls a d20 against DC 10.
+  - A creature lying Unconscious at 0 that no longer makes death saves (a companion no Player controls any more, such as
+    a swayed swarm its piper lost: companions.md) dies instead as its turn starts (2026-11-21, Q18.6).
   - The save is an ordinary Action save, so the character's controller rolls it, and Modifiers on `save`
     (such as Exhaustion's −2) apply.
   - **10 or higher** is a success. Three successes make the character **stable**, and it rolls no more.
@@ -36,8 +38,34 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   before, Spare the Dying only left a marker). An ally's Help needs a DC 10 Wits (Medicine) `check` (action-definitions.md), and a failed check
   stabilizes no one.
   - Damage of at least the maximum health kills outright.
+- **Killed outright at 0 (2026-12-05, gap framework 6).** An Action with `killsAtZero` kills each creature its damage
+  leaves at 0 health: `true` any creature (Disintegrate), `{types: [...]}` only creatures of those types
+  (`system.details.type`: a Shadow Dragon's breath and a Humanoid). It counts as if the creature made no death saves,
+  already at 0 too, and no Regeneration puts it off; it counts among the Action's killed (`summon.fromKilled`). A
+  zero-HP rule that keeps the creature up (Death Ward) acts first, so it is not at 0 and lives; one written "not
+  killed outright" (`notOn: ["killed"]`: Relentless Endurance, Relentless Rage, Gift of the Protectors) does not.
+  The converter reads "If this damage reduces it to 0 Hit Points, it ... dies / is disintegrated" and "A <type>
+  reduced to 0 Hit Points by this damage dies" (`killedAtZero`). Outside an Action (a condition's damage at turn
+  start) and for a possessed body's form it is not read. Disintegrate's gear turning to dust and its revival limit
+  are by hand.
 - **Healing at 0** wakes the creature, and its death saves reset.
 - **Exhaustion 6** is death.
+- **A borrowed body at 0 (2026-11-22, wave D B15).** A creature whose Hit Points are its form's (`transform.hitPoints:
+  "form"`, a possession: classes-and-spellcasting.md) is not put through its own dying rule when damage drops it to
+  0. It reverts, getting its own Hit Points back and leaving the form the 0; the form records the hit's damage that
+  stops its own Regeneration, then takes the drop under its own rule (`apply`, with the change as it was: an NPC dies, one that makes death saves falls Unconscious, massive damage
+  against the maximum it lent kills either); then the creature's `form.dropped` Triggers run with
+  `event.data: {formRef, died, distance}` (`distance`: its `form.distance` before the revert, absent without one). A form that died is among the Action's killed (settled with them), or settles at once
+  after a condition's damage at turn start. A host that makes death saves falling Unconscious instead of dying is Q145
+  (d)'s default.
+- **A committed Dead is death (2026-11-21, wave D).** A `dead` condition an Action gave (a `conditionEffect` plan
+  with `conditionId: "dead"` and levels above 0: Divine Word's Death, the Will-o'-Wisp's Consume Life) runs `die()`
+  once the Action has committed, unless the creature already had three failed death saves; it counts among the
+  creatures the Action killed (`summon.fromKilled`). A rolled-back Action kills no one. A Dead the GM toggles from the
+  Token HUD is no Action's and stays a status only: health, death saves and Combatants are left as they are, and
+  `creature.died` is not raised. Neither converted row checks its target's Hit Points (Divine Word's 20 or fewer,
+  Consume Life's 0), so either now kills a creature at any health that fails the save, where before it gave the
+  status only.
 - **Regaining 1 health while stable (2024, 2026-10-14).** Becoming stable stores
   `flags.wildpath.stableSince {worldTime, hours}`; the hours are 1d4, rolled then. This happens on the third success
   or from a `stabilize` Action.
@@ -58,19 +86,63 @@ Foundry's Defeated status (`CONFIG.specialStatusEffects.DEFEATED`, shown as the 
 creature cannot act or move. Every Combatant of that creature is marked defeated. The dead are past the
 dying rules: further damage or failures change nothing.
 
+## What ends with a death (2026-11-21, wave D, S2)
+
+`settleDeaths(actorUuids)` on the dying adapter (active GM only) settles each dead creature once the steps that run on
+it are done, in this order:
+
+1. its lasting areas that end with it: the `endWithSource(actor)` port, which the runtime wires to the areas adapter's
+   `endWithSource` (wave D Checkpoint 1). First, so nobody is saved against again.
+2. on every creature in the world, the effects it gave whose row says `metadata.endsWhen: "sourceDies"` (a mirror's
+   prisoners, a hag's curse), alone or in a list (`endsOn`, action-definitions.md "One list of endings"); an effect
+   without it, or another giver's, stays. Before its Tokens go, as the giver is known by them (`effectsFrom`).
+3. each of its Tokens whose flags carry `flags.wildpath.leavesAtDeath: true` (a summon with `summon.leavesAtDeath`, a
+   Simulacrum copy among them; a Wall of Ice section), through the `removeTokens` port, which the runtime wires to the
+   summons adapter's `dismiss`: the Token leaves with its Combatants, and a summon's caster's marker with it; a copy's
+   other Tokens and its world Actor go too (companions.md "A copy of its target"). Its other Tokens stay. A section
+   Token's deletion opens its section (areas.md, Sections).
+
+A summon whose flag says `endsWithSummoner` (a Homunculus Servant) is a separate, older path: the summons adapter
+dismisses it as soon as its caster's Dead status is created (companions.md), not here.
+
+When it runs:
+
+- **An Action's deaths** (the creatures `afterResolution` returned as killed) settle at the end of the runtime's
+  `afterCompleted`, after `endLostConcentration`, so the pushes, masteries and effect endings that run before still
+  find the dead creature's Tokens. It is before the follow-ups `afterCompleted` starts and does not await (they may
+  wait on a prompt), so an `action.completed` Trigger aimed at a killed creature whose Token leaves finds none.
+- **A death in a turn start** settles last in it, from the dying adapter's `onTurnStart` (Combat's last turn-start
+  step): a condition's damage at turn start (`afterPlans` returns it, and Combat passes it on as `died`), Regeneration
+  that did not save it, a released swarm, a third failed death save. Removing a leaving Token and its Combatant starts
+  the next turn in Foundry, so it must not happen while the turn start's own steps (its `turn.started` Triggers and
+  areas, Regeneration's record) still run on the creature. Its lasting areas that end with it do not wait: when
+  `afterPlans` reports the death, Combat calls the dying adapter's `endAreas` (the same `endWithSource` port) before
+  the turn's `turn.started` step, so none of them answers the turn start its creature died in; `onTurnStart`'s
+  settle then finds them gone.
+- **Exhaustion 6** settles as it is given. Exhaustion 6 an Action gives dies among that Action's killed and settles
+  with them: the Action's effect writes carry `{wildpath: {byAction: true}}` (executeActionMutationTransaction), so the
+  effect hook on the client that made them leaves the creature to `afterResolution`. One no `afterResolution` took (a
+  reaction's, whose `afterChildCompleted` runs `settleDeaths` as it completes, as its parent may never complete) dies
+  and settles at the next `settleDeaths`, if it still has Exhaustion 6 (a rolled-back Action's does not).
+
 ## Data and hooks
 
 - `system.deathSaves: {successes, failures}`, 0–3 each, on every Actor.
 - **After an Action** (the coordinator's `afterCompleted`): each damage or healing plan the Action
-  committed, with its target found the way the commit found it. A critical hit on that target counts.
+  committed, with its target found the way the commit found it. A critical hit on that target counts. Each Dead it
+  gave a target too, and each it gave Exhaustion 6.
 - **At turn start** (`WildPathCombat#_onStartTurn`): first a condition's damage that turn, then the death
   save.
-- **Effect hooks** (`createActiveEffect`, `updateActiveEffect`): Exhaustion reaching level 6.
+- **Effect hooks** (`createActiveEffect`, `updateActiveEffect`): Exhaustion reaching level 6, except an Action's own
+  write on this client (its `options.wildpath.byAction` and `userId`), which waits for the Action.
 
 ## Evidence
 
 - **Node:** the 2024 rule table; the Foundry glue with fake documents (Unconscious, two failures from a
-  critical, death and Defeated, and the dead past further rules); Exhaustion 6.
+  critical, death and Defeated, and the dead past further rules); Exhaustion 6; a committed Dead killing once and a
+  toggled one not; a death settled in order (areas, `sourceDies` effects, leaving Tokens), an Action's only when
+  `settleDeaths` runs, a turn start's last in it (after Regeneration's write), Exhaustion 6 at once, an Action's
+  Exhaustion 6 among its killed.
 - **Quench:**
   - real dropping to 0, failures, and the Dead condition with no actions;
   - Exhaustion 6 killing through the live hook;

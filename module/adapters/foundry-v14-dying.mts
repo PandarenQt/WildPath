@@ -1,10 +1,12 @@
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {runAuthorityAction, worldCreatures} from "./foundry-v14-automation-dispatcher.mjs";
-import {zeroHpFor, beginPhase} from "./foundry-v14-zero-hp.mjs";
+import {zeroHpFor, beginPhase, killsAtZeroFor} from "./foundry-v14-zero-hp.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mjs";
-import {creatureToken} from "./foundry-v14-creature-tokens.mjs";
+import {creatureToken, creatureTokens} from "./foundry-v14-creature-tokens.mjs";
+import {effectsFrom, endsOn, itemCounts} from "../helpers/effect-sources.mjs";
+import {combatTurnKey} from "../helpers/combat.mjs";
 
 /**
  * Dying and death (maintainer decision, 2026-10-14: the 2024 rules, with Pathfinder 2e's conventions where they
@@ -90,8 +92,12 @@ export function deathSaveResult({natural, total, deathSaves=RESET}: {natural: nu
 interface RegenerationRule {type?: string; enabled?: boolean; data?: {stoppedBy?: string[]; deferDeath?: boolean}}
 interface RepeatingEffect {disabled?: boolean; flags?: {wildpath?: {conditionEffect?: {metadata?: {repeatSave?: {onDamage?: boolean}}}}}}
 
-interface DyingToken {id: string; parent?: {id: string} | null}
+interface DyingToken {id: string; parent?: {id: string} | null; flags?: {wildpath?: {leavesAtDeath?: boolean}}}
+interface SourceEffect {id: string}
+const ofDeadSource = effectsFrom as unknown as (holder: unknown, source: unknown, game: unknown) => SourceEffect[];
+const endsWithSource = (effect: SourceEffect) => endsOn(effect, "sourceDies") !== null;
 interface DyingActor {
+  deleteEmbeddedDocuments?(type: string, ids: string[], options?: object): Promise<unknown>;
   uuid: string; id: string; type?: string; name?: string; hasPlayerOwner?: boolean; isToken?: boolean; token?: DyingToken | null;
   getDependentTokens?(options: {linked?: boolean; concreteOnly?: boolean}): DyingToken[];
   flags?: {wildpath?: {stableSince?: StableSince; damageTaken?: Record<string, boolean>}};
@@ -99,8 +105,13 @@ interface DyingActor {
   setFlag(scope: string, key: string, value: unknown): Promise<unknown>;
   unsetFlag(scope: string, key: string): Promise<unknown>;
   system: {resources?: {health?: {value?: number}}; deathSaves?: DeathSaves; dyingMode?: string;
-    companion?: {controllers?: string[]}};
+    companion?: {controllers?: string[]}; details?: {type?: string}};
   effects: Iterable<{system?: {type?: string; level?: number}; parent?: unknown}>;
+  /** WildPathActor's: a `hitPoints: "form"` transformation makes its Hit Points its form's (dropForm). */
+  transformation?: {policy?: {formRef?: string; hitPoints?: unknown}} | null;
+  /** WildPathActor's: how far its Token stands from its form's body's (`form.distance`), null without one. */
+  formDistance?: number | null;
+  revertTransformation?(): Promise<unknown>;
   update(data: Data): Promise<unknown>;
   toggleCondition(type: string, options?: {levels?: number}): Promise<unknown>;
   toggleStatusEffect(id: string, options?: Data): Promise<unknown>;
@@ -110,13 +121,17 @@ interface Combatant {actor?: DyingActor | null; token?: DyingToken | null; token
 
 /**
  * A creature's Regeneration: `turn.started` Triggers on its active features that name the damage that stops them
- * (`stoppedBy`) or put off its death at 0 health until its turn starts (`deferDeath`).
+ * (`stoppedBy`) or put off its death at 0 health until its turn starts (`deferDeath`). Not a suppressed one (itemCounts).
  */
-const regenerationsOf = (actor: DyingActor) => [...(actor.items ?? [])].filter(item => item.system?.active !== false)
+const regenerationsOf = (actor: DyingActor) => [...(actor.items ?? [])].filter(item => itemCounts(item, actor))
   .flatMap(item => item.system?.ruleElements ?? [])
   .filter(rule => (rule.type === "Trigger") && (rule.enabled !== false) && (rule.data?.stoppedBy?.length || rule.data?.deferDeath));
 
 const hasCondition = (actor: DyingActor, id: string) => [...actor.effects].some(effect => effect.system?.type === id);
+/** Exhaustion's sixth level is death. */
+const diesOfExhaustion = (effect: {system?: {type?: string; level?: number}}) => (effect.system?.type === "exhaustion")
+  && ((Number(effect.system.level) || 0) >= 6);
+const exhaustedToDeath = (actor: DyingActor) => [...actor.effects].some(diesOfExhaustion);
 const deathSavesOf = (actor: DyingActor): DeathSaves => ({successes: Number(actor.system.deathSaves?.successes) || 0,
   failures: Number(actor.system.deathSaves?.failures) || 0});
 const savesForDeath = (actor: DyingActor) => makesDeathSaves({type: actor.type, dyingMode: actor.system.dyingMode,
@@ -128,7 +143,9 @@ async function rollStableHours() {
   return Roll ? (await new Roll("1d4").evaluate()).total : 1 + Math.floor(Math.random() * 4);
 }
 
-export function createFoundryDying({game, coordinator, resolveAction, logger=globalThis.console, rollHours=rollStableHours}: {
+export function createFoundryDying({game, coordinator, resolveAction, logger=globalThis.console, rollHours=rollStableHours,
+  fromUuid=uuid => (globalThis as {fromUuid?(uuid: string): Promise<unknown>}).fromUuid?.(uuid), removeTokens=async () => {},
+  endWithSource=async () => {}}: {
   game: {user: {id: string}; users?: {activeGM?: {id: string} | null}; combats?: Iterable<{started?: boolean; combatants: Iterable<Combatant>}>;
     i18n?: {localize(key: string): string}; time?: {worldTime?: number}; actors?: Iterable<DyingActor>;
     scenes?: Iterable<{tokens?: Iterable<{actor?: DyingActor | null}>}>};
@@ -136,8 +153,25 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   resolveAction(options: Data): Promise<Data & {ok: boolean; reason?: string}>;
   logger?: {warn(...args: unknown[]): void};
   rollHours?: () => Promise<number>;
+  fromUuid?: (uuid: string) => Promise<unknown> | unknown;
+  /** The summons adapter's `dismiss`: Tokens leave the Scene with their Combatants (a summon's caster's marker too). */
+  removeTokens?: (scene: NonNullable<DyingToken["parent"]>, tokenIds: string[]) => Promise<unknown>;
+  /** Ends the dead creature's lasting areas that end with it (the runtime wires the areas adapter's `endWithSource`). */
+  endWithSource?: (actor: DyingActor) => Promise<unknown>;
 }) {
   let sequence = 0;
+  /**
+   * The creatures an Action this client committed gave Exhaustion 6 (its effect write's `wildpath.byAction`), killed with
+   * that Action's killed by its afterResolution rather than by the effect hook mid-Action. One no afterResolution took (a
+   * reaction's, settled as it completes; a rolled-back Action's) is settled by the next settleDeaths if it still has
+   * Exhaustion 6.
+   * shortcut: that next settleDeaths may be another creature's Action or a reaction finishing first, which settles it
+   * before its own Action's other steps; key the set by resolution if Actions overlapping that way shows in play.
+   */
+  const exhaustedByAction = new Set<string>();
+  // The damage each listening creature took this combat turn, by Actor UUID (dispatchDamageTaken).
+  // shortcut: kept in memory, so a GM reload mid-turn starts the turn's total over; persist it if that shows in play.
+  const turnDamage = new Map<string, {turn: string; amount: number}>();
   const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
   const isDead = (actor: DyingActor) => hasCondition(actor, "dead") || (deathSavesOf(actor).failures >= 3);
   const worldTime = () => Number(game.time?.worldTime) || 0;
@@ -164,12 +198,74 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       }
     }
     // What it does as it dies (a mephit's Death Burst): its automatic triggers on `creature.died`.
-    const token = creatureToken(actor, game);
+    await raise("creature.died", actor, undefined, "Wild Path | A death trigger failed");
+  }
+
+  /** `actor`'s automatic triggers on `type`; a failing trigger is logged, not thrown, so the dying rules still finish. */
+  async function raise(type: string, actor: DyingActor, data: Data | undefined, failure: string) {
     try {
       await (globalThis as {game?: {wildpath?: {automation?: {dispatch?(type: string, data: Data): Promise<unknown>}}}}).game?.wildpath
-        ?.automation?.dispatch?.("creature.died", {actor, token});
+        ?.automation?.dispatch?.(type, {actor, token: creatureToken(actor, game), ...(data ? {data} : {})});
     } catch (error) {
-      logger.warn("Wild Path | A death trigger failed", error);
+      logger.warn(failure, error);
+    }
+  }
+
+  /**
+   * What ends with a creature's death, settled once nothing still runs on it: its lasting areas that end with it
+   * (`endWithSource`), first so nobody is saved against again; the effects it gave that end with it (endsOn
+   * `"sourceDies"`: a row's `metadata.endsWhen`), on any creature; then its Tokens flagged
+   * `flags.wildpath.leavesAtDeath: true`, removed with their Combatants (`removeTokens`).
+   */
+  async function settle(actor: DyingActor) {
+    try {
+      await endWithSource(actor);
+      // Before its Tokens go, as effectsFrom knows the giver by them.
+      // shortcut: effectsFrom skips disabled effects, so one suppressed as its giver dies stays; include them if a
+      // suppressed sourceDies effect turns up.
+      for ( const holder of worldCreatures(game) ) {
+        if ( ![...holder.effects].some(effect => endsWithSource(effect as SourceEffect)) ) continue;
+        const ended = ofDeadSource(holder, actor, game).filter(endsWithSource).map(effect => effect.id);
+        if ( ended.length ) await holder.deleteEmbeddedDocuments?.("ActiveEffect", ended, {wildpath: {endedBy: "sourceDies"}});
+      }
+      for ( const token of creatureTokens(actor).filter(token => token.flags?.wildpath?.leavesAtDeath === true) ) {
+        if ( token.parent ) await removeTokens(token.parent, [token.id]);
+      }
+    } catch (error) {
+      logger.warn("Wild Path | Settling a death failed", error);
+    }
+  }
+
+  /**
+   * A death its condition damage brought in a turn start ends its creature's lasting areas at once (Combat, right after
+   * `afterPlans`), so none of them answers that turn start; the rest of its settling waits for `onTurnStart`, whose
+   * settle finds those areas gone.
+   */
+  async function endAreas(actor: DyingActor) {
+    if ( !isActiveGM() ) return;
+    try {
+      await endWithSource(actor);
+    } catch (error) {
+      logger.warn("Wild Path | Settling a death failed", error);
+    }
+  }
+
+  /**
+   * The creatures an Action killed (its `killed`), settled last in the runtime's afterCompleted, before the follow-ups
+   * it starts and does not await (the active GM); first, an Action's Exhaustion 6 no afterResolution took dies with them.
+   */
+  async function settleDeaths(actorUuids: readonly string[]) {
+    if ( !isActiveGM() ) return;
+    const left = [...exhaustedByAction];
+    exhaustedByAction.clear();
+    const exhausted: string[] = [];
+    for ( const uuid of left ) {
+      const actor = await fromUuid(uuid) as DyingActor | null;
+      if ( actor && exhaustedToDeath(actor) && await apply(actor, {die: true}) ) exhausted.push(uuid);
+    }
+    for ( const uuid of new Set([...actorUuids, ...exhausted]) ) {
+      const actor = await fromUuid(uuid) as DyingActor | null;
+      if ( actor ) await settle(actor);
     }
   }
 
@@ -214,6 +310,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * What a creature took, by type, for its own `damage.taken` automation triggers (a Flesh Golem's Aversion to Fire):
    * `event.data.damageTaken.<type>` is true for each type it took more than 0 of. Only a creature that has such a trigger,
    * or an effect whose save its damage repeats, is dispatched for, so every other hit costs nothing.
+   * `event.data.damageThisTurn` is all it took this combat turn, this hit included, and `damageBeforeThisTurn` what it took
+   * before this hit, so a Trigger can answer the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque
+   * Tooth: "If you take 20 or more damage in one turn": `atLeast` the one and not the other). Outside combat each hit is
+   * its own turn.
    */
   async function dispatchDamageTaken(actor: DyingActor, entry: Data) {
     const listens = [...((actor as unknown as {items?: Iterable<{system?: {active?: boolean; ruleElements?: Data[]}}>}).items ?? [])]
@@ -227,40 +327,87 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       ?.metadata?.damageResult?.byDamageType) ?? {};
     const types = Object.entries(taken).filter(([, amount]) => Number(amount) > 0).map(([type]) => type);
     if ( !types.length ) return;
-    const token = creatureToken(actor, game);
-    try {
-      await (globalThis as {game?: {wildpath?: {automation?: {dispatch?(type: string, data: Data): Promise<unknown>}}}}).game?.wildpath
-        ?.automation?.dispatch?.("damage.taken", {actor, token, data: {damageTaken: Object.fromEntries(types.map(type => [type, true]))}});
-    } catch (error) {
-      logger.warn("Wild Path | A damage trigger failed", error);
-    }
+    const amount = types.reduce((sum, type) => sum + Number(taken[type]), 0);
+    const turn = combatTurnKey(game);
+    const recorded = turnDamage.get(actor.uuid);
+    const before = (turn && (recorded?.turn === turn)) ? recorded.amount : 0;
+    if ( turn ) turnDamage.set(actor.uuid, {turn, amount: before + amount});
+    await raise("damage.taken", actor, {damageTaken: Object.fromEntries(types.map(type => [type, true])),
+      damageThisTurn: before + amount, damageBeforeThisTurn: before}, "Wild Path | A damage trigger failed");
   }
 
   /**
    * The health changes `plans` committed on `actor` (a condition's damage at turn start). With `rescue`, damage outside
    * an Action that dropped it to 0 may keep it up first (rescueAtZero); an Action's own damage was checked before
    * commit, so `afterResolution` rescues only a drop its commit's rebase newly made (`zeroHpUnchecked`). True when they killed it.
+   * A creature in a `hitPoints: "form"` form that drops to 0 drops its form instead (dropForm): `killed` collects a form
+   * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans.
    */
-  async function afterPlans(actor: DyingActor | null, plans: readonly Data[] = [], {critical=false, rescue=false}={}) {
+  async function afterPlans(actor: DyingActor | null, plans: readonly Data[] = [], {critical=false, rescue=false, killed=null,
+    dropped=new Set<string>(), kills=false, definition=null}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
+    dropped?: Set<string>; kills?: boolean; definition?: Data | null}={}) {
     if ( !actor || !isActiveGM() ) return false;
-    let killed = false;
+    let died = false;
     for ( const entry of plans ) {
+      // shortcut: its later plans were its form's Hit Points, which dropForm left the form at 0, so they are dropped (a
+      // second ray's failed death save on a body that makes them); carry them to the form if a table needs it.
+      if ( dropped.has(actor.uuid) ) break;
       const change = ((entry.plan as DurabilityChange | undefined) ?? entry) as DurabilityChange & {type?: string};
       const type = String((entry.plan ? (change.type ?? entry.type) : entry.type) ?? "");
-      const rescued = rescue && DAMAGE.has(type) && await rescueAtZero(actor, change as DurabilityChange & Data, critical);
+      const rescued = rescue && DAMAGE.has(type) && await rescueAtZero(actor, change as DurabilityChange & Data, critical, definition);
       // Kept up at 1, it still took the damage (a dominated Zombie's repeated save).
       if ( DAMAGE.has(type) ) await recordStoppingDamage(actor, entry);
       if ( DAMAGE.has(type) ) await dispatchDamageTaken(actor, entry);
       if ( rescued ) continue;
-      let consequence = dyingAfterChange({change: {...change, type}, critical, character: savesForDeath(actor),
-        deathSaves: deathSavesOf(actor)});
-      // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
-      if ( consequence?.die && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath) ) {
-        consequence = {unconscious: true};
+      if ( DAMAGE.has(type) && actor.transformation?.policy?.hitPoints && ((Number(change.amount) || 0) > 0)
+        && ((Number(change.to) || 0) === 0) ) {
+        dropped.add(actor.uuid);
+        await dropForm(actor, entry, {...change, type}, critical, killed);
+        continue;
       }
-      killed = await apply(actor, consequence) || killed;
+      died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills)) || died;
     }
-    return killed;
+    return died;
+  }
+
+  /**
+   * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
+   * death there, as if it made no death saves, and no Regeneration puts it off.
+   */
+  function consequenceOf(actor: DyingActor, change: DurabilityChange, critical: boolean, kills=false) {
+    const consequence = dyingAfterChange({change, critical, character: !kills && savesForDeath(actor), deathSaves: deathSavesOf(actor)});
+    // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
+    if ( consequence?.die && !kills && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath) ) {
+      return {unconscious: true};
+    }
+    return consequence;
+  }
+
+  /**
+   * A creature whose Hit Points are its form's (`transform.hitPoints: "form"`: a possession) dropped to 0: not its own
+   * dying rule but its form's. It reverts first, so it has its own Hit Points back and the form is given the 0 left (the
+   * damage past 0 stays with the form); the form records the damage that stops its own Regeneration, then takes the
+   * drop under its own rule (an NPC dies, one that makes death saves falls Unconscious, massive damage against the
+   * maximum it lent kills either); last, the creature's `form.dropped` Triggers run with `{formRef, died, distance}`, `died`
+   * true when the form is dead (also when its own Token was killed earlier in the Action), `distance` its `form.distance`
+   * measured before the revert trades the Tokens back (absent without one). A form this drop killed counts
+   * among an Action's `killed`, settled with them; outside an Action (a condition's damage at the creature's turn start)
+   * it settles at once, as it is not the creature whose turn it is.
+   */
+  async function dropForm(actor: DyingActor, entry: Data, change: DurabilityChange, critical: boolean, killed: string[] | null) {
+    const formRef = String(actor.transformation?.policy?.formRef ?? "");
+    const distance = actor.formDistance ?? null;
+    await actor.revertTransformation?.();
+    const form = (formRef ? await fromUuid(formRef) : null) as DyingActor | null;
+    // shortcut: only the dropping hit is recorded on the form, not stopping damage the creature took earlier that turn
+    // while in it; record each hit on the form if a regenerating host turns up.
+    if ( form ) await recordStoppingDamage(form, entry);
+    if ( form && await apply(form, consequenceOf(form, change, critical)) ) {
+      if ( killed ) killed.push(form.uuid);
+      else await settle(form);
+    }
+    await raise("form.dropped", actor, {formRef, died: !!form && isDead(form), ...((distance === null) ? {} : {distance})},
+      "Wild Path | A form trigger failed");
   }
 
   /**
@@ -268,25 +415,37 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * (Relentless Endurance, Relentless Rage, Undead Fortitude; zeroHpFor) may keep it up. Its use is paid; a save is a
    * save-only authority Action on it, so the dice policy prompts its controller or rolls. True when it stayed up.
    */
-  async function rescueAtZero(actor: DyingActor, change: DurabilityChange & Data, critical = false): Promise<boolean> {
+  async function rescueAtZero(actor: DyingActor, change: DurabilityChange & Data, critical = false,
+    definition: Data | null = null): Promise<boolean> {
     if ( !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0)
       || ((Number(change.overflow) || 0) >= (Number(change.max) || 0)) ) return false;
     let system: Data;
     try { system = foundryActorSystemSnapshot(actor as never) as Data; } catch { return false; }
-    const rule = zeroHpFor(actor as unknown as Data, system);
+    // The damaging Action's definition, so a rule its outright kill bars (notOn killed) is passed over as in planning.
+    const rule = zeroHpFor(actor as unknown as Data, system, {definition});
     if ( !rule ) return false;
     const metadata = (change.metadata ?? {}) as {damageType?: string; damageResult?: {byDamageType?: Record<string, number>}};
     const byType = metadata.damageResult?.byDamageType ?? {};
     if ( (rule.notOn ?? []).some((reason: string) => ((reason === "critical") ? critical
       : ((reason === metadata.damageType) || (Number(byType[reason]) > 0)))) ) return false;
-    if ( rule.payment?.plan ) await commitActorResourceMutationPlan(actor, rule.payment.plan);
+    const resolutionId = `zero-hp:${actor.uuid}:${++sequence}`;
+    // Its use paid, by its payer (its effect's giver: `poolOf: "source"`), then the pools that changed raise `pool.changed`
+    // (its use's last), not awaited.
+    const payer = (!rule.payment?.payerRef || (rule.payment.payerRef === actor.uuid)) ? actor
+      : await fromUuid(String(rule.payment.payerRef)) as DyingActor | null;
+    if ( !payer ) return false;
+    if ( rule.payment?.plan && await commitActorResourceMutationPlan(payer, rule.payment.plan) ) {
+      void (globalThis as {game?: {wildpath?: {automation?: {raisePoolChanges?(options: Data): Promise<unknown>}}}}).game?.wildpath
+        ?.automation?.raisePoolChanges?.({actor: payer, plans: [rule.payment.plan], key: resolutionId})
+        ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
+    }
     let kept = rule.mode !== "save";
     if ( !kept ) {
       const dc = rule.dc ?? ((Number(rule.dcPlusDamage) || 0) + (Number(change.amount) || 0));
       const token = creatureToken(actor, game);
       const where = token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {};
       const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-        resolutionId: `zero-hp:${actor.uuid}:${++sequence}`, label: String(rule.name ?? ""), actorRef: actor.uuid, source: where,
+        resolutionId, label: String(rule.name ?? ""), actorRef: actor.uuid, source: where,
         target: {actorRef: actor.uuid, ...where}, definition: {schemaVersion: 1, id: "action:zero-hp-save", label: String(rule.name ?? ""),
           costs: {allOf: []}, save: {ability: rule.ability, dc: {value: dc}}}}) as Data | null;
       kept = ((state?.results as {saveResolution?: {successes?: unknown[]}} | undefined)?.saveResolution?.successes?.length ?? 0) > 0;
@@ -302,8 +461,11 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   }
 
   /**
-   * After an Action: each target whose health it changed, a critical hit counting as two failed saves at 0. The uuids
-   * of the creatures it killed (a `summon.fromKilled` Action raises them).
+   * After an Action: each target whose health it changed, a critical hit counting as two failed saves at 0, and each it
+   * gave the Dead condition (Divine Word; a Dead the GM toggles from the HUD is no Action's and stays a status), and each
+   * its Exhaustion took to 6 (onEffectChanged left it to this Action). The uuids
+   * of the creatures it killed (a `summon.fromKilled` Action raises them). Run once the Action has committed, so a
+   * rolled-back Action kills no one.
    */
   async function afterResolution({options, state}: {options?: {targetActors?: unknown}; state?: Data}): Promise<string[]> {
     const killed: string[] = [];
@@ -311,13 +473,31 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     await stabilizeTargets({options, state});
     const hits = ((state?.results as Data | undefined)?.attackResolution as {hits?: Array<{outcome?: string; target?: Data}>} | undefined)?.hits ?? [];
     const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
+    const dropped = new Set<string>();
     for ( const entry of (state?.mutationPlans as Data[] | undefined) ?? [] ) {
-      if ( !DAMAGE.has(String(entry.type)) && !HEALING.has(String(entry.type)) ) continue;
+      const givesDead = (entry.type === "conditionEffect") && (entry.conditionId === "dead") && ((Number(entry.levels) || 0) > 0);
+      // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death.
+      const condition = !givesDead && (entry.type === "conditionEffect");
+      if ( !givesDead && !condition && !DAMAGE.has(String(entry.type)) && !HEALING.has(String(entry.type)) ) continue;
       const target = mutationTargetIdentity((entry.target ?? (entry.plan as Data | undefined)?.target ?? {}) as Data);
       const actor = lookupActor(options?.targetActors, target, entry,
         {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value}) as DyingActor | null;
+      if ( condition ) {
+        if ( actor && exhaustedByAction.delete(actor.uuid) && await apply(actor, {die: true}) ) killed.push(actor.uuid);
+        continue;
+      }
+      if ( givesDead ) {
+        // isDead already counts the committed status, so not `apply`; three failures mean it was dead already.
+        if ( actor && (deathSavesOf(actor).failures < 3) ) {
+          await die(actor);
+          killed.push(actor.uuid);
+        }
+        continue;
+      }
       if ( await afterPlans(actor, [entry], {critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
-        rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true}) && actor ) killed.push(actor.uuid);
+        rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, killed, dropped,
+        definition: (state?.actionDefinition as Data | undefined) ?? null,
+        kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data)}) && actor ) killed.push(actor.uuid);
     }
     return killed;
   }
@@ -339,8 +519,23 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     }
   }
 
+  /**
+   * Last in Combat's turn start: what follows from it for the dying (below), then a death in it settled, `died` being
+   * one its condition damage brought earlier in it (`afterPlans`). Last, as removing a leaving Token and its Combatant
+   * starts the next turn in Foundry, which must not happen while this one's steps still run on it.
+   */
+  async function onTurnStart({combatant, died=false}: {combatant?: Combatant | null; died?: boolean}) {
+    const actor = combatant?.actor ?? null;
+    const alive = !!actor && !isDead(actor);
+    try {
+      return await turnStart(combatant);
+    } finally {
+      if ( actor && isActiveGM() && (died || (alive && isDead(actor))) ) await settle(actor);
+    }
+  }
+
   /** At the start of its turn a dying character (0 health, not stable, not dead) rolls its death save. */
-  async function onTurnStart({combatant}: {combatant?: Combatant | null}) {
+  async function turnStart(combatant: Combatant | null | undefined) {
     const actor = combatant?.actor ?? null;
     if ( !actor || !isActiveGM() ) return null;
     const regenerations = regenerationsOf(actor);
@@ -351,6 +546,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       // The damage that stopped it counted for this turn only.
       if ( actor.flags?.wildpath?.damageTaken ) await actor.unsetFlag("wildpath", "damageTaken");
     }
+    // One lying Unconscious at 0 that no longer makes death saves (a swayed swarm its piper's Player no longer controls)
+    // dies as its turn starts, as it would have dropping to 0 then.
+    if ( !savesForDeath(actor) && !isDead(actor) && hasCondition(actor, "unconscious")
+      && ((Number(actor.system.resources?.health?.value) || 0) === 0) ) await die(actor);
     if ( !savesForDeath(actor) || isDead(actor) ) return null;
     if ( (Number(actor.system.resources?.health?.value) || 0) > 0 || (deathSavesOf(actor).successes >= 3) ) return null;
     const token = combatant?.token ?? null;
@@ -362,9 +561,11 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       definition: {schemaVersion: 1, id: "action:death-saving-throw", label, costs: {allOf: []}, tags: ["death-save"],
         save: {ability: "death", dc: {value: DEATH_SAVE_DC}}}}) as Data | null;
     const roll = (((state?.results as Data | undefined)?.saveResolution as {results?: Array<{roll?: {die?: number; natural?: number;
-      total?: number}}>} | undefined)?.results?.[0]?.roll) ?? null;
+      total?: number; naturalMinimum?: number}}>} | undefined)?.results?.[0]?.roll) ?? null;
     if ( !roll || !Number.isFinite(Number(roll.total)) ) return null;
-    const consequence = deathSaveResult({natural: Number(roll.die ?? roll.natural), total: Number(roll.total), deathSaves: deathSavesOf(actor)});
+    // Its d20 as it counts (Trance of Order: a floored natural 1 is no double failure).
+    const natural = Math.max(Number(roll.die ?? roll.natural), Number(roll.naturalMinimum) || 0);
+    const consequence = deathSaveResult({natural, total: Number(roll.total), deathSaves: deathSavesOf(actor)});
     await apply(actor, consequence);
     return consequence;
   }
@@ -396,11 +597,20 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     for ( const actor of worldCreatures(game) ) if ( actor.flags?.wildpath?.stableSince ) await recoverIfDue(actor, now);
   }
 
-  /** Exhaustion's sixth level is death. */
-  async function onEffectChanged(effect: {system?: {type?: string; level?: number}; parent?: unknown}) {
-    if ( !isActiveGM() || (effect.system?.type !== "exhaustion") || ((Number(effect.system.level) || 0) < 6) ) return;
-    await apply(effect.parent as DyingActor, {die: true});
+  /**
+   * A condition's death (diesOfExhaustion). One an Action this client is committing gave (its write's `wildpath.byAction`)
+   * waits for that Action's afterResolution, so it dies among its killed and nothing leaves mid-Action.
+   */
+  async function onEffectChanged(effect: {system?: {type?: string; level?: number}; parent?: unknown},
+    options: {wildpath?: {byAction?: boolean}} | null = null, userId: string | null = null) {
+    if ( !isActiveGM() || !diesOfExhaustion(effect) ) return;
+    const actor = effect.parent as DyingActor;
+    if ( (options?.wildpath?.byAction === true) && (userId === game.user.id) && actor?.uuid ) {
+      exhaustedByAction.add(actor.uuid);
+      return;
+    }
+    if ( await apply(actor, {die: true}) ) await settle(actor);
   }
 
-  return {afterResolution, afterPlans, onTurnStart, onEffectChanged, die, restHours, onWorldTime};
+  return {afterResolution, afterPlans, onTurnStart, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
 }

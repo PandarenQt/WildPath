@@ -259,10 +259,80 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "blinded"
+              "conditionId": "blinded",
+              "metadata": {
+                "escapeDC": 14,
+                "escapeSkills": [
+                  "athletics"
+                ],
+                "escapeEndsAll": true,
+                "escapeByOthers": true
+              }
             }
           ],
           "label": "Attach (attack)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "mmAttach00000000",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "attach",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
+      "_id": "ymt18734j75h0000",
+      "_key": "!actors.items!mmCloaker0000000.ymt18734j75h0000",
+      "name": "Attach (Detach)",
+      "type": "action",
+      "img": "icons/magic/control/orb-web-hold.webp",
+      "system": {
+        "active": true,
+        "description": "<p>Melee Attack Roll: +6, reach 5 ft. Hit: 13 (3d6 + 3) Piercing damage. If the target is a Large or smaller creature, the cloaker attaches to it. While the cloaker is attached, the target has the Blinded condition, and the cloaker can't make Attach attacks against other targets. In addition, the cloaker halves the damage it takes (round down), and the target takes the same amount of damage.</p><p>The cloaker can detach itself by spending 5 feet of movement. The target or a creature within 5 feet of it can take an action to try to detach the cloaker, doing so by succeeding on a DC  Strength (Athletics) check.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-attach-detach",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "movement",
+                "amount": 5
+              }
+            ]
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1,
+            "sourceCondition": "blinded"
+          },
+          "ends": {
+            "statuses": [
+              "blinded"
+            ],
+            "fromSource": true
+          },
+          "label": "Attach (Detach)"
         },
         "ruleElements": []
       },
@@ -601,7 +671,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnEnd"
               }
             },
             {
@@ -725,9 +795,7 @@
         "challenge": 8
       },
       "conversion": {
-        "notes": [
-          "Attach: \"Detach Attempt\" is passive or triggered: not automated"
-        ]
+        "notes": []
       }
     }
   }

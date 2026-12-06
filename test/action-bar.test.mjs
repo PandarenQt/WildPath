@@ -71,6 +71,10 @@ test("each reaction on the bar shows whether it asks, is used automatically, or 
   assert.deepEqual(reactions.map(entry => [entry.label, entry.policy.id, entry.policy.label]), [
     ["Parry", "ask", "WILDPATH.ACTIONBAR.Policy.Ask"], ["Riposte", "always", "WILDPATH.ACTIONBAR.Policy.Always"]]);
   assert.equal(actionBarContext({actor: hero, conditions}).groups[0].actions[0].policy, undefined, "only reactions have one");
+  // A turn-end offer (a sidekick's Assist) has the same setting, whatever it costs.
+  hero.items.push({...action("Assist", "bonus-action"), flags: {wildpath: {turnEndOffer: true, reactionPolicy: "never"}}});
+  const bonus = actionBarContext({actor: hero, conditions}).groups.find(group => group.id === "bonus-action").actions;
+  assert.deepEqual(bonus.map(entry => [entry.label, entry.policy?.id ?? null]), [["Jab", null], ["Assist", "never"]]);
 });
 
 test("odds show as a badge, a range over several targets, and one tooltip line per target", async () => {
@@ -114,6 +118,30 @@ test("a magic item's Action is unavailable while its item is unequipped or not a
   assert.equal(entry().enabled, true);
 });
 
+test("what a magic item's binding carries is ready only while a binding of its key gives its benefits (Luck Blade's Wish, Q43)", async () => {
+  const {readFileSync} = await import("node:fs");
+  const packed = JSON.parse(readFileSync("packs/_source/srd-items/luck-blade-wish-kfkr2s16vqne6000.json", "utf8")).system.definition;
+  const binding = {flags: {wildpath: {enchantment: {key: "luck-blade"}}}, disabled: false, isSuppressed: true};
+  const longsword = {id: "longsword", type: "action", name: "Longsword", effects: [],
+    system: {active: true, definition: {schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []}}}};
+  const wish = {id: "wish", type: "action", name: "Luck Blade: Wish", system: {active: true, definition: {schemaVersion: 1,
+    id: "action:wish", label: "Luck Blade: Wish", costs: {allOf: [{capability: "action", amount: 1}]},
+    requires: packed.requires}}};
+  const actor = {name: "Hero", items: [longsword, wish], effects: [], system: {resources: {action: {value: 1, max: 1},
+    bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}}, pools: []}};
+  const ready = () => actionBarContext({actor}).groups.flatMap(group => group.actions).find(action => action.id === "wish").enabled;
+  assert.equal(ready(), false, "not bound");
+  longsword.effects = [binding];
+  assert.equal(ready(), false, "bound, but unattuned or its weapon unequipped");
+  binding.isSuppressed = false;
+  assert.equal(ready(), true);
+  binding.disabled = true;
+  assert.equal(ready(), false, "a disabled binding");
+  binding.disabled = false;
+  binding.flags.wildpath.enchantment.key = "vorpal-sword";
+  assert.equal(ready(), false, "another item's binding");
+});
+
 test("an unavailable Action says what has run out", () => {
   const fireball = {id: "fb", type: "action", name: "Fireball", activationCost: {allOf: [{capability: "action", amount: 1},
     {capability: "spell-slot.3", amount: 1}]}};
@@ -144,12 +172,41 @@ test("spells go by level with a button per slot they can use; magic items' Actio
   assert.deepEqual(groups[1].actions[0].slots.map(slot => [slot.level, slot.choiceId]), [[3, "spell-slot"], [5, "spell-slot"]],
     "a spent 4th-level slot has no button");
   assert.equal(groups[0].actions[0].slots, undefined, "a cantrip spends no slot");
+  // A free cast at its level (Spell Mastery's metadata.freeCastLevel) carries its label's data for the tooltip.
+  const slot = fireball.system.definition.configuration[0];
+  fireball.system.definition.configuration[0] = {...slot, cost: {anyOf: [...slot.cost.anyOf, []]}, metadata: {freeCastLevel: 3}};
+  const free = actionBarContext({actor}).groups[1].actions[0].slots.find(button => !button.label.endsWith("-level slot"));
+  assert.deepEqual([free?.level, free?.label, free?.labelData], [3, "WILDPATH.PROMPT.FreeAtLevel", {level: 3}]);
+  fireball.system.definition.configuration[0] = slot;
   // Slot buttons only while the spell's own button is usable: none for a forbidden spell or an unequipped item's.
   wand.system.active = false;
   actor.forbiddingRule = () => ({name: "Silenced", reason: "WILDPATH.REFUSAL.Forbidden"});
   const barred = actionBarContext({actor}).groups.flatMap(group => group.actions);
   assert.deepEqual(barred.filter(action => action.id !== "bolt").map(action => [action.id, action.enabled, action.slots]),
     [["fireball", false, undefined], ["wand-fireball", false, undefined]]);
+});
+
+test("a spell's bar level is its metadata.spellLevel, else its spell-slot choice's lowest, else 0", async () => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
+    .find(file => file.startsWith(prefix))}`, "utf8"));
+  const contingency = {...read("contingency-"), id: "contingency"};
+  const fireball = read("fireball-phb");
+  const without = (item, id, change) => {
+    const definition = structuredClone(item.system.definition);
+    delete definition.metadata.spellLevel;
+    change?.(definition);
+    return {...item, id, system: {...item.system, definition}};
+  };
+  // Slotless, as a creature's innate cast or a follow-up carries it.
+  const slotless = without(fireball, "slotless", definition => { definition.configuration = []; definition.metadata.spellLevel = 2; });
+  const items = [contingency, slotless,
+    without(contingency, "no-metadata"), // its spell-slot choice (6..9), not its stored spell's slot (1..9)
+    without(fireball, "bare", definition => { definition.configuration = []; })];
+  const actor = {name: "Mage", items, effects: [], system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1},
+    reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}}, pools: []}};
+  const placed = Object.fromEntries(actionBarContext({actor}).groups.flatMap(group => group.actions.map(action => [action.id, group.id])));
+  assert.deepEqual(placed, {contingency: "spell-6", slotless: "spell-2", "no-metadata": "spell-6", bare: "spell-0"});
 });
 
 test("Steady Aim (SRD) is greyed once its creature has moved this turn (`requires`)", async () => {
@@ -172,6 +229,21 @@ test("an Action requiring where its creature stands (not in Bright Light) reads 
   const entry = place => actionBarContext({actor, place}).groups.flatMap(group => group.actions).find(action => action.id === "stealth");
   assert.deepEqual([entry({inBrightLight: true}).enabled, entry({inBrightLight: true}).disabledCode], [false, "REQUIRES_NOT_MET"]);
   assert.equal(entry({}).enabled, true, "in dim light, darkness, or with no Token");
+});
+
+test("an Action requiring an eligible creature in its range asks its caller of its own definition (Sway Rats, Q18.6)", () => {
+  const definition = {schemaVersion: 1, id: "sway", label: "Sway Rats", costs: {allOf: []}, range: {type: "ranged", normal: {value: 30, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1}, requires: {equals: {path: "eligibleTargetInRange", value: true}}};
+  const actor = {name: "Piper", items: [{id: "sway", type: "action", name: "Sway Rats", system: {definition}}], effects: [],
+    system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}}, pools: []}};
+  const asked = [];
+  const entry = found => actionBarContext({actor, targetInRange: given => { asked.push(given.id); return found; }})
+    .groups.flatMap(group => group.actions).find(action => action.id === "sway");
+  assert.equal(entry(true).enabled, true, "a swarm it may sway in range");
+  assert.equal(entry(false).enabled, false, "none");
+  assert.ok(asked.length && asked.every(id => id === "sway"), "asked of its own definition");
+  assert.equal(actionBarContext({actor}).groups.flatMap(group => group.actions).find(action => action.id === "sway").enabled, false,
+    "with no Token to look from, none");
 });
 
 test("Reckless Attack (SRD) is greyed once its creature has made an attack roll this combat turn", async () => {
@@ -207,6 +279,20 @@ test("an Action's unavailability is the reason its bar button gives: spent, forb
   // A common action is no Item of the creature's: it is checked as the bar's common group checks it.
   assert.equal(actionUnavailableReason({actor: creature({action: 0}), action: action("common-dash", "action")}).key,
     "WILDPATH.ACTIONBAR.Reason.Spent");
+});
+
+test("a Bonus Action an Action could pay instead names both spent resources as alternatives, in the game's language", () => {
+  const hero = {...creature({action: 0}), system: {...creature().system, resources: {...creature().system.resources,
+    action: {value: 0, max: 1}, bonus: {value: 0, max: 1}}}};
+  const jab = () => actionBarContext({actor: hero}).groups.flatMap(group => group.actions).find(entry => entry.id === "Jab").reason;
+  assert.deepEqual(jab(), {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "WILDPATH.RESOURCES.BonusAction or WILDPATH.RESOURCES.Action"});
+  const previous = globalThis.game;
+  globalThis.game = {i18n: {lang: "fr"}};
+  try {
+    assert.equal(jab().name, "WILDPATH.RESOURCES.BonusAction ou WILDPATH.RESOURCES.Action");
+  } finally {
+    globalThis.game = previous;
+  }
 });
 
 test("an Action nothing on its creature can pay says so: the choice it lacks by name (no spell slot of any level), else its cost", async () => {
@@ -256,7 +342,33 @@ test("Item#use refuses an Action it can't pay for or is forbidden before any cho
   assert.deepEqual(declared, [], "nothing is declared to the authority");
 });
 
-test("a Token's light change on the viewed Scene refreshes the bar (Shadow Stealth's light), as a move does", async t => {
+test("Item#use asks its Token's Scene for an eligible creature in range, as the bar does (Sway Rats, Q18.6)", async t => {
+  const keys = ["Item", "game", "ui"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const warnings = [];
+  globalThis.game = {wildpath: {executeActionIntent: async () => ({ok: true})},
+    i18n: {localize: key => key, format: (key, data) => `${key}${JSON.stringify(data)}`}};
+  globalThis.ui = {notifications: {warn: message => warnings.push(message)}};
+  const use = async others => {
+    const actor = creature();
+    const scene = {tokens: []};
+    actor.token = {id: "piper", actor, parent: scene};
+    scene.tokens.push(actor.token, ...others.map(id => ({id, actor: {name: id}, parent: scene})));
+    // No range: any distance on its Scene (the swarm's own eligibility is foundry-action-runtime's test).
+    const item = new WildPathItem({...action("Sway Rats", "action"), uuid: "Actor.a.Item.Sway", actor});
+    item.system.definition = {requires: {equals: {path: "eligibleTargetInRange", value: true}}};
+    actor.items = [item];
+    await item.use().catch(() => null);
+    return warnings.splice(0).filter(message => message.startsWith("WILDPATH.ITEM.Unavailable"));
+  };
+  assert.equal((await use([])).length, 1, "no other creature on its Scene: refused");
+  assert.deepEqual(await use(["swarm"]), [], "one there: not refused before it is declared");
+});
+
+test("a Token's light change on the viewed Scene refreshes the bar (Shadow Stealth's light), as a move, a wall, a Region or a foe's death does (Hide's cover)", async t => {
   const keys = ["foundry", "game", "canvas", "Hooks"];
   const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
   t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
@@ -282,15 +394,194 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   const torch = {actor: {}, parent: scene, light: {dim: 40, bright: 20}};
   const unlit = {actor: {}, parent: scene, light: {dim: 0, bright: 0}};
   assert.equal(await rendersAfter(torch, {hidden: true}), 1, "a lit Token hidden");
-  assert.equal(await rendersAfter(unlit, {hidden: true}), 0, "an unlit Token hidden");
+  // An unlit one too now: a foe hidden, created or deleted changes Hide's cover from its foes (Q118 (b) default).
+  assert.equal(await rendersAfter(unlit, {hidden: true}), 1, "an unlit Token hidden");
   assert.equal(await rendersAfter(torch, {}, "createToken"), 1, "a lit Token created");
   assert.equal(await rendersAfter(torch, {}, "deleteToken"), 1, "a lit Token deleted");
-  assert.equal(await rendersAfter(unlit, {}, "deleteToken"), 0, "an unlit Token deleted");
+  assert.equal(await rendersAfter(unlit, {}, "deleteToken"), 1, "an unlit Token deleted");
+  assert.equal(await rendersAfter(unlit, {x: 300}), 1, "a foe's move with no target (Hide's cover from it)");
+  assert.equal(await rendersAfter({actor: {}, parent: {id: "other"}}, {x: 300}), 0, "a move on another Scene");
+  assert.equal(await rendersAfter({}, {}, "createWall"), 1, "a wall built");
+  assert.equal(await rendersAfter({}, {}, "deleteRegion"), 1, "a Region (a lasting area, a GM tag) removed");
+  assert.equal(await rendersAfter({statuses: new Set(["dead"]), parent: {uuid: "Actor.foe"}}, {}, "createActiveEffect"), 1, "a foe dying");
+  assert.equal(await rendersAfter({statuses: new Set(["prone"]), parent: {uuid: "Actor.foe"}}, {}, "createActiveEffect"), 0,
+    "another creature's other effect");
   assert.equal(await rendersAfter({...torch, parent: {id: "other"}}, {}, "createToken"), 0, "a lit Token on another Scene");
+  const summoned = controller => ({actor: {system: {companion: {controllers: [controller]}}}, parent: scene});
+  assert.equal(await rendersAfter(summoned("Actor.hero"), {}, "createToken"), 1, "a creature it controls arriving (its paid Actions)");
+  assert.equal(await rendersAfter(summoned("Actor.hero"), {}, "deleteToken"), 1, "a creature it controls leaving");
+  // Another's summon refreshes it too: any Token appearing on its Scene may change Hide's cover (Q118 (b) default).
+  assert.equal(await rendersAfter(summoned("Actor.other"), {}, "createToken"), 1, "another's summon");
+  // A new summon's controllers (and a Player's ownership of it) are set after its Token, on its Actor; so is a hand-over.
+  assert.equal(await rendersAfter({uuid: "Actor.wolf"}, {system: {companion: {controllers: ["Actor.hero"]}}}, "updateActor"), 1,
+    "a creature's controllers set");
+  assert.equal(await rendersAfter({uuid: "Actor.wolf"}, {system: {attributes: {}}}, "updateActor"), 0, "another creature's other change");
   const dark = {light: {bright: 0, dim: 0}};
   assert.equal(await rendersAfter({actor: hero, parent: scene}, dark), 1, "its own torch put out where it stands");
   assert.equal(await rendersAfter({actor: {}, parent: scene}, dark), 1, "another Token's light on its Scene");
   assert.equal(await rendersAfter({actor: {}, parent: {id: "other"}}, dark), 0, "a light on another Scene");
   assert.equal(await rendersAfter({actor: {}, parent: scene}, {name: "Torchbearer"}), 0, "another Token's other changes");
   assert.equal(await rendersAfter({actor: hero, parent: scene}, {x: 100}), 1, "its own move, as before");
+  // The running turn is read by `requires` (ownTurn) though no Actor changes as it moves on (wave E E4).
+  assert.equal(await rendersAfter({}, {turn: 1}, "updateCombat"), 1, "the turn moving on");
+  assert.equal(await rendersAfter({}, {round: 2, turn: 0}, "updateCombat"), 1, "a new round");
+  assert.equal(await rendersAfter({}, {started: true}, "updateCombat"), 1, "the combat starting");
+  assert.equal(await rendersAfter({}, {}, "deleteCombat"), 1, "the combat ending");
+  assert.equal(await rendersAfter({}, {flags: {}}, "updateCombat"), 0, "a combat's other change");
+});
+
+test("a common action's own `requires` greys it out on the bar as the authority refuses it: Hide out of cover (Q118 (b) default)", async () => {
+  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+  const hero = creature();
+  const hide = commonAction(hero, "hide");
+  const entry = place => actionBarContext({actor: hero, common: [hide], place}).groups.find(group => group.id === "common").actions[0];
+  assert.deepEqual([entry({coverFromFoes: "half"}).enabled, entry({coverFromFoes: "half"}).disabledCode], [false, "REQUIRES_NOT_MET"]);
+  assert.deepEqual([entry({coverFromFoes: "threeQuarters"}).enabled, entry({coverFromFoes: "none", obscured: "heavily"}).enabled,
+    entry({}).enabled], [true, true, true], "behind Three-Quarters Cover, Heavily Obscured, or with no foe or Token");
+});
+
+test("a controller's bar lists the Actions its summons take at its cost; a summon's own bar leaves them out (Q99 (h))", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
+  globalThis.Hooks = {on: () => {}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
+  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
+  const paidMove = {id: "move", type: "action", name: "Move", system: {getActivationCost: () => ({allOf: []}),
+    definition: {costs: {allOf: []}, controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}}}};
+  const look = {id: "look", type: "action", name: "Look", system: {getActivationCost: () => ({allOf: [{capability: "action", amount: 1}]}),
+    definition: {costs: {allOf: [{capability: "action", amount: 1}]}, controllerCosts: {}}}};
+  const resources = left => ({resources: {movement: {value: 30, max: 30}, reaction: {value: 1, max: 1}, bonus: {value: left, max: 1},
+    action: {value: left, max: 1}}});
+  const caster = {uuid: "Actor.caster", name: "Caster", isOwner: true, items: withGet([]), effects: [], system: resources(1)};
+  const controlled = (controllers, left) => ({...resources(left), companion: {kind: "summon", controllers}});
+  const eye = {uuid: "Scene.s.Token.eye.Actor.eye", name: "Arcane Eye", isOwner: true, items: withGet([paidMove, look]), effects: [],
+    system: controlled(["Actor.caster"], 1)};
+  const other = {...eye, uuid: "Scene.s.Token.o.Actor.o", name: "Another's Eye", system: controlled(["Actor.someone"], 1)};
+  const eyeToken = {document: {id: "eye"}, actor: eye};
+  globalThis.canvas = {tokens: {controlled: [], placeables: [eyeToken, {document: {id: "o"}, actor: other}]}};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  bar.actor = caster;
+  const summonGroup = context => context.groups.find(group => group.id === `companion-${eye.uuid}`);
+  const group = summonGroup(await bar._prepareContext());
+  assert.deepEqual([group.label, group.actorUuid, group.actions.map(action => [action.id, action.enabled])],
+    ["Arcane Eye", eye.uuid, [["move", true]]], "its Move, not its own Look, nor another caster's eye");
+  // Its button uses the eye's Move with the caster paying.
+  const used = [];
+  paidMove.use = async options => { used.push(options); };
+  const button = {getAttribute: () => null, closest: selector => ({dataset: (selector === "[data-item-id]") ? {itemId: "move"} : {actorUuid: eye.uuid}})};
+  await WildPathActionBar.DEFAULT_OPTIONS.actions.use.call(bar, {}, button);
+  assert.deepEqual(used, [{controllerRef: "Actor.caster"}]);
+  // Shared control: a friend the caster adds as a controller has the group too; a controller removed loses it.
+  const friend = {...caster, uuid: "Actor.friend", name: "Friend"};
+  eye.system.companion.controllers = ["Actor.caster", "Actor.friend"];
+  bar.actor = friend;
+  assert.ok(summonGroup(await bar._prepareContext()), "a co-controller's bar lists it");
+  eye.system.companion.controllers = ["Actor.friend"];
+  bar.actor = caster;
+  assert.equal(summonGroup(await bar._prepareContext()), undefined, "a caster no longer controlling it does not");
+  eye.system.companion.controllers = ["Actor.caster"];
+  caster.system = resources(0);
+  assert.deepEqual(summonGroup(await bar._prepareContext()).actions.map(action => [action.id, action.enabled]), [["move", false]],
+    "greyed once its caster's Bonus Action (and the Action that may pay for it) is spent");
+  bar.actor = eye;
+  globalThis.canvas.tokens.controlled = [eyeToken];
+  const own = (await bar._prepareContext()).groups.flatMap(entry => entry.actions.map(action => action.id));
+  assert.ok(own.includes("look") && !own.includes("move"), "the eye's own bar keeps Look and leaves its caster's Move out");
+});
+
+test("known defenses show on an Action that deals damage or applies a condition, not on one that does neither", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
+  globalThis.Hooks = {on: () => {}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {paralyzed: {id: "paralyzed", name: "Paralyzed", img: ""}}}};
+  const ogre = {id: "ogre", uuid: "Actor.ogre", effects: [], getDamageProfile: () => ({immunities: [], resistances: [], vulnerabilities: []}),
+    getConditionImmunities: () => ["paralyzed"]};
+  globalThis.game = {user: {isGM: true, targets: [{document: {id: "o", name: "Ogre", actor: ogre}}]},
+    i18n: {localize: key => key, format: (key, data) => `${key}${JSON.stringify(data)}`, has: () => false}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
+  const item = (id, definition) => ({id, type: "action", name: id, system: {getActivationCost: () => ({allOf: [{capability: "action", amount: 1}]}),
+    definition: {costs: {allOf: [{capability: "action", amount: 1}]}, ...definition}}});
+  const system = creature().system;
+  const hero = {uuid: "Actor.hero", name: "Hero", isOwner: true, effects: [], system, toObject: () => ({system}), items: withGet([
+    item("strike", {damage: [{formula: "1d8", type: "slashing"}]}), item("hold", {effects: [{type: "condition", conditionId: "paralyzed"}]}),
+    item("look", {})])};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  bar.actor = hero;
+  const actions = (await bar._prepareContext()).groups.flatMap(group => group.actions);
+  assert.deepEqual(actions.filter(action => ["strike", "hold", "look"].includes(action.id)).map(action => [action.id, Boolean(action.known)]),
+    [["strike", true], ["hold", true], ["look", false]]);
+  assert.match(actions.find(action => action.id === "hold").known, /Ogre/u);
+});
+
+test("a pack's free Move is on its caster's bar, enabled once the caster has moved on its own turn, once (Q33)", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
+  globalThis.Hooks = {on: () => {}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
+  const marker = "action:pack-move:effect-1";
+  const freeMove = {id: "move", type: "action", name: "Move", system: {getActivationCost: () => ({allOf: []}), definition: {costs: {allOf: []},
+    byController: true, requires: {all: [{equals: {path: "controller.ownTurn", value: true}},
+      {atLeast: {path: "controller.actorSystem.resources.movement.spent", value: 1}}, {not: {hasCondition: marker}}]}}}};
+  const resources = spent => ({resources: {movement: {value: 30 - spent, max: 30, spent}, reaction: {value: 1, max: 1},
+    bonus: {value: 1, max: 1}, action: {value: 1, max: 1}}});
+  const caster = {uuid: "Actor.caster", name: "Caster", isOwner: true, items: withGet([]), effects: [], system: resources(0)};
+  const pack = {uuid: "Scene.s.Token.pack.Actor.pack", name: "Pack", isOwner: true, items: withGet([freeMove]), effects: [], statuses: new Set(),
+    system: {...resources(0), companion: {kind: "summon", controllers: ["Actor.caster"]}}};
+  const packToken = {document: {id: "pack"}, actor: pack};
+  globalThis.canvas = {tokens: {controlled: [], placeables: [packToken]}};
+  const turnOf = uuid => ({started: true, combatant: {actor: {uuid}}});
+  globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}, combat: turnOf("Actor.caster")};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  bar.actor = caster;
+  const enabled = async () => (await bar._prepareContext()).groups.find(group => group.id === `companion-${pack.uuid}`)?.actions
+    .map(action => [action.id, action.enabled]);
+  assert.deepEqual(await enabled(), [["move", false]], "on its caster's bar, greyed before the caster moves");
+  caster.system = resources(10);
+  assert.deepEqual(await enabled(), [["move", true]], "the caster has moved on its turn");
+  globalThis.game.combat = turnOf("Actor.goblin");
+  assert.deepEqual(await enabled(), [["move", false]], "not on another creature's turn");
+  globalThis.game.combat = turnOf("Actor.caster");
+  pack.statuses = new Set([marker]);
+  assert.deepEqual(await enabled(), [["move", false]], "used once this turn");
+  bar.actor = pack;
+  globalThis.canvas.tokens.controlled = [packToken];
+  assert.equal((await bar._prepareContext()).groups.flatMap(entry => entry.actions.map(action => action.id)).includes("move"), false,
+    "not on the pack's own bar");
+});
+
+test("a spell barred only by its components stays on the bar while Subtle Spell can drop them, and is greyed without it", async () => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const {forbiddingRule} = await import("../module/helpers/rule-elements.mjs");
+  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
+    .find(file => file.startsWith(prefix))}`, "utf8"));
+  const silenced = [{ruleElements: [{schemaVersion: 1, id: "silenced", type: "Forbid", data: {actions: {tagsAny: ["component:verbal"]}}}],
+    source: {name: "Silenced"}}];
+  const caster = (points) => {
+    const fireball = {...read("fireball-phb"), id: "fireball"};
+    const actor = {name: "Sorcerer", items: [fireball, read("subtle-spell-phbmmo")], effects: [], system: {resources: {action: {value: 1, max: 1},
+      bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}},
+      pools: [{id: "font-of-magic", value: points, max: 5}, {id: "spell-slot.3", label: "3rd-level slot", value: 1, max: 1}]},
+      forbiddingRule: definition => forbiddingRule(silenced, definition)};
+    fireball.actor = actor;
+    return actor;
+  };
+  const entry = actor => actionBarContext({actor}).groups.flatMap(group => group.actions).find(action => action.id === "fireball");
+  assert.equal(entry(caster(5)).enabled, true, "Subtle drops its Verbal component");
+  assert.equal(entry(caster(0)).enabled, false, "no Sorcery Points: no Subtle, still Silenced");
+  assert.equal(entry(caster(0)).reason.by, "Silenced");
 });

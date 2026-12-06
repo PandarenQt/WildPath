@@ -463,5 +463,6 @@ Each track is ranked by how much content it unblocks across all books, and by ho
 9. **G9, setting and out-of-combat systems** (design for them, build later): vehicles, Bastions, mythic actions,
    dark gifts, mass combat, roll-table decks, hazards, poisons and diseases, crafting and travel.
 
-Long activations (rituals, minutes) stay manual on purpose: they happen out of combat, and spending the slot is
-the useful part.
+Long activations (minutes) stay manual on purpose: they happen out of combat. Rituals are no longer manual (gap
+framework 4, wave G1): a spell tagged `ritual` can be cast without a slot outside combat (classes-and-spellcasting.md
+"Cast options"); only its longer casting time stays by hand.

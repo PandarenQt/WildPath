@@ -64,6 +64,16 @@
           }
         }
       ],
+      "effects": [
+        {
+          "id": "destroyed",
+          "type": "item",
+          "item": "granting",
+          "outcome": "destroy",
+          "appliesTo": "source",
+          "withPool": true
+        }
+      ],
       "label": "Staff of the Magi (Retributive Strike)"
     },
     "ruleElements": [
@@ -114,7 +124,7 @@
       },
       "conversion": {
         "notes": [
-          "\"Retributive Strike\": what it does besides the others' save (to its user, to the item) is by hand"
+          "\"Retributive Strike\": what it does to its user is by hand"
         ]
       },
       "price": 200000,

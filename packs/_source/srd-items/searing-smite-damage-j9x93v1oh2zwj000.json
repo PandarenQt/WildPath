@@ -26,10 +26,12 @@
         ]
       },
       "range": {
-        "type": "self"
+        "type": "special"
       },
       "targeting": {
-        "type": "self"
+        "type": "single",
+        "required": true,
+        "count": 1
       },
       "damage": [
         {
@@ -49,11 +51,118 @@
           "type": "effect",
           "name": "Seared",
           "img": "icons/magic/fire/flame-burning-skull-orange.webp",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "searing-smite-turn-damage",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "turn.started",
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:searing-smite-turn-damage",
+                  "label": "Searing Smite",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "damage": [
+                    {
+                      "id": "turn-1",
+                      "expression": {
+                        "type": "table",
+                        "key": {
+                          "type": "constant",
+                          "value": "{{spell-slot}}"
+                        },
+                        "default": {
+                          "type": "dice",
+                          "number": 1,
+                          "faces": 6
+                        },
+                        "rows": {
+                          "1": {
+                            "type": "dice",
+                            "number": 1,
+                            "faces": 6
+                          },
+                          "2": {
+                            "type": "dice",
+                            "number": 2,
+                            "faces": 6
+                          },
+                          "3": {
+                            "type": "dice",
+                            "number": 3,
+                            "faces": 6
+                          },
+                          "4": {
+                            "type": "dice",
+                            "number": 4,
+                            "faces": 6
+                          },
+                          "5": {
+                            "type": "dice",
+                            "number": 5,
+                            "faces": 6
+                          },
+                          "6": {
+                            "type": "dice",
+                            "number": 6,
+                            "faces": 6
+                          },
+                          "7": {
+                            "type": "dice",
+                            "number": 7,
+                            "faces": 6
+                          },
+                          "8": {
+                            "type": "dice",
+                            "number": 8,
+                            "faces": 6
+                          },
+                          "9": {
+                            "type": "dice",
+                            "number": 9,
+                            "faces": 6
+                          }
+                        }
+                      },
+                      "damageType": "fire",
+                      "provenance": "additional"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
           "duration": {
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "repeatSave": {
+              "timing": "turnStart",
+              "ability": "fortitude",
+              "dc": {
+                "valueExpression": {
+                  "type": "add",
+                  "terms": [
+                    {
+                      "type": "constant",
+                      "value": 8
+                    },
+                    {
+                      "type": "proficiency-bonus"
+                    },
+                    {
+                      "type": "spellcasting-modifier"
+                    }
+                  ]
+                }
+              }
+            }
           }
         }
       ],
@@ -144,6 +253,9 @@
                 "number": 1,
                 "faces": 6
               }
+            },
+            {
+              "type": "bindChoice"
             }
           ]
         }
@@ -172,9 +284,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: \"Seared\" marks its creature only; its rules are by hand"
-        ]
+        "notes": []
       }
     }
   }

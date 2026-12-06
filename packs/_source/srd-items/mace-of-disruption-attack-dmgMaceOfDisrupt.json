@@ -55,20 +55,101 @@
           },
           "damageType": "bludgeoning",
           "provenance": "weapon-base"
-        },
-        {
-          "id": "damage-1",
-          "expression": {
-            "type": "constant",
-            "value": 0
-          },
-          "damageType": "radiant",
-          "provenance": "additional"
         }
       ],
       "label": "Mace of Disruption (attack)"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "mace-of-disruption-fiend-undead",
+        "type": "ExtraDamage",
+        "data": {
+          "domains": [
+            "damage"
+          ],
+          "expression": {
+            "type": "dice",
+            "number": 2,
+            "faces": 6
+          },
+          "damageType": "radiant"
+        },
+        "predicate": {
+          "oneOf": {
+            "path": "attack.targetType",
+            "values": [
+              "fiend",
+              "undead"
+            ]
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-destroyed",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "extra:mace-of-disruption-fiend-undead"
+            ]
+          },
+          "policy": "always",
+          "triggerPredicate": {
+            "atMost": {
+              "path": "event.data.health.to",
+              "value": 25
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-mace-of-disruption:destroyed",
+            "label": "Mace of Disruption",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "save": {
+              "ability": "wits",
+              "dc": {
+                "value": 15
+              }
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "condition",
+                "conditionId": "dead",
+                "saveOutcomePolicy": "failure"
+              },
+              {
+                "id": "effect-2",
+                "type": "condition",
+                "conditionId": "frightened",
+                "saveOutcomePolicy": "success",
+                "duration": {
+                  "value": 1,
+                  "units": "rounds",
+                  "expiry": "sourceTurnEnd"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

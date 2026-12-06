@@ -15,7 +15,8 @@
         "school:transmutation",
         "spell:purify-food-and-drink",
         "component:verbal",
-        "component:somatic"
+        "component:somatic",
+        "ritual"
       ],
       "costs": {
         "allOf": [

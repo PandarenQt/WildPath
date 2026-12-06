@@ -1,10 +1,11 @@
 import {createActionBarViewModel} from "./ui-view-models.mjs";
 import {reactionPolicyOf} from "./automation-events.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
-import {discoverActionConfigurationChoices} from "./action-configuration.mjs";
+import {discoverActionConfigurationChoices, withoutComponents} from "./action-configuration.mjs";
 import {actionDefinitionFromAction, actionDefinitionActivationCost} from "./action-definitions.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "./action-economy.mjs";
 import {isUnprepared} from "./spellcasting.mjs";
+import {spellLevelOf} from "./spell-scrolls.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {requiresContext} from "./combat.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -63,16 +64,12 @@ const GROUP_LABELS: Record<string, string> = {
 const EXTRA_GROUPS = [...Array.from({length: 10}, (_, level) => `spell-${level}`), "items"];
 const definitionOf = actionDefinitionFromAction as (item: unknown, options: Data) => {ok: boolean; definition?: Data | null};
 const discover = discoverActionConfigurationChoices as (options: Data) => {ok: boolean; requests?: Array<{id: string; type: string;
-  options?: Array<{id: string; label?: string; paymentOptionId?: string; metadata?: {castingLevel?: number}}>}>};
+  options?: Array<{id: string; label?: string; paymentOptionId?: string; labelData?: Data; metadata?: {castingLevel?: number}}>}>};
 
-/** A spell's level on the bar: 0 for a cantrip, else the lowest slot it can use; null for anything else. */
+/** A spell's level on the bar, the one its scroll casts at (spellLevelOf); null for anything else. */
 function spellLevel(definition: Data | null | undefined): number | null {
   if ( !(definition?.tags as string[] | undefined)?.includes("spell") ) return null;
-  // Foundry stores `{"spell-slot.3": 3}` as `{"spell-slot": {"3": 3}}`; both shapes count.
-  const levels = ((definition?.configuration as Array<{levelByResourceId?: Data}> | undefined) ?? []).flatMap(choice =>
-    Object.values(choice.levelByResourceId ?? {}).flatMap(value => (value && (typeof value === "object") ? Object.values(value) : [value])))
-    .map(Number).filter(Number.isFinite);
-  return levels.length ? Math.min(...levels) : 0;
+  return spellLevelOf(definition);
 }
 
 /** The slots a spell can be cast with now, when the slot is its only choice: a button for each, by level. */
@@ -83,7 +80,7 @@ function slotButtons(item: unknown, actorSystem: unknown) {
   const [request, ...others] = discovery.ok ? discovery.requests ?? [] : [];
   if ( !request || others.length || (request.type !== "resource") || !request.options?.length ) return null;
   return request.options.map(option => ({choiceId: request.id, optionId: option.paymentOptionId ?? option.id,
-    level: option.metadata?.castingLevel ?? null, label: option.label ?? option.id}));
+    level: option.metadata?.castingLevel ?? null, label: option.label ?? option.id, labelData: option.labelData}));
 }
 
 const signed = (value: number) => (value < 0 ? `${value}` : `+${value}`);
@@ -112,6 +109,26 @@ export function oddsView(entries: readonly OddsEntry[] = []) {
   };
 }
 
+/** What the user knows of one target's defenses (`foundryKnownDefenses`): damage types per entry (none: all), conditions. */
+export interface KnownDefenses {name: string; immunities: readonly string[][]; resistances: readonly string[][];
+  vulnerabilities: readonly string[][]; conditions: readonly string[]}
+
+/**
+ * One tooltip line per target, in words ("Goblin: immune to Poison, Poisoned; resistant to Fire"), or that it has none
+ * (Know Your Enemy tells whether it has any). `damage` and `condition` name a type, `format` fills a lang key.
+ */
+export function knownDefensesLines(entries: readonly KnownDefenses[], {damage, condition, format}: {damage: (type: string) => string;
+  condition: (id: string) => string; format: (key: string, data: Record<string, unknown>) => string}): string[] {
+  return entries.map(entry => {
+    const listed = (kind: "immunities" | "resistances" | "vulnerabilities") => entry[kind]
+      .map(types => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {})));
+    const parts = ([["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
+      ["Vulnerable", listed("vulnerabilities")]] as const).filter(([, list]) => list.length)
+      .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, {list: [...new Set(list)].join(", ")}));
+    return format(parts.length ? "WILDPATH.KNOWN.Line" : "WILDPATH.KNOWN.None", {name: entry.name, list: parts.join("; ")});
+  });
+}
+
 /** A creature's Legendary Resistance setting (Ask by default), as its toggle shows it. */
 function legendaryPolicy(actor: BarActor) {
   const policies = (actor.flags?.wildpath as {commonPolicies?: Data} | undefined)?.commonPolicies;
@@ -119,9 +136,11 @@ function legendaryPolicy(actor: BarActor) {
   return {id, ...POLICY_VIEWS[id]};
 }
 
-export function actionBarContext({actor, conditions=[], odds={}, common=[], localize=(key: string) => key, controller=null, place={}}: {actor: BarActor;
+export function actionBarContext({actor, conditions=[], odds={}, common=[], localize=(key: string) => key, controller=null, place={},
+  targetInRange=() => false}: {actor: BarActor;
   conditions?: readonly ConditionDefinition[]; odds?: Record<string, readonly OddsEntry[]>; common?: readonly {id: string}[];
-  localize?: (key: string) => string; controller?: {uuid: string; system?: Data} | null; place?: Data}) {
+  localize?: (key: string) => string; controller?: {uuid: string; system?: Data} | null; place?: Data;
+  targetInRange?: (definition: Data) => boolean}) {
   const bar = viewModel({actor});
   for ( const resource of bar.resources ) resource.label = localize(ECONOMY_LABELS[resource.id] ?? resource.label);
   const order = (resource: ResourceView) => {
@@ -140,14 +159,26 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   };
   // What its definition requires of the creature (`requires`: Steady Aim, not moved this turn), as the authority checks.
   // A vehicle's Actions shown for a creature aboard (`controller`): what they require of its role (`aboard.crew`).
-  // `place`: where its Token stands (`inBrightLight`, `environment.<tag>`), which the caller reads from the canvas.
+  // `place`: where its Token stands (`inBrightLight`, `environment.<tag>`), which the caller reads from the canvas, and
+  // `targetInRange`: whether a creature the Action may target stands in its range (`eligibleTargetInRange`, read only then).
   const required = {...(requiresContext as (actor: unknown, options: {controller: unknown}) => Data)(actor, {controller}), ...place};
-  const forbidden = (action: ActionView) => actor.forbiddingRule?.(rawDefinition(action) ?? null) ?? null;
+  // A spell barred only by its components (Silenced, a hold's bar) stays usable while a cast option can drop them (Subtle
+  // Spell, offered only while affordable); the authority judges the cast as configured.
+  const forbidden = (action: ActionView) => {
+    const raw = rawDefinition(action) ?? null;
+    const forbid = actor.forbiddingRule?.(raw) ?? null;
+    const item = items.get(action.id ?? "");
+    if ( !forbid || !raw || !item ) return forbid;
+    const choices = (definitionOf(item, {actorSystem: actor.system}).definition?.configuration ?? []) as Data[];
+    const drops = choices.some(choice => ((choice?.options ?? []) as Data[]).some(option =>
+      ((option?.effects ?? []) as Data[]).some(effect => effect?.type === "remove-components")));
+    return (drops && !actor.forbiddingRule?.({...raw, tags: withoutComponents(raw.tags)})) ? null : forbid;
+  };
   const requiresMet = (action: ActionView) => {
     if ( forbidden(action) ) return false;
     const requires = rawDefinition(action)?.requires;
     return !requires || (evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean})(requires,
-      {...required, tags: rawDefinition(action)?.tags ?? []}).ok;
+      {...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); }}).ok;
   };
   // A vehicle's Action at its crew member's own cost (`controllerCosts`, their Action): what that creature lacks, as the
   // authority pays it from them (foundryActionController); none without a controller or such a cost.
@@ -168,13 +199,17 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     const failures: Data[] = [...(action.payment?.failures ?? []), ...controllerShort(action)];
     const spent = [...new Set(failures.filter(failure => failure.code === "INSUFFICIENT_RESOURCE")
       .map(failure => resourceLabels.get(String(failure.resourceId)) ?? localize(ECONOMY_LABELS[String(failure.resourceId)] ?? String(failure.resourceId))))];
-    if ( spent.length ) return {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: spent.join(", ")};
+    // "No Bonus Action or Action left": neither is left, true whether either or both would pay; in the game's language.
+    const lang = (globalThis as {game?: {i18n?: {lang?: string}}}).game?.i18n?.lang ?? "en";
+    if ( spent.length ) return {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: new Intl.ListFormat(lang, {type: "disjunction"}).format(spent)};
     // Nothing it has can pay it (no spell slot of any level): the choice it can't pay by name (a lang key from the Action
     // Builder, or its own words), else its cost.
     if ( action.payment?.unpaidChoice ) return {key: "WILDPATH.ACTIONBAR.Reason.NoResource", name: localize(action.payment.unpaidChoice)};
     return failures.length ? {key: "WILDPATH.ACTIONBAR.Reason.CantPay", name: ""} : {key: "WILDPATH.ACTIONBAR.Unavailable", name: ""};
   };
-  const rawDefinition = (action: ActionView) => (items.get(action.id ?? "") as {system?: {definition?: Data}} | undefined)?.system?.definition;
+  // A common action's own (Hide's place requirement), as the authority checks it.
+  const rawDefinition = (action: ActionView) => ((items.get(action.id ?? "") ?? commonById.get(action.id ?? "")) as
+    {system?: {definition?: Data}} | undefined)?.system?.definition;
   // Spells go by level and magic items' Actions together (Baldur's Gate 3); reactions stay with reactions.
   const placeOf = (groupId: string, action: ActionView) => {
     if ( groupId === "reaction" ) return groupId;
@@ -192,8 +227,9 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     odds: oddsView(odds[action.id ?? ""] ?? []),
     // A spell whose only choice is its slot, while usable: one button per slot level it can use now.
     ...(((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled ? {slots: slotButtons(items.get(action.id ?? ""), actor.system)} : {}),
-    // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action).
-    ...(action.group === "reaction" ? {policy: {id: policyOf(items.get(action.id) ?? commonById.get(action.id ?? "")),
+    // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.
+    ...(((action.group === "reaction") || ((items.get(action.id ?? "")?.flags?.wildpath as Data | undefined)?.turnEndOffer === true))
+      ? {policy: {id: policyOf(items.get(action.id) ?? commonById.get(action.id ?? "")),
       ...POLICY_VIEWS[policyOf(items.get(action.id) ?? commonById.get(action.id ?? ""))]}} : {})};
   };
   // The actions every creature has come last, in their own group (Baldur's Gate 3's common actions).
@@ -220,13 +256,15 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
 /**
  * Why `action` can't be used now, as its bar button says (its reason's lang key and data); null when it can, or when
  * the bar does not show it. Item#use asks this before any dialog or canvas pick; the authority still checks at commit.
- * An Action that is not one of the creature's Items is a common action (Dash, Grapple).
+ * An Action that is not one of the creature's Items is a common action (Dash, Grapple). `targetInRange`: as the bar's,
+ * from the creature's Token (Sway Rats' `eligibleTargetInRange`); without it none is.
  */
-export function actionUnavailableReason({actor, action, controller=null, localize=(key: string) => key}: {actor: BarActor;
-  action: {id?: string | null}; controller?: {uuid: string; system?: Data} | null; localize?: (key: string) => string}) {
+export function actionUnavailableReason({actor, action, controller=null, localize=(key: string) => key, targetInRange=() => false}: {actor: BarActor;
+  action: {id?: string | null}; controller?: {uuid: string; system?: Data} | null; localize?: (key: string) => string;
+  targetInRange?: (definition: Data) => boolean}) {
   const id = String(action.id ?? "");
   const owned = [...(actor.items ?? [])].some(item => item.id === id);
-  const context = actionBarContext({actor, controller, localize, common: owned ? [] : [{...action, id}]});
+  const context = actionBarContext({actor, controller, localize, common: owned ? [] : [{...action, id}], targetInRange});
   const entry = context.groups.flatMap(group => group.actions).find(view => view.id === id) as {enabled: boolean;
     reason?: {key: string; name: string; by?: string}} | undefined;
   return (entry && !entry.enabled) ? (entry.reason ?? null) : null;

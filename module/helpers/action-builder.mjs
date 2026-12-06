@@ -168,11 +168,13 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         targetCountReadOnly: (targeting?.count != null) && (typeof targeting.count !== "number"),
         area: {
             shape: area?.shape ?? "",
-            size: area?.size?.value ?? null,
+            // A ValueExpression size (a table on a class level) has no number to show; it stays while no number replaces it.
+            size: (typeof area?.size?.value === "number") ? area.size.value : null,
             width: area?.width?.value ?? null,
             height: area?.height?.value ?? null,
             lasting: Boolean(persistence),
-            rounds: persistence?.duration?.value ?? null,
+            // A ValueExpression (Magic Circle's, by cast level) has no number to show; it stays while no number replaces it.
+            rounds: (typeof persistence?.duration?.value === "number") ? persistence.duration.value : null,
             concentration: Boolean(persistence?.concentration)
         },
         areaTriggers: Array.isArray(persistence?.triggers) ? persistence.triggers.length : 0,
@@ -194,10 +196,11 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             onSuccess: saveSuccessDamage(damage)
         },
         dcReadOnly: dc === null,
-        // The creature it summons (by UUID), how many, for how long; one chosen when cast (`choiceId`) is Advanced only.
+        // The creature it summons (by UUID), how many, for how long; one chosen when cast (`choiceId`) or a copy of its target
+        // (`copyTarget`) is Advanced only.
         summon: { creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: d.summon?.rounds ?? null,
             concentration: d.summon?.concentration === true },
-        summonReadOnly: Boolean(d.summon?.choiceId),
+        summonReadOnly: Boolean(d.summon?.choiceId) || (d.summon?.copyTarget != null),
         // The user applies one of the effects, chosen when used; read-only when an option brings several.
         choices: { effectOne: Boolean(effectChoiceOf(d.configuration)) },
         effectChoiceReadOnly: effectChoiceOf(d.configuration)?.simple === false,
@@ -228,9 +231,10 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             levels: Math.abs(effect.levels ?? 1),
             // Ends the condition rather than applying it (Lesser Restoration); Exhaustion loses `levels` levels.
             removes: (effect.levels ?? 1) < 0,
-            // What grapples or restrains has an escape DC (the common Escape action rolls against it). The save's own DC ("save":
-            // Entangle's) has no number to show, so it gets no field (a number input would submit it empty and drop it).
-            escapes: ["grappled", "restrained"].includes(effect.conditionId) && (effect.metadata?.escapeDC !== "save"),
+            // Any condition or custom effect with an escape DC is a hold (the common Escape action rolls against it). The save's
+            // own DC ("save": Entangle's) has no number to show, so it gets no field (a number input would submit it empty and drop it).
+            // A removal row (Lesser Restoration) holds nothing, so it gets none either.
+            escapes: ((effect.levels ?? 1) >= 0) && (effect.metadata?.escapeDC !== "save"),
             escapeDC: effect.metadata?.escapeDC ?? null,
             // Its save repeated at the end (or start) of each of its creature's turns, ending it on a success (Hold Person).
             repeatSave: effect.repeatSave ?? "",
@@ -238,7 +242,8 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             onFailedSave: isFailureOnly(effect.saveOutcomePolicy),
             policyReadOnly: (effect.saveOutcomePolicy != null) && !isFailureOnly(effect.saveOutcomePolicy),
             name: effect.name ?? "",
-            durationValue: effect.duration?.value ?? null,
+            // A ValueExpression (Quivering Palm's days by Monk level, a rolled 1d4 hours) has no number to show; it stays (below).
+            durationValue: (typeof effect.duration?.value === "number") ? effect.duration.value : null,
             durationUnits: effect.duration?.units ?? "",
             expiry: effect.duration?.expiry ?? "",
             // A custom effect's own rules, as rule rows (rule-builder.mts).
@@ -333,11 +338,12 @@ const WRITERS = {
     push({ next, submitted, model }) {
         const { value } = fields(submitted, model);
         const distance = number(value("distance"));
-        if (!distance) {
+        // A push out of an area (`out`, a Builder gap) has no distance: it is kept, with the fields the Builder edits.
+        if (!distance && !next.push?.out) {
             next.push = null;
             return;
         }
-        const push = { ...(next.push ?? {}), distance };
+        const push = { ...(next.push ?? {}), ...(distance ? { distance } : {}) };
         if (value("toward"))
             push.toward = true;
         else
@@ -414,7 +420,9 @@ const WRITERS = {
         const { value } = fields(submitted, model);
         const area = { ...(next.area ?? {}) };
         area.shape = String(value("shape") || "radial");
-        area.size = { ...(area.size ?? {}), value: number(value("size")) ?? 10, unit: area.size?.unit ?? "ft" };
+        const sized = area.size?.value;
+        area.size = { ...(area.size ?? {}), value: number(value("size")) ?? (((sized != null) && (typeof sized === "object")) ? sized : 10),
+            unit: area.size?.unit ?? "ft" };
         if (area.shape === "line")
             area.width = { ...(area.width ?? {}), value: number(value("width")) ?? 5, unit: area.width?.unit ?? "ft" };
         else
@@ -426,8 +434,12 @@ const WRITERS = {
         else
             area.height = { ...(area.height ?? {}), value: height, unit: area.height?.unit ?? "ft" };
         if (value("lasting")) {
+            const rounds = number(value("rounds"));
+            // A ValueExpression of rounds has no field: left empty, it stays.
+            const kept = area.persistence?.duration?.value;
+            const expressed = ((rounds === null) && kept && (typeof kept === "object")) ? kept : null;
             area.persistence = { oncePerTurn: true, triggers: [], ...(area.persistence ?? {}),
-                duration: { ...(area.persistence?.duration ?? {}), unit: "round", value: Math.max(1, Math.trunc(number(value("rounds")) ?? 10)) },
+                duration: { ...(area.persistence?.duration ?? {}), unit: "round", value: expressed ?? Math.max(1, Math.trunc(rounds ?? 10)) },
                 concentration: Boolean(value("concentration")) };
         }
         else
@@ -629,6 +641,9 @@ const WRITERS = {
             const modelRow = model.find(entry => entry.id === row.id) ?? null;
             const changed = (field) => (row[field] !== undefined) && (!modelRow || differs(row[field], modelRow[field]));
             const effect = { ...(stored.get(row.id) ?? { id: row.id || `effect-${index + 1}`, type: "condition" }) };
+            // A row of a kind the builder does not show (an item row) is kept exactly as written; it is edited on the Advanced tab.
+            if (!["condition", "effect"].includes(effect.type) && !effect.conditionId)
+                return effect;
             if (changed("kind")) {
                 if (row.kind === "effect") {
                     delete effect.conditionId;
@@ -687,10 +702,11 @@ const WRITERS = {
                     const duration = { ...(effect.duration ?? {}) };
                     const assign = (key, field, read) => {
                         const value = read(row[field] !== undefined ? row[field] : modelRow?.[field]);
-                        if (value === null || value === "")
-                            delete duration[key];
-                        else
+                        // A ValueExpression value has no field: left empty, it stays.
+                        if ((value !== null) && (value !== ""))
                             duration[key] = value;
+                        else if (!((key === "value") && (typeof duration.value === "object")))
+                            delete duration[key];
                     };
                     assign("value", "durationValue", number);
                     assign("units", "durationUnits", value => String(value ?? ""));

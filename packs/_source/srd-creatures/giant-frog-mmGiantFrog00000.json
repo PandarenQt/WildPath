@@ -212,7 +212,7 @@
       "img": "icons/creatures/abilities/mouth-teeth-rows-needles-purple.webp",
       "system": {
         "active": true,
-        "description": "<p>The giant frog swallows a Small or smaller target it is grappling. While swallowed, the target isn't Grappled but has the Blinded and Restrained conditions, and it has Total against attacks and other effects outside the frog.</p><p>While swallowing the target, the giant frog can't use Bite, and if the giant frog dies, the swallowed target is no longer Restrained and can escape from the corpse using 5 feet of movement, exiting with the Prone condition.</p><p>At the end of the giant frog's next turn, the swallowed target takes 5 (2d4) Acid damage. If that damage doesn't kill it, the giant frog disgorges it, causing it to exit Prone.</p>",
+        "description": "<p>The giant frog swallows a Small or smaller target it is grappling. While swallowed, the target isn't Grappled but has the Blinded and Restrained conditions, and it has Total Cover against attacks and other effects outside the frog.</p><p>While swallowing the target, the giant frog can't use Bite, and if the giant frog dies, the swallowed target is no longer Restrained and can escape from the corpse using 5 feet of movement, exiting with the Prone condition.</p><p>At the end of the giant frog's next turn, the swallowed target takes 5 (2d4) Acid damage. If that damage doesn't kill it, the giant frog disgorges it, causing it to exit Prone.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-swallow-swallowed",
@@ -234,7 +234,25 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "coverTotal"
+              "conditionId": "coverTotal",
+              "metadata": {
+                "escapeMove": {
+                  "feet": 5,
+                  "sourceDead": true
+                },
+                "escapeEndsAll": true,
+                "escapeAdds": {
+                  "slip": {
+                    "effects": [
+                      {
+                        "id": "exit-prone",
+                        "type": "condition",
+                        "conditionId": "prone"
+                      }
+                    ]
+                  }
+                }
+              }
             },
             {
               "id": "effect-2",
@@ -244,7 +262,10 @@
             {
               "id": "effect-3",
               "type": "condition",
-              "conditionId": "restrained"
+              "conditionId": "restrained",
+              "metadata": {
+                "endsWhen": "sourceDies"
+              }
             }
           ],
           "label": "Swallow (Swallowed)"
@@ -278,7 +299,7 @@
       "img": "icons/creatures/abilities/mouth-teeth-rows-needles-purple.webp",
       "system": {
         "active": true,
-        "description": "<p>The giant frog swallows a Small or smaller target it is grappling. While swallowed, the target isn't Grappled but has the Blinded and Restrained conditions, and it has Total against attacks and other effects outside the frog.</p><p>While swallowing the target, the giant frog can't use Bite, and if the giant frog dies, the swallowed target is no longer Restrained and can escape from the corpse using 5 feet of movement, exiting with the Prone condition.</p><p>At the end of the giant frog's next turn, the swallowed target takes 5 (2d4) Acid damage. If that damage doesn't kill it, the giant frog disgorges it, causing it to exit Prone.</p>",
+        "description": "<p>The giant frog swallows a Small or smaller target it is grappling. While swallowed, the target isn't Grappled but has the Blinded and Restrained conditions, and it has Total Cover against attacks and other effects outside the frog.</p><p>While swallowing the target, the giant frog can't use Bite, and if the giant frog dies, the swallowed target is no longer Restrained and can escape from the corpse using 5 feet of movement, exiting with the Prone condition.</p><p>At the end of the giant frog's next turn, the swallowed target takes 5 (2d4) Acid damage. If that damage doesn't kill it, the giant frog disgorges it, causing it to exit Prone.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-swallow-damage-swallowed",

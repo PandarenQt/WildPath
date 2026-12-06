@@ -6,7 +6,7 @@
   "img": "icons/creatures/magical/spirit-fire-orange.webp",
   "system": {
     "active": true,
-    "description": "<p>You conjure spirits from the Elemental Planes that flit around you in a 15-foot Emanation for the duration. Until the spell ends, any attack you make deals an extra 2d8 damage when you hit a creature in the Emanation. This damage is Acid, Cold, Fire, or Lightning (your choice when you make the attack).</p><p>In addition, the ground in the Emanation is DifficultTerrain for your enemies.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The damage increases by 1d8 for each spell slot level above 4.</p>",
+    "description": "<p>You conjure spirits from the Elemental Planes that flit around you in a 15-foot Emanation for the duration. Until the spell ends, any attack you make deals an extra 2d8 damage when you hit a creature in the Emanation. This damage is Acid, Cold, Fire, or Lightning (your choice when you make the attack).</p><p>In addition, the ground in the Emanation is Difficult Terrain for your enemies.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The damage increases by 1d8 for each spell slot level above 4.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-conjure-minor-elementals-cast",
@@ -82,11 +82,80 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 10,
-          "units": "minutes"
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "emanation",
+        "size": {
+          "value": 15,
+          "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": true,
+          "affects": "enemies",
+          "difficultTerrain": {
+            "types": []
+          },
+          "sourceRules": [
+            {
+              "schemaVersion": 1,
+              "id": "own-area-hit",
+              "type": "ExtraDamage",
+              "predicate": {
+                "atMost": {
+                  "path": "attack.distance",
+                  "value": 15
+                }
+              },
+              "data": {
+                "domains": [
+                  "damage"
+                ],
+                "expression": {
+                  "type": "dice",
+                  "number": {
+                    "type": "add",
+                    "terms": [
+                      2,
+                      {
+                        "type": "multiply",
+                        "terms": [
+                          1,
+                          {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "context",
+                                "path": "castLevel"
+                              },
+                              -4
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "faces": 8
+                },
+                "damageTypes": [
+                  "acid",
+                  "cold",
+                  "fire",
+                  "lightning"
+                ]
+              }
+            }
+          ],
+          "triggers": []
         }
+      },
+      "range": {
+        "type": "self"
       },
       "metadata": {
         "spellLevel": 4,
@@ -113,10 +182,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
-        ]
+        "notes": []
       }
     }
   }

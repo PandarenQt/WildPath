@@ -61,7 +61,8 @@ export function createFoundryV14PromptAdapter({
   id="foundry-v14-prompt",
   label="Foundry V14 Prompt Adapter",
   DialogV2=null,
-  dialogOptions={}
+  dialogOptions={},
+  placeAim=null
 }={}) {
   return {
     id,
@@ -127,7 +128,7 @@ export function createFoundryV14PromptAdapter({
         resolutionId: request.resolutionId,
         type: request.type,
         responseType: request.expectedResponseType,
-        value: valueFromDialogResponse(viewModel, response),
+        value: await aimedValue(request, valueFromDialogResponse(viewModel, response), placeAim),
         metadata: {
           adapterId: id
         }
@@ -249,9 +250,12 @@ export function renderConfigurationPreview({definition, actorSystem, choices}) {
   if ( spends.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Spends"), spends.join(", ")]);
   const i18n = globalThis.game?.i18n;
   const typeLabel = type => (type && i18n ? damageTypeLabel(type, i18n) : type ?? "");
-  const damage = (preview.damageExpressions ?? []).map(entry => `${shown(entry)} ${typeLabel(typeOf.get(entry.componentId))}`.trim());
+  // A formula neither formatter can write is left out rather than shown as an id.
+  const damage = (preview.damageExpressions ?? []).filter(entry => shown(entry) != null)
+    .map(entry => `${shown(entry)} ${typeLabel(typeOf.get(entry.componentId))}`.trim());
   if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), damage.join(" + ")]);
-  const healing = (preview.healing?.components ?? []).map(entry => (entry.expression ? shown(entry) : entry.formula)).filter(Boolean);
+  const healing = (preview.healing?.components ?? []).map(entry => (entry.amount?.damage ? dealtShare(entry, typeLabel) : shown(entry)))
+    .filter(Boolean);
   if ( healing.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Healing"), healing.join(" + ")]);
   const dc = definition.save?.dc?.value;
   if ( definition.save ) {
@@ -259,6 +263,22 @@ export function renderConfigurationPreview({definition, actorSystem, choices}) {
     lines.push([localize("WILDPATH.PROMPT.Configure.Save"), (dc != null) ? localize("WILDPATH.PROMPT.Configure.SaveDC", {ability, dc}) : ability]);
   }
   return `<dl>${lines.map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>`;
+}
+
+/**
+ * Healing read from the damage dealt (`amount.damage`) has no number before the roll: it reads as its share of that
+ * damage, all of it (the expression is the amount itself), half (the amount over 2, rounded down) or one worked out from it.
+ */
+function dealtShare({amount, expression}, typeLabel) {
+  const isAmount = value => (value?.type === "context") && (value.path === "amount");
+  // Rounded down either way: floor() around a divide, or the formula grammar's own divide with round "floor".
+  const halved = (expression?.type === "floor") ? expression.value : (expression?.round === "floor") ? expression : null;
+  const share = isAmount(expression) ? "Whole"
+    : ((halved?.type === "divide") && isAmount(halved.numerator ?? halved.left)
+      && (formatFormula(halved.denominator ?? halved.right) === "2")) ? "Half" : "Part";
+  const types = (amount.damage === "all") ? "" : amount.damage.map(typeLabel).join(", ");
+  // An empty {types} (any damage type) leaves a double space in the sentence.
+  return localize(`WILDPATH.PROMPT.Configure.HealingDealt.${share}`, {types}).replace(/\s+/gu, " ");
 }
 
 /* -------------------------------------------- */
@@ -370,9 +390,17 @@ function renderBooleanControl(control) {
   `;
 }
 
+/**
+ * A number field's min or max attribute, only for a plain number: a bound written as an expression (Arcane Vigor's dice
+ * up to its slot level) may read another choice in the same form, so it is left to the authority's check on submit.
+ */
+function numberBound(name, value) {
+  return Number.isFinite(value) ? ` ${name}="${value}"` : "";
+}
+
 function renderNumberControl(control) {
-  const min = control.min == null ? "" : ` min="${escapeHtml(control.min)}"`;
-  const max = control.max == null ? "" : ` max="${escapeHtml(control.max)}"`;
+  const min = numberBound("min", control.min);
+  const max = numberBound("max", control.max);
   const value = control.defaultValue == null ? "" : ` value="${escapeHtml(control.defaultValue)}"`;
   return `
     <div class="form-group">
@@ -384,8 +412,8 @@ function renderNumberControl(control) {
 
 function renderRollControl(control) {
   const name = control.type === PROMPT_CONTROL_TYPES.ROLL_NATURAL ? "natural" : "total";
-  const min = control.min == null ? "" : ` min="${escapeHtml(control.min)}"`;
-  const max = control.max == null ? "" : ` max="${escapeHtml(control.max)}"`;
+  const min = numberBound("min", control.min);
+  const max = numberBound("max", control.max);
   // With bonus dice (Bless), the total of every die as well.
   const total = control.total ? `
     <div class="form-group">
@@ -438,6 +466,18 @@ function renderGenericControl(control) {
 }
 
 /* -------------------------------------------- */
+
+/**
+ * A reaction whose push its chooser aims (its candidate's `aim`): its landing clicked once it is chosen, as `point`
+ * (`placeAim(aim, reactor)` resolves to the point, or null when cancelled, which declines it). The authority checks it.
+ */
+async function aimedValue(request, value, placeAim) {
+  const candidate = (request.type === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE) && value?.candidateId
+    ? (request.payload?.candidates ?? []).find(entry => entry?.id === value.candidateId) : null;
+  if ( !candidate?.aim || (typeof placeAim !== "function") ) return value;
+  const point = await placeAim(candidate.aim, candidate.reactor);
+  return point ? {...value, point: {x: Number(point.x), y: Number(point.y)}} : {decision: "decline"};
+}
 
 function valueFromDialogResponse(viewModel, response) {
   if ( viewModel.requestType === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE ) {
@@ -543,6 +583,11 @@ function targetRefinementValueFromForm(viewModel, response) {
 
 function genericValueFromForm(viewModel, response) {
   const control = viewModel.controls[0] ?? {};
+  // Shares of a total (divided healing): each creature's number, 0 for none.
+  if ( control.choiceId && (control.instances != null) ) return {
+    choices: {[control.choiceId]: Object.fromEntries(control.options.map(option => [option.id,
+      Number(formValue(response, `share:${option.id}`) ?? option.share ?? 0) || 0]))}
+  };
   // Several picks (Careful Spell's creatures): every ticked one.
   if ( control.choiceId && (control.type === PROMPT_CONTROL_TYPES.SELECT_MANY) ) return {
     choices: {[control.choiceId]: formValues(response, `choice:${control.choiceId}`)}

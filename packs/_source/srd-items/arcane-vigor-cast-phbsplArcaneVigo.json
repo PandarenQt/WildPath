@@ -94,6 +94,70 @@
             "spell-slot.9": 9
           },
           "effects": []
+        },
+        {
+          "id": "hit-dice",
+          "type": "number",
+          "label": "WILDPATH.PROMPT.HitPointDice",
+          "required": true,
+          "min": 1,
+          "defaultValue": 1,
+          "max": {
+            "type": "context",
+            "path": "choices.spell-slot.metadata.castingLevel"
+          },
+          "effects": [
+            {
+              "type": "spendAmount",
+              "componentIds": [
+                "healing-1"
+              ],
+              "pools": [
+                {
+                  "resourceId": "hit-die.d12",
+                  "faces": 12
+                },
+                {
+                  "resourceId": "hit-die.d10",
+                  "faces": 10
+                },
+                {
+                  "resourceId": "hit-die.d8",
+                  "faces": 8
+                },
+                {
+                  "resourceId": "hit-die.d6",
+                  "faces": 6
+                }
+              ],
+              "hitDie": true
+            }
+          ]
+        }
+      ],
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "self"
+      },
+      "healing": [
+        {
+          "id": "healing-1",
+          "expression": {
+            "type": "add",
+            "terms": [
+              {
+                "type": "dice",
+                "number": 1,
+                "faces": 12
+              },
+              {
+                "type": "spellcasting-modifier"
+              }
+            ]
+          },
+          "healingType": "healing"
         }
       ],
       "metadata": {
@@ -121,9 +185,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest"
-        ]
+        "notes": []
       }
     }
   }

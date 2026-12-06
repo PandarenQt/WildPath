@@ -1108,7 +1108,7 @@ test("Cutting Words against three rays: its penalty lowers the ray its event sho
 });
 
 test("a rider forgoing Advantage (Brutal Strike's forgoRollMode) drops every Advantage source, each ray's too, and keeps a Disadvantage (Q51)", async () => {
-  const forgone = async (id, rider, attack) => {
+  const forgone = async (id, rider, attack, {single=false}={}) => {
     const fixture = attackFixture();
     const bard = actorDocument("bard", {system: actorSystem({action: 1, reaction: 1, hp: 20, ac: 12})});
     const targetActors = {...fixture.targetActors, ...targetActorsFor(bard)};
@@ -1125,8 +1125,9 @@ test("a rider forgoing Advantage (Brutal Strike's forgoRollMode) drops every Adv
     const rays = {...parentStrikeDefinition(), id: "action:test-rays", label: "Rays", tags: ["spell"],
       targeting: {type: "multiple", required: true, count: 3, repeatable: true, refinementPolicy: {minSelections: 1}},
       attack: {type: "ranged", statistic: "spell", defenseKey: "ac"}};
-    const waiting = planStagedActionResolution({id, actor: fixture.attacker, action: actionItem(rays), source: {actorId: fixture.attacker.id,
-      actorRef: fixture.attacker.uuid}, targets: [fixture.target], durability: true, targetActors, services,
+    // One attack roll (`single`) gets a pre-d20 roll-mode offer; the rays' own rolls do not.
+    const waiting = planStagedActionResolution({id, actor: fixture.attacker, action: single ? fixture.actionItem : actionItem(rays),
+      source: {actorId: fixture.attacker.id, actorRef: fixture.attacker.uuid}, targets: [fixture.target], durability: true, targetActors, services,
       attack: {modifierTotal: 0, defenseKey: "ac", ...attack}}).state;
     assert.equal(waiting.currentStageId, ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ACTION_DECLARED, resultDiagnostic({state: waiting}));
     // Q50: its prompt says the (unnamed) creature is about to attack, not merely that it uses an Action.
@@ -1147,6 +1148,15 @@ test("a rider forgoing Advantage (Brutal Strike's forgoRollMode) drops every Adv
     rollModeSources: ["advantage", {mode: "advantage"}], rollModeSourcesByTarget: {defender: [{mode: "advantage"}, {mode: "advantage"}]}});
   assert.deepEqual(helped.modes, ["normal", "normal", "normal"]);
   assert.deepEqual([helped.attack.rollMode, helped.attack.rollModeSources, helped.attack.rollModeSourcesByTarget], ["normal", [], {defender: []}]);
+  // A pre-d20 offer adding Advantage (2024 Lucky) is not asked on the attack whose Advantage was forgone; one adding
+  // Disadvantage (a foe's Storm Rune) still is.
+  const offer = option => ({rollModeOffer: {chooser: "source-controller", rollerName: "Orc", options: [{value: `offer:${option}`,
+    name: "Offer", payerRef: "Actor.orc", plan: {ok: true, updates: {}, payments: []}, add: option, label: option}]}});
+  const lucky = await forgone("resolution:rays-forgo-lucky", {forgoRollMode: "advantage"}, {rollMode: "advantage",
+    rollModeSources: ["advantage"], ...offer("advantage")}, {single: true});
+  assert.deepEqual([lucky.modes, lucky.attack.forgoneRollModes], [["normal"], ["advantage"]]);
+  assert.deepEqual((await forgone("resolution:rays-forgo-rune", {forgoRollMode: "advantage"}, {rollMode: "advantage",
+    rollModeSources: ["advantage"], ...offer("disadvantage")}, {single: true})).modes, [undefined], "the Disadvantage offer is asked");
   // Another creature's Disadvantage stays (Warding Flare's), though two Advantages outweighed it.
   const flared = {rollMode: "advantage", rollModeSources: ["advantage", "advantage", {mode: "disadvantage"}],
     rollModeSourcesByTarget: {defender: [{mode: "advantage"}, {mode: "advantage"}, {mode: "disadvantage"}]}};
@@ -1248,13 +1258,19 @@ test("an Ioun Stone of Absorption cancels a spell of its level or lower as it is
       action: actionItem(stone), targetActors, authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"},
       persistencePort: createTestDocumentPersistenceAdapter()});
     assert.equal(child.state.status, RESOLUTION_STATE_STATUS.COMPLETED, resultDiagnostic(child));
-    return {offered: true, bard, parent: completeStagedReactionChildResolution({parentState: selected.state, childState: child.state, services})};
+    return {offered: true, bard, attacker: fixture.attacker,
+      parent: completeStagedReactionChildResolution({parentState: selected.state, childState: child.state, services})};
   };
   const cancelled = await run({id: "resolution:stone-3", level: 3});
   // Q24: cancelled, not completed, so the coordinator runs afterCancelled (afterCountered), never afterCompleted's action.completed.
   assert.equal(cancelled.parent.state.status, RESOLUTION_STATE_STATUS.CANCELLED, resultDiagnostic(cancelled.parent));
   const warning = cancelled.parent.state.warnings.at(-1);
   assert.deepEqual([warning.code, warning.data.directive.data], ["COUNTERED", {wastes: true}], "afterCountered reads wastes here");
+  // Its "when you cast" Triggers still hear of it (Q24): a cast, countered, no slot to name (it costs none here).
+  const {counteredCastEvent} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const caster = {...cancelled.attacker, toObject: () => ({system: structuredClone(cancelled.attacker.system)})};
+  assert.deepEqual(counteredCastEvent({options: {actor: caster}, state: cancelled.parent.state})?.tags
+    .filter(tag => ["spell", "cast", "slot", "countered"].includes(tag)), ["spell", "cast", "countered"]);
   assert.equal(cancelled.bard.system.pools[0].value, 17, "three levels of its twenty");
   assert.equal((await run({id: "resolution:stone-5", level: 5})).offered, false, "a level-5 spell is beyond it");
   assert.equal((await run({id: "resolution:stone-left", level: 3, left: 2})).offered, false, "two levels left can't pay for three");
@@ -1263,6 +1279,26 @@ test("an Ioun Stone of Absorption cancels a spell of its level or lower as it is
   assert.equal((await run({id: "resolution:rod-darts", level: 1, targets: darts})).offered, true, "three darts at it alone");
   assert.equal((await run({id: "resolution:rod-two", level: 1, targets: bard => [targetRef(bard.id), targetRef("defender")]})).offered, false,
     "a second creature targeted");
+});
+
+test("action.declared carries its area's placement (areaPoints), which a reaction's predicate reads, and nothing without one", async () => {
+  const offered = areaPoints => {
+    const fixture = attackFixture();
+    const watcher = actorDocument("watcher", {system: actorSystem({reaction: 1, hp: 20})});
+    const look = {schemaVersion: 1, id: "action:test-look", label: "Look", costs: reactionCost(), range: {type: "self"}, targeting: {type: "self"}};
+    const trigger = createReactionTrigger({id: "trigger:test-look", event: AUTOMATION_EVENT_TYPES.ACTION_DECLARED,
+      match: {phase: AUTOMATION_EVENT_PHASES.INTERRUPT}, predicate: {equals: {path: "event.data.areaPoints.0.x", value: 125}},
+      actorId: watcher.id, actionId: look.id, actionRef: look.id, action: look, chooser: {kind: "specific", userId: "player-b"}});
+    const services = {targetActors: {...fixture.targetActors, ...targetActorsFor(watcher)}, reactions: {triggers: [trigger],
+      resourcesByActor: {[watcher.id]: reactionResourcesFor(watcher)}, controllerUserIdsByActor: {[watcher.id]: ["player-b"]},
+      actorDocumentsByActor: {[watcher.id]: watcher}, actorSystemsByActor: {[watcher.id]: watcher.system}}};
+    const spell = declaredDamageDefinition();
+    const waiting = planStagedActionResolution({id: `resolution:area-points-${Boolean(areaPoints)}`, actor: fixture.attacker,
+      action: actionItem(spell), source: {actorId: fixture.attacker.id, actorRef: fixture.attacker.uuid}, targets: [fixture.target],
+      ...(areaPoints ? {context: {areaPoints}} : {}), durability: true, targetActors: services.targetActors, services}).state;
+    return waiting.currentStageId === ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ACTION_DECLARED;
+  };
+  assert.deepEqual([offered([{x: 125, y: 25}]), offered(null)], [true, false]);
 });
 
 test("a rider's added roll mode (Warding Flare's Disadvantage) is one more source: it cancels an Advantage, and only at its creature's rays", async () => {

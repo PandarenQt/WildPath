@@ -236,3 +236,24 @@ test("two damage results on one creature (damage redirected to it): the second b
   const result = planDamageDurabilityMutations({damageResolution, targetSystems: {"actor:actor-knight": actorSystem(30, 30)}});
   assert.deepEqual(result.mutationPlans.map(plan => plan.plan.updates["system.resources.health.value"]), [22, 14]);
 });
+
+test("a type its attacker picks is picked before the result its damage events read is kept", () => {
+  const damageResolution = resolveDamageTargets({
+    components: [
+      {id: "slash", amount: 8, damageType: "slashing"},
+      {id: "extra", amount: 10, damageType: "acid", metadata: {damageTypeOptions: ["acid", "cold", "fire", "lightning"]}}
+    ],
+    targets: [{id: "dragon", actorId: "actor-dragon"}]
+  });
+  const result = planDamageDurabilityMutations({
+    damageResolution,
+    targetSystems: {"actor:actor-dragon": actorSystem(40, 40)},
+    adjustmentProfiles: {"actor:actor-dragon": {immunities: ["acid"]}}
+  });
+
+  assert.equal(result.ok, true);
+  const {originalDamageResult, damageResult} = result.mutationPlans[0].plan.metadata;
+  assert.deepEqual(originalDamageResult.byDamageType, {slashing: 8, cold: 10}, "an acid-immune creature took cold, not acid");
+  assert.equal(originalDamageResult.components[1].damageType, "cold");
+  assert.equal(damageResult.total, 18);
+});

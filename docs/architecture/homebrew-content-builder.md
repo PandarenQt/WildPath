@@ -212,7 +212,8 @@ Closed first, by count:
 - **A weapon's kind, base weapon and mastery**, on an attack.
 - **Concentration** on an effect row.
 - **Resource rows:**
-  - "Starts at" (Extra Attack's empty pool);
+  - "Starts at" (Extra Attack's empty pool), a formula: dice are rolled once when the pool is first stored (a Necklace
+    of Fireballs' `1d6 + 3` beads; 2026-11-21);
   - "Empties at the start of each turn" (Multiattack's);
   - Recharge 2-6 to 6;
   - "Regains on a short/long rest" formulas (a wand's 1d6 + 1).
@@ -481,6 +482,10 @@ canonical mechanics model.
 A Grappled or Restrained condition row has an "Escape DC" field (`effects[].metadata.escapeDC`), which the common
 Escape action rolls against. SRD fully editable Actions rose from 2,329 to 2,363. Live: the SRD Rope of
 Entanglement's row showed 15, and saving 12 changed its definition.
+
+Since wave E B15 (2026-11-23) every condition and custom effect row has the field, as any effect with an escape DC is
+a hold (action-definitions.md, "Any effect can be a hold"): a homebrewer gives a Blinded or a custom Net an escape by
+filling it in. A row whose DC is the save's own (`"save"`) and a removal row (Lesser Restoration) have none.
 
 ## Duplicate, Compendium, Import, and Export
 

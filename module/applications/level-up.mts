@@ -22,7 +22,7 @@ export interface LevelActor {
     training?: Record<string, string[]>; resources: {health: {base: number; value: number; perLevelFortitude?: number | null}}};
   items: {filter(fn: (item: LevelItem) => boolean): LevelItem[]; get?(id: string): {update(data: Data): Promise<unknown>} | undefined};
   toObject(source?: boolean): {system: {pools: Array<{id: string; value: number}>}};
-  update(data: Data): Promise<unknown>;
+  update(data: Data, options?: Data): Promise<unknown>;
   recordsSettled?(): Promise<void>;
   createEmbeddedDocuments(type: string, data: Data[]): Promise<LevelItem[]>;
   getActiveTokens(linked?: boolean, document?: boolean): Array<{update(data: Data): Promise<unknown>}>;
@@ -413,7 +413,8 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
       updates["system.pools"] = pools;
     }
   }
-  await actor.update(updates);
+  // Its Hit Points raised with its maximum are no healing (WildPathActor#receiveHealing).
+  await actor.update(updates, {wildpath: {notHealing: true}});
   if ( footprint ) await Promise.all(actor.getActiveTokens(false, true).map(token => token.update({width: footprint, height: footprint})));
   const added = [...await addItems(actor, uuids, item)];
   for ( const [owner, list] of originGrants ) {

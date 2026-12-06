@@ -399,6 +399,18 @@ test("granted resources come from every owner's GrantResource, with level-scaled
   assert.deepEqual(grantedResourcesFromRuleElements([]), []);
 });
 
+test("a granted pool's start may be dice, rolled once when the pool is first stored; a broken start still refuses the grant", () => {
+  const beads = {type: "add", terms: [{type: "dice", number: 1, faces: 6}, {type: "constant", value: 3}]};
+  const [rolled] = grantedResourcesFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "beads", type: "GrantResource",
+    data: {resourceId: "beads", label: "Beads", maximum: 9, current: beads}}]}]);
+  assert.deepEqual([rolled.roll, rolled.current, rolled.maximum], [beads, 0, 9]);
+  const [fixed] = grantedResourcesFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "k", type: "GrantResource",
+    data: {resourceId: "k", maximum: 3, current: {type: "constant", value: 2}}}]}]);
+  assert.deepEqual([fixed.roll, fixed.current], [undefined, 2], "a start with no dice is not rolled");
+  assert.deepEqual(grantedResourcesFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "x", type: "GrantResource",
+    data: {resourceId: "x", maximum: 3, current: {type: "nope"}}}]}]), []);
+});
+
 test("a GrantResource may pay other capabilities, for the Actions its predicate allows (a limited extra Action)", () => {
   const grant = data => collectRuleElementContributions({ruleElements: [{schemaVersion: 1, id: "extra", type: "GrantResource",
     data: {resourceId: "extra", maximum: 1, recovery: "turn", ...data}}]});
@@ -458,6 +470,23 @@ test("a critical range (Improved Critical): a RollOutcome with a threshold, read
   assert.equal(actionCombatStatistics(actor, {...sword, attack: {...sword.attack, statistic: "spell"}}).attack?.policy, undefined, "weapons only");
 });
 
+test("a d20 floor (Trance of Order): minimum-natural on attack, check and save floors each roll's d20; one on save.might only that save", async () => {
+  const {rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const {actionCombatStatistics, resolveActorCheckStatistic, resolveActorSaveStatistic} = await import("../module/helpers/combat-statistics.mjs");
+  const floor = domains => ({schemaVersion: 1, id: "d20-floor", type: "RollOutcome", data: {domains, outcome: "minimum-natural", threshold: 10}});
+  const actor = rules => ({system: {abilities: {might: {value: 16}, agility: {value: 12}, wits: {value: 10}}}, getStatistic: () => ({totalModifier: 0}),
+    getRollOutcomes: (domains, options) => rollOutcomesFromRuleElements([{ruleElements: rules}], {domains, ...options})});
+  const sorcerer = actor([floor(["attack", "check", "save"])]);
+  const sword = {attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}, damage: []};
+  assert.equal(actionCombatStatistics(sorcerer, sword).attack.naturalMinimum, 10);
+  assert.equal(actionCombatStatistics(sorcerer, {...sword, attack: {...sword.attack, statistic: "spell"}}).attack.naturalMinimum, 10, "a spell attack too");
+  assert.equal(resolveActorSaveStatistic(sorcerer, "agility").naturalMinimum, 10);
+  assert.equal(resolveActorCheckStatistic(sorcerer, {ability: "wits"}).naturalMinimum, 10, "every check, with no skill");
+  const stubborn = actor([floor(["save.might"])]);
+  assert.deepEqual([resolveActorSaveStatistic(stubborn, "might").naturalMinimum, resolveActorSaveStatistic(stubborn, "agility").naturalMinimum,
+    actionCombatStatistics(stubborn, sword).attack.naturalMinimum], [10, undefined, undefined]);
+});
+
 test("RollOutcome half-on-success and ignore-resistance validate; ignore-resistance needs damage types, its predicate sees the tags", async () => {
   const {rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   const outcome = data => ({schemaVersion: 1, id: "x", type: "RollOutcome", data});
@@ -465,6 +494,8 @@ test("RollOutcome half-on-success and ignore-resistance validate; ignore-resista
   assert.equal(evaluateRuleElement(outcome({outcome: "ignore-resistance", domains: ["damage"], damageTypes: ["fire"]})).ok, true);
   const bare = evaluateRuleElement(outcome({outcome: "ignore-resistance", domains: ["damage"]}));
   assert.deepEqual([bare.ok, bare.code], [false, RULE_ELEMENT_CODES.INVALID], "no damage types");
+  assert.deepEqual(["maximum", "double"].map(name => evaluateRuleElement(outcome({outcome: name, domains: ["healing.hitDie"]})).ok), [true, true],
+    "the Hit Die outcomes");
   assert.equal(evaluateRuleElement(outcome({outcome: "halve-everything", domains: ["damage"]})).ok, false, "an unknown outcome");
   const rule = {...outcome({outcome: "ignore-resistance", domains: ["damage.spell"], damageTypes: ["fire"]}), predicate: {tagsAll: ["spell"]}};
   const found = tags => rollOutcomesFromRuleElements([{ruleElements: [rule]}], {domains: ["damage.spell", "damage"], context: {tags}});
@@ -477,6 +508,18 @@ test("a shared-healing Trigger shares from its summoner only: another source fai
     event: "healing.applied", ...(from ? {from} : {})}});
   assert.deepEqual([trigger(null).ok, trigger("summoner").ok], [true, true]);
   assert.deepEqual([trigger("ally").ok, trigger("ally").code], [false, RULE_ELEMENT_CODES.INVALID]);
+});
+
+test("a Trigger's around.anchor is self (the default, written or not) or trigger-target, and needs a radius", () => {
+  const trigger = around => evaluateRuleElement({schemaVersion: 1, id: "shard", type: "Trigger", data: {event: "action.completed", around}});
+  assert.deepEqual([{radius: 5, anchor: "trigger-target"}, {radius: 5}, {radius: 5, anchor: "self"}, {radius: 5, anchor: "first-target"},
+    {anchor: "trigger-target"}].map(around => trigger(around).ok), [true, true, true, false, false]);
+});
+
+test("a Trigger's actsFor names a related creature", () => {
+  const trigger = actsFor => evaluateRuleElement({schemaVersion: 1, id: "absorb", type: "Trigger", data: {event: "creature.died", actsFor}});
+  assert.deepEqual(["giver", "summoner", undefined, "killer", 1, "target"].map(actsFor => trigger(actsFor).ok), [true, true, true, false, false, false],
+    "an attack's target is no creature a Trigger acts as");
 });
 
 test("critical ranges widen and stack: Improved and Superior Critical are 18-20, and a set threshold is widened from", async () => {
@@ -494,6 +537,31 @@ test("critical ranges widen and stack: Improved and Superior Critical are 18-20,
   assert.equal(rollOutcomesFromRuleElements([{ruleElements: [outcome("bad", {widen: 0})]}], {domains: ["attack.weapon"]}).length, 0);
 });
 
+test("a CarriedArea is a known rule that contributes nothing and checks its shape: an emanation with no lifetime of its own", () => {
+  const carried = (area, rest={}) => evaluateRuleElement({schemaVersion: 1, id: "aberrant-ground", type: "CarriedArea", data: {label: "Aberrant Ground", area}, ...rest});
+  const ground = {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {difficultTerrain: {types: []}, triggers: []}};
+  const result = carried(ground);
+  assert.equal(result.ok, true, result.reason);
+  assert.ok(Object.values(result.contributions).every(entries => !entries.length), "the areas adapter reads it, no rule read does");
+  assert.equal(carried({shape: "emanation", size: {value: 0, unit: "ft"}}).ok, true, "persistence may be left out");
+  assert.equal(evaluateRuleElement({schemaVersion: 1, id: "a", type: "carriedarea", data: {area: ground}}).ok, true, "by its alias");
+  const refused = [carried(null), carried({...ground, shape: "sphere"}),
+    ...[{concentration: true}, {duration: {value: 1, units: "minutes"}}, {onObject: true}, {budget: {}}, {endsWhen: "leavesArea"}]
+      .map(extra => carried({...ground, persistence: {...ground.persistence, ...extra}}))];
+  assert.deepEqual(refused.map(entry => [entry.ok, entry.code]), refused.map(() => [false, RULE_ELEMENT_CODES.INVALID]),
+    "no area, not an emanation, concentration, a duration, an object, a budget, an ending");
+  assert.equal(carried({...ground, persistence: {...ground.persistence, concentration: false}}).ok, true, "concentration false is none");
+});
+
+test("a Compel contributes its move or attack, and refuses a move without its band or a band without its move", () => {
+  const compel = data => evaluateRuleElement({schemaVersion: 1, id: "c", type: "Compel", data});
+  assert.deepEqual(compel({move: "within", feet: 30}).contributions.compulsions.map(({id, move, feet}) => [id, move, feet]), [["c", "within", 30]]);
+  assert.deepEqual(compel({attack: "nearest"}).contributions.compulsions.map(({move, attack}) => [move, attack]), [[undefined, "nearest"]]);
+  const refused = [{}, {move: "sideways"}, {move: "within"}, {move: "outside", feet: 0}, {move: "away", feet: 10}, {attack: "random"}].map(compel);
+  assert.deepEqual(refused.map(entry => [entry.ok, entry.code]), refused.map(() => [false, RULE_ELEMENT_CODES.INVALID]),
+    "nothing, an unknown move, a band without feet or with none, feet on a plain move, an unknown attack");
+});
+
 test("damage dice outcomes: reroll-damage-die (count, once a turn) and critical-dice, each limited to its damage types", () => {
   const outcome = data => evaluateRuleElement({schemaVersion: 1, id: "o", type: "RollOutcome", data: {domains: ["damage.melee"], damageTypes: ["piercing"], ...data}});
   assert.deepEqual(outcome({outcome: "reroll-damage-die", once: "turn"}).contributions.rollOutcomes.map(entry => [entry.count, entry.once,
@@ -504,4 +572,18 @@ test("damage dice outcomes: reroll-damage-die (count, once a turn) and critical-
   assert.equal(outcome({outcome: "critical-dice"}).ok, false, "dice are required");
   assert.equal(outcome({outcome: "reroll-damage-die", once: "round"}).ok, false, "once a turn or unlimited");
   assert.equal(outcome({outcome: "reroll-damage-die", count: 11}).ok, false);
+});
+
+test("an ExtraDamage's damageTypes are the types its attacker picks from, the first its type; an empty list is refused", () => {
+  const extra = data => collectRuleElementContributions({ruleElements: [{schemaVersion: 1, id: "hit", type: "ExtraDamage",
+    data: {domains: ["damage"], expression: {type: "dice", number: 2, faces: 8}, ...data}}]}).contributions.extraDamage[0];
+  const picked = extra({damageTypes: ["acid", "cold"]});
+  assert.deepEqual([picked.damageType, picked.damageTypes], ["acid", ["acid", "cold"]]);
+  const one = extra({damageTypes: ["fire"]});
+  assert.deepEqual([one.damageType, one.damageTypes], ["fire", undefined], "one type is no choice");
+  assert.equal(extra({damageType: "fire"}).damageTypes, undefined);
+  const empty = evaluateRuleElement({schemaVersion: 1, id: "hit", type: "ExtraDamage",
+    data: {domains: ["damage"], expression: {type: "dice", number: 2, faces: 8}, damageTypes: []}});
+  assert.equal(empty.code, RULE_ELEMENT_CODES.INVALID);
+  assert.match(empty.reason, /damageTypes must list damage types/);
 });

@@ -1,6 +1,7 @@
 import {WILDPATH} from "../config.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
-import {refuseBrokenRules, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
+import {createEffectGrantedItems, effectGiverActor, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {refuseBrokenRules, refuseLockedEnding, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
 
 /**
  * The ActiveEffect document subclass for the WildPath system.
@@ -17,7 +18,14 @@ export default class WildPathActiveEffect extends ActiveEffect {
   async _preUpdate(changes, options, user) {
     if ( refusePlayerMechanics(this, changes, user) ) return false;
     if ( refuseBrokenRules(this, foundry.utils.getProperty(changes, "system.ruleElements")) ) return false;
+    if ( refuseLockedEnding(this, user, {changes, options}) ) return false;
     return super._preUpdate(changes, options, user);
+  }
+
+  /** A player cannot end an effect its creature cannot end itself (`metadata.locked`: refuseLockedEnding). */
+  async _preDelete(options, user) {
+    if ( refuseLockedEnding(this, user, {options}) ) return false;
+    return super._preDelete(options, user);
   }
 
   /**
@@ -27,20 +35,23 @@ export default class WildPathActiveEffect extends ActiveEffect {
    */
   get isSuppressed() {
     if ( super.isSuppressed ) return true;
-    // An effect on an Item (an infusion) counts only while that Item does: equipped, and attuned when it needs it.
-    if ( this.parent?.documentName === "Item" ) {
-      const system = this.parent.system ?? {};
-      return (system.active === false) || (system.attunement === "required");
-    }
+    // An effect on an Item (an infusion) counts only while that Item does: equipped, and attuned when it or the binding
+    // needs it. Nor while a `Suppress` rule of its creature matches where it came from (sourceSuppressed: an Antimagic
+    // Field over a spell's effect or a magic item's binding).
+    if ( this.parent?.documentName === "Item" ) return itemEffectSuppressed(this) || sourceSuppressed(this);
+    if ( sourceSuppressed(this) ) return true;
     const actor = this.parent;
     // While its creature's immunities are worked out, that answers none (WildPathActor#getConditionImmunities).
     if ( (this.type !== "condition") || !this.system?.type || (typeof actor?.getConditionImmunities !== "function") ) return false;
-    return actor.getConditionImmunities().includes(this.system.type);
+    // One that holds only against some givers (ConditionImmunity's `from`) is judged on this condition's giver.
+    return actor.getConditionImmunities(() => effectGiverActor(this)).includes(this.system.type);
   }
 
   /**
    * An effect may grant a resource that needs its pool on the Actor (`GrantResource`), and a condition may bring
-   * others with it (2024 Unconscious is also Prone).
+   * others with it (2024 Unconscious is also Prone). A custom effect's Actions (`grantedActions`) are its creature's
+   * while it lasts, made here by the creating client; an Item binding's (`flags.wildpath.enchantment.grantedActions`) are
+   * its Item's holder's (effectGrantedItems), and come with the Item to a new holder (WildPathItem#_onCreate).
    */
   _onCreate(data, options, userId) {
     super._onCreate(data, options, userId);
@@ -50,12 +61,45 @@ export default class WildPathActiveEffect extends ActiveEffect {
       const present = [...(this.parent?.effects ?? [])].some(effect => effect.system?.type === implied);
       if ( !present ) void this.parent?.toggleCondition?.(implied);
     }
+    const holder = (this.parent?.documentName === "Item") ? this.parent.actor : this.parent;
+    const granted = (this.parent?.documentName === "Item") ? this.flags?.wildpath?.enchantment?.grantedActions
+      : this.flags?.wildpath?.conditionEffect?.definition?.grantedActions;
+    if ( (holder?.documentName === "Actor") && granted?.length ) void createEffectGrantedItems(this, holder);
   }
 
-  /** A transformation effect deleted directly (e.g. from the sheet) still takes the form's copied Items. */
+  /**
+   * A possession (`hitPoints: "form"`) ending gives its creature back its own Hit Points here, on the deleting client and
+   * awaited before the deletion, however it is deleted. Hit Points left that this client could not give the body ride in
+   * the operation (`wildpath.formLeft`, by effect id, as V14's own Combatant adds `combatTurn`) to the active GM's hook.
+   * One that stood its body aside (`inPlace`) is put back here too when the active GM deletes it, so a revert it awaits
+   * (the body dropping at 0) goes on with both Tokens back; another client's deletion leaves that to the GM's hook.
+   * @inheritDoc
+   */
+  static async _preDeleteOperation(documents, operation, user) {
+    if ( (await super._preDeleteOperation(documents, operation, user)) === false ) return false;
+    const activeGM = Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user.id);
+    for ( const effect of documents ) {
+      const left = await effect.parent?.releaseForm?.(effect);
+      if ( left ) foundry.utils.setProperty(operation, `wildpath.formLeft.${effect.id}`, left);
+      if ( activeGM ) await effect.parent?.releasePlace?.(effect);
+    }
+  }
+
+  /**
+   * A transformation effect deleted directly (e.g. from the sheet) still takes the form's copied Items. The Actions it
+   * gave its creature (`grantedByEffect`) go with it, as an Item's go with that Item.
+   */
   _onDelete(options, userId) {
     super._onDelete(options, userId);
-    if ( (userId === game.user.id) && this.flags?.wildpath?.transformation ) void this.parent?.deleteTransformationCopies?.(this.id, this);
+    if ( userId !== game.user.id ) return;
+    if ( this.flags?.wildpath?.transformation ) void this.parent?.deleteTransformationCopies?.(this.id, this);
+    const holder = (this.parent?.documentName === "Item") ? this.parent.actor : this.parent;
+    if ( holder?.documentName !== "Actor" ) return;
+    // A binding's by its Item too: a copied Item keeps its effects' ids, so two copies' bindings can share one.
+    const fromItem = (this.parent.documentName === "Item") ? this.parent.id : null;
+    const granted = [...(holder.items ?? [])].filter(item => (item.flags?.wildpath?.grantedByEffect === this.id)
+      && (!fromItem || (item.flags.wildpath.grantedBy === fromItem))).map(item => item.id);
+    if ( granted.length ) void holder.deleteEmbeddedDocuments("Item", granted);
   }
 
   /** @inheritDoc */

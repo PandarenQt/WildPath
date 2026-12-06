@@ -1,9 +1,10 @@
 import {AUTOMATION_EVENT_TYPES, createTriggerDefinition} from "./automation-events.mjs";
-import {durationSeconds} from "./metamagic.mjs";
+import {durationSeconds} from "./combat-timeline.mjs";
 import {createMovementCapability} from "./movement.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
-import {evaluateValueExpression} from "./value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
 import {collectionContents} from "./collections.mjs";
+import {ACTING_CREATURES} from "./related-creatures.mjs";
 
 export const RULE_ELEMENT_TYPES = Object.freeze({
   MODIFIER: "Modifier",
@@ -11,6 +12,8 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   GRANT_RESISTANCE: "GrantResistance",
   GRANT_IMMUNITY: "GrantImmunity",
   GRANT_VULNERABILITY: "GrantVulnerability",
+  DAMAGE_REDUCTION: "DamageReduction",
+  DAMAGE_ABSORPTION: "DamageAbsorption",
   CONDITION_IMMUNITY: "ConditionImmunity",
   AVOID_OPPORTUNITY_ATTACKS: "AvoidOpportunityAttacks",
   EXTRA_ATTACK: "ExtraAttack",
@@ -29,9 +32,13 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   FORBID: "Forbid",
   ALLOW: "Allow",
   UNAFFECTED: "Unaffected",
+  SUPPRESS: "Suppress",
   AURA: "Aura",
   TRIGGER: "Trigger",
-  PHASE: "Phase"
+  PHASE: "Phase",
+  CARRIED_AREA: "CarriedArea",
+  COMPEL: "Compel",
+  SUMMON_RULES: "SummonRules"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -65,6 +72,8 @@ const TYPE_ALIASES = Object.freeze({
   immunity: RULE_ELEMENT_TYPES.GRANT_IMMUNITY,
   grantvulnerability: RULE_ELEMENT_TYPES.GRANT_VULNERABILITY,
   vulnerability: RULE_ELEMENT_TYPES.GRANT_VULNERABILITY,
+  damagereduction: RULE_ELEMENT_TYPES.DAMAGE_REDUCTION,
+  damageabsorption: RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION,
   conditionimmunity: RULE_ELEMENT_TYPES.CONDITION_IMMUNITY,
   avoidopportunityattacks: RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS,
   extraattack: RULE_ELEMENT_TYPES.EXTRA_ATTACK,
@@ -87,9 +96,12 @@ const TYPE_ALIASES = Object.freeze({
   forbid: RULE_ELEMENT_TYPES.FORBID,
   allow: RULE_ELEMENT_TYPES.ALLOW,
   unaffected: RULE_ELEMENT_TYPES.UNAFFECTED,
+  suppress: RULE_ELEMENT_TYPES.SUPPRESS,
   aura: RULE_ELEMENT_TYPES.AURA,
   trigger: RULE_ELEMENT_TYPES.TRIGGER,
-  phase: RULE_ELEMENT_TYPES.PHASE
+  phase: RULE_ELEMENT_TYPES.PHASE,
+  carriedarea: RULE_ELEMENT_TYPES.CARRIED_AREA,
+  summonrules: RULE_ELEMENT_TYPES.SUMMON_RULES
 });
 
 /* -------------------------------------------- */
@@ -133,12 +145,15 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM, damageDieMinimumRuleElement],
     [RULE_ELEMENT_TYPES.FORBID, actionsRuleElement("Forbid", "forbids")],
     [RULE_ELEMENT_TYPES.ALLOW, actionsRuleElement("Allow", "allows", {lifts: true})],
-    [RULE_ELEMENT_TYPES.UNAFFECTED, actionsRuleElement("Unaffected", "unaffected")],
+    [RULE_ELEMENT_TYPES.UNAFFECTED, actionsRuleElement("Unaffected", "unaffected", {reflects: true})],
+    [RULE_ELEMENT_TYPES.SUPPRESS, actionsRuleElement("Suppress", "suppressions")],
     [RULE_ELEMENT_TYPES.AURA, auraRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_RESOURCE, grantResourceRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_RESISTANCE, grantResistanceRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_IMMUNITY, grantImmunityRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_VULNERABILITY, grantVulnerabilityRuleElement],
+    [RULE_ELEMENT_TYPES.DAMAGE_REDUCTION, damageReductionRuleElement],
+    [RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION, damageAbsorptionRuleElement],
     [RULE_ELEMENT_TYPES.CONDITION_IMMUNITY, conditionImmunityRuleElement],
     [RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS, avoidOpportunityAttacksRuleElement],
     [RULE_ELEMENT_TYPES.EXTRA_ATTACK, extraAttackRuleElement],
@@ -149,7 +164,10 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.GRANT_LIGHT, grantLightRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_LANGUAGE, grantLanguageRuleElement],
     [RULE_ELEMENT_TYPES.TRIGGER, triggerRuleElement],
-    [RULE_ELEMENT_TYPES.PHASE, phaseRuleElement]
+    [RULE_ELEMENT_TYPES.PHASE, phaseRuleElement],
+    [RULE_ELEMENT_TYPES.CARRIED_AREA, carriedAreaRuleElement],
+    [RULE_ELEMENT_TYPES.COMPEL, compelRuleElement],
+    [RULE_ELEMENT_TYPES.SUMMON_RULES, summonRulesRuleElement]
   ]);
 }
 
@@ -273,7 +291,9 @@ export function evaluateRuleElement(definition, context={}, {
   if ( !ruleElement.enabled ) return ruleElementSkipped(ruleElement, RULE_ELEMENT_CODES.DISABLED, RULE_ELEMENT_TRACE_STATUS.DISABLED);
   if ( ruleElement.suppressed ) return ruleElementSkipped(ruleElement, RULE_ELEMENT_CODES.SUPPRESSED, RULE_ELEMENT_TRACE_STATUS.SUPPRESSED);
 
-  const predicate = evaluatePredicate(ruleElement.predicate, {ruleElement, source: ruleElement.source, ...context});
+  // The handler's values see the rule and its source as its predicate does (a `related` giver read through the source).
+  const ruleContext = {ruleElement, source: ruleElement.source, ...context};
+  const predicate = evaluatePredicate(ruleElement.predicate, ruleContext);
   if ( predicate.code === PREDICATE_CODES.INVALID ) {
     return ruleElementFailure(ruleElement, RULE_ELEMENT_CODES.INVALID, predicate.reason, predicate);
   }
@@ -294,7 +314,7 @@ export function evaluateRuleElement(definition, context={}, {
 
   let result;
   try {
-    result = handler(ruleElement, context);
+    result = handler(ruleElement, ruleContext);
   } catch (error) {
     return ruleElementFailure(ruleElement, RULE_ELEMENT_CODES.INVALID, error?.message ?? String(error), predicate);
   }
@@ -387,10 +407,14 @@ export function rollOutcomesFromRuleElements(owners=[], {domains=[], context={}}
   return contributionsInDomains(owners, "rollOutcomes", domains, context);
 }
 
-/** The conditions a creature's owners make it immune to (`ConditionImmunity`), as condition ids. */
-export function conditionImmunitiesFromRuleElements(owners=[], context={}) {
-  return [...new Set(owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.conditionImmunities))];
+/**
+ * The conditions a creature's owners make it immune to (`ConditionImmunity`), as condition ids; with `{byGiver: true}`
+ * `{conditions, giver}` instead, `giver` the `{conditions, from}` immunities that hold only against some givers.
+ */
+export function conditionImmunitiesFromRuleElements(owners=[], context={}, {byGiver=false}={}) {
+  const contributions = owners.map(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions);
+  const conditions = [...new Set(contributions.flatMap(entry => entry.conditionImmunities))];
+  return byGiver ? {conditions, giver: contributions.flatMap(entry => entry.giverConditionImmunities)} : conditions;
 }
 
 /**
@@ -415,9 +439,20 @@ export function armorClassesFromRuleElements(owners=[], context={}) {
     collectRuleElementContributions({ruleElements, context, source}).contributions.armorClasses);
 }
 
+/** The `Suppress` rules a creature's owners give it: the source tags of its other rules that count for nothing. */
+export function suppressionsFromRuleElements(owners=[], context={}) {
+  return owners.flatMap(({ruleElements=[], source=null}) =>
+    collectRuleElementContributions({ruleElements, context, source}).contributions.suppressions);
+}
+
 /** The auras (`Aura`) a creature's owners give it: each grants its rules to creatures within its radius. */
 export function aurasFromRuleElements(owners=[], context={}) {
   return owners.flatMap(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions.auras);
+}
+
+/** What a creature's owners give the creatures it summons (`SummonRules`), for the summoning Action's `context.tags`. */
+export function summonRulesFromRuleElements(owners=[], context={}) {
+  return owners.flatMap(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions.summonRules);
 }
 
 /**
@@ -426,14 +461,19 @@ export function aurasFromRuleElements(owners=[], context={}) {
  * source: {aura, bearerTokenId, parent}}`), copies share their aura id and the name of the feature giving it (rule ids
  * alone repeat across homebrew features). The copy kept is the most potent, as when same-named effects meet: its numeric
  * Modifiers add up to the largest size (the bigger bonus of an ally aura, the bigger penalty of an enemy one); on a tie,
- * the lowest bearer Token id, so every client keeps the same one.
+ * the lowest bearer Token id, so every client keeps the same one. Copies whose rules read `source.bearerTokenId` are
+ * each bearer's own.
  */
 export function bestAuraCopies(owners=[]) {
   const total = owner => Math.abs((owner.ruleElements ?? []).reduce((sum, rule) => sum
     + (((rule?.type === "Modifier") && Number.isFinite(Number(rule.data?.value))) ? Number(rule.data.value) : 0), 0));
   const best = new Map();
   for ( const owner of owners ) {
-    const key = JSON.stringify([owner.source?.aura ?? null, owner.source?.parent?.name ?? null]);
+    // Copies whose rules read their bearer (Rage of the Wilds' Wolf: its bearer's allies) grant different attackers, so
+    // each bearer's is kept. shortcut: such copies' Modifiers add up where several hold; upgrade by choosing after predicates.
+    const ownBearer = JSON.stringify(owner.ruleElements ?? []).includes("source.bearerTokenId");
+    const key = JSON.stringify([owner.source?.aura ?? null, owner.source?.parent?.name ?? null,
+      ownBearer ? (owner.source?.bearerTokenId ?? null) : null]);
     const kept = best.get(key);
     const [mine, theirs] = [total(owner), kept ? total(kept) : -Infinity];
     if ( (mine > theirs) || ((mine === theirs) && (String(owner.source?.bearerTokenId) < String(kept.source?.bearerTokenId))) ) {
@@ -529,6 +569,11 @@ function modifierRuleElement(ruleElement) {
   if ( !domains.length ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Modifier RuleElement requires a selector or domain.");
   }
+  // `pool`: a use of that pool of its creature it spends each time it counts (`metadata.fromPool`; read by the healing a
+  // creature receives, WildPathActor#_preUpdate, the only reader, so another domain is refused rather than never spent).
+  if ( (data.pool != null) && ((typeof data.pool !== "string") || !data.pool || domains.some(domain => domain !== "healing.received")) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Modifier RuleElement pool must be a pool id, on healing.received only.");
+  }
   const selector = data.selector ?? domains[0] ?? null;
   return success({
     modifiers: [{
@@ -543,7 +588,7 @@ function modifierRuleElement(ruleElement) {
       predicate: clonePlain(data.modifierPredicate ?? data.appliesIf ?? ruleElement.predicate),
       priority: finiteNumber(data.priority ?? ruleElement.priority) ?? 100,
       source: ruleElementSource(ruleElement),
-      metadata: contributionMetadata(ruleElement, data.metadata),
+      metadata: {...contributionMetadata(ruleElement, data.metadata), ...(data.pool ? {fromPool: data.pool} : {})},
       enabled: data.enabled !== false,
       suppressed: data.suppressed === true
     }]
@@ -557,7 +602,10 @@ function grantResourceRuleElement(ruleElement, context) {
   const maximum = evaluateNumeric(data.maximum ?? data.max ?? data.value ?? 0, context);
   if ( !maximum.ok ) return maximum;
   const current = data.current == null ? maximum : evaluateNumeric(data.current, context);
-  if ( !current.ok ) return current;
+  // A start with dice (`current: 1d10`: a Helm of Brilliance's diamonds, a Necklace of Fireballs' 1d6 + 3 beads) is rolled
+  // once, when its pool is first stored (WildPathActor#syncItemRecords): `roll`. It is valid when only its dice are unrolled.
+  const roll = !current.ok && evaluateValueExpression(data.current, {...context, diceMode: "average"}).ok;
+  if ( !current.ok && !roll ) return current;
   // A limited extra Action (Haste's): `pays`, the capabilities it pays besides its own ("action"), `actions`, a predicate
   // over the Action's tags (actionTags) it pays only for.
   const pays = data.pays ?? [];
@@ -576,7 +624,8 @@ function grantResourceRuleElement(ruleElement, context) {
       // The grant's own rule id: one feature's grant copied onto each of its Actions counts once (getGrantedResources).
       ruleId: ruleElement.id ?? null,
       label: data.label ?? String(id),
-      current: Math.max(current.value, 0),
+      current: roll ? 0 : Math.max(current.value, 0),
+      ...(roll ? {roll: clonePlain(data.current)} : {}),
       maximum: Math.max(maximum.value, 0),
       recovery: data.recovery ?? "none",
       // Multiattack's attacks: the pool is emptied at the start of each of the creature's turns.
@@ -607,6 +656,7 @@ function grantResistanceRuleElement(ruleElement) {
         damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
         tags: normalizeStrings(data.tags),
         multiplier: finiteNumber(data.multiplier ?? data.amountMultiplier) ?? 0.5,
+        ...(data.wholeHit === true ? {wholeHit: true} : {}),
         metadata: contributionMetadata(ruleElement, data.metadata)
       }]
     }
@@ -641,11 +691,77 @@ function grantVulnerabilityRuleElement(ruleElement) {
   });
 }
 
-/** Immunity to conditions: applying one of `conditions` to the creature does nothing. */
+/**
+ * Damage its creature takes is reduced by `amount` (a number or ValueExpression its creature works out), before its
+ * Resistance and Vulnerability: Heavy Armor Master's Proficiency Bonus off Bludgeoning, Piercing and Slashing damage
+ * while wearing Heavy armor (its predicate). `damageTypes` or `tags` limit it; with neither it reduces any damage.
+ * `attackOnly: true` limits it to damage an attack's hit deals (Heavy Armor Master's "hit by an attack").
+ */
+function damageReductionRuleElement(ruleElement, context) {
+  const data = ruleElement.data;
+  const amount = evaluateNumeric(data.amount ?? 0, context);
+  if ( !amount.ok ) return amount;
+  return success({
+    damageAdjustments: {
+      reductions: [{
+        id: data.adjustmentId ?? ruleElement.id,
+        type: "flat",
+        amount: Math.max(amount.value, 0),
+        damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
+        tags: normalizeStrings(data.tags),
+        ...(data.attackOnly === true ? {attackOnly: true} : {}),
+        metadata: contributionMetadata(ruleElement, data.metadata)
+      }]
+    }
+  });
+}
+
+/**
+ * Damage its creature takes goes to its `pool` first, up to what the pool holds, after its Resistance and Vulnerability,
+ * and spends the pool by what it takes (an Arcane Ward's Hit Points); the rest reaches its Temporary Hit Points and Hit
+ * Points. A pool at 0 takes nothing. `damageTypes` or `tags` limit it, as `DamageReduction`'s.
+ */
+function damageAbsorptionRuleElement(ruleElement, context) {
+  const data = ruleElement.data;
+  if ( !data.pool || (typeof data.pool !== "string") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "DamageAbsorption RuleElement requires a pool id.");
+  }
+  const held = evaluateNumeric({type: "resource-current", resource: data.pool}, context);
+  if ( !held.ok ) return held;
+  return success({
+    damageAdjustments: {
+      absorptions: [{
+        id: data.adjustmentId ?? ruleElement.id,
+        type: "flat",
+        amount: Math.max(held.value, 0),
+        damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
+        tags: normalizeStrings(data.tags),
+        // In its metadata, which the damage resolver keeps on its result: what the durability resolver spends.
+        metadata: {...contributionMetadata(ruleElement, data.metadata), fromPool: data.pool}
+      }]
+    }
+  });
+}
+
+/**
+ * Immunity to conditions: applying one of `conditions` to the creature does nothing. With `from` (a predicate judged on
+ * the condition's giver as `actor`, as a targeting `eligible` judges a creature), only one given by such a creature:
+ * Magic Circle's "can't gain the Charmed or Frightened condition from the creature" for the chosen types. With
+ * `suppressOnly: true` too, such a condition is still given and only has no effect while this holds: Hallow's "isn't
+ * Charmed or Frightened by them while in the area".
+ */
 function conditionImmunityRuleElement(ruleElement) {
   const conditions = normalizeStrings(ruleElement.data.conditions ?? ruleElement.data.conditionIds);
   if ( !conditions.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement requires conditions.");
-  return success({conditionImmunities: conditions});
+  const {from, suppressOnly} = ruleElement.data;
+  if ( (suppressOnly !== undefined) && ((typeof suppressOnly !== "boolean") || (from === undefined)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement's suppressOnly must be a boolean beside from.");
+  }
+  if ( from === undefined ) return success({conditionImmunities: conditions});
+  if ( !from || (typeof from !== "object") || Array.isArray(from) || (evaluatePredicate(from, {}).code === PREDICATE_CODES.INVALID) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement's from must be a predicate.");
+  }
+  return success({giverConditionImmunities: [{conditions, from: clonePlain(from), ...(suppressOnly ? {suppressOnly} : {})}]});
 }
 
 /**
@@ -679,10 +795,12 @@ function avoidOpportunityAttacksRuleElement(ruleElement) {
   return success({opportunityAttackAvoidance: [{movementModes: normalizeStrings(ruleElement.data.movementModes)}]});
 }
 
-/**
- * What the creature bearing this rule reveals to whoever applied its effect: `defenses` (its AC and save bonuses,
- * so the odds against it show, whatever the table's house rule).
- */
+/** The details a creature's grants let it know of another (`Reveal` with `toBearer`), judged with `context`. */
+export function knownDetailsFromRuleElements(owners=[], context={}) {
+  return owners.flatMap(({ruleElements=[], source=null}) =>
+    collectRuleElementContributions({ruleElements, context, source}).contributions.knows);
+}
+
 /** The senses a creature's grants give (`GrantSense`): `{sense, range}`, one per grant. */
 export function grantedSensesFromRuleElements(owners=[], context={}) {
   return owners.flatMap(({ruleElements=[], source=null}) =>
@@ -695,7 +813,7 @@ export function grantedLightsFromRuleElements(owners=[], context={}) {
     collectRuleElementContributions({ruleElements, context, source}).contributions.lights);
 }
 
-/** The languages a creature's grants give (`GrantLanguage`): `{language, range, spokenOnly, understood, bond}`, one each. */
+/** The languages a creature's grants give (`GrantLanguage`): `{language, range, spokenOnly, writtenOnly, understood, bond}`, one each. */
 export function grantedLanguagesFromRuleElements(owners=[], context={}) {
   return owners.flatMap(({ruleElements=[], source=null}) =>
     collectRuleElementContributions({ruleElements, context, source}).contributions.languages);
@@ -704,8 +822,9 @@ export function grantedLanguagesFromRuleElements(owners=[], context={}) {
 /**
  * A language it knows or understands (2024): `language` is a language's key, `any` (every language: Comprehend
  * Languages, Tongues), `beasts` (Speak with Animals) or `telepathy`. `range` in feet (Telepathy's); `spokenOnly`: only
- * what is spoken (Tongues, Speak with Animals), not written; `understood`: what it says is understood by any creature
- * that knows a language (Tongues); `bond`: only among creatures sharing the bond (Telepathic Bond).
+ * what is spoken (Tongues, Speak with Animals), not written; `writtenOnly`: only what is written (The Third Eye's "read
+ * any language"), not spoken; `understood`: what it says is understood by any creature that knows a language (Tongues);
+ * `bond`: only among creatures sharing the bond (Telepathic Bond).
  */
 function grantLanguageRuleElement(ruleElement, context) {
   const data = ruleElement.data;
@@ -713,13 +832,28 @@ function grantLanguageRuleElement(ruleElement, context) {
   if ( !language ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantLanguage RuleElement requires a language.");
   const range = (data.range == null) ? {ok: true, value: null} : evaluateNumeric(data.range, context);
   if ( !range.ok ) return range;
-  return success({languages: [{language, range: range.value, spokenOnly: data.spokenOnly === true, understood: data.understood === true,
-    bond: data.bond === true, source: ruleElementSource(ruleElement)}]});
+  return success({languages: [{language, range: range.value, spokenOnly: data.spokenOnly === true, writtenOnly: data.writtenOnly === true,
+    understood: data.understood === true, bond: data.bond === true, source: ruleElementSource(ruleElement)}]});
 }
 
+/**
+ * What a creature learns of another, `details`: `defenses` (its AC and save bonuses, so the odds against it show,
+ * whatever the table's house rule) and `damage` (its Immunities, Resistances and Vulnerabilities). On an effect it is
+ * what the effect's bearer reveals to whoever applied it; with `toBearer: true` it is what its bearer knows of any other
+ * creature its predicate holds for (`related.target`, and `reveal.fromBearer`: the statuses that one bears from it).
+ */
 function revealRuleElement(ruleElement) {
-  return success({reveals: normalizeStrings(ruleElement.data.details ?? "defenses")});
+  const {details=["defenses"], toBearer} = ruleElement.data;
+  const known = normalizeStrings(details);
+  if ( !known.length || known.some(detail => !REVEAL_DETAILS.includes(detail)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `Reveal details must be among ${REVEAL_DETAILS.join(", ")}.`);
+  }
+  if ( (toBearer !== undefined) && (typeof toBearer !== "boolean") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Reveal toBearer must be a boolean.");
+  }
+  return success(toBearer ? {knows: known} : {reveals: known});
 }
+const REVEAL_DETAILS = ["defenses", "damage"];
 
 /** A sense (Darkvision, Blindsight, Tremorsense, Truesight) out to `range` feet: `{sense, range}`. */
 function grantSenseRuleElement(ruleElement, context) {
@@ -791,8 +925,15 @@ function extraDamageRuleElement(ruleElement) {
   if ( (data.natural != null) && !(Number.isInteger(data.natural) && (data.natural >= 1) && (data.natural <= 20)) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement natural must be a whole number from 1 to 20.");
   }
+  // Types its user picks from as it attacks (Conjure Minor Elementals' Acid, Cold, Fire or Lightning): the damage
+  // adjustment takes, for each creature, the one that deals it the most (withChosenDamageTypes).
+  const damageTypes = normalizeStrings(data.damageTypes ?? []);
+  if ( (data.damageTypes != null) && !damageTypes.length ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement damageTypes must list damage types.");
+  }
   return success({
-    extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: clonePlain(expression), damageType: data.damageType ?? null,
+    extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: clonePlain(expression), damageType: data.damageType ?? damageTypes[0] ?? null,
+      ...(damageTypes.length > 1 ? {damageTypes} : {}),
       once: data.once ?? null, ...(data.replacesBase === true ? {replacesBase: true} : {}), ...(data.natural ? {natural: data.natural} : {}),
       ...(data.subtract === true ? {subtract: true, ...(Number(data.minimum) > 0 ? {minimum: Math.trunc(data.minimum)} : {})} : {}),
       source: ruleElementSource(ruleElement),
@@ -822,9 +963,11 @@ function damageDieMinimumRuleElement(ruleElement) {
  * (`unaffected`), the Actions that do nothing to its creature (`{tagsAny: ["spell:magic-missile"]}`,
  * `{tagsAll: ["school:divination"]}`): it may still be targeted, and the Action is spent. `Allow` (`allows`, with
  * `lifts`: a Forbid's id), the Actions a Forbid of that id no longer bars while it applies: Beast Spells lifts
- * `transformed` for spells without a costly Material component.
+ * `transformed` for spells without a costly Material component. `Suppress` (`suppressions`), the source tags of its
+ * creature's other effects and Items that count for nothing while it applies (an Antimagic Field's
+ * `{tagsAny: ["spell", "magical"]}`), matched against their source tags (effect-sources.mjs `sourceSuppressed`).
  */
-function actionsRuleElement(type, key, {lifts=false}={}) {
+function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
   return ruleElement => {
     const data = ruleElement.data;
     const actions = data.actions;
@@ -835,7 +978,16 @@ function actionsRuleElement(type, key, {lifts=false}={}) {
     if ( lifts && !((typeof data.lifts === "string") && data.lifts) ) {
       return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${type} RuleElement requires the id of the Forbid it lifts.`);
     }
+    // Unaffected's `reflect`: an Action aimed at its creature is turned on its own user, always ({}) or when its creature's
+    // `formula` rolls at least `atLeast` (a Tarrasque's 1d6, on a 6).
+    const reflect = data.reflect;
+    if ( (reflect !== undefined) && !(reflects && reflect && (typeof reflect === "object") && !Array.isArray(reflect)
+      && ((reflect.formula === undefined) ? (reflect.atLeast === undefined)
+        : ((typeof reflect.formula === "string") && reflect.formula.trim() && Number.isFinite(reflect.atLeast)))) ) {
+      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${type} RuleElement's reflect must be {} or {formula, atLeast}.`);
+    }
     return success({[key]: [{id: data.id ?? ruleElement.id, actions: clonePlain(actions), ...(lifts ? {lifts: data.lifts} : {}),
+      ...(reflect ? {reflect: clonePlain(reflect)} : {}),
       ...(typeof data.reason === "string" ? {reason: data.reason} : {}), label: ruleElement.label ?? null,
       source: ruleElementSource(ruleElement), metadata: contributionMetadata(ruleElement, data.metadata)}]});
   };
@@ -843,24 +995,57 @@ function actionsRuleElement(type, key, {lifts=false}={}) {
 
 /**
  * The tags a Forbid or Unaffected tests an Action by: its own, `attack` when it makes an attack roll (and
- * `attack:<type>`, `attack:ranged`: a Tarrasque's Reflective Carapace), `teleport` when it teleports (Dimensional
- * Shackles), `spell:leveled` for a spell of level 1+, its id (`id:common:dash`), and what it always costs (`cost:action`, `cost:bonus-action`).
+ * `attack:<type>`, `attack:ranged`: a Tarrasque's Reflective Carapace, and its statistic, `attack:weapon` or `attack:spell`),
+ * `check` when it makes an ability check (an escape check: not a magic item's Magic action, for Fast Hands), `teleport`
+ * when it teleports (Dimensional Shackles), `spell:leveled` for a spell of level 1+, its id (`id:common:dash`), what
+ * it always costs (`cost:action`, `cost:bonus-action`), and `restore:<family>` for each pool it may refill, its own
+ * `restores` or a choice's or its option's `restore` effect, the family being the pool's id before its first `.`
+ * (`spell-slot.3`: `restore:spell-slot`; Font of Magic, Arcane Recovery).
  */
 export function actionTags(definition) {
   const leveled = definition?.tags?.includes("spell") && (Number(definition.metadata?.spellLevel) >= 1);
-  const attack = definition?.attack ? ["attack", ...(definition.attack.type ? [`attack:${definition.attack.type}`] : [])] : [];
-  return [...(definition?.tags ?? []), ...attack, ...(definition?.teleport ? ["teleport"] : []), ...(leveled ? ["spell:leveled"] : []),
+  const attack = definition?.attack ? ["attack", ...[definition.attack.type, definition.attack.statistic].filter(Boolean)
+    .map(kind => `attack:${kind}`)] : [];
+  // shortcut: one restoring option bars the whole Action, its other options too; filter options if such an Action appears.
+  // A choice's own effects apply with whichever option it takes (Regain Sorcery Points' restore), its options' with each.
+  const effectsOf = entry => (Array.isArray(entry?.effects) ? entry.effects : []);
+  const restores = [...(definition?.restores ?? []), ...(definition?.configuration ?? [])
+    .flatMap(choice => [choice, ...(Array.isArray(choice?.options) ? choice.options : [])])
+    .flatMap(entry => effectsOf(entry).filter(effect => effect?.type === "restore"))];
+  const families = new Set(restores.map(restore => String(restore?.resourceId ?? "").split(".")[0]).filter(Boolean));
+  // A reach range is 5 ft unless it says more, as the pipeline's range check reads it (a Grapple's, a Glaive's 10 ft).
+  const range = definition?.range;
+  const reach = (range?.type === "reach") ? (finiteNumber((range.distance ?? range.normal)?.value) ?? 5) : null;
+  return [...(definition?.tags ?? []), ...attack, ...(definition?.check ? ["check"] : []), ...(definition?.teleport ? ["teleport"] : []),
+    ...((reach == null) ? [] : ["range:reach", ...((reach > 5) ? ["range:reach-long"] : [])]),
+    ...(leveled ? ["spell:leveled"] : []),
     ...(definition?.id ? [`id:${definition.id}`] : []),
-    ...(definition?.costs?.allOf ?? []).flatMap(cost => (cost?.capability ? [`cost:${cost.capability}`] : []))];
+    ...(definition?.costs?.allOf ?? []).flatMap(cost => (cost?.capability ? [`cost:${cost.capability}`] : [])),
+    ...[...families].map(family => `restore:${family}`)];
 }
 
 /**
- * The first of a creature's owners' rules in `key` whose actions match `definition`, named after its owner, but for one
- * whose id a matching rule in `liftedBy` of any of its owners lifts.
+ * What a Forbid, an Unaffected or a lasting area's bars test an Action by: its `tags` (actionTags) and `castLevel`, the
+ * level a spell is cast at (`castLevel` given: its slot's; else `metadata.castLevel`, the slot its granting cast bound into
+ * a granted Action: Dragon's Breath's exhale), else its own level (0 for a cantrip), null for an Action that
+ * is no spell. So `{atMost: {path: "castLevel", value: 6}}` holds for a spell of level 6 or lower (a Rakshasa's).
+ * @param {object|null} definition
+ * @param {number|null} [castLevel]
  */
-function actionsRule(key, owners, definition, context, liftedBy=null) {
-  const tags = actionTags(definition);
-  const matches = entry => evaluatePredicate(entry.actions, {tags}).ok;
+export function actionFacts(definition, castLevel=null) {
+  const spell = Boolean(definition?.tags?.includes("spell"));
+  return {tags: actionTags(definition),
+    castLevel: spell ? (finiteNumber(castLevel) ?? finiteNumber(definition.metadata?.castLevel)
+      ?? finiteNumber(definition.metadata?.spellLevel)) : null};
+}
+
+/**
+ * The first of a creature's owners' rules in `key` whose actions match `definition` (actionFacts, at `castLevel`), named
+ * after its owner, but for one whose id a matching rule in `liftedBy` of any of its owners lifts.
+ */
+function actionsRule(key, owners, definition, context, liftedBy=null, castLevel=null) {
+  const facts = actionFacts(definition, castLevel);
+  const matches = entry => evaluatePredicate(entry.actions, facts).ok;
   const collected = owners.map(({ruleElements=[], source=null}) =>
     ({source, contributions: collectRuleElementContributions({ruleElements, context, source}).contributions}));
   const lifted = new Set(liftedBy ? collected.flatMap(({contributions}) => contributions[liftedBy].filter(matches).map(entry => entry.lifts)) : []);
@@ -880,10 +1065,20 @@ export function forbiddingRule(owners=[], definition=null, context={}) {
   return actionsRule("forbids", owners, definition, context, "allows");
 }
 
-/** The first rule (`Unaffected`) of a creature's owners that leaves it untouched by an Action with `definition`, or null. */
-export function unaffectingRule(owners=[], definition=null, context={}) {
-  return actionsRule("unaffected", owners, definition, context);
+/**
+ * The first rule (`Unaffected`) of a creature's owners that leaves it untouched by an Action with `definition`, or null;
+ * `castLevel`: the level that spell is cast at, where known (else its own).
+ */
+export function unaffectingRule(owners=[], definition=null, context={}, {castLevel=null}={}) {
+  return actionsRule("unaffected", owners, definition, context, null, castLevel);
 }
+
+/**
+ * What makes an object Actor an object (wave D S8, Q141's default): every Action passes it by but an attack and one tagged
+ * `affects:objects`. A rule element like any other, so the GM can edit it on the Actor.
+ */
+export const OBJECT_RULE = Object.freeze({schemaVersion: 1, id: "object", type: "Unaffected",
+  data: Object.freeze({actions: Object.freeze({notTagsAny: Object.freeze(["attack", "affects:objects"])})})});
 
 const AURA_AFFECTS = Object.freeze(["allies", "enemies", "all"]);
 
@@ -901,23 +1096,11 @@ function auraRuleElement(ruleElement, context={}) {
   const ruleElements = Array.isArray(data.ruleElements) ? data.ruleElements : [];
   if ( !(radius > 0) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Aura RuleElement requires a radius in feet.");
   if ( !AURA_AFFECTS.includes(affects) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Aura RuleElement affects allies, enemies or all.");
-  for ( const [index, nested] of ruleElements.entries() ) {
-    const validation = validateRuleElementDefinition(nested, {index});
-    if ( !validation.ok ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `Aura rule ${index}: ${validation.reason ?? validation.code}`);
-    if ( !DEFAULT_RULE_ELEMENT_REGISTRY.has(validation.ruleElement.type) ) {
-      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `Aura rule ${index}: unknown RuleElement type ${nested.type}`);
-    }
-  }
+  const invalid = nestedRulesInvalid(ruleElements, "Aura");
+  if ( invalid ) return invalid;
   // Its bonuses are its bearer's (Aura of Protection: the paladin's Charisma modifier), worked out here, not by whoever
   // stands in it.
-  const granted = ruleElements.map(nested => {
-    const expression = nested?.data?.valueExpression;
-    if ( (nested?.type !== "Modifier") || !expression ) return clonePlain(nested);
-    const value = evaluateNumeric(expression, context);
-    if ( !value.ok ) return clonePlain(nested);
-    const {valueExpression: _expression, ...rest} = nested.data;
-    return {...clonePlain(nested), data: {...rest, value: value.value}};
-  });
+  const granted = ruleElements.map(nested => modifierWorkedOut(nested, context));
   return success({
     // `bearerOnly`: its rules are its bearer's alone, while another creature it `affects` stands within its radius (Steadfast).
     auras: [{id: data.id ?? ruleElement.id, radius, affects, ruleElements: granted, ...(data.bearerOnly === true ? {bearerOnly: true} : {}),
@@ -987,22 +1170,33 @@ function rollOutcomeRuleElement(ruleElement) {
   const domains = normalizeStrings(data.domains ?? data.domain);
   // `critical-range`: its attacks score a Critical Hit on a d20 of `threshold` or more, or its range grows by `widen`
   // (Improved Critical: 1); widenings add up (with Superior Critical, 18-20: owner's ruling, 2026-10-31).
-  // `minimum-natural`: a d20 below `threshold` counts as it (Reliable Talent: 10, on checks with a proficiency).
+  // `minimum-natural`: a d20 below `threshold` counts as it (Reliable Talent: 10, on checks with a proficiency; Trance of
+  // Order: on `attack`, `check` and `save`).
   // `automatic-success`: on `save`, the save succeeds unrolled (Trance against sleep magic); on `concentration`, damage
   // calls for no check (Relentless Hunter). `no-advantage`: on `attacked`, no attack roll against it has Advantage (Elusive).
   // `minimum-score`: a check's or save's total counts as at least the score of its ability (Indomitable Might: Might).
+  // `none-on-success`: on `save`, damage a success halves becomes none on a success, a failure still taking it all
+  // (Circle of Power): `evasion` without its halved failure, which wins where both apply.
   // `half-on-success`: on `imposed.save` (saves its creature's Actions force), damage a success would reduce to none is
-  // halved instead (Potent Cantrip): `evasion`'s caster-side mirror.
+  // halved instead (Potent Cantrip): `evasion`'s caster-side mirror. On `attack` (`attack.<statistic>`), its attack that
+  // misses deals half its damage instead of none (each damage part's `missOutcomePolicy: "half"`, withHalfOnSuccess).
   // `ignore-resistance`: on `damage.*`, its creature's damage of `damageTypes` ignores Resistance; Immunity still holds
   // (Elemental Adept).
   // `reroll-damage-die`: on `damage.*`, `count` of its damage dice (default 1) below their average are rolled again, the
   // lowest first, `once` a turn if set (Piercer's Puncture). `critical-dice`: on `damage.*`, a Critical Hit rolls `dice`
   // more of its first component's die (Piercer). Both only when the damage has one of `damageTypes`, if any are named.
-  if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "critical-range", "minimum-natural", "no-advantage",
-    "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice"].includes(data.outcome) ) {
+  // `maximum` and `double`: on `healing.hitDie`, each Hit Point Die it spends heals its largest face unrolled, or twice
+  // its healing (Potion of Vitality, Periapt of Wound Closure; hitDieOutcomes in spellcasting). `maximum` on `damage.*`:
+  // its attack's own damage dice (not extra damage) are at their highest, unrolled (Sword of Sharpness against an object,
+  // `attack.targetType` "object"). `damage-types` on `damage.*`: its attack's own damage parts may each deal one of
+  // `damageTypes` instead of their own, picked for each creature hit as an ExtraDamage's `damageTypes` are (Exceptional
+  // Training's Force on a Primal Companion beast's hits).
+  if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
+    "no-advantage", "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double",
+    "damage-types"].includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
-      + "critical-on-hit, evasion, critical-range, minimum-natural, no-advantage, minimum-score, half-on-success, ignore-resistance, "
-      + "reroll-damage-die or critical-dice.");
+      + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, minimum-score, half-on-success, ignore-resistance, "
+      + "reroll-damage-die, critical-dice, maximum, double or damage-types.");
   }
   const count = (data.count == null) ? 1 : Number(data.count);
   if ( (data.outcome === "reroll-damage-die") && !(Number.isInteger(count) && (count >= 1) && (count <= 10)) ) {
@@ -1017,8 +1211,8 @@ function rollOutcomeRuleElement(ruleElement) {
   }
   if ( !domains.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement requires domains.");
   const damageTypes = normalizeStrings(data.damageTypes);
-  if ( (data.outcome === "ignore-resistance") && !damageTypes.length ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "An ignore-resistance RollOutcome needs damageTypes.");
+  if ( ["ignore-resistance", "damage-types"].includes(data.outcome) && !damageTypes.length ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A${(data.outcome === "ignore-resistance") ? "n" : ""} ${data.outcome} RollOutcome needs damageTypes.`);
   }
   const threshold = Number(data.threshold);
   const widen = Number(data.widen);
@@ -1032,7 +1226,7 @@ function rollOutcomeRuleElement(ruleElement) {
   const thresholded = ["critical-range", "minimum-natural"].includes(data.outcome) && !widens;
   return success({
     rollOutcomes: [{id: data.id ?? ruleElement.id, outcome: data.outcome, domains, ...(thresholded ? {threshold} : {}), ...(widens ? {widen} : {}),
-      ...(["ignore-resistance", "reroll-damage-die", "critical-dice"].includes(data.outcome) ? {damageTypes} : {}),
+      ...(["ignore-resistance", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) ? {damageTypes} : {}),
       ...((data.outcome === "reroll-damage-die") ? {count, once: data.once ?? null} : {}),
       ...((data.outcome === "critical-dice") ? {dice} : {}),
       source: ruleElementSource(ruleElement),
@@ -1056,6 +1250,97 @@ function phaseRuleElement(ruleElement) {
   return success(emptyContributions());
 }
 
+/**
+ * A lasting area its creature carries for as long as the rule's owner counts (a creature's Aberrant Ground, a cloak's
+ * moving silence): `{label?, area: {shape: "emanation", size, persistence}}`, `area` in `summon.area`'s shape. It
+ * contributes nothing here: the areas adapter reads it. Shape only: the full check (`validateCarriedArea`, with
+ * `validateAreaPersistence`) lives with the area validation, which imports this module.
+ */
+function carriedAreaRuleElement(ruleElement) {
+  const area = ruleElement.data.area;
+  if ( !isPlainObject(area) || (area.shape !== "emanation") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A CarriedArea RuleElement's area is an emanation.");
+  }
+  // It lasts as its owner counts: none of its own lifetime. Its predicate is refused by validateCarriedArea, which reads
+  // the raw rule: a failing predicate is skipped before any handler runs, so a check here would depend on the context.
+  const persistence = area.persistence ?? {};
+  if ( (persistence.concentration === true) || ["duration", "onObject", "budget", "endsWhen"].some(key => persistence[key] != null) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID,
+      "A CarriedArea lasts as its owner counts: no concentration, duration, onObject, budget or endsWhen of its own.");
+  }
+  return success(emptyContributions());
+}
+
+/** The ways a `Compel` directs its creature's own movement, measured from its effect's giver (foundry-v14-fear.mts). */
+export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside"]);
+/** The creatures a `Compel` lets its creature attack: only the nearest it can see. */
+export const COMPEL_ATTACKS = Object.freeze(["nearest"]);
+
+/**
+ * What a compulsion makes its creature do (frightened, Command, a berserk golem, Compelled Duel):
+ * `{move?: "away" | "toward" | "within" | "outside", feet?, attack?: "nearest"}`. `move` is measured from its effect's
+ * giver: no willing step closer (`away`) or farther (`toward`), none farther while more than `feet` away (`within`: a
+ * leash), none closer while within `feet` (`outside`: a keep-out). `attack: "nearest"` lets its attacks target only the
+ * nearest creature it can see. Read from effects only, where its giver is known.
+ */
+function compelRuleElement(ruleElement) {
+  const {move, feet, attack} = ruleElement.data;
+  if ( (move == null) && (attack == null) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Compel RuleElement requires move or attack.");
+  if ( (move != null) && !COMPEL_MOVES.includes(move) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Compel RuleElement's move is one of ${COMPEL_MOVES.join(", ")}.`);
+  }
+  const banded = ["within", "outside"].includes(move);
+  if ( banded !== (feet != null) || (banded && !(Number.isFinite(feet) && (feet > 0))) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Compel RuleElement's feet (a positive number) goes with move within or outside only.");
+  }
+  if ( (attack != null) && !COMPEL_ATTACKS.includes(attack) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Compel RuleElement's attack is one of ${COMPEL_ATTACKS.join(", ")}.`);
+  }
+  return success({compulsions: [{id: ruleElement.id, ...(move ? {move} : {}), ...(banded ? {feet} : {}), ...(attack ? {attack} : {}),
+    source: ruleElementSource(ruleElement)}]});
+}
+
+/** The failure for the first invalid or unknown rule a rule grants (an Aura's, a SummonRules'), or null. */
+function nestedRulesInvalid(rules, label) {
+  for ( const [index, nested] of rules.entries() ) {
+    const validation = validateRuleElementDefinition(nested, {index});
+    if ( !validation.ok ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${label} rule ${index}: ${validation.reason ?? validation.code}`);
+    if ( !DEFAULT_RULE_ELEMENT_REGISTRY.has(validation.ruleElement.type) ) {
+      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${label} rule ${index}: unknown RuleElement type ${nested.type}`);
+    }
+  }
+  return null;
+}
+
+/** A granted rule with its Modifier's `valueExpression` worked out now with `context`'s creature, as a number. */
+function modifierWorkedOut(nested, context) {
+  const expression = nested?.data?.valueExpression;
+  if ( (nested?.type !== "Modifier") || !expression ) return clonePlain(nested);
+  const value = evaluateNumeric(expression, context);
+  if ( !value.ok ) return clonePlain(nested);
+  const {valueExpression: _expression, ...rest} = nested.data;
+  return {...clonePlain(nested), data: {...rest, value: value.value}};
+}
+
+/**
+ * What its creature's summons gain (`{rules: [RuleElement, ...]}`): each creature an Action of its creature summons reads
+ * `rules` as its own while it stays (Actor#summonOwners). Its predicate is judged with the summoner as `actor` and the
+ * summoning Action's tags (actionTags: `spell:summon-aberration`, `id:<action id>`), so it names the summons it changes.
+ * Its numbers are its summoner's, worked out here with the summoner as an Aura's are: a Modifier's `valueExpression`, and
+ * the tables of an ExtraDamage's `expression` (Bestial Fury's Hunter's Mark die by its ranger's level).
+ */
+function summonRulesRuleElement(ruleElement, context={}) {
+  const rules = ruleElement.data.rules;
+  if ( !Array.isArray(rules) || !rules.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A SummonRules RuleElement requires rules.");
+  const invalid = nestedRulesInvalid(rules, "SummonRules");
+  if ( invalid ) return invalid;
+  const granted = rules.map(nested => {
+    const rule = modifierWorkedOut(nested, context);
+    return rule.data?.expression ? {...rule, data: {...rule.data, expression: selectTableRows(rule.data.expression, context)}} : rule;
+  });
+  return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
+}
+
 function triggerRuleElement(ruleElement) {
   const data = ruleElement.data;
   const event = data.event ?? data.eventType ?? null;
@@ -1069,6 +1354,29 @@ function triggerRuleElement(ruleElement) {
   // A shared-healing Trigger (Life Bond) is shared from its creature's summoner; no other source exists yet.
   if ( ((data.kind ?? data.triggerKind) === "shared-healing") && (data.from != null) && (data.from !== "summoner") ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A shared-healing Trigger's from must be summoner.");
+  }
+  // A reaction offered as its creature's Opportunity Attack (War Caster's spell), or beside it, answers movement only.
+  if ( (data.asOpportunity === true) && (event !== "movement.transition-proposed") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "An asOpportunity Trigger's event is movement.transition-proposed.");
+  }
+  if ( (data.besideOpportunity === true) && (event !== "movement.transition-proposed") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A besideOpportunity Trigger's event is movement.transition-proposed.");
+  }
+  if ( (data.eachAction != null) && ((typeof data.eachAction !== "object") || Array.isArray(data.eachAction)
+    || (evaluatePredicate(data.eachAction, {tags: []}).code === PREDICATE_CODES.INVALID)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's eachAction must be a predicate over its creature's Actions.");
+  }
+  if ( (data.replaceCost != null) && !(data.replaceCost.from && data.replaceCost.to
+    && (typeof data.replaceCost.from === "string") && (typeof data.replaceCost.to === "string")) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's replaceCost needs the capability it pays from and to.");
+  }
+  // An Emanation centred on its event's first target (Ice Knife's shard), or on its own creature (`self`, the default).
+  if ( (data.around?.anchor != null) && (!["self", "trigger-target"].includes(data.around.anchor) || !(Number(data.around.radius) > 0)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's around.anchor is \"self\" or \"trigger-target\", with a radius.");
+  }
+  // An automatic Trigger acting as one of its rule's related creatures (an effect's giver healing as its creature dies).
+  if ( (data.actsFor != null) && !ACTING_CREATURES.includes(data.actsFor) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Trigger's actsFor is one of ${ACTING_CREATURES.join(", ")}.`);
   }
   return success({
     triggers: [createTriggerDefinition({
@@ -1156,12 +1464,17 @@ function emptyContributions() {
     forbids: [],
     allows: [],
     unaffected: [],
+    suppressions: [],
     auras: [],
     conditionImmunities: [],
+    giverConditionImmunities: [],
     opportunityAttackAvoidance: [],
     extraAttacks: [],
     armorClasses: [],
     reveals: [],
+    knows: [],
+    compulsions: [],
+    summonRules: [],
     triggers: []
   };
 }
@@ -1188,12 +1501,17 @@ function mergeContributions(target, source={}) {
   target.forbids.push(...(source.forbids ?? []));
   target.allows.push(...(source.allows ?? []));
   target.unaffected.push(...(source.unaffected ?? []));
+  target.suppressions.push(...(source.suppressions ?? []));
   target.auras.push(...(source.auras ?? []));
   target.conditionImmunities.push(...(source.conditionImmunities ?? []));
+  target.giverConditionImmunities.push(...(source.giverConditionImmunities ?? []));
   target.opportunityAttackAvoidance.push(...(source.opportunityAttackAvoidance ?? []));
   target.extraAttacks.push(...(source.extraAttacks ?? []));
   target.armorClasses.push(...(source.armorClasses ?? []));
   target.reveals.push(...(source.reveals ?? []));
+  target.knows.push(...(source.knows ?? []));
+  target.compulsions.push(...(source.compulsions ?? []));
+  target.summonRules.push(...(source.summonRules ?? []));
   target.triggers.push(...(source.triggers ?? []));
 
   const damage = source.damageAdjustments ?? {};

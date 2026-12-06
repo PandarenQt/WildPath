@@ -42,6 +42,14 @@ test("pool predicates: empty, and below its maximum, by id; a pool the creature 
   assert.equal(evaluatePredicate({poolBelowMax: "rage"}, {actorSystem: {pools: [{id: "rage", value: 3, max: 3}]}}).ok, false);
 });
 
+test("poolLeft: some of the pool left; a pool the creature lacks (a rolled start not yet rolled) has none", () => {
+  const actor = {system: {pools: [{id: "ruby", value: 2, max: 20}, {id: "opal", value: 0, max: 40}]}};
+  assert.equal(evaluatePredicate({poolLeft: "ruby"}, {actor}).ok, true);
+  assert.equal(evaluatePredicate({poolLeft: "opal"}, {actor}).ok, false);
+  assert.equal(evaluatePredicate({poolLeft: "diamond"}, {actor}).ok, false);
+  assert.equal(evaluatePredicate({not: {poolEmpty: "diamond"}}, {actor}).ok, true, "why not-empty is no gate for it");
+});
+
 test("bloodied: half its Hit Points or fewer", () => {
   const actor = value => ({system: {resources: {health: {value, max: 40}}}});
   assert.equal(evaluatePredicate({bloodied: true}, {actor: actor(20)}).ok, true);
@@ -57,6 +65,10 @@ test("wearing: what its creature has equipped (Unarmored Defense and Martial Art
     [true, false, false, true, true], "an unequipped Plate or a plain item doesn't count");
   assert.deepEqual([evaluatePredicate({wearing: {heavy: false}}, {actor: actor([["medium"]])}).ok,
     evaluatePredicate({wearing: {heavy: false}}, {actor: actor([["heavy"]])}).ok], [true, false], "Fast Movement: no Heavy armor");
+  assert.deepEqual([[["medium"]], [["light"]], [["heavy"]], [["medium", false]], [["medium"], ["shield"]]]
+    .map(gear => evaluatePredicate({wearing: {medium: true}}, {actor: actor(gear)}).ok), [true, false, false, false, true],
+  "Medium Armor Master: equipped Medium armor only");
+  assert.deepEqual([[["light"]], [["medium"]]].map(gear => evaluatePredicate({wearing: {light: true}}, {actor: actor(gear)}).ok), [true, false]);
   assert.equal(evaluatePredicate(unarmored, {tags: ["melee"]}).ok, true, "no creature to read: it holds");
   const rules = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${name}.json`, "utf8")).system.ruleElements;
   const [monk] = rules("unarmored-defense-phbmnkUnarmoredD");
@@ -78,4 +90,22 @@ test("hasFeature: its creature has an active feature by identifier (an Assassin'
   assert.deepEqual([evaluatePredicate(notAssassin, {actor: actor("infiltration-expertise")}).ok,
     evaluatePredicate(notAssassin, {actor: actor("infiltration-expertise", false)}).ok, evaluatePredicate(notAssassin, {actor: actor("cunning-action")}).ok],
   [false, true, true]);
+});
+
+test("hasFeature: an Item that needs attunement counts only when attuned, as a reaction's whileFeature", () => {
+  const actor = attunement => ({items: [{type: "equipment", system: {active: true, attunement},
+    flags: {wildpath: {source: {identifier: "belt-of-giant-strength"}}}}]});
+  const wearing = {hasFeature: "belt-of-giant-strength"};
+  assert.deepEqual(["attuned", "required", undefined].map(attunement => evaluatePredicate(wearing, {actor: actor(attunement)}).ok),
+    [true, false, true]);
+});
+
+test("oneOf compares two things the context holds: a value among the list at valuesPath (an aura's bearer among the attacker's allies)", () => {
+  const wolf = {oneOf: {path: "source.bearerTokenId", valuesPath: "attack.attackerAllies"}};
+  assert.equal(evaluatePredicate(wolf, {source: {bearerTokenId: "barbarian"}, attack: {attackerAllies: ["barbarian", "cleric"]}}).ok, true);
+  assert.equal(evaluatePredicate(wolf, {source: {bearerTokenId: "barbarian"}, attack: {attackerAllies: ["cleric"]}}).ok, false,
+    "the barbarian's own attack: it is not its own ally");
+  assert.equal(evaluatePredicate(wolf, {source: {bearerTokenId: "barbarian"}}).code, PREDICATE_CODES.FAILED, "no list: it does not hold");
+  assert.equal(evaluatePredicate({oneOf: {path: "x"}}, {}).code, PREDICATE_CODES.INVALID, "neither values nor valuesPath");
+  assert.equal(evaluatePredicate({oneOf: {path: "x", valuesPath: ""}}, {}).code, PREDICATE_CODES.INVALID);
 });

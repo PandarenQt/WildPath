@@ -33,7 +33,7 @@
         "notes": [
           "\"Unknown Spell Check\" is passive or triggered: not automated",
           "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
-          "\"Phantasm Damage\" is passive or triggered: not automated",
+          "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand",
           "transform: a Beast the caster chooses; what the creature may do in its form is by hand"
         ]
       },
@@ -44,6 +44,7 @@
         "1hey0731r717fp00",
         "76o3t5icug9n0000",
         "dm7xt91qrm1ld000",
+        "ct4f6xhpb6zn0000",
         "3xmufb1owmdif000",
         "la6ha7e4y21x0000"
       ]

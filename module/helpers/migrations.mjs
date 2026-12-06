@@ -71,15 +71,18 @@ export function creatureTypeFix(source, types) {
 /**
  * Whether a rule is one of the shapes a feature used to have as engine code keyed on its identifier (2026-10-31): a
  * `half-on-success` or `ignore-resistance` RollOutcome, a `shared-healing` Trigger, or a rule naming a recorded choice
- * (`{training:<kind>}`). Named by shape, never by feature.
+ * (`{training:<kind>}`); and a `cover.ignored` Modifier (an Action's own: Sacred Flame's save, 2026-11-20). Named by shape,
+ * never by feature.
  */
 const generalizedShape = rule => ((rule?.type === "RollOutcome") && ["half-on-success", "ignore-resistance"].includes(rule.data?.outcome))
   || ((rule?.type === "Trigger") && (rule.data?.kind === "shared-healing"))
+  || ((rule?.type === "Modifier") && (rule.data?.domains ?? []).includes("cover.ignored"))
   || JSON.stringify(rule?.data ?? null).includes("{training:");
 
 /**
  * What an Item (stored source) takes from its compendium copy (`packSource`) of those shapes: the pack's rules of them
- * whose id it lacks, appended, and the pack's `flags.wildpath.spellChoice` and `testOffer` when it has none of each.
+ * whose id it lacks, appended, and the pack's `flags.wildpath.spellChoice` and `testOffer` when it has none of each (an
+ * offer taken also bringing the pack's rules that give a status its `whileStatus` needs).
  * Additive only: nothing it has is replaced. Null when it needs nothing.
  * @param {object} source
  * @param {object|null} packSource
@@ -89,10 +92,15 @@ export function featureShapeFix(source, packSource) {
   if ( !source || !packSource || (source.type !== packSource.type) ) return null;
   const rules = source.system?.ruleElements ?? [];
   const ids = new Set(rules.map(rule => rule?.id));
-  const missing = (packSource.system?.ruleElements ?? []).filter(rule => generalizedShape(rule) && !ids.has(rule?.id));
   const flag = key => (source.flags?.wildpath?.[key] ? null : (packSource.flags?.wildpath?.[key] ?? null));
   const choice = flag("spellChoice");
   const offer = flag("testOffer");
+  // An offer it takes brings the pack's rules giving a status its `whileStatus` needs (Cosmic Omen's Long Rest roll keeps
+  // Weal or Woe), or its gate could never open.
+  const needs = [offer?.whileStatus].flatMap(status => (((typeof status === "object") && status) ? Object.values(status) : [status]))
+    .filter(Boolean).map(status => `"slug":${JSON.stringify(status)}`);
+  const missing = (packSource.system?.ruleElements ?? []).filter(rule => !ids.has(rule?.id)
+    && (generalizedShape(rule) || needs.some(slug => JSON.stringify(rule).includes(slug))));
   if ( !missing.length && !choice && !offer ) return null;
   return {...(missing.length ? {"system.ruleElements": structuredClone([...rules, ...missing])} : {}),
     ...(choice ? {"flags.wildpath.spellChoice": structuredClone(choice)} : {}),
@@ -100,7 +108,7 @@ export function featureShapeFix(source, packSource) {
 }
 
 /** Every world Actor, then the unlinked Tokens' own Actors on every Scene (after their base, so they see its fix). */
-function* everyActor(game) {
+export function* everyActor(game) {
   yield* game.actors ?? [];
   for ( const scene of game.scenes ?? [] ) {
     for ( const token of scene.tokens ?? [] ) if ( !token.actorLink && token.actor ) yield token.actor;
@@ -217,8 +225,9 @@ export const MIGRATIONS = Object.freeze([
   {version: 3, name: "WILDPATH.MIGRATION.Fortitude", run: recordFortitude},
   {version: 4, name: "WILDPATH.MIGRATION.CreatureTypes", run: recordCreatureTypes},
   // Revision 2: an Item copied without its compendium link is found by its source id. Revision 3: a feature's test
-  // offer (Indomitable's reroll, Tactical Mind's die: once engine code keyed on the fighter class).
-  {version: 5, name: "WILDPATH.MIGRATION.FeatureShapes", run: game => fillFeatureShapes(game), rerun: true, revision: 3}
+  // offer (Indomitable's reroll, Tactical Mind's die: once engine code keyed on the fighter class). Revision 4: a
+  // `cover.ignored` Modifier (Sacred Flame's own), so a copy already on a creature stops giving its target cover.
+  {version: 5, name: "WILDPATH.MIGRATION.FeatureShapes", run: game => fillFeatureShapes(game), rerun: true, revision: 4}
 ]);
 
 /**

@@ -38,6 +38,9 @@
               "usesPool": "relentless-rage"
             },
             "whileStatus": "raging",
+            "notOn": [
+              "killed"
+            ],
             "hitPoints": {
               "type": "multiply",
               "terms": [

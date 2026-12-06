@@ -6,12 +6,15 @@ import {
 } from "./action-economy.mjs";
 import {
   actionDefinitionActivationCost,
+  configuredAreaPersistences,
   normalizeActionDefinition,
   validateActionDefinition
 } from "./action-definitions.mjs";
+import {durationSeconds} from "./combat-timeline.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {actionTags} from "./rule-elements.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
+import {masteryRider} from "./weapon-mastery.mjs";
 
 export const ACTION_CHOICE_TYPES = Object.freeze({
   SELECT_ONE: "select-one",
@@ -175,7 +178,10 @@ export function resolveActionConfiguration({
       continue;
     }
 
-    const selection = resolveChoiceSelection(request, responseMap.get(request.id), {actorSystem});
+    // A bound (a number.s, a select-many.s min, max or budget) may read a choice resolved before it (`choices.<id>`: Arcane
+    // Vigor.s dice up to the slot.s level).
+    const choices = Object.fromEntries(selections.map(entry => [entry.id, entry]));
+    const selection = resolveChoiceSelection(request, responseMap.get(request.id), {actorSystem, choices});
     if ( !selection.ok ) errors.push(...selection.errors);
     else selections.push(selection.selection);
   }
@@ -352,8 +358,9 @@ export function createResolvedActionPreview({
 /* -------------------------------------------- */
 
 function collectChoiceDefinitions(actionDefinition, configurationContributions) {
-  // A choice its dice fill (`draw.formula`: Prismatic Spray's ray) is rolled by the pipeline's draw stage, never asked.
-  const drawn = actionDefinition.draw?.formula ? actionDefinition.draw.choiceId : null;
+  // A choice its dice fill (`draw.formula`: Prismatic Spray's ray) is rolled by the pipeline's draw stage, never asked; one
+  // picked for each creature (`draw.pick`) is asked there too, once its creatures are known.
+  const drawn = (actionDefinition.draw?.formula || actionDefinition.draw?.pick) ? actionDefinition.draw.choiceId : null;
   return [
     ...(actionDefinition.configuration ?? []),
     ...normalizeArray(configurationContributions)
@@ -599,11 +606,15 @@ function createPaymentChoiceOption(option, choiceDefinition, resourceById) {
     resourceById
   });
 
+  // A spell cast free (a stored spell released, Spell Mastery) says so with its level; a cantrip's free option (level 0)
+  // keeps "No resource".
+  const free = !resources.length && (inferred.castingLevel > 0);
   return {
     id: option.id,
     label: resources.length
       ? resources.map(resource => resource.label).join(" + ")
-      : "WILDPATH.PROMPT.NoResource",
+      : free ? "WILDPATH.PROMPT.FreeAtLevel" : "WILDPATH.PROMPT.NoResource",
+    ...(free ? {labelData: {level: inferred.castingLevel}} : {}),
     value: option.id,
     paymentOptionId: option.id,
     paymentPlan: clonePlain(option),
@@ -726,13 +737,17 @@ function resolveBooleanSelection(request, rawResponse) {
   });
 }
 
-function resolveNumberSelection(request, rawResponse, {actorSystem=null}={}) {
+function resolveNumberSelection(request, rawResponse, {actorSystem=null, choices={}}={}) {
   const value = finiteNumber(rawResponse?.value ?? rawResponse);
   if ( value == null ) return invalidSelection(request.id, "Number choices require a finite number.");
 
-  // Its bounds may read its creature (Healing Light: "up to your Charisma modifier").
-  const min = evaluateMaybeExpression(request.min, {choice: request, actorSystem});
-  const max = evaluateMaybeExpression(request.max, {choice: request, actorSystem});
+  // Its bounds may read its creature (Healing Light: "up to your Charisma modifier") or an earlier choice
+  // (`choices.<id>.metadata.castingLevel`).
+  const min = evaluateMaybeExpression(request.min, {choice: request, actorSystem, choices});
+  const max = evaluateMaybeExpression(request.max, {choice: request, actorSystem, choices});
+  // One it can't work out (a choice listed after it, or not made) allows nothing, never anything, as `budget` does.
+  const unknown = [request.min, request.max].some((bound, index) => (bound != null) && ([min, max][index] == null));
+  if ( unknown ) return invalidSelection(request.id, "Choice bound cannot be worked out.");
   if ( min != null && value < min ) return invalidSelection(request.id, `Choice value is below minimum ${min}.`);
   if ( max != null && value > max ) return invalidSelection(request.id, `Choice value is above maximum ${max}.`);
 
@@ -758,7 +773,7 @@ function resolveOneSelection(request, rawResponse) {
   });
 }
 
-function resolveManySelection(request, rawResponse, {actorSystem=null}={}) {
+function resolveManySelection(request, rawResponse, {actorSystem=null, choices={}}={}) {
   // A bare array's `values` is Array.prototype.values, not its picks.
   const rawValues = normalizeArray(Array.isArray(rawResponse) ? rawResponse : (rawResponse?.values ?? rawResponse?.value ?? rawResponse));
   const selectedOptions = [];
@@ -769,15 +784,19 @@ function resolveManySelection(request, rawResponse, {actorSystem=null}={}) {
     selectedOptions.push(option);
   }
 
-  const min = evaluateMaybeExpression(request.min, {choice: request}) ?? 0;
-  const max = evaluateMaybeExpression(request.max, {choice: request}) ?? Infinity;
-  if ( selectedOptions.length < min ) return invalidSelection(request.id, `Choice requires at least ${min} selections.`);
-  const budget = evaluateMaybeExpression(request.budget, {choice: request, actorSystem});
+  const min = evaluateMaybeExpression(request.min, {choice: request, actorSystem, choices});
+  const max = evaluateMaybeExpression(request.max, {choice: request, actorSystem, choices});
+  // A bound it can't work out (a choice listed after it, or not made) allows nothing, as a number's does.
+  if ( [request.min, request.max].some((bound, index) => (bound != null) && ([min, max][index] == null)) ) {
+    return invalidSelection(request.id, "Choice bound cannot be worked out.");
+  }
+  if ( selectedOptions.length < (min ?? 0) ) return invalidSelection(request.id, `Choice requires at least ${min} selections.`);
+  const budget = evaluateMaybeExpression(request.budget, {choice: request, actorSystem, choices});
   const spent = selectedOptions.reduce((total, option) => total + (finiteNumber(option.value) ?? 0), 0);
   // One it can't work out allows nothing, never anything.
   if ( (request.budget != null) && ((budget == null) || (spent > budget)) ) return {ok: false, errors: [choiceError(
     ACTION_CONFIGURATION_CODES.EXCEEDED_CHOICE_LIMIT, request.id, `Choice allows a total of ${budget ?? 0}; ${spent} chosen.`)]};
-  if ( selectedOptions.length > max ) {
+  if ( selectedOptions.length > (max ?? Infinity) ) {
     return {
       ok: false,
       errors: [choiceError(
@@ -898,7 +917,8 @@ function validateChoiceConflicts(selections) {
 }
 
 function applySelectionsToDefinition({baseDefinition, selections, context}) {
-  const definition = clonePlain(baseDefinition);
+  let definition = clonePlain(baseDefinition);
+  let declined = false;
   const selectionsById = new Map(selections.map(selection => [selection.id, selection]));
   const trace = [];
   const errors = [];
@@ -927,13 +947,15 @@ function applySelectionsToDefinition({baseDefinition, selections, context}) {
       });
       if ( result.ok ) trace.push(...result.trace);
       else errors.push(...result.errors);
+      if ( result.declined ) declined = true;
     }
   }
+  if ( declined ) return {definition: declinedDefinition(definition), trace, errors};
   // Spending 0 is allowed only for something else the use does (Lay on Hands with Restoring Touch's conditions), checked
   // once every choice has applied; otherwise its Bonus Action would buy nothing.
   const zero = selections.find(selection => selection.active && (Number(selection.value) === 0)
     && normalizeArray(selection.choiceDefinition?.effects).some(effect => (normalizeEffectType(effect.type ?? effect.kind) === "spend-amount")
-      && effect.resourceId && (effect.collection !== "summon")));
+      && (effect.resourceId || normalizeArray(effect.pools).length) && (effect.collection !== "summon")));
   if ( zero && !["healing", "damage", "effects", "restores"].some(key => normalizeArray(definition[key]).length) ) {
     errors.push(choiceError(ACTION_CONFIGURATION_CODES.INVALID_CHOICE, zero.id, "Spending 0 leaves the Action nothing to do."));
   }
@@ -954,7 +976,7 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
     case "scale-targets":
       return applyScaleTargetsEffect({definition, effect, selection, selectionsById});
     case "spend-amount":
-      return applySpendAmountEffect({definition, effect, selection});
+      return applySpendAmountEffect({definition, effect, selection, context});
     case "restore":
       return applyRestoreEffect({definition, effect, selection, selectionsById, context});
     case "replace-cost":
@@ -963,11 +985,38 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
       // Effects the choice adds to what the Action does (Restoring Touch: a condition it also ends).
       definition.effects = [...normalizeArray(definition.effects), ...normalizeArray(effect.effects).map(clonePlain)];
       return {ok: true, trace: [appliedTrace(selection, "add-effects", {count: normalizeArray(effect.effects).length})], errors: []};
+    case "add-to-effect":
+      return applyAddToEffectEffect({definition, effect, selection});
+    case "weapon-mastery": {
+      // Another mastery property for this attack: the rider of the mastery it had comes off, the chosen one's goes on
+      // (helpers/weapon-mastery.mts), and `attack.mastery` names it for its follow-ups (Topple, Graze).
+      const by = definition.attack?.masteryBy ?? null;
+      const own = masteryRider(definition.attack?.mastery, by);
+      const chosen = masteryRider(effect.mastery, by);
+      const dropped = new Set(normalizeArray(own.effects).map(entry => entry.id));
+      definition.attack = {...(definition.attack ?? {}), mastery: effect.mastery};
+      definition.effects = [...normalizeArray(definition.effects).filter(entry => !dropped.has(entry?.id)),
+        ...normalizeArray(chosen.effects)];
+      // shortcut: an Action's own push equal to the Push mastery's is taken for the mastery's; upgrade when one is written.
+      if ( own.push && (JSON.stringify(definition.push) === JSON.stringify(own.push)) ) delete definition.push;
+      if ( chosen.push && !definition.push ) definition.push = chosen.push;
+      return {ok: true, trace: [appliedTrace(selection, "weapon-mastery", {mastery: effect.mastery})], errors: []};
+    }
     case "set-range":
       definition.range = clonePlain(effect.range);
       return {ok: true, trace: [appliedTrace(selection, "set-range", {range: effect.range})], errors: []};
+    case "set-check":
+      // The check its choice decides (Escape: the chosen hold's skill and DC).
+      definition.check = clonePlain(effect.check);
+      return {ok: true, trace: [appliedTrace(selection, "set-check", {check: effect.check})], errors: []};
+    case "add-tags":
+      // Tags the use carries once chosen, which action.completed and turn records read (a Metamagic option's).
+      definition.tags = [...new Set([...normalizeArray(definition.tags), ...normalizeArray(effect.tags).map(String)])];
+      return {ok: true, trace: [appliedTrace(selection, "add-tags", {tags: effect.tags})], errors: []};
     case "scale-duration":
       return applyScaleDurationEffect({definition, effect, selection});
+    case "set-duration":
+      return applySetDurationEffect({definition, effect, selection});
     case "scale-area":
       return applyScaleAreaEffect({definition, effect, selection, selectionsById});
     case "replace-damage-type":
@@ -994,6 +1043,16 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
       // Damage the Action also deals its own source (Overchannel's backlash), rolled after its damage.
       definition.sourceDamage = [...normalizeArray(definition.sourceDamage), ...normalizeArray(effect.damage).map(clonePlain)];
       return {ok: true, trace: [appliedTrace(selection, "add-source-damage", {count: normalizeArray(effect.damage).length})], errors: []};
+    case "add-damage":
+    case "add-healing": {
+      // Parts the choice adds to the Action's damage or healing (a held die added to a spell: cast-options.mts). A damage
+      // part naming no type takes its first part's as configured so far (a chosen or transmuted type, applied before it).
+      const collection = (normalizeEffectType(effect.type) === "add-damage") ? "damage" : "healing";
+      const firstType = normalizeArray(definition.damage)[0]?.damageType ?? "untyped";
+      definition[collection] = [...normalizeArray(definition[collection]), ...normalizeArray(effect[collection]).map(part => ((collection === "damage")
+        && !part?.damageType) ? {...clonePlain(part), damageType: firstType} : clonePlain(part))];
+      return {ok: true, trace: [appliedTrace(selection, normalizeEffectType(effect.type), {count: normalizeArray(effect[collection]).length})], errors: []};
+    }
     case "require-level": {
       // Only at a level from `min` to `max` of its level choice (Overchannel: a slot of level 1 to 5).
       const level = scalingLevel(effect, selection, selectionsById) ?? 0;
@@ -1062,37 +1121,74 @@ function applyScaleAreaEffect({definition, effect, selection, selectionsById}) {
 /**
  * A choice's value written into the Action's effects wherever `{{<choice id>}}` stands: a chosen weapon's id into its
  * rules' predicates (Magic Weapon's `weapon:{{weapon}}`), a slot choice's casting level where the token stands alone
- * (a number: `{type: "constant", value: "{{spell-slot}}"}`).
+ * (a number: `{type: "constant", value: "{{spell-slot}}"}`). A token alone in a list takes a select-many's picks as
+ * its members (`["{{creature-types}}"]` is `["fiend", "undead"]`). It reaches the effects deep (a granted Action's
+ * too), the lasting area's persistence (its bars, each trigger's Action, what it leaves), a summon's carried area and the
+ * Actions it uses (`uses`).
  */
 function applyBindChoiceEffect({definition, effect, selection}) {
   const token = `{{${effect.token ?? selection.id}}}`;
   const value = finiteNumber(selection.metadata?.castingLevel) ?? selection.value;
   const bind = entry => ((typeof entry === "string") ? ((entry === token) ? value : entry.replaceAll(token, String(value)))
-    : Array.isArray(entry) ? entry.map(bind)
+    : Array.isArray(entry) ? entry.flatMap(inner => (((inner === token) && Array.isArray(value)) ? value : [bind(inner)]))
       : (entry && (typeof entry === "object")) ? Object.fromEntries(Object.entries(entry).map(([key, inner]) => [key, bind(inner)])) : entry);
   definition.effects = bind(normalizeArray(definition.effects));
+  if ( definition.area?.persistence ) definition.area.persistence = bind(definition.area.persistence);
+  if ( definition.summon?.area?.persistence ) definition.summon.area.persistence = bind(definition.summon.area.persistence);
+  // The Actions it uses (`action: "{{weapon}}"`: True Strike's chosen attack) and what it changes in them.
+  if ( definition.uses ) definition.uses = bind(normalizeArray(definition.uses));
   return {ok: true, trace: [appliedTrace(selection, "bind-choice", {token, value})], errors: []};
 }
 
 /**
  * Not using it after all ("you can": Persistent Rage when initiative is rolled): with its choice's `value` (by default
- * "decline") selected, the Action does nothing and costs nothing.
+ * "decline") selected, the Action does nothing and costs nothing. Its definition is cut down to DECLINED_KEEPS once
+ * every choice has applied (applySelectionsToDefinition), so a part added later, or by another choice, is dropped too.
  */
-function applyDeclineEffect({definition, effect, selection}) {
-  if ( String(selection.value ?? "") !== String(effect.value ?? "decline") ) {
-    return {ok: true, trace: [appliedTrace(selection, "decline", {declined: false})], errors: []};
-  }
-  for ( const key of ["restores", "healing", "damage", "effects"] ) if ( key in definition ) definition[key] = [];
-  definition.costs = {allOf: []};
-  return {ok: true, trace: [appliedTrace(selection, "decline", {declined: true})], errors: []};
+function applyDeclineEffect({effect, selection}) {
+  const declined = String(selection.value ?? "") === String(effect.value ?? "decline");
+  return {ok: true, trace: [appliedTrace(selection, "decline", {declined})], errors: [], declined};
 }
 
-function applyKeepEffectEffect({definition, effect, selection}) {
+/**
+ * What a declined Action keeps: who and what it is, whom it is aimed at (its area's shape, so area targeting stays
+ * valid and placeable, without the `persistence` that would leave a lasting area) and its choices. Every part that does
+ * something (an attack, save, check, damage, transform, summon, push, teleport, a lasting area, `ends`...) is left out, a
+ * new one too.
+ * shortcut: keeping `targetChoice` keeps its pick asked after "Not now" (the targets the runtime prepared need it to be
+ * narrowed to one); upgrade by skipping the pick of an Action that does nothing.
+ */
+const DECLINED_KEEPS = Object.freeze(["schemaVersion", "id", "slug", "label", "category", "tags", "source", "origin",
+  "targeting", "targetChoice", "range", "area", "configuration", "metadata"]);
+
+/** Whether a resolved configuration declined its Action (a `decline` choice picked, its trace says): it did nothing. */
+export const configurationDeclined = configuration => normalizeArray(configuration?.trace)
+  .some(entry => (entry?.status === "decline") && (entry.data?.declined === true));
+
+function declinedDefinition(definition) {
+  const kept = Object.fromEntries(DECLINED_KEEPS.filter(key => key in definition).map(key => [key, definition[key]]));
+  if ( kept.area ) {
+    const {persistence: _lasting, ...area} = kept.area;
+    kept.area = area;
+  }
+  return {...kept, costs: {allOf: []}};
+}
+
+export function applyKeepEffectEffect({definition, effect, selection}) {
   const listed = new Set(normalizeArray(effect.effectIds));
   const kept = new Set(normalizeArray(effect.keep?.[selection.value] ?? String(selection.value ?? "")));
-  definition.effects = normalizeArray(definition.effects).filter(entry => !listed.has(entry.id) || kept.has(entry.id));
+  const stays = entry => !listed.has(entry?.id) || kept.has(entry.id);
+  definition.effects = normalizeArray(definition.effects).filter(stays);
   // Its ids may name damage components too (a drawn ray's 12d6 fire).
-  definition.damage = normalizeArray(definition.damage).filter(entry => !listed.has(entry.id) || kept.has(entry.id));
+  definition.damage = normalizeArray(definition.damage).filter(stays);
+  // ...and a lasting area's triggers by their own `id`, and their Actions' effects and damage (a held zone's chosen effect).
+  for ( const persistence of configuredAreaPersistences(definition) ) {
+    persistence.triggers = persistence.triggers.filter(stays);
+    for ( const action of persistence.triggers.map(trigger => trigger?.action).filter(Boolean) ) {
+      if ( action.effects ) action.effects = normalizeArray(action.effects).filter(stays);
+      if ( action.damage ) action.damage = normalizeArray(action.damage).filter(stays);
+    }
+  }
   return {ok: true, trace: [appliedTrace(selection, "keep-effect", {kept: [...kept]})], errors: []};
 }
 
@@ -1117,26 +1213,72 @@ function applyAddCostEffect({definition, effect, selection}) {
  * `collection: "summon"` it is how many creatures come, spent from the pool if it names one (Pipes of the Sewers:
  * "one Swarm of Rats with each expended charge"; a Horn of Valhalla's spirits, chosen without a cost).
  */
-function applySpendAmountEffect({definition, effect, selection}) {
+function applySpendAmountEffect({definition, effect, selection, context}) {
   const amount = Math.trunc(finiteNumber(selection.value) ?? 0);
+  const pools = normalizeArray(effect.pools).filter(pool => pool?.resourceId);
+  const paid = effect.resourceId || pools.length;
   if ( (effect.collection === "summon") && (amount > 0) && definition.summon ) definition.summon = {...definition.summon, count: amount};
   // None spent is none of it (Lay on Hands used only for Restoring Touch's conditions).
-  if ( (amount === 0) && effect.resourceId && (effect.collection !== "summon") ) {
+  if ( (amount === 0) && paid && (effect.collection !== "summon") ) {
     const collection = effect.collection === "damage" ? "damage" : "healing";
     const ids = new Set(effect.componentIds ?? []);
     definition[collection] = (definition[collection] ?? []).filter(component => ids.size && !ids.has(component.id));
   }
-  if ( !(amount > 0) || !effect.resourceId ) return {ok: true, trace: [appliedTrace(selection, "spend-amount-noop", {amount})], errors: []};
+  if ( !(amount > 0) || !paid ) return {ok: true, trace: [appliedTrace(selection, "spend-amount-noop", {amount})], errors: []};
+  if ( pools.length ) return applySpendPoolsEffect({definition, effect, selection, context, amount, pools});
   appendCostRequirements(definition, activationCostRequirements({allOf: [{capability: effect.resourceId, amount}]}), {
     source: selection.source, choiceId: selection.id});
   if ( effect.collection === "summon" ) return {ok: true, trace: [appliedTrace(selection, "spent-amount", {amount, value: amount})], errors: []};
-  const collection = effect.collection === "damage" ? "damage" : "healing";
-  const ids = new Set(effect.componentIds ?? []);
   const value = amount * (finiteNumber(effect.per) ?? 1);
   const faces = finiteNumber(effect.faces);
-  definition[collection] = (definition[collection] ?? []).map(component => ((!ids.size || ids.has(component.id))
-    ? {...component, expression: faces ? {type: "dice", number: value, faces} : {type: "constant", value}} : component));
+  if ( faces ) spendIntoComponents(definition, effect, [{type: "dice", number: value, faces}], amount);
+  else spendIntoComponents(definition, effect, null, amount, {type: "constant", value});
   return {ok: true, trace: [appliedTrace(selection, "spent-amount", {amount, value})], errors: []};
+}
+
+/**
+ * Writes what `spend-amount` spent into its listed components (`componentIds`, every one when empty, of `collection`).
+ * Spent `dice` (one term per size): a lone placeholder is replaced whole, an `add` keeps its flat terms (a spellcasting
+ * modifier), and `hitDie: true | {minimum}` stamps `metadata.hitDie = {count, minimum?}` for the roll to read. Without
+ * dice the component is `constant` whole.
+ */
+function spendIntoComponents(definition, effect, dice, amount, constant=null) {
+  const collection = effect.collection === "damage" ? "damage" : "healing";
+  const ids = new Set(effect.componentIds ?? []);
+  const marker = (dice && effect.hitDie) ? {hitDie: {count: amount,
+    ...((finiteNumber(effect.hitDie?.minimum) != null) ? {minimum: finiteNumber(effect.hitDie.minimum)} : {})}} : null;
+  const spentExpression = expression => (!dice ? constant : ((expression?.type === "add")
+    ? {...expression, terms: [...dice, ...normalizeArray(expression.terms).filter(term => term?.type !== "dice")]}
+    : ((dice.length === 1) ? dice[0] : {type: "add", terms: dice})));
+  definition[collection] = (definition[collection] ?? []).map(component => ((!ids.size || ids.has(component.id))
+    ? {...component, expression: spentExpression(component.expression),
+      ...(marker ? {metadata: {...(component.metadata ?? {}), ...marker}} : {})} : component));
+}
+
+/**
+ * `spend-amount` paid from several pools in their order, each pool's die its own size (Hit Point Dice of mixed sizes):
+ * `pools: [{resourceId, faces}]`, used in place of `resourceId` and `faces`. Each pool gives what it holds until the
+ * amount is met; too few in all (or no creature known, which payment refuses anyway) is refused here. Each listed component
+ * becomes the spent dice, one term per size, as spendIntoComponents writes them; without `hitDie` the pools are a plain
+ * cost (a feat paying necrotic dice with Hit Point Dice).
+ */
+function applySpendPoolsEffect({definition, effect, selection, context, amount, pools}) {
+  const held = new Map(normalizeArray(context?.actorSystem?.pools).map(pool => [pool.id, Number(pool.value) || 0]));
+  let left = amount;
+  const spent = [];
+  for ( const pool of pools ) {
+    const take = Math.min(left, held.get(pool.resourceId) ?? 0);
+    if ( take > 0 ) spent.push({...pool, count: take});
+    left -= take;
+  }
+  if ( left > 0 ) return {ok: false, trace: [], errors: [choiceError(ACTION_CONFIGURATION_CODES.RESOURCE_UNAVAILABLE, selection.id,
+    `Only ${amount - left} of ${amount} can be spent from ${pools.map(pool => pool.resourceId).join(", ")}.`)]};
+  appendCostRequirements(definition, activationCostRequirements({allOf: spent.map(pool => ({capability: pool.resourceId, amount: pool.count}))}), {
+    source: selection.source, choiceId: selection.id});
+  const trace = [appliedTrace(selection, "spent-amount", {amount, pools: spent.map(pool => [pool.resourceId, pool.count])})];
+  if ( effect.collection === "summon" ) return {ok: true, trace, errors: []};
+  spendIntoComponents(definition, effect, spent.map(pool => ({type: "dice", number: pool.count, faces: finiteNumber(pool.faces) ?? 0})), amount);
+  return {ok: true, trace, errors: []};
 }
 
 /**
@@ -1153,11 +1295,33 @@ function applyRestoreEffect({definition, effect, selection, selectionsById, cont
   return {ok: true, trace: [appliedTrace(selection, "restore", {resourceId: effect.resourceId, amount})], errors: []};
 }
 
+/**
+ * Rules, and statuses, a choice adds to one of the Action's own custom effects, by its slug or id: `{type: "add-to-effect",
+ * effect: "raging", ruleElements?, statuses?}`. They last exactly as long as that effect, ending with it however it ends
+ * (Rage of the Wilds' Bear Resistances and Wolf aura, chosen as Rage starts, and its `rage-eagle` status).
+ */
+function applyAddToEffectEffect({definition, effect, selection}) {
+  const index = normalizeArray(definition.effects).findIndex(entry => (entry?.type === "effect")
+    && [entry.slug, entry.id].includes(effect.effect));
+  if ( index < 0 ) return {ok: false, trace: [], errors: [choiceError(ACTION_CONFIGURATION_CODES.INVALID_CONFIGURATION, selection.id,
+    `The Action has no effect ${effect.effect} to add to.`)]};
+  const target = definition.effects[index];
+  definition.effects = definition.effects.map((entry, at) => ((at !== index) ? entry : {...target,
+    ruleElements: [...normalizeArray(target.ruleElements), ...normalizeArray(effect.ruleElements).map(clonePlain)],
+    ...(normalizeArray(effect.statuses).length ? {statuses: [...new Set([...normalizeArray(target.statuses), ...normalizeArray(effect.statuses)])]} : {})}));
+  return {ok: true, trace: [appliedTrace(selection, "add-to-effect", {effect: effect.effect})], errors: []};
+}
+
 /** One activation cost paid as another (Quickened Spell: its Action as a Bonus Action): `{type: "replace-cost", from, to}`. */
 function applyReplaceCostEffect({definition, effect, selection}) {
-  const swap = branch => branch.map(cost => ((cost?.capability === effect.from) ? {...cost, capability: effect.to} : cost));
-  definition.costs = definition.costs?.anyOf ? {anyOf: definition.costs.anyOf.map(swap)} : {allOf: swap(definition.costs?.allOf ?? [])};
+  definition.costs = replacedCosts(definition.costs, effect);
   return {ok: true, trace: [appliedTrace(selection, "replace-cost", {from: effect.from, to: effect.to})], errors: []};
+}
+
+/** `costs` with each `from` capability paid as `to` (a reaction Trigger's `replaceCost` too: War Caster's spell). */
+export function replacedCosts(costs, {from, to}) {
+  const swap = branch => branch.map(cost => ((cost?.capability === from) ? {...cost, capability: to} : cost));
+  return costs?.anyOf ? {anyOf: costs.anyOf.map(swap)} : {allOf: swap(costs?.allOf ?? [])};
 }
 
 /** Its effects and its caster's concentration last `factor` times as long (Extended Spell): `{type: "scale-duration", factor}`. */
@@ -1167,6 +1331,7 @@ function applyScaleDurationEffect({definition, effect, selection}) {
   const cap = finiteNumber(effect.maxSeconds);
   const seconds = {seconds: 1, second: 1, rounds: 6, round: 6, turns: 6, minutes: 60, minute: 60, hours: 3600, hour: 3600, days: 86400, day: 86400};
   const scaled = duration => {
+    // shortcut: a ValueExpression duration (worked out as it lands) is left as it is; upgrade by multiplying the expression.
     if ( !(finiteNumber(duration?.value) > 0) ) return duration;
     const longer = {...duration, value: duration.value * factor};
     const unit = seconds[String(longer.units ?? "")];
@@ -1180,13 +1345,39 @@ function applyScaleDurationEffect({definition, effect, selection}) {
 }
 
 /**
+ * What it sustains lasts `duration` instead, and with `concentration: false` needs no Concentration (Dragon Companion:
+ * "you can modify it so that it doesn't require Concentration. If you do so, the spell's duration becomes 1 minute"):
+ * `{type: "set-duration", duration: {value, units}, concentration?: false}`, on its effects that last, its summon
+ * (`rounds`), its lasting area (whole rounds), its form and its own concentration.
+ */
+function applySetDurationEffect({definition, effect, selection}) {
+  const duration = isPlainObject(effect.duration) ? clonePlain(effect.duration) : null;
+  const rounds = Math.ceil(durationSeconds(duration) / 6) || null;
+  const free = effect.concentration === false ? {concentration: false} : {};
+  definition.effects = normalizeArray(definition.effects).map(entry => ((entry?.duration || entry?.concentration)
+    ? {...entry, ...(duration ? {duration: clonePlain(duration)} : {}), ...free} : entry));
+  if ( definition.summon ) definition.summon = {...definition.summon, ...(rounds ? {rounds} : {}), ...free};
+  if ( definition.transform ) definition.transform = {...definition.transform, ...(duration ? {duration: clonePlain(duration)} : {}), ...free};
+  if ( definition.area?.persistence ) definition.area = {...definition.area, persistence: {...definition.area.persistence,
+    ...(rounds ? {duration: {value: rounds, unit: "round"}} : {}), ...free}};
+  if ( free.concentration === false ) delete definition.concentration;
+  else if ( duration && definition.concentration ) definition.concentration = {...definition.concentration, duration};
+  return {ok: true, trace: [appliedTrace(selection, "set-duration", {duration, concentration: effect.concentration !== false})], errors: []};
+}
+
+/** Its tags without their Verbal, Somatic and Material components (remove-components); `component:none` when none is left. */
+export function withoutComponents(tags) {
+  const plain = new Set(["component:verbal", "component:somatic", "component:material"]);
+  const kept = normalizeArray(tags).filter(tag => !plain.has(tag));
+  return kept.some(tag => String(tag).startsWith("component:")) ? kept : [...kept, "component:none"];
+}
+
+/**
  * Subtle Spell: cast without its Verbal, Somatic or Material components; a Material one with a cost (or consumed) stays.
  * Without any it is `component:none`, which Counterspell can't answer.
  */
 function applyRemoveComponentsEffect({definition, selection}) {
-  const plain = new Set(["component:verbal", "component:somatic", "component:material"]);
-  const kept = normalizeArray(definition.tags).filter(tag => !plain.has(tag));
-  definition.tags = kept.some(tag => String(tag).startsWith("component:")) ? kept : [...kept, "component:none"];
+  definition.tags = withoutComponents(definition.tags);
   return {ok: true, trace: [appliedTrace(selection, "remove-components", {})], errors: []};
 }
 
@@ -1206,11 +1397,16 @@ function applyScaleTargetsEffect({definition, effect, selection, selectionsById}
   if ( !added || !definition.targeting ) {
     return {ok: true, trace: [appliedTrace(selection, "target-scaling-noop", {selectedLevel, baseLevel})], errors: []};
   }
-  const before = finiteNumber(definition.targeting.count) ?? 1;
+  // A spell its user casts on itself reaching others (Etherealness: "up to three willing creatures (including yourself)"):
+  // its user is one of those added, chosen like the rest, all within the effect's `range` and, with `notHostile`, willing.
+  const self = definition.targeting.type === "self";
+  const before = self ? 0 : (finiteNumber(definition.targeting.count) ?? 1);
   // 2024: "you can target one additional creature" for each level above: up to that many, as few as before.
   const refinementPolicy = definition.targeting.refinementPolicy ?? {};
-  definition.targeting = {...definition.targeting, type: definition.targeting.type === "single" ? "multiple" : definition.targeting.type,
-    count: before + added, refinementPolicy: {...refinementPolicy, minSelections: refinementPolicy.minSelections ?? before}};
+  definition.targeting = {...definition.targeting, type: ["single", "self"].includes(definition.targeting.type) ? "multiple" : definition.targeting.type,
+    count: before + added, refinementPolicy: {...refinementPolicy, minSelections: refinementPolicy.minSelections ?? (self ? 1 : before)},
+    ...(effect.notHostile === true ? {notHostile: true} : {})};
+  if ( effect.range ) definition.range = clonePlain(effect.range);
   return {ok: true, trace: [appliedTrace(selection, "scaled-targets", {before, after: before + added, selectedLevel, baseLevel})], errors: []};
 }
 
@@ -1330,14 +1526,18 @@ function applyReplaceDamageTypeEffect({definition, effect, selection, selections
 
 /**
  * The `collection` components a configuration effect reaches: the Action's own and those it deals later, a lasting area's
- * repeat (Moonbeam's turn-end damage, Spirit Guardians' chosen type, a summon's carried area: Flaming Sphere's) and a failed repeated save's (`repeatDamage`:
- * Phantasmal Killer), so the slot's dice and a chosen type reach them as they reach the cast.
+ * repeat (Moonbeam's turn-end damage, Spirit Guardians' chosen type, a summon's carried area: Flaming Sphere's, what an
+ * opened section leaves: Wall of Ice's Frigid Air, what its spent budget leaves: `budget.leaves`, a GM card entry's:
+ * `gmPrompt`) and a failed repeated save's (`repeatDamage`: Phantasmal Killer), so the slot's dice and a chosen type
+ * reach them as they reach the cast.
  */
 function configuredComponents(definition, collection, effect) {
   return [...matchingDamageComponents(definition[collection] ?? [], effect),
-    ...[...(definition.area?.persistence?.triggers ?? []), ...(definition.summon?.area?.persistence?.triggers ?? [])]
+    ...[...configuredAreaPersistences(definition).flatMap(persistence => persistence.triggers), ...(definition.gmPrompt ?? [])]
       .flatMap(trigger => matchingDamageComponents(trigger?.action?.[collection] ?? [], effect)),
-    ...((collection === "damage") ? (definition.effects ?? []).flatMap(entry => matchingDamageComponents(entry?.repeatDamage ?? [], effect)) : [])];
+    ...((collection === "damage") ? (definition.effects ?? []).flatMap(entry => matchingDamageComponents(entry?.repeatDamage ?? [], effect)) : []),
+    // What it adds to an Action it uses (`uses[].with.damage`): a slot's dice and a chosen type reach it too.
+    ...((collection === "damage") ? (definition.uses ?? []).flatMap(use => matchingDamageComponents(use?.with?.damage ?? [], effect)) : [])];
 }
 
 function matchingDamageComponents(components, effect) {
@@ -1360,9 +1560,12 @@ function addDiceToExpression(expression, addedDice) {
   if ( expression.type === "dice" ) {
     const faces = finiteNumber(expression.faces ?? expression.sides);
     if ( faces === addedDice.faces ) {
+      // A count worked out when it runs (an area's ticks) keeps its expression and gains the dice as a term.
+      const counted = expression.number ?? expression.count;
       return {
         ...clonePlain(expression),
-        number: (finiteNumber(expression.number ?? expression.count) ?? 1) + addedDice.number,
+        number: (counted && (typeof counted === "object")) ? {type: "add", terms: [clonePlain(counted), addedDice.number]}
+          : (finiteNumber(counted) ?? 1) + addedDice.number,
         faces
       };
     }
@@ -1555,7 +1758,9 @@ function createPreviewFromConfiguration(configuration) {
         id: component.id,
         healingType: component.healingType,
         expression: clonePlain(component.expression),
-        formula: formatValueExpression(component.expression)
+        formula: formatValueExpression(component.expression),
+        // A share of the damage dealt (Vampiric Touch's half) has no number before the roll; its reader says so in words.
+        amount: clonePlain(component.amount ?? null)
       }))
     },
     range: clonePlain(effective.range),
@@ -1831,16 +2036,23 @@ function formatValueExpression(expression) {
       return bonus && bonus !== "0" ? `${number}d${faces}+${bonus}` : `${number}d${faces}`;
     }
     case "add":
-      return normalizeArray(expression.terms).map(formatValueExpression).filter(Boolean).join(" + ");
+      return formatTerms(expression.terms, " + ");
     case "subtract":
-      return normalizeArray(expression.terms).map(formatValueExpression).filter(Boolean).join(" - ");
+      return formatTerms(expression.terms, " - ");
     case "multiply":
-      return normalizeArray(expression.terms).map(formatValueExpression).filter(Boolean).join(" * ");
+      return formatTerms(expression.terms, " * ");
     case "context":
       return `@${expression.path}`;
     default:
-      return expression.type ?? "expression";
+      // Not a formula it can write (a floor, a table): null, so a reader shows its own text, never a bare type name.
+      return null;
   }
+}
+
+/** Every term written, or null: a sum missing a term it cannot write would show a smaller formula than it rolls. */
+function formatTerms(terms, separator) {
+  const parts = normalizeArray(terms).map(formatValueExpression);
+  return parts.length && parts.every(part => part != null) ? parts.join(separator) : null;
 }
 
 function fingerprint(value) {

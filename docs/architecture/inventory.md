@@ -222,26 +222,96 @@ gear of that kind (`flags.wildpath.source.subtype`) supplies it (`adapters/found
 
 Live (14.369): a character's Longbow shot spent its one arrow, and the next shot was refused.
 
+**Magic ammunition (2026-12-05, gap cluster fw-ammo).** A magic piece is a stack of ammunition gear with a binding (an
+Item enchantment, below: Ammunition +1, Ammunition of Slaying), so its rules count only while the stack is equipped.
+- **Which piece a shot fires** (`firedAmmunition`): its character's equipped gear of that kind first, else the first
+  with some left. Equipping a magic stack is how its character readies it. The shot spends that piece.
+- **The piece on the shot.** `actionCombatStatistics` gives the attack the piece as a weapon of its own: its tags gain
+  `weapon:<piece id>` and `enchanted:<key>` for each working binding on the piece, and `attack.ammunitionId`, which
+  `attackEventTags` turns into `weapon:<piece id>` on the attack's hit, miss and damage events. A binding's own rules
+  on `weapon:{{host}}` (Ammunition +1's attack and damage bonus) therefore count on the shots that piece fires, beside
+  the bow's own. Before, a binding on a stack of arrows did nothing.
+- **The piece's rider.** A binding's rules may hold a hit rider: a reaction Trigger carrying its Action (`data.action`)
+  on `attack.hit` matching `{sourceTokenId: "{self}", tagsAll: ["weapon:{{host}}"]}`. The reaction provider reads an
+  Item's working bindings' rules beside its own (`itemRules`, through hostedRules), so the rider answers that stack's
+  hits alone, only while the binding works, and is never an Action Item to use by hand. Ammunition of Slaying's binding
+  for each creature type gives its DC 17 save for 6d10 Force (half on a success), gated on `{equals: {path:
+  "targetType", value: <type>}}`. A homebrew piece composes the same parts: any save, condition or damage Action as the
+  rider, any predicate.
+- **One piece.** An enchantment effect's `lostOnHit: true` (kept on the binding's flag) makes the binding one magic
+  piece in its stack: "once it hits, it is no longer magical". A shot from that stack that hits deletes the binding (its
+  rules and rider with it); the piece is counted for recovery as any other, now mundane. shortcut: a miss leaves the
+  binding, so the stack's next shot is the magic piece again instead of waiting for its recovery; upgrade when recovery
+  can move pieces between stacks.
+- **The converter** reads dnd5e's ammunition consumables (`system.type.value: "ammo"`). Its enchant Action uses itself up
+  as it binds (an item row `destroysOwn`: one Item, one piece, one binding). A passive save the enchant activity brings
+  along (`riders.activity`) becomes each binding's rider (`ammunitionRiders`, `ammunitionRiderRule`), typed by a creature
+  type ending the binding's name; "is no longer magical" or "becomes nonmagical" sets `lostOnHit` (`pieceLostOnHit`).
+  SRD: Ammunition of Slaying (was noted by hand) and Ammunition +1, +2, or +3. shortcut: a typed rider's piece loses its
+  magic on any hit, where Slaying's text keeps it on a creature of another type (noted by hand); upgrade when the loss can
+  read the creature hit.
+- shortcut: a reaction's attack (rare with a ranged weapon) carries its piece but spends none, as it spent none before;
+  upgrade when a reaction's ammunition must be counted.
+
 ## Item enchantments (2026-10-20)
 
 An Action with `enchant` puts an effect on one of its creature's Items: an Artificer's infusions, from Tasha's, through
 the local book module.
 - **Choosing the Item.** Its configuration has a `gear` choice (`optionsFrom: {type: "gear", kinds}`). It lists the
-  creature's weapons (gear granting an attack, or a weapon that is its own attack Action, as an SRD Dagger is), armor,
-  Shields, or any of these.
+  creature's weapons (gear granting an attack, or a weapon that is its own attack Action, as an SRD Dagger is), armor
+  (or armor of a category: `light`, `medium`, `heavy`), Shields, or any of these.
 - **The effect.** The active GM creates it on that Item once the Action completes
   (`adapters/foundry-v14-enchantments.mts`).
   - It is `transfer: true`, so whoever holds the Item has its rules. A copy given to another creature keeps them.
-  - It counts only while the Item does: equipped, and attuned when it needs it (`WildPathActiveEffect#isSuppressed`).
+  - It counts only while the Item does: equipped, and attuned when it needs it (`itemEffectSuppressed`, read by
+    `WildPathActiveEffect#isSuppressed`). A binding that needs attunement of its own (`enchant.attunement: true`, below)
+    is made with `flags.wildpath.enchantment.attunement: "required"` and gives nothing until attuned (2026-11-21, Q43).
   - `{{host}}` in its rules becomes that Item's id when they are read (`hostedRules`). A weapon's bonus is therefore
     `weapon:{{host}}`, that weapon's attacks alone.
+- **What a binding carries besides rules (2026-12-05, gap framework 3).** Each `enchant.effects` entry may also have, both
+  validated with the Action and kept on the binding's flag (`flags.wildpath.enchantment`) by the adapter:
+  - `dropsRules: [{type, domain}]`: the Item's own rules of that rule type whose `data.domains` hold that domain count
+    for nothing while the binding works (not disabled, not `itemEffectSuppressed`): `keptItemRules`
+    (helpers/effect-sources.mjs), read through the creature's `itemRules`, so statistics, roll modes and every other
+    grant see the Item without them. Mithral Armor's `[{type: "Modifier", domain: "speed"}, {type: "RollMode", domain:
+    "check.stealth"}]` takes away an armor's Strength speed penalty and Stealth Disadvantage; a homebrew "feather-light"
+    rune can drop the same, or any other rule of its Item's own. shortcut: an Antimagic Field does not give the dropped
+    rules back (the read stays flag-only so it cannot recurse through `Suppress`).
+  - `lostOnHit: true`: the binding is one magic piece of ammunition, ended by a hit from its stack ("Magic ammunition",
+    above).
+  - `grantedActions`: Action Item data, as a custom effect's (action-definitions.md, "Actions an effect gives"). They
+    are the Item's holder's: made as the binding lands on a held Item (`WildPathActiveEffect#_onCreate`) and as the Item
+    reaches a new holder (`WildPathItem#_onCreate`, since V14 runs no `_onCreate` for the effects made with it), by
+    `effectGrantedItems`, each flagged `grantedBy` (its Item: they leave with it, as its own Actions do) and
+    `grantedByEffect` (the binding: they leave when it ends or is replaced; matched with `grantedBy` too, as a copied
+    Item keeps its effects' ids), and `requires` a working binding of its key on that Item
+    (`enchantedItems.<item id>.<key>`, beside the creature-wide `enchantments.<key>`), so they grey out while that Item
+    is unequipped or unattuned, though another of its Items has a binding of the same key. A `fromSource` save DC is the
+    binding's creator's (`enchantment.creatorRef`: an infusion's artificer). A homebrew infusion giving its boots a
+    teleport, or its armor an attack, is this data. shortcut: `"{{level}}"` in them is 1 (a binding has no level).
+  - Uses: a binding's `GrantResource` already counts as its holder's while the binding works (its rules are read with
+    the creature's effects), so an infusion's charges are its `ruleElements`.
 - **Level and limit.**
   - Its creature's class level picks the effect: Enhanced Weapon is +1, and +2 from artificer level 10.
-  - `flags.wildpath.enchantment {key, creatorRef, at}` names its creator. A new one with the same key replaces the
-    Item's.
+  - `flags.wildpath.enchantment {key, creatorRef, at, tags}` names its creator. A new one with the same key replaces the
+    Item's. `tags` (since wave D B11) are its Action's and the granting gear's source tags, which a `Suppress` reads
+    (rule-elements.md); one bound before them counts as `spell` with a `spellLevel`, else `magical`.
   - Past `limit` (Infuse Item's infused-items table), the creator's oldest end, wherever their Items now are.
-- **On the sheet.** An inventory row lists the Item's enchantments, each with an End control. An enchanted Item dropped
-  from another creature its user owns is moved, not copied.
+  - Its `effect.ended` Triggers run on its creator when it ends, including when its Item is deleted or it ends past
+    `limit`; a replacement on its Item, a hand-over and a copy going (one in the sidebar, or while another lives on)
+    are no endings (wave D B17, rule-elements.md).
+- **On the sheet.** An inventory row, and a weapon Action's row (an SRD Longsword), lists the Item's enchantments, each
+  with an End control and, when the binding needs attunement, an Attuned toggle. An attuned binding counts toward its
+  creature's attunement limit as an attuned Item does (`attunedCount`). That limit is 3 plus its `attunement.max`
+  Modifiers: an added slot is untyped (Use Magic Device: +1), and a limit raised to N (Magic Item Adept, Savant, Master) is
+  modifierType `upgrade` +(N - 3), so only the highest of those counts (gap read-effectchange). `upgrade` is a registered
+  typed Modifier type (`WILDPATH.MODIFIER_TYPES`), and the base 3 is `ATTUNEMENT_SLOTS` (helpers/effect-sources.mjs), read
+  by the sheet and the converter alike. Shortcut: an added slot still adds on top of a raised limit (Use Magic Device
+  and Magic Item Master: 7, where dnd5e's add-then-upgrade gives 6).
+  An enchanted Item dropped from another creature its user owns is moved, not copied. Attunement belongs to a creature:
+  an Item or binding that arrives attuned from a drop needs attuning again (`unattunedOnArrival`, Q107 (a)'s default), and
+  a new binding always starts unattuned, so
+  moving a template to another weapon needs attuning again too.
 - **Converter** (`itemEnchantDefinition`):
   - A dnd5e enchant activity's `system.magicalBonus` becomes an attack and damage Modifier on `weapon:{{host}}`, and
     `system.armor.magicalBonus` becomes AC.
@@ -262,8 +332,13 @@ the local book module.
     name says: a magic Shield a Shield, a magic armor (or mail) armor, a magic weapon a weapon. shortcut: a weapon's
     category (Vorpal Sword's martial melee weapons) is not narrowed; Ring of Resistance and the Wand of the War Mage
     may pick any Item, so pick the ring or wand itself.
-  - shortcut: other riders (Radiant Weapon's reaction), changes to the Item itself (Mithral Armor's Strength and Stealth),
-    the new name and attunement are by hand.
+  - Its changes that take away an armor's drawbacks (`enchantmentDrops`: `system.strength` brought down or set to 0, and
+    `-stealthDisadvantage` added to `system.properties`) are its effect's `dropsRules` (2026-12-05), so the SRD Mithral
+    Armor binds one armor (limit 1) and drops its Strength speed penalty and Stealth Disadvantage. shortcut: its other
+    riders (Radiant Weapon's reaction) and the new name are by hand. Its "Any Medium or Heavy" is its gear choice's
+    `kinds: ["medium", "heavy"]` (`armorCategories`: an armor category a `gear` choice may name, beside `armor`); its
+    "except Hide Armor" is not narrowed (Hide has no drawback to drop).
+    Attunement is read (below).
   - A magic item made from a base item is a template too (2026-11-14), when dnd5e leaves its enchant no activation and it
     is no restatement of the document (`restatesItself`: Dwarven Plate): one enchant whose `riders.activity` names every
     other activity of the weapon or equipment (Giant Slayer, Luck Blade, Nine Lives Stealer, Sword of Wounding, Hammer of
@@ -284,26 +359,63 @@ the local book module.
     Undead" spares left out, on `weapon:{{host}}` for an enchantment and as the attack Action's own rule otherwise (its
     id the item's). Sword of Life Stealing and Sword of Sharpness are so templates (free to bind, owner
     question Q43, by `ACTIVATIONS_BY_HAND`), Mace of Smiting's two attacks, the Axe of the Dwarvish Lords' and Wave's carry it. A bonus the text does not
-    confirm (Vorpal Sword's 30 for a creature it can't behead, Blade of Disaster's on any Critical Hit) is noted. What
-    else their text does on a 20 (Life Stealing's Temporary Hit Points, Sharpness's Exhaustion, the Mace's destroyed
-    Construct) is noted by hand (`ACTIONS_BY_HAND`); the Mace's plain attack gives 7 even against a Construct (Q86).
+    confirm (Blade of Disaster's on any Critical Hit) is noted; Vorpal Sword's 30 is one of its two offered options on a
+    20 (wave E C4). What else their text does on a 20 (Life Stealing's Temporary Hit Points, Sharpness's Exhaustion, the
+    Mace's destroyed Construct) is an inline hit rider on that 20's `extra:` tag (wave E C4, content-packs.md "Hit
+    riders"); the Mace's plain attack gives 7 even against a Construct (Q86).
   - A save or damage activity an item's text gives on its hit, carried by a template enchantment with extra damage
     (Sword of Wounding's save), answers only the hits that damage rode: its trigger matches `tagsAll: ["extra:<rule id>"]`,
     the tag `attack.hit` carries for each extra damage rule that applied, so only the enchanted weapon's hits. The extra
-    damage is any the enchantment puts on its Item: its changes', its riders' or its text's (`ENCHANT_TEXT_RULES`, so a
-    Giant Slayer's would answer only hits on a Giant). It is automatic (`reactionPolicy: "always"`) when it spends nothing.
-    Any hit rider can answer "a hit that carried rule X". shortcut: an enchantment with no extra damage has no such key, so
-    what it carries answers any hit (Nine Lives Stealer's Life Stealing stays its own costed Action); upgrade when a second
-    item needs "a hit with the enchanted weapon" without extra damage.
+    damage is any the enchantment puts on its Item: its changes', its riders' or its text's (`ENCHANT_TEXT_RULES` or
+    `typeExtraDamage`, so a Giant Slayer's would answer only hits on a Giant). It is automatic (`reactionPolicy: "always"`) when it spends nothing.
+    Any hit rider can answer "a hit that carried rule X". An enchantment with no extra damage has no such key; the engine
+    now gives every weapon attack's events `weapon:<id>` and `enchanted:<key>` (wave E B6, rule-elements.md), so a
+    binding's rider can answer "a hit with this weapon" alone, on `weapon:{{host}}` (`enchanted:<key>` would let two
+    bindings sharing a key both answer either weapon's hit). shortcut: the converter does not write it yet, as the
+    reaction provider does not read a Trigger inside a binding; slice C4's slaying riders (Nine Lives Stealer's Life
+    Stealing, Giants' Bane, Vorpal Sword) ride the template's Action Item on `enchanted:<key>` instead (rule-elements.md),
+    and Life Stealing's own Item stays its own costed Action.
   - Re-import (2026-11-14): where a template Action now takes the document's id, a world copy of the old Item of another
     type is never refreshed (`refreshChanges` skips a type change): the DMG Rod of the Pact Keeper's gear (with its old
     +1, +2 and +3 all at once), Blessing of Weapon Enhancement's and Sword of Vengeance's features. Re-import them, as
     with Giant Slayer's dropped "Attack vs Giant".
-  - Rod of the Pact Keeper's "Warlock spells" and its own tier, and Blessing of Weapon Enhancement's "nonmagical", are
-    conversion notes (Q44, Q45). Attunement and "on your person" are not noted, as on every template (below).
-  - shortcut: a base weapon needs no attunement, so a made-from item's bonuses count while its weapon is equipped
-    ("Requires Attunement" and "on your person" are not enforced, as with Vorpal Sword); the holder picks a template's
-    tier (+1, +2 or +3) each use; upgrade when a template carries its own attunement and tier (owner question Q43, Q44).
+  - Rod of the Pact Keeper's "Warlock spells" is a conversion note (class checks deferred, Q44 (b)). Blessing of Weapon
+    Enhancement's "one nonmagical weapon" is its gear choice's `magical: false` (Q45, action-configuration.md).
+  - Attunement (2026-11-21, Q43): an enchantment whose dnd5e changes set `system.attunement` to `required` on a document
+    that converts to no gear (a weapon made from a base weapon: Luck Blade, Vorpal Sword, Sword of Wounding; an Oathbow's
+    or Energy Bow's binding) gives its Action `enchant.attunement: true`, so its binding needs attuning on its own. A gear
+    template (Wand of the War Mage, Armor of Resistance, a Rod of the Pact Keeper) gets none, as a second one would attune
+    the creature twice: its gear's own attunement gates its Action, and a binding its Action makes while that gear needs
+    attunement records the gear (`flags.wildpath.enchantment.attunedWith`, its id), so it counts only while that gear is
+    attuned on the binding's creature (a base Plate bound with Armor of Resistance stops resisting once the armor's gear
+    is unattuned, or the Plate is handed to a creature without it). "On your person" reads as equipped. The template's
+    other Actions (Luck Blade's Wish, Hammer of Thunderbolts' Hurl), and those of a weapon whose binding needs attunement
+    (an Oathbow's Swear Oath, an Energy Bow's Energy Ladder), require a working binding of its key (requiresContext's
+    `enchantments`, action-definitions.md "Requires"), so they follow the bound weapon: a creature without it cannot use
+    them (Q107 (b)'s default; the Actions themselves are not handed over, see below). shortcut: the Energy Bow's own
+    attack, which carries its +1, is gated too, so an unattuned Energy Bow is not shot as a plain longbow. An item
+    needing attunement whose attunement sits on an enchantment restating the item itself (Flame Tongue's template,
+    beside Engulf in Flames) has its other enchantment's binding carry it, as that binding stands for the item
+    (shortcut: the binding ends when the flames go out, so each ignition is attuned again); one whose
+    binding carries none otherwise is noted "Requires Attunement is by hand".
+  - Tier by rarity (2026-11-21, Q44): each option of a template's choice carries its tier's rarity (`rarity`, from its
+    dnd5e effect's `system.rarity` change) where the options' rarities differ (Armor +1 Rare, +2 Very Rare, +3
+    Legendary; not Armor of Resistance's ten Rare ones). When the Action was granted by gear whose `system.rarity` matches
+    an option, only those options are offered on every use (`withGrantedRarity`, read whenever the Action is read, so the
+    authority refuses any other); the chosen index is unchanged. Gear with no rarity, or one no option has, leaves the
+    holder's pick (Q108 (b)'s default). This covers every gear-granted tiered template (Wand of the War Mage, Armor and
+    Shield +1/+2/+3, the Rod), and any homebrew gear-granted Action whose options name rarities; Weapon and Ammunition
+    +1/+2/+3 have no gear and stay the holder's pick (Q108 (a)'s default), their options' rarities read only once gear
+    grants them. The GM sets a gear Item's rarity on its
+    sheet (GM only, Rarity); only a GM may change it (`system.rarity` is a guarded mechanics field, Q108 (c)'s default).
+    Converted gear's rarity is blank (dnd5e leaves the document's own blank), so nothing changes until a GM sets it.
+  - shortcut: what a template carries (Luck Blade's Wish and its charges, its template Action) stays with the creature
+    who received the item; handing the bound weapon to another creature makes them unusable there but does not give
+    them to the new holder, which is by hand (the GM gives the Actions). The engine now hands a binding's own
+    `grantedActions` over with its Item (above); the converter does not yet move a template's other Actions into its
+    binding, so this stays until it does. Bindings already in worlds have no attunement
+    flag and count as attuned until bound again (Q107 (c)'s default, no migration). Loot, hoard and store generation
+    picking a rarity is not built (CORE_AUTOMATION_FOUNDATION.md's randomizer).
 
 Live (two browsers, 14.369):
 - QA Caster used the converted Enhanced Weapon on its Dagger: attack +2 → +3, damage +0 → +1. Its Longsword was

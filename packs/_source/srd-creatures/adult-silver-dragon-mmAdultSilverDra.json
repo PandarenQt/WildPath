@@ -144,6 +144,10 @@
             {
               "resourceId": "multiattack-rend",
               "amount": 3
+            },
+            {
+              "resourceId": "multiattack-replace",
+              "amount": 1
             }
           ]
         },
@@ -156,6 +160,19 @@
               "resourceId": "multiattack-rend",
               "label": "Multiattack (Rend)",
               "maximum": 3,
+              "current": 0,
+              "recovery": "none",
+              "emptiesAtTurnStart": true
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "multiattack-replace-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "multiattack-replace",
+              "label": "Multiattack (replace an attack)",
+              "maximum": 1,
               "current": 0,
               "recovery": "none",
               "emptiesAtTurnStart": true
@@ -177,9 +194,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "Multiattack: its other parts (a replacement, an ability it uses) are used by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -392,11 +407,23 @@
           "schemaVersion": 1,
           "id": "action:srd-paralyzing-breath-save",
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack-replace",
+                  "amount": 1
+                },
+                {
+                  "capability": "multiattack-rend",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
             ]
           },
           "range": {
@@ -521,7 +548,8 @@
             "school:divination",
             "spell:detect-magic",
             "component:verbal",
-            "component:somatic"
+            "component:somatic",
+            "ritual"
           ],
           "costs": {
             "allOf": [
@@ -535,14 +563,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {
@@ -677,47 +698,222 @@
       }
     },
     {
-      "_id": "16ywmso1mzul9w00",
-      "_key": "!actors.items!mmAdultSilverDra.16ywmso1mzul9w00",
-      "name": "Spellcasting (cast)",
+      "_id": "1t16z3j1um8ajv00",
+      "_key": "!actors.items!mmAdultSilverDra.1t16z3j1um8ajv00",
+      "name": "Ice Knife",
       "type": "action",
-      "img": "icons/magic/symbols/circled-gem-pink.webp",
+      "img": "icons/magic/water/projectile-ice-shard.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">The adult silver dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC , +11 to hit with spell attacks):</p><p class=\"feature-trait\"><strong>At Will:</strong> <em>Detect Magic</em>, <em>Hold Monster</em>, <em>Ice Knife</em>, <em>Shapechange</em> (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)</p><p class=\"feature-trait\"><strong>1/Day Each:</strong> <em>Ice Storm</em> (level 5 version), <em>Zone of Truth</em></p>",
+        "description": "<p>You create a shard of ice and fling it at one creature within range. Make a ranged spell attack against the target. On a hit, the target takes 1d10 Piercing damage. Hit or miss, the shard then explodes. The target and each creature within 5 feet of it must succeed on a Dexterity saving throw or take 2d6 Cold damage.</p><p><strong>Using a Higher-Level Spell Slot. </strong>The Cold damage increases by 1d6 for each spell slot level above 1.</p>",
         "definition": {
           "schemaVersion": 1,
-          "id": "action:srd-spellcasting",
+          "id": "action:srd-spellcasting-ice-knife",
+          "tags": [
+            "spell",
+            "school:conjuration",
+            "spell:ice-knife",
+            "component:somatic",
+            "component:material",
+            "damage:piercing"
+          ],
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack-replace",
+                  "amount": 1
+                },
+                {
+                  "capability": "multiattack-rend",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
             ]
           },
-          "label": "Spellcasting (cast)"
+          "attack": {
+            "type": "ranged",
+            "statistic": "spell",
+            "defenseKey": "ac",
+            "proficient": true,
+            "ability": "presence"
+          },
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 60,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "damage-1",
+              "expression": {
+                "type": "dice",
+                "number": 1,
+                "faces": 10
+              },
+              "damageType": "piercing",
+              "provenance": "spell-base"
+            }
+          ],
+          "metadata": {
+            "spellLevel": 1
+          },
+          "label": "Ice Knife"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "burst-shard-explosion",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "action.completed",
+              "match": {
+                "tagsAll": [
+                  "spell:ice-knife"
+                ]
+              },
+              "around": {
+                "radius": 5,
+                "anchor": "trigger-target"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-ice-knife-shard-explosion",
+                "label": "Ice Knife: Shard Explosion",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "component:none"
+                ],
+                "configuration": [
+                  {
+                    "id": "cast-level",
+                    "type": "option",
+                    "label": "WILDPATH.PROMPT.CastLevel",
+                    "required": true,
+                    "fromCast": true,
+                    "options": [
+                      {
+                        "id": "level-1",
+                        "label": "1",
+                        "value": 1
+                      },
+                      {
+                        "id": "level-2",
+                        "label": "2",
+                        "value": 2
+                      },
+                      {
+                        "id": "level-3",
+                        "label": "3",
+                        "value": 3
+                      },
+                      {
+                        "id": "level-4",
+                        "label": "4",
+                        "value": 4
+                      },
+                      {
+                        "id": "level-5",
+                        "label": "5",
+                        "value": 5
+                      },
+                      {
+                        "id": "level-6",
+                        "label": "6",
+                        "value": 6
+                      },
+                      {
+                        "id": "level-7",
+                        "label": "7",
+                        "value": 7
+                      },
+                      {
+                        "id": "level-8",
+                        "label": "8",
+                        "value": 8
+                      },
+                      {
+                        "id": "level-9",
+                        "label": "9",
+                        "value": 9
+                      }
+                    ],
+                    "effects": [
+                      {
+                        "type": "scaleDamage",
+                        "levelChoiceId": "cast-level",
+                        "baseLevel": 1,
+                        "componentIds": [
+                          "damage-1"
+                        ],
+                        "dice": {
+                          "number": 1,
+                          "faces": 6
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "value": 19
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 6
+                    },
+                    "damageType": "cold",
+                    "provenance": "spell-base",
+                    "saveOutcomePolicy": {
+                      "success": "none",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
           "source": {
             "system": "dnd5e",
             "pack": "actors24",
-            "id": "mmSpellcasting00",
-            "type": "feat",
+            "id": "phbsplIceKnife00",
+            "type": "spell",
             "book": "SRD 5.2",
             "license": "CC-BY-4.0",
             "rules": "2024",
-            "identifier": "spellcasting",
-            "subtype": null
+            "identifier": "ice-knife",
+            "subtype": null,
+            "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "not automated (cast): using it spends its cost; its description says the rest",
-              "cast: its spell was not found among the converted spells"
-            ]
+            "notes": []
           }
         }
       }
@@ -1280,7 +1476,7 @@
       "img": "icons/magic/water/projectile-ice-chunks-salvo.webp",
       "system": {
         "active": true,
-        "description": "<p>Hail falls in a 20-foot-radius, 40-foot-high Cylinder centered on a point within range. Each creature in the Cylinder makes a Dexterity saving throw. A creature takes 2d10 Bludgeoning damage and 4d6 Cold damage on a failed save or half as much damage on a successful one.</p><p>Hailstones turn ground in the Cylinder into DifficultTerrain until the end of your next turn.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The Bludgeoning damage increases by 1d10 for each spell slot level above 4.</p>",
+        "description": "<p>Hail falls in a 20-foot-radius, 40-foot-high Cylinder centered on a point within range. Each creature in the Cylinder makes a Dexterity saving throw. A creature takes 2d10 Bludgeoning damage and 4d6 Cold damage on a failed save or half as much damage on a successful one.</p><p>Hailstones turn ground in the Cylinder into Difficult Terrain until the end of your next turn.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The Bludgeoning damage increases by 1d10 for each spell slot level above 4.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-spellcasting-ice-storm",
@@ -1320,6 +1516,10 @@
             "shape": "radial",
             "size": {
               "value": 20,
+              "unit": "ft"
+            },
+            "height": {
+              "value": 40,
               "unit": "ft"
             }
           },
@@ -1996,10 +2196,7 @@
       "conversion": {
         "notes": [
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
-          "Spellcasting: not automated (cast): using it spends its cost; its description says the rest",
-          "Spellcasting: cast: its spell was not found among the converted spells",
-          "Spellcasting: effect: \"Cannot Lie\" marks its creature (narrative)",
-          "Multiattack: its other parts (a replacement, an ability it uses) are used by hand"
+          "Spellcasting: effect: \"Cannot Lie\" marks its creature (narrative)"
         ]
       }
     }

@@ -91,21 +91,95 @@ Refinement decisions are explicit operations:
 This distinction matters because a creature can remain inside an AoE footprint while receiving
 special resolution handling. Protective mechanics should not always be modeled as target removal.
 
-An ActionDefinition's `targeting` also carries four defaulted flags the authority
+`refinementPolicy.requiresSelection: true` asks the source controller to refine whenever there is any candidate, every
+one ticked by default ("each creature of your choice in" an area, 2026-11-21: [areas.md](areas.md)); with none it asks
+nothing. A candidate marked `undisclosed` (the authority's: a GM-hidden creature in a player-owned creature's area) is
+left out of the chooser's payload and keeps its default selection. An Action the authority runs itself (a Trigger's, a
+lasting area's trigger) refines the creatures it was given the same way when its own `targeting` carries a
+`refinementPolicy`, its `count` the most kept, asked of its creature's or caster's player (`playerOf`; areas.md "Its
+caster's pick", wave E A13).
+
+An ActionDefinition's `targeting` also carries defaulted flags the authority
 (`foundry-multiplayer-runtime.mjs`) checks against the declared targets, separate from `eligibilityPolicy.willing`
 above:
 
-- `notHostile: true`: "a willing creature". A target hostile to the source (Token disposition) is refused with
+- `notHostile: true`: "a willing creature". A target hostile to the source (Token disposition, or a neutral creature
+  turned hostile this combat: `tokensHostile`, reactions.md) is refused with
   `WILDPATH.COMMON.NotWilling`. The converter writes it on a buff whose text says "willing creature" (Haste, Fly, Water
   Breathing; not one that may take "an unwilling creature", nor one with an attack, save or damage), on drunk potions,
   Heightened Focus and Dimension Door. Its owner is not asked.
-- `notSelf: true`: another creature only (Help); the source itself is refused with `WILDPATH.COMMON.NotSelf`.
+- `notSelf: true`: another creature only (Help); the source itself is refused with `WILDPATH.COMMON.NotSelf`. A lasting
+  area's trigger with it never acts on its caster (areas.md: "a creature other than you", a Ring of Shooting Stars'
+  sphere neither discharges at nor is spent on its own user).
 - `selfIfNone: true`: with no creature chosen the source is the target, as `type: "self"` (a potion drunk unless
   given to another creature).
 - `sourceCondition: "<condition id>"` (2026-11-14): each target must have that condition from the source
   (`conditionsFrom`: an effect the source's Actor, Token or one of its Items applied), else it is refused with
   `WILDPATH.COMMON.NotHeld`. The converter writes it on a Reel ("pulls each creature Grappled by it": `"grappled"`;
-  "Restrained by its Web Strand": `"restrained"`). The Action Builder keeps it on edit but does not show it.
+  "Restrained by its Web Strand": `"restrained"`). The Action Builder keeps it on edit but does not show it. When the
+  condition's config names a `plane` (Trapped's `"removed"`; [rule-elements.md](rule-elements.md)), a target holding
+  it from the source is not refused as being on another plane (2026-11-21, wave D) and has no cover from walls around
+  where it was caught: a mirror's Free reaches its own prisoner; another's stays out of reach, refused for its plane.
+  A mark (wave E C6a): the condition may be a custom effect's `slug`, the marker an earlier Action of the same source
+  left; its refusal is `WILDPATH.COMMON.NotMarked`, a slug being no name to show. The converter composes two shapes from it, data only. A mark and its ending: a hit offer leaves the mark
+  (Quivering Palm's Instill Vibrations, `slug: "lethal-vibrations"`, `replacesEarlier` when one creature at a time),
+  and the document's "End <...>" Action has `sourceCondition` of that slug and `ends: {statuses: [slug], fromSource:
+  true}`. A follow-up at the marked creature: a later Action of the spell (`metadata.followUp`) with `sourceCondition`
+  of the cast's marker, `requires: {equals: {path: "ownTurn", value: true}}` and a cost from its own GrantResource
+  `{maximum: 1, recovery: "turn"}`, its pool named after its document (`<identifier>-follow-up`) (Phantasmal Force's Phantasm Damage, once on each of its caster's turns),
+  beside its own action cost when it has one (Witch Bolt's Bonus Action "on each of your subsequent turns", 2026-11-29; a missed attack marks no one, so its "even if the first attack missed" is noted by hand). A homebrew
+  Hunter's Death Mark writes the same: a hit offer marks the creature, and a Bonus Action "Collect" reaches only it,
+  deals 3d10 and ends the mark.
+  An automatic Action carries no `sourceCondition` (`runAuthorityAction` sets its own targeting), so a lasting area's
+  trigger or an aura leaves out every creature on another plane, a held one too (`reaches` in the areas adapter).
+- `maxSize: "<size>"` (2026-11-20, Q41): no target larger than that creature size (`CREATURE_SIZE_ORDER`), judged as a
+  push's `maxSize` is (`pushable` on the Token's size), else it is refused with `WILDPATH.COMMON.TargetTooLarge` (naming
+  the size) before anything is rolled or spent. The converter writes it beside the push where the text says "you can try to move a Huge
+  or smaller creature" (Telekinesis, and its cast copies and later Action); "if the target is Large or smaller" (Chain,
+  a Merrow's Harpoon) keeps a larger creature a target that is only not moved (`push.maxSize`). The Action Builder keeps
+  it on edit but does not show it.
+- A throw's landing creatures (`push.thrown`, 2026-11-21, Q42; [areas.md](areas.md#forced-movement-2026-10-15)): the
+  authority adds the creatures on the ground where its one target lands to its targets, after that target, each making
+  its own save. Its user did not choose them, so they get no cover (Q106 (d) default) and none of the limits above
+  (`maxSize`, `sourceCondition`, `notHostile`, `eligible`, `notSelf`) nor the other-plane refusal (one on another
+  plane, `planeOf`, on another Level or dead is not on the landing at all), and its count is all
+  of them (the authority's `refinementPolicy`), with nothing to refine.
+- `eligible: <predicate>` (2026-11-20, Q75, Q74): each target must pass this predicate (helpers/predicates.mjs) over
+  what the Scene says of it: `seesSource` (it sees the Action's source), `seesLitSource` (the same, the source counted
+  in its own light: one that lights itself as it acts) and `seenBySource` (the source sees it), all `tokenSees`
+  (senses-and-cover.md: Blinded, Invisible, light, Heavily Obscured, a wall blocking sight), worked out only when read;
+  `conditions` (its statuses: `missingCondition: "deafened"` for "that can hear it", Q126 default); and
+  `actor.system.details` (`type`, `subtype`); and `size` (its Token's creature size, as `maxSize` judges it; 2026-11-21,
+  Q47, first read by a redirect's `eligible`, reactions.md); and (2026-11-21, Q18.6) `actor.name`, its stat block's name,
+  and `actor.system.companion.controllers`, who controls it. Pipes of the Sewers' "a Swarm of Rats that isn't under
+  another creature's control" is `{equals: {path: "actor.name", value: "Swarm of Rats"}}` with `{atMost: {path:
+  "actor.system.companion.controllers.length", value: 0}}`. shortcut: a name is matched as written, so a renamed Actor
+  is no longer that stat block. And (2026-11-22, wave D B12) `summon.castLevel`, the level a dispellable summon was cast
+  at, from its Token's `flags.wildpath.summon.castLevel` (companions.md: a lasting spell's creature, a cantrip's at 0,
+  and one with `summon.dispellable: true`, a Simulacrum's copy), null for any other creature (Find Familiar's, a
+  feature's, one no spell summoned). Antimagic Field's "creatures summoned by ongoing spells wink out" is (the SRD
+  spell, converted in wave D AM1) a second lasting area trigger with `{atLeast: {path: "summon.castLevel", value: 0}}` giving a custom effect held while inside (Winked Out:
+  `Unaffected {}`, `Forbid {}`, `ResourceCap` movement 0; no condition, so its spell's concentration stays); a homebrew
+  ward that harms or bars only summons of a given level or lower uses `atMost` on the same path. A single or several targets failing it are refused with
+  `WILDPATH.COMMON.NotEligible` before anything is rolled or spent (Q127 default); an area (`foundryActionArea`) leaves
+  such a creature out instead, and so do a lasting area's trigger (areas.md; its `bars.who` reads the same facts, with the
+  caster as source, to choose whom it bars) and an automatic Trigger's aura or pick (the
+  automation dispatcher, before `runAuthorityAction`, which rebuilds the targeting without it). All read it through
+  `ineligibleTarget` (`adapters/foundry-v14-senses.mts`); the pipeline's `eligibilityPolicy.predicate` is judged on
+  candidates that carry none of these facts. The converter writes it, by wording only:
+  - 2014 "If the target can see the mummy" (Dreadful Glare): `{equals: {path: "seesSource", value: true}}`, and with
+    "The mummy targets one creature it can see" both directions (`all`).
+  - A 2024 stat block's "Saving Throw: DC 11, one creature the mummy can see within 60 feet" (Dreadful Glare, a Giant
+    Spider's Web, a dragon's Banish): `seenBySource`; not "a point the dragon can see", which names no target.
+  - The Robe of Scintillating Colors' "each creature in the Bright Light that can see you": `seesLitSource` on its
+    area, as its own light is not on the Scene yet when its targets are judged.
+  - A 2014 "Each creature within 10 feet of it that can hear it and that isn't a demon must" (a Vrock's Stunning
+    Screech): its self emanation with each qualifier read (content-packs.md).
+  - A 2024 carried area's "a creature you can see" (Conjure Animals): `seenBySource` on its triggers' Actions.
+  Not yet read: a spell's "a creature you can see within range" (Q127's default asks for every such text; the reader is
+  its own item), and a turn aura's "that can hear it" (Whispering Aura), which its Trigger's Action could carry but the
+  converter does not write yet.
+  The Action Builder keeps it on edit but does not show it.
 
 A definition's `targeting.count` may be a `table` ValueExpression (Eldritch Blast's beams by character level): the
 ActionDefinition adapter turns it into the creature's row before refinement, so `maxSelections` and a repeatable
@@ -196,3 +270,57 @@ Refinement must not mutate the `GridFootprint`; preview and resolution footprint
 not calculate area geometry. Static bursts, lines, cones, emanations, and source-border placement
 belong to the tactical grid/area layer; this bridge only asks which token footprints intersect the
 field set that layer produced.
+
+## Anchors (2026-11-29, gap-analysis framework 5, first slice)
+
+Some rules measure from somewhere other than the acting creature: an explosion on the creature a shard was flung at,
+bolts leaping on from the first target, a reaction to a spell placed near its creature. An **anchor** names that place
+with one word, the same words a reaction's `targetChoice.from` already uses for creatures (reactions.md), and each part
+that measures from a creature reads it. Every part keeps measuring from its own creature when it has none, so nothing
+already written changes.
+
+| Anchor | What it is | Read by |
+|---|---|---|
+| `self` (default) | the acting creature | every part, as before (a Trigger's `around.anchor` takes it written too) |
+| `trigger-target` | the first creature the Trigger's event names (an `action.completed` Action's first target, hit or miss) | a Trigger's `around.anchor` |
+| `first-target` | one of the Action's own targets, in its range, that every other target lies near | `targeting.within` |
+
+- **`around.anchor: "trigger-target"`** on an automatic Trigger (rule-elements.md): its Emanation of `around.radius` is
+  centred on its event's first target instead of its own creature, and that creature is in it too (Ice Knife: "the
+  target and each creature within 5 feet of it", whoever cast it, its caster as well when it stands within 5 feet). One
+  whose target is gone from the scene runs nothing. Its cover is judged from that centre (`runAuthorityAction`'s
+  `coverFrom`, multiplayer-authority.md), so a wall between the caster and a creature beside the target is no cover,
+  one between that creature and the target is, and the centre has none against itself. Validation: `self` or
+  `trigger-target`, with a positive `radius`. The dispatcher's `anchorToken` turns an anchor word into its Token, and
+  `targetChoice.from: "trigger-target"` reads it there too. `affects: "enemies"` would read the centre's enemies; nothing writes it with an anchor.
+- **`targeting.within: {anchor: "first-target", feet}`** on an Action with several targets (action-definitions.md):
+  one target, its first, is in the Action's range and every other is within `feet` of it, however far from the user
+  (Chain Lightning's three bolts "within 30 feet of the first target"). The range stage takes as first any target that
+  makes this so, since the order Foundry keeps targets in is its user's clicks, not the bolts'; the others' range checks
+  are marked `band: "anchor"` with their distance from it. None: the range checks' own failures, else
+  `TARGET_OUT_OF_RANGE` for the first target farther than `feet` from the first one. Its cover: each target's is the least
+  from its user or from another target (a bolt leaping round a corner from the first), and the Action is refused only
+  when every target has Total Cover from its user. Validation: `first-target`, a positive `feet`,
+  `targeting.type: "multiple"`.
+- **`toArea.<token id>.distance`** in a reaction's predicate context (wave E B14, reactions.md): the feet from each
+  Token's space to the field holding the origin of the area the event's Action placed (`event.data.areaPoints` on
+  `action.declared`, its first point; the nearest field meeting there when it is a grid corner). Absent for an Action
+  with no area. A Robe of Eyes' Daylight "cast within 5 feet of the robe" is `{atMost: {path: "toArea.{self}.distance",
+  value: 5}}`.
+
+Converter reads: `aroundTargetFeet` ("the target and each creature within N feet of it", "each creature within N feet
+of the target") turns a passive save or damage activity of a document that also has an attack into the anchored
+`action.completed` Trigger, matched by its spell's tag (else its attack's definition id), its dice per level above a
+`fromCast` `cast-level` choice: the level its Trigger's Item's spell was last cast at (castLevelChoices reads the
+caster's `castLevels` record under that Item's spell, since the Action the authority builds names none), which a stat
+block's cast narrows to its own level (an Ancient Silver Dragon's level 2 Ice Knife: 3d6); tagged `component:none`, as it
+is part of a cast, not one of its own to counter. A burst only a hit sets off ("On a hit", "if the attack hits", without
+"hit or miss") is not read, as its Trigger would burst on a miss too. `firstTargetWithin`
+("within N feet of the first target") gives a multiple-target Action `targeting.within`.
+
+Limits (first slice): a `targeting.within` target's cover is the least from any other target, not from the first alone
+(the first is chosen only at the range stage); the other anchors the gap analysis names (a trigger's source, the damaged
+set, a summon, a teleport's departure point, a random creature) and the consumers still measuring from their own
+creature (`targetChoice`, `uses.target: "pick"`, area origins, `teleport`) are not built; granted movement
+(framework 2) will read the anchor words for teleport landings. A Robe of Eyes does not answer its own wearer's Daylight
+(noted on the document).

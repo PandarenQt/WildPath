@@ -171,10 +171,20 @@ export function actionDefinitionField() {
     costs: new ObjectField({required: true, initial: () => ({})}),
     // What a companion's Action also costs its commanding controller; empty for any other Action.
     controllerCosts: new ObjectField({required: true, initial: () => ({})}),
+    // Its controller's to take though it costs nothing (a spectral pack's move; companions.md).
+    byController: new BooleanField({required: false, initial: false}),
     transform: new ObjectField({nullable: true, initial: null}),
     summon: new ObjectField({nullable: true, initial: null}),
-    // Forced movement on a hit or a failed save (areas.md): {distance, toward?, maxSize?, on?, choose?, inRange?}.
+    // Forced movement on a hit or a failed save (areas.md): {distance, toward?, maxSize?, on?, choose?, inRange?}, or {out: true}.
     push: new ObjectField({nullable: true, initial: null}),
+    // A drop into an opening below its creatures on a failed save (areas.md): {feet?} (none: the opening's depth).
+    fall: new ObjectField({nullable: true, initial: null}),
+    // Openings across the lasting area that ran it (areas.md "Openings"): {label?, count, depth, width, persistence}.
+    opens: new ObjectField({nullable: true, initial: null}),
+    // Follow-ups the GM decides on a card once it completes (action-definitions.md): [{for: "failed" | "picked", action}].
+    gmPrompt: objectArrayField(),
+    // Other Actions of its creature it uses once it completes, paying nothing (action-definitions.md): [{action, target?, with?}].
+    uses: objectArrayField(),
     // Moves its creature's lasting area made by another Action (Moonbeam's Magic action): {of, distance}.
     moveArea: new ObjectField({nullable: true, initial: null}),
     // Teleports its own creature up to `distance` feet to a space it chooses (Misty Step): {distance}.
@@ -188,14 +198,23 @@ export function actionDefinitionField() {
     draw: new ObjectField({nullable: true, initial: null}),
     // Enchants one of its creature's Items (an infusion; inventory.md): {choiceId, key, limit?, effects}.
     enchant: new ObjectField({nullable: true, initial: null}),
+    // A spell cast into the gear that brought it, held there (Ring of Spell Storing): {choiceId, capacity}; and a spell so
+    // held, which leaves its gear once cast: {level} (action-definitions.md "Spells gear holds").
+    storeSpell: new ObjectField({nullable: true, initial: null}),
+    held: new ObjectField({nullable: true, initial: null}),
+    // Its bonus to its spell save DCs, fixed in place of its creature's `dc.spell` (a held spell: its storer's).
+    spellDcBonus: new NumberField({nullable: true, integer: true, initial: null}),
     // Makes each dying target stable when the Action completes (dying-and-death.md); a check gates it like an effect.
     stabilize: new BooleanField({required: true, initial: false}),
+    // Its creature and its one target swap places once it completes (Bait and Switch; adapters/foundry-v14-teleport).
+    swap: new BooleanField({required: true, initial: false}),
     // A reaction that cancels the Action that triggered it: on its target's failed save (Counterspell), or once paid for
     // when it has no save (an Ioun Stone of Absorption; reactions.md).
     counters: new BooleanField({required: true, initial: false}),
     // A counter whose cancelled Action's whole cost is spent, its slot too (an Ioun Stone of Absorption; reactions.md).
     wastes: new BooleanField({required: true, initial: false}),
-    // Effects it ends on its targets: {tags: ["curse"]} (Remove Curse), {spells: "slot"} (Dispel Magic).
+    // Effects it ends on its targets: {tags: ["curse"]} (Remove Curse), {spells: "slot"} (Dispel Magic),
+    // {concentration: true, on: "failure"} (Earthquake).
     ends: new ObjectField({nullable: true, initial: null}),
     // Its caster concentrates on it, though nothing it sustains is automated (Fog Cloud): {duration?: {value, units}}.
     concentration: new ObjectField({nullable: true, initial: null}),

@@ -77,6 +77,14 @@
                 ],
                 "maximum": 0
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "commanded-toward",
+              "type": "Compel",
+              "data": {
+                "move": "toward"
+              }
             }
           ],
           "duration": {
@@ -118,7 +126,16 @@
           "type": "effect",
           "name": "Commanded: Flee",
           "slug": "commanded-flee",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "commanded-away",
+              "type": "Compel",
+              "data": {
+                "move": "away"
+              }
+            }
+          ],
           "duration": {
             "value": 1,
             "units": "rounds",
@@ -285,6 +302,99 @@
                 }
               ]
             }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "staff-of-charming-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "staff-of-charming"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:staff-of-charming-last-charge",
+            "label": "Staff of Charming",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Staff of Charming",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "destroyed"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "destroyed"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "destroyed",
+                "type": "item",
+                "item": "granting",
+                "outcome": "destroy",
+                "appliesTo": "source",
+                "withPool": true
+              }
+            ]
           }
         }
       }

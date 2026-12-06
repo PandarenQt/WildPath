@@ -1,6 +1,8 @@
-import {combineRollModes} from "./rolls.mjs";
+import {combineRollModes, ROLL_MODES} from "./rolls.mjs";
 import {WILDPATH} from "../config.mjs";
 import {selectTableRows, warnUnknownAbility} from "./value-expressions.mjs";
+import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
+import {firedAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 
 /**
  * Snapshot actor combat statistics into plain data for staged action resolution.
@@ -233,7 +235,16 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // Monk weapon.
   const weaponKind = attackDefinition?.weapon?.category ? [`category:${attackDefinition.weapon.category}`,
     ...(attackDefinition.weapon.melee ? ["melee-weapon"] : []), ...(attackDefinition.properties ?? [])] : [];
-  const tags = [...(definition?.tags ?? []), ...(weaponId ? [`weapon:${weaponId}`] : []), ...weaponKind];
+  // ... and each working binding on that weapon (`enchanted:<key>`), so a rule outside the binding can answer "with a
+  // weapon bound by key X", whichever weapon carries it. A binding's own rules use `weapon:{{host}}` instead: every
+  // binding sharing a key answers `enchanted:<key>`, so two would both count on either weapon.
+  // ... and the piece of ammunition it fires (firedAmmunition), as a weapon of its own with its own bindings, so a magic
+  // piece's rules (`weapon:{{host}}`: Ammunition +1) and hit riders count on the shot that spends it.
+  const ammunitionId = firedAmmunition(actor, definition)?.id ?? null;
+  const enchantments = [...new Set([weaponId, ammunitionId].filter(Boolean)
+    .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
+  const tags = [...(definition?.tags ?? []), ...[weaponId, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
+    ...enchantments.map(key => `enchanted:${key}`)];
   const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags}) : null;
   const components = definition?.damage ?? [];
   const weapon = !statistic?.spell && Number.isFinite(statistic?.abilityModifier)
@@ -251,26 +262,50 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const extraTags = [attackDefinition?.type, ...tags, statistic?.ability, ...(attackDefinition?.properties ?? [])].filter(Boolean);
   // The target's own (`attacked`: Hunter's Mark, Hex) count on an attack; its predicates see this attack
   // (`attack.fromAttacker`: the marks it bears from this attacker).
+  // Read under each roll mode the attack may still end up with, as a cancel or a rider (Warding Flare, Brutal Strike) can
+  // change it before the d20: one holding under only some (Sneak Attack's Advantage) carries them (`metadata.rollModes`),
+  // and only a hit rolled with one of them deals it (gateShown, action-resolver.mjs). Its current mode first, so the
+  // order of those holding now is kept.
+  const currentMode = context?.attack?.rollMode ?? ROLL_MODES.NORMAL;
+  const anyRollMode = read => {
+    if ( !context?.attack ) return read(context);
+    const modes = [currentMode, ...Object.values(ROLL_MODES).filter(mode => mode !== currentMode)];
+    const byKey = new Map();
+    for ( const rollMode of modes ) for ( const entry of read({...context, attack: {...context.attack, rollMode}}) ) {
+      const held = byKey.get(onceKey(entry));
+      byKey.set(onceKey(entry), held ? {...held, rollModes: [...held.rollModes, rollMode]} : {...entry, rollModes: [rollMode]});
+    }
+    return [...byKey.values()].map(({rollModes, ...entry}) => ((rollModes.length < modes.length) ? {...entry, rollModes} : entry));
+  };
   const markedOn = creature => ((components.length && attackDefinition && (typeof creature?.getExtraDamage === "function"))
-    ? creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context}) : []);
+    ? anyRollMode(context => creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context})) : []);
   const unused = entry => !((entry.once === "turn") && turn && (actor.flags?.wildpath?.onceUsed?.[onceKey(entry)] === turn));
   const found = [...((components.length && (typeof actor?.getExtraDamage === "function"))
-    ? actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context}) : []), ...markedOn(target)]
-    .filter(unused);
+    ? anyRollMode(context => actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context})) : []),
+  ...markedOn(target)].filter(unused);
   const extra = found.filter(entry => !entry.replacesBase);
   // A die rolled in place of the weapon's own when larger (Martial Arts with a Monk weapon): the largest, at its level.
+  // shortcut: one gated on the roll mode is settled from the mode now, as baseExpression has no gate; add one when content
+  // gates a replacing die on the mode.
   const own = components.find(component => component.provenance === "weapon-base");
   const average = expression => diceAverage(selectTableRows(expression, {actorSystem: actor?.system ?? null}));
-  const baseExpression = own ? found.filter(entry => entry.replacesBase).map(entry => entry.expression)
+  const baseExpression = own ? found.filter(entry => entry.replacesBase && (entry.rollModes?.includes(currentMode) ?? true))
+    .map(entry => entry.expression)
     .reduce((best, expression) => ((average(expression) > average(best)) ? expression : best), own.expression) : null;
   const replaced = (baseExpression && (baseExpression !== own?.expression)) ? selectTableRows(baseExpression, {actorSystem: actor?.system ?? null})
     : null;
   // Extra damage with no type of its own is the Action's (Sneak Attack deals the weapon's).
   // Each names its rule (`metadata.ruleId`: "sneak-attack"), which a reaction's rider can give dice of up (Cunning Strike),
   // and an effect's its effect (`metadata.effectId`), so spending that effect on the roll drops it (Inspiring Help).
+  // Its item's or effect's name (`metadata.sourceName`) names a fixed amount of it on the card ("Mace of Smiting"), unless
+  // it is unidentified gear's.
   const component = (entry, suffix="", metadata={}) => ({id: `extra:${onceKey(entry)}${suffix}`, expression: entry.expression,
     damageType: entry.damageType ?? components[0]?.damageType ?? "untyped", provenance: "additional",
-    metadata: {ruleId: entry.id, ...((entry.source?.parent?.type === "effect") ? {effectId: entry.source.parent.id} : {}), ...(entry.subtract ? {subtract: true, ...(entry.minimum ? {minimum: entry.minimum} : {})} : {}), ...(entry.natural ? {natural: entry.natural} : {}), ...metadata},
+    metadata: {ruleId: entry.id, ...(((typeof entry.source?.parent?.name === "string") && !entry.source.parent.unidentified)
+      ? {sourceName: entry.source.parent.name} : {}),
+      ...((entry.source?.parent?.type === "effect") ? {effectId: entry.source.parent.id} : {}),
+      ...(entry.damageTypes ? {damageTypeOptions: entry.damageTypes} : {}), ...(entry.subtract ? {subtract: true, ...(entry.minimum ? {minimum: entry.minimum} : {})} : {}), ...(entry.natural ? {natural: entry.natural} : {}),
+      ...(entry.rollModes ? {rollModes: entry.rollModes} : {}), ...metadata},
     ...(((entry.once === "turn") && turn) ? {once: {key: onceKey(entry), turn}} : {})});
   // With several targets (Eldritch Blast's beams, Scorching Ray's rays), each creature's own (Hex, Hunter's Mark) counts
   // only on it (`metadata.targetRefs`), once for each of its entries; the damage resolver keeps it for that creature.
@@ -289,7 +324,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // fits this attack and is unused this turn, one with no limit first so a once-a-turn use is not spent for nothing.
   // Each feature has its own once-a-turn use. Its tags add the attack's statistic: a weapon Action carries no "weapon" tag.
   const twiceTags = [...extraTags, attackDefinition?.statistic].filter(Boolean);
-  const fitting = own ? [...(actor?.items ?? [])].filter(entry => entry?.system?.active !== false)
+  const fitting = own ? [...(actor?.items ?? [])].filter(entry => itemCounts(entry, actor))
     .map(entry => ({entry, spec: damageTwiceSpec(entry?.flags?.wildpath?.damageTwice)}))
     .filter(({entry, spec}) => spec && spec.tagsAll.every(tag => twiceTags.includes(tag))
       && !((spec.once === "turn") && turn && (actor.flags?.wildpath?.onceUsed?.[damageTwiceKey(entry)] === turn))) : [];
@@ -297,31 +332,48 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const bestOfTwo = twice ? (((twice.spec.once === "turn") && turn) ? {once: {key: damageTwiceKey(twice.entry), turn}} : {}) : null;
   // An attack's damage dice rolled again (`reroll-damage-die`: Piercer's Puncture) and a Critical Hit's extra dice
   // (`critical-dice`), each only for damage of one of its types; a once-a-turn reroll already used this turn is left out.
-  const typed = outcome => !outcome.damageTypes?.length || components.some(entry => outcome.damageTypes.includes(entry.damageType));
+  // `damage-types` names the types its parts may deal instead, not the types it needs.
+  const typed = outcome => (outcome.outcome === "damage-types") || !outcome.damageTypes?.length
+    || components.some(entry => outcome.damageTypes.includes(entry.damageType));
   const outcomes = (attackDefinition && components.length) ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
-    {context: {...context, tags: extraTags}}) ?? []).filter(typed) : [];
+    {item, context: {...context, tags: extraTags}}) ?? []).filter(typed) : [];
   const criticalDice = outcomes.filter(outcome => outcome.outcome === "critical-dice")
     .map(outcome => ({dice: outcome.dice, damageTypes: outcome.damageTypes ?? []}));
   const rerollDice = outcomes.filter(outcome => (outcome.outcome === "reroll-damage-die") && unused(outcome))
     .map(outcome => ({count: outcome.count, ...(((outcome.once === "turn") && turn) ? {once: {key: onceKey(outcome), turn}} : {})}));
+  // Its own damage dice at their highest, unrolled (`maximum`: Sword of Sharpness against an object).
+  const maximumDice = outcomes.some(outcome => outcome.outcome === "maximum");
+  // The types its own damage may deal instead (`damage-types`: Exceptional Training's Force).
+  const damageTypeOptions = [...new Set(outcomes.filter(outcome => outcome.outcome === "damage-types").flatMap(outcome => outcome.damageTypes))];
   // Healing bonuses (`healing.spell`, `healing`), added once to its first component; their values see `context`
-  // (`castLevel`: Disciple of Life).
+  // (`castLevel`: Disciple of Life). Healing that gives Temporary Hit Points is tagged `healing:temporary`, so a bonus to
+  // Hit Points restored can leave it out.
+  const temporary = (definition?.healing ?? []).some(entry => entry?.healingType === "temporary") ? ["healing:temporary"] : [];
   const healing = (definition?.healing ?? []).length ? (resolveActorStatisticModifier(actor,
-    [tags.includes("spell") ? "healing.spell" : null, "healing"].filter(Boolean), {item, tags, context}).value ?? 0) : 0;
+    [tags.includes("spell") ? "healing.spell" : null, "healing"].filter(Boolean), {item, tags: [...tags, ...temporary], context}).value ?? 0) : 0;
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
-      || criticalDice.length || rerollDice.length))
+      || criticalDice.length || rerollDice.length || maximumDice || damageTypeOptions.length))
       ? {modifierTotal, ...(modifierOneRoll ? {modifierOneRoll} : {}), ...(extraComponents.length ? {extraComponents} : {}), ...(replaced ? {baseExpression: replaced} : {}),
-        ...(dieMinimums.length ? {dieMinimums} : {}), ...(bestOfTwo ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
-        ...(rerollDice.length ? {rerollDice} : {})} : null,
+        // Dice at their highest are not rolled twice, so a once-a-turn Savage Attacker is not spent on them.
+        ...(dieMinimums.length ? {dieMinimums} : {}), ...((bestOfTwo && !maximumDice) ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
+        ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
+        ...(damageTypeOptions.length ? {damageTypeOptions} : {})} : null,
     ...(healing ? {healing: {modifierTotal: healing}} : {}),
     attack: statistic ? {
       statistic,
       modifierTotal: statistic.totalModifier,
       // Its own critical range (Improved Critical: 19-20), the lowest that applies.
       ...criticalRange(actor, attackDefinition, extraTags),
+      // Its d20's floor (Trance of Order: a 9 or lower counts as 10), on the domains its critical range reads.
+      ...naturalMinimum(actor, ["attack", `attack.${attackDefinition?.statistic ?? "weapon"}`], {context: {tags: extraTags}}),
       ...(statistic.dice?.length ? {dice: statistic.dice} : {}),
+      // Its weapon and that weapon's working binding keys, which its attack events carry as `weapon:<id>` and
+      // `enchanted:<key>` (attackEventTags), so a binding's hit rider answers `weapon:{{host}}` for its own weapon.
+      ...(weaponId ? {weaponId} : {}),
+      ...(ammunitionId ? {ammunitionId} : {}),
+      ...(enchantments.length ? {enchantments} : {}),
       modifiers: [{id: `statistic:${statistic.domain}`, value: statistic.totalModifier, source: statistic.source}]
     } : null
   };
@@ -344,6 +396,8 @@ function diceAverage(expression) {
 }
 
 export function attackAbility(actor, attack={}, {tags=[]}={}) {
+  // "spellcasting": its creature's spellcasting ability, a weapon attack still (True Strike's used attack, `uses`).
+  if ( attack.ability === "spellcasting" ) return actor?.system?.spellcasting?.ability ?? null;
   if ( attack.ability ) return String(attack.ability);
   if ( isSpellAttack(attack, tags) ) return actor?.system?.spellcasting?.ability ?? null;
   if ( (attack.properties ?? []).includes("finesse") ) {
@@ -376,16 +430,29 @@ export function actorProficiencyBonus(actor) {
 
 /**
  * A creature's save bonus: its ability modifier, every Modifier on `save.<ability>` and `save`, and its proficiency
- * bonus when it is proficient in that save (`abilities.<ability>.saveProficient`).
+ * bonus when it is proficient in that save (`abilities.<ability>.saveProficient`). `domains`: further domains that save
+ * reads too (a Concentration save's `concentration`: Bladesong's bonus, Synaptic Static's 1d4 penalty).
  */
-export function resolveActorSaveStatistic(actor, ability=null) {
-  const save = withAbilityModifier(resolveActorStatisticModifier(actor, [ability ? `save.${ability}` : null, "save"].filter(Boolean),
+export function resolveActorSaveStatistic(actor, ability=null, domains=[]) {
+  const save = withAbilityModifier(resolveActorStatisticModifier(actor, [ability ? `save.${ability}` : null, "save", ...domains].filter(Boolean),
     {tags: ability ? [ability] : []}), actor, ability);
   if ( !save ) return save;
-  const minimum = scoreMinimum(actor, [ability ? `save.${ability}` : null, "save"], ability);
+  const own = [ability ? `save.${ability}` : null, "save"];
+  // A floor on the further domains counts too (Starry Form's Dragon: `concentration`).
+  const minimum = {...naturalMinimum(actor, [...own, ...domains]), ...scoreMinimum(actor, own, ability)};
   if ( actor?.system?.abilities?.[ability]?.saveProficient !== true ) return {...save, ...minimum};
   const proficiency = actorProficiencyBonus(actor);
   return {...save, totalModifier: save.totalModifier + proficiency, proficiency, ...minimum};
+}
+
+/**
+ * `{naturalMinimum}`: the highest `minimum-natural` threshold on `domains`, when over 1 (Reliable Talent's 10 on
+ * `check.proficient`, Trance of Order's on `attack`, `check` and `save`): its d20 counts as at least that.
+ */
+function naturalMinimum(actor, domains, options={}) {
+  const floor = Math.max(0, ...(actor?.getRollOutcomes?.(domains.filter(Boolean), options) ?? [])
+    .filter(outcome => outcome.outcome === "minimum-natural").map(outcome => Number(outcome.threshold) || 0));
+  return (floor > 1) ? {naturalMinimum: floor} : {};
 }
 
 /** `{totalMinimum}`: its ability's score, when a `minimum-score` RollOutcome is on `domains` (Indomitable Might). */
@@ -411,7 +478,7 @@ export function ignoredResistances(actor, {tags=[], attack=null}={}) {
   const domains = [tags.includes("spell") ? "damage.spell" : null, tags.includes("weapon") ? "damage.weapon" : null, "damage"].filter(Boolean);
   const ruled = (actor?.getRollOutcomes?.(domains, {context: {tags}}) ?? []).filter(outcome => outcome.outcome === "ignore-resistance")
     .flatMap(outcome => outcome.damageTypes ?? []);
-  return [...new Set([...[...(actor?.items ?? [])].filter(item => item?.system?.active !== false)
+  return [...new Set([...[...(actor?.items ?? [])].filter(item => itemCounts(item, actor))
     .flatMap(item => item?.flags?.wildpath?.ignoresResistance ?? []), ...ruled])];
 }
 
@@ -423,7 +490,7 @@ export function ignoredResistances(actor, {tags=[], attack=null}={}) {
  * @returns {{dice: object, maxLevel: number}|null}
  */
 export function slotRecallFor(actor) {
-  const recall = [...(actor?.items ?? [])].find(item => (item?.system?.active !== false) && item?.flags?.wildpath?.slotRecall)
+  const recall = [...(actor?.items ?? [])].find(item => itemCounts(item, actor) && item?.flags?.wildpath?.slotRecall)
     ?.flags.wildpath.slotRecall;
   return recall ? structuredClone(recall) : null;
 }
@@ -453,12 +520,10 @@ export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={})
     used ? `check.${used}` : null, (skill && !level) ? "check.unproficient" : null, "check"].filter(Boolean),
   {tags: [used, skill].filter(Boolean)}), actor, used);
   if ( !check ) return check;
-  // Its d20's minimums: on its ability or skill (Glibness: a Charisma check's d20 of 14 or lower counts as 15), and with
-  // its proficiency on `check.proficient` (Reliable Talent: a d20 of 9 or lower counts as 10).
-  const naturalMinimum = Math.max(0, ...(actor?.getRollOutcomes?.([used ? `check.${used}` : null, skill ? `check.${skill}` : null,
-    level ? "check.proficient" : null].filter(Boolean)) ?? [])
-    .filter(outcome => outcome.outcome === "minimum-natural").map(outcome => Number(outcome.threshold) || 0));
-  const minimum = {...(naturalMinimum > 1 ? {naturalMinimum} : {}),
+  // Its d20's minimums: on every check (Trance of Order), its ability or skill (Glibness: a Charisma check's d20 of 14 or
+  // lower counts as 15), and with its proficiency on `check.proficient` (Reliable Talent: a d20 of 9 or lower counts as 10).
+  const minimum = {...naturalMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null,
+    level ? "check.proficient" : null]),
     ...scoreMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null], used)};
   if ( !level ) return {...check, ...minimum};
   const proficiency = actorProficiencyBonus(actor) * level;

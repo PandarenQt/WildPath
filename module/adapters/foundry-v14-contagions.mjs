@@ -73,7 +73,7 @@ export function createFoundryContagions({game, logger=globalThis.console, roll=a
       const state = effect.flags?.wildpath?.contagion;
       const fight = id ? CONTAGIONS[id].fight : null;
       if ( !fight || !state?.started ) continue;
-      const saved = countedRollTotal(await actor.rollTest?.({save: fight.ability})) >= fight.dc;
+      const saved = countedRollTotal(await actor.rollTest?.({save: fight.ability, judged: true})) >= fight.dc;
       const result = fightContagion(id, state, saved, {exhaustionLevel: exhaustionOf(actor)});
       if ( result.exhaustion ) await actor.toggleCondition("exhaustion", {levels: result.exhaustion});
       if ( result.ended ) await end(effect);
@@ -83,12 +83,13 @@ export function createFoundryContagions({game, logger=globalThis.console, roll=a
 
   /**
    * Sight Rot: magic ending its Blinded (Heal, Lesser Restoration) ends it. A Blinded whose own time ran out (a spell's
-   * minute, deleted by V14's expiry) is no cure: Sight Rot keeps its creature Blinded instead.
+   * minute, deleted by V14's expiry) is no cure: Sight Rot keeps its creature Blinded instead. Nor is one deleted as no
+   * ending (`{wildpath: {ended: false}}`: a rollback, or moved to a possessed body).
    */
-  async function onEffectDeleted(effect) {
+  async function onEffectDeleted(effect, options) {
     if ( !isActiveGM() || (effect.system?.type !== "blinded") ) return;
     const actor = effect.parent;
-    const ranOut = Number(effect.duration?.remaining) <= 0;
+    const ranOut = (Number(effect.duration?.remaining) <= 0) || (options?.wildpath?.ended === false);
     for ( const other of [...(actor?.effects ?? [])] ) {
       if ( (contagionOf(other) !== "sight-rot") || !other.flags?.wildpath?.contagion?.started ) continue;
       if ( !ranOut ) await other.delete();

@@ -2,6 +2,7 @@
  * Where a creature is, on any Scene. Not `Actor#getActiveTokens` (only the Scene the canvas shows) nor `game.combat`
  * (the combat the tracker shows): the active GM, who resolves automation, may be viewing another Scene.
  */
+import { WILDPATH } from "../config.mjs";
 /** Every Token that is `actor` on any Scene: a synthetic Actor's own, else the world Actor's linked ones. */
 export function creatureTokens(actor) {
     if (!actor)
@@ -21,8 +22,78 @@ export function combatOf(token, game = globalThis.game) {
     const holding = [...(game?.combats ?? [])].filter(combat => combatantOf(token, combat));
     return holding.find(combat => combat.started) ?? holding[0] ?? null;
 }
+/**
+ * Whether `actor` is dead (Foundry's Defeated status, `CONFIG.specialStatusEffects.DEFEATED`): an object, no longer a
+ * creature, so an area or an aura passes it by. An Action aimed at it alone still reaches it (Revivify).
+ */
+export function deadCreature(actor) {
+    const defeated = globalThis.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
+    return new Set(actor?.statuses ?? []).has(defeated);
+}
+/**
+ * Whether `token` lies on a creature (a hold's body, flagged `holds` by foundry-v14-holders): it holds no space and gives
+ * no cover, so every occupancy, landing, placement and cover check leaves it out.
+ */
+export function liesOnCreature(token) {
+    return Boolean(token?.flags?.wildpath?.holds);
+}
+/**
+ * The plane `actor` is on: the `plane` of the first of its statuses whose config (WILDPATH.CONDITIONS) names one (Ethereal's
+ * "ethereal"), or null for the world everyone else is in. Two creatures reach each other only when their planes are equal:
+ * neither targets the other, an area leaves out one on another plane, and it neither blocks, covers nor holds a space.
+ * A status that `removes` its creature from the scene (Trapped) puts it on a plane of its own, so two held creatures
+ * standing near each other don't reach each other either.
+ */
+export function planeOf(actor) {
+    const conditions = WILDPATH.CONDITIONS ?? {};
+    const statuses = [...(actor?.statuses ?? [])];
+    const removing = statuses.find(status => conditions[status]?.removes);
+    if (removing)
+        return `${conditions[removing]?.plane ?? removing}:${actor?.uuid ?? ""}`;
+    for (const status of statuses) {
+        const plane = conditions[status]?.plane;
+        if (plane)
+            return plane;
+    }
+    return null;
+}
 /** One Token of `actor`: the one fighting in a started combat, else one on the active Scene, else its first; or null. */
 export function creatureToken(actor, game = globalThis.game) {
     const tokens = creatureTokens(actor);
     return tokens.find(token => combatOf(token, game)?.started) ?? tokens.find(token => token.parent?.active) ?? tokens[0] ?? null;
+}
+/** Where a lasting thing begins now in `combat`: its round, its turn and whose turn it is; null outside combat. */
+export function combatStart(combat) {
+    if (!combat)
+        return null;
+    const combatantId = combat.combatant?.id;
+    return { combatId: combat.id, round: combat.round, turn: combat.turn, ...(combatantId ? { combatantId } : {}) };
+}
+/**
+ * What an attack's predicates see of its attacker's started combat: its `round`, and whether the target has taken a turn
+ * in it yet (`targetActed`: 2024 Assassinate's first round against a creature that hasn't). A target with no Combatant
+ * there has not; one whose turn is now has. Empty outside a started combat.
+ * shortcut: it reads the turn order as it stands, so from round 2 every Combatant counts as having acted, and in round 1
+ * one sorted ahead of the current turn after it began (joining late, or rolling or changing its initiative then) counts
+ * as having acted though it never had a turn; upgrade by recording each Combatant's first turn when content needs it.
+ */
+export function combatTurnContext(attackerToken, targetToken, game = globalThis.game) {
+    const combat = combatOf(attackerToken, game);
+    if (!combat?.started)
+        return {};
+    const placed = combatantOf(targetToken, combat);
+    const at = placed ? (combat.turns ?? []).findIndex(entry => entry.id === placed.id) : -1;
+    return { round: combat.round, targetActed: (at >= 0) && ((combat.round > 1) || (at <= (combat.turn ?? 0))) };
+}
+/**
+ * Whether `rounds` rounds have passed since `start` at this turn of `combat`: from the start of the turn it began on,
+ * that many rounds later. That turn is its Combatant's place now, since Combatants joining or leaving ahead of it move
+ * it (a summon rolling its own Initiative, Q32); else the place recorded. In another combat, or outside one, none pass.
+ */
+export function roundsPassed(start, rounds, combat) {
+    if (!combat || !start || (start.combatId !== combat.id) || !(rounds > 0))
+        return false;
+    const end = start.round + rounds;
+    const placed = start.combatantId ? (combat.turns ?? []).findIndex(entry => entry.id === start.combatantId) : -1;
+    return (combat.round > end) || ((combat.round === end) && ((combat.turn ?? 0) >= ((placed >= 0) ? placed : (start.turn ?? 0))));
 }

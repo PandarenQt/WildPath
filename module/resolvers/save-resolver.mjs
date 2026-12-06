@@ -86,8 +86,10 @@ export function resolveSaveAgainstDC({
   // A total floor (Indomitable Might) counts when judged, after anything that changed the roll.
   const total = (normalizedRoll.totalMinimum != null) ? Math.max(normalizedRoll.total, normalizedRoll.totalMinimum) : normalizedRoll.total;
   const margin = total - normalizedDC.value;
-  const criticalSuccess = isNaturalCriticalSuccess(normalizedRoll.die, activePolicy);
-  const criticalFailure = isNaturalCriticalFailure(normalizedRoll.die, activePolicy);
+  // The d20 as it counts (a floored natural 1 is no critical failure); `die` stays as rolled.
+  const counted = (normalizedRoll.die == null) ? null : Math.max(normalizedRoll.die, normalizedRoll.naturalMinimum ?? 0);
+  const criticalSuccess = isNaturalCriticalSuccess(counted, activePolicy);
+  const criticalFailure = isNaturalCriticalFailure(counted, activePolicy);
   const outcome = saveOutcome({criticalSuccess, criticalFailure, margin, policy: activePolicy});
 
   return {
@@ -301,6 +303,8 @@ function normalizeSaveRoll(roll={}) {
   return {
     total: finiteNumber(roll?.total),
     ...((finiteNumber(roll?.totalMinimum) > 1) ? {totalMinimum: finiteNumber(roll.totalMinimum)} : {}),
+    // Its d20's floor (Trance of Order), which a death save's natural 1 and a Portent read.
+    ...((finiteNumber(roll?.naturalMinimum) > 1) ? {naturalMinimum: finiteNumber(roll.naturalMinimum)} : {}),
     die: finiteNumber(roll?.die ?? roll?.natural ?? roll?.d20),
     ability: roll?.ability ?? roll?.slug ?? roll?.key ?? null,
     formula: roll?.formula ?? null,

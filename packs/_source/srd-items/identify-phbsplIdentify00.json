@@ -16,7 +16,8 @@
         "spell:identify",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "ritual"
       ],
       "costs": {
         "allOf": []

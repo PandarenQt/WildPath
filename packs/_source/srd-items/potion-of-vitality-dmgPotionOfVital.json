@@ -45,12 +45,36 @@
           "type": "effect",
           "name": "Full of Vitality",
           "img": "icons/consumables/potions/potion-flask-corled-pink-red.webp",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "potion-of-vitality-hit-die-maximum",
+              "type": "RollOutcome",
+              "data": {
+                "domains": [
+                  "healing.hitDie"
+                ],
+                "outcome": "maximum"
+              }
+            }
+          ],
           "duration": {
             "value": 86400,
             "units": "seconds",
             "expiry": "turnStart"
           }
+        },
+        {
+          "id": "effect-2",
+          "type": "condition",
+          "conditionId": "exhaustion",
+          "levels": -6
+        },
+        {
+          "id": "effect-3",
+          "type": "condition",
+          "conditionId": "poisoned",
+          "levels": -1
         }
       ],
       "label": "Potion of Vitality"
@@ -86,9 +110,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: \"Full of Vitality\" marks its creature only; its rules are by hand"
-        ]
+        "notes": []
       },
       "price": 20000,
       "rarity": "veryRare"

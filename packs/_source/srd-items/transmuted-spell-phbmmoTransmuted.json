@@ -25,7 +25,43 @@
       "conversion": {
         "notes": []
       },
-      "metamagic": "transmuted"
+      "metamagic": "transmuted",
+      "castOption": {
+        "choice": {
+          "id": "metamagic",
+          "label": "WILDPATH.METAMAGIC.Choice",
+          "none": "WILDPATH.METAMAGIC.None"
+        },
+        "value": "transmuted",
+        "order": 3,
+        "name": "WILDPATH.METAMAGIC.Name.transmuted",
+        "label": "WILDPATH.METAMAGIC.Transmuted",
+        "cost": {
+          "capability": "font-of-magic",
+          "amount": 1
+        },
+        "effects": [
+          {
+            "type": "replace-damage-type",
+            "damageTypes": [
+              "acid",
+              "cold",
+              "fire",
+              "lightning",
+              "poison",
+              "thunder"
+            ]
+          },
+          {
+            "type": "add-tags",
+            "tags": [
+              "metamagic",
+              "metamagic:transmuted"
+            ]
+          }
+        ],
+        "labelFrom": "WILDPATH.METAMAGIC.TransmutedFrom"
+      }
     }
   }
 }

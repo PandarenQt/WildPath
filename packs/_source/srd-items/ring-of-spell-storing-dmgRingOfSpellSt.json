@@ -30,8 +30,13 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
-      }
+        "notes": [
+          "held spells: storing one spends an Action whatever its casting time and is not a cast (Counterspell, its components and \"when you cast\" effects are by hand); a creature other than its bearer casting a spell into it, and the spells it holds when found, are by hand"
+        ]
+      },
+      "grants": [
+        "hd7gremovve60000"
+      ]
     }
   }
 }

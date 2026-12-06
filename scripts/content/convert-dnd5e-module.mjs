@@ -62,11 +62,12 @@ for ( const id of otherBooks ) {
 // The spells a creature's Spellcasting casts, by id (the book's own, the other books' and the SRD's).
 const spells = Object.fromEntries([...otherSpells, ...srdDocuments, ...all].filter(document => document.type === "spell")
   .map(document => [document._id, document]));
-// The creatures a summon brings, by dnd5e id: the book's own (its creatures pack), else the SRD's; an old id the book
+// The creatures a summon brings, by dnd5e id: the book's own (its creatures pack), else the SRD's, its vehicles too
+// (a Folding Boat's Rowboat, as the SRD run has them); an old id the book
 // redirects (its scripts/redirects.mjs) brings the one it points to.
 const redirects = existsSync(join(source, "scripts", "redirects.mjs")) ? readFileSync(join(source, "scripts", "redirects.mjs"), "utf8") : "";
 const creatures = withRedirects(Object.fromEntries([
-  ...srdDocuments.filter(document => (document.type === "npc") && isSrd2024(document))
+  ...srdDocuments.filter(document => ["npc", "vehicle"].includes(document.type) && isSrd2024(document))
     .map(document => [document._id, `Compendium.wildpath.srd-creatures.Actor.${document._id}`]),
   ...(manifest.packs ?? []).filter(pack => pack.type === "Actor").flatMap(documents).filter(document => document.type === "npc")
     .map(document => [document._id, `Compendium.wildpath-${moduleId}.creatures.Actor.${document._id}`])]), redirects);

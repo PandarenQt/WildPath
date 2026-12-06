@@ -122,6 +122,12 @@ test("ActionDefinition preserves melee reach, attack, damage, Predicate, and Rul
   assert.equal(result.definition.ruleElements[0].type, "Modifier");
 });
 
+test("ActionDefinition accepts a damage bonus worked out for its creature's summoner (related ValueExpression)", () => {
+  const expression = {type: "related", creature: "summoner", value: {type: "ability-modifier", ability: "intellect"}};
+  const result = validateActionDefinition({...meleeFixture(), damage: [{id: "bonus", expression, damageType: "force"}]});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+});
+
 test("ActionDefinition preserves ranged normal and long range without scene fields", () => {
   const definition = {
     ...meleeFixture(),
@@ -291,6 +297,32 @@ test("healing for its own user (appliesTo) is validated, kept when stored, and k
     "nothing healing its targets: no target healing, a runtime healing bonus or not");
 });
 
+test("divided healing (divided) is validated, kept when stored and carried to its targets' resolver component", () => {
+  const base = {schemaVersion: 1, id: "action:mass", label: "Mass", targeting: {type: "multiple", required: true}};
+  const pool = {id: "pool", healingType: "healing", expression: {type: "constant", value: 700}, divided: true};
+  const paths = healing => validateActionDefinition({...base, healing}).errors.map(entry => entry.path);
+  assert.deepEqual([paths([pool]), paths([{...pool, divided: "yes"}]), paths([{...pool, appliesTo: "source"}])],
+    [[], ["healing.0.divided"], ["healing.0.divided"]], "true or false, never beside an appliesTo");
+  assert.equal(serializeActionDefinition({...base, healing: [pool]}).definition.healing[0].divided, true);
+  assert.equal("divided" in serializeActionDefinition({...base, healing: [{...pool, divided: undefined}]}).definition.healing[0], false,
+    "absent stays absent");
+  const input = actionDefinitionToResolverInput({...base, healing: [pool]}, {actorSystem: ACTOR_SYSTEM});
+  assert.deepEqual([input.healing.components[0].amount, input.healing.components[0].divided], [700, true]);
+});
+
+test("a rider's healing (rider.healing) is healing entries for the user of the Action it rides, validated as healing is", () => {
+  const base = {schemaVersion: 1, id: "action:drain", label: "Drain", targeting: {type: "self"}};
+  const paths = healing => validateActionDefinition({...base, rider: {healing}}).errors.map(entry => entry.path);
+  const drain = {id: "drain", appliesTo: "source", amount: {damage: ["necrotic"]}, healingType: "temporary"};
+  assert.deepEqual(paths([drain]), [], "an amount of the damage dealt, with no expression");
+  assert.deepEqual(serializeActionDefinition({...base, rider: {healing: [drain]}}).definition.rider.healing, [drain], "kept as written");
+  assert.deepEqual([
+    paths([{...drain, appliesTo: undefined}]), paths([{...drain, appliesTo: {from: "target", range: 10}}]),
+    paths([drain, {...drain, amount: {damage: ["Not a type"]}}]), paths(drain)
+  ], [["rider.healing.0.amount", "rider.healing.0.appliesTo"], ["rider.healing.0.appliesTo"], ["rider.healing.1.amount"], ["rider.healing"]],
+  "only its Action's user, never its targets or a pick; each entry checked as healing at its own path");
+});
+
 test("ActionDefinition represents condition applications through structured effect definitions", () => {
   const definition = {
     ...meleeFixture(),
@@ -345,6 +377,18 @@ test("ActionDefinition supports multiple damage components and runtime roll over
   assert.deepEqual(resolverInput.damage.components.map(component => component.damageType), ["slashing", "fire"]);
 });
 
+test("damageTypeFrom: \"event\" is kept as written on an Action's own damage; another value, or on repeatDamage, is refused", () => {
+  const component = extra => ({id: "redirect", expression: {type: "constant", value: 4}, damageType: "force", ...extra});
+  const valid = validateActionDefinition({...meleeFixture(), damage: [component({damageTypeFrom: "event"}), component({id: "plain"})]});
+  assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+  assert.deepEqual(valid.definition.damage.map(entry => entry.damageTypeFrom), ["event", undefined], "absent unless written");
+  const paths = definition => validateActionDefinition(definition).errors.map(entry => entry.path);
+  assert.deepEqual(paths({...meleeFixture(), damage: [component({damageTypeFrom: "target"})]}), ["damage.0.damageTypeFrom"]);
+  assert.deepEqual(paths({...meleeFixture(), save: {ability: "fortitude", dc: {value: 12}}, effects: [{id: "killer", type: "condition",
+    conditionId: "frightened", repeatSave: "turnEnd", repeatDamage: [component({damageTypeFrom: "event"})]}]}),
+  ["effects.0.repeatDamage.0.damageTypeFrom"], "only an Action's own damage reads its event");
+});
+
 test("ActionDefinition rejects malformed definitions with structured validation", () => {
   const cases = [
     {
@@ -361,6 +405,16 @@ test("ActionDefinition rejects malformed definitions with structured validation"
     },
     {
       definition: {...meleeFixture(), damage: [{id: "bad", expression: {type: "not-real"}, damageType: "fire"}]},
+      code: ACTION_DEFINITION_CODES.INVALID_VALUE_EXPRESSION
+    },
+    {
+      // A related creature's value names a creature it knows (gap framework 10), and a valid value.
+      definition: {...meleeFixture(), damage: [{id: "bad", expression: {type: "related", creature: "cousin", value: 1}, damageType: "fire"}]},
+      code: ACTION_DEFINITION_CODES.INVALID_VALUE_EXPRESSION
+    },
+    {
+      definition: {...meleeFixture(), damage: [{id: "bad", expression: {type: "related", creature: "summoner", value: {type: "not-real"}},
+        damageType: "fire"}]},
       code: ACTION_DEFINITION_CODES.INVALID_VALUE_EXPRESSION
     },
     {
@@ -395,6 +449,25 @@ test("ActionDefinition rejects malformed definitions with structured validation"
     assert.equal(result.ok, false);
     assert.equal(result.code, entry.code);
     assert.equal(result.errors.length > 0, true);
+  }
+});
+
+test("a save's own outcomes (save.rollOutcomes) are checked as the Action is, not skipped when the save runs", () => {
+  const demons = {schemaVersion: 1, id: "demons", type: "RollOutcome", data: {domains: ["save"], outcome: "automatic-success"},
+    predicate: {equals: {path: "save.saverSubtype", value: "demon"}}};
+  const withOutcomes = rollOutcomes => ({...meleeFixture(), save: {ability: "fortitude", dc: {value: 15}, rollOutcomes}});
+  assert.equal(validateActionDefinition(withOutcomes([demons, {...demons, id: "agile", data: {domains: ["save.agility"], outcome: "evasion"}}])).ok, true);
+  for ( const [bad, why] of [
+    [{...demons, data: {domains: ["save"], outcome: "automatic-sucess"}}, "a misspelled outcome"],
+    [{...demons, data: {domains: ["saves"], outcome: "automatic-success"}}, "a domain the save never reads"],
+    [{...demons, data: {outcome: "automatic-success"}}, "no domains"],
+    [{...demons, type: "RollMode"}, "another kind of rule"],
+    [{...demons, predicate: {nope: true}}, "a malformed predicate"]
+  ] ) {
+    const result = validateActionDefinition(withOutcomes([demons, bad]));
+    assert.equal(result.ok, false, why);
+    assert.deepEqual(result.errors.map(entry => [entry.path, entry.code]),
+      [["save.rollOutcomes.1", ACTION_DEFINITION_CODES.INVALID_RULE_ELEMENT]], why);
   }
 });
 
@@ -437,4 +510,37 @@ test("a custom effect may last some Long Rests (Resurrection Sickness): restsLef
   assert.equal(kept.definition.effects[0].restsLeft, 3);
   const dropped = actionDefinitionFromItem({type: "action", name: "Raise Dead", system: {definition: definition("3")}});
   assert.equal(dropped.definition.effects[0].restsLeft, undefined);
+});
+
+test("a hold's metadata: escapeAdds holds effect rows and damage, holder a body; ends.fromSource is a boolean (wave E B16)", async () => {
+  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const net = metadata => ({schemaVersion: 1, id: "action:net", label: "Net", costs: {allOf: []},
+    effects: [{id: "netted", type: "effect", name: "Netted", ruleElements: [], metadata: {escapeDC: 10, ...metadata}}]});
+  const paths = definition => validateActionDefinition(definition).errors.map(entry => entry.path);
+  const acid = {id: "acid", expression: {type: "dice", number: 3, faces: 6}, damageType: "acid"};
+  const row = {id: "lockout", type: "effect", name: "Locked Out", appliesTo: "source", checkOutcomePolicy: "failure", ruleElements: []};
+  assert.deepEqual(paths(net({escapeAdds: {free: {sourceDamage: [acid], effects: [row]}, escape: {effects: [row]}}})), []);
+  assert.deepEqual(paths(net({escapeAdds: {pull: {}}})), ["effects.0.metadata.escapeAdds"], "only escape and free");
+  assert.deepEqual(paths(net({escapeAdds: {free: {damage: [acid]}}})), ["effects.0.metadata.escapeAdds.free"], "only effects and sourceDamage");
+  assert.deepEqual(paths(net({escapeAdds: {free: {effects: row}}})), ["effects.0.metadata.escapeAdds.free"], "a list");
+  assert.deepEqual(paths(net({escapeAdds: {escape: {effects: [{id: "bad", type: "effect", ruleElements: []}]},
+    free: {sourceDamage: [{id: "acid", damageType: "acid"}]}}})),
+  ["effects.0.metadata.escapeAdds.escape.effects.0.name", "effects.0.metadata.escapeAdds.free.sourceDamage.0.expression"],
+  "each row and damage checked as an Action's own, at its path");
+  assert.deepEqual(paths(net({escapeAdds: {escape: {effects: [{...row, predicate: {bogusOperator: [1]}}]}}})),
+    ["effects.0.metadata.escapeAdds.escape.effects.0.predicate"], "a row's predicate too, as the built Escape would refuse it");
+
+  const body = {name: "Net", ac: 10, hp: 5, img: "icons/svg/net.svg",
+    ruleElements: [{schemaVersion: 1, id: "net-immune", type: "GrantImmunity", data: {damageTypes: ["poison", "psychic"]}}]};
+  assert.deepEqual(paths(net({holder: body})), []);
+  assert.deepEqual(paths(net({holder: {ac: 10, hp: 5}})), [], "name, img and rules optional");
+  for ( const bad of [{...body, hp: 0}, {...body, ac: 2.5}, {...body, img: "net"}, {...body, ruleElements: {}}, {...body, name: 3}, "net"] ) {
+    assert.deepEqual(paths(net({holder: bad})), ["effects.0.metadata.holder"], JSON.stringify(bad));
+  }
+  assert.deepEqual(paths(net({holder: {...body, ruleElements: [{schemaVersion: 1, id: "x", type: "Nonsense", data: {}}]}})),
+    ["effects.0.metadata.holder.ruleElements.0"]);
+
+  const release = fromSource => ({schemaVersion: 1, id: "action:detach", label: "Detach", costs: {allOf: []},
+    ends: {statuses: ["blinded"], fromSource}});
+  assert.deepEqual([paths(release(true)), paths(release("yes"))], [[], ["ends.fromSource"]]);
 });

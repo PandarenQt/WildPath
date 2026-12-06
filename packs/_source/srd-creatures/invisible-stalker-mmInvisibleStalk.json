@@ -78,7 +78,20 @@
       "system": {
         "active": true,
         "description": "<p>The invisible stalker can enter an enemy's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "air-form-occupancy-enter-hostile",
+            "type": "Modifier",
+            "data": {
+              "domains": [
+                "occupancy.enter.hostile"
+              ],
+              "modifierType": "untyped",
+              "value": 1
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -378,39 +391,22 @@
             {
               "id": "effect-2",
               "type": "effect",
-              "name": "Vortex (start of turn)",
-              "slug": "vortex-turn-damage",
-              "img": "icons/svg/poison.svg",
+              "name": "Vortex (can't cast)",
+              "slug": "vortex-barred-components",
+              "img": "icons/svg/silenced.svg",
               "saveOutcomePolicy": "failure",
               "ruleElements": [
                 {
                   "schemaVersion": 1,
-                  "id": "vortex-turn-damage",
-                  "type": "Trigger",
+                  "id": "vortex-barred-components",
+                  "type": "Forbid",
+                  "predicate": {
+                    "hasCondition": "grappled"
+                  },
                   "data": {
-                    "kind": "automation",
-                    "event": "turn.started",
-                    "predicate": {
-                      "hasCondition": "grappled"
-                    },
-                    "action": {
-                      "schemaVersion": 1,
-                      "id": "action:vortex-turn-damage",
-                      "label": "Vortex",
-                      "costs": {
-                        "allOf": []
-                      },
-                      "damage": [
-                        {
-                          "id": "turn-1",
-                          "expression": {
-                            "type": "dice",
-                            "number": 2,
-                            "faces": 6
-                          },
-                          "damageType": "thunder",
-                          "provenance": "additional"
-                        }
+                    "actions": {
+                      "tagsAny": [
+                        "component:verbal"
                       ]
                     }
                   }
@@ -420,7 +416,41 @@
           ],
           "label": "Vortex (Save)"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "vortex-held-damage",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.started",
+              "around": {
+                "condition": "grappled",
+                "from": "it"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:vortex-held-damage",
+                "label": "Vortex",
+                "costs": {
+                  "allOf": []
+                },
+                "damage": [
+                  {
+                    "id": "turn-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 6
+                    },
+                    "damageType": "thunder",
+                    "provenance": "additional"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

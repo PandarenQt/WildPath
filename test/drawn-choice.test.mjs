@@ -197,6 +197,11 @@ test("a draw is a table or a formula and names its choice; a rolled option has a
     options: definition.configuration[0].options.map(change)}]});
   // A 9 on a d8 is never rolled: with every other option drawn this turn, a noRepeat draw would reroll forever.
   const unreachable = options(option => ((option.id === "red") ? {...option, range: [9, 9]} : option));
+  // The draw stage keeps only the Action's own parts, so a lasting area's trigger named in its keep would stay (S2).
+  const keep = definition.configuration[0].effects[0];
+  const zone = ids => ({...definition, area: {shape: "sphere", size: {value: 10, unit: "ft"}, persistence: {triggers: [{id: "zone",
+    on: ["turn.ended"], action: {schemaVersion: 1, id: "action:zone", costs: {allOf: []}, effects: [{id: "effect-1", type: "condition", conditionId: "restrained"}]}}]}},
+    configuration: [{...definition.configuration[0], effects: [{...keep, effectIds: [...keep.effectIds, ...ids]}]}]});
   for ( const [label, draft] of [
     ["no choice", {...definition, draw: {choiceId: "missing", formula: "1d8"}}],
     ["both", {...definition, draw: {...definition.draw, table: "RollTable.x"}}],
@@ -206,7 +211,8 @@ test("a draw is a table or a formula and names its choice; a rolled option has a
     ["again not whole", options(option => ((option.id === "special") ? {...option, again: 0} : option))],
     ["noRepeat not turn", {...definition, draw: {...definition.draw, noRepeat: "round"}}],
     ["noRepeat on a table", {...definition, draw: {table: "RollTable.x", choiceId: "drawn", noRepeat: "turn"}}],
-    ["noRepeat option out of reach", {...unreachable, draw: {...definition.draw, noRepeat: "turn"}}]
+    ["noRepeat option out of reach", {...unreachable, draw: {...definition.draw, noRepeat: "turn"}}],
+    ["a lasting area's trigger kept", zone(["zone"])]
   ] ) {
     const result = valid(draft);
     assert.equal(result.ok, false, label);
@@ -215,6 +221,7 @@ test("a draw is a table or a formula and names its choice; a rolled option has a
   assert.equal(valid({...definition, draw: {table: "RollTable.x", choiceId: "drawn"}}).ok, true, "a table draw needs no ranges");
   assert.equal(valid({...definition, draw: {...definition.draw, noRepeat: "turn"}}).ok, true, "noRepeat on a formula draw");
   assert.equal(valid(unreachable).ok, true, "an unreachable option is refused only on a noRepeat draw");
+  assert.equal(valid(zone([])).ok, true, "an own effect a trigger's row shares the id of is kept as before");
 });
 
 test("a drawn part on the Action's own user (appliesTo source) reaches it, from a shared roll or any creature's", () => {
@@ -320,4 +327,130 @@ test("one ray keeping a part another option also keeps is one damage, not two", 
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
   assert.deepEqual(perToken(state, result => result.components.map(component => component.damageType)), {"token-orc": [["fire", "acid"]]});
   assert.deepEqual(state.results.concentrationResolution.checks.decisions.map(check => check.damageTaken), [14], "one check for its one ray");
+});
+
+test("Cosmic Omen's Long Rest roll (Q69): its self-targeted d6 keeps Weal on an even number, Woe on an odd one", async () => {
+  const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  const item = convertItem({_id: "testcosmicomen00", name: "Cosmic Omen", type: "feat", img: "icons/svg/sun.svg", effects: [],
+    system: {source: {license: "CC-BY-4.0", rules: "2024", book: ""}, identifier: "cosmic-omen", type: {value: "class"}, description: {value: "<p>Text.</p>"},
+      uses: {max: "@abilities.wis.mod", recovery: [{period: "lr", type: "recoverAll"}]}, activities: {}}}).items[0];
+  const definition = item.system.ruleElements.find(rule => rule.data?.event === "rest.completed").data.action;
+  const omen = total => {
+    const planned = planStagedActionResolution({id: `resolution:omen-${total}`, actorSystem: {resources: {}, pools: []},
+      action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-druid", tokenId: "token-druid"}});
+    assert.equal(planned.ok, true, JSON.stringify(planned.state?.errors));
+    assert.deepEqual(pendingIds(planned.state), ["draw:all"], "rolled, not asked");
+    const state = answer(planned.state, "draw:all", {total});
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return state.results.effectResolution.conditionPlans.map(entry => entry.conditionId);
+  };
+  assert.deepEqual([omen(4), omen(6)], [["cosmic-omen-weal"], ["cosmic-omen-weal"]]);
+  assert.deepEqual([omen(1), omen(5)], [["cosmic-omen-woe"], ["cosmic-omen-woe"]]);
+});
+
+// Conjure Celestial's shape (gap-analysis area-pick): its caster picks each creature's light, Healing Light's healing or
+// Searing Light's save and damage, the save sharing the damage's id so a creature that is healed rolls no save.
+const pillar = (draw={pick: true, perTarget: true}) => ({schemaVersion: 1, id: "action:pillar", label: "Pillar", tags: ["spell"],
+  costs: {allOf: []}, targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
+  save: {id: "searing", ability: "agility", dc: {value: 15}},
+  damage: [{id: "searing", expression: {type: "dice", number: 6, faces: 12}, damageType: "radiant", saveOutcomePolicy: {success: "half", failure: "full"}}],
+  healing: [{id: "healing", expression: {type: "dice", number: 4, faces: 12}, healingType: "healing"}],
+  configuration: [{id: "light", type: "option", label: "Light", required: true,
+    options: [{id: "healing", label: "Healing Light"}, {id: "searing", label: "Searing Light"}],
+    effects: [{type: "keepEffect", effectIds: ["healing", "searing"]}]}],
+  draw: {choiceId: "light", ...draw}});
+const pick = (state, suffix, value) => {
+  const request = state.pendingRequests.find(entry => entry.id === `request:${state.id}:${suffix}`);
+  assert.ok(request, `${suffix} is asked for (pending: ${pendingIds(state)})`);
+  const resumed = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id,
+    type: RESOLUTION_REQUEST_TYPES.CHOICE, value: {choices: {[request.payload.id]: value}}}});
+  return resumed.state;
+};
+// Every save fails, every other roll is 7.
+const settle = state => {
+  for ( let guard = 0; state.pendingRequests.length && (guard < 20); guard++ ) {
+    const suffix = pendingIds(state)[0];
+    state = answer(state, suffix, suffix.startsWith("save") ? {natural: 2, total: 2} : {total: 7});
+  }
+  return state;
+};
+
+test("a picked draw asks its caster each creature's option, and only its pick's healing, save or damage reaches it", () => {
+  let state = plan("resolution:pillar", ["orc", "ally"], {definition: pillar()}).state;
+  const request = state.pendingRequests[0];
+  assert.deepEqual([request.type, request.chooser], [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller"], "its caster picks");
+  const remote = createPromptViewModel({...request, payload: projectPendingRequestPayloadForChooser(request.type, request.payload)});
+  assert.deepEqual([remote.title, remote.controls[0].label, remote.controls[0].labelData, remote.controls[0].options.map(option => option.value)],
+    ["Light", "WILDPATH.PROMPT.PickFor", {name: "orc"}, ["healing", "searing"]], "the prompt names the creature, on its chooser's client too");
+  state = pick(state, "draw:token-orc", "searing");
+  state = pick(state, "draw:token-ally", "healing");
+  assert.deepEqual(state.results.drawResolution.byTarget, {"token-orc": ["searing"], "token-ally": ["healing"]});
+  assert.equal(state.rollRequests.filter(entry => entry.metadata?.rollKind === "draw").length, 0, "nothing is rolled to pick");
+  state = settle(state);
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  const saves = state.rollRequests.filter(entry => entry.metadata?.rollKind === "save").map(entry => entry.target?.tokenId ?? entry.metadata?.targetTokenId);
+  assert.equal(saves.length, 1, "only the seared creature saves");
+  assert.deepEqual(perToken(state, result => result.components.map(component => component.damageType)), {"token-orc": [["radiant"]], "token-ally": [[]]},
+    "the healed creature takes no damage");
+  const healed = state.results.healingResolution.results.filter(result => result.code !== "TARGET_SKIPPED").map(result => result.target.tokenId);
+  assert.deepEqual(healed, ["token-ally"], "only the creature picked for Healing Light heals");
+});
+
+test("a save some creatures picked resolves for them alone: two seared and one healed, and one seared beside one healed", () => {
+  let state = plan("resolution:pillar-three", ["orc", "goblin", "ally"], {definition: pillar()}).state;
+  state = pick(pick(pick(state, "draw:token-orc", "searing"), "draw:token-goblin", "searing"), "draw:token-ally", "healing");
+  state = settle(state);
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  const saved = resolution => resolution.results.filter(result => result.code !== "TARGET_SKIPPED").map(result => result.target.tokenId);
+  assert.deepEqual(saved(state.results.saveResolution), ["token-orc", "token-goblin"], "the healed creature makes no save");
+
+  let two = plan("resolution:pillar-two", ["orc", "ally"], {definition: pillar()}).state;
+  two = settle(pick(pick(two, "draw:token-orc", "searing"), "draw:token-ally", "healing"));
+  assert.deepEqual(saved(two.results.saveResolution), ["token-orc"], "the one shared save roll is not the healed creature's too");
+  assert.deepEqual(two.results.saveResolution.failures.map(result => result.target.tokenId), ["token-orc"]);
+});
+
+test("a picked draw for a creature with no public name (GM-hidden) is asked of the GM, not the caster's player", () => {
+  const hidden = {...candidate("lurker"), target: {...target("lurker"), name: undefined}};
+  const state = plan("resolution:pillar-hidden", ["lurker"], {definition: pillar(),
+    extra: {targeting: {required: true, candidates: [hidden]}}}).state;
+  assert.deepEqual([state.pendingRequests[0].chooser, state.pendingRequests[0].payload.label], ["gm", "Light"]);
+});
+
+test("a picked draw nobody picks a save for rolls no save; a shared pick is one question; a bad answer fails", () => {
+  let state = plan("resolution:pillar-heal", ["orc", "ally"], {definition: pillar()}).state;
+  state = settle(pick(pick(state, "draw:token-orc", "healing"), "draw:token-ally", "healing"));
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.equal(state.rollRequests.some(entry => entry.metadata?.rollKind === "save"), false, "no save when nobody is seared");
+  assert.equal(state.results.healingResolution.results.length, 2);
+
+  let shared = plan("resolution:pillar-shared", ["orc", "ally"], {definition: pillar({pick: true})}).state;
+  assert.deepEqual(pendingIds(shared), ["draw:all"]);
+  assert.equal(shared.pendingRequests[0].payload.label, "Light", "no one creature to name");
+  shared = pick(shared, "draw:all", "searing");
+  assert.deepEqual(shared.results.drawResolution.byTarget, {all: ["searing"]});
+
+  const bad = pick(plan("resolution:pillar-bad", ["orc"], {definition: pillar()}).state, "draw:token-orc", "violet");
+  assert.equal(bad.status, RESOLUTION_STATE_STATUS.FAILED, "an answer naming no option fails");
+});
+
+test("a picked choice is not asked by the configuration; a draw is one of table, formula and pick, a picked option an id alone", () => {
+  assert.deepEqual(discoverActionConfigurationChoices({definition: pillar()}).requests.map(request => request.id), []);
+  const valid = draft => validateActionDefinition(draft);
+  const definition = pillar();
+  assert.equal(valid(definition).ok, true, JSON.stringify(valid(definition).errors));
+  const options = change => ({...definition, configuration: [{...definition.configuration[0], options: definition.configuration[0].options.map(change)}]});
+  for ( const [label, draft] of [
+    ["pick and formula", {...definition, draw: {...definition.draw, formula: "1d8"}}],
+    ["pick not true", {...definition, draw: {...definition.draw, pick: "yes"}}],
+    ["a ranged option", options(option => ({...option, range: [1, 4]}))],
+    ["an option without an id", options(option => ({...option, id: ""}))],
+    ["noRepeat on a pick", {...definition, draw: {...definition.draw, noRepeat: "turn"}}],
+    ["another effect on the choice", {...definition, configuration: [{...definition.configuration[0],
+      effects: [...definition.configuration[0].effects, {type: "add-effects", effects: []}]}]}]
+  ] ) {
+    const result = valid(draft);
+    assert.equal(result.ok, false, label);
+    assert.equal(result.errors[0].path, "draw", label);
+  }
 });

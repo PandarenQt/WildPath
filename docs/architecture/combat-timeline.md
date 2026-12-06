@@ -39,6 +39,21 @@ reset, or non-GM client observation is not a valid turn recovery source. The rec
 `combatant.actor`, preserving synthetic/unlinked Token Actors instead of resolving through
 `game.actors`.
 
+**Turn-end offers (Q61, 2026-11-21).** `turn.ended` runs in `_onEndTurn`, after the advance and on the GM only, so
+nothing there can come before the turn ends. An Action Item with `flags.wildpath.turnEndOffer: true` is instead offered
+by the `WildPathCombat#nextTurn` override, on the client ending the turn (the carousel and Foundry's tracker both call
+it), before Foundry's advance: for the ending creature, each such Action that is active, usable now as its action bar
+says (`actionUnavailableReason`) and payable as written (an Action standing in for a spent Bonus Action does not count)
+is asked of the user ending the turn when they own the creature: its player, or the GM for anyone, an absent player's
+creature included (Q119 (b) default). Its Always / Ask / Never setting is a reaction's (`flags.wildpath.reactionPolicy`,
+toggled on the action bar): Never is not offered, Always is used without asking. A yes uses it as the bar does
+(`Item#use`: choices, targets, payment, card) and holds the turn: `Item#use` only declares the Action, and the authority
+asks its targets and spends its cost after that returns, so the user ends the turn again once it is done (a notice says
+so), and that end offers again only what is still unspent (Q61: spent before the turn advances). Declined, closed,
+refused before it is declared or failed, the turn advances, unless it was advanced meanwhile. A second click while
+asking does nothing. Only in a started combat. The converter sets it on a 2014 text's Help check half (a sidekick's
+Helpful, Q61); other plausible uses are any homebrew "before your turn ends, you can ..." Action.
+
 ## Durations
 
 Durations are plain data with:
@@ -157,7 +172,8 @@ pace went 36 miles; the forced march's failed save gave Exhaustion, and Percepti
 **Party rest (2026-10-21).** The GM's "Party Rest" tool among the Token controls (`applications/party-rest.mjs`) rests
 every player character at once, a Short Rest (1 hour) or a Long Rest (8 hours), each by `WildPathActor#rest()`, then
 moves the world's time on by those hours, so what lasts hours runs out. Each player spends Hit Dice from its sheet; an
-interrupted rest is the GM's call. Live (14.369): a Long Rest took a player's character from 3 to 10 health and the world
+interrupted rest is the GM's call. A creature a Forbid bars from resting does not rest, and the chat names only those
+that did (wave D B8). Live (14.369): a Long Rest took a player's character from 3 to 10 health and the world
 8 hours on.
 
 `ConditionTriggerResolver` also consumes turn-start events for condition Trigger RuleElements. The

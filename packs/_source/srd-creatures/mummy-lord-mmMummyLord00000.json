@@ -277,6 +277,9 @@
               "metadata": {
                 "tags": [
                   "curse"
+                ],
+                "holdsRests": [
+                  "resources.health.max"
                 ]
               }
             },
@@ -368,7 +371,8 @@
                                 }
                               }
                             }
-                          ]
+                          ],
+                          "restsLeft": 1
                         }
                       ]
                     }
@@ -395,9 +399,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "drain: its Hit Point maximum drains stay until removed; keeping its creature's other drains through a Long Rest while it lasts, and restoring them after it ends, is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -563,7 +565,7 @@
       "img": "icons/environment/people/cleric-orange.webp",
       "system": {
         "active": true,
-        "description": "<p>You manifest a minor wonder within range. You create one of the effects below within range. If you cast this spell multiple times, you can have up to three of its 1-minute effects active at a time.</p><p><strong>Altered Eyes.</strong> You alter the appearance of your eyes for 1 minute.</p><p><strong>Booming Voice.</strong> Your voice booms up to three times as loud as normal for 1 minute. For the duration, you have Advantage on Charisma (Intimidation) check checks.</p><p><strong>Fire Play.</strong> You cause flames to flicker, brighten, dim, or change color for 1 minute.</p><p><strong>Invisible Hand.</strong> You instantaneously cause an unlocked door or window to fly open or slam shut.</p><p><strong>Phantom Sound.</strong> You create an instantaneous sound that originates from a point of your choice within range, such as a rumble of thunder, the cry of a raven, or ominous whispers.</p><p><strong>Tremors.</strong> You cause harmless tremors in the ground for 1 minute.</p>",
+        "description": "<p>You manifest a minor wonder within range. You create one of the effects below within range. If you cast this spell multiple times, you can have up to three of its 1-minute effects active at a time.</p><p><strong>Altered Eyes.</strong> You alter the appearance of your eyes for 1 minute.</p><p><strong>Booming Voice.</strong> Your voice booms up to three times as loud as normal for 1 minute. For the duration, you have Advantage on Charisma (Intimidation) checks.</p><p><strong>Fire Play.</strong> You cause flames to flicker, brighten, dim, or change color for 1 minute.</p><p><strong>Invisible Hand.</strong> You instantaneously cause an unlocked door or window to fly open or slam shut.</p><p><strong>Phantom Sound.</strong> You create an instantaneous sound that originates from a point of your choice within range, such as a rumble of thunder, the cry of a raven, or ominous whispers.</p><p><strong>Tremors.</strong> You cause harmless tremors in the ground for 1 minute.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-spellcasting-thaumaturgy",
@@ -985,7 +987,7 @@
       "img": "icons/creatures/invertebrates/wasp-swarm-attack.webp",
       "system": {
         "active": true,
-        "description": "<p>Swarming locusts fill a 20-foot-radius Sphere centered on a point you choose within range. The Sphere remains for the duration, and its area is LightlyObscured and DifficultTerrain.</p><p>When the swarm appears, each creature in it makes a Constitution saving throw, taking 4d10 Piercing damage on a failed save or half as much damage on a successful one. A creature also makes this save when it enters the spell's area for the first time on a turn or ends its turn there. A creature makes this save only once per turn.</p><p><strong>Using a Higher-Level Spell Slot.</strong>The damage increases by 1d10 for each spell slot level above 5.</p>",
+        "description": "<p>Swarming locusts fill a 20-foot-radius Sphere centered on a point you choose within range. The Sphere remains for the duration, and its area is Lightly Obscured and Difficult Terrain.</p><p>When the swarm appears, each creature in it makes a Constitution saving throw, taking 4d10 Piercing damage on a failed save or half as much damage on a successful one. A creature also makes this save when it enters the spell's area for the first time on a turn or ends its turn there. A creature makes this save only once per turn.</p><p><strong>Using a Higher-Level Spell Slot.</strong>The damage increases by 1d10 for each spell slot level above 5.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-spellcasting-insect-plague",
@@ -1035,6 +1037,7 @@
               "difficultTerrain": {
                 "types": []
               },
+              "obscures": "lightly",
               "triggers": [
                 {
                   "on": [
@@ -1372,10 +1375,6 @@
             "size": {
               "value": 5,
               "unit": "ft"
-            },
-            "height": {
-              "value": 0,
-              "unit": "ft"
             }
           },
           "effects": [
@@ -1401,7 +1400,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnEnd"
               }
             },
             {
@@ -1411,7 +1410,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnEnd"
               }
             }
           ],
@@ -1536,6 +1535,14 @@
                     ],
                     "maximum": 0
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "commanded-toward",
+                  "type": "Compel",
+                  "data": {
+                    "move": "toward"
+                  }
                 }
               ],
               "duration": {
@@ -1577,7 +1584,16 @@
               "type": "effect",
               "name": "Commanded: Flee",
               "slug": "commanded-flee",
-              "ruleElements": [],
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "commanded-away",
+                  "type": "Compel",
+                  "data": {
+                    "move": "away"
+                  }
+                }
+              ],
               "duration": {
                 "value": 1,
                 "units": "rounds",
@@ -1873,7 +1889,13 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
           },
           "save": {
             "ability": "wits",
@@ -1906,7 +1928,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnStart"
+                "expiry": "sourceTurnEnd"
               }
             }
           ],
@@ -2059,7 +2081,6 @@
       "conversion": {
         "notes": [
           "Undead Restoration: \"Undead Restoration\" is passive or triggered (narrative): not automated",
-          "Rotting Fist: drain: its Hit Point maximum drains stay until removed; keeping its creature's other drains through a Long Rest while it lasts, and restoring them after it ends, is by hand",
           "Spellcasting: activation: 1 minute is not an action-economy cost"
         ]
       }

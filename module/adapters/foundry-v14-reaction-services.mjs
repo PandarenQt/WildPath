@@ -1,19 +1,23 @@
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { createActionResolutionState, createActionReactionChildState } from "../resolvers/action-pipeline-resolver.mjs";
+import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
 import { actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, ignoredResistances, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
+import { combatTurnContext } from "./foundry-v14-creature-tokens.mjs";
+import { hitDieContext } from "../helpers/spellcasting.mjs";
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { turnKey } from "./foundry-v14-persistent-areas.mjs";
-import { allyNearTarget, helpedByAlly } from "./foundry-v14-auras.mjs";
+import { alliesOf, allyNearTarget, helpedByAlly } from "./foundry-v14-auras.mjs";
 import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
-import { attackSight } from "./foundry-v14-senses.mjs";
+import { attackSight, closeCombatContext } from "./foundry-v14-senses.mjs";
 import { fearContext } from "./foundry-v14-fear.mjs";
 import { economyResourcesFromActorResources } from "../helpers/action-economy.mjs";
 import { createAutomationEvent } from "../helpers/automation-events.mjs";
-import { publicName } from "../helpers/entity-refs.mjs";
+import { publicName, tokenRef } from "../helpers/entity-refs.mjs";
 import { movementTransitionRelations } from "../helpers/movement-transition.mjs";
+import { addConcentrationHolders, foundryConcentrationContext } from "../resolvers/foundry-multiplayer-runtime.mjs";
 const PROPOSED_EVENT = "movement.transition-proposed";
 /** Whether its target is missing Hit Points (`targetDamaged`) and is Bloodied (`targetBloodied`), as the runtime's attacks read. */
 function healthContext(actor) {
@@ -37,7 +41,10 @@ function reactionParticipants(game, tokens) {
         return aliases;
     }));
     for (const t of tokens) {
-        for (const ref of [t.uuid, `uuid:${t.uuid}`, `token:${t.id}`])
+        // Its Scene's token ref too, as a resolution names its targets (a Legendary Resistance choice's saver).
+        const sceneId = t.parent?.id ?? null;
+        const scoped = sceneId ? [tokenRef(t.id, { sceneId })] : [];
+        for (const ref of [t.uuid, `uuid:${t.uuid}`, `token:${t.id}`, ...scoped])
             actorDocuments[ref] = t.actor;
     }
     const controllers = Object.fromEntries(Object.entries(actorDocuments).map(([key, value]) => [key, [...game.users.values()].filter(user => user.active && !user.isGM && value.testUserPermission(user, "OWNER")).map(user => user.id)]));
@@ -61,7 +68,7 @@ function reactorFor(candidate, tokens) {
  * The reaction Action's child state: `reactor` acts on one target creature, standing on `targetFootprint`.
  * The reacting Action's own modifiers count for its attack (its Item is found on the reactor by definition id).
  */
-function reactionChildState({ args, reactor, target, targetFootprint, sourceFootprint, sceneContext }) {
+function reactionChildState({ args, game, reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers = [] }) {
     const definition = args.candidate.actionDefinition ?? args.candidate.action;
     if (!definition)
         throw new Error("A reaction requires an ActionDefinition.");
@@ -75,18 +82,25 @@ function reactionChildState({ args, reactor, target, targetFootprint, sourceFoot
     const type = definition.attack?.type ?? null;
     const fields = footprintDistance(sourceFootprint, targetFootprint.footprint);
     const distance = Number.isFinite(fields) ? fields * sceneContext.grid.distance : null;
-    const context = { attack: { type, ...(Number.isFinite(fields) ? { adjacent: fields * sceneContext.grid.distance <= 5 } : {}),
+    const context = { attack: { type, ...(Number.isFinite(fields) ? { adjacent: distance <= 5, distance } : {}),
             ...attackSight({ attacker: reactor.actor, target: actor, attackerToken: reactor, targetToken: target, distance }),
+            // A ranged one beside an enemy, as the runtime's own attacks see it, its target where it stands (a mover at its step).
+            ...closeCombatContext(reactor, { item: reactionItem, definition,
+                footprints: { [target.id]: targetFootprint.footprint } }),
             fromTarget: conditionsFrom(reactor.actor, actor),
             fromAttacker: conditionsFrom(actor, reactor.actor),
             allyNearTarget: allyNearTarget(reactor, target, targetFootprint.footprint ?? null),
-            helpedByAlly: helpedByAlly(reactor, actor),
+            helpedByAlly: helpedByAlly(reactor, actor), attackerAllies: alliesOf(reactor),
             // Its target's health, as an Action's own attacks see it (Colossus Slayer, Blood Frenzy; Warrior's Wrath).
             ...healthContext(actor),
+            // ... the combat's round and whether it has taken a turn (Assassinate).
+            ...combatTurnContext(reactor, target, game),
             // An attack answering a creature's move is an Opportunity Attack (2024 Escape the Horde gives it Disadvantage).
             // ... or one a feature makes as one (Sentinel's, tagged "opportunity").
             opportunity: ((args.baseChildState.sourceEvent ?? args.candidate.event)?.type === PROPOSED_EVENT)
                 || (definition.tags ?? []).includes("opportunity") },
+        // Its target as a related creature, as an Action's own attacks see it (Terror Frenzy's Frightened creature).
+        related: { target: actor },
         ...sunlightContext(reactor), ...environmentContext(reactor), ...fearContext(reactor) };
     const rollMode = definition.attack ? attackRollMode(reactor.actor, actor, { type, item: reactionItem, ability: attackAbility(reactor.actor, definition.attack),
         context }) : null;
@@ -95,7 +109,7 @@ function reactionChildState({ args, reactor, target, targetFootprint, sourceFoot
     // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
     const combat = globalThis.game?.combat;
     const statistics = actionCombatStatistics(reactor.actor, definition, { item: reactionItem,
-        turn: combat?.started ? turnKey(combat) : null, context: { attack: { ...context.attack, rollMode } }, target: actor });
+        turn: combat?.started ? turnKey(combat) : null, context: { attack: { ...context.attack, rollMode }, related: context.related }, target: actor });
     const targetSystem = foundryActorSystemSnapshot(actor);
     const profile = actor.getDamageProfile?.({ token: target }) ?? null;
     const targetKeys = [actor.id, actor.uuid, `actor:${actor.id}`];
@@ -107,6 +121,15 @@ function reactionChildState({ args, reactor, target, targetFootprint, sourceFoot
     // the reaction is spent, and the pipeline leaves it out of what it does, as for a declared Action.
     const unaffected = (actor !== reactor.actor)
         && !!actor.unaffectingRule?.(definition);
+    // Its save, prepared as an Action's target's is (its bonus, modes, forced outcomes, cover).
+    const save = definition.save ? prepareSave?.({ definition, actor: reactor.actor, item: reactionItem, sourceToken: reactor,
+        savers: savers.map(token => ({ actor: token.actor, token })) }) ?? null : null;
+    // Its damage makes a concentrating creature's Concentration check as an Action's does (its target, or another it moves
+    // to), and the effects a broken one ends are committed on their holders.
+    const concentration = foundryConcentrationContext({ game: game, scene: reactor.parent, sourceToken: reactor,
+        targetEntries: [{ actor: actor, hint: { tokenId: target.id, sceneId: target.parent?.id ?? null } }] });
+    if (concentration && args.services?.targetActors)
+        addConcentrationHolders(args.services.targetActors, concentration);
     return createActionResolutionState({ id: base.id, parentId: base.parentId, relationship: base.relationship,
         sourceEvent: base.sourceEvent, depth: base.depth, maxDepth: base.maxDepth, ancestry: base.ancestry,
         triggerIdentities: base.triggerIdentities, metadata: once ? { ...(base.metadata ?? {}), once } : base.metadata,
@@ -118,18 +141,29 @@ function reactionChildState({ args, reactor, target, targetFootprint, sourceFoot
         targets: [targetRef],
         targeting: { candidates: [targetEntry] },
         context: { spatial: { sceneContext, gridDistance: sceneContext.grid.distance, sourceFootprint, targetFootprints: [targetEntry] },
-            ...(unaffected ? { unaffected: [{ ...targetRef }] } : {}) },
+            ...(unaffected ? { unaffected: [{ ...targetRef }] } : {}),
+            // The reactor's Hit Die outcomes, for the healing it pays with Hit Point Dice (Lifedrinker's).
+            ...hitDieContext(reactor.actor.hitDieOutcomes?.()) },
         attack: (statistics.attack || rollMode) ? {
             ...(statistics.attack ? { statistic: statistics.attack.statistic, modifierTotal: statistics.attack.modifierTotal,
-                ...(statistics.attack.dice ? { dice: statistics.attack.dice } : {}) } : {}),
+                ...(statistics.attack.dice ? { dice: statistics.attack.dice } : {}),
+                // Its d20's floor (Trance of Order), as on a declared attack.
+                ...(statistics.attack.naturalMinimum ? { naturalMinimum: statistics.attack.naturalMinimum } : {}),
+                // Its weapon and its working bindings, which its attack events carry (`weapon:<id>`, `enchanted:<key>`): an
+                // Opportunity Attack's too.
+                ...(statistics.attack.weaponId ? { weaponId: statistics.attack.weaponId } : {}),
+                ...(statistics.attack.ammunitionId ? { ammunitionId: statistics.attack.ammunitionId } : {}),
+                ...(statistics.attack.enchantments ? { enchantments: statistics.attack.enchantments } : {}) } : {}),
             ...(rollMode ? { rollMode } : {}), ...(critical ? { outcomesByTarget: { [target.id]: "critical-on-hit" } } : {})
         } : null,
+        save,
         // Damage added to its own critical hit (2014 Divine Smite) has its dice doubled too.
         damage: ((definition.damage?.length ?? 0) && ownCriticalHit(base.sourceEvent, reactor, target))
             ? { ...(statistics.damage ?? {}), critical: true } : statistics.damage,
         selectedPaymentOptionId: args.candidate.selectedPaymentOption?.id ?? null,
         // A spell cast as a Reaction rolls Boon of Spell Recall's d4 like any other (Shield, Divine Smite).
         slotRecall: slotRecallFor(reactor.actor),
+        ...(concentration ? { concentration: concentration.input } : {}),
         durability: { targetSystems: Object.fromEntries(targetKeys.map(key => [key, targetSystem])),
             ...(profile ? { adjustmentProfiles: Object.fromEntries(targetKeys.map(key => [key, structuredClone(profile)])) } : {}),
             // Its own damage's ignored Resistances (an Opportunity Attack with Boon of Irresistible Offense).
@@ -173,25 +207,26 @@ export function foundryMovementReactionServices({ game, token, supplied, adapter
                     const own = adapter.tokenToTargetFootprint(reactor, { position: reactor.toObject(true) });
                     if (!own.ok || !("tokenFootprint" in own) || !own.tokenFootprint)
                         throw new Error("Reaction source footprint is invalid.");
-                    return reactionChildState({ args, reactor, target: reactor, targetFootprint: own.tokenFootprint,
+                    return reactionChildState({ args, game, reactor, target: reactor, targetFootprint: own.tokenFootprint,
                         sourceFootprint: sourceResult.footprint, sceneContext });
                 }
                 const targetResult = adapter.tokenToTargetFootprint(token, { position: targetPosition(previous) });
                 if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint)
                     throw new Error("Logical movement target footprint is invalid.");
-                return reactionChildState({ args, reactor, target: token,
+                return reactionChildState({ args, game, reactor, target: token,
                     targetFootprint: targetResult.tokenFootprint, sourceFootprint: sourceResult.footprint, sceneContext });
             } } };
-    return { services, actorDocuments, controllers };
+    return { services, controllers };
 }
 /**
  * Reaction services for an ordinary Action: the acting creature and every Token whose triggers subscribe to
  * Action events (`action.declared`, `attack.hit`, `attack.miss`). A reaction Action that targets `self`
  * acts on its own Token; any other acts on the creature whose Action triggered it, where it stands, or on the one its
  * `targetChoice` names.
+ * `prepareSave` (the runtime's preparedSaveInput) prepares a reaction's save for the creatures it may target.
  * Returns null when no such trigger is on the Scene, so Actions without reactors keep their plain path.
  */
-export function foundryActionReactionServices({ game, scene, token, supplied }) {
+export function foundryActionReactionServices({ game, scene, token, supplied, prepareSave }) {
     const triggers = (supplied.reactions?.triggers ?? [])
         .filter(trigger => !String(trigger.event?.type ?? "").startsWith("movement."));
     const reactors = [...new Set(triggers.map(trigger => trigger.owner?.tokenId ? scene.tokens.get(trigger.owner.tokenId) : null))]
@@ -211,15 +246,10 @@ export function foundryActionReactionServices({ game, scene, token, supplied }) 
                 const reactor = reactorFor(args.candidate, reactors);
                 const definition = args.candidate.actionDefinition ?? args.candidate.action;
                 const event = (args.baseChildState.sourceEvent ?? args.candidate.event);
-                // A reaction to its own Action (2014 Divine Smite) acts on the creature that Action hit. One naming its target
-                // (`targetChoice.from`) acts on that one; "creatures" is picked in its targeting stage, from this one on.
-                const from = definition?.targetChoice?.from;
-                const eventTarget = () => scene.tokens.get(String(event?.targets?.[0]?.tokenId ?? "")) ?? null;
-                const target = ((definition?.targeting?.type === "self") || (from === "self")) ? reactor
-                    : (from === "trigger-target") ? eventTarget()
-                        : (from === "trigger-source") ? scene.tokens.get(String(event?.source?.tokenId ?? "")) ?? null
-                            : (reactor.id === event?.source?.tokenId) ? eventTarget()
-                                : participants.find(t => t.id === event?.source?.tokenId) ?? null;
+                // The one rule its offer's aimed push reads too; "creatures" is picked in its targeting stage, from this one on.
+                const targetId = reactionTargetTokenId(definition, reactor.id, event);
+                const target = (targetId === reactor.id) ? reactor
+                    : participants.find(t => t.id === targetId) ?? scene.tokens.get(String(targetId ?? "")) ?? null;
                 if (!target)
                     throw new Error("A reaction's target must be a Token on this Scene.");
                 const targetResult = adapter.tokenToTargetFootprint(target, { disposition: DISPOSITIONS[String(target.disposition ?? 0)] });
@@ -228,8 +258,15 @@ export function foundryActionReactionServices({ game, scene, token, supplied }) 
                 const sourceResult = adapter.tokenToFootprint(reactor);
                 if (!sourceResult.ok || !("footprint" in sourceResult) || !sourceResult.footprint)
                     throw new Error("Reaction source footprint is invalid.");
-                return reactionChildState({ args, reactor, target, targetFootprint: targetResult.tokenFootprint,
-                    sourceFootprint: sourceResult.footprint, sceneContext: grid });
+                // Who may save against it: its target (Hellish Rebuke's attacker), or each creature on its Scene when its creature
+                // picks one as it runs (`targetChoice.from: "creatures"`, the pick then offering only those prepared). Their
+                // controllers join the reaction's, so each rolls its own save and answers its own Legendary Resistance.
+                const savers = !definition?.save ? [] : (definition.targetChoice?.from === "creatures")
+                    ? [...(reactor.parent.tokens ?? [])].filter(token => token.actor) : [target];
+                for (const [key, ids] of Object.entries(reactionParticipants(game, savers).controllers))
+                    controllers[key] ??= ids;
+                return reactionChildState({ args, game, reactor, target, targetFootprint: targetResult.tokenFootprint,
+                    sourceFootprint: sourceResult.footprint, sceneContext: grid, prepareSave, savers });
             } } };
     return { services, actorDocuments, controllers };
 }

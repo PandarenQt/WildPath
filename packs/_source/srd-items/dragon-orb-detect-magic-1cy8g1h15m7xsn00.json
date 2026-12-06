@@ -15,7 +15,8 @@
         "school:divination",
         "spell:detect-magic",
         "component:verbal",
-        "component:somatic"
+        "component:somatic",
+        "ritual"
       ],
       "costs": {
         "allOf": [
@@ -29,14 +30,7 @@
         "type": "self"
       },
       "targeting": {
-        "type": "area"
-      },
-      "area": {
-        "shape": "emanation",
-        "size": {
-          "value": 30,
-          "unit": "ft"
-        }
+        "type": "self"
       },
       "effects": [
         {

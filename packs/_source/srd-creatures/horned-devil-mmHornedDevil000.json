@@ -407,7 +407,7 @@
       "img": "icons/creatures/abilities/tail-strike-bone-orange.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\"><em>Dexterity Saving Throw:</em> DC 17, one creature the horned devil can see within 10 ft.</p><p class=\"feature\"><em>Failure:</em> 10 (1d8 + 6) Necrotic damage, and the target receives an infernal wound if it doesn't have one. While wounded, the target loses 10 (3d6) Hit Points at the start of each of its turns. The wound closes after 1 minute, after a spell restores Hit Points to the target, or after the target or a creature within 5 feet of it takes an action to stanch the wound, doing so by succeeding on a DC 17 Wisdom (Medicine) check.</p>",
+        "description": "<p class=\"feature\"><em>Dexterity Saving Throw:</em> DC 17, one creature the horned devil can see within 10 ft.</p><p class=\"feature\"><em>Failure:</em> 9 (1d8 + 5) Necrotic damage, and the target receives an infernal wound if it doesn't have one. While wounded, the target loses 10 (3d6) Hit Points at the start of each of its turns. The wound closes after 1 minute, after a spell restores Hit Points to the target, or after the target or a creature within 5 feet of it takes an action to stanch the wound, doing so by succeeding on a DC 17 Wisdom (Medicine) check.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-infernal-tail-save",
@@ -441,7 +441,13 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
           },
           "save": {
             "ability": "agility",
@@ -461,7 +467,8 @@
                     "faces": 8
                   },
                   {
-                    "type": "spellcasting-modifier"
+                    "type": "ability-modifier",
+                    "ability": "fortitude"
                   }
                 ]
               },
@@ -470,6 +477,67 @@
               "saveOutcomePolicy": {
                 "success": "none",
                 "failure": "full"
+              }
+            }
+          ],
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Infernal Tail",
+              "img": "icons/creatures/abilities/tail-strike-bone-orange.webp",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "infernal-tail-turn-damage",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "turn.started",
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:infernal-tail-turn-damage",
+                      "label": "Infernal Tail",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "damage": [
+                        {
+                          "id": "turn-1",
+                          "expression": {
+                            "type": "dice",
+                            "number": 3,
+                            "faces": 6
+                          },
+                          "damageType": "untyped",
+                          "provenance": "additional"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "duration": {
+                "value": 1,
+                "units": "minutes"
+              },
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "healed",
+                    "actions": {
+                      "tagsAny": [
+                        "spell"
+                      ]
+                    }
+                  }
+                ],
+                "escapeDC": 17,
+                "escapeSkills": [
+                  "medicine"
+                ],
+                "escapeByOthers": true
               }
             }
           ],
@@ -602,10 +670,7 @@
         "challenge": 11
       },
       "conversion": {
-        "notes": [
-          "Infernal Tail: \"Target: HP Loss\" is passive or triggered: not automated",
-          "Infernal Tail: \"Stanch Wound Check\" is passive or triggered: not automated"
-        ]
+        "notes": []
       }
     }
   }

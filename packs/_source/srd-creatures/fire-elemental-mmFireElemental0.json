@@ -58,7 +58,12 @@
     "width": 2,
     "height": 2,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "light": {
+      "bright": 30,
+      "dim": 60,
+      "alpha": 0.5
+    }
   },
   "items": [
     {
@@ -135,7 +140,67 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">The fire elemental can move through a space as narrow as 1 inch without expending extra movement to do so, and it can enter a creature's space and stop there. The first time it enters a creature's space on a turn, that creature takes 5 (1d10) Fire damage.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "fire-form",
+            "type": "CarriedArea",
+            "data": {
+              "label": "Fire Form",
+              "area": {
+                "shape": "emanation",
+                "size": {
+                  "value": 0,
+                  "unit": "ft"
+                },
+                "persistence": {
+                  "includesSpace": true,
+                  "triggers": [
+                    {
+                      "on": [
+                        "area.entered"
+                      ],
+                      "once": "turn",
+                      "mover": "anchor",
+                      "action": {
+                        "schemaVersion": 1,
+                        "id": "action:srd-fire-form",
+                        "label": "Fire Form",
+                        "costs": {
+                          "allOf": []
+                        },
+                        "damage": [
+                          {
+                            "id": "damage-1",
+                            "expression": {
+                              "type": "dice",
+                              "number": 1,
+                              "faces": 10
+                            },
+                            "damageType": "fire",
+                            "provenance": "additional"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "fire-form-occupancy-enter",
+            "type": "Modifier",
+            "data": {
+              "domains": [
+                "occupancy.enter"
+              ],
+              "modifierType": "untyped",
+              "value": 1
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -151,9 +216,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "\"damage\" is passive or triggered: not automated"
-            ]
+            "notes": []
           }
         }
       }
@@ -167,7 +230,17 @@
       "system": {
         "active": true,
         "description": "<p>The fire elemental sheds Bright Light in a 30-foot radius and Dim Light for an additional 30 feet.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "illumination-light",
+            "type": "GrantLight",
+            "data": {
+              "bright": 30,
+              "dim": 60
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -462,7 +535,6 @@
       "conversion": {
         "notes": [
           "Fire Aura: activation: turnEnd is not an action-economy cost",
-          "Fire Form: \"damage\" is passive or triggered: not automated",
           "Water Susceptibility: \"Cold Damage\" is passive or triggered: not automated"
         ]
       }

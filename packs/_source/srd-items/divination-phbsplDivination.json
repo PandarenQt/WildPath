@@ -17,7 +17,8 @@
         "component:verbal",
         "component:somatic",
         "component:material",
-        "component:costly-material"
+        "component:costly-material",
+        "ritual"
       ],
       "costs": {
         "allOf": [

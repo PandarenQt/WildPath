@@ -7,7 +7,25 @@
   "system": {
     "active": true,
     "description": "<p>You can call on the forces of nature to reveal certain strengths and weaknesses of your prey. While a creature is marked by your <em>Hunter's Mark</em>, you know whether that creature has any Immunities, Resistances, or Vulnerabilities, and if the creature has any, you know what they are.</p>",
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "hunters-lore-reveal",
+        "type": "Reveal",
+        "predicate": {
+          "equals": {
+            "path": "reveal.fromBearer.hunters-mark",
+            "value": true
+          }
+        },
+        "data": {
+          "details": [
+            "damage"
+          ],
+          "toBearer": true
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

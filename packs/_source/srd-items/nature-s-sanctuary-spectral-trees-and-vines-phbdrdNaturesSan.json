@@ -37,102 +37,150 @@
         "size": {
           "value": 15,
           "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 10
+          },
+          "concentration": false,
+          "affects": "allies",
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-nature-s-sanctuary-spectral-trees-and-vines:lasting",
+                "label": "Nature's Sanctuary",
+                "costs": {
+                  "allOf": []
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "coverHalf",
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-2",
+                    "type": "effect",
+                    "name": "Nature's Ward: Arid",
+                    "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "nature-s-ward-arid-1",
+                        "type": "GrantResistance",
+                        "data": {
+                          "damageTypes": [
+                            "fire"
+                          ]
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-3",
+                    "type": "condition",
+                    "conditionId": "coverHalf",
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-4",
+                    "type": "effect",
+                    "name": "Nature's Ward: Polar",
+                    "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "nature-s-ward-polar-1",
+                        "type": "GrantResistance",
+                        "data": {
+                          "damageTypes": [
+                            "cold"
+                          ]
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-5",
+                    "type": "condition",
+                    "conditionId": "coverHalf",
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-6",
+                    "type": "effect",
+                    "name": "Nature's Ward: Temperate",
+                    "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "nature-s-ward-temperate-1",
+                        "type": "GrantResistance",
+                        "data": {
+                          "damageTypes": [
+                            "lightning"
+                          ]
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-7",
+                    "type": "condition",
+                    "conditionId": "coverHalf",
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  },
+                  {
+                    "id": "effect-8",
+                    "type": "effect",
+                    "name": "Nature's Ward: Tropical",
+                    "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "nature-s-ward-tropical-1",
+                        "type": "GrantResistance",
+                        "data": {
+                          "damageTypes": [
+                            "poison"
+                          ]
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "endsWhen": "sourceIncapacitated"
         }
       },
-      "effects": [
-        {
-          "id": "effect-1",
-          "type": "condition",
-          "conditionId": "coverHalf"
-        },
-        {
-          "id": "effect-2",
-          "type": "effect",
-          "name": "Nature's Ward: Arid",
-          "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
-          "ruleElements": [
-            {
-              "schemaVersion": 1,
-              "id": "nature-s-ward-arid-1",
-              "type": "GrantResistance",
-              "data": {
-                "damageTypes": [
-                  "fire"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "id": "effect-3",
-          "type": "condition",
-          "conditionId": "coverHalf"
-        },
-        {
-          "id": "effect-4",
-          "type": "effect",
-          "name": "Nature's Ward: Polar",
-          "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
-          "ruleElements": [
-            {
-              "schemaVersion": 1,
-              "id": "nature-s-ward-polar-1",
-              "type": "GrantResistance",
-              "data": {
-                "damageTypes": [
-                  "cold"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "id": "effect-5",
-          "type": "condition",
-          "conditionId": "coverHalf"
-        },
-        {
-          "id": "effect-6",
-          "type": "effect",
-          "name": "Nature's Ward: Temperate",
-          "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
-          "ruleElements": [
-            {
-              "schemaVersion": 1,
-              "id": "nature-s-ward-temperate-1",
-              "type": "GrantResistance",
-              "data": {
-                "damageTypes": [
-                  "lightning"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "id": "effect-7",
-          "type": "condition",
-          "conditionId": "coverHalf"
-        },
-        {
-          "id": "effect-8",
-          "type": "effect",
-          "name": "Nature's Ward: Tropical",
-          "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
-          "ruleElements": [
-            {
-              "schemaVersion": 1,
-              "id": "nature-s-ward-tropical-1",
-              "type": "GrantResistance",
-              "data": {
-                "damageTypes": [
-                  "poison"
-                ]
-              }
-            }
-          ]
-        }
-      ],
       "configuration": [
         {
           "id": "effect-choice",
@@ -214,7 +262,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: what else its description says is by hand"
+        ]
       }
     }
   }

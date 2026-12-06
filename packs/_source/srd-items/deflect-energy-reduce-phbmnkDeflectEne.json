@@ -64,6 +64,272 @@
             ]
           }
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "zero-redirect-melee",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.reduced",
+          "match": {
+            "phase": "interrupt",
+            "tagsAll": [
+              "melee"
+            ]
+          },
+          "triggerPredicate": {
+            "all": [
+              {
+                "atMost": {
+                  "path": "event.data.reducers.{self}.to",
+                  "value": 0
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.reducers.{self}.actionId",
+                  "value": "action:srd-deflect-energy-reduce"
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-deflect-energy-redirect-melee",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "monk-s-focus",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "save": {
+              "ability": "agility",
+              "dc": {
+                "valueExpression": {
+                  "type": "add",
+                  "terms": [
+                    {
+                      "type": "constant",
+                      "value": 8
+                    },
+                    {
+                      "type": "proficiency-bonus"
+                    },
+                    {
+                      "type": "ability-modifier",
+                      "ability": "wits"
+                    }
+                  ]
+                }
+              }
+            },
+            "damage": [
+              {
+                "id": "damage-1",
+                "expression": {
+                  "type": "add",
+                  "terms": [
+                    {
+                      "type": "table",
+                      "key": {
+                        "type": "class-level",
+                        "class": "monk"
+                      },
+                      "rows": {
+                        "1": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 6
+                        },
+                        "5": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 8
+                        },
+                        "11": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 10
+                        },
+                        "17": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 12
+                        }
+                      }
+                    },
+                    {
+                      "type": "ability-modifier",
+                      "ability": "agility"
+                    }
+                  ]
+                },
+                "damageType": "acid",
+                "provenance": "additional",
+                "saveOutcomePolicy": {
+                  "success": "none",
+                  "failure": "full"
+                },
+                "damageTypeFrom": "event"
+              }
+            ],
+            "label": "Deflect Energy (Redirect)",
+            "targetChoice": {
+              "from": "creatures",
+              "range": 5,
+              "eligible": {
+                "equals": {
+                  "path": "seenBySource",
+                  "value": true
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "zero-redirect-ranged",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.reduced",
+          "match": {
+            "phase": "interrupt",
+            "tagsAll": [
+              "ranged"
+            ]
+          },
+          "triggerPredicate": {
+            "all": [
+              {
+                "atMost": {
+                  "path": "event.data.reducers.{self}.to",
+                  "value": 0
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.reducers.{self}.actionId",
+                  "value": "action:srd-deflect-energy-reduce"
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-deflect-energy-redirect-ranged",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "monk-s-focus",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "special"
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "save": {
+              "ability": "agility",
+              "dc": {
+                "valueExpression": {
+                  "type": "add",
+                  "terms": [
+                    {
+                      "type": "constant",
+                      "value": 8
+                    },
+                    {
+                      "type": "proficiency-bonus"
+                    },
+                    {
+                      "type": "ability-modifier",
+                      "ability": "wits"
+                    }
+                  ]
+                }
+              }
+            },
+            "damage": [
+              {
+                "id": "damage-1",
+                "expression": {
+                  "type": "add",
+                  "terms": [
+                    {
+                      "type": "table",
+                      "key": {
+                        "type": "class-level",
+                        "class": "monk"
+                      },
+                      "rows": {
+                        "1": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 6
+                        },
+                        "5": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 8
+                        },
+                        "11": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 10
+                        },
+                        "17": {
+                          "type": "dice",
+                          "number": 2,
+                          "faces": 12
+                        }
+                      }
+                    },
+                    {
+                      "type": "ability-modifier",
+                      "ability": "agility"
+                    }
+                  ]
+                },
+                "damageType": "acid",
+                "provenance": "additional",
+                "saveOutcomePolicy": {
+                  "success": "none",
+                  "failure": "full"
+                },
+                "damageTypeFrom": "event"
+              }
+            ],
+            "label": "Deflect Energy (Redirect)",
+            "targetChoice": {
+              "from": "creatures",
+              "range": 60,
+              "eligible": {
+                "equals": {
+                  "path": "seenBySource",
+                  "value": true
+                }
+              }
+            }
+          }
+        }
       }
     ]
   },

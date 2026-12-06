@@ -94,15 +94,31 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
+        },
+        {
+          "id": "damage-type-1",
+          "type": "damage-type",
+          "label": "Damage type",
+          "required": true,
+          "allowedDamageTypes": [
+            "acid",
+            "cold",
+            "fire",
+            "lightning",
+            "poison"
+          ],
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "minutes"
-        }
-      },
       "metadata": {
         "spellLevel": 2,
         "spellLists": [
@@ -111,7 +127,174 @@
           "wizard"
         ]
       },
-      "label": "Dragon's Breath (Cast)"
+      "label": "Dragon's Breath (Cast)",
+      "range": {
+        "type": "touch",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1,
+        "notHostile": true,
+        "selfIfNone": true
+      },
+      "effects": [
+        {
+          "id": "dragons-breath",
+          "type": "effect",
+          "name": "Dragon's Breath",
+          "img": "icons/creatures/abilities/dragon-fire-breath-orange.webp",
+          "ruleElements": [],
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "grantedActions": [
+            {
+              "name": "Dragon's Breath (Exhale)",
+              "type": "action",
+              "img": "icons/creatures/abilities/dragon-fire-breath-orange.webp",
+              "system": {
+                "description": "<p>You touch one willing creature, and choose Acid, Cold, Fire, Lightning, or Poison. Until the spell ends, the target can take a Magic action to exhale a 15-foot Cone. Each creature in that area makes a Dexterity saving throw, taking 3d6 damage of the chosen type on a failed save or half as much damage on a successful one.</p><p><strong>Using a Higher-Level Spell Slot. </strong>The damage increases by 1d6 for each spell slot level above 2.</p>",
+                "ruleElements": [],
+                "definition": {
+                  "schemaVersion": 1,
+                  "id": "action:srd-dragon-s-breath-exhale",
+                  "tags": [
+                    "spell",
+                    "school:transmutation",
+                    "spell:dragons-breath",
+                    "damage:{{damage-type-1}}"
+                  ],
+                  "costs": {
+                    "allOf": [
+                      {
+                        "capability": "action",
+                        "amount": 1
+                      }
+                    ]
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "area"
+                  },
+                  "area": {
+                    "shape": "cone",
+                    "size": {
+                      "value": 15,
+                      "unit": "ft"
+                    }
+                  },
+                  "save": {
+                    "ability": "agility",
+                    "dc": {
+                      "valueExpression": {
+                        "type": "add",
+                        "terms": [
+                          {
+                            "type": "constant",
+                            "value": 8
+                          },
+                          {
+                            "type": "proficiency-bonus"
+                          },
+                          {
+                            "type": "spellcasting-modifier"
+                          }
+                        ]
+                      },
+                      "fromSource": true
+                    }
+                  },
+                  "damage": [
+                    {
+                      "id": "damage-1",
+                      "expression": {
+                        "type": "table",
+                        "key": {
+                          "type": "constant",
+                          "value": "{{spell-slot}}"
+                        },
+                        "default": {
+                          "type": "dice",
+                          "number": 3,
+                          "faces": 6
+                        },
+                        "rows": {
+                          "2": {
+                            "type": "dice",
+                            "number": 3,
+                            "faces": 6
+                          },
+                          "3": {
+                            "type": "dice",
+                            "number": 4,
+                            "faces": 6
+                          },
+                          "4": {
+                            "type": "dice",
+                            "number": 5,
+                            "faces": 6
+                          },
+                          "5": {
+                            "type": "dice",
+                            "number": 6,
+                            "faces": 6
+                          },
+                          "6": {
+                            "type": "dice",
+                            "number": 7,
+                            "faces": 6
+                          },
+                          "7": {
+                            "type": "dice",
+                            "number": 8,
+                            "faces": 6
+                          },
+                          "8": {
+                            "type": "dice",
+                            "number": 9,
+                            "faces": 6
+                          },
+                          "9": {
+                            "type": "dice",
+                            "number": 10,
+                            "faces": 6
+                          }
+                        }
+                      },
+                      "damageType": "{{damage-type-1}}",
+                      "provenance": "spell-base",
+                      "saveOutcomePolicy": {
+                        "success": "half",
+                        "failure": "full"
+                      }
+                    }
+                  ],
+                  "metadata": {
+                    "followUp": true,
+                    "spellLevel": 2,
+                    "spellLists": [
+                      "draconic",
+                      "sorcerer",
+                      "wizard"
+                    ],
+                    "castLevel": "{{spell-slot}}"
+                  },
+                  "label": "Dragon's Breath (Exhale)"
+                }
+              }
+            }
+          ]
+        }
+      ]
     },
     "ruleElements": []
   },
@@ -129,10 +312,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand"
-        ]
+        "notes": []
       }
     }
   }

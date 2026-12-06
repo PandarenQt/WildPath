@@ -14,6 +14,8 @@ test("a Spell Scroll casts its spell at its own level, with no slot, and the scr
   const bolt = scrollDefinition({id: "action:bolt", tags: ["spell"], attack: {type: "ranged", statistic: "spell"}, configuration: []});
   assert.deepEqual([spellLevelOf(bolt), bolt.attack.fixedBonus], [0, 5], "a cantrip: +5");
   assert.equal(spellLevelOf({configuration: fireball.configuration}), 3, "the lowest its slot names");
+  assert.equal(spellLevelOf({metadata: {spellLevel: null}, configuration: [{id: "spell-slot", levelByResourceId: {"spell-slot": {6: 6, 7: 7}}}]}),
+    6, "a null spellLevel falls to its slot choice, read in Foundry's nested shape");
   const data = scrollItemData({name: "Fireball", img: "x.webp", system: {definition: fireball, description: "<p>Boom</p>"}});
   assert.deepEqual([data.name, data.type, data.flags.wildpath.grantedActions[0].name], ["Spell Scroll (Fireball)", "gear", "Fireball (Scroll)"]);
 });

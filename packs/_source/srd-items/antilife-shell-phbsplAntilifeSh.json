@@ -36,23 +36,50 @@
         "size": {
           "value": 10,
           "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 600
+          },
+          "concentration": true,
+          "bars": {
+            "who": {
+              "not": {
+                "oneOf": {
+                  "path": "actor.system.details.type",
+                  "values": [
+                    "construct",
+                    "undead"
+                  ]
+                }
+              }
+            },
+            "moves": [
+              "voluntary",
+              "forced"
+            ],
+            "way": "both",
+            "attacks": {
+              "all": [
+                {
+                  "tagsAny": [
+                    "range:reach"
+                  ]
+                },
+                {
+                  "notTagsAny": [
+                    "range:reach-long",
+                    "spell"
+                  ]
+                }
+              ]
+            },
+            "pressed": "ends"
+          },
+          "triggers": []
         }
       },
-      "effects": [
-        {
-          "id": "effect-1",
-          "type": "effect",
-          "name": "Antilife Shell",
-          "img": "icons/magic/control/silhouette-hold-beam-blue.webp",
-          "ruleElements": [],
-          "duration": {
-            "value": 3600,
-            "units": "seconds",
-            "expiry": "turnStart"
-          },
-          "concentration": true
-        }
-      ],
       "configuration": [
         {
           "id": "spell-slot",
@@ -127,9 +154,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: \"Antilife Shell\" marks its creature only; its rules are by hand"
-        ]
+        "notes": []
       }
     }
   }

@@ -3,10 +3,10 @@ import {movementMessage, refusalMessage} from "../helpers/refusal-messages.mjs";
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
-import {combatOf} from "../adapters/foundry-v14-creature-tokens.mjs";
-import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
+import {combatOf, combatTurnContext, creatureTokens, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {WILDPATH} from "../config.mjs";
-import {actionTags, rollModesFromRuleElements} from "../helpers/rule-elements.mjs";
+import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../helpers/rule-elements.mjs";
 import {createFoundryDigitalRollProvider} from "../adapters/foundry-digital-roll-provider.mjs";
 import {createFoundryV14DocumentPersistenceAdapter, foldArrayElementUpdates} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {closeFoundryPrompt, createFoundryV14PromptAdapter, setPassBackAvailable} from "../adapters/foundry-v14-prompt-adapter.mjs";
@@ -15,69 +15,76 @@ import {
   createFoundryV14ResolutionSocketAdapter,
   foundryUserDirectory
 } from "../adapters/foundry-v14-resolution-socket-adapter.mjs";
-import {createFoundryV14TacticalGridAdapter} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {brokenConcentrationTargets, outcomeTargets, pushable, rolledTargets} from "../helpers/forced-movement.mjs";
 import {createFoundryV14UserQueryTransport} from "../adapters/foundry-v14-user-query-transport.mjs";
 import {createDisclosureRoutedTransport} from "../adapters/disclosure-routed-transport.mjs";
 import {createFoundryV14ChatCardAdapter} from "../adapters/foundry-v14-chat-card-adapter.mjs";
-import {createFoundryReactionProvider, relationsToSource} from "../adapters/foundry-v14-reaction-provider.mjs";
+import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "../adapters/foundry-v14-reaction-provider.mjs";
+import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
-import {foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaFieldsCenter, createFoundryPersistentAreas, ownArea, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
+import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, requiresContext} from "../helpers/combat.mjs";
-import {createFoundryTeleports, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
-import {alliedTokens, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, helpedByAlly} from "../adapters/foundry-v14-auras.mjs";
+import {NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
+import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
+import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, helpedByAlly} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
-import {AUTOMATION_QUERY, breatheAgain, createFoundryAutomationDispatcher} from "../adapters/foundry-v14-automation-dispatcher.mjs";
+import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDispatcher, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
 import {createFoundryForcedMovement, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
+import {createFoundryGmPrompts, GM_PROMPT_QUERY} from "../adapters/foundry-v14-gm-prompts.mjs";
 import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
+import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
+import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
-import {attackSight} from "../adapters/foundry-v14-senses.mjs";
-import {fearContext} from "../adapters/foundry-v14-fear.mjs";
-import {COVER_BONUS, coverBetween, foundrySightCollision} from "../adapters/foundry-v14-cover.mjs";
+import {attackSight, closeCombatContext, ineligibleTarget, placeContext} from "../adapters/foundry-v14-senses.mjs";
+import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
+import {COVER_BONUS, COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "../adapters/foundry-v14-cover.mjs";
 
-/** On the Ethereal Plane (Etherealness, Blink). */
-const ethereal = creature => Boolean(creature?.statuses?.has?.("ethereal"));
+/** Whether a creature's Token fails its Action's `targeting.eligible` (ineligibleTarget). */
+const ineligible = (definition, token, sourceToken) => ineligibleTarget(definition?.targeting?.eligible, token, sourceToken);
 
 /**
  * The cover `targetToken` has against an Action of `sourceToken` (2024): from its corners, or from an area's point of
  * origin (a radial area's first point; a cone or line starts at the caster). "none" without walls to test (no canvas).
- * `noCover`: a lasting area's or aura's own trigger (Q37), which no wall or creature covers against; only a creature's own
- * Total Cover (a swallowed creature's) still keeps it out (Q103 default).
+ * `noCover`: a lasting area's or aura's own trigger (Q37), or a GM card's entry on creatures the GM chose, which no wall
+ * or creature covers against; only a creature's own Total Cover (a swallowed creature's) still keeps it out (Q103
+ * default). `item`: the Action's Item, whose own `cover.ignored` Modifiers count for it alone (Sacred Flame's save).
+ * `coverSource`: the Token its walls and creatures between are judged from instead (an anchored burst's centre, the
+ * dispatcher's `coverFrom`), which has none against itself.
  */
-export function actionCover({definition, sourceToken, targetToken, points=[], noCover=false}) {
-  if ( !sourceToken || !targetToken || (targetToken.id === sourceToken.id) ) return "none";
-  // Its own cover condition (a swallowed creature's Total Cover), else none; the walls' if better. Cover the source gave it
-  // is none against the source itself (the worm that swallowed it).
-  const statuses = targetToken.actor?.statuses;
-  const given = sourceToken.actor ? conditionsFrom(targetToken.actor, sourceToken.actor) : {};
-  const own = ["coverTotal", "coverThreeQuarters", "coverHalf"].find(status => statuses?.has?.(status) && !given[status]);
-  const held = own ? {coverTotal: "total", coverThreeQuarters: "threeQuarters", coverHalf: "half"}[own] : "none";
+export function actionCover({definition, sourceToken, targetToken, points=[], noCover=false, item=null, coverSource=null}) {
+  if ( !sourceToken || !targetToken || (targetToken.id === (coverSource ?? sourceToken).id) ) return "none";
+  // Its own cover condition (a swallowed creature's Total Cover: heldCover), else none; the walls' if better.
+  const held = heldCover(targetToken, sourceToken);
   if ( noCover ) return (held === "total") ? "total" : "none";
   const collides = foundrySightCollision(targetToken.parent);
-  const order = ["none", "half", "threeQuarters", "total"];
   let cover = held;
   if ( collides && (held !== "total") ) {
     const origin = ((definition?.targeting?.type === "area") && (definition.area?.shape === "radial") && points[0]) ? points[0] : null;
-    const walls = coverBetween({source: origin ? null : sourceToken, origin, target: targetToken, collides});
-    cover = order.indexOf(walls) >= order.indexOf(held) ? walls : held;
+    const walls = coverBetween({source: origin ? null : (coverSource ?? sourceToken), origin, target: targetToken, collides});
+    cover = COVER_ORDER.indexOf(walls) >= COVER_ORDER.indexOf(held) ? walls : held;
   }
-  // Cover its attacker's rules ignore (`cover.ignored` Modifiers, by the Action's tags): 1 Half Cover (2024 Wand of the War
-  // Mage's spell attacks), 2 Three-Quarters Cover too.
+  // Cover its attacker's rules ignore (`cover.ignored` Modifiers, by the Action's tags, and the Action Item's own): 1 Half
+  // Cover (2024 Wand of the War Mage's spell attacks), 2 Three-Quarters Cover too (Sharpshooter; Sacred Flame's own).
   // Its tags with its attack's type and statistic (Sharpshooter: a ranged weapon attack).
   const tags = [...actionTags(definition), definition?.attack?.type, definition?.attack?.statistic].filter(Boolean);
-  const ignored = Math.trunc(Number(sourceToken.actor?.getStatistic?.("cover.ignored", {tags})?.totalModifier) || 0);
+  const ignored = Math.trunc(Number(sourceToken.actor?.getStatistic?.("cover.ignored", {item, tags})?.totalModifier) || 0);
   return (((ignored >= 1) && (cover === "half")) || ((ignored >= 2) && (cover === "threeQuarters"))) ? "none" : cover;
 }
 import {createFoundryWeaponMastery} from "../adapters/foundry-v14-weapon-mastery.mjs";
 import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
-import {consumeScrollOf} from "../helpers/spell-scrolls.mjs";
+import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
+import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
+import {placeReactionAim} from "../applications/area-placement.mjs";
+import {partyMembers} from "../applications/party-rest.mjs";
 import {createFoundryContagions} from "../adapters/foundry-v14-contagions.mjs";
 import {
   buildFoundryMovementCompletion,
@@ -90,19 +97,21 @@ import {
   clonePlainData,
   sanitizeActionIntentPayload
 } from "../helpers/multiplayer-authority.mjs";
-import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, castLevelOf, startsConcentration}
-  from "../helpers/action-definitions.mjs";
-import {publicName, tokenRef} from "../helpers/entity-refs.mjs";
-import {completedTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, castLevelOf, controllerPaid,
+  startsConcentration} from "../helpers/action-definitions.mjs";
+import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
+import {completedTargetRefs, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
+import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {conditionsFrom, creatureRefs, effectAddedDice, effectsFrom, revealedTo} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
-import {isUnprepared} from "../helpers/spellcasting.mjs";
+import {hitDieContext, isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
 
 export {conditionsFrom, revealedTo};
-import {commonAction, commonActionId} from "../helpers/common-actions.mjs";
+import {commonAction, commonActionId, effectGroupKey} from "../helpers/common-actions.mjs";
 import {
   actionCombatStatistics,
   attackAbility,
@@ -117,8 +126,8 @@ import {
 } from "../helpers/combat-statistics.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
-import {resolveActorResourcePayment} from "./resource-resolver.mjs";
-import {resolveActionConfiguration} from "../helpers/action-configuration.mjs";
+import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
+import {configurationDeclined, resolveActionConfiguration} from "../helpers/action-configuration.mjs";
 import {zeroHpFor, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
 export {zeroHpFor};
 import {evaluatePredicate} from "../helpers/predicates.mjs";
@@ -162,7 +171,7 @@ export function registerFoundryV14MultiplayerResolution({
       + "(prompt answers, roll results) cannot be sent from this client and will fail closed.");
   }
   // An Action's rolls and a sheet roll (requestRoll, below) share these: one dice policy, one roll prompt.
-  const promptPorts = [createFoundryV14PromptAdapter()];
+  const promptPorts = [createFoundryV14PromptAdapter({placeAim: placeReactionAim})];
   const rollProviders = [createFoundryDigitalRollProvider(), createPhysicalDiceProvider()];
   const rollContext = dicePolicyRollContext(game);
   const coordinator = createMultiplayerActionCoordinator({
@@ -191,9 +200,34 @@ export function registerFoundryV14MultiplayerResolution({
     }),
     notify: event => notifyMultiplayerFailure(event, {logger}),
     publishResult: createFoundryV14ChatCardAdapter({game}),
-    afterCompleted: async event => {
+    // A reaction's own push (Gathered Swarm's aimed move): only its state, so its landing is its own (`input.pushTo`).
+    afterChildCompleted: async ({resolutionId, state, actor, initiatorUserId}) => {
+      await pushes.afterResolution({state});
+      // The Exhaustion 6 it gave dies as it completes, not when its parent does: a parent it stops never completes.
+      await dying.settleDeaths([]);
+      // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
+      await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game});
+      // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
+      // goes on meanwhile.
+      raiseActionPoolChanges({resolutionId, state}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
+        ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
+      // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
+      await releaseHeldSpell({options: {actor}, state});
+    },
+    // Once its parent resumed (the attack it answers judged again): its creature's `action.cast` (Shield) and
+    // `action.completed` Triggers (Beguiling Magic) and the Actions it uses (Glorious Defense's attack after a miss), not
+    // awaited: they may wait on a prompt.
+    afterChildResumed: ({resolutionId, state, parent, actor, initiatorUserId}) => {
+      reportReactionCompleted({resolutionId, state, parent, actor, initiatorUserId}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
+        .catch(error => logger.warn("Wild Path | A reaction's follow-up failed", error));
+    },
+    afterCompleted: async completed => {
+      const event = {...completed, options: configuredOptions(completed)};
       // First, so the area or summon this Action leaves is not among what it ends.
       await endEarlierConcentration(event);
+      await endReplacedEffects(event, {game});
+      // What its area reaches that a lasting area is ended by (fire burning Web), before its own area is made.
+      await areas.reach(event);
       await areas.create(event);
       await areas.afterResolution(event);
       const killed = await dying.afterResolution(event);
@@ -208,50 +242,67 @@ export function registerFoundryV14MultiplayerResolution({
       if ( event.state?.actionDefinition?.scroll ) {
         if ( event.options?.action ) await consumeScrollOf(event.options.action);
       }
+      // A spell cast into gear is held there; one cast from it leaves it.
+      await storeHeldSpell(event);
+      await releaseHeldSpell(event);
       await pushes.afterResolution(event);
+      // Its `fall`: the creatures it acts on drop into the opening below them.
+      await falling.afterResolution(event);
       await areas.move(event);
       await teleports.afterResolution(event);
       await masteries.afterResolution(event);
       await endEffectsWhenAttacked(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await spendDecoys(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
-      await endEffectsOnTargets(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
+      await endEffectsOnTargets(event, {fromUuid: globalThis.fromUuid ?? (() => null), endArea: region => areas.end(region),
+        endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds), dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds)});
       await endEffectsWhenSaved(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenDamaged(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
+      await endEffectsWhenHealed(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
+      await endEffectsOnActing(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       // A ward that kept a creature up (Death Ward) ends; a phase that did (a mythic creature's) begins.
       for ( const record of event.state?.results?.zeroHp ?? [] ) {
         if ( record.kept && record.effectUuid ) await (await globalThis.fromUuid?.(record.effectUuid))?.delete?.();
         if ( record.kept && record.flag && record.actorUuid ) await beginPhase(await globalThis.fromUuid?.(record.actorUuid), record, {game});
       }
       await endEffectsWhenChecked(event.options?.actor, event.state?.input?.check ?? null);
-      await endEffectsWhenEscaped(event);
+      await endEffectsWhenEscaped(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
       await recordSlotSpell(event, {game});
       await recordCastLevel(event);
       await recordAttackTurn(event, {game});
+      await recordAttackHostility(event, {game, fromUuid: globalThis.fromUuid ?? (() => null)});
       await recordDrawnTurn(event, {game});
       await recordMagicTurn(event, {game});
       await recordQuickened(event, {game});
       await markCasterConcentration(event, {game});
       // Last, once all it sustains exists.
       await endLostConcentration(event, {game});
-      // Then the Actions its drawn options use (Eye Rays' ray), and its creature's own follow-ups (`action.completed`
-      // Triggers: Beguiling Magic) for an Action a user used. Not awaited: they may wait on a prompt, which must not hold
-      // up this Action's own steps.
-      void reportActionCompleted(event, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
-        .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.ActionCompleted")
-          ?? "ActionCompleted"}, error));
+      await endBrokenConcentration(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
+      // Then what ends with each creature it killed (its Tokens that leave, the effects and areas that end with it): before
+      // the follow-ups below, which are not awaited and may wait on a prompt, so a Trigger of theirs aimed at a killed
+      // creature whose Token leaves finds none.
+      await dying.settleDeaths(killed);
+      // Its `gmPrompt` card, once its killed creatures' leaving Tokens are gone (they get no button).
+      await gmPrompts.afterResolution(event);
+      // Its item rows (an Item destroyed or dropped), once every step above has read the Items as they were, before the
+      // Triggers below start.
+      await applyItemOutcomes(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
+      // Then the Actions its drawn options use and its creature's own Triggers, not awaited; its creature is held until
+      // those Actions have run (`holdUntil`).
+      return actionCompletedFollowUps(event, {automation, fromUuid: globalThis.fromUuid ?? (() => null),
+        onError: error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.ActionCompleted")
+          ?? "ActionCompleted"}, error)});
     },
-    afterCancelled: async event => {
-      await afterCountered(event, {game});
-      await noteCancelledByGM(event, {game});
-    },
+    afterCancelled: event => afterActionCancelled(event, {game, automation, fromUuid: globalThis.fromUuid ?? (() => null),
+      onError: error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.ActionCompleted")
+        ?? "ActionCompleted"}, error)}),
     logger
   });
   const registration = coordinator.register();
   // Lasting areas: Regions created by completed area Actions, whose triggers resolve as authority Actions.
   const areas = createFoundryPersistentAreas({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? null,
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort}),
-    // Built below; only called once an area's budget is spent.
-    dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds)});
+    // Built below; only called once a carried area's spell ends (dispelled, or its budget spent).
+    dismissSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds)});
   // A Player who disconnects mid-resolution cannot answer; the authority routes their requests again (GM fallback).
   // Once they are back, the GM's prompt for such a request can pass it back to them.
   // Once they are back and their client listens (its CLIENT_READY, `onClientReady`), the GM's prompt for such a request
@@ -277,37 +328,122 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("canvasReady", trackTokenEffects);
   globalThis.Hooks?.on?.("combatStart", trackTokenEffects);
   trackTokenEffects();
+  // A creature's own carried areas (CarriedArea rules: a gibbering mouther's Aberrant Ground): the active GM keeps each of
+  // its Tokens' Regions to what its Items and effects carry (areas.ownAreas, which only the active GM runs), as a Token is
+  // placed or hidden, as an Item or effect of its creature changes, and for the viewed Scene and each combat's Scene.
+  const ownAreasOf = tokens => {
+    for ( const token of tokens ) void areas.ownAreas(token).catch(error => gmNotice("WILDPATH.NOTICE.StepFailed",
+      {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.OwnAreas") ?? "OwnAreas"}, error));
+  };
+  const ownAreasOnScenes = () => {
+    const scenes = new Set([game.scenes?.viewed, ...(game.combats?.contents ?? []).map(combat => combat.scene)].filter(Boolean));
+    for ( const scene of scenes ) ownAreasOf(scene.tokens);
+  };
+  globalThis.Hooks?.on?.("canvasReady", ownAreasOnScenes);
+  globalThis.Hooks?.on?.("combatStart", ownAreasOnScenes);
+  ownAreasOnScenes();
+  globalThis.Hooks?.on?.("createToken", token => ownAreasOf([token]));
+  globalThis.Hooks?.on?.("updateToken", (token, changed) => { if ( changed && ("hidden" in changed) ) ownAreasOf([token]); });
+  for ( const hook of ["createItem", "updateItem", "deleteItem"] ) {
+    globalThis.Hooks?.on?.(hook, item => ownAreasOf(creatureTokens(item.parent)));
+  }
+  for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] ) {
+    globalThis.Hooks?.on?.(hook, effect => ownAreasOf(creatureTokens((effect.parent?.documentName === "Item") ? effect.parent.parent : effect.parent)));
+  }
   // An effect whose duration runs out is deleted by V14 itself (CONFIG.ActiveEffect.expiryAction "delete", wildpath.mjs).
   globalThis.Hooks?.on?.("deleteRegion", region => areas.onRegionDeleted(region));
+  // A wall section's Token gone (at 0 Hit Points or by hand) opens that section: its walls go.
+  globalThis.Hooks?.on?.("deleteToken", token => void areas.onTokenDeleted(token)
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.OpenSection") ?? "OpenSection"}, error)));
+  // A hold with a body (`metadata.holder`: a Net): its object Token lies on the held creature while the hold lasts, and
+  // destroying it ends the hold (active GM only).
+  const holders = createFoundryHolders({game});
+  const holderFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Holder") ?? "Holder"}, error);
+  // On update too: a status condition's first instance gets its flags (and `holder`) in an update after it is created.
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void holders.onEffectChanged(effect).catch(holderFailed));
+  globalThis.Hooks?.on?.("updateActiveEffect", effect => void holders.onEffectChanged(effect).catch(holderFailed));
+  globalThis.Hooks?.on?.("deleteActiveEffect", effect => void holders.onEffectDeleted(effect).catch(holderFailed));
+  globalThis.Hooks?.on?.("deleteToken", token => void holders.onTokenDeleted(token).catch(holderFailed));
   // The GM dragging a lasting area's Region moves the area itself (its fields follow its cells).
   globalThis.Hooks?.on?.("updateRegion", (region, changed, operation) => void areas.onRegionUpdated(region, changed, operation)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.AreaMove") ?? "AreaMove"}, error)));
+  // World time the GM moves on ages the lasting areas whose clocks count minutes or more, outside their casters' combats.
+  globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => void areas.onWorldTime(dt)
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.AreaClock") ?? "AreaClock"}, error)));
   // Items' and effects' automatic triggers: turns and rests reach them from Combat and Actor#rest.
   const automation = createFoundryAutomationDispatcher({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? null,
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[AUTOMATION_QUERY] = automation.handleQuery;
+  // The GM's Release of a stored cast (Contingency), pressed on another GM's client.
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[RELEASE_QUERY] = automation.handleRelease;
   // An effect that ends runs its own `effect.ended` Triggers (Haste's lethargy); a rollback or replacement is no ending.
-  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void automation.onEffectDeleted(effect, options)
-    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
+  const effectEndedFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed",
+    {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error);
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options, userId) => void automation.onEffectDeleted(effect, options, userId)
+    .catch(effectEndedFailed));
+  // A status its creature newly gains runs that creature's `effect.applied` Triggers (a Flumph's Prone Deficiency).
+  globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void automation.onEffectCreated(effect, options)
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed",
+      {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectApplied") ?? "EffectApplied"}, error)));
+  // An Item deleted ends its effects (an enchantment's run on its creator), with the Item deletion's options: V14 raises
+  // no deleteActiveEffect for the effects of an Item it deletes, so none runs twice. A hand-over is no ending. Nor does
+  // it raise a deleteItem for the Items of a creature it deletes whole: a world Actor, or an unlinked Token's own (a
+  // summon dismissed); a linked Token's Actor stays.
+  const itemsGone = (items, options) => {
+    for ( const item of items ?? [] ) for ( const effect of item.effects ?? [] ) void automation.onEffectDeleted(effect, options)
+      .catch(effectEndedFailed);
+  };
+  globalThis.Hooks?.on?.("deleteItem", (item, options) => itemsGone([item], options));
+  globalThis.Hooks?.on?.("deleteActor", (actor, options) => itemsGone(actor.items, options));
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => { if ( !token.actorLink ) itemsGone(token.actor?.items, options); });
   // World time the GM moves on runs the `time.elapsed` Triggers it covered (Ring of Regeneration), on the active GM.
   globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => void automation.onWorldTime(dt)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Interval") ?? "Interval"}, error)));
   // Dying and death (2024 death saves): after Actions, at turn start, and when Exhaustion reaches 6.
   const dying = createFoundryDying({game, coordinator, logger,
-    resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
-  globalThis.Hooks?.on?.("createActiveEffect", effect => void dying.onEffectChanged(effect));
+    resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort}),
+    // Built below; only called once a death settles.
+    removeTokens: (scene, tokenIds) => summons.dismiss(scene, tokenIds),
+    endWithSource: actor => areas.endWithSource(actor)});
+  globalThis.Hooks?.on?.("createActiveEffect", (effect, options, userId) => void dying.onEffectChanged(effect, options, userId));
   // A creature in the air that gets Prone, or loses its Speed, falls (2024).
-  const falling = createFoundryFalling({game, coordinator, logger,
+  const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null),
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   globalThis.Hooks?.on?.("createActiveEffect", effect => void falling.onEffectCreated(effect)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Fall") ?? "Fall"}, error)));
+  // The GM's decision card (`gmPrompt`): its buttons on a GM's client, a press from another GM's client run here. Its roll and
+  // Open entries (an Action's `opens`) lay out and open the openings through the areas adapter.
+  const gmPrompts = createFoundryGmPrompts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null),
+    resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort}),
+    openings: {roll: (entry, card) => areas.rollOpenings(entry, card), open: (entry, card) => areas.openOpenings(entry, card)}});
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GM_PROMPT_QUERY] = gmPrompts.handleQuery;
+  globalThis.Hooks?.on?.("renderChatMessageHTML", (message, html) => gmPrompts.onRender(message, html));
   // Breathing again gives back the Exhaustion suffocating cost (active GM).
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void ((game.users?.activeGM?.id === game.user?.id) ? breatheAgain(effect) : null));
+  // A possession whose deleting client could not give the body back its Hit Points (it doesn't own it) leaves them in
+  // the operation; the active GM gives them (WildPathActiveEffect._preDeleteOperation).
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => {
+    const left = options?.wildpath?.formLeft?.[effect.id];
+    if ( left && (game.users?.activeGM?.id === game.user?.id) ) void effect.parent?.giveFormBack?.(effect, left)?.catch?.(error =>
+      gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.FormRelease") ?? "FormRelease"}, error));
+  });
+  // A possession that stood its body aside (`inPlace`) another client ended: the active GM puts both back (its own
+  // deletion did so before it was sent, WildPathActiveEffect._preDeleteOperation).
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options, userId) => {
+    if ( (userId !== game.user?.id) && (game.users?.activeGM?.id === game.user?.id) ) void effect.parent?.releasePlace?.(effect)?.catch?.(error =>
+      gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.FormPlace") ?? "FormPlace"}, error));
+  });
   // A change of size (Enlarge/Reduce): its creature's Tokens grow or shrink while it lasts.
   const tokenSize = createFoundryTokenSize({game});
   for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] ) {
     globalThis.Hooks?.on?.(hook, effect => void tokenSize.onEffectChanged(effect)
       .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Size") ?? "Size"}, error)));
+  }
+  // Removed from the scene (a status's `removes`: Trapped): its creature's Tokens and Combatants are hidden while it lasts.
+  const removed = createFoundryRemoved({game});
+  for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] ) {
+    globalThis.Hooks?.on?.(hook, effect => void removed.onEffectChanged(effect)
+      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Removed") ?? "Removed"}, error)));
   }
   // Weapon Mastery that follows an attack (Topple, Graze), each as its own authority Action.
   const masteries = createFoundryWeaponMastery({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null),
@@ -320,19 +456,31 @@ export function registerFoundryV14MultiplayerResolution({
   const contagionStep = step => error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Contagion")
     ?? step}, error);
   globalThis.Hooks?.on?.("createActiveEffect", effect => void contagions.onEffectCreated(effect).catch(contagionStep("Contagion")));
-  globalThis.Hooks?.on?.("deleteActiveEffect", effect => void contagions.onEffectDeleted(effect).catch(contagionStep("Contagion")));
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void contagions.onEffectDeleted(effect, options).catch(contagionStep("Contagion")));
   globalThis.Hooks?.on?.("updateWorldTime", () => void contagions.onWorldTime().catch(contagionStep("Contagion")));
   // A condition's damage at turn start (Bleeding), resolved like any other damage (reactions, rescue, dying).
   const turnDamage = createFoundryTurnDamage({game, coordinator, logger,
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   game.wildpath = {...(game.wildpath ?? {}), dying, turnDamage, endEffectsWhenChecked, contagions};
   // 2024: an Incapacitated creature's concentration ends; everything it sustains ends with it (active GM).
-  globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game)
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game, areas)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EndConcentration") ?? "EndConcentration"}, error)));
-  globalThis.Hooks?.on?.("updateActiveEffect", effect => void dying.onEffectChanged(effect));
+  globalThis.Hooks?.on?.("updateActiveEffect", (effect, _changed, options, userId) => void dying.onEffectChanged(effect, options, userId));
+  // The status watcher (active GM): `statusEnds` and `sourceAway` endings, and the Temporary Hit Points an ending takes back.
+  for ( const [hook, created] of [["createActiveEffect", true], ["deleteActiveEffect", false]] ) {
+    globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game})
+      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
+  }
+  // A finished move ends its creature's `moves` effects (Booming Blade), on the active GM.
+  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void endEffectsWhenMoved(event, {game})
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   // Shared control of companions and summons: ownership follows their controllers (only a GM may change it).
   const companions = createFoundryCompanions({game, fromUuid: globalThis.fromUuid ?? (() => null)});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[COMPANION_QUERY] = companions.handleQuery;
+  // An effect giving control (`metadata.control`: Sway Rats' Swayed) makes its creature its giver's companion while it lasts.
+  const controlStep = error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Control") ?? "Control"}, error);
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void companions.onEffectCreated(effect).catch(controlStep));
+  globalThis.Hooks?.on?.("deleteActiveEffect", effect => void companions.onEffectDeleted(effect).catch(controlStep));
   // Summoned creatures: placed by the GM, controlled by their caster, gone with its concentration or rounds.
   const summons = createFoundrySummons({game, companions, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void summons.onEffectDeleted(effect));
@@ -351,6 +499,9 @@ export function registerFoundryV14MultiplayerResolution({
   const carry = createFoundryCarry({game});
   globalThis.Hooks?.on?.("wildpath.automationEvent", event => void carry.onMovementEvent(event)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error)));
+  // A ram (`occupancy.ram`: a Flaming Sphere rolled into a creature): what its creature carries answers `area.rammed`.
+  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void areas.rammed(event)
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Ram") ?? "Ram"}, error)));
   // Item enchantments (infusions): the active GM puts an Action's effect on the Item it picked.
   const enchantments = createFoundryEnchantments({game, logger});
   // Whoever rolls, every client sees the Combatant update; the active GM dispatches it.
@@ -726,6 +877,12 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
       ?? `Wild Path | Stopped in ${event.area}`);
     return;
   }
+  // The mover's step ended one of its areas (the GM was told as it ended).
+  if ( event.type === "areaPressed" ) {
+    globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.NOTICE.AreaPressed", {name: event.area})
+      ?? `Wild Path | ${event.area}`);
+    return;
+  }
   const error = event.error ?? event.result ?? null;
   if ( !error ) return;
   const reason = error.reason ?? error.code ?? "";
@@ -761,7 +918,7 @@ function checkRollModes(sources) {
 }
 
 export async function foundryActionIntentToStagedOptions({intent={}, senderUserId=null, game=globalThis.game, persistencePort=null,
-  action: authorityAction=null, noCover=false}={}) {
+  action: authorityAction=null, noCover=false, parentArea=null, ownUse=false, item=null, coverFrom=null}={}) {
   // Only what the transport lets through, whoever calls (an internal Action, a test): a field it drops can't be relied on.
   intent = sanitizeActionIntentPayload({intent});
   const actorRef = intent.actorRef ?? intent.actorUuid ?? intent.source?.actorRef ?? intent.source?.uuid ?? null;
@@ -801,28 +958,39 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   catch (error) {
     return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, reason: error.message};
   }
-  const combatStatistics = actionCombatStatistics(actor, actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null})
-    .definition ?? null, {item: action, turn: game.combat?.started ? turnKey(game.combat) : null});
   const definitionResult = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
   const definition = definitionResult.ok ? definitionResult.definition : null;
   // A follow-up of a spell already cast is at the level it was cast at, from its caster's record (never the sender's).
-  const fromCast = castLevelChoices(definition, action, actor);
+  // A Trigger's own Action (Ice Knife's burst) is no spell's, so the spell it follows is its Trigger's Item's.
+  const fromCast = castLevelChoices(definition, action, actor, item);
   if ( fromCast ) intent = {...intent, configuration: {...(intent.configuration ?? {}),
     choices: {...(intent.configuration?.choices ?? {}), ...fromCast}}};
+  // Its configuration as chosen, resolved once: its cast level, and the tags its chosen options add.
+  const configured = (definition && intent.configuration?.choices)
+    ? resolveActionConfiguration({definition, actorSystem, choices: intent.configuration.choices}).configuration ?? null : null;
+  // Its rules see the tags its chosen options add (a focus cast option's `focus:<tool>`), as its completion does.
+  const chosenTags = configured?.effectiveDefinition?.tags;
+  const statisticsDefinition = chosenTags ? {...definition, tags: chosenTags} : definition;
+  const combatStatistics = actionCombatStatistics(actor, statisticsDefinition, {item: action,
+    turn: game.combat?.started ? turnKey(game.combat) : null});
+  // An Action the authority runs (a lasting area it already cast, a Trigger) skips its user's checks; one its creature uses
+  // itself through it (`ownUse`: a drawn ray) is checked for Forbid, its gear, ammunition and Charmed as for a click.
+  const unchecked = Boolean(authorityAction) && !ownUse;
   // What its rules forbid it (`Forbid`): Spell Taxed, Silenced, and its state's (a transformation's spells, Gaseous Form,
-  // Command's Flee, armor it isn't trained with). Its Actions run by the authority (a lasting area it already cast) go on.
-  const forbid = authorityAction ? null : actor.forbiddingRule?.(definition) ?? null;
+  // Command's Flee, armor it isn't trained with), as configured: a Subtle cast has no component a Silence or a hold bars.
+  const forbid = unchecked ? null : actor.forbiddingRule?.(statisticsDefinition) ?? null;
   if ( forbid ) return refused(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", {name: actor.name ?? "", by: forbid.name ?? ""});
   // 2024: a spell of 1st level or higher is cast only while prepared.
   if ( !authorityAction && isUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});
   // What the Action requires of its creature (`requires`: Steady Aim, not moved this turn), and of where its Token stands
-  // (Shadow Stealth: not in Bright Light; `environment.<tag>`), with none when it has no Token; a vehicle's, of the creature
+  // (placeContext: Shadow Stealth, not in Bright Light; Hide, obscured or in cover), with none when it has no Token; a vehicle's, of the creature
   // aboard using it (`aboard.crew`), so the controller is found first: one the sender owns that meets it, if any does.
   const sourceTokenResolution = resolveFoundrySourceToken({actor, source: intent.source ?? {}, game});
   const placeToken = definition?.requires ? (sourceTokenResolution.token ?? null) : null;
-  const place = {...sunlightContext(placeToken), ...environmentContext(placeToken)};
+  const place = placeContext(placeToken);
   const requiresMet = controllerActor => !definition?.requires || evaluatePredicate(definition.requires,
-    {...requiresContext(actor, {game, controller: controllerActor}), ...place, actorSystem, tags: definition.tags ?? []}).ok;
+    {...requiresContext(actor, {game, controller: controllerActor}), ...place, actorSystem, tags: definition.tags ?? [],
+      get eligibleTargetInRange() { return eligibleTargetInRange(definition, placeToken); }}).ok;
   // A companion's Action may also cost the controller commanding it; the sender must own that controller.
   const controller = await foundryActionController({action, actor, intent, sender, game, accepts: requiresMet});
   if ( !controller.ok ) return {ok: false, code: controller.code, reason: controller.reason};
@@ -831,7 +999,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // An Action it replaced (inactive: an Invocation, a Maneuver) is not used.
   if ( !authorityAction && (action.system?.active === false) ) return refused("WILDPATH.LEVELUP.Replaced", {name: action.name ?? ""});
   const grantedBy = action.flags?.wildpath?.grantedBy ? actor.items?.get?.(action.flags.wildpath.grantedBy) : null;
-  if ( !authorityAction && grantedBy && ((grantedBy.system?.active === false) || (grantedBy.system?.attunement === "required")) ) return refused(grantedBy.system?.attunement ? "WILDPATH.REFUSAL.EquipAttune" : "WILDPATH.REFUSAL.Equip", {name: grantedBy.name ?? ""});
+  if ( !unchecked && grantedBy && ((grantedBy.system?.active === false) || (grantedBy.system?.attunement === "required")) ) return refused(grantedBy.system?.attunement ? "WILDPATH.REFUSAL.EquipAttune" : "WILDPATH.REFUSAL.Equip", {name: grantedBy.name ?? ""});
   const defenseKey = combatStatistics.defenseKey;
   if ( !sourceTokenResolution.ok ) return {
     ok: false,
@@ -849,6 +1017,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   catch (error) {
     return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, reason: error.message};
   }
+  // A creature removed from the scene (removedFromScene: Banished in Maze's demiplane) reaches only itself, so nothing it
+  // does places, moves or ends anything there: an area, a teleport, a summon, a moved or dispelled area. Its creature
+  // targets are judged by plane below (OtherPlane), another's enchanted object by enchantedObjectsWithin. shortcut: an
+  // Action changing the scene by another part is not refused; add that part here once one is written. An Action it uses
+  // itself (`ownUse`: a definition's `uses`) is refused too; a lasting area or Trigger the authority runs is not.
+  if ( !unchecked && removedFromScene(actor) && ((definition?.targeting?.type === "area") || definition?.teleport
+    || definition?.summon || definition?.moveArea || intent.dispelArea) ) return refused("WILDPATH.REFUSAL.RemovedFromScene");
   const area = foundryActionArea({action, actor, intent, sourceToken});
   if ( !area.ok ) return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, reason: area.reason};
   const areaMove = definition?.moveArea ? foundryAreaMove({definition, actor, intent, sourceToken}) : null;
@@ -857,6 +1032,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const landing = definition?.teleport ? teleportDestination({token: sourceToken ?? null, point: intent.teleport?.point ?? {x: NaN, y: NaN},
     distance: Number(definition.teleport.distance) || 0}) : null;
   if ( landing && !landing.ok ) return refused(`WILDPATH.TELEPORT.${landing.code}`);
+  // Nor across the edge of a lasting area barring teleports (`bars.moves: ["teleport"]`: Forbiddance), as the client's
+  // placement checked it; the clicked point is never trusted. Unlike reach, an Action the authority runs is barred too.
+  if ( landing?.ok && areaBarsLanding(sourceToken, landing.position, "teleport") ) return refused("WILDPATH.TELEPORT.Barred");
   // Dispel Magic's "magical effect": a lasting spell area chosen in place of a creature, checked to be within its range.
   // It takes one target, a creature or an area.
   const dispelling = definition?.ends?.areas === true;
@@ -884,22 +1062,17 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const systemSnapshots = new Map([[actor, actorSystem]]);
   const targets = [];
   const targetEntries = [];
-  const saveRollModes = {};
-  const saveRollModeSources = {};
+  // Each target's own save (prepareTargetSave), keyed by Token.
+  const saveInput = {};
   // Each target's cover where it changed a roll (shown on the card): an attack's AC, a Dexterity save's bonus.
   const coverByTarget = [];
   // Each target its rules leave untouched by this Action (`Unaffected`), shown on the card.
   const unaffected = [];
-  const saveModifiers = {};
-  const saveDice = {};
-  const saveTotalMinimums = {};
-  // The save each target makes when it may choose (a Grapple's Might or Agility).
-  const saveAbilityByTarget = {};
-  const saveOutcomes = {};
-  const evasionByTarget = {};
-  const legendaryByTarget = {};
+  // Each creature turning this Action on its user (an Unaffected rule's `reflect`), with its chance, for the pipeline.
+  const reflected = [];
   const inspirationByTarget = {};
   const portentByTarget = {};
+  const rollModeOfferByTarget = {};
   // What keeps each target up at 0 Hit Points, and which are hostile to this creature (Dark One's Blessing).
   const zeroHpByTarget = {};
   const hostileKeys = [];
@@ -908,16 +1081,43 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const payers = () => (inspirationPayers ??= monsterRerollPayers(game, sourceToken?.parent ?? null));
   // Allies paying for a target's reroll (Countercharm), committed on like targets.
   const allyPayers = [];
-  const spellDcBonus = (definition?.save && definition.tags?.includes("spell"))
-    ? (Number(actor.getStatistic?.("dc.spell", {item: action, tags: definition.tags ?? []})?.totalModifier) || 0) : 0;
+  const spellDcBonus = spellSaveDcBonus(actor, definition, action);
+  // The level it is cast at (its slot's): an Unaffected rule or an area's bars test it (actionFacts, a spell's only), and
+  // healing bonuses read it (Disciple of Life: 2 + that level).
+  const castLevel = configured?.castingLevel ?? null;
+  // Its targeting as its choices configure it (a scaleTargets level reaching willing creatures from a self spell:
+  // Etherealness at 8th level, Twinned Spell).
+  const configuredTargeting = configured?.effectiveDefinition?.targeting ?? definition?.targeting;
   const ambiguousKeys = new Set();
   // The authority, not the client's selection, decides who a "self" or "no target" Action targets.
   // `targeting.selfIfNone`: its user when the client chose no creature (a potion drunk unless given to another).
-  const targetingType = definition?.targeting?.type;
+  const targetingType = configuredTargeting?.type;
   const chosenTargets = (targetingType === "none") ? [] : (area.targetRefs ?? normalizeArray(intent.targetRefs ?? intent.targets));
-  const declaredTargets = ((targetingType === "self") || (definition?.targeting?.selfIfNone && !chosenTargets.length))
+  // A throw (push.thrown: a Kraken's Fling, Q42): the creatures on the ground where it lands are its targets too, after
+  // the one thrown, each making its own save; not chosen, so with no cover (Q106 (d) default) and none of its targeting's
+  // limits. Its landing is checked again below.
+  const thrownToken = (definition?.push?.thrown && !authorityAction && intent.push?.point && chosenTargets.length)
+    ? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.id === chosenTargets[0]?.tokenId) ?? null : null;
+  const thrownLanding = thrownToken ? pushLanding({token: thrownToken, sourceToken, point: intent.push.point, push: definition.push, definition}) : null;
+  const landingRefs = (thrownLanding?.ok ? thrownLanding.occupants ?? [] : []).map(token => ({actorRef: token.actor?.uuid ?? null,
+    actorId: token.actor?.id ?? null, tokenId: token.id, sceneId: token.parent?.id ?? null}));
+  const landingIds = new Set(landingRefs.map(ref => ref.tokenId));
+  const declaredTargets = [...(((targetingType === "self") || (definition?.targeting?.selfIfNone && !chosenTargets.length))
     ? [{actorRef: actor.uuid ?? null, actorId: actor.id ?? null, tokenId: sourceToken?.id ?? null, sceneId: sourceToken?.parent?.id ?? null}]
-    : chosenTargets;
+    : chosenTargets), ...landingRefs];
+  // A creature its source holds on another plane (`targeting.sourceCondition` naming a status with a `plane`: a mirror's
+  // Free reaches its own prisoner, never another's): neither its plane nor the walls around where it was caught keep it out.
+  const held = definition?.targeting?.sourceCondition;
+  const heldThere = target => Boolean(WILDPATH.CONDITIONS[held]?.plane) && Boolean(conditionsFrom(target, actor, game)[held]);
+  // An anchored burst's centre (the dispatcher's `coverFrom`, its own callers' only), which its cover is judged from.
+  const coverSource = (authorityAction && coverFrom) ? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.id === coverFrom) ?? null : null;
+  // Targets measured from the first (`targeting.within`: Chain Lightning's bolts leaping on from it): each is judged from
+  // its user or from another target, whichever covers it least; at least one must be in its user's sight.
+  // shortcut: the first is not known before the range stage, so a target's cover is the least from any of the others;
+  // upgrade when the range stage's first target is chosen before cover.
+  const leapsFrom = (!authorityAction && definition?.targeting?.within)
+    ? [...(sourceToken?.parent?.tokens ?? [])].filter(token => declaredTargets.some(ref => ref?.tokenId === token.id)) : [];
+  let seenByUser = !leapsFrom.length;
   for ( const ref of declaredTargets ) {
     const targetRef = targetActorRefFromIntent(ref);
     const targetActor = await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"});
@@ -933,15 +1133,24 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       sceneId: stringOrNull(typeof ref === "object" ? ref.sceneId : null)
     };
     // Its cover against this Action (walls and creatures between): +2 or +5 to its AC and Dexterity saves.
-    const cover = definition ? actionCover({definition, sourceToken, targetToken: targetTokenFor(targetActor, hint, game),
-      points: intent.area?.points ?? [], noCover: Boolean(authorityAction && noCover)}) : "none";
+    const holds = (targetActor !== actor) && heldThere(targetActor);
+    const coverOf = from => (definition ? actionCover({definition, sourceToken, targetToken: targetTokenFor(targetActor, hint, game),
+      points: ref.areaPoints ?? intent.area?.points ?? [], noCover: Boolean(authorityAction && noCover) || landingIds.has(hint.tokenId) || holds
+        || Boolean(ref.reflected), item: action, coverSource: from}) : "none");
+    const fromUser = coverOf(coverSource);
+    if ( fromUser !== "total" ) seenByUser = true;
+    const cover = leapsFrom.filter(token => token.id !== targetTokenFor(targetActor, hint, game)?.id).map(coverOf)
+      .reduce((least, next) => ((COVER_ORDER.indexOf(next) < COVER_ORDER.indexOf(least)) ? next : least), fromUser);
     // An automatic Action on several creatures (a death burst; an aura or lasting area only by its own Total Cover, a
-    // swallowed creature's) leaves out one behind Total Cover or on the other plane, rather than failing for all of them.
-    if ( authorityAction && (targetActor !== actor) && ((cover === "total") || (ethereal(targetActor) !== ethereal(actor))) ) continue;
+    // swallowed creature's) leaves out one behind Total Cover or on another plane, rather than failing for all of them.
+    if ( authorityAction && ((targetActor !== actor) || coverSource) && ((cover === "total") || ((planeOf(targetActor) !== planeOf(actor)) && !holds)) ) continue;
     // A creature its rules leave untouched by this Action (`Unaffected`; its own Actions on itself excepted): an area, or
     // an Action the authority runs (a lasting area's, an aura's), leaves it out; one aimed at it still targets it, so the
-    // Action is spent on it for nothing (the pipeline leaves it out of what the Action does).
-    const unaffecting = (definition && (targetActor !== actor)) ? targetActor.unaffectingRule?.(definition) ?? null : null;
+    // Action is spent on it for nothing (the pipeline leaves it out of what the Action does). So is one a lasting area's bars
+    // shield from this Action aimed across its edge (`bars.unaffected`: Globe of Invulnerability, against a spell from outside).
+    // An Action reflected onto its user is judged against the user's own rules too.
+    const unaffecting = (definition && ((targetActor !== actor) || ref.reflected)) ? (targetActor.unaffectingRule?.(definition, {castLevel})
+      ?? (sourceToken ? areaBarsReach(sourceToken, targetTokenFor(targetActor, hint, game), definition, {bar: "unaffected", castLevel}) : null)) : null;
     if ( unaffecting && (authorityAction || (targetingType === "area")) ) continue;
     const target = withActorDefense({
       id: targetActor.id ?? targetRef,
@@ -953,51 +1162,48 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       name: publicTargetName(targetActor, hint, game)
     }, targetActor, defenseKey);
     let coverCounted = Boolean(definition?.attack);
-    // 2024: each target's own advantage or disadvantage on the save it makes (`save`, `save.<ability>`), by
-    // Token (unlinked copies of one Actor share its id).
     if ( definition?.save ) {
       const key = target.tokenId ?? target.id;
       const saverToken = targetTokenFor(targetActor, hint, game);
-      // A choice of saves (2024 Grapple: Might or Agility): the one it is likelier to pass.
-      const ability = bestSaveAbility({definition, targetActor, saverToken, cover, actor, actorSystem, sourceToken, game});
-      if ( (definition.save.abilities?.length ?? 0) > 1 ) saveAbilityByTarget[key] = ability;
-      const modes = saveRollModesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game}).map(entry => entry?.mode ?? entry);
-      saveRollModes[key] = combineRollModes(modes);
-      // Its sources too, so a reroll with a mode of its own (Countercharm's Advantage) cancels source for source.
-      if ( modes.length ) saveRollModeSources[key] = modes;
-      // Each target's own save bonus (Modifiers on save.<ability> and save), and an automatic failure.
-      const bonus = resolveActorSaveStatistic(targetActor, ability);
-      const covered = (ability === "agility") ? COVER_BONUS[cover] : 0;
-      if ( bonus || covered ) saveModifiers[key] = (bonus?.totalModifier ?? 0) + covered;
+      const {ability, covered} = prepareTargetSave(saveInput, key, {definition, targetActor, targetSystem: systemSnapshots.get(targetActor),
+        saverToken, cover, actor, actorSystem, sourceToken, game});
       if ( covered ) coverCounted = true;
-      if ( bonus?.dice?.length ) saveDice[key] = bonus.dice;
-      if ( bonus?.totalMinimum ) saveTotalMinimums[key] = bonus.totalMinimum;
       const saving = saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game});
-      const forced = targetActor.getRollOutcomes?.(["save", `save.${ability}`], saving) ?? [];
-      if ( forced.some(entry => entry.outcome === "automatic-failure") ) saveOutcomes[key] = "automatic-failure";
-      // A save it can't fail (Trance against sleep magic) wins over one it can't pass.
-      if ( forced.some(entry => entry.outcome === "automatic-success") ) saveOutcomes[key] = "automatic-success";
-      if ( forced.some(entry => entry.outcome === "evasion") ) evasionByTarget[key] = "evasion";
-      const legendary = legendaryResistanceFor(targetActor, systemSnapshots.get(targetActor), game);
-      if ( legendary ) legendaryByTarget[key] = legendary;
-      const inspiration = withAllyTestOffers(withTestOffers(withAddedDice(inspirationOffer(targetActor,
-        systemSnapshots.get(targetActor), game, {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, payers}), targetActor, game, {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, target, test: "save"}), targetActor,
-        systemSnapshots.get(targetActor), game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, tags: definition.tags ?? [],
-          context: saving.context}), saverToken, definition, game, "save",
-        {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER, register: payer => { allyPayers.push(payer); }, context: saving.context});
+      const inspiration = saveOffers(targetActor, systemSnapshots.get(targetActor), saverToken, game, {payers, target,
+        context: saving.context, definition, spentTags: chosenTags ?? [], register: payer => { allyPayers.push(payer); }});
       if ( inspiration ) inspirationByTarget[key] = inspiration;
       // Portent: a Diviner who sees it may replace its d20.
       const portent = portentOffer(saverToken, game, {register: payer => { allyPayers.push(payer); }});
       if ( portent ) portentByTarget[key] = portent;
+      // Restore Balance: a creature that sees it may cancel its save's mode before the d20.
+      const modeOffer = withRollModeOffers(saverToken, game, "save", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
+        register: payer => { allyPayers.push(payer); }});
+      if ( modeOffer ) rollModeOfferByTarget[key] = modeOffer;
     }
     if ( definition?.damage?.length ) {
       const key = target.tokenId ?? target.id;
-      const zero = zeroHpFor(targetActor, systemSnapshots.get(targetActor));
+      // A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
+      const zero = zeroHpFor(targetActor, systemSnapshots.get(targetActor), {definition,
+        register: payer => { allyPayers.push(payer); }});
       if ( zero ) zeroHpByTarget[key] = zero;
-      if ( hostileTo(sourceToken, targetTokenFor(targetActor, hint, game)) ) hostileKeys.push(key);
+      // An attack's own turn to hostility counts already (hostileTurns): Dark One's Blessing on a neutral creature it drops.
+      const targetToken = targetTokenFor(targetActor, hint, game);
+      if ( tokensHostile(sourceToken, targetToken, game, definition.attack ? hostileTurns(sourceToken, [targetToken], game) : []) ) hostileKeys.push(key);
     }
     targets.push(target);
     if ( unaffecting ) unaffected.push({...target});
+    // A reflecting creature (`reflect`, a Tarrasque's Reflective Carapace): the Action's user is its target too, prepared
+    // as any (its save, its defense, no cover from itself), once; the pipeline keeps it only when a chance lands.
+    // Its user takes the reflecting creatures' darts or rays (the pipeline's withReflectedUser), on one roll per creature.
+    // One its user already aims at itself is not reflected, nor one reflected already reflected again.
+    const reflecting = unaffecting?.reflect && sourceToken && !ref.reflected
+      && !declaredTargets.some(entry => (entry.tokenId === sourceToken.id) && !entry.reflected);
+    if ( reflecting ) {
+      if ( !reflected.length ) declaredTargets.push({actorRef: actor.uuid ?? null, actorId: actor.id ?? null,
+        tokenId: sourceToken.id, sceneId: sourceToken.parent?.id ?? null, reflected: true});
+      reflected.push({by: {...target}, ...unaffecting.reflect, ...(unaffecting.name ? {label: unaffecting.name} : {})});
+    }
+    if ( ref.reflected ) for ( const entry of reflected ) entry.target = {...target};
     const keys = uniqueStrings([targetActor.uuid, targetActor.id, `actor:${targetActor.id}`, targetRef,
       ...targetControllerKeys(targetActor, hint, game)]);
     for ( const key of keys ) {
@@ -1008,24 +1214,83 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       const profile = targetActor.getDamageProfile?.({token: targetTokenFor(targetActor, hint, game)}) ?? null;
       if ( profile ) targetProfiles[key] = clonePlainData(profile, "target.damageProfile");
     }
-    targetEntries.push({actor: targetActor, hint, cover});
+    targetEntries.push({actor: targetActor, hint, cover, ...((landingIds.has(hint.tokenId) || ref.reflected) ? {unchosen: true} : {})});
     if ( (cover !== "none") && coverCounted ) coverByTarget.push({target: {...target}, degree: cover});
   }
-  // 2024 Total Cover: a creature behind it can't be targeted directly (an area's is left out of the area).
-  if ( (definition?.targeting?.type !== "area") && targetEntries.some(entry => entry.cover === "total") ) return refused("WILDPATH.COVER.TotalRefused");
-  // A weapon that fires ammunition its character has none of (2024).
-  if ( !authorityAction && lacksAmmunition(actor, definition) ) return refused("WILDPATH.REFUSAL.NoAmmunition");
-  // On the Ethereal Plane: an ethereal creature and one that is not can't target each other (an area leaves out those on
-  // the other plane: foundryActionArea).
-  if ( !authorityAction && (definition?.targeting?.type !== "area")
-    && targetEntries.some(({actor: target}) => (target !== actor) && (ethereal(target) !== ethereal(actor))) ) return refused("WILDPATH.REFUSAL.Ethereal");
+  // An Action the authority runs on creatures given to it, every one left out above (gone, behind Total Cover, on another
+  // plane, Unaffected), ends here rather than waiting for targets nobody is asked for; `noTargets` has its GM told
+  // (runAuthorityAction). One that may complete on no one (`required: false`) still does.
+  if ( authorityAction && declaredTargets.length && !targetEntries.length && (definition?.targeting?.required !== false) ) {
+    return {...refused("WILDPATH.NOTICE.AuthorityNoTargets", {name: String(definition?.label ?? authorityAction.name ?? "")}), noTargets: true};
+  }
   // 2024 Charmed: a charmed creature can't attack its charmer or target it with damage or harmful effects. A row that
   // only takes a condition off its target (levels below 0: Free from a Net) helps it, so it is not harmful. One whose
-  // drawn option uses another Action (Eye Rays) is that Action, which then runs as the authority's, unchecked.
+  // drawn option uses another Action (Eye Rays) is that Action, refused before it is drawn (the used Action is checked
+  // again as it runs, `ownUse`); so is one using another at its own targets (`uses` with "same"), unless that Action acts
+  // only on its own creature (targets self or none: a Dodge after it).
+  const usedTargeting = id => (String(id).startsWith("common:") ? commonAction(actor, String(id).slice("common:".length))
+    : [...(actor.items ?? [])].find(item => (item.type === "action") && ((item.system?.definition?.id === id) || (item.id === id))))
+    ?.system?.definition?.targeting?.type;
   const harmful = definition && (definition.attack || definition.save || definition.damage.length
     || definition.effects.some(effect => !((effect.type === "condition") && (Number(effect.levels) < 0)))
-    || definition.configuration.some(choice => (choice?.id === definition.draw?.choiceId) && (choice.options ?? []).some(option => option?.useAction)));
-  if ( harmful && !authorityAction && targetEntries.some(({actor: target}) => conditionsFrom(actor, target, game).charmed) ) return refused("WILDPATH.REFUSAL.Charmed");
+    || definition.configuration.some(choice => (choice?.id === definition.draw?.choiceId) && (choice.options ?? []).some(option => option?.useAction))
+    || (definition.uses ?? []).some(use => ((use?.target ?? "same") === "same") && !["self", "none"].includes(usedTargeting(use?.action))));
+  const charms = target => harmful && !unchecked && conditionsFrom(actor, target, game).charmed;
+  // Its targeting's limits: each a creature it can't target and the refusal saying so.
+  const tokenOf = entry => targetTokenFor(entry.actor, entry.hint, game);
+  const above = Number(definition?.targeting?.maxSizeAboveSource);
+  const rank = token => CREATURE_SIZE_ORDER.indexOf(foundryTokenCreatureSize(token));
+  const maxSize = definition?.targeting?.maxSize;
+  const limits = [
+    // 2024 Grapple and Shove: "The target must be no more than one size larger than you" (`targeting.maxSizeAboveSource`).
+    [entry => Number.isFinite(above) && Boolean(sourceToken) && (rank(tokenOf(entry)) > rank(sourceToken) + above), ["WILDPATH.COMMON.TooLarge"]],
+    // No target larger than `targeting.maxSize` (Telekinesis: "a Huge or smaller creature"), judged as its push judges it.
+    [entry => maxSize && !pushable(foundryTokenCreatureSize(tokenOf(entry)), maxSize),
+      ["WILDPATH.COMMON.TargetTooLarge", {size: globalThis.game?.i18n?.localize?.(`WILDPATH.SIZES.${maxSize}`) ?? maxSize}]],
+    // A willing creature only (`targeting.notHostile`): none on the other side from its source.
+    [entry => configuredTargeting?.notHostile && sourceToken && tokensHostile(sourceToken, tokenOf(entry), game), ["WILDPATH.COMMON.NotWilling"]],
+    // Only a creature its `targeting.eligible` admits (Dreadful Glare: one that sees the mummy); refused, nothing spent (Q127
+    // default). An area leaves the others out instead (foundryActionArea).
+    [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), sourceToken), ["WILDPATH.COMMON.NotEligible"]],
+    // A compulsion's attack (`Compel` `attack: "nearest"`: a berserk golem) only at the nearest creature it can see.
+    [entry => !unchecked && Boolean(definition?.attack) && compelledAttackBarred(sourceToken, tokenOf(entry)),
+      ["WILDPATH.REFUSAL.CompelledNearest", {name: actor.name ?? ""}]],
+    // Another creature only (`targeting.notSelf`: Help aids someone else).
+    [entry => definition?.targeting?.notSelf && (entry.actor === actor), ["WILDPATH.COMMON.NotSelf"]],
+    // Only a creature with this condition from its source (`targeting.sourceCondition`: Reel pulls one Grappled by it).
+    // A custom mark's slug (Phantasmal Force's) is no condition name to show, so its refusal names none.
+    [entry => held && !conditionsFrom(entry.actor, actor, game)[held], WILDPATH.CONDITIONS[held]
+      ? ["WILDPATH.COMMON.NotHeld", {condition: globalThis.game?.i18n?.localize?.(WILDPATH.CONDITIONS[held].name) ?? held}]
+      : ["WILDPATH.COMMON.NotMarked"]]
+  ];
+  // An Action the authority runs on one creature picked from those it prepared (`targetChoice`: a used Action's "pick", a
+  // Trigger's) leaves out one its limits or Charmed bar, as one behind Total Cover (above), rather than refusing the pick
+  // for all of them; refused as for a click when none is left.
+  if ( authorityAction && ["creatures", "around"].includes(definition?.targetChoice?.from) ) {
+    const barred = entry => charms(entry.actor) || limits.some(([fails]) => fails(entry));
+    if ( targetEntries.some(entry => !barred(entry)) ) for ( let index = targetEntries.length - 1; index >= 0; index-- ) {
+      if ( barred(targetEntries[index]) ) { targetEntries.splice(index, 1); targets.splice(index, 1); }
+    }
+  }
+  // The creatures its user chose: a throw's landing creatures are not (above), nor its user a reflection makes its target,
+  // so its targeting's limits skip them.
+  const chosenEntries = targetEntries.filter(entry => !entry.unchosen);
+  // 2024 Total Cover: a creature behind it can't be targeted directly (an area's is left out of the area).
+  if ( !seenByUser || ((definition?.targeting?.type !== "area") && targetEntries.some(entry => entry.cover === "total")) ) return refused("WILDPATH.COVER.TotalRefused");
+  // A weapon that fires ammunition its character has none of (2024).
+  if ( !unchecked && lacksAmmunition(actor, definition) ) return refused("WILDPATH.REFUSAL.NoAmmunition");
+  // Two creatures on different planes (one Ethereal) can't target each other (an area leaves out those on another plane:
+  // foundryActionArea), unless the Action reaches one its source holds there (heldThere, above).
+  if ( !authorityAction && (definition?.targeting?.type !== "area")
+    && chosenEntries.some(({actor: target}) => (target !== actor) && (planeOf(target) !== planeOf(actor)) && !heldThere(target)) ) {
+    return refused("WILDPATH.REFUSAL.OtherPlane");
+  }
+  // A lasting area's bars (`bars.attacks`: Antilife Shell) keep its creature from aiming this Action across its edge; an
+  // Action the authority runs is exempt, as for Forbid. shortcut: an area Action is not judged per creature it covers.
+  const reachBar = (unchecked || !sourceToken || !definition || (targetingType === "area")) ? null
+    : chosenEntries.map(entry => areaBarsReach(sourceToken, tokenOf(entry), definition, {castLevel})).find(Boolean) ?? null;
+  if ( reachBar ) return refused("WILDPATH.REFUSAL.AreaBarredReach", {name: reachBar.label ?? ""});
+  if ( targetEntries.some(({actor: target}) => charms(target)) ) return refused("WILDPATH.REFUSAL.Charmed");
   // Unlinked Tokens of one base Actor share its id (and `actor:<id>`); such a key would resolve every one of
   // them to whichever was registered last. Drop it so lookups fall through to the Token-specific keys.
   for ( const key of ambiguousKeys ) {
@@ -1047,55 +1312,56 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   };
 
   const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries, game, defenseKey});
-  // 2024 Grapple and Shove: "The target must be no more than one size larger than you" (`targeting.maxSizeAboveSource`).
-  const above = Number(definition?.targeting?.maxSizeAboveSource);
-  const rank = size => CREATURE_SIZE_ORDER.indexOf(String(size ?? ""));
-  const sourceRank = rank(spatial?.context?.sourceFootprint?.size);
-  if ( Number.isFinite(above) && (sourceRank >= 0) && (spatial?.context?.targetFootprints ?? []).some(entry => rank(entry?.size) > sourceRank + above) ) return refused("WILDPATH.COMMON.TooLarge");
-  // A willing creature only (`targeting.notHostile`): none on the other side from its source.
-  if ( definition?.targeting?.notHostile && sourceToken
-    && targetEntries.some(entry => hostileTo(sourceToken, targetTokenFor(entry.actor, entry.hint, game))) ) return refused("WILDPATH.COMMON.NotWilling");
-  // Another creature only (`targeting.notSelf`: Help aids someone else).
-  if ( definition?.targeting?.notSelf && targetEntries.some(entry => entry.actor === actor) ) return refused("WILDPATH.COMMON.NotSelf");
-  // Only a creature with this condition from its source (`targeting.sourceCondition`: Reel pulls one Grappled by it).
-  const held = definition?.targeting?.sourceCondition;
-  if ( held && targetEntries.some(entry => !conditionsFrom(entry.actor, actor, game)[held]) ) {
-    return refused("WILDPATH.COMMON.NotHeld", {condition: globalThis.game?.i18n?.localize?.(WILDPATH.CONDITIONS[held]?.name ?? held) ?? held});
-  }
+  const failed = limits.find(([fails]) => chosenEntries.some(fails));
+  if ( failed ) return refused(...failed[1]);
   // An aimed push lands where its user clicked (Telekinesis), checked again here as the placement checked it.
   let aimedPush = null;
   if ( definition?.push?.choose && !authorityAction ) {
     if ( !intent.push?.point ) return refused("WILDPATH.PUSH.Place");
     const pushed = targetEntries[0] ? targetTokenFor(targetEntries[0].actor, targetEntries[0].hint, game) : null;
-    const landing = pushLanding({token: pushed ?? null, sourceToken: sourceToken ?? null, point: intent.push.point, push: definition.push, definition});
+    // A throw's was judged above, for the same creature and point.
+    const landing = thrownLanding ?? pushLanding({token: pushed ?? null, sourceToken: sourceToken ?? null, point: intent.push.point,
+      push: definition.push, definition});
     if ( !landing.ok ) return refused(landing.key);
     aimedPush = {tokenId: pushed.id, ...landing.position};
   }
+  // Trading places with its target (`swap`: Bait and Switch) is refused before anything is spent when either would land
+  // overlapping a third creature or off the Scene (Q113 default), as the completed swap judges it again.
+  const swapPartner = (definition?.swap && targetEntries[0]) ? targetTokenFor(targetEntries[0].actor, targetEntries[0].hint, game) : null;
+  const swapping = swapPartner ? swapLandings(sourceToken, swapPartner) : null;
+  if ( swapping && !swapping.ok ) return refused(`WILDPATH.TELEPORT.${swapping.code}`);
+  // A swap is a teleport for both creatures: refused when either would land across a teleport bar. Both move at once,
+  // so an area attached to the other moves with it and is skipped (`along`).
+  if ( swapping?.ok && swapBarred(sourceToken, swapPartner, swapping) ) return refused("WILDPATH.TELEPORT.Barred");
   const attackRollModeSourceList = definition?.attack ? foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken}) : null;
   const attackRollMode = attackRollModeSourceList ? combineRollModes(attackRollModeSourceList) : null;
   // Each target's own sources, for an Action whose hits each roll their own attack (Scorching Ray's rays), marking those an
-  // attack uses up (attackSpentSource) so only one ray has them.
-  const attackRollModeSourcesByTarget = (definition?.attack && definition.targeting?.repeatable)
+  // attack uses up (attackSpentSource) so only one ray has them, read against the tags its completion will carry (its
+  // configured definition and choices: Subtle Spell's dropped components, its Metamagic).
+  // shortcut: no `slot` tag (its payment is not resolved yet); add it when a ray ending filters on a paid slot.
+  const rays = Boolean(definition?.attack && definition.targeting?.repeatable);
+  const spentTags = rays ? actionCompletedEvent({state: {actionDefinition: definition, configuration: configured}}).tags : [];
+  const attackRollModeSourcesByTarget = rays
     ? Object.fromEntries(targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
       foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken})
-        .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, entry.actor)}))])) : null;
+        .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, entry.actor, spentTags)}))])) : null;
   const attackOutcomes = definition?.attack ? foundryAttackOutcomes({definition, targets, targetEntries, spatial, game, sourceToken}) : null;
-  const attackBonuses = definition?.attack ? foundryAttackBonuses({targets, targetEntries, game, sourceToken}) : null;
+  const attackBonuses = definition?.attack ? foundryAttackBonuses({targets, targetEntries, game, sourceToken}) : {};
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
   // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
   // A die its effect adds to this attack sees it too (Inspiring Help's: an ally beside the target).
-  const ownAttackContext = definition?.attack ? {attack: {...attackContext(definition.attack.type ?? null, spatial,
-    targetEntries[0], game, sourceToken, actor).attack, rollMode: attackRollMode}} : {};
-  const statistics = definition?.attack ? actionCombatStatistics(actor, definition, {item: action,
+  // shortcut: with several targets the attacker's own extra damage reads the first target's facts (its attack.distance,
+  // allyNearTarget) and counts on every target, so a ray at a far creature gets an own-Emanation hit's dice when the first is
+  // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
+  const firstAttack = definition?.attack ? attackContext(definition.attack.type ?? null, spatial, targetEntries[0], game, sourceToken, actor) : null;
+  const ownAttackContext = firstAttack ? {attack: {...firstAttack.attack, rollMode: attackRollMode}, related: firstAttack.related} : {};
+  const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     turn: game.combat?.started ? turnKey(game.combat) : null, context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
     : combatStatistics;
-  // Healing bonuses, which may read the level it is cast at (Disciple of Life: 2 + that level).
-  const healingCastLevel = (definition?.healing?.length && intent.configuration?.choices) ? (resolveActionConfiguration({definition,
-    actorSystem, choices: intent.configuration.choices}).configuration?.castingLevel ?? null) : null;
-  const healingStatistic = definition?.healing?.length ? actionCombatStatistics(actor, definition, {item: action,
-    context: {castLevel: healingCastLevel}}).healing ?? null : null;
+  const healingStatistic = definition?.healing?.length ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
+    context: {castLevel}}).healing ?? null : null;
   // Damage it may deal its own creature (`sourceDamage`, or a choice adding it: Overchannel's backlash) is planned and
   // committed on it like a target's, and checks its Concentration.
   const ownEntry = (damagesSource(definition) && !targetEntries.some(entry => entry.actor === actor))
@@ -1109,31 +1375,28 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     }
   }
   const concentration = foundryConcentrationContext({targetEntries: ownEntry ? [...targetEntries, ownEntry] : targetEntries, game,
-    scene: sourceToken?.parent ?? null, sourceToken, starting: (damagesSource(definition) && startsConcentration(definition)) ? actor : null});
-  // Holders of effects a broken concentration ends are committed on too; a key another Actor already owns is
-  // ambiguous (copies of one base Actor) and is dropped, so lookups fall through to the holder's uuid.
-  for ( const holder of concentration?.holders ?? [] ) {
-    for ( const key of uniqueStrings([holder.uuid, holder.token?.uuid, holder.id, `actor:${holder.id}`]) ) {
-      if ( targetActors[key] && (targetActors[key] !== holder) ) delete targetActors[key];
-      else targetActors[key] = holder;
-    }
-  }
+    scene: sourceToken?.parent ?? null, sourceToken, starting: (damagesSource(definition) && startsConcentration(definition)) ? actor : null,
+    offers: (saver, saverToken) => concentrationOffer(saver, saverToken, game, {payers, spentTags: chosenTags ?? [],
+      register: payer => { allyPayers.push(payer); }})});
+  addConcentrationHolders(targetActors, concentration);
   if ( controller.actor ) targetActors[controller.actor.uuid] = controller.actor;
   const ownOffer = (definition?.attack || definition?.check)
     ? withAddedDice(inspirationOffer(actor, actorSystem, game, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, payers}), actor, game,
       {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, target: {id: actor.id, actorId: actor.id, actorRef: actor.uuid, uuid: actor.uuid,
-        tokenId: sourceToken?.id ?? null}, test: definition?.check ? "check" : "attack", context: ownAttackContext}) : null;
+        tokenId: sourceToken?.id ?? null}, test: definition?.check ? "check" : "attack", context: ownAttackContext, tags: chosenTags ?? []}) : null;
   // An ally's on its check too (Flash of Genius), each paying creature committed on like a target.
   // A test offer's predicate reads the attack's context (ownAttackContext), the Action's tags, the Item it came from
-  // (`identifier`: Homing Strikes, only a Psychic Blade's miss) and its check (`check.proficient`: Psi-Bolstered Knack, a
-  // skill it is proficient in, as resolveActorCheckStatistic counts it).
+  // (`identifier`: Homing Strikes, only a Psychic Blade's miss) and its check (checkContext).
   const ownTestContext = {...ownAttackContext, tags: definition?.tags ?? [], identifier: action?.flags?.wildpath?.source?.identifier ?? null,
-    ...(definition?.check ? {check: {ability: definition.check.ability ?? null, skill: definition.check.skill ?? null,
-      proficient: Number(actor.system?.skills?.[definition.check.skill]?.proficiency) > 0}} : {})};
+    ...(definition?.check ? {check: checkContext(actor, definition.check)} : {})};
+  // An attack turns a neutral attacker hostile to its targets' sides, and a neutral target to its attacker's (Q47): its own
+  // reads see that from the start (Q110 (b) default: its very first attack counts), and the GM records it once it completes.
+  const turns = definition?.attack ? hostileTurns(sourceToken, targetEntries.map(entry => targetTokenFor(entry.actor, entry.hint, game)), game) : [];
   const ownTest = (definition?.attack || definition?.check) ? withAllyTestOffers(withTestOffers(ownOffer, actor, actorSystem, game,
-    definition?.check ? "check" : "attack", {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, tags: definition?.tags ?? [], context: ownTestContext}),
+    definition?.check ? "check" : "attack", {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, tags: definition?.tags ?? [], context: ownTestContext,
+      register: payer => { allyPayers.push(payer); }}),
     sourceToken, definition, game, definition?.check ? "check" : "attack",
-    {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, register: payer => { allyPayers.push(payer); }, context: ownTestContext,
+    {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, register: payer => { allyPayers.push(payer); }, context: ownTestContext, turns,
       // shortcut: an offer measured to the attack's target (`rangeTo`) needs a single target; upgrade per target when one
       // d20 against several targets needs it.
       targetToken: (targetEntries.length === 1) ? targetTokenFor(targetEntries[0].actor, targetEntries[0].hint, game) : null})
@@ -1142,6 +1405,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Portent: a Diviner who sees the acting creature may replace its attack's or check's d20.
   const ownPortent = (definition?.attack || definition?.check) ? portentOffer(sourceToken, game,
     {register: payer => { allyPayers.push(payer); }}) : null;
+  // Restore Balance: a creature that sees it may cancel its attack's or check's mode before the d20, each its own test;
+  // Lucky's Disadvantage answers an attack on its bearer (`targeted`, its one target, as rangeTo above).
+  const ownModeOffer = test => withRollModeOffers(sourceToken, game, test, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, turns,
+    register: payer => { allyPayers.push(payer); },
+    targetToken: ((test === "attack") && (targetEntries.length === 1)) ? targetTokenFor(targetEntries[0].actor, targetEntries[0].hint, game) : null});
+  const attackModeOffer = definition?.attack ? ownModeOffer("attack") : null;
+  const checkModeOffer = definition?.check ? ownModeOffer("check") : null;
   // A character paying for a reroll is committed on like a target, its uuid its key: the acting creature for its own
   // roll, or a player character for a monster's.
   if ( ownInspiration?.own ) targetActors[actor.uuid] ??= actor;
@@ -1149,16 +1419,16 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const onReduce = definition?.damage?.length ? reducedToZeroFor(actor, actorSystem) : null;
   if ( onReduce ) targetActors[actor.uuid] ??= actor;
   // And for healing another creature with a spell slot (Blessed Healer).
-  const onHeal = (definition?.healing?.length && definition.tags?.includes("spell")) ? healedOthersFor(actor, actorSystem, healingCastLevel)
+  const onHeal = (definition?.healing?.length && definition.tags?.includes("spell")) ? healedOthersFor(actor, actorSystem, castLevel)
     : null;
   if ( onHeal ) targetActors[actor.uuid] ??= actor;
   // Shared healing (Find Steed's Life Bond): a summoned creature near its summoner regains what the Action heals the
   // summoner, when the Action fits its rule (`sharedHealingRule`: tags, cast level, range).
   const tags = definition?.tags ?? [];
   const bondedSteeds = (healed, token) => [...(token?.parent?.tokens ?? [])].filter(steed => {
-    if ( !steed.actor || (steed.flags?.wildpath?.summon?.casterUuid !== healed.uuid) ) return false;
+    if ( !steed.actor || (summonerUuid(steed) !== healed.uuid) ) return false;
     const rule = sharedHealingRule(steed.actor);
-    return rule && rule.tagsAll.every(tag => tags.includes(tag)) && ((Number(healingCastLevel) || 0) >= rule.minimumCastLevel)
+    return rule && rule.tagsAll.every(tag => tags.includes(tag)) && ((Number(castLevel) || 0) >= rule.minimumCastLevel)
       && ((allyDistance(token, steed) ?? Infinity) <= rule.range);
   })
     .map(steed => {
@@ -1176,28 +1446,46 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   for ( const payer of [...(inspirationPayers ?? []), ...allyPayers] ) targetActors[payer.uuid] ??= payer;
   // Reactors on the Scene (Trigger RuleElements on Action events) and the acting creature they may answer.
   const scene = sourceToken?.parent ?? null;
-  const reactions = scene ? foundryActionReactionServices({game, scene, token: sourceToken,
-    supplied: game?.wildpath?.reactionServices?.({intent, scene, token: sourceToken, resolutionKind: "action"}) ?? {}}) : null;
+  const reactions = scene ? foundryActionReactionServices({game, scene, token: sourceToken, prepareSave: preparedSaveInput,
+    supplied: game?.wildpath?.reactionServices?.({intent, scene, token: sourceToken, resolutionKind: "action", turned: turns}) ?? {}}) : null;
   for ( const [key, document] of Object.entries(reactions?.actorDocuments ?? {}) ) {
     if ( targetActors[key] && (targetActors[key] !== document) ) delete targetActors[key];
     else targetActors[key] = document;
   }
+  // An automatic Action's count is of the creatures it was given (runAuthorityAction); one left out above (behind Total
+  // Cover, on another plane) leaves that count with it, so the others are still reached rather than none.
+  const counted = authorityAction?.system?.definition?.targeting;
+  const given = (authorityAction && (counted?.count === declaredTargets.length) && !counted.refinementPolicy
+    && (targetEntries.length < declaredTargets.length)) ? {...authorityAction, system: {...authorityAction.system,
+      definition: {...authorityAction.system.definition, targeting: {...counted, count: targetEntries.length}}}} : action;
 
   return {
     ok: true,
     options: {
       actor,
       actorSystem,
-      action,
+      action: given,
       source,
       targets,
       targetActors,
-      targeting: spatial?.targetFootprints.length ? {candidates: spatial.targetFootprints} : null,
+      // A throw's landing creatures (above) join its one chosen target, as a reflection's user does: its count is all of
+      // them, none for its user to pick.
+      // A GM-hidden creature is never offered to a player's choice among them ("each creature of your choice in" an area,
+      // `refinementPolicy`); left unoffered, it stays chosen.
+      targeting: spatial?.targetFootprints.length ? {candidates: spatial.targetFootprints.map(footprint => ((footprint?.metadata?.foundry?.hidden
+        && actor?.hasPlayerOwner) ? {...footprint, undisclosed: true} : footprint)), ...((landingIds.size || reflected.length)
+        ? {refinementPolicy: {minSelections: targets.length, maxSelections: targets.length}} : {})} : null,
       context: {
         ...(spatial ? {spatial: spatial.context} : {}),
         ...(coverByTarget.length ? {cover: coverByTarget} : {}),
         ...(unaffected.length ? {unaffected} : {}),
-        ...(typeof intent.messageMode === "string" ? {messageMode: intent.messageMode} : {})
+        ...(reflected.length ? {reflected} : {}),
+        // Its area's placement (sanitized and range-checked), which action.declared reports (`toArea`, wave E B14).
+        ...(((definition?.targeting?.type === "area") && normalizeArray(intent.area?.points).length)
+          ? {areaPoints: clonePlainData(intent.area.points, "area.points")} : {}),
+        ...(typeof intent.messageMode === "string" ? {messageMode: intent.messageMode} : {}),
+        // Its Hit Die outcomes, for the healing it pays with Hit Point Dice (Potion of Vitality, Periapt of Wound Closure).
+        ...hitDieContext(actor?.hitDieOutcomes?.())
       },
       ...(statistics.damage ? {damage: statistics.damage} : {}),
       ...(healingStatistic ? {healing: healingStatistic} : {}),
@@ -1206,22 +1494,20 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(attackRollModeSourcesByTarget ? {rollModeSourcesByTarget: attackRollModeSourcesByTarget} : {}),
         ...(ownInspiration ? {inspiration: ownInspiration} : {}),
         ...(ownPortent ? {portent: ownPortent} : {}),
+        ...(attackModeOffer ? {rollModeOffer: attackModeOffer} : {}),
         ...(attackOutcomes ? {outcomesByTarget: attackOutcomes} : {}),
-        ...(attackBonuses ? {bonusByTarget: attackBonuses} : {})}} : {}),
-      ...(Object.keys(saveRollModes).length ? {save: {rollModesByTarget: saveRollModes, modifiersByTarget: saveModifiers,
-        ...(Object.keys(saveRollModeSources).length ? {rollModeSourcesByTarget: saveRollModeSources} : {}),
+        ...attackBonuses}} : {}),
+      ...(saveInput.rollModesByTarget ? {save: {...saveInput,
         // Its creature's bonus to its spells' save DC (Innate Sorcery's +1, a Robe of the Archmagi's +2: `dc.spell`).
         ...(spellDcBonus ? {dcBonus: spellDcBonus} : {}),
-        ...(Object.keys(saveDice).length ? {diceByTarget: saveDice} : {}),
-        ...(Object.keys(saveTotalMinimums).length ? {totalMinimumByTarget: saveTotalMinimums} : {}),
-        ...(Object.keys(saveAbilityByTarget).length ? {abilityByTarget: saveAbilityByTarget} : {}),
-        ...(Object.keys(legendaryByTarget).length ? {legendaryByTarget} : {}),
         ...(Object.keys(inspirationByTarget).length ? {inspirationByTarget} : {}),
         ...(Object.keys(portentByTarget).length ? {portentByTarget} : {}),
-        ...(Object.keys(evasionByTarget).length ? {evasionByTarget} : {}),
-        outcomesByTarget: saveOutcomes}} : {}),
+        ...(Object.keys(rollModeOfferByTarget).length ? {rollModeOfferByTarget} : {})}} : {}),
+      // That bonus to an effect row's own repeated save DC too (Searing Smite's Seared, whose Action has no save).
+      ...((spellDcBonus && ownRepeatSaveDC(definition)) ? {effects: {dcBonus: spellDcBonus}} : {}),
       ...(definition?.check ? {check: {...actionCheckInput(actor, definition.check, sourceToken),
-        ...(ownInspiration ? {inspiration: ownInspiration} : {}), ...(ownPortent ? {portent: ownPortent} : {})}} : {}),
+        ...(ownInspiration ? {inspiration: ownInspiration} : {}), ...(ownPortent ? {portent: ownPortent} : {}),
+        ...(checkModeOffer ? {rollModeOffer: checkModeOffer} : {})}} : {}),
       ...(definition?.summon && Array.isArray(intent.summon?.points) ? {summonPoints: intent.summon.points.slice(0, 20)
         .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
@@ -1236,6 +1522,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...(slotRecallFor(actor) ? {slotRecall: slotRecallFor(actor)} : {}),
       ...(concentration ? {concentration: concentration.input} : {}),
       ...(area.persistentArea ? {persistentArea: area.persistentArea} : {}),
+      // Where its area lay, each placement's fields: what a lasting area there is ended by (areas.reach).
+      ...(area.footprints ? {areaFootprints: {sceneId: sourceToken.parent.id, footprints: area.footprints}} : {}),
+      // The lasting area whose trigger runs it, as it stands now (an authority Action's only): its push out, fall and opens.
+      ...((authorityAction && parentArea) ? {parentArea: parentAreaOf(game?.scenes?.get?.(parentArea.sceneId), parentArea.regionId)} : {}),
+      // The Item it runs for (an authority Action's only: a Trigger's owner, a used Action Item): where its item rows'
+      // `granting` Item is looked for (applyItemOutcomes).
+      ...((authorityAction && item) ? {item} : {}),
       ...(areaMove ? {areaMove: areaMove.move} : {}),
       ...(landing?.ok ? {teleport: {sceneId: sourceToken.parent.id, tokenId: sourceToken.id, ...landing.position}} : {}),
       ...(aimedPush ? {pushTo: aimedPush} : {}),
@@ -1260,7 +1553,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         return clonePlainData(actor.getDamageProfile?.({token: entry ? targetTokenFor(actor, entry.hint, game) : null}) ?? null,
           "target.damageProfile");
       },
-      redirectCandidates: options => redirectCandidates(scene, game, targetActors, options),
+      redirectCandidates: options => redirectCandidates(scene, game, targetActors, {...options, turns}),
       // Read as the draw rolls, after this Action passed the one-Action guard, which waits for an earlier Action's
       // follow-ups (afterCompleted), so its draw's record is written.
       drawnThisTurn: id => drawnThisTurn(actor, id, game)}
@@ -1269,31 +1562,24 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
 
 /**
  * The creatures on `scene` a reaction may move damage to (Cloud Rune, Protective Bond): the Tokens named (`tokenIds`), or
- * those within `range` feet of the Token `around` other than it, `exclude`, hidden Tokens and dead creatures. Each is a damage target with what planning
+ * those redirectTokens finds around the Token `around` (within `range`, not `exclude`, hidden or dead; `notHostile`,
+ * `notAllied`, `eligible`: a redirect's or a pick's own limits, Q47). Each is a damage target with what planning
  * needs (its snapshot, resistances and 0-HP rescue, under the keys it is committed by), and is committed on like a target.
  * Also a reaction's target picked as it is used (`targetChoice`: Potent Spellcasting). `coverFrom: {tokenId, tags}`: an
  * attack moved with its roll, so each one's AC has its cover from that attacker (Q114 default; `tags`, the attack's, for
  * cover its rules ignore), and one with Total cover from it is not offered.
  */
-export function redirectCandidates(scene, game, targetActors, {tokenIds=null, around=null, range=5, exclude=[], notHostile=false,
-  coverFrom=null}={}) {
+export function redirectCandidates(scene, game, targetActors, {tokenIds=null, around=null, viewer=null, range=5, exclude=[],
+  notHostile=false, notAllied=false, eligible=null, turns=[], coverFrom=null}={}) {
   const tokens = scene?.tokens ? [...(scene.tokens.values?.() ?? scene.tokens)] : [];
   const attacker = coverFrom?.tokenId ? tokens.find(token => token.id === coverFrom.tokenId) ?? null : null;
+  // shortcut: the attack's own Item `cover.ignored` is not read (no shipped attack has one); pass its Item when one does.
   const coverOf = token => (attacker ? actionCover({definition: {tags: coverFrom.tags ?? [], attack: {}},
     sourceToken: attacker, targetToken: token}) : "none");
-  const from = around ? tokens.find(token => token.id === around) ?? null : null;
   const grid = scene ? createFoundryV14TacticalGridAdapter({scene}) : null;
   const footprintOf = token => { const result = grid?.tokenToFootprint(token); return result?.ok ? result.footprint : null; };
-  const origin = from ? footprintOf(from) : null;
-  // Any creature, friend or foe, by the distance between their spaces.
-  const within = token => { const to = origin ? footprintOf(token) : null;
-    return !!to && (footprintDistance(origin, to) * (Number(scene.grid?.distance) || 5) <= Number(range)); };
-  // Not a Token the GM hides (its player mustn't learn of it, even by name) or a dead creature (no die is wasted on it).
-  const defeated = globalThis.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
-  // `notHostile`: an ally or a neutral creature of the Token `around` only (`targeting.notHostile`'s rule).
-  const pickable = token => (token.hidden !== true) && !token.actor.statuses?.has?.(defeated) && !(notHostile && hostileTo(from, token));
-  return tokens.filter(token => token.actor && (tokenIds ? tokenIds.includes(token.id) : (from && (token.id !== around)
-    && !exclude.includes(token.id) && pickable(token) && within(token))))
+  return (tokenIds ? tokens.filter(token => token.actor && tokenIds.includes(token.id))
+    : redirectTokens(scene, {around, viewer, range, exclude, notHostile, notAllied, eligible, turns}))
     .flatMap(token => {
       const actor = token.actor;
       // One with Total cover from the attacker could not have been its target (the attack path refuses it).
@@ -1310,23 +1596,29 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
       ac: Number.isFinite(ac) ? ac + (COVER_BONUS[cover] ?? 0) : null,
       // Where it stands, for a reaction that makes it its target (`targetChoice`) to measure its range.
       footprint: clonePlainData(footprintOf(token), "redirect.footprint"),
-      profile: clonePlainData(actor.getDamageProfile?.({token}) ?? null, "redirect.damageProfile"), zeroHp: zeroHpFor(actor, actorSystem)}];
+      profile: clonePlainData(actor.getDamageProfile?.({token}) ?? null, "redirect.damageProfile"), zeroHp: zeroHpFor(actor, actorSystem,
+        {register: payer => { targetActors[payer.uuid] ??= payer; }})}];
     });
 }
 
 /**
  * What an Action with `ends` ends on its targets once it completes (Remove Curse: effects tagged "curse"; `contagions`:
- * magical contagions, an Elixir of Health; Dispel Magic:
+ * magical contagions, an Elixir of Health; `statuses`: each whole effect giving one, Guarded Mind's; Dispel Magic:
  * spells up to the level it was cast at). For a spell above that level its caster makes an ability check with its
  * spellcasting ability, DC 10 + that spell's level (2024 Dispel Magic), rolled as a sheet check (its bonuses, the
  * table's dice policy), and the spell ends on a success; the GM is told which ended and which stayed. Returns the ids it
  * deleted, by target. A lasting spell area chosen in its place (`options.dispelArea`) ends the same way, by the level
- * it was cast at.
+ * it was cast at, through `endArea` (a summon carrying it dismissed with its spell, Q31); so does a creature a lasting
+ * spell summoned (its summon flag's `castLevel`), targeted itself, through `endSummon` (its whole cast dismissed, Q99 (f)).
+ * `summons: true` dismisses any summoned creature it targets, that Token alone, through `dismissSummon` (a broom rendered
+ * inanimate; with `fromSource`, only its own user's).
  */
-export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game}={}) {
+export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game,
+  endArea=region => region.delete(), endSummon=null, dismissSummon=null}={}) {
   const ends = state?.actionDefinition?.ends;
   if ( !ends ) return {};
   const tags = new Set(ends.tags ?? []);
+  const statuses = new Set(ends.statuses ?? []);
   const limit = ends.spells === "slot" ? Number(state.configuration?.castingLevel ?? state.actionDefinition?.metadata?.spellLevel)
     : Number(ends.spells);
   const source = await fromUuid?.(String(state.source?.tokenRef ?? ""));
@@ -1340,18 +1632,45 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
   const ability = caster?.system?.spellcasting?.ability || null;
   const check = async entry => {
     const total = (ability && (typeof caster?.rollTest === "function"))
-      ? countedRollTotal(await caster.rollTest({ability, token: source})) : null;
+      ? countedRollTotal(await caster.rollTest({ability, token: source, judged: true})) : null;
     entry.total = total;
     entry.ended = (total != null) && (total >= (10 + entry.level));
     return entry.ended;
   };
-  const targets = completedTargetRefs(state);
+  // One spell judged alone (an area, a summon, an object's): within the level it ends; above it, on its caster's check.
+  const dispels = async entry => {
+    const within = Number.isFinite(limit) && (entry.level <= limit);
+    if ( !within ) beyond.push(entry);
+    return within || await check(entry);
+  };
+  // `on`: only the targets whose save had that outcome (Earthquake's failed saves).
+  const targets = outcomeTargets(state, state.actionDefinition, ends.on);
   for ( const target of targets ) {
     const token = scene?.tokens?.get?.(String(target?.tokenId ?? ""));
+    // A creature a lasting spell summoned is that spell: ending it dismisses the creatures it brought.
+    const summoned = Number(token?.flags?.wildpath?.summon?.castLevel ?? NaN);
+    // `fromSource`: only a creature its own user summoned.
+    const ownSummon = !ends.fromSource || (Boolean(source?.actor?.uuid) && (summonerUuid(token) === source.actor.uuid));
+    if ( (ends.summons === true) && dismissSummon && ownSummon && summonerUuid(token) ) {
+      await dismissSummon(scene, [token.id]);
+      ended[token.uuid] = [token.id];
+      endedNames.push(token.hidden ? null : token.name);
+      continue;
+    }
+    if ( endSummon && ownSummon && Number.isFinite(limit) && Number.isFinite(summoned)
+      && await dispels({effect: {name: token.name}, level: summoned}) ) {
+      await endSummon(scene, [token.id]);
+      ended[token.uuid] = [token.id];
+      endedNames.push(token.hidden ? null : token.name);
+      continue;
+    }
     const actor = token?.actor;
     if ( !actor?.effects ) continue;
+    // `fromSource`: only what its own user gave this creature (a holder letting go); each group is still ended whole.
+    const own = ends.fromSource ? new Set(effectsFrom(actor, source?.actor, game, {disabled: true}).map(effect => effect.id)) : null;
+    const effects = [...actor.effects].filter(effect => !own || own.has(effect.id));
     const ids = [];
-    for ( const effect of actor.effects ) {
+    for ( const effect of effects ) {
       const metadata = effect.flags?.wildpath?.conditionEffect?.metadata ?? {};
       const level = Number(metadata.spellLevel);
       // A magical contagion's effect names it (`metadata.contagion`, helpers/contagions.mjs).
@@ -1361,33 +1680,38 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
         else beyond.push({actor, effect, level});
       }
     }
+    // `statuses`: each effect giving one of them, with every other effect its use gave from the same source (its effect
+    // group: Hypnotic Pattern's Incapacitated beside its Charmed); a status toggled by hand has no group but itself.
+    const groups = new Set(effects.filter(effect => [...(effect.statuses ?? [])].some(status => statuses.has(status)))
+      .map(effectGroupKey));
+    for ( const effect of actor.effects ) if ( groups.has(effectGroupKey(effect)) && !ids.includes(effect.id) ) ids.push(effect.id);
     // Above the level it was cast at: its caster's check for each.
     for ( const entry of beyond.filter(entry => entry.actor === actor) ) if ( await check(entry) ) ids.push(entry.effect.id);
     for ( const effect of actor.effects ) if ( ids.includes(effect.id) ) endedNames.push(token?.hidden ? effect.name : `${effect.name} (${token?.name ?? actor.name})`);
     if ( ids.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
     ended[actor.uuid] = ids;
+    // `enchantments`: the Item bindings with those keys this creature made, wherever their Items are, as an ending (its
+    // spell over: Magic Jar's container is a container no more).
+    for ( const key of ends.enchantments ?? [] ) for ( const {effect} of enchantmentsOf(game, key, actor.uuid) ) await effect.delete();
   }
-  const region = options?.dispelArea ? game?.scenes?.get?.(options.dispelArea.sceneId)?.regions?.get?.(options.dispelArea.regionId) : null;
+  // shortcut: `fromSource` does not limit a chosen area or object (`areas: true`); upgrade when an Action pairs the two.
+  const regions = options?.dispelArea ? game?.scenes?.get?.(options.dispelArea.sceneId)?.regions : null;
+  const chosen = regions?.get?.(options.dispelArea.regionId) ?? null;
+  // What an opened section left (`parentRegionId`: Frigid Air) is its wall's spell: the wall is judged, ended and named.
+  const region = regions?.get?.(chosen?.flags?.wildpath?.area?.parentRegionId ?? "") ?? chosen;
   const area = region?.flags?.wildpath?.area ?? null;
-  if ( area && Number.isFinite(Number(area.castLevel)) ) {
-    const level = Number(area.castLevel);
-    const entry = {effect: {name: area.label}, level};
-    const within = Number.isFinite(limit) && (level <= limit);
-    if ( !within ) beyond.push(entry);
-    if ( within || await check(entry) ) {
-      await region.delete();
-      ended[region.uuid] = [region.id];
-      endedNames.push(area.label);
-    }
+  // No cast level (an area of no spell, or `dispellable: false`): nothing to dispel; Number(null) would read it as level 0.
+  if ( area && (area.castLevel != null) && Number.isFinite(Number(area.castLevel)) && await dispels({effect: {name: area.label}, level: Number(area.castLevel)}) ) {
+    await endArea(region);
+    ended[region.uuid] = [region.id];
+    endedNames.push(area.label);
   }
   // A spell on an object (an enchanted Item, 2024 RAW): the same, by the level it was cast at.
   const enchantment = options?.dispelObject ? await fromUuid?.(String(options.dispelObject.effectUuid)) : null;
   const objectLevel = Number(enchantment?.flags?.wildpath?.enchantment?.spellLevel);
   if ( enchantment && Number.isFinite(objectLevel) ) {
     const entry = {effect: {name: `${enchantment.name ?? ""} (${enchantment.parent?.name ?? ""})`}, level: objectLevel};
-    const within = Number.isFinite(limit) && (objectLevel <= limit);
-    if ( !within ) beyond.push(entry);
-    if ( within || await check(entry) ) {
+    if ( await dispels(entry) ) {
       await enchantment.delete();
       ended[enchantment.uuid] = [enchantment.id];
       endedNames.push(entry.effect.name);
@@ -1422,25 +1746,60 @@ export async function noteCancelledByGM({options, state, initiatorUserId=null}={
     content: `<p>${game?.i18n?.format?.("WILDPATH.NOTIFY.CancelledByGMChat", {action: name}) ?? `${name}: cancelled by the GM.`}</p>`}) ?? null;
 }
 
+/** What its Action costs its creature as it now stands: its payment worked out, not made. */
+const castPayment = (actor, state) => resolveActorResourcePayment({
+  actorSystem: foundryActorSystemSnapshot(actor),
+  cost: actionDefinitionActivationCost(state.actionDefinition),
+  action: {tags: actionTags(state.actionDefinition)},
+  policies: {...(state.input?.context?.policies ?? {}), ...(state.input?.policies ?? {})},
+  selectedPaymentOptionId: state.input?.selectedPaymentOptionId ?? null,
+  selectedPaymentPlan: state.configuration?.selectedPaymentPlan ?? null
+});
+
+/**
+ * A cast a counter stopped once its casting began (Counterspell, an Ioun Stone): what its creature's `action.cast`
+ * Triggers ("when you cast", Q24) are told, as actionCompletedEvent tells a completed cast, tagged `countered`, and `slot`
+ * when a spell slot would have paid for it (Q97 (b) default: still cast using a slot, though none is spent). Worked out
+ * before afterCountered spends anything. Null for any other cancellation (a GM's cancel: Q97 (c) default) or no cast.
+ */
+export function counteredCastEvent({options, state}={}) {
+  if ( !(state?.warnings ?? []).some(warning => warning?.code === "COUNTERED") || !options?.actor ) return null;
+  const event = actionCompletedEvent({state});
+  if ( !event.tags.includes("cast") ) return null;
+  const payment = castPayment(options.actor, state);
+  const slot = payment.ok && spendsSpellSlot(payment.paymentPlan) && !event.tags.includes("slot");
+  return {...event, tags: [...event.tags, ...(slot ? ["slot"] : []), "countered"]};
+}
+
+/**
+ * A cancelled Action's own steps (the coordinator's afterCancelled): what a counter wastes, a GM cancel's chat line, and,
+ * for a countered cast a user used, its creature's `action.cast` Triggers (Q24). Their event is worked out before
+ * afterCountered spends anything, as the slot that would have paid is part of it. The Triggers are not awaited (they
+ * may wait on a prompt, as afterCompleted's follow-ups): `reported` is their run, its failure passed to `onError`.
+ */
+export async function afterActionCancelled(event, {game=globalThis.game, automation, fromUuid=globalThis.fromUuid,
+  onError}={}) {
+  const cast = event?.used ? counteredCastEvent(event) : null;
+  await afterCountered(event, {game, automation});
+  await noteCancelledByGM(event, {game});
+  // Cast all the same: Hide's Invisible ends on a countered Verbal cast (`acts`).
+  if ( cast ) await endEffectsOnActing(event, {fromUuid, countered: cast});
+  return {reported: cast ? reportCountered(event, cast, {automation, fromUuid}).catch(onError) : null};
+}
+
 /**
  * An Action a reaction countered (2024 Counterspell): "the action, Bonus Action, or Reaction used to cast it is
  * wasted", but a spell slot is not expended. Its creature spends those, and a public line says what stopped it. A
  * counter that `wastes` (an Ioun Stone of Absorption: "any resources used to cast it are wasted") spends its whole cost,
- * its slot or per-day use too, as its payment would have. Returns the resources spent, or null for any other cancellation.
+ * its slot or per-day use too, as its payment would have; the pools that spends raise `pool.changed` on its creature (a
+ * wand's last charge), not awaited. Returns the resources spent, or null for any other cancellation.
  */
-export async function afterCountered({options, state}={}, {game=globalThis.game}={}) {
+export async function afterCountered({resolutionId, options, state}={}, {game=globalThis.game, automation=null}={}) {
   const countered = [...(state?.warnings ?? [])].reverse().find(warning => warning?.code === "COUNTERED");
   const actor = options?.actor ?? null;
   if ( !countered || !actor?.update ) return null;
   // shortcut: Boon of Spell Recall does not roll for a wasted slot (Q129's default); upgrade by running slotRecallRoll here.
-  const wasted = (countered.data?.directive?.data?.wastes === true) ? resolveActorResourcePayment({
-    actorSystem: foundryActorSystemSnapshot(actor),
-    cost: actionDefinitionActivationCost(state.actionDefinition),
-    action: {tags: actionTags(state.actionDefinition)},
-    policies: {...(state.input?.context?.policies ?? {}), ...(state.input?.policies ?? {})},
-    selectedPaymentOptionId: state.input?.selectedPaymentOptionId ?? null,
-    selectedPaymentPlan: state.configuration?.selectedPaymentPlan ?? null
-  }) : null;
+  const wasted = (countered.data?.directive?.data?.wastes === true) ? castPayment(actor, state) : null;
   // With nothing left to pay it all with, its Action, Bonus Action or Reaction still is.
   const updates = wasted?.ok ? {...wasted.mutationPlan.updates} : {};
   if ( !wasted?.ok ) for ( const cost of state.actionDefinition?.costs?.allOf ?? [] ) {
@@ -1450,6 +1809,8 @@ export async function afterCountered({options, state}={}, {game=globalThis.game}
     updates[`system.resources.${key}.spent`] = Math.min(Number(resource.max) || 0, Number(resource.spent) + (Number(cost.amount) || 1));
   }
   if ( Object.keys(updates).length ) await actor.update(foldArrayElementUpdates(actor, updates));
+  if ( wasted?.ok ) void automation?.raisePoolChanges?.({actor, plans: [wasted.mutationPlan],
+    key: String(resolutionId ?? state?.id ?? "")})?.catch(error => globalThis.console?.warn?.("Wild Path | A pool trigger failed", error));
   const name = options?.action?.name ?? state.actionDefinition?.label ?? "";
   await globalThis.ChatMessage?.create?.({speaker: {alias: actor.name},
     content: `<p>${game?.i18n?.format?.("WILDPATH.NOTIFY.Countered", {action: name, reason: countered.reason ?? ""})
@@ -1459,8 +1820,8 @@ export async function afterCountered({options, state}={}, {game=globalThis.game}
 
 /**
  * An Action that transforms its creature (Wild Shape): once it completes, the source takes the fixed form, or the
- * form its configuration choice picked (the authority already held that choice to the Action's own options), or
- * returns to itself.
+ * form its configuration choice picked (the authority already held that choice to the Action's own options), or the
+ * body of its target (`formFrom: "target"`), or returns to itself.
  */
 export async function applyActionTransformation({options, state}={}, {logger=globalThis.console, fromUuid=globalThis.fromUuid}={}) {
   const spec = state?.actionDefinition?.transform;
@@ -1468,42 +1829,51 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
   if ( !spec || (typeof actor?.transform !== "function") ) return null;
   if ( spec.revert ) return actor.revertTransformation();
   const formRef = chosenFormRef(spec, state.configuration?.choices);
-  const form = formRef ? await fromUuid?.(formRef) : null;
+  const [host] = (spec.formFrom === "target") ? outcomeTargets(state, state.actionDefinition, "failure") : [];
+  // A possession whose every target made its save does nothing.
+  if ( spec.formFrom && !host ) return null;
+  const hostToken = host ? await targetToken(state, host, fromUuid) : null;
+  const form = host ? (hostToken?.actor ?? null) : (formRef ? await fromUuid?.(formRef) : null);
   if ( !form ) {
-    gmNotice("WILDPATH.NOTICE.FormMissing", {}, formRef);
+    gmNotice("WILDPATH.NOTICE.FormMissing", {}, host ?? formRef, {logger});
     return null;
   }
-  const policy = {...(spec.takes ? {takes: spec.takes} : {}), ...(spec.keepItemTypes ? {keepItemTypes: spec.keepItemTypes} : {}),
-    ...(spec.keepsSpellcasting ? {keepsSpellcasting: true} : {})};
+  const policy = transformationPolicy(spec);
+  // It lasts a share of its user's class level (Wild Shape: half the druid level, in hours, rounded down), or a fixed
+  // duration (Shapechange's hour, Animal Shapes' 24 hours), for its user's own form and its targets' alike.
+  const levels = Number(actor.system?.classes?.find?.(entry => entry.id === spec.duration?.class)?.level) || 0;
+  const value = !spec.duration ? 0 : (spec.duration.class ? Math.floor(levels * (Number(spec.duration.perLevel) || 0))
+    : (Number(spec.duration.value) || 0));
+  const duration = (value > 0) ? {value, units: spec.duration.units ?? "hours"} : null;
   if ( !spec.targets ) {
     // 2014 Wild Shape: the form's Hit Points as Temporary Hit Points, reverting once they are gone (its limits were
     // checked when it was used). 2024 Shapechange (`untilTemporaryHealthLost: false`) goes on without them.
-    // It lasts a share of its class's level (Wild Shape: half the druid level, in hours, rounded down), or a fixed
-    // duration (Shapechange's hour), and with `concentration` ends with its user's concentration too.
-    const levels = Number(actor.system?.classes?.find?.(entry => entry.id === spec.duration?.class)?.level) || 0;
-    const value = !spec.duration ? 0 : (spec.duration.class ? Math.floor(levels * (Number(spec.duration.perLevel) || 0))
-      : (Number(spec.duration.value) || 0));
+    // With `concentration` it ends with its user's concentration too.
     const tokenId = state.source?.tokenId ?? null;
     return actor.transform(form, {...policy, ...((spec.temporaryHealth === "form")
       ? {temporaryHealth: Number(form.system?.resources?.health?.max) || 0, untilTemporaryHealthLost: spec.untilTemporaryHealthLost !== false} : {}),
-    ...(value > 0 ? {duration: {value, units: spec.duration.units ?? "hours"}} : {}),
-    ...((spec.concentration && tokenId) ? {concentrationRef: `token:${tokenId}`} : {})});
+    ...(duration ? {duration} : {}),
+    ...((spec.concentration && tokenId) ? {concentrationRef: `token:${tokenId}`} : {}),
+    ...((spec.inPlace && hostToken) ? {inPlace: await inPlaceRecord(state, hostToken, actor, fromUuid)} : {})});
   }
-  // Polymorph: each creature that failed its save takes the form, unless the form's Challenge Rating is above its own
-  // (or its level). It gains the form's Hit Points as Temporary Hit Points, and reverts when they are gone or when its
-  // caster's concentration ends.
+  // Polymorph: each creature that failed its save (an attack's: each it hit; with neither, each target: Animal Shapes'
+  // willing creatures) takes the form, unless the form's Challenge Rating is above its own (or its level); a fixed cap (`limits.challenge`, a number,
+  // refused before anything is paid) replaces that. It gains the form's Hit Points as Temporary Hit Points, and reverts
+  // when they are gone (not with `untilTemporaryHealthLost: false`), when its caster's concentration ends, or after its
+  // `duration`.
   const source = await fromUuid?.(String(state.source?.tokenRef ?? ""));
   const scene = source?.parent ?? null;
+  const capped = typeof spec.limits?.challenge === "number";
   const transformed = [];
-  for ( const entry of state.results?.saveResolution?.results ?? [] ) {
-    const target = (entry.ok && (entry.success === false)) ? scene?.tokens?.get?.(String(entry.target?.tokenId ?? ""))?.actor : null;
+  for ( const ref of rolledTargets(state, state.actionDefinition, "failure") ) {
+    const target = scene?.tokens?.get?.(String(ref?.tokenId ?? ""))?.actor;
     if ( !target?.transform ) continue;
     // Immutable Form (a golem): a creature that can't shape-shift keeps its shape.
-    if ( target.getConditionImmunities?.()?.includes?.("transformed") ) {
+    if ( target.getConditionImmunities?.(source?.actor ?? null, {giving: true})?.includes?.("transformed") ) {
       gmNotice("WILDPATH.NOTICE.CannotShapeShift", {name: target.name ?? ""});
       continue;
     }
-    if ( creatureRank(form) > Math.max(creatureRank(target), 0) ) {
+    if ( !capped && (creatureRank(form) > Math.max(creatureRank(target), 0)) ) {
       gmNotice("WILDPATH.NOTICE.FormTooStrong", {form: form.name ?? "", name: target.name ?? ""});
       globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.TooMighty",
         {form: form.name, target: target.name}) ?? `${form.name} is beyond ${target.name}.`);
@@ -1511,7 +1881,8 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
     }
     transformed.push(await target.transform(form, {...policy,
       temporaryHealth: (spec.temporaryHealth === "form") ? (Number(form.system?.resources?.health?.max) || 0) : 0,
-      untilTemporaryHealthLost: spec.temporaryHealth === "form",
+      untilTemporaryHealthLost: (spec.temporaryHealth === "form") && (spec.untilTemporaryHealthLost !== false),
+      ...(duration ? {duration} : {}),
       concentrationRef: (spec.concentration && source?.id) ? `token:${source.id}` : null}));
   }
   return transformed;
@@ -1553,30 +1924,26 @@ export async function recordSlotSpell({options, state}={}, {game=globalThis.game
   if ( actor.flags?.wildpath?.slotSpellTurn !== turn ) await actor.setFlag("wildpath", "slotSpellTurn", turn);
 }
 
-/** Whether an Action's payment spent a spell slot (a Pact Magic slot too). */
-const paidSpellSlot = state => (state?.results?.paymentResolution?.paymentPlan?.resources ?? [])
-  .some(entry => String(entry?.resourceId ?? "").includes("spell-slot."));
+/** Whether a payment plan spends a spell slot (a Pact Magic slot too). */
+const spendsSpellSlot = plan => (plan?.resources ?? []).some(entry => String(entry?.resourceId ?? "").includes("spell-slot."));
 
-/** A configuration choice's value, from either shape choices are kept in (a list of `{id, value}`, or by id). */
-const choiceValue = (choices, id) => (Array.isArray(choices) ? choices.find(choice => choice?.id === id)?.value : choices?.[id]);
+/** Whether an Action's payment spent a spell slot. */
+const paidSpellSlot = state => spendsSpellSlot(state?.results?.paymentResolution?.paymentPlan);
 
 /**
  * What an Action a user used tells its creature's `action.completed` Triggers: its tags (actionTags: `spell`,
  * `school:<x>`, `id:<definition id>`, ...) and `cast` for a spell cast (not a follow-up of one already cast: marked
  * `metadata.followUp`, Dispel Evil and Good's Dismissal, or with a `fromCast` choice, Flame Blade's attack), `slot` when
- * a spell slot paid for it, and `metamagic` with
- * `metamagic:<option>` for each Metamagic option used; its targets; and its definition id, cast level and resolution id.
+ * a spell slot paid for it (the tags its chosen options add are its definition's: a Metamagic option's `metamagic` and
+ * `metamagic:<option>`), `heals` when it restores Hit Points (healing other than Temporary Hit Points: Starry Form's
+ * Chalice); its targets; and its definition id, cast level and resolution id.
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const tags = actionTags(definition);
-  const choices = state?.configuration?.choices;
-  const metamagic = [choiceValue(choices, "metamagic"), choiceValue(choices, "empowered")]
-    .filter(value => value && !["none", "no"].includes(value)).map(value => `metamagic:${String(value).split("-")[0]}`);
-  const cast = tags.includes("spell") && !definition?.metadata?.followUp
-    && !(definition?.configuration ?? []).some(choice => choice?.fromCast);
-  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : []),
-    ...(metamagic.length ? ["metamagic", ...metamagic] : [])],
+  const cast = tags.includes("spell") && !isFollowUp(definition);
+  const heals = (definition?.healing ?? []).some(entry => entry && (entry.healingType !== "temporary"));
+  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : []), ...(heals ? ["heals"] : [])],
   targets: (state?.targets ?? []).map(target => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null})),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
     resolutionId: state?.id ?? null}};
@@ -1609,26 +1976,161 @@ export function usedOptionActions(state) {
 }
 
 /**
+ * The other Actions its definition uses (`uses`: True Strike's weapon attack), each with its entry (`use`, which the
+ * dispatcher builds the used Action from through usedDefinition), its place (`index`) and the creatures it completed on
+ * (`targets`, for a "same" use). Read from the definition as configured, so a `{{weapon}}` is the attack picked (checked
+ * against its options), and a declined one (its "Not now") uses nothing. A use with `when: "missed"` only for a reaction
+ * whose answered Action missed (`answered.missed`, reportReactionCompleted), never for an Action that answers nothing.
+ */
+export function usedDefinitionActions(state, answered=null) {
+  const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
+  const targets = completedTargetRefs(state).map(target => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null}));
+  return (definition?.uses ?? []).map((use, index) => ({actionId: String(use?.action ?? ""), use, index, targets}))
+    .filter(({use}) => (use?.when !== "missed") || (answered?.missed === true));
+}
+
+/**
+ * A completed Action's last steps (the coordinator's afterCompleted): the Actions its drawn options use (Eye Rays' ray),
+ * then its creature's own follow-ups (`action.completed` Triggers: Beguiling Magic) for an Action a user used. Not
+ * awaited: they may wait on a prompt, which must not hold up this Action's own steps. `reported` is their run, its failure
+ * passed to `onError`; `holdUntil`, when it used any, the run of those used Actions, so its creature acts again only once
+ * they have resolved (Q27: the next ray's target is picked on the battlefield this one left), and of its pools'
+ * `pool.changed` Triggers (raiseActionPoolChanges). Never its `action.completed` Triggers, which no later Action depends on
+ * and which could leave it waiting on a prompt.
+ */
+export function actionCompletedFollowUps(event, {automation, fromUuid=globalThis.fromUuid, onError}={}) {
+  const using = useDrawnActions(event, {automation, fromUuid});
+  const reported = reportActionCompleted(event, {automation, fromUuid, using}).catch(onError);
+  // Its pools' `pool.changed` Triggers (a wand's last charge) hold its creature too, so its next Action meets the wand
+  // they left.
+  const pools = raiseActionPoolChanges(event, {automation, fromUuid});
+  const pooled = pools?.catch(onError) ?? null;
+  const holdUntil = (using && pooled) ? Promise.all([using, pooled]) : (using ?? pooled);
+  return {reported, ...(holdUntil ? {holdUntil} : {})};
+}
+
+/**
+ * `pool.changed` for each creature a completed resolution's payments and restores (its `resourcePayment` plans) changed
+ * a pool of (raisePoolChanges, on the automation dispatcher): its own creature (`options.actor`, else its source's), or
+ * the payer a plan names (`payerRef`: a test offer's bearer). Any completed resolution, a reaction child (Spell Absorption
+ * refilling its staff) or an authority Action too, keyed by its id. Null when no plan touched a pool.
+ */
+export function raiseActionPoolChanges({resolutionId, options, state, initiatorUserId=null}={}, {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  const plans = (state?.mutationPlans ?? []).filter(plan => (plan?.type === "resourcePayment") && poolChanges(plan.plan).length);
+  if ( !plans.length || !automation?.raisePoolChanges ) return null;
+  const sourceRef = state?.source?.actorRef ?? null;
+  const byPayer = new Map();
+  for ( const plan of plans ) {
+    const payerRef = plan.payerRef ?? options?.actor?.uuid ?? sourceRef;
+    byPayer.set(payerRef, [...(byPayer.get(payerRef) ?? []), plan.plan]);
+  }
+  const key = String(resolutionId ?? state?.id ?? "");
+  return (async () => {
+    const raised = [];
+    for ( const [payerRef, payerPlans] of byPayer ) {
+      const own = (payerRef === (options?.actor?.uuid ?? sourceRef));
+      const actor = (own && options?.actor) ? options.actor : await fromUuid?.(String(payerRef ?? "")) ?? null;
+      // Its own creature on its Token as it acted; another payer on its own Token (the dispatcher finds it).
+      const token = own ? await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null : null;
+      raised.push(...await automation.raisePoolChanges({actor, token, plans: payerPlans, key, initiatorUserId}));
+    }
+    return raised;
+  })();
+}
+
+/**
+ * The run of the Actions a completed Action uses (`useActions`, on the automation dispatcher): its drawn options' first,
+ * then its definition's (`uses`), whoever started it, with its Token and its completed event (what a "pick" answers);
+ * null when it used none. Never for an Action one used (`:use:` in its key).
+ */
+export function useDrawnActions({resolutionId, options, state, used=true, initiatorUserId=null, answered=null}={}, {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  const actor = options?.actor ?? null;
+  const key = String(resolutionId ?? state?.id ?? "");
+  // shortcut: an Action another used uses no further Actions, drawn or its own (no nesting, so two Actions using each other
+  // never loop; a True Strike a Contingency releases does nothing past its casting); upgrade with a depth limit when a
+  // consumer (the Wand of Wonder's nested d10) needs it.
+  if ( !actor || !automation || !state?.actionDefinition || key.includes(":use:") ) return null;
+  const uses = [...usedOptionActions(state), ...usedDefinitionActions(state, answered)];
+  if ( !uses.length ) return null;
+  return (async () => {
+    const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
+    const {tags, targets} = actionCompletedEvent({state});
+    // Held, and checked as its creature's own use (Forbid, its gear), only for a user's own Action: a Trigger's or an
+    // area's (cast already) neither holds its creature nor is checked again.
+    return await automation.useActions?.({actor, token, uses, key, initiatorUserId, holdsActor: used, ownUse: used,
+      event: {tags, targets}}) ?? [];
+  })();
+}
+
+/**
  * An Action has completed: the Actions its drawn options use run first (`useActions`), whoever started it (a user, a
- * Trigger, a lasting area); then, for an Action a user used (`used`), its creature's `action.completed` Triggers (on the
+ * Trigger, a lasting area); then, for an Action a user used (`used`), its creature's `action.cast` Triggers for a cast
+ * and its `action.completed` Triggers (on the
  * active GM, the automation dispatcher), with its Token, on behalf of that user (who answers their choices). Each is
  * keyed by this resolution, so it never runs twice for it.
  */
-export async function reportActionCompleted({resolutionId, options, state, used=true, initiatorUserId=null}={}, {automation,
-  fromUuid=globalThis.fromUuid}={}) {
+export async function reportActionCompleted({resolutionId, options, state, used=true, initiatorUserId=null, answered=null}={}, {automation,
+  fromUuid=globalThis.fromUuid, using}={}) {
   const actor = options?.actor ?? null;
   // An Action, not a move (a staged movement's record has no ActionDefinition).
   if ( !actor || !automation || !state?.actionDefinition ) return [];
   const key = String(resolutionId ?? state?.id ?? "");
-  // shortcut: an Action a drawn option used draws no further Actions (no nesting, so two Actions drawing each other never
-  // loop); upgrade with a depth limit when a consumer (the Wand of Wonder's nested d10) needs it.
-  const uses = key.includes(":use:") ? [] : usedOptionActions(state);
-  if ( !used && !uses.length ) return [];
-  const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
-  const ran = uses.length ? await automation.useActions?.({actor, token, uses, key, initiatorUserId}) ?? [] : [];
+  // `using`: useDrawnActions' run, when the caller started it already (to hold the creature until it settles).
+  using ??= useDrawnActions({resolutionId, options, state, used, initiatorUserId, answered}, {automation, fromUuid});
+  if ( !used && !using ) return [];
+  const ran = await using ?? [];
   if ( !used ) return ran;
+  const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
   const {tags, targets, data} = actionCompletedEvent({state});
-  return [...ran, ...await automation.dispatch("action.completed", {actor, token, tags, targets, data, key, initiatorUserId})];
+  const event = {actor, token, tags, targets, data, key, initiatorUserId};
+  // A completed cast is a cast too: its "when you cast" Triggers (`action.cast`) before its "after you cast" ones.
+  const cast = tags.includes("cast") ? await automation.dispatch("action.cast", event) : [];
+  return [...ran, ...cast, ...await automation.dispatch("action.completed", event)];
+}
+
+/**
+ * A cast a counter stopped (counteredCastEvent's `cast`, for an Action a user used): its creature's `action.cast`
+ * Triggers, as reportActionCompleted runs them, keyed by its resolution, so never twice for it.
+ */
+export async function reportCountered({resolutionId, options, state, initiatorUserId=null}={}, cast, {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  const actor = options?.actor ?? null;
+  if ( !actor || !automation || !cast ) return [];
+  const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
+  return automation.dispatch("action.cast", {actor, token, ...cast, key: String(resolutionId ?? state?.id ?? ""), initiatorUserId});
+}
+
+/**
+ * A completed reaction (the coordinator's afterChildResumed, `parent` the Action it answers as it resumed): an Action its
+ * creature used, so reportActionCompleted runs the Actions it uses and its creature's `action.cast` (Shield, Counterspell)
+ * and `action.completed` Triggers (Beguiling Magic after a reaction's spell), on behalf of the user who answered it, keyed
+ * by its own resolution; a use with `when: "missed"` only when that Action missed the creature its event names
+ * (answeredMissed). A declined reaction ("Not now") did nothing.
+ */
+export async function reportReactionCompleted({resolutionId, state, parent=null, actor, initiatorUserId=null}={}, {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  if ( !state?.actionDefinition || configurationDeclined(state.configuration) ) return [];
+  return reportActionCompleted({resolutionId, options: {actor}, state, initiatorUserId, answered: {missed: answeredMissed(state, parent)}},
+    {automation, fromUuid});
+}
+
+/**
+ * Whether the Action a reaction answers (`parent`, as it resumed after the reaction) ended up missing the creature the
+ * reaction's event names first (Glorious Defense's "If the attack misses"): an attack outcome listing it among its misses
+ * and not its hits. False with no parent or no attack.
+ */
+export function answeredMissed(child, parent) {
+  const target = child?.sourceEvent?.targets?.[0];
+  const outcome = parent?.results?.attackResolution;
+  if ( !target || !outcome ) return false;
+  const refs = targetLookupRefs(target);
+  // Of several rolls at it (rays), only the one its event showed, which is the one a reaction lowers.
+  const instance = child?.sourceEvent?.data?.attackResults?.[0]?.targetContext?.instance;
+  const names = entry => sameTargetRefs(targetLookupRefs(entry?.target ?? {}), refs)
+    && ((instance == null) || (entry?.targetContext?.instance === instance));
+  return (outcome.misses ?? []).some(names) && !(outcome.hits ?? []).some(names);
 }
 
 /** The spell an Action is part of: its converted source (a spell's Actions, its follow-ups included, share it). */
@@ -1636,24 +2138,25 @@ const spellKey = action => action?.flags?.wildpath?.source?.id ?? null;
 
 /**
  * A spell cast with a slot: the level, kept on its caster under the spell (`flags.wildpath.castLevels`), for its
- * follow-ups (castLevelChoices).
+ * follow-ups (castLevelChoices). A declined one (a stored cast's "Not now") cast nothing, so records nothing.
  */
 export async function recordCastLevel({options, state}={}) {
   const actor = options?.actor ?? null;
   const key = spellKey(options?.action);
   const level = Number(state?.configuration?.castingLevel);
-  if ( !key || !Number.isFinite(level) || !(state?.actionDefinition?.tags ?? []).includes("spell") || (typeof actor?.setFlag !== "function") ) return;
+  if ( !key || !Number.isFinite(level) || configurationDeclined(state?.configuration) || !(state?.actionDefinition?.tags ?? []).includes("spell") || (typeof actor?.setFlag !== "function") ) return;
   if ( actor.flags?.wildpath?.castLevels?.[key] !== level ) await actor.setFlag("wildpath", `castLevels.${key}`, level);
 }
 
 /**
  * A follow-up's `fromCast` choices (Flame Blade's attack, Move Mark): the level its spell was last cast at by this
- * creature, else the lowest it offers (its spell's own level). Null when it has none.
+ * creature, else the lowest it offers (its spell's own level). Null when it has none. `item`: the Item an Action the
+ * authority runs is for (a Trigger's), whose spell it is when the Action names none of its own.
  */
-export function castLevelChoices(definition, action, actor) {
+export function castLevelChoices(definition, action, actor, item=null) {
   const choices = (definition?.configuration ?? []).filter(choice => choice?.fromCast);
   if ( !choices.length ) return null;
-  const recorded = Number(actor?.flags?.wildpath?.castLevels?.[spellKey(action)]);
+  const recorded = Number(actor?.flags?.wildpath?.castLevels?.[spellKey(action) ?? spellKey(item)]);
   return Object.fromEntries(choices.map(choice => {
     const levels = (choice.options ?? []).map(option => Number(option.value)).filter(Number.isFinite);
     return [choice.id, levels.includes(recorded) ? recorded : Math.min(...levels)];
@@ -1687,15 +2190,14 @@ export function drawnThisTurn(actor, definitionId, game=globalThis.game) {
 }
 
 /**
- * A spell cast with Quickened Spell this combat turn: its creature's `flags.wildpath.quickenedTurn` becomes that turn,
- * and it can't cast another spell of level 1+ this turn (the authority refuses it; the action bar greys it).
+ * A use tagged NO_LEVELED_SPELL_AFTER (Quickened Spell's) this combat turn: its creature's `flags.wildpath.quickenedTurn`
+ * becomes that turn, and it can't cast another spell of level 1+ this turn (the authority refuses it; the action bar greys it).
  */
 export async function recordQuickened({options, state}={}, {game=globalThis.game}={}) {
   const actor = options?.actor ?? null;
   const turn = combatTurnKey(game);
-  const choices = state?.configuration?.choices;
-  const metamagic = choiceValue(choices, "metamagic");
-  if ( !turn || (metamagic !== "quickened") || (typeof actor?.setFlag !== "function") ) return;
+  const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
+  if ( !turn || !definition?.tags?.includes(NO_LEVELED_SPELL_AFTER) || (typeof actor?.setFlag !== "function") ) return;
   if ( actor.flags?.wildpath?.quickenedTurn !== turn ) await actor.setFlag("wildpath", "quickenedTurn", turn);
 }
 
@@ -1725,6 +2227,20 @@ export async function recordAttackTurn({options, state}={}, {game=globalThis.gam
 }
 
 /**
+ * A completed attack's turns to hostility (Q47: a neutral attacker's, to each attacked creature's side; a neutral attacked
+ * creature's, to its attacker's), recorded on their Combat (recordTurnedHostile). Only an attack that went ahead: one
+ * refused for range or payment, or stopped, completes nothing and records nothing.
+ */
+export async function recordAttackHostility({state}={}, {game=globalThis.game, fromUuid=globalThis.fromUuid}={}) {
+  const attacked = (state?.results?.attackResolution?.results ?? []).filter(result => result?.ok !== false)
+    .map(result => result?.target?.tokenId).filter(Boolean);
+  if ( !attacked.length ) return false;
+  const sourceToken = await fromUuid?.(String(state?.source?.tokenRef ?? ""));
+  const tokens = sourceToken?.parent?.tokens;
+  return recordTurnedHostile(sourceToken, attacked.map(id => tokens?.get?.(id) ?? [...(tokens ?? [])].find(token => token.id === id)), game);
+}
+
+/**
  * An Action giving its creature the Items its choice picked (`grantItems`: Circle of the Land Spells, as each Long Rest
  * ends): once it completes, granted by the feature whose rule the Action is (or the Action Item itself), which keeps the
  * choice (`flags.wildpath.grantChoice.<choiceId>`) so a level-up brings its rows to the new level (grantItemsFor).
@@ -1742,6 +2258,44 @@ export async function grantChosenItems({options, state}={}, deps={}) {
     await granter.update({[`flags.wildpath.grantChoice.${spec.choiceId}`]: value});
   }
   return grantItemsFor(actor, granter, spec, value, deps);
+}
+
+/**
+ * A spell cast into gear (`storeSpell`: Ring of Spell Storing): the spell its `choiceId` choice picked, at the level its
+ * slot paid, joins the gear that brought this Action (its `grantedBy`) as a held spell (heldSpellEntry), in the gear's
+ * `grantedActions` and as an Action Item of its creature, while the gear's held levels with it fit `capacity`; otherwise
+ * "the spell is expended without effect" (the GM is told). Returns the created Items, or null.
+ */
+export async function storeHeldSpell({options, state}={}, {randomID=globalThis.foundry?.utils?.randomID}={}) {
+  const spec = state?.actionDefinition?.storeSpell;
+  const actor = options?.actor ?? null;
+  if ( !spec || configurationDeclined(state.configuration) || (typeof actor?.createEmbeddedDocuments !== "function") ) return null;
+  const gear = actor.items?.get?.(options.action?.flags?.wildpath?.grantedBy ?? "") ?? null;
+  const spell = actor.items?.get?.(chosenFormRef({choiceId: spec.choiceId}, state.configuration?.choices) ?? "") ?? null;
+  const level = Number(state.configuration?.castingLevel);
+  if ( !gear || !spell?.system?.definition || !Number.isInteger(level) ) return null;
+  if ( (heldLevels(gear) + level) > spec.capacity ) {
+    gmNotice("WILDPATH.NOTICE.HeldSpellFull", {gear: gear.name, name: spell.name, level});
+    return null;
+  }
+  const entry = heldSpellEntry(spell, actor, level, {gear, randomID});
+  await gear.update({"flags.wildpath.grantedActions": [...(gear.flags?.wildpath?.grantedActions ?? []), entry]});
+  return actor.createEmbeddedDocuments("Item", [{...entry, flags: {wildpath: {grantedBy: gear.id}}}]);
+}
+
+/**
+ * A held spell cast (`held`) leaves its gear: its entry in the gear's `grantedActions` and its Action Item. A reaction's
+ * (no `options.action`) is found on its creature by its definition id, unique to each held copy.
+ */
+export async function releaseHeldSpell({options, state}={}) {
+  const id = state?.actionDefinition?.id;
+  const action = options?.action ?? [...(options?.actor?.items ?? [])].find(item => id && (item.system?.definition?.id === id)) ?? null;
+  if ( !state?.actionDefinition?.held || configurationDeclined(state.configuration) || !action?.actor ) return;
+  const gear = action.actor.items?.get?.(action.flags?.wildpath?.grantedBy ?? "") ?? null;
+  const carried = gear?.flags?.wildpath?.grantedActions ?? [];
+  const kept = carried.filter(entry => entry?.system?.definition?.id !== action.system?.definition?.id);
+  if ( kept.length !== carried.length ) await gear.update({"flags.wildpath.grantedActions": kept});
+  await action.delete?.();
 }
 
 /**
@@ -1779,6 +2333,34 @@ function chosenFormRef(spec, choices) {
   return spec.formRef ?? (typeof chosen === "string" ? chosen : chosen?.value ?? chosen?.optionId ?? null);
 }
 
+/**
+ * A transform's `formFrom: "target"` body (a possession): the Token of its target (the first that failed its save; with
+ * no save, the first) on its user's Scene, whose own Actor, synthetic or not, is the form.
+ */
+async function targetToken(state, target, fromUuid) {
+  const scene = (await fromUuid?.(String(state.source?.tokenRef ?? "")))?.parent;
+  return scene?.tokens?.get?.(String(target?.tokenId ?? "")) ?? null;
+}
+
+/**
+ * Where a possession's creature stands in for its body (`transform.inPlace`): its user's acting Token, the body's Token
+ * (the Action's `swap` trades them next), the group of effects this use gave the body (effectGroupKey: its Action and
+ * its giver), which its ending ends without naming any of them, and where the acting Token stands now (`from`: the
+ * body's Token stands there once the swap has run, which is how the ending tells it did).
+ */
+async function inPlaceRecord(state, token, actor, fromUuid) {
+  const given = effectsFrom(token.actor, actor)
+    .find(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.actionDefinitionId === state.actionDefinition.id);
+  const source = await fromUuid?.(String(state.source?.tokenRef ?? ""));
+  return {tokenUuid: state.source?.tokenRef ?? null, formTokenUuid: token.uuid ?? null, formEffectGroup: given ? effectGroupKey(given) : null,
+    from: source ? {x: source.x, y: source.y} : null};
+}
+
+/** What a transform's creature keeps and takes of its form, as `WildPathActor#transform` reads it. */
+const transformationPolicy = spec => ({...(spec.takes ? {takes: spec.takes} : {}), ...(spec.keepItemTypes ? {keepItemTypes: spec.keepItemTypes} : {}),
+  ...(spec.keepsSpellcasting ? {keepsSpellcasting: true} : {}), ...(spec.status ? {status: spec.status} : {}),
+  ...(Array.isArray(spec.copies) ? {copies: spec.copies} : {}), ...((spec.hitPoints === "form") ? {hitPoints: "form"} : {})});
+
 /** A creature's level, else its Challenge Rating: what a form's Challenge Rating may not exceed (Polymorph, Shapechange). */
 const creatureRank = creature => Number(creature?.system?.details?.level ?? creature?.system?.details?.threat) || 0;
 
@@ -1786,7 +2368,7 @@ const creatureRank = creature => Number(creature?.system?.details?.level ?? crea
  * Why a form is beyond its creature's limits, or null (2014 Wild Shape: CR 1/4 and no Fly or Swim Speed until druid
  * level 4, CR 1/2 and no Fly Speed until 8, then CR 1). `limits`: `{class, rows: {level: {cr, fly, swim}}}`; the row for
  * its class level. A row without `swim` allows swimming. `{challenge: "self"}` (2024 Shapechange): no Challenge Rating
- * above its creature's level or Challenge Rating.
+ * above its creature's level or Challenge Rating. `{challenge: <number>}` (Animal Shapes' 4): none above that.
  */
 export function formBeyondLimits(limits, actor, form) {
   const name = form?.name ?? "";
@@ -1795,6 +2377,10 @@ export function formBeyondLimits(limits, actor, form) {
     const rank = creatureRank(actor);
     return (challenge > rank) ? (globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.BeyondChallenge", {form: name, challenge, rank})
       ?? `${name} (CR ${challenge}) is beyond level or CR ${rank}.`) : null;
+  }
+  if ( typeof limits?.challenge === "number" ) {
+    return (challenge > limits.challenge) ? (globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.BeyondChallengeCap",
+      {form: name, challenge, cap: limits.challenge}) ?? `${name} (CR ${challenge}) is beyond CR ${limits.challenge}.`) : null;
   }
   if ( !limits?.rows ) return null;
   const level = (actor?.system?.classes ?? []).filter(entry => (entry?.id ?? entry?.identifier) === limits.class)
@@ -1812,14 +2398,24 @@ export function formBeyondLimits(limits, actor, form) {
 /**
  * When a condition that ends concentration (Incapacitated: Stunned, Unconscious, Dead) reaches a creature, every
  * effect it sustains ends, its lasting concentration areas included (their marker's deletion removes the
- * Region). A sustained effect names its source by Actor or Token ref.
+ * Region), and so do its lasting areas that end when it is Incapacitated (`persistence.endsWhen: "sourceIncapacitated"`,
+ * through the areas adapter's endWithSource). A sustained effect names its source by Actor or Token ref.
  */
-export async function endConcentrationOnIncapacitation(effect, game=globalThis.game) {
+export async function endConcentrationOnIncapacitation(effect, game=globalThis.game, areas=null) {
   if ( !WILDPATH.CONDITIONS[effect?.system?.type]?.endsConcentration ) return [];
   if ( game?.users?.activeGM?.id !== game?.user?.id ) return [];
   const actor = effect.parent;
   if ( !actor?.uuid ) return [];
-  return endSustained(actor, game);
+  // An area that fails to end must not keep what it sustains alive: end those anyway, then report the failure.
+  let failure = null;
+  try {
+    await areas?.endWithSource(actor, "sourceIncapacitated");
+  } catch (error) {
+    failure = error;
+  }
+  const ended = await endSustained(actor, game);
+  if ( failure ) throw failure;
+  return ended;
 }
 
 /**
@@ -1832,11 +2428,31 @@ export async function endLostConcentration({options, state}={}, {game=globalThis
   return endSustained(options.actor, game);
 }
 
+/**
+ * An Action that breaks its targets' concentration (`ends.concentration`; with `ends.on`, only those whose save had that
+ * outcome: Earthquake's failed saves) ends what each sustains, once it completes. It runs after markCasterConcentration,
+ * so a caster that fails its own save loses the concentration this Action just started too.
+ */
+export async function endBrokenConcentration({state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game}={}) {
+  const targets = state ? brokenConcentrationTargets(state) : [];
+  if ( !targets.length ) return [];
+  const scene = (await fromUuid?.(String(state.source?.tokenRef ?? "")))?.parent ?? null;
+  const ended = [];
+  for ( const target of targets ) {
+    const actor = scene?.tokens?.get?.(String(target?.tokenId ?? ""))?.actor;
+    if ( actor?.uuid ) ended.push(...await endSustained(actor, game));
+  }
+  return ended;
+}
+
 /** Ends every effect `actor` sustains; their uuids. */
 async function endSustained(actor, game) {
   const sustained = sustainedEffects(actor, game);
   for ( const holder of new Set(sustained.map(entry => entry.holder)) ) {
-    await holder.deleteEmbeddedDocuments("ActiveEffect", sustained.filter(entry => entry.holder === holder).map(entry => entry.effect.id));
+    // Read again: an earlier holder's ending may have ended these too (an inPlace possession ends its body's group).
+    const present = collectionContents(holder.effects);
+    const ids = sustained.filter(entry => (entry.holder === holder) && present.includes(entry.effect)).map(entry => entry.effect.id);
+    if ( ids.length ) await holder.deleteEmbeddedDocuments("ActiveEffect", ids);
   }
   return sustained.map(entry => entry.effect.uuid);
 }
@@ -1848,14 +2464,58 @@ async function endSustained(actor, game) {
 export function sustainedEffects(actor, game=globalThis.game) {
   if ( !actor?.uuid ) return [];
   const refs = creatureRefs(actor, game);
-  const holders = new Set([...collectionContents(game?.actors),
-    ...collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens).map(token => token.actor).filter(Boolean))]);
   // A spell's effect names its casting Item (`uuid:Actor.<id>.Item.<id>`); a marker names the caster's Token.
   const sustains = effect => {
     const ref = String(effect?.flags?.wildpath?.conditionEffect?.concentration?.sourceRef ?? "").replace(/^uuid:/, "");
     return Boolean(ref) && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
   };
-  return [...holders].flatMap(holder => collectionContents(holder.effects).filter(sustains).map(effect => ({holder, effect})));
+  return worldCreatures(game).flatMap(holder => collectionContents(holder.effects).filter(sustains).map(effect => ({holder, effect})));
+}
+
+/**
+ * The enabled effects giving one of `statuses` that `giver` gave, on any creature, with that creature (`{holder, effect}`).
+ * Its giver is read from the effect (effectGiverActor), so a copy given from a Token since deleted is still its own.
+ */
+export function givenEffects(giver, statuses, game=globalThis.game) {
+  if ( !giver?.uuid ) return [];
+  return worldCreatures(game).flatMap(holder => collectionContents(holder.effects)
+    .filter(effect => !effect?.disabled && [...(effect.statuses ?? [])].some(status => statuses.has(status))
+      && (effectGiverActor(effect, globalThis.fromUuidSync, game)?.uuid === giver.uuid))
+    .map(effect => ({holder, effect})));
+}
+
+/**
+ * An effect that replaces its giver's earlier copies (`replacesEarlier`: Blessing of the Trickster, a talisman given to a
+ * new wearer): once this Action gave a new one (`metadata.resolutionIds` names it), every other copy its user gave, on
+ * any creature, ends. A copy is the same effect, by its status (a custom effect's slug, else its Action's and effect's
+ * ids); one refreshed in place is the new one. Another giver's are its own (Q64).
+ */
+export async function endReplacedEffects({options, state}={}, {game=globalThis.game}={}) {
+  const definition = state?.actionDefinition;
+  const statuses = new Set((definition?.effects ?? []).filter(effect => effect?.replacesEarlier).map(effect => customEffectId(definition.id, effect)));
+  if ( !statuses.size || !options?.actor?.uuid || !state?.id ) return [];
+  const given = givenEffects(options.actor, statuses, game);
+  const isNew = ({effect}) => (effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id);
+  // Only a status this use gave anew: a use that gave none (its target saved) leaves the earlier copy.
+  const renewed = new Set(given.filter(isNew).flatMap(({effect}) => [...effect.statuses]));
+  const ended = given.filter(entry => !isNew(entry) && [...entry.effect.statuses].some(status => renewed.has(status)));
+  for ( const holder of new Set(ended.map(entry => entry.holder)) ) {
+    await holder.deleteEmbeddedDocuments("ActiveEffect", ended.filter(entry => entry.holder === holder).map(entry => entry.effect.id));
+  }
+  return ended.map(entry => entry.effect.uuid);
+}
+
+/**
+ * The options the runtime prepared from the Action as written, less each one for a part its configuration took away
+ * (`state.actionDefinition` is the configured one): a declined "you can" ends no earlier concentration, leaves no
+ * lasting area, moves no area and teleports nobody.
+ */
+export function configuredOptions({options, state}={}) {
+  const definition = state?.actionDefinition;
+  if ( !options || !definition ) return options;
+  const has = {endsConcentration: startsConcentration(definition), persistentArea: Boolean(definition.area?.persistence),
+    areaMove: Boolean(definition.moveArea), teleport: Boolean(definition.teleport)};
+  return Object.fromEntries(Object.entries(options).filter(([key]) => has[key] ?? true));
 }
 
 /**
@@ -1881,27 +2541,31 @@ export async function endEarlierConcentration({options, state}={}, {fromUuid=glo
  * each cancel. Predicates see `attack.type` and `attack.adjacent` (the attacker within 5 ft).
  */
 /** Each source of an attack's Advantage or Disadvantage against its first target (a reroll adds one more). */
-function foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken}) {
+function foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken, counts}) {
   const type = definition.attack.type ?? null;
   const target = targetEntries[0] ?? null;
   // Its rules see the Action's tags (Innate Sorcery: Advantage on spell attacks).
-  return attackRollModeSources(actor, target?.actor, {type, item: action, ability: attackAbility(actor, definition.attack),
-    context: {...attackContext(type, spatial, target, game, sourceToken, actor), tags: definition.tags ?? []}});
+  const context = {...attackContext(type, spatial, target, game, sourceToken, actor), tags: definition.tags ?? []};
+  // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack; `counts` leaves out the foes
+  // the odds' user may not be told of, while the roll itself counts a GM-hidden one.
+  Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}));
+  return attackRollModeSources(actor, target?.actor, {type, item: action, ability: attackAbility(actor, definition.attack), context});
 }
 
 /**
  * `{once: <endsWhen>}` when a roll-mode source comes from an effect an attack ends (endEffectsWhenAttacked): the attacker's
- * own that ends when it attacks (Sap: `attacks`), or one its target has that ends when attacked (Guiding Bolt: `attacked`,
- * Help, a Vex); else nothing.
+ * own that ends when it attacks (Sap: `attacks`; an Invisible condition's, from Invisibility or Hide, but not Greater
+ * Invisibility's), or one its target has that ends when attacked (Guiding Bolt: `attacked`, Help, a Vex); else nothing.
+ * An ending narrowed to some Actions (`actions`) counts only when this attack's `tags` match it.
  */
-function attackSpentSource(source, attacker, target) {
+function attackSpentSource(source, attacker, target, tags=[]) {
   const parent = source?.source?.parent;
   if ( parent?.type !== "effect" ) return {};
-  const endsWhen = holder => [...(holder?.effects ?? [])].find(effect => effect.id === parent.id)
-    ?.flags?.wildpath?.conditionEffect?.definition?.endsWhen ?? "";
-  if ( endsWhen(attacker) === "attacks" ) return {once: "attacks"};
-  const ends = endsWhen(target);
-  return ends.startsWith("attacked") ? {once: ends} : {};
+  const effect = holder => [...(holder?.effects ?? [])].find(effect => effect.id === parent.id);
+  if ( endsOn(effect(attacker), "attacks", tags) ) return {once: "attacks"};
+  const when = effectEndings(effect(target)).map(ending => ending.when)
+    .find(entry => entry.startsWith("attacked") && endsOn(effect(target), entry, tags));
+  return when ? {once: when} : {};
 }
 
 /**
@@ -1917,22 +2581,30 @@ function highGroundOn(game) {
   try { return game?.settings?.get("wildpath", "highGround") === true; } catch (_error) { return false; }
 }
 
-/** Each target's high-ground bonus, keyed by Token like the targets; null when the setting is off or none applies. */
+/**
+ * Each target's bonuses, keyed by Token like the targets: to the attack roll against it (`bonusByTarget`: high ground,
+ * its own Modifiers) and to its AC (`defenseBonusByTarget`: its cover), each left out when none applies.
+ */
 function foundryAttackBonuses({targets, targetEntries, game, sourceToken}) {
-  if ( !sourceToken ) return null;
+  if ( !sourceToken ) return {};
   const high = highGroundOn(game);
   const bonuses = {};
+  const defenses = {};
   targetEntries.forEach((entry, index) => {
     const token = high ? resolveFoundryTargetToken({actor: entry.actor, hint: entry.hint, game, preferredSceneId: sourceToken.parent?.id ?? null}) : null;
     // Its own Modifiers on attacks against it (Sundering Blow's +5), seeing which of its effects this attacker gave it
     // (`from:<status>`: not the barbarian's own attacks).
     const from = sourceToken.actor ? Object.keys(conditionsFrom(entry.actor, sourceToken.actor, game)).map(id => `from:${id}`) : [];
     const own = Number(entry.actor?.getStatistic?.("attacked", {tags: from})?.totalModifier) || 0;
-    // Its cover raises its AC: the attack roll is that much lower against it.
-    const bonus = (token ? highGroundBonus(sourceToken.elevation, token.elevation) : 0) + own - (COVER_BONUS[entry.cover ?? "none"] ?? 0);
-    if ( bonus ) bonuses[targets[index].tokenId ?? targets[index].id] = bonus;
+    const key = targets[index].tokenId ?? targets[index].id;
+    const bonus = (token ? highGroundBonus(sourceToken.elevation, token.elevation) : 0) + own;
+    if ( bonus ) bonuses[key] = bonus;
+    // Its cover raises its AC (2024), as its card and its Heroic Inspiration question show, not lowers the roll.
+    const cover = COVER_BONUS[entry.cover ?? "none"] ?? 0;
+    if ( cover ) defenses[key] = cover;
   });
-  return Object.keys(bonuses).length ? bonuses : null;
+  return {...(Object.keys(bonuses).length ? {bonusByTarget: bonuses} : {}),
+    ...(Object.keys(defenses).length ? {defenseBonusByTarget: defenses} : {})};
 }
 
 /** Outcomes forced on hits against each target (`critical-on-hit`), keyed by Token like the targets. */
@@ -1975,15 +2647,26 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
   const distance = Number.isFinite(fields) ? fields * spatial.context.gridDistance : null;
   const sight = (attacker && entry?.actor) ? attackSight({attacker, target: entry.actor, attackerToken: sourceToken, targetToken: token,
     distance}) : {};
-  return {attack: {type, ...(Number.isFinite(fields) ? {adjacent: fields * spatial.context.gridDistance <= 5} : {}), ...sight,
+  // A summoned attacker's summoner, by its Token's summon link.
+  const summoner = summonerFromToken(sourceToken);
+  // `distance`: feet between the two footprints (a target in its attacker's own 15-foot Emanation, Conjure Minor Elementals).
+  return {attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance <= 5, distance} : {}), ...sight,
     fromTarget: conditionsFrom(attacker, entry?.actor, game), fromAttacker: conditionsFrom(entry?.actor, attacker, game),
+    // ... and from its summoner (`fromSummoner`: a beast's extra damage against its ranger's Hunter's Mark, Bestial Fury).
+    fromSummoner: summoner ? conditionsFrom(entry?.actor, summoner, game) : {},
     allyNearTarget: allyNearTarget(sourceToken, token), targetDamaged: targetDamaged(entry?.actor), targetBloodied: targetBloodied(entry?.actor),
     // An ally of the attacker Helped against this target (2024 Help: its Distracted).
     helpedByAlly: helpedByAlly(sourceToken, entry?.actor),
+    // The attacker's allies' Token ids, for an aura granting its bearer's allies alone (`source.bearerTokenId`: Wolf).
+    attackerAllies: alliesOf(sourceToken),
     // What it is (2024: a Mace of Disruption's Fiend or Undead).
     targetType: entry?.actor?.system?.details?.type || null,
     // ... and what attacks it (Protection from Evil and Good).
-    attackerType: attacker?.system?.details?.type || null},
+    attackerType: attacker?.system?.details?.type || null,
+    // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
+    ...combatTurnContext(sourceToken, token, game)},
+    // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
+    related: {target: entry?.actor ?? null},
     ...sunlightContext(sourceToken), ...environmentContext(sourceToken), ...fearContext(sourceToken)};
 }
 
@@ -2051,21 +2734,25 @@ function joinOwnOptions(offer, options, {chooser, label, rollerName=null}) {
  * Dice its effects let a creature add to a failed d20 test (2024 Bardic Inspiration: "roll the Bardic Inspiration die
  * and add the number rolled"): an option each, added to its own offer (or an offer alone). Its size and count
  * (`addDie: {faces, number?}`) are worked out from the creature that gave it (a bard's level), and using it ends the
- * effect (`payment`: a condition removal plan). One naming `tests` is offered only on those (`test`: "attack", "check",
+ * effect (`payment`: a condition removal plan), unless it keeps it on a test that still fails (`refundOnFail`). One naming `tests` is offered only on those (`test`: "attack", "check",
  * "save"; Inspiring Help's on the roll its Help covers), and one with a `predicate` only when the roll's `context` fits it
  * (effectAddedDice).
  */
-export function withAddedDice(offer, roller, game, {chooser, target, test=null, context={}}={}) {
+export function withAddedDice(offer, roller, game, {chooser, target, test=null, context={}, tags=[]}={}) {
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
   for ( const effect of roller?.effects ?? [] ) {
     const flag = effect?.flags?.wildpath?.conditionEffect;
-    const dice = flag?.conditionId ? effectAddedDice(effect, roller, {test, context}) : null;
+    // One the roll's own Action already spends (`tags`: its `spent-effect:<id>`, a held die added to the spell) is not offered again.
+    const dice = (flag?.conditionId && !tags.includes(`spent-effect:${effect.id}`)) ? effectAddedDice(effect, roller, {test, context}) : null;
     if ( !dice ) continue;
-    const {number: count, faces} = dice;
+    const {number: count, faces, refundOnFail} = dice;
+    // `addDie.anyResult: true`, as a test offer's: offered whatever the roll shows, not only on a failure. `refundOnFail`:
+    // the effect is kept when the test still fails.
     options.push({value: `add:${effect.id}`, addDice: {number: count, faces}, name: effect.name ?? "",
+      ...((flag.metadata?.addDie?.anyResult === true) ? {anyResult: true} : {}), ...(refundOnFail ? {refundOnFail: true} : {}),
       label: (count > 1) ? format("WILDPATH.INSPIRATION.AddDice", {name: effect.name, number: count, faces})
-        : format("WILDPATH.INSPIRATION.AddDie", {name: effect.name, faces}),
+        : format(refundOnFail ? "WILDPATH.INSPIRATION.AddDieKept" : "WILDPATH.INSPIRATION.AddDie", {name: effect.name, faces}),
       payment: {type: "conditionEffect", conditionId: flag.conditionId, levels: -1, action: "delete", stacking: false,
         existingEffectId: effect.id, target: clonePlainData(target, "target"), definition: {id: flag.conditionId, custom: true},
         metadata: {}}});
@@ -2078,7 +2765,7 @@ export function withAddedDice(offer, roller, game, {chooser, target, test=null, 
 /** Its reward for reducing a creature to 0 Hit Points (Dark One's Blessing: Temporary Hit Points), or null. */
 function reducedToZeroFor(actor, actorSystem) {
   for ( const item of actor?.items ?? [] ) {
-    if ( item?.system?.active === false ) continue;
+    if ( !itemCounts(item, actor) ) continue;
     const rule = (item?.system?.ruleElements ?? []).find(entry => (entry?.type === "Trigger") && (entry.data?.event === "health.reduced"));
     if ( !rule ) continue;
     const amount = Math.trunc(Number(evaluateValueExpression(rule.data.temporaryHitPoints, {actor, actorSystem}).value) || 0);
@@ -2092,7 +2779,7 @@ function reducedToZeroFor(actor, actorSystem) {
 export function healedOthersFor(actor, actorSystem, castLevel) {
   if ( !(Number(castLevel) >= 1) ) return null;
   for ( const item of actor?.items ?? [] ) {
-    if ( item?.system?.active === false ) continue;
+    if ( !itemCounts(item, actor) ) continue;
     const rule = (item?.system?.ruleElements ?? []).find(entry => (entry?.type === "Trigger") && (entry.data?.event === "healing.applied")
       && (entry.data?.kind === "healer"));
     if ( !rule ) continue;
@@ -2112,7 +2799,7 @@ export function healedOthersFor(actor, actorSystem, castLevel) {
  */
 export function sharedHealingRule(actor) {
   for ( const item of actor?.items ?? [] ) {
-    if ( item?.system?.active === false ) continue;
+    if ( !itemCounts(item, actor) ) continue;
     const rule = (item?.system?.ruleElements ?? []).find(entry => (entry?.type === "Trigger") && (entry.data?.kind === "shared-healing")
       && (entry.data?.event === "healing.applied") && ((entry.data?.from ?? "summoner") === "summoner"));
     if ( !rule ) continue;
@@ -2123,28 +2810,46 @@ export function sharedHealingRule(actor) {
   return null;
 }
 
-/** Whether two Tokens stand on opposite sides (one friendly, the other hostile or secret). */
-function hostileTo(sourceToken, targetToken) {
-  const source = Number(sourceToken?.document?.disposition ?? sourceToken?.disposition);
-  const target = Number(targetToken?.document?.disposition ?? targetToken?.disposition);
-  return Number.isFinite(source) && Number.isFinite(target) && ((source * target) < 0);
-}
-
 /**
  * Its features' own dice for a failed d20 test (`flags.wildpath.testOffer: {pool, faces, tests, refundOnFail?}`): 2024
  * Peerless Skill's Bardic Inspiration die on a check or attack roll, kept if it still fails; Dark One's Own Luck's d10 on
  * a check or save. Each is paid with a use of `pool`, and its creature's Reaction too when it says so (`reaction`). Added
  * to its own offer, or an offer alone. One with a `predicate` is offered only when the roll's `context` fits it (a save's:
- * saveContext).
+ * saveContext). One with `anyResult: true` is offered whatever the roll shows, not only on a failure (Ambush; an ally's
+ * too). Sheet rolls and initiative get these on their card (applications/test-offer-card.mts).
+ *
+ * One with `givenStatus` (a status id) is a thing its bearer gives (Pact of the Talisman's "talisman"): offered to the
+ * creature with an effect giving that status from its bearer, which decides, paid by its bearer (registered with
+ * `register`, as an ally's), and to its bearer while it has one from itself, or with `heldUntilGiven` while no creature
+ * has one from it (Q34, Q100 (a), (b) defaults).
  */
-export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser, tags=[], context={tags}}={}) {
+export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser, tags=[], context={tags}, register=() => {}}={}) {
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
-  const items = [...(roller?.items ?? [])];
-  for ( const item of items ) {
+  const own = [...(roller?.items ?? [])];
+  const entries = own.map(item => ({item, items: own, bearer: roller, system: rollerSystem, value: `test-offer:${item.id}`}));
+  const givers = new Map();
+  for ( const effect of roller?.effects ?? [] ) {
+    const giver = effect?.disabled ? null : effectGiverActor(effect, globalThis.fromUuidSync, game);
+    if ( !giver?.uuid || (giver.uuid === roller.uuid) ) continue;
+    const items = [...(giver.items ?? [])];
+    for ( const item of items.filter(entry => [...(effect.statuses ?? [])].includes(entry?.flags?.wildpath?.testOffer?.givenStatus)) ) {
+      const value = `given-offer:${giver.uuid}:${item.id}`;
+      if ( givers.has(value) ) continue;
+      let system;
+      try { system = foundryActorSystemSnapshot(giver); } catch { continue; }
+      givers.set(value, {item, items, bearer: giver, system, value});
+    }
+  }
+  for ( const {item, items, bearer, system, value} of [...entries, ...givers.values()] ) {
     const spec = item?.flags?.wildpath?.testOffer;
     // One with a range or a side is offered to its allies or foes too (withAllyTestOffers).
-    if ( !spec?.tests?.includes(test) || spec.range || spec.side || !offerItemCounts(item, items) ) continue;
+    if ( !spec?.tests?.includes(test) || spec.range || spec.side || !offerItemCounts(item, items, bearer) ) continue;
+    // Its bearer's own while it has one from itself, or (`heldUntilGiven`: the talisman) while it has given none.
+    if ( spec.givenStatus && (bearer === roller) ) {
+      const holders = givenEffects(roller, new Set([spec.givenStatus]), game).map(({holder}) => holder.uuid);
+      if ( !holders.includes(roller.uuid) && !(spec.heldUntilGiven && !holders.length) ) continue;
+    }
     // Only for an Action with every one of its tags (Seeking Spell: a spell's attack).
     if ( (spec.tagsAll ?? []).some(tag => !tags.includes(tag)) ) continue;
     // Only while its creature has a status (Fanatical Focus: raging), never while it has another (Guarded Mind: Unconscious).
@@ -2154,13 +2859,16 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
     // Its pool, and its Reaction beside it (`reaction`: Ring of Evasion). A free one (Halfling Luck) names neither.
     const costs = [...(spec.pool ? [{capability: spec.pool, amount: Number(spec.amount) || 1}] : []),
       ...((spec.reaction && (spec.pool !== "reaction")) ? [{capability: "reaction", amount: 1}] : [])];
-    const payment = costs.length ? resolveActorResourcePayment({actorSystem: rollerSystem, cost: {allOf: costs}})
+    const payment = costs.length ? resolveActorResourcePayment({actorSystem: system, cost: {allOf: costs}})
       : {ok: true, mutationPlan: null};
     if ( !payment.ok ) continue;
+    if ( bearer !== roller ) register(bearer);
+    // `anyResult: true` (Ambush, Q101 (e) default): offered whatever the roll shows, not only on a failure.
+    const push = option => options.push(spec.anyResult ? {...option, anyResult: true} : option);
     // The failed save succeeds instead (`succeed`: Ring of Evasion, Mage Slayer's Guarded Mind), even an automatic failure,
     // as Legendary Resistance does (the save stage's succeed-instead override). Only a save's stage applies it.
     if ( spec.succeed ) {
-      if ( test === "save" ) options.push({value: `test-offer:${item.id}`, succeed: true, name: item.name ?? "", payerRef: roller.uuid,
+      if ( test === "save" ) push({value, succeed: true, name: item.name ?? "", payerRef: bearer.uuid,
         plan: payment.mutationPlan, label: format("WILDPATH.INSPIRATION.SucceedInstead", {name: item.name ?? ""})});
       continue;
     }
@@ -2168,8 +2876,8 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
     if ( spec.reroll ) {
       // Its own Advantage or bonus on the new roll: a number or a value expression (Indomitable: its fighter level).
       const bonus = Math.trunc(Number((spec.bonus && (typeof spec.bonus === "object"))
-        ? evaluateValueExpression(spec.bonus, {actor: roller, actorSystem: rollerSystem}).value : spec.bonus) || 0);
-      options.push({value: `test-offer:${item.id}`, payerRef: roller.uuid, ...(payment.mutationPlan ? {plan: payment.mutationPlan} : {}),
+        ? evaluateValueExpression(spec.bonus, {actor: bearer, actorSystem: system}).value : spec.bonus) || 0);
+      push({value, name: item.name ?? "", payerRef: bearer.uuid, ...(payment.mutationPlan ? {plan: payment.mutationPlan} : {}),
         ...(Number(spec.natural) > 0 ? {natural: Number(spec.natural)} : {}),
         ...(spec.rollMode ? {rollMode: spec.rollMode} : {}), ...(bonus ? {bonus} : {}),
         label: bonus ? format("WILDPATH.INSPIRATION.RerollWithBonus", {name: item.name ?? "", bonus})
@@ -2178,19 +2886,19 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
     }
     // Peerless Aim (Boon of Combat Prowess): the missed attack hits instead (`forceHit`).
     if ( spec.forceHit ) {
-      options.push({value: `test-offer:${item.id}`, forceHit: true, payerRef: roller.uuid, plan: payment.mutationPlan,
+      push({value, forceHit: true, payerRef: bearer.uuid, plan: payment.mutationPlan,
         label: format("WILDPATH.INSPIRATION.ForceHit", {name: item.name ?? ""})});
       continue;
     }
     // Stroke of Luck: the roll becomes a 20 (`setNatural`), with no die of its own.
     if ( Number(spec.setNatural) > 0 ) {
-      options.push({value: `test-offer:${item.id}`, setNatural: Number(spec.setNatural), payerRef: roller.uuid, plan: payment.mutationPlan,
+      push({value, setNatural: Number(spec.setNatural), payerRef: bearer.uuid, plan: payment.mutationPlan,
         label: format("WILDPATH.INSPIRATION.SetNatural", {name: item.name ?? "", natural: Number(spec.setNatural)})});
       continue;
     }
-    const faces = evaluateValueExpression(spec.faces, {actor: roller, actorSystem: rollerSystem});
+    const faces = evaluateValueExpression(spec.faces, {actor: bearer, actorSystem: system});
     if ( !faces.ok || !(faces.value > 0) ) continue;
-    options.push({value: `test-offer:${item.id}`, addDice: {number: 1, faces: faces.value}, name: item.name ?? "", payerRef: roller.uuid,
+    push({value, addDice: {number: 1, faces: faces.value}, name: item.name ?? "", payerRef: bearer.uuid,
       plan: payment.mutationPlan,
       ...(spec.refundOnFail ? {refundOnFail: true} : {}),
       label: format(spec.refundOnFail ? "WILDPATH.INSPIRATION.AddDieKept" : "WILDPATH.INSPIRATION.AddDie", {name: item.name ?? "", faces: faces.value})});
@@ -2202,20 +2910,27 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
 
 /**
  * Whether a test offer's creature (its roller, or an ally offer's bearer) may not use it: it lacks the `whileStatus`
- * status, or has one of its `unlessStatus` statuses (a status id or a list of them).
+ * status, or has one of its `unlessStatus` statuses (a status id or a list of them). `whileStatus` may instead name one
+ * status per side, `{allies, foes}` (Cosmic Omen's Weal or Woe, which its Long Rest roll gives): the side it answers
+ * (`foe`: a hostile roller's success; else its own or an ally's roll) needs its status, and a side it leaves out none.
  */
-function statusBarsOffer(spec, actor) {
-  return Boolean(spec.whileStatus && !actor?.statuses?.has?.(spec.whileStatus))
+function statusBarsOffer(spec, actor, foe=false) {
+  const needed = ((typeof spec.whileStatus === "object") && spec.whileStatus) ? spec.whileStatus[foe ? "foes" : "allies"] : spec.whileStatus;
+  return Boolean(needed && !actor?.statuses?.has?.(needed))
     || [spec.unlessStatus ?? []].flat().some(status => actor?.statuses?.has?.(status));
 }
 
 /**
  * Whether a test offer's Item counts: active, attuned when it needs it, and the magic item that brought it (`grantedBy`)
- * equipped and attuned (2024), as its reactions (tokenReactions) and its Actions do.
+ * equipped and attuned (2024), as its reactions (tokenReactions) and its Actions do; and not suppressed on its `bearer`
+ * (sourceSuppressed: a Ring of Evasion inside an Antimagic Field); and its `requires` met by its bearer, over what an
+ * Action's `requires` sees (requiresContext: Luck Blade's Luck only while its binding gives its benefits, Q43 (c)).
  */
-function offerItemCounts(item, items) {
+function offerItemCounts(item, items, bearer) {
   const gear = item.flags?.wildpath?.grantedBy ? items.find(entry => entry?.id === item.flags.wildpath.grantedBy) : null;
-  return ![item, gear].some(entry => entry && ((entry.system?.active === false) || (entry.system?.attunement === "required")));
+  const requires = item.flags?.wildpath?.testOffer?.requires;
+  return ![item, gear].some(entry => entry && ((entry.system?.active === false) || (entry.system?.attunement === "required")))
+    && !sourceSuppressed(item, bearer) && (!requires || evaluatePredicate(requires, requiresContext(bearer)).ok);
 }
 
 /**
@@ -2227,17 +2942,19 @@ function offerItemCounts(item, items) {
  *
  * `side` (2026-11-14) also answers a hostile roller's success: "both" (Boon of Fate, Bend Luck: its dice taken off), or
  * "foes" only (Runic Shield's reroll; Guardian Emblem's `uncritical`, a critical hit made a normal one). A foe's roll is
- * offered only to a bearer that sees it (unless `unseen: true`), never a GM-hidden one to a player's creature (as
- * Portent; nor a neutral one's with `nonhostile`). With `side`, `range` may be left out: any distance. `rangeTo: "target"` measures `range`, `others` and sight to the attack's one target
+ * offered only to a bearer that sees it (unless `unseen: true`), and so is an ally's on a row with `side` (Q71) or
+ * `seen: true` (Q125 default); never a GM-hidden one to a player's creature (as Portent; nor a neutral one's with
+ * `nonhostile`). With `side`, `range` may be left out: any distance. `rangeTo: "target"` measures `range`, `others` and sight to the attack's one target
  * (`targetToken`) instead of its roller.
  */
-export function withAllyTestOffers(offer, saverToken, definition, game, test, {chooser, register=() => {}, context={}, targetToken=null}={}) {
+export function withAllyTestOffers(offer, saverToken, definition, game, test, {chooser, register=() => {}, context={}, targetToken=null,
+  turns=[]}={}) {
   if ( !saverToken?.parent ) return offer;
   const conditions = new Set((definition?.effects ?? []).map(effect => effect?.conditionId).filter(Boolean));
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
-  // How far a Token is from a creature and whether it sees it, read once per creature and only when a foe's offer or one
-  // measured to the target needs it (an ally's distance stays allyDistance's).
+  // How far a Token is from a creature and whether it sees it, read once per creature and only when an offer needs it (an
+  // ally's distance stays allyDistance's).
   const relations = new Map();
   const relation = (token, of) => {
     if ( token.id === of.id ) return {distance: 0, sees: true};
@@ -2246,14 +2963,17 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
   };
   for ( const token of saverToken.parent.tokens ?? [] ) {
     const bearer = token.actor;
+    // A bearer on another plane than the roller (planeOf: an Ethereal one, a Banished one's hidden Token) can't help or hinder it.
+    if ( (token.id !== saverToken.id) && (planeOf(bearer) !== planeOf(saverToken.actor)) ) continue;
     const items = [...(bearer?.items ?? [])];
     for ( const item of items ) {
       const spec = item?.flags?.wildpath?.testOffer;
-      if ( !(spec?.range || spec?.side) || !spec.tests?.includes(test) || !offerItemCounts(item, items) || statusBarsOffer(spec, bearer) ) continue;
+      if ( !(spec?.range || spec?.side) || !spec.tests?.includes(test) || !offerItemCounts(item, items, bearer) ) continue;
       // Its allies' failures (no `side`), a foe's success too ("both") or only ("foes"); a critical hit is made normal only
       // on a foe's.
-      const foe = (token.id !== saverToken.id) && hostileTo(token, saverToken);
+      const foe = (token.id !== saverToken.id) && tokensHostile(token, saverToken, game, turns);
       if ( foe ? !["both", "foes"].includes(spec.side) : ((spec.side === "foes") || spec.uncritical) ) continue;
+      if ( statusBarsOffer(spec, bearer, foe) ) continue;
       // Measured to the attack's one target (Runic Shield: "another creature ... is hit"), else to the roller.
       const to = (spec.rangeTo === "target") ? targetToken : saverToken;
       if ( !to ) continue;
@@ -2264,7 +2984,9 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
       // Never a GM-hidden roller's to a player's creature (as Portent): a foe's, or another's when it reaches past allies
       // (`nonhostile`). `unseen: true` (Boon of Fate: no "you can see") drops the sight check, never the GM-hidden one.
       if ( (foe || (spec.nonhostile && (token.id !== saverToken.id))) && saverToken.hidden && bearer?.hasPlayerOwner ) continue;
-      if ( foe && !spec.unseen && !relation(token, to).sees ) continue;
+      // Its bearer must see the creature ("you can see"): a foe always, an ally on a two-sided row (Bend Luck, Q71) or one
+      // with `seen: true` (Flash of Genius, Q125 default).
+      if ( (foe || spec.side || spec.seen) && !spec.unseen && !relation(token, to).sees ) continue;
       // Countercharm answers only saves against its conditions; Flash of Genius any check or save.
       if ( spec.against && !spec.against.some(condition => conditions.has(condition)) ) continue;
       if ( spec.predicate && !evaluatePredicate(spec.predicate, context).ok ) continue;
@@ -2309,11 +3031,11 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
       }
       if ( spec.succeed ) {
         options.push({value: `ally-offer:${bearer.uuid}:${item.id}`, succeed: true, name: item.name ?? "", payerRef: bearer.uuid,
-          plan: payment.mutationPlan, ...authority, label: format("WILDPATH.INSPIRATION.SucceedInstead", {name: item.name ?? ""})});
+          plan: payment.mutationPlan, ...authority, ...(spec.anyResult ? {anyResult: true} : {}), label: format("WILDPATH.INSPIRATION.SucceedInstead", {name: item.name ?? ""})});
         continue;
       }
       options.push({value: `ally-offer:${bearer.uuid}:${item.id}`, name: item.name ?? "", payerRef: bearer.uuid, plan: payment.mutationPlan,
-        ...authority,
+        ...authority, ...(spec.anyResult ? {anyResult: true} : {}),
         ...(spec.rollMode ? {rollMode: spec.rollMode} : {}), ...(adds ? {addFlat: added} : {}),
         ...((faces > 0) ? {addDice: {number, faces}} : {}),
         // Only when the d20 shows this number (Bountiful Luck's 1).
@@ -2336,6 +3058,65 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
 }
 
 /**
+ * Before a d20 (Q72): the features that may cancel `rollerToken`'s roll mode, `flags.wildpath.rollModeOffer: {tests,
+ * range?, pool?, amount?, reaction?, side?, whileStatus?, unlessStatus?}` (2024 Restore Balance), one option each. Its
+ * bearer must see the roller (its own roll counts), within `range` feet when it names one, and pay its `pool` and its
+ * Reaction (`reaction`, `"others"` only on another creature's roll, as a test offer's). As a test offer's `side`, it
+ * answers its own and its allies' rolls; with `side: "both"` a hostile roller's too; with "foes" only those. Never a
+ * GM-hidden roller's to a player's creature. Its bearer decides (its controller, else the GM); each paying creature is
+ * registered. The pipeline asks when the roll has Advantage or Disadvantage, either (rollModeCancel). Null when none
+ * qualifies.
+ * Added modes (Lucky, Storm Rune): `add` ("advantage", "disadvantage" or both in a list) gives the roll that mode
+ * instead of cancelling, one option per mode, asked whenever it would change the roll's mode. `side: "self"` answers
+ * only its own roll; `others: true` only another creature's, as on a test offer; `targeted: true` only an attack roll
+ * whose one target (`targetToken`) is its bearer. The flag may be a list of these, each its own option.
+ */
+export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null}={}) {
+  if ( !rollerToken?.parent ) return null;
+  const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
+  const options = [];
+  let relations = null;
+  for ( const token of rollerToken.parent.tokens ?? [] ) {
+    const bearer = token.actor;
+    const items = [...(bearer?.items ?? [])];
+    // One option per spec, the flag a spec or a list of them.
+    for ( const item of items ) for ( const [index, spec] of [item?.flags?.wildpath?.rollModeOffer ?? []].flat().entries() ) {
+      if ( !spec?.tests?.includes(test) || !offerItemCounts(item, items, bearer) ) continue;
+      const own = token.id === rollerToken.id;
+      if ( own ? spec.others : (spec.side === "self") ) continue;
+      if ( spec.targeted && (targetToken?.id !== token.id) ) continue;
+      const foe = !own && tokensHostile(token, rollerToken, game, turns);
+      if ( foe ? !["both", "foes"].includes(spec.side) : (spec.side === "foes") ) continue;
+      if ( statusBarsOffer(spec, bearer, foe) ) continue;
+      if ( !own && rollerToken.hidden && bearer?.hasPlayerOwner ) continue;
+      relations ??= relationsToSource(rollerToken.parent, {source: {tokenId: rollerToken.id}}, {turns});
+      const relation = own ? {distance: 0, sees: true} : (relations[token.id] ?? {distance: null, sees: false});
+      if ( !relation.sees || (spec.range && !((relation.distance !== null) && (relation.distance <= Number(spec.range)))) ) continue;
+      let system;
+      try { system = foundryActorSystemSnapshot(bearer); } catch { continue; }
+      const reacts = (spec.reaction === "others") ? !own : Boolean(spec.reaction);
+      const costs = [...(spec.pool ? [{capability: spec.pool, amount: Number(spec.amount) || 1}] : []),
+        ...((reacts && (spec.pool !== "reaction")) ? [{capability: "reaction", amount: 1}] : [])];
+      const payment = costs.length ? resolveActorResourcePayment({actorSystem: system, cost: {allOf: costs}}) : {ok: true, mutationPlan: null};
+      if ( !payment.ok ) continue;
+      register(bearer);
+      const deciders = own ? null : controllerAuthority(bearer, game);
+      for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
+        const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
+        const listed = Array.isArray(item.flags.wildpath.rollModeOffer) ? `:${index}` : "";
+        options.push({value: `roll-mode-offer:${bearer.uuid}:${item.id}${listed}${add ? `:${add}` : ""}`,
+          name: item.name ?? "", payerRef: bearer.uuid, ...(add ? {add} : {}),
+          ...(payment.mutationPlan ? {plan: payment.mutationPlan} : {}),
+          ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
+          label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: item.name ?? ""})});
+      }
+    }
+  }
+  // Its Token's name, which the GM may have given a disguise, before its Actor's (as a foe's test offer names it).
+  return options.length ? {chooser, rollerName: rollerToken.name ?? rollerToken.actor?.name ?? null, options} : null;
+}
+
+/**
  * The player characters who may pay for a monster's reroll: those with a Token on the roll's Scene (the table's), each
  * once. None while the GM has turned monster rerolls off.
  */
@@ -2345,7 +3126,84 @@ export function monsterRerollPayers(game, scene) {
   catch { allowed = true; } // unregistered (a test game)
   if ( !allowed || !scene?.tokens ) return [];
   const tokens = typeof scene.tokens.values === "function" ? [...scene.tokens.values()] : [...scene.tokens];
-  return [...new Set(tokens.map(token => token.actor).filter(actor => (actor?.type === "character") && actor.hasPlayerOwner))];
+  return [...new Set(partyMembers(tokens.map(token => token.actor)))];
+}
+
+/**
+ * Adds `targetActor`'s own save against `definition` to `save`, an Action's save input, under its Token `key` (unlinked
+ * copies of one Actor share its id): the save it makes when it may choose (`abilityByTarget`), its Advantage and
+ * Disadvantage and their sources, its bonus with its `cover` on a Dexterity save, its bonus dice (Bless), its total floor
+ * (Indomitable Might), a forced outcome (automatic failure or success, Evasion) and its Legendary Resistance. The target
+ * loop and a reaction's child (preparedSaveInput) both prepare each saver this way. Returns its `ability`, and whether its
+ * cover changed its bonus (`covered`).
+ */
+export function prepareTargetSave(save, key, {definition, targetActor, targetSystem, saverToken=null, cover="none", actor=null,
+  actorSystem=null, sourceToken=null, game=globalThis.game}) {
+  // A choice of saves (2024 Grapple: Might or Agility): the one it is likelier to pass.
+  const ability = bestSaveAbility({definition, targetActor, saverToken, cover, actor, actorSystem, sourceToken, game});
+  if ( (definition.save.abilities?.length ?? 0) > 1 ) (save.abilityByTarget ??= {})[key] = ability;
+  const modes = saveRollModesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game}).map(entry => entry?.mode ?? entry);
+  (save.rollModesByTarget ??= {})[key] = combineRollModes(modes);
+  // Its sources too, so a reroll with a mode of its own (Countercharm's Advantage) cancels source for source.
+  if ( modes.length ) (save.rollModeSourcesByTarget ??= {})[key] = modes;
+  // Its own save bonus (Modifiers on save.<ability> and save).
+  const bonus = resolveActorSaveStatistic(targetActor, ability);
+  const covered = (ability === "agility") ? COVER_BONUS[cover] : 0;
+  save.modifiersByTarget ??= {};
+  if ( bonus || covered ) save.modifiersByTarget[key] = (bonus?.totalModifier ?? 0) + covered;
+  if ( bonus?.dice?.length ) (save.diceByTarget ??= {})[key] = bonus.dice;
+  if ( bonus?.naturalMinimum ) (save.naturalMinimumByTarget ??= {})[key] = bonus.naturalMinimum;
+  if ( bonus?.totalMinimum ) (save.totalMinimumByTarget ??= {})[key] = bonus.totalMinimum;
+  const forced = saveRollOutcomesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game});
+  save.outcomesByTarget ??= {};
+  if ( forced.some(entry => entry.outcome === "automatic-failure") ) save.outcomesByTarget[key] = "automatic-failure";
+  // A save it can't fail (Trance against sleep magic) wins over one it can't pass.
+  if ( forced.some(entry => entry.outcome === "automatic-success") ) save.outcomesByTarget[key] = "automatic-success";
+  // Evasion's halved failure wins over a success alone taking none (Circle of Power).
+  const evades = ["evasion", "none-on-success"].find(outcome => forced.some(entry => entry.outcome === outcome));
+  if ( evades ) (save.evasionByTarget ??= {})[key] = evades;
+  const legendary = legendaryResistanceFor(targetActor, targetSystem, game);
+  if ( legendary ) (save.legendaryByTarget ??= {})[key] = legendary;
+  return {ability, covered: Boolean(covered)};
+}
+
+/** An effect row's own repeated save DC worked out as it lands (`metadata.repeatSave.dc: {valueExpression}`: Seared). */
+const ownRepeatSaveDC = definition => normalizeArray(definition?.effects).some(effect => effect?.metadata?.repeatSave?.dc?.valueExpression);
+
+/**
+ * `actor`'s bonus to the save DC of its spell `definition` (`dc.spell`: Innate Sorcery's +1, a Robe of the Archmagi's +2):
+ * its own save's, or an effect row's own repeated save's (repeatSaveMetadata).
+ */
+export function spellSaveDcBonus(actor, definition, item) {
+  if ( !((definition?.save || ownRepeatSaveDC(definition)) && definition.tags?.includes("spell")) ) return 0;
+  // A spell cast with another's numbers (a spell gear holds) keeps its storer's bonus, fixed: `spellDcBonus`.
+  if ( Number.isFinite(definition.spellDcBonus) ) return definition.spellDcBonus;
+  return Number(actor?.getStatistic?.("dc.spell", {item, tags: definition.tags ?? []})?.totalModifier) || 0;
+}
+
+/**
+ * The save input of `definition`, used by `actor` (from `item`, its Token `sourceToken`) on `savers` ({actor, token} each),
+ * each saver prepared as the target loop prepares a target (prepareTargetSave), keyed by its Token, with `actor`'s spell
+ * save DC bonus: a reaction's child (reaction services: Hellish Rebuke's attacker, the creatures a `targetChoice` may pick),
+ * whose savers the runtime's own Action never prepared. Null without a save or a saver.
+ * shortcut: no test offers (Heroic Inspiration, Portent, a roll-mode offer), whose payers the child's commit does not hold,
+ * and no cover chip on its card; upgrade when a reaction's save needs them.
+ */
+export function preparedSaveInput({definition, actor, item=null, sourceToken=null, savers=[], game=globalThis.game}) {
+  if ( !definition?.save ) return null;
+  const actorSystem = foundryActorSystemSnapshot(actor);
+  const save = {};
+  for ( const {actor: saver, token} of savers ) {
+    let targetSystem;
+    // One that can't be snapshotted is never a candidate either (redirectCandidates).
+    try { targetSystem = foundryActorSystemSnapshot(saver); } catch { continue; }
+    // Its cover from the user, as a declared Action's target's (no `noCover`: that is a lasting area's or an aura's).
+    prepareTargetSave(save, token?.id ?? saver.id, {definition, targetActor: saver, targetSystem, saverToken: token, actor,
+      actorSystem, sourceToken, game, cover: actionCover({definition, sourceToken, targetToken: token, item})});
+  }
+  if ( !save.rollModesByTarget ) return null;
+  const dcBonus = spellSaveDcBonus(actor, definition, item);
+  return {...save, ...(dcBonus ? {dcBonus} : {})};
 }
 
 /**
@@ -2359,8 +3217,7 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
   if ( choices.length < 2 ) return choices[0];
   const dc = Number(save.dc?.value ?? evaluateValueExpression(save.dc?.valueExpression, {actor, actorSystem}).value) || 10;
   const chance = ability => {
-    const context = saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game});
-    const forced = (targetActor.getRollOutcomes?.(["save", `save.${ability}`], context) ?? []).map(entry => entry.outcome);
+    const forced = saveRollOutcomesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game}).map(entry => entry.outcome);
     if ( forced.includes("automatic-success") ) return 1;
     if ( forced.includes("automatic-failure") ) return 0;
     const modes = saveRollModesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game}).map(entry => entry?.mode ?? entry);
@@ -2374,23 +3231,39 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
 }
 
 /**
+ * What a test offer's predicate sees of a check, an Action's or a sheet roll's alike (test-offer-card): `ability` (its
+ * skill's when not named), `skill` and `proficient` (a skill it is proficient in, as resolveActorCheckStatistic counts it:
+ * Psi-Bolstered Knack).
+ */
+export function checkContext(actor, {ability=null, skill=null}={}) {
+  return {ability: ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability ?? null, skill,
+    proficient: Number(actor?.system?.skills?.[skill]?.proficiency) > 0};
+}
+
+/**
  * What a save's RuleElement predicates see: its ability, and the Action's tags. Every spell is `magical` too, so
  * Magic Resistance (`{tagsAny: ["magical"]}`) covers spells and Actions tagged `magical` (a magic item's).
  * `save.fromSource`: the conditions the saver bears from the Action's user (`{eldritch-struck: true}`: Eldritch Strike).
  * `save.fighting`: the saver's Token is a Combatant of a started combat, hostile to the user's Token ("Advantage if
  * you or your allies are fighting it").
+ * `save.allied`: the saver's Token is the user's own or of its disposition (alliedTokens), so an Action's `save.rollOutcomes`
+ * can fail it for a willing creature ("An unwilling creature can make a Wisdom saving throw": True Polymorph).
  */
-function saveContext(definition, ability, token=null, {saver=null, source=null, sourceToken=null, game=globalThis.game}={}) {
+export function saveContext(definition, ability, token=null, {saver=null, source=null, sourceToken=null, game=globalThis.game}={}) {
   const tags = definition?.tags ?? [];
   // What the save is against (`against:poisoned`): the conditions a failure gives, or a repeated save ends
   // (`save.against`), so "Advantage on saves to avoid or end the Poisoned condition" is a RollMode on that tag.
   const against = [...new Set([...(definition?.effects ?? []).map(effect => effect?.conditionId),
     ...(definition?.save?.against ?? [])].filter(Boolean))].map(condition => `against:${condition}`);
   // Any started combat holding its Token, not the viewed one (`game.combat`): the authority may view another Scene.
-  const fighting = Boolean(hostileTo(sourceToken, token) && combatOf(token?.document ?? token, game)?.started);
-  // `save.sourceType`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead").
-  return {context: {save: {ability, fighting, fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
-    sourceType: source?.system?.details?.type || null},
+  const fighting = Boolean(tokensHostile(sourceToken, token, game) && combatOf(token?.document ?? token, game)?.started);
+  // `save.sourceType`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
+  // `save.saverType` and `save.saverSubtype`: what the saver is, for its Action's `save.rollOutcomes` ("demons succeed
+  // automatically"), whose predicates see no saver Actor.
+  const allied = Boolean(token && sourceToken && ((token.id === sourceToken.id) || alliedTokens(sourceToken, token)));
+  return {context: {save: {ability, fighting, allied, fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
+    sourceType: source?.system?.details?.type || null, saverType: saver?.system?.details?.type || null,
+    saverSubtype: saver?.system?.details?.subtype || null},
     tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
     ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
 }
@@ -2410,11 +3283,27 @@ export function saveRollModesFor({targetActor, actor=null, definition, ability, 
 }
 
 /**
+ * The outcomes forced on `targetActor`'s save against `definition` (automatic success or failure, Evasion): its own
+ * (`save`, `save.<ability>`), and the Action's own for its saver (`save.rollOutcomes`: the 2024 Vrock's "demons succeed
+ * automatically"). The target loop, the choice of save and the odds all read it, so they agree.
+ */
+export function saveRollOutcomesFor({targetActor, actor=null, definition, ability, token=null, sourceToken=null, game=globalThis.game}) {
+  const context = saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, game});
+  const domains = ["save", `save.${ability}`];
+  return [...(targetActor?.getRollOutcomes?.(domains, context) ?? []),
+    ...rollOutcomesFromRuleElements([{ruleElements: definition?.save?.rollOutcomes ?? []}], {domains, context: context.context})];
+}
+
+/** Whether `user` may be told of `token`: a player not of one the GM hid or its canvas no longer shows, which stays targeted. */
+const seenBy = (user, token) => user?.isGM || (!token.hidden && (token.object?.visible !== false));
+
+/**
  * The odds of `action` against each of `targetTokens`, from the authority's own numbers: for an attack, the chance
  * to hit (its modifier against the target's defense, with every advantage and disadvantage, adjacency included);
  * for a save, the chance the target fails it (its save bonus against the DC, its own roll mode, automatic failure).
  * `user` sees the odds against a target when they are the GM, when the table's house rule shows odds to players
- * (`playersSeeOdds`), or when the target reveals its defenses to `actor`. An area or a self Action has none.
+ * (`playersSeeOdds`), or when the target reveals its defenses to `actor`; a player never of a target it no longer sees
+ * (seenBy). An area or a self Action has none.
  */
 export function foundryActionOdds({actor, action, sourceToken=null, targetTokens=[], user=null, game=globalThis.game}) {
   const definitionResult = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
@@ -2422,7 +3311,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   if ( !definition || !(definition.attack || definition.save) || ["area", "self", "none"].includes(definition.targeting?.type) ) return [];
   let playersSeeOdds = false;
   try { playersSeeOdds = game?.settings?.get("wildpath", "playersSeeOdds") === true; } catch (_error) {}
-  const entries = targetTokens.filter(token => token?.actor && (user?.isGM || playersSeeOdds || revealedTo(token.actor, actor, "defenses", game)))
+  const entries = targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || playersSeeOdds || revealedTo(token.actor, actor, "defenses", game)))
     .map(token => ({token, actor: token.actor, hint: {tokenId: token.id, sceneId: token.parent?.id ?? null}}));
   if ( definition.attack ) {
     const statistics = actionCombatStatistics(actor, definition, {item: action, turn: game?.combat?.started ? turnKey(game.combat) : null});
@@ -2430,11 +3319,13 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     const defenseKey = statistics.defenseKey ?? definition.attack.defenseKey ?? "ac";
     const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries: entries, game, defenseKey});
     return entries.flatMap(entry => {
-      const defense = resolveActorDefense(entry.actor, defenseKey)?.value;
-      if ( !Number.isFinite(defense) ) return [];
-      const rollMode = combineRollModes(foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken}));
-      const cover = COVER_BONUS[actionCover({definition, sourceToken, targetToken: entry.token})] ?? 0;
-      const total = modifier - cover + ((sourceToken && highGroundOn(game)) ? highGroundBonus(sourceToken.elevation, entry.token.elevation) : 0);
+      const armor = resolveActorDefense(entry.actor, defenseKey)?.value;
+      if ( !Number.isFinite(armor) ) return [];
+      const rollMode = combineRollModes(foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken,
+        counts: foe => seenBy(user, foe)}));
+      // Its cover raises its AC, as the attack is judged (foundryAttackBonuses).
+      const defense = armor + (COVER_BONUS[actionCover({definition, sourceToken, targetToken: entry.token, item: action})] ?? 0);
+      const total = modifier + ((sourceToken && highGroundOn(game)) ? highGroundBonus(sourceToken.elevation, entry.token.elevation) : 0);
       return [{tokenId: entry.token.id, name: entry.token.name, kind: "attack", modifier: total, defense, rollMode,
         chance: d20Chance({modifier: total, target: defense, rollMode, natural: true, dice: statistics.attack?.dice})}];
     });
@@ -2443,12 +3334,11 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   const ability = definition.save.ability ?? definition.save.saveKey ?? null;
   if ( !Number.isFinite(dc) ) return [];
   return entries.map(({token, actor: target}) => {
-    const context = saveContext(definition, ability, token, {saver: target, source: actor, sourceToken, game});
     const rollMode = combineRollModes(saveRollModesFor({targetActor: target, actor, definition, ability, token, sourceToken, game}));
     const statistic = resolveActorSaveStatistic(target, ability);
     const modifier = (statistic?.totalModifier ?? 0) + ((ability === "agility")
-      ? (COVER_BONUS[actionCover({definition, sourceToken, targetToken: token})] ?? 0) : 0);
-    const forced = (target.getRollOutcomes?.(["save", `save.${ability}`], context) ?? []).map(outcome => outcome.outcome);
+      ? (COVER_BONUS[actionCover({definition, sourceToken, targetToken: token, item: action})] ?? 0) : 0);
+    const forced = saveRollOutcomesFor({targetActor: target, actor, definition, ability, token, sourceToken, game}).map(outcome => outcome.outcome);
     // A save it can't fail wins over one it can't pass (Trance), which wins over a total floor at the DC (Indomitable Might).
     const passes = forced.includes("automatic-success");
     const fails = !passes && forced.includes("automatic-failure");
@@ -2459,14 +3349,31 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
 }
 
 /**
+ * The Immunities, Resistances and Vulnerabilities of each of `targetTokens` that `user` may know: the GM always, a player
+ * when the target reveals `damage` to `actor` (a `Reveal` rule: Know Your Enemy's effect on it, Hunter's Lore on its own
+ * mark). Each damage entry is its damage types (none: all damage); `conditions` are the conditions it is immune to
+ * when `actor` gives them (those limited to some givers counted for `actor`). A player is told nothing of a target the GM
+ * hid or its canvas no longer shows: Foundry keeps a target targeted after it is hidden or leaves sight.
+ */
+export function foundryKnownDefenses({actor, targetTokens=[], user=null, game=globalThis.game}) {
+  return targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || revealedTo(token.actor, actor, "damage", game))).map(token => {
+    const profile = token.actor.getDamageProfile?.({token}) ?? null;
+    // shortcut: an entry's damage types only, not its tags (no converted creature limits one by tags yet).
+    const types = kind => (profile?.[kind] ?? []).map(entry => [...(entry.damageTypes ?? [])]);
+    return {tokenId: token.id, name: token.name, immunities: types("immunities"), resistances: types("resistances"),
+      vulnerabilities: types("vulnerabilities"), conditions: [...(token.actor.getConditionImmunities?.(actor) ?? [])]};
+  });
+}
+
+/**
  * The controller that pays a companion's controller costs, or a vehicle's crew Action's (any creature aboard may be
  * one; the Action's `requires` reads its role): the one the intent names, else the first listed controller the sender
- * owns (a GM owns every one) that `accepts`, else the first it owns. An Action without controller costs needs none.
+ * owns (a GM owns every one) that `accepts`, else the first it owns. An Action that is not its controller's needs none.
  */
 async function foundryActionController({action, actor, intent, sender, game, accepts=() => true}) {
   const result = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
-  const cost = result.ok ? actionDefinitionActivationCost({costs: result.definition?.controllerCosts}) : {allOf: []};
-  if ( !(cost.allOf?.length || cost.anyOf?.length) ) return {ok: true, actor: null};
+  // One its controller takes for free (`byController`: a pack's move) is the controller's too.
+  if ( !result.ok || !controllerPaid(result.definition) ) return {ok: true, actor: null};
   const controllers = [...(actor.system?.companion?.controllers ?? []), ...(actor.system?.aboard ?? []).map(entry => entry.actorUuid)];
   const named = typeof intent.controllerRef === "string" ? [intent.controllerRef] : controllers;
   const owned = [];
@@ -2499,17 +3406,15 @@ export async function endEffectsWhenSaved({state}, {fromUuid}) {
   const scene = sourceToken?.parent ?? null;
   const source = sourceToken?.actor ?? null;
   const ended = [];
+  const {tags} = actionCompletedEvent({state});
   for ( const tokenId of new Set(saved) ) {
     const actor = scene?.tokens?.get(tokenId)?.actor;
     const fromSource = new Set((actor && source) ? effectsFrom(actor, source).map(effect => effect.id) : []);
-    const effects = [...(actor?.effects ?? [])].filter(effect => {
-      const ends = effect.flags?.wildpath?.conditionEffect?.definition?.endsWhen;
-      return (ends === "saves") || ((ends === "savedBySource") && fromSource.has(effect.id)
-        && !(effect.flags.wildpath.conditionEffect.metadata?.resolutionIds ?? []).includes(state.id));
-    });
-    if ( !effects.length ) continue;
-    await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
-    ended.push(...effects.map(effect => effect.id));
+    const effects = [...(actor?.effects ?? [])].map(effect => ({effect, when: endsOn(effect, "saves", tags) ? "saves"
+      : (endsOn(effect, "savedBySource", tags) && fromSource.has(effect.id)
+        && !(effect.flags.wildpath.conditionEffect.metadata?.resolutionIds ?? []).includes(state.id)) ? "savedBySource" : null}))
+      .filter(entry => entry.when);
+    ended.push(...await endEffects(actor, effects));
   }
   return ended;
 }
@@ -2521,26 +3426,36 @@ export async function endEffectsWhenSaved({state}, {fromUuid}) {
 export async function endEffectsWhenChecked(actor, check) {
   if ( !actor?.effects || !check ) return [];
   const domains = new Set(["check", check.ability ? `check.${check.ability}` : null, check.skill ? `check.${check.skill}` : null].filter(Boolean));
-  const used = [...actor.effects].filter(effect => (effect.flags?.wildpath?.conditionEffect?.definition?.endsWhen === "checks")
+  const used = [...actor.effects].filter(effect => endsOn(effect, "checks")
     && (effect.system?.ruleElements ?? []).some(rule => (rule.data?.domains ?? []).some(domain => domains.has(domain))));
-  if ( used.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", used.map(effect => effect.id));
-  return used.map(effect => effect.id);
+  return endEffects(actor, used.map(effect => ({effect, when: "checks"})));
 }
 
 /**
  * A successful Escape or Free from a hold whose end ends its whole spell (`metadata.escapeEndsAll`: Ensnaring Strike's
  * "On a success, the spell ends") ends the other effects that Action gave its creature too: the ids the common action
  * named (`check.endsEffects`, common-actions.mts) that the held creature still has (the Action's target: itself for
- * Escape, another for Free).
+ * Escape, another for Free). A hold with `escapeItem` (`check.escapeItem`: Iron Bands) then destroys the Item it came from
+ * (destroyOriginItem). The authority-built Slip (uuid `common:slip`) has no check: once completed, it ends the hold it
+ * paid movement for and its group (`metadata.endsEffects`).
  */
-export async function endEffectsWhenEscaped({options, state}={}) {
-  const ids = new Set(state?.actionDefinition?.check?.endsEffects ?? []);
+export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
+  const {options, state} = event;
+  const check = state?.actionDefinition?.check;
+  const slipped = commonActionId(options?.action?.uuid) === "slip";
+  if ( !slipped && (state?.results?.checkResolution?.success !== true) ) return [];
+  const ids = new Set((slipped ? state?.actionDefinition?.metadata?.endsEffects : check?.endsEffects) ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;
-  if ( !ids.size || (state?.results?.checkResolution?.success !== true) || !actor?.effects ) return [];
-  const ended = [...actor.effects].filter(effect => ids.has(effect.id)).map(effect => effect.id);
+  const ended = [...(actor?.effects ?? [])].filter(effect => ids.has(effect.id)).map(effect => effect.id);
   if ( ended.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ended);
+  // Only the authority-built Escape or Free (uuid `common:<id>`) is trusted to name an Item: an authored Action's check could
+  // name any Item in the world. shortcut: a Trigger-run Escape (uuid null) destroys nothing; key it on the run if one needs it.
+  if ( commonActionId(options?.action?.uuid) && (check?.escapeItem?.outcome === "destroy") ) await destroyOriginItem(check.escapeItem.origin, event, {fromUuid, game});
   return ended;
 }
+
+/** The damage a plan dealt, its Temporary Hit Points' share included (Q23). */
+const damageTaken = plan => (Number(plan?.amount) || 0) + Math.max((Number(plan?.temporary?.from) || 0) - (Number(plan?.temporary?.to) || 0), 0);
 
 /**
  * Effects that end when their creature takes damage (Knock Out's Unconscious, `metadata.endsWhen: "damaged"`): any damage
@@ -2548,22 +3463,199 @@ export async function endEffectsWhenEscaped({options, state}={}) {
  * `metadata.resolutionIds`.
  */
 export async function endEffectsWhenDamaged({state}, {fromUuid}) {
-  const taken = plan => (Number(plan?.amount) || 0) + Math.max((Number(plan?.temporary?.from) || 0) - (Number(plan?.temporary?.to) || 0), 0);
   const damaged = (state?.mutationPlans ?? []).filter(entry => (entry?.type === "durabilityDamage") && (entry.plan?.ok !== false)
-    && (taken(entry.plan) > 0)).map(entry => entry.target).filter(Boolean);
+    && (damageTaken(entry.plan) > 0)).map(entry => entry.target).filter(Boolean);
   const ended = [];
+  const {tags} = actionCompletedEvent({state});
   for ( const target of damaged ) {
     const document = await fromUuid(String(target.uuid ?? target.actorRef ?? ""));
     const actor = document?.actor ?? document;
     const effects = [...(actor?.effects ?? [])].filter(effect => {
-      const metadata = effect.flags?.wildpath?.conditionEffect?.metadata ?? {};
-      return (metadata.endsWhen === "damaged") && !(metadata.resolutionIds ?? []).includes(state.id);
+      return endsOn(effect, "damaged", tags) && !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id);
     });
-    if ( !effects.length ) continue;
-    await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
-    ended.push(...effects.map(effect => effect.id));
+    ended.push(...await endEffects(actor, effects.map(effect => ({effect, when: "damaged"}))));
   }
   return ended;
+}
+
+/**
+ * Effects that end once an Action restores Hit Points to their creature (`healed`: a wound "until a spell restores Hit
+ * Points to it", `{when: "healed", actions: {tagsAny: ["spell"]}}`): its healing plans that raised Hit Points above where
+ * they were (Temporary Hit Points are no healing). One this Action has just applied stays.
+ */
+export async function endEffectsWhenHealed({state}, {fromUuid}) {
+  const healed = (state?.mutationPlans ?? []).filter(entry => ["healing", "durabilityHealing"].includes(entry?.type)
+    && (entry.plan?.ok !== false) && ((Number(entry.plan?.appliedAmount) || 0) > 0)).map(entry => entry.target).filter(Boolean);
+  const ended = [];
+  const {tags} = actionCompletedEvent({state});
+  for ( const target of healed ) {
+    const document = await fromUuid(String(target.uuid ?? target.actorRef ?? ""));
+    const actor = document?.actor ?? document;
+    const effects = [...(actor?.effects ?? [])].filter(effect => endsOn(effect, "healed", tags)
+      && !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id));
+    ended.push(...await endEffects(actor, effects.map(effect => ({effect, when: "healed"}))));
+  }
+  return ended;
+}
+
+/**
+ * Effects on an Action's own creature that end once it acts (Invisibility: "after the target makes an attack roll,
+ * deals damage, or casts a spell"): `damages`, when it dealt damage above 0 (Temporary Hit Points too, Q23) to another
+ * creature; `forcesSave`, when it made another creature save; `acts`, when it is an Action its creature used (not a
+ * Trigger's or a lasting area's run: `used`), or one run as part of such a use (`ownUse`: a definition's `uses`), each matched against its tags (actionCompletedEvent: `cast` only for a
+ * spell cast, not a follow-up such as moving Moonbeam). Damage and saves from its automatic runs count too (Q152 (a)
+ * default). One this Action has just applied stays. Its attacks are endEffectsWhenAttacked's (`attacks`, `hits`).
+ * `countered`: a cast a counter stopped (counteredCastEvent), still cast (Q97 (b)) but dealing nothing: only `acts`,
+ * read against its tags.
+ */
+export async function endEffectsOnActing({state, used=true, ownUse=false}, {fromUuid, countered=null}) {
+  // An Action, not a move (a staged movement's record has no ActionDefinition), as reportActionCompleted.
+  if ( !state?.actionDefinition ) return [];
+  const sourceToken = await fromUuid?.(String(state?.source?.tokenRef ?? ""));
+  const actor = sourceToken?.actor ?? null;
+  if ( !actor?.effects ) return [];
+  let damages = false;
+  for ( const entry of countered ? [] : (state?.mutationPlans ?? []) ) {
+    if ( damages || (entry?.type !== "durabilityDamage") || (entry.plan?.ok === false) || !(damageTaken(entry.plan) > 0) ) continue;
+    const document = await fromUuid(String(entry.target?.uuid ?? entry.target?.actorRef ?? ""));
+    damages = Boolean(document) && ((document.actor ?? document).uuid !== actor.uuid);
+  }
+  const forcesSave = !countered && (state?.results?.saveResolution?.results ?? [])
+    .some(result => result?.target?.tokenId && (String(result.target.tokenId) !== String(sourceToken.id)));
+  const {tags} = countered ?? actionCompletedEvent({state});
+  // A held die its use added (`spent-effect:<id>`: a cast choice, cast-options.mts heldDiceChoices) is spent, unless countered.
+  const ending = effect => ((!countered && tags.includes(`spent-effect:${effect.id}`)) ? "spent" : null)
+    ?? ((damages && endsOn(effect, "damages", tags)) ? "damages" : null)
+    ?? ((forcesSave && endsOn(effect, "forcesSave", tags)) ? "forcesSave" : null)
+    ?? ((((used !== false) || ownUse) && endsOn(effect, "acts", tags)) ? "acts" : null);
+  return endEffects(actor, [...actor.effects].filter(effect => !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? [])
+    .includes(state.id)).map(effect => ({effect, when: ending(effect)})).filter(entry => entry.when));
+}
+
+/**
+ * The status watcher, on the active GM, for an effect created (`created`) or deleted on a creature; not a rollback's
+ * restore (`wildpath.rollback`) nor a rollback's or replacement's deletion (`wildpath.ended: false`):
+ * - a deletion that took a status from its creature ends, on it, its effects watching that status (`{when: "statusEnds",
+ *   status}`, `of: "self"` the default) and, on any creature, the ones it gave watching it as their giver's (`of:
+ *   "source"`: Vitality of the Tree's Temporary Hit Points "when your Rage ends"), once none of `status` is left. A Rage
+ *   replaced by a new one keeps `raging`, so nothing ends;
+ * - a plane status coming or going (WILDPATH.CONDITIONS' `plane` or `removes`: Ethereal, Banished) ends the effects it
+ *   gave whose creature is now on another plane, and its own whose giver is (`sourceAway`: an Aboleth's charm);
+ * - an ending effect that gave Temporary Hit Points and takes them back (`temporaryHealthVanishes`, its `amount.value`
+ *   the pool its Action gave: `amount: {temporaryHealth: true}`) clears its creature's, when they are no more than that.
+ *   Same shortcut as a transformation's (documents/actor.mjs): a smaller pool gained since from elsewhere goes too.
+ * shortcut: a status lost by an effect disabled, or with an Item deleted (no deleteActiveEffect), ends nothing; upgrade
+ * by watching updateActiveEffect and deleteItem once a status rides on one.
+ */
+export async function endEffectsOnStatusChange(effect, options={}, {created=false, game=globalThis.game}={}) {
+  if ( (game?.users?.activeGM?.id !== game?.user?.id) || (options?.wildpath?.ended === false) || options?.wildpath?.rollback ) return [];
+  const parent = effect?.parent;
+  const actor = (parent?.documentName === "Item") ? parent.actor : parent;
+  if ( !actor?.effects ) return [];
+  const definition = effect.flags?.wildpath?.conditionEffect?.definition;
+  const temporary = Number(actor.system?.resources?.health?.temp) || 0;
+  if ( !created && definition?.temporaryHealthVanishes && (temporary > 0) && (temporary <= (Number(definition.amount?.value) || 0)) ) {
+    await actor.update({"system.resources.health.temp": 0});
+  }
+  const statuses = new Set(actor.statuses ?? []);
+  // Its statuses this change gave (a creation) or took (a deletion: none left from another effect).
+  const changed = [...(effect.statuses ?? [])].filter(status => created === statuses.has(status));
+  const lost = !created && (changed.length > 0);
+  const moved = changed.some(status => WILDPATH.CONDITIONS[status]?.plane || WILDPATH.CONDITIONS[status]?.removes);
+  if ( !lost && !moved ) return [];
+  const plane = planeOf(actor);
+  // Only a watched status this change took: losing Prone ends no Rage watcher whose creature never raged.
+  const statusGone = (entry, of) => effectEndings(entry).some(ending => (ending.when === "statusEnds") && ((ending.of ?? "self") === of)
+    && [ending.status].flat().some(status => changed.includes(status))
+    && ![ending.status].flat().some(status => statuses.has(status)));
+  const away = entry => moved && endsOn(entry, "sourceAway");
+  // A giver that is gone (no Token or Actor left) is no giver elsewhere: its death is `sourceDies`.
+  const giverAway = entry => {
+    const giver = effectGiverActor(entry, globalThis.fromUuidSync, game);
+    return Boolean(giver) && (planeOf(giver) !== plane);
+  };
+  const ended = [];
+  for ( const holder of new Set([actor, ...worldCreatures(game)]) ) {
+    const watching = [...(holder.effects ?? [])].filter(entry => endsOn(entry, "statusEnds") || endsOn(entry, "sourceAway"));
+    if ( !watching.length ) continue;
+    const given = new Set(effectsFrom(holder, actor, game).map(entry => entry.id));
+    const own = holder === actor;
+    const ending = watching.filter(entry => !statusEndingsPending.has(`${holder.uuid}.${entry.id}`)).map(entry => ({effect: entry,
+      when: ((lost && own && statusGone(entry, "self")) || (lost && given.has(entry.id) && statusGone(entry, "source"))) ? "statusEnds"
+        : ((away(entry) && given.has(entry.id) && (planeOf(holder) !== plane)) || (away(entry) && own && giverAway(entry))) ? "sourceAway"
+          : null})).filter(entry => entry.when);
+    if ( !ending.length ) continue;
+    const keys = ending.map(entry => `${holder.uuid}.${entry.effect.id}`);
+    for ( const key of keys ) statusEndingsPending.add(key);
+    try {
+      ended.push(...await endEffects(holder, ending));
+    } finally {
+      for ( const key of keys ) statusEndingsPending.delete(key);
+    }
+  }
+  return ended;
+}
+
+// The effects a watcher run is deleting: one batch removing two statuses calls the hooks back to back on the same final
+// statuses, and the second run must not delete them again.
+const statusEndingsPending = new Set();
+
+/**
+ * Ends `ended` (`[{effect, when}]`, `when` the ending that ended it) on `holder`, one deletion per ending, each passing
+ * its cause (`{wildpath: {endedBy: when}}`): an `effect.ended` Trigger reads it as `event.data.endedBy` (the dispatcher's
+ * onEffectDeleted, from whichever client deleted it, so a Trigger must not rely on it to tell a player's deletion from an
+ * automatic ending), so Booming Blade's thunder answers its creature moving and not its
+ * duration running out. The ended effects' ids.
+ */
+export async function endEffects(holder, ended) {
+  for ( const when of new Set(ended.map(entry => entry.when)) ) {
+    await holder.deleteEmbeddedDocuments("ActiveEffect", ended.filter(entry => entry.when === when).map(entry => entry.effect.id),
+      {wildpath: {endedBy: when}});
+  }
+  return ended.map(entry => entry.effect.id);
+}
+
+// The feet each `moves` effect has seen its creature walk, by move (movementId), counted as each step lands.
+const walkedSince = new Map();
+
+/**
+ * Effects that end once their creature finishes a move (`{when: "moves", feet?, willing?}`), on the active GM, on
+ * `movement.completed` and `movement.interrupted` (fired once, on the authority that committed the move): when the
+ * steps it walked while the effect existed (each `movement.transition`, counted on WildPath's grid, so Difficult Terrain
+ * does not count double) are at least one and at least `feet` long and, with `willing: true`, the move was its own
+ * (`movementKind: "voluntary"`, not a push, pull or teleport). A step's event fires before any reaction or area its
+ * landing sets off, so an effect applied mid-move (a snare's area entered, an opportunity attack's Booming Blade) counts
+ * only the steps after it. Booming Blade's "willingly moves 5 feet or more" is `{when: "moves", feet: 5, willing: true}`,
+ * its thunder an `effect.ended` Trigger requiring `event.data.endedBy` to be "moves"; "until you stop moving" is
+ * `{when: "moves"}`.
+ * shortcut: each move is measured alone, so short drags never add up to `feet`, and a move without tactical anchors
+ * (gridless) ends nothing; upgrade by keeping a per-turn total if a rule needs it.
+ */
+export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
+  const data = event?.data;
+  const finished = [AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED].includes(event?.type);
+  if ( (!finished && (event?.type !== AUTOMATION_EVENT_TYPES.MOVEMENT_TRANSITION))
+    || (game?.users?.activeGM?.id !== game?.user?.id) ) return [];
+  const ref = parseEntityRef(data?.tokenRef);
+  const scene = ref.ok ? game.scenes?.get?.(String(ref.scope)) : null;
+  const actor = scene?.tokens?.get?.(String(ref.id))?.actor;
+  const moving = [...(actor?.effects ?? [])].filter(effect => effectEndings(effect).some(ending => ending.when === "moves"));
+  if ( !finished ) {
+    // Counted before any await, so the step lands before the reactions and areas it sets off.
+    if ( !moving.length || !data.from?.anchor || !data.to?.anchor ) return [];
+    const step = fieldDistance(data.from.anchor, data.to.anchor, data.from.footprint?.topology) * (Number(scene.grid?.distance) || 5);
+    const walked = walkedSince.get(data.movementId) ?? new Map();
+    walkedSince.set(data.movementId, walked);
+    for ( const effect of moving ) walked.set(effect.id, (walked.get(effect.id) ?? 0) + step);
+    return [];
+  }
+  const walked = walkedSince.get(data?.movementId);
+  walkedSince.delete(data?.movementId);
+  if ( !walked ) return [];
+  const willing = data.movementKind === "voluntary";
+  const moved = effect => walked.has(effect.id) && effectEndings(effect).some(ending => (ending.when === "moves")
+    && (walked.get(effect.id) >= (ending.feet ?? 0)) && (willing || !ending.willing));
+  return endEffects(actor, moving.filter(moved).map(effect => ({effect, when: "moves"})));
 }
 
 /**
@@ -2605,43 +3697,64 @@ export async function endEffectsWhenAttacked({state}, {fromUuid}) {
   // What the attacker, by this attack or a reaction within it (Stunning Strike's success, Studied Attacks), just put on a
   // creature is not spent by it. The creature's own answer to it (Parry, Uncanny Dodge) is.
   const appliedNow = effect => (effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id);
-  const endsWhen = (effect, spared=false) => (spared ? null : effect.flags?.wildpath?.conditionEffect?.definition?.endsWhen);
+  const {tags} = actionCompletedEvent({state});
+  const ends = (effect, when, spared=false) => !spared && endsOn(effect, when, tags);
   const ended = [];
-  const end = async (actor, effects) => {
-    if ( !effects.length ) return;
-    await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
-    ended.push(...effects.map(effect => effect.id));
-  };
+  // Each effect with the ending that ends it (`{effect, when}`), or none.
+  const end = async (actor, ending) => ended.push(...await endEffects(actor, [...actor.effects]
+    .map(effect => ({effect, when: ending(effect)})).filter(entry => entry.when)));
   for ( const [tokenId, hit] of attacked ) {
     const actor = scene?.tokens?.get(tokenId)?.actor;
     if ( !actor ) continue;
     const fromAttacker = new Set(attacker ? effectsFrom(actor, attacker).map(effect => effect.id) : []);
-    const ends = effect => endsWhen(effect, appliedNow(effect) && fromAttacker.has(effect.id));
-    await end(actor, [...actor.effects].filter(effect => !(hit && [...(effect.statuses ?? [])].some(status => applied.has(status)))
-      && ((ends(effect) === "attacked") || ((ends(effect) === "attackedBySource") && fromAttacker.has(effect.id))
-        || ((ends(effect) === "attackedByOther") && !fromAttacker.has(effect.id))
-        // Help's: only its helper's ally's attack uses it up.
-        || ((ends(effect) === "attackedByAllyOfSource") && alliedTokens(sourceToken, effectGiver(effect, actor, scene))))));
+    const attackedEnds = (effect, when) => ends(effect, when, appliedNow(effect) && fromAttacker.has(effect.id));
+    const fits = {attacked: () => true, attackedBySource: effect => fromAttacker.has(effect.id),
+      attackedByOther: effect => !fromAttacker.has(effect.id),
+      // Help's: only its helper's ally's attack uses it up.
+      attackedByAllyOfSource: effect => alliedTokens(sourceToken, effectGiver(effect, actor, scene))};
+    await end(actor, effect => (hit && [...(effect.statuses ?? [])].some(status => applied.has(status))) ? null
+      : Object.keys(fits).find(when => attackedEnds(effect, when) && fits[when](effect)) ?? null);
   }
   // ... and its `hits` ones once it hit (an injury poison's coat, delivered).
   const hitAny = [...attacked.values()].some(Boolean);
-  const own = effect => endsWhen(effect, appliedNow(effect));
-  if ( attacker ) await end(attacker, [...attacker.effects].filter(effect => (own(effect) === "attacks") || (hitAny && (own(effect) === "hits"))));
+  const own = (effect, when) => ends(effect, when, appliedNow(effect));
+  if ( attacker ) await end(attacker, effect => (own(effect, "attacks") ? "attacks" : null) ?? ((hitAny && own(effect, "hits")) ? "hits" : null));
   return ended;
 }
 
 /**
  * Where an Action that moves its creature's lasting area (`moveArea`, Moonbeam's Magic action) takes it: the area that
  * creature left with the Action `of`, laid out at the clicked point with its own shape and size, no farther than
- * `distance` feet from where it is. `{ok, move: {sceneId, regionId, fields}}`.
+ * `distance` feet from where it is, as hollow or thick as it was made (its `width`). `{ok, move: {sceneId, regionId, fields}}`,
+ * a list of them with `each`.
  */
 function foundryAreaMove({definition, actor, intent, sourceToken}) {
   const scene = sourceToken?.parent ?? null;
-  const found = scene ? ownArea(scene, {of: definition.moveArea.of, actorRef: actor.uuid}) : null;
-  if ( !found ) return {ok: false, key: "WILDPATH.REFUSAL.NoArea", reason: "There is no area of yours to move."};
+  const own = scene ? areasLeftBy(scene, {of: definition.moveArea.of, actorRef: actor.uuid}) : [];
+  const none = {ok: false, key: "WILDPATH.REFUSAL.NoArea", reason: "There is no area of yours to move."};
+  if ( !definition.moveArea.each ) return own[0] ? areaMoveTo({definition, found: own[0], points: intent.area?.points ?? [], sourceToken}) : none;
+  // `each`: every one it left, in turn (a Ring of Shooting Stars' spheres), each named by its Region and placed by its own
+  // clicks (`intent.area.moves`); one not sent stays where it is.
+  const sent = normalizeArray(intent.area?.moves);
+  const ids = sent.map(entry => String(entry?.regionId ?? ""));
+  if ( !sent.length || (new Set(ids).size !== ids.length) ) return none;
+  const moves = [];
+  for ( const [index, entry] of sent.entries() ) {
+    const found = own.find(({region}) => region.id === ids[index]);
+    const moved = found ? areaMoveTo({definition, found, points: entry?.points ?? [], sourceToken}) : none;
+    if ( !moved.ok ) return moved;
+    moves.push(moved.move);
+  }
+  return {ok: true, move: moves};
+}
+
+/** One lasting area moved to its clicked place (foundryAreaMove), or why not. */
+function areaMoveTo({definition, found, points, sourceToken}) {
+  const scene = sourceToken.parent;
   if ( found.flag.attached ) return {ok: false, key: "WILDPATH.REFUSAL.AreaAttached", reason: "That area moves with its creature."};
-  const placed = foundryAreaFootprint({definition: {area: {shape: found.flag.shape, size: {value: found.flag.size, unit: "ft"}},
-    targeting: {type: "area"}}, sourceToken, points: intent.area?.points ?? []});
+  // Its walls, and the creatures it pushed out, stay true to where it was made.
+  if ( found.flag.persistence?.blocks ) return {ok: false, key: "WILDPATH.REFUSAL.AreaFixed", reason: "That area can't be moved."};
+  const placed = foundryAreaFootprint({definition: {area: areaOfFlag(found.flag), targeting: {type: "area"}}, sourceToken, points});
   if ( !placed.ok ) return {ok: false, reason: placed.reason};
   const from = areaFieldsCenter(found.flag.fields, scene);
   const to = areaFieldsCenter(placed.footprint.fields, scene);
@@ -2667,18 +3780,67 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
   const chosen = intent.configuration?.choices ? resolveActionConfiguration({definition: own, actorSystem: foundryActorSystemSnapshot(actor),
     choices: intent.configuration.choices}) : null;
   const definition = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? own) : own;
-  const placed = foundryAreaFootprint({definition, sourceToken, points: intent.area?.points ?? []});
-  if ( !placed.ok ) return placed;
-  // A creature behind Total Cover from its point of origin is not in it, nor one on the other plane (the Ethereal).
-  const targetRefs = foundryAreaTargetTokens({sourceToken, footprint: placed.footprint, definition})
-    .filter(token => actionCover({definition, sourceToken, targetToken: token, points: intent.area?.points ?? []}) !== "total")
-    .filter(token => (token.id === sourceToken.id) || (ethereal(token.actor) === ethereal(sourceToken.actor)))
-    .map(token => ({actorRef: token.actor?.uuid ?? null, tokenId: token.id, sceneId: token.parent?.id ?? null}))
+  // A use placing several lasting areas (`persistence.count`: a Ring of Shooting Stars' spheres) sends each other one's
+  // clicks (`intent.area.more`), as many as it places, each placed as the first.
+  const others = normalizeArray(intent.area?.more);
+  if ( others.length !== (areaPlacementCount(definition) - 1) ) {
+    return {ok: false, reason: `This Action places ${areaPlacementCount(definition)} areas; ${others.length + 1} were placed.`};
+  }
+  const placements = [{points: intent.area?.points ?? [], placed: foundryAreaFootprint({definition, sourceToken, points: intent.area?.points ?? []})},
+    ...others.map(points => ({points: normalizeArray(points), placed: foundryAreaFootprint({definition, sourceToken, points: normalizeArray(points)})}))];
+  const unplaced = placements.find(entry => !entry.placed.ok);
+  if ( unplaced ) return unplaced.placed;
+  const [{placed}] = placements;
+  // A creature behind Total Cover from its point of origin is not in it, nor one on another plane (the Ethereal), nor
+  // one its `targeting.eligible` leaves out (the Vrock's screech: one that can't hear it, a demon). In several, once.
+  const seen = new Set();
+  // Each of several keeps the placement it is in (`areaPoints`), whose origin its cover is then judged from.
+  const targetRefs = placements.flatMap(({points, placed: {footprint}}) => foundryAreaTargetTokens({sourceToken, footprint, definition})
+    .filter(token => actionCover({definition, sourceToken, targetToken: token, points}) !== "total").map(token => ({token, points})))
+    .filter(({token}) => !seen.has(token.id) && seen.add(token.id))
+    .filter(({token}) => (token.id === sourceToken.id) || (planeOf(token.actor) === planeOf(sourceToken.actor)))
+    .filter(({token}) => !ineligible(definition, token, sourceToken))
+    .map(({token, points}) => ({actorRef: token.actor?.uuid ?? null, tokenId: token.id, sceneId: token.parent?.id ?? null,
+      ...(placements.length > 1 ? {areaPoints: points} : {})}))
     .filter(ref => ref.actorRef);
-  // A lasting area becomes a Region once the Action completes (see createFoundryPersistentAreas).
+  // A lasting area becomes a Region once the Action completes (see createFoundryPersistentAreas), each of several its own.
   const persistentArea = definition.area?.persistence ? {footprint: clonePlainData(placed.footprint, "area.footprint"),
+    ...(placements.length > 1 ? {more: placements.slice(1).map(entry => clonePlainData(entry.placed.footprint, "area.footprint"))} : {}),
     definition: clonePlainData(definition, "area.definition"), sourceTokenId: sourceToken.id, sceneId: sourceToken.parent.id} : null;
-  return {ok: true, footprint: placed.footprint, targetRefs, persistentArea};
+  return {ok: true, footprint: placed.footprint, footprints: placements.map(entry => clonePlainData(entry.placed.footprint, "area.footprint")),
+    targetRefs, persistentArea};
+}
+
+/**
+ * The offers on a creature's Concentration save, as on any save it makes (its Heroic Inspiration, its effects' added dice,
+ * its own and its allies' test offers), each paying creature registered (`register`) so its payment is committed on it. A
+ * test offer's predicate sees `save.ability` "fortitude" and `save.concentration: true` (Mind Sharpener: only a
+ * Concentration save), and no Action's tags. shortcut: Portent and roll-mode offers (Restore Balance) are not asked on it;
+ * upgrade when the concentration stage takes them as the save stage does. Null without any.
+ */
+export function concentrationOffer(saver, saverToken, game, {payers=() => [], register=() => {}, spentTags=[]}={}) {
+  let system;
+  try { system = foundryActorSystemSnapshot(saver); } catch { return null; }
+  const base = saveContext(null, "fortitude", saverToken, {saver, game}).context;
+  const context = {...base, save: {...base.save, concentration: true}};
+  const target = {id: saver.id ?? null, actorId: saver.id ?? null, actorRef: saver.uuid ?? null, uuid: saver.uuid ?? null,
+    tokenId: saverToken?.id ?? null};
+  const offer = saveOffers(saver, system, saverToken, game, {payers, target, context, register, spentTags});
+  // Its own options are paid by it, which a creature another's reaction moved the damage to may not be a target for.
+  if ( offer ) register(saver);
+  return offer ?? null;
+}
+
+/**
+ * The offers on a creature's save, one chain for an Action's save targets and a Concentration save alike: its Heroic
+ * Inspiration, its effects' added dice, its own test offers, then its allies'. Each sees the save's `context`.
+ */
+function saveOffers(saver, system, saverToken, game, {payers, target, context, definition={}, register, spentTags=[]}) {
+  const chooser = ROLL_AUTHORITY.TARGET_CONTROLLER;
+  // `spentTags`: the Action's chosen tags, so a held die its caster added to the spell is not offered again on its own save.
+  const own = withTestOffers(withAddedDice(inspirationOffer(saver, system, game, {chooser, payers}), saver, game,
+    {chooser, target, test: "save", context, tags: spentTags}), saver, system, game, "save", {chooser, tags: definition.tags ?? [], context, register});
+  return withAllyTestOffers(own, saverToken, definition, game, "save", {chooser, register, context});
 }
 
 /**
@@ -2687,8 +3849,12 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
  * ref). Scans the Scene's Token Actors and the world's Actors for those effects and returns, for the
  * targeted creatures that sustain any, the pipeline's `concentration` input plus the holders to commit on. `starting`, a
  * source the Action damages that starts a concentration with it, gets a state either way: its check keeps that one.
+ * A reaction's child builds its own the same way (foundry-v14-reaction-services). `offers(actor, token)`, the runtime's
+ * concentrationOffer, gives each checking creature's offers (`offersBySource`, by its source ref).
  */
-function foundryConcentrationContext({targetEntries=[], game=globalThis.game, scene=null, sourceToken=null, starting=null}={}) {
+export function foundryConcentrationContext({targetEntries=[], game=globalThis.game, scene=null, sourceToken=null, starting=null,
+  offers=null}={}) {
+  const offersBySource = {};
   const holders = [...new Set([
     ...collectionContents(scene?.tokens).map(token => token?.actor).filter(Boolean),
     ...collectionContents(game?.actors)
@@ -2720,11 +3886,18 @@ function foundryConcentrationContext({targetEntries=[], game=globalThis.game, sc
     const sustains = Object.fromEntries((sustained.get(sourceRef) ?? []).flatMap(({effect}) => [...(effect.statuses ?? [])]).map(id => [id, true]));
     if ( (actor.getRollOutcomes?.(["concentration"], {context: {concentration: {sustains}}}) ?? [])
       .some(entry => entry.outcome === "automatic-success") ) continue;
-    // Its concentration save adds its Fortitude save bonus (ability modifier and Modifiers).
+    // Its concentration save adds its Fortitude save bonus (ability modifier and Modifiers) and its Modifiers on
+    // `concentration` (Bladesong), their dice rolled with the d20 (Bless, Synaptic Static's 1d4 off).
     // Its Advantage or Disadvantage on it too: on Fortitude saves, and on Concentration (War Caster, Eldritch Mind).
+    const statistic = resolveActorSaveStatistic(actor, "fortitude", ["concentration"]);
+    // Its d20's floor too (Starry Form's Dragon on `concentration`, Trance of Order on `save`).
     const state = {concentrating: true, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, sourceRef,
-      saveBonus: resolveActorSaveStatistic(actor, "fortitude")?.totalModifier ?? null,
+      saveBonus: statistic?.totalModifier ?? null, ...(statistic?.dice?.length ? {saveDice: statistic.dice} : {}),
+      ...(statistic?.naturalMinimum ? {naturalMinimum: statistic.naturalMinimum} : {}),
       rollMode: combineRollModes(actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? [])};
+    // Its own and its allies' test offers on a save (Mind Sharpener, Heroic Inspiration), from the runtime (`offers`).
+    const offer = offers?.(actor, token);
+    if ( offer ) offersBySource[sourceRef] = offer;
     for ( const key of refs ) states[key] = state;
     for ( const {holder, effect} of sustained.get(sourceRef) ?? [] ) {
       usedHolders.add(holder);
@@ -2736,8 +3909,27 @@ function foundryConcentrationContext({targetEntries=[], game=globalThis.game, sc
   }
   if ( !Object.keys(states).length ) return null;
   // WildPath's concentration save is Fortitude; the DC policy is ConcentrationResolver's default, with the ruleset's cap.
-  return {input: {states, dependents, policy: {ability: "fortitude", saveKey: "concentration", ...WILDPATH.CONCENTRATION}},
-    holders: [...usedHolders]};
+  return {input: {states, dependents, policy: {ability: "fortitude", saveKey: "concentration", ...WILDPATH.CONCENTRATION},
+    ...(Object.keys(offersBySource).length ? {offersBySource} : {})}, holders: [...usedHolders]};
+}
+
+/**
+ * Holders of effects a broken concentration ends (`concentration.holders`) are committed on too; a key another Actor
+ * already owns is ambiguous (copies of one base Actor) and is dropped, so lookups fall through to the holder's uuid;
+ * a dropped key stays dropped, so a later copy (or a second pass over a filled map: a reaction child's) cannot re-add it.
+ */
+export function addConcentrationHolders(targetActors, concentration) {
+  const dropped = new Set();
+  for ( const holder of concentration?.holders ?? [] ) {
+    for ( const key of uniqueStrings([holder.uuid, holder.token?.uuid, holder.id, `actor:${holder.id}`]) ) {
+      if ( dropped.has(key) ) continue;
+      if ( targetActors[key] && (targetActors[key] !== holder) ) {
+        delete targetActors[key];
+        dropped.add(key);
+      }
+      else targetActors[key] = holder;
+    }
+  }
 }
 
 /**

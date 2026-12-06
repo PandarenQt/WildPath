@@ -37,7 +37,7 @@ export async function foundryMovementIntentToStagedOptions({ intent, resolutionI
     const measurementMode = game.settings?.get("wildpath", "movementMeasurementMode") === "fields" ? "fields" : "distance";
     // Its public name: an Opportunity Attack's prompt says who is moving.
     const source = { actorId: actor.id, actorRef: actor.uuid, tokenId: token.id, tokenRef: token.uuid, ...publicName(token) };
-    const { services, actorDocuments, controllers } = foundryMovementReactionServices({ game, token, supplied, adapter,
+    const { services, controllers } = foundryMovementReactionServices({ game, token, supplied, adapter,
         sceneContext: translated.sceneContext, targetPosition: footprint => ({ ...original, ...positionUpdates(footprint) }) });
     const ownerIds = controllers[actor.uuid] ?? [];
     const host = createMovementResolutionHost({ id: resolutionId, path: translated.path, source,
@@ -79,7 +79,8 @@ export async function foundryMovementIntentToStagedOptions({ intent, resolutionI
             return supplied.movement?.validate?.({ state, traversal, token }) ?? { decision: "continue" };
         }
     });
-    return { ok: true, host, options: { actor, source, persistencePort, targetActors: actorDocuments }, services,
+    // The services' own map: a reaction child adds the Actors its commit reaches to it (a concentration's holders).
+    return { ok: true, host, options: { actor, source, persistencePort, targetActors: services.targetActors }, services,
         requestContext: { sourceControllerUserIds: ownerIds, sourceControllerUserIdsBySourceRef: controllers } };
     function positionUpdates(footprint) {
         return footprintPositionUpdates({ adapter, token, origin: original, originAnchor: translated.tokenFootprint.anchor, footprint });

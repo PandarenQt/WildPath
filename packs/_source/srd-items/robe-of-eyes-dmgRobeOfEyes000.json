@@ -62,6 +62,60 @@
       },
       {
         "schemaVersion": 1,
+        "id": "robe-of-eyes-daylight",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "action.declared",
+          "match": {
+            "phase": "interrupt",
+            "tagsAll": [
+              "spell:daylight"
+            ]
+          },
+          "triggerPredicate": {
+            "atMost": {
+              "path": "toArea.{self}.distance",
+              "value": 5
+            }
+          },
+          "policy": "always",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-robe-of-eyes-daylight",
+            "label": "Robe of Eyes",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "condition",
+                "conditionId": "blinded",
+                "duration": {
+                  "value": 1,
+                  "units": "minutes"
+                },
+                "metadata": {
+                  "repeatSave": {
+                    "timing": "turnEnd",
+                    "ability": "fortitude",
+                    "dc": 15
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
         "id": "special-senses-1",
         "type": "GrantSense",
         "data": {
@@ -99,7 +153,7 @@
       },
       "conversion": {
         "notes": [
-          "\"Daylight Save\" is passive or triggered: not automated"
+          "trigger: a Daylight its wearer casts within 5 feet of it is by hand"
         ]
       }
     }

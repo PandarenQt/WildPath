@@ -40,6 +40,7 @@
       "enchant": {
         "choiceId": "item",
         "key": "hammer-of-thunderbolts",
+        "attunement": true,
         "effects": [
           {
             "name": "Hammer of Thunderbolts",
@@ -89,7 +90,79 @@
       },
       "label": "Hammer of Thunderbolts (Hammer of Thunderbolts)"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "hit-rider-slain",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "enchanted:hammer-of-thunderbolts"
+            ]
+          },
+          "policy": "always",
+          "triggerPredicate": {
+            "all": [
+              {
+                "atLeast": {
+                  "path": "event.data.attackResults.0.roll.die",
+                  "value": 20
+                }
+              },
+              {
+                "equals": {
+                  "path": "targetType",
+                  "value": "giant"
+                }
+              }
+            ]
+          },
+          "whileFeature": [
+            "belt-of-giant-strength",
+            "hil-belt-of-giant-strength",
+            "gauntlets-of-ogre-power"
+          ],
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-hammer-of-thunderbolts-giants-bane-on-crit:slain",
+            "tags": [
+              "magical"
+            ],
+            "costs": {
+              "allOf": []
+            },
+            "targeting": {
+              "type": "single",
+              "required": true,
+              "count": 1
+            },
+            "save": {
+              "ability": "fortitude",
+              "dc": {
+                "value": 17
+              }
+            },
+            "label": "Hammer of Thunderbolts (Giants' Bane (On Crit))",
+            "range": {
+              "type": "special"
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "condition",
+                "conditionId": "dead",
+                "saveOutcomePolicy": "failure"
+              }
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

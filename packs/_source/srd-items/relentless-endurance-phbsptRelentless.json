@@ -32,7 +32,10 @@
           "zeroHp": {
             "mode": "set",
             "hitPoints": 1,
-            "pool": "relentless-endurance"
+            "pool": "relentless-endurance",
+            "notOn": [
+              "killed"
+            ]
           }
         }
       }
