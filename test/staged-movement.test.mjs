@@ -10,6 +10,7 @@ import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver
 import {createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {foundryMovementIntentToStagedOptions} from "../module/adapters/foundry-v14-staged-movement-adapter.mjs";
 import {foundryBeforeStepReaction} from "../module/adapters/foundry-v14-reaction-services.mjs";
+import {rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {createMovementResolutionHost} from "../module/resolvers/movement-pipeline-resolver.mjs";
 import {createTokenGridFootprint} from "../module/helpers/grid-footprints.mjs";
 import {executeRollRequest} from "../module/resolvers/roll-provider-resolver.mjs";
@@ -207,6 +208,44 @@ test("an Opportunity Attack with a bound weapon carries its binding's key, as a 
     assert.deepEqual(attack?.enchantments, suppressed ? undefined : ["slayer"], suppressed ? "a suppressed binding: none" : "its key");
     assert.equal(attack?.weaponId, "sword", "its weapon, for its events' weapon:<id>");
   }
+});
+
+test("an Opportunity Attack sees its mover as its target (related) and the combat's round and turns, as a declared attack does", async () => {
+  // The reactor's rules: Advantage against a Frightened target, and in round 1 against one that hasn't acted (each alone).
+  const advantage = predicate => [{schemaVersion: 1, id: "rule", type: "RollMode", predicate, data: {domains: ["attack"], mode: "advantage"}}];
+  const frenzy = advantage({related: {creature: "target", predicate: {hasCondition: "frightened"}}});
+  const ambush = advantage({all: [{equals: {path: "attack.round", value: 1}}, {equals: {path: "attack.targetActed", value: false}}]});
+  const rollMode = async (rules, {statuses=[], turns=null}={}) => {
+    const f = fixture({decision: "use", auto: false});
+    const reactor = f.reactors[0];
+    f.mover.statuses = new Set(statuses);
+    // As a creature's own (WildPathActor.getRollModes): its rules judged with it as `actor` and the attack's context.
+    reactor.getRollModes = (domains, {context={}}={}) => rollModesFromRuleElements([{ruleElements: rules, source: {uuid: "Item.rule"}}],
+      {domains, context: {actor: reactor, conditions: [], ...context}});
+    if ( turns ) {
+      const combatants = [{id: "c-reactor", tokenId: f.reactorTokens[0].id, sceneId: "scene"}, {id: "c-mover", tokenId: f.movingToken.id, sceneId: "scene"}];
+      f.game.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants,
+        turns: turns === "mover-first" ? [...combatants].reverse() : combatants, ...(turns === "mover-first" ? {turn: 1} : {})}];
+    }
+    let attack;
+    const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
+    const execute = rolls.execute.bind(rolls);
+    rolls.execute = async request => {
+      attack ??= f.record()?.state.metadata.activeChildResolution?.input?.attack;
+      return execute(request);
+    };
+    createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
+      promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
+      rollProviders: [rolls]}).register();
+    await f.start();
+    assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
+    return attack?.rollMode;
+  };
+  assert.equal(await rollMode(frenzy, {statuses: ["frightened"]}), "advantage", "a Frightened mover");
+  assert.equal(await rollMode(frenzy), "normal", "a mover that is not");
+  assert.equal(await rollMode(ambush, {turns: "reactor-first"}), "advantage", "round 1, the mover still to act");
+  assert.equal(await rollMode(ambush, {turns: "mover-first"}), "normal", "the mover acted this round");
+  assert.equal(await rollMode(ambush), "normal", "outside combat");
 });
 
 test("an Opportunity Attack's damage makes its concentrating mover's Concentration check: a failure ends what it sustains on another creature", async () => {

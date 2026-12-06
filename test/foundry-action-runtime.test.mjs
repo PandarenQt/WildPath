@@ -456,7 +456,7 @@ async function firstRollRequest(definition, options={}) {
 /** The planned resolution of an Action between two conditioned creatures (`attackRoll` answers the attack). */
 async function plannedWithConditions(definition, {attacker=[], target=[], offset={i: 1, j: 0}, targetStatistics={}, attackRoll=null,
   allies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null, configuration=null,
-  sourceTokenFlags=null}={}) {
+  sourceTokenFlags=null, combat=null}={}) {
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-roll-modes"});
   if ( sunlit ) scene.flags = {wildpath: {sunlight: true}};
   const sourceActor = withConditions(fakeActor("roll-source", {system: actorSystem(),
@@ -481,8 +481,10 @@ async function plannedWithConditions(definition, {attacker=[], target=[], offset
   scene.tokens.get = id => scene.tokens.find(token => token.id === id);
   const action = actionItem(definition, sourceActor);
   if ( actionFlags ) action.flags = actionFlags;
-  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fakeGame({actors: [sourceActor, targetActor,
-    ...extraActors], scenes: [scene]}), intent: {actorRef: sourceActor.uuid, actionRef: action.uuid,
+  const game = fakeGame({actors: [sourceActor, targetActor, ...extraActors], scenes: [scene]});
+  // The combat its Tokens fight in, made from them (`attack.round`, `attack.targetActed`).
+  if ( combat ) game.combats = [combat({sourceToken, targetToken, scene})];
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {actorRef: sourceActor.uuid, actionRef: action.uuid,
     targetRefs: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}], ...(configuration ? {configuration} : {})}});
   assert.equal(resolved.ok, true, resolved.reason);
   if ( attackRoll ) resolved.options.attack = {...resolved.options.attack, roll: attackRoll};
@@ -632,6 +634,31 @@ test("a summon's attack sees what its target has from its summoner (attack.fromS
   assert.deepEqual(await extra(), {slashing: 6, force: 7}, "its ranger's mark: the beast's extra Force damage");
   assert.deepEqual(await extra({by: "Actor.another-ranger"}), {slashing: 6}, "another ranger's mark");
   assert.deepEqual(await extra({flags: null}), {slashing: 6}, "a creature nobody summoned");
+});
+
+test("an attack sees its target as a related creature (its statuses), the combat round and whether its target has acted (attack.targetActed)", async () => {
+  const advantage = (id, predicate) => [{schemaVersion: 1, id, type: "RollMode", predicate, data: {domains: ["attack"], mode: "advantage"}}];
+  const frenzy = advantage("frenzy", {related: {creature: "target", predicate: {hasCondition: "frightened"}}});
+  const frightened = actor => { actor.statuses = new Set(["frightened"]); };
+  const strike = meleeStrikeDefinition();
+  assert.equal((await firstRollRequest(strike, {attacker: [frenzy], prepareTarget: frightened})).rollMode, "advantage", "a Frightened target");
+  assert.equal((await firstRollRequest(strike, {attacker: [frenzy]})).rollMode, "normal", "one that is not");
+
+  const ambush = advantage("ambush", {all: [{equals: {path: "attack.round", value: 1}}, {equals: {path: "attack.targetActed", value: false}}]});
+  // Its Combatants in turn order: the attacker first, unless `targetFirst`.
+  const fight = ({round=1, turn=0, started=true, targetFirst=false, targetIn=true}={}) => ({sourceToken, targetToken, scene}) => {
+    const placed = [{id: "c-source", tokenId: sourceToken.id, sceneId: scene.id},
+      ...(targetIn ? [{id: "c-target", tokenId: targetToken.id, sceneId: scene.id}] : [])];
+    const turns = targetFirst ? [...placed].reverse() : placed;
+    return {id: "fight", started, round, turn, combatants: placed, turns};
+  };
+  const mode = async combat => (await firstRollRequest(strike, {attacker: [ambush], combat})).rollMode;
+  assert.equal(await mode(fight()), "advantage", "round 1, its target still to act");
+  assert.equal(await mode(fight({targetFirst: true, turn: 1})), "normal", "its target acted earlier this round");
+  assert.equal(await mode(fight({round: 2})), "normal", "round 2");
+  assert.equal(await mode(fight({targetIn: false})), "advantage", "a target outside the combat has not acted");
+  assert.equal(await mode(fight({started: false})), "normal", "a combat not begun");
+  assert.equal(await mode(null), "normal", "outside combat");
 });
 
 test("Legendary Resistance: a failed save succeeds instead, at once or when its controller chooses, paid from its own pool", async () => {

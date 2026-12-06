@@ -3,11 +3,14 @@ import {ENTITY_REF_KINDS, parseEntityRef} from "./entity-refs.mjs";
 
 /**
  * A rule's related creatures (docs/architecture/rule-elements.md "Related creatures"): the creature that gave the effect
- * carrying the rule (`giver`) and the creature that summoned the rule's own creature (`summoner`). Predicates (`related`)
- * and ValueExpressions (`type: "related"`) read them in every rule, so a rule can depend on another creature's features,
- * statuses, pools or statistics without a lookup of its own. This module imports no rules code: predicates.mjs reads it.
+ * carrying the rule (`giver`), the creature that summoned the rule's own creature (`summoner`) and, in an attack's
+ * context only, the creature it attacks (`target`). Predicates (`related`) and ValueExpressions (`type: "related"`) read
+ * them in every rule, so a rule can depend on another creature's features, statuses, pools or statistics without a lookup
+ * of its own. This module imports no rules code: predicates.mjs reads it.
  */
-export const RELATED_CREATURES = Object.freeze(["giver", "summoner"]);
+export const RELATED_CREATURES = Object.freeze(["giver", "summoner", "target"]);
+/** The related creatures an automatic Trigger can act as (`actsFor`): an attack's target is no rule's own. */
+export const ACTING_CREATURES = Object.freeze(["giver", "summoner"]);
 
 /**
  * What an effect's source ref names, or null: an Actor for a WildPath creature ref (`actor:<id>`, or `token:<id>` /

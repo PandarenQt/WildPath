@@ -3,7 +3,7 @@ import {movementMessage, refusalMessage} from "../helpers/refusal-messages.mjs";
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
-import {combatOf, creatureTokens, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {combatOf, combatTurnContext, creatureTokens, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {WILDPATH} from "../config.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../helpers/rule-elements.mjs";
@@ -1343,8 +1343,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // shortcut: with several targets the attacker's own extra damage reads the first target's facts (its attack.distance,
   // allyNearTarget) and counts on every target, so a ray at a far creature gets an own-Emanation hit's dice when the first is
   // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
-  const ownAttackContext = definition?.attack ? {attack: {...attackContext(definition.attack.type ?? null, spatial,
-    targetEntries[0], game, sourceToken, actor).attack, rollMode: attackRollMode}} : {};
+  const firstAttack = definition?.attack ? attackContext(definition.attack.type ?? null, spatial, targetEntries[0], game, sourceToken, actor) : null;
+  const ownAttackContext = firstAttack ? {attack: {...firstAttack.attack, rollMode: attackRollMode}, related: firstAttack.related} : {};
   const statistics = definition?.attack ? actionCombatStatistics(actor, definition, {item: action,
     turn: game.combat?.started ? turnKey(game.combat) : null, context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
@@ -2615,7 +2615,11 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
     // What it is (2024: a Mace of Disruption's Fiend or Undead).
     targetType: entry?.actor?.system?.details?.type || null,
     // ... and what attacks it (Protection from Evil and Good).
-    attackerType: attacker?.system?.details?.type || null},
+    attackerType: attacker?.system?.details?.type || null,
+    // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
+    ...combatTurnContext(sourceToken, token, game)},
+    // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
+    related: {target: entry?.actor ?? null},
     ...sunlightContext(sourceToken), ...environmentContext(sourceToken), ...fearContext(sourceToken)};
 }
 

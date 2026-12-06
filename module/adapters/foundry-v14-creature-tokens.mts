@@ -87,6 +87,24 @@ export function combatStart(combat: TurnCombat | null | undefined): CombatStart 
 }
 
 /**
+ * What an attack's predicates see of its attacker's started combat: its `round`, and whether the target has taken a turn
+ * in it yet (`targetActed`: 2024 Assassinate's first round against a creature that hasn't). A target with no Combatant
+ * there has not; one whose turn is now has. Empty outside a started combat.
+ * shortcut: it reads the turn order as it stands, so from round 2 every Combatant counts as having acted, and in round 1
+ * one sorted ahead of the current turn after it began (joining late, or rolling or changing its initiative then) counts
+ * as having acted though it never had a turn; upgrade by recording each Combatant's first turn when content needs it.
+ */
+export function combatTurnContext(attackerToken: PlacedToken | null | undefined, targetToken: PlacedToken | null | undefined,
+  game: CombatsGame<FightingCombat<PlacedCombatant & {id?: string}> & TurnCombat> | null | undefined
+    = (globalThis as {game?: CombatsGame<FightingCombat<PlacedCombatant & {id?: string}> & TurnCombat>}).game) {
+  const combat = combatOf(attackerToken, game);
+  if ( !combat?.started ) return {};
+  const placed = combatantOf(targetToken, combat);
+  const at = placed ? (combat.turns ?? []).findIndex(entry => entry.id === placed.id) : -1;
+  return {round: combat.round, targetActed: (at >= 0) && ((combat.round > 1) || (at <= (combat.turn ?? 0)))};
+}
+
+/**
  * Whether `rounds` rounds have passed since `start` at this turn of `combat`: from the start of the turn it began on,
  * that many rounds later. That turn is its Combatant's place now, since Combatants joining or leaving ahead of it move
  * it (a summon rolling its own Initiative, Q32); else the place recorded. In another combat, or outside one, none pass.

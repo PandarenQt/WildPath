@@ -5,6 +5,7 @@ import {createActionResolutionState, createActionReactionChildState} from "../re
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, ignoredResistances, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
+import {combatTurnContext} from "./foundry-v14-creature-tokens.mjs";
 import {hitDieContext} from "../helpers/spellcasting.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {turnKey} from "./foundry-v14-persistent-areas.mjs";
@@ -120,10 +121,14 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     helpedByAlly: helpedByAlly(reactor as never, actor as never), attackerAllies: alliesOf(reactor as never),
     // Its target's health, as an Action's own attacks see it (Colossus Slayer, Blood Frenzy; Warrior's Wrath).
     ...healthContext(actor),
+    // ... the combat's round and whether it has taken a turn (Assassinate).
+    ...combatTurnContext(reactor as never, target as never, game as never),
     // An attack answering a creature's move is an Opportunity Attack (2024 Escape the Horde gives it Disadvantage).
     // ... or one a feature makes as one (Sentinel's, tagged "opportunity").
     opportunity: (((args.baseChildState.sourceEvent ?? args.candidate.event) as {type?: string} | null)?.type === PROPOSED_EVENT)
       || ((definition as {tags?: readonly string[]}).tags ?? []).includes("opportunity")},
+    // Its target as a related creature, as an Action's own attacks see it (Terror Frenzy's Frightened creature).
+    related: {target: actor},
     ...sunlightContext(reactor as never), ...environmentContext(reactor as never), ...fearContext(reactor as never)};
   const rollMode = definition.attack ? (attackRollMode as unknown as (a: unknown, t: unknown, o: Data) => string)(reactor.actor, actor,
     {type, item: reactionItem, ability: (attackAbility as unknown as (a: unknown, d: unknown) => string | null)(reactor.actor, definition.attack),
@@ -133,7 +138,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
   const combat = (globalThis as {game?: {combat?: {id: string; round: number; turn: number | null; started?: boolean} | null}}).game?.combat;
   const statistics = actionCombatStatistics(reactor.actor, definition, {item: reactionItem,
-    turn: combat?.started ? turnKey(combat) : null, context: {attack: {...context.attack, rollMode}}, target: actor});
+    turn: combat?.started ? turnKey(combat) : null, context: {attack: {...context.attack, rollMode}, related: context.related}, target: actor});
   const targetSystem = foundryActorSystemSnapshot(actor);
   const profile = (actor as {getDamageProfile?(options?: {token?: unknown}): Data | null}).getDamageProfile?.({token: target}) ?? null;
   const targetKeys = [actor.id, actor.uuid, `actor:${actor.id}`];

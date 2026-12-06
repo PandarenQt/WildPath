@@ -65,6 +65,10 @@ test("wearing: what its creature has equipped (Unarmored Defense and Martial Art
     [true, false, false, true, true], "an unequipped Plate or a plain item doesn't count");
   assert.deepEqual([evaluatePredicate({wearing: {heavy: false}}, {actor: actor([["medium"]])}).ok,
     evaluatePredicate({wearing: {heavy: false}}, {actor: actor([["heavy"]])}).ok], [true, false], "Fast Movement: no Heavy armor");
+  assert.deepEqual([[["medium"]], [["light"]], [["heavy"]], [["medium", false]], [["medium"], ["shield"]]]
+    .map(gear => evaluatePredicate({wearing: {medium: true}}, {actor: actor(gear)}).ok), [true, false, false, false, true],
+  "Medium Armor Master: equipped Medium armor only");
+  assert.deepEqual([[["light"]], [["medium"]]].map(gear => evaluatePredicate({wearing: {light: true}}, {actor: actor(gear)}).ok), [true, false]);
   assert.equal(evaluatePredicate(unarmored, {tags: ["melee"]}).ok, true, "no creature to read: it holds");
   const rules = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${name}.json`, "utf8")).system.ruleElements;
   const [monk] = rules("unarmored-defense-phbmnkUnarmoredD");

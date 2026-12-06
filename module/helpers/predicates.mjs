@@ -206,10 +206,10 @@ function evaluateOneOf(predicate, context) {
 }
 
 /**
- * What its creature wears, by its equipped gear (`wearing: {armor?, shield?, heavy?}`, each true or false): 2024 Unarmored
- * Defense, Martial Arts and Unarmored Movement "while you aren't wearing armor or wielding a Shield". `armor` is any Light,
- * Medium or Heavy armor; `heavy` Heavy armor only. With no creature's Items to read (a definition checked on its own), it
- * holds.
+ * What its creature wears, by its equipped gear (`wearing: {armor?, shield?, light?, medium?, heavy?}`, each true or false):
+ * 2024 Unarmored Defense, Martial Arts and Unarmored Movement "while you aren't wearing armor or wielding a Shield". `armor`
+ * is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` that category only (Medium Armor Master). With no
+ * creature's Items to read (a definition checked on its own), it holds.
  */
 function evaluateWearing(predicate, context) {
   if ( predicate.wearing == null ) return pass();
@@ -217,7 +217,8 @@ function evaluateWearing(predicate, context) {
   if ( !items ) return pass();
   const worn = new Set([...items].filter(item => (item?.type === "gear") && (item.system?.active === true) && item.system?.armor)
     .map(item => item.system.armor));
-  const has = {armor: ["light", "medium", "heavy"].some(kind => worn.has(kind)), shield: worn.has("shield"), heavy: worn.has("heavy")};
+  const has = {armor: ["light", "medium", "heavy"].some(kind => worn.has(kind)), shield: worn.has("shield"), light: worn.has("light"),
+    medium: worn.has("medium"), heavy: worn.has("heavy")};
   for ( const [key, wanted] of Object.entries(predicate.wearing) ) {
     if ( (key in has) && (has[key] !== Boolean(wanted)) ) return fail(`wearing ${key} is not ${wanted}`);
   }

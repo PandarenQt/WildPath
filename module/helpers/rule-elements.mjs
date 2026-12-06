@@ -4,7 +4,7 @@ import {createMovementCapability} from "./movement.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
 import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
 import {collectionContents} from "./collections.mjs";
-import {RELATED_CREATURES} from "./related-creatures.mjs";
+import {ACTING_CREATURES} from "./related-creatures.mjs";
 
 export const RULE_ELEMENT_TYPES = Object.freeze({
   MODIFIER: "Modifier",
@@ -1347,8 +1347,8 @@ function triggerRuleElement(ruleElement) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's around.anchor is \"self\" or \"trigger-target\", with a radius.");
   }
   // An automatic Trigger acting as one of its rule's related creatures (an effect's giver healing as its creature dies).
-  if ( (data.actsFor != null) && !RELATED_CREATURES.includes(data.actsFor) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Trigger's actsFor is one of ${RELATED_CREATURES.join(", ")}.`);
+  if ( (data.actsFor != null) && !ACTING_CREATURES.includes(data.actsFor) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Trigger's actsFor is one of ${ACTING_CREATURES.join(", ")}.`);
   }
   return success({
     triggers: [createTriggerDefinition({

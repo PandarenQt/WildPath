@@ -3588,6 +3588,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       if ( /\bcan use it twice\b/u.test(plainText(document)) ) allNotes.push("summon: its creature using that Action twice when commanded is by hand");
       continue;
     }
+    // And the extra damage it deals a target that has not acted yet is a rule of its own (unactedTargetDamage: Halfling Canine).
+    const unacted = unactedTargetDamage(document, activity, scales);
+    if ( unacted ) {
+      initiativeRules.push(unacted);
+      continue;
+    }
     // dnd5e's enchantment adding that type to its creature's attack is that rule's (summonDamageTypes).
     if ( summonTypes && (activity.type === "enchant") ) continue;
     // A further action its creature takes when commanded (ALSO_COMMANDED) costs its summoner nothing more.
@@ -4683,6 +4689,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       || HEATED_OBJECT.test(plainText(document))))
       || ((entry.type === "transform") && definitions.some(definition => definition.transform)) ) folded.add(entry);
   }
+  // A feature's attack and armor facts its wording gives (attackFactRules); a passive utility carrying nothing is a
+  // one-sentence trait's (Terror Frenzy's), while beside the other reads it may carry what they leave by hand.
+  const factRules = (document.type === "feat") ? attackFactRules(plainText(document), identifierOf(document)) : [];
+  if ( factRules.some(rule => rule.predicate?.related) ) for ( const entry of activities ) {
+    if ( (entry.type === "utility") && !pick(entry, system, "activation").type && !entry.effects?.length ) folded.add(entry);
+  }
   for ( const entry of folded ) {
     const note = `"${entry.name || entry.type}" is passive or triggered`;
     allNotes.splice(0, allNotes.length, ...allNotes.filter(each => !each.startsWith(note)));
@@ -4704,6 +4716,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       if ( !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
     }
   }
+  // An AC its text raises only in some armor at some score replaces dnd5e's ungated bonus and its unread change (Medium
+  // Armor Master's +1 effect, "Disable it if your Dexterity is 15 or lower").
+  if ( factRules.some(rule => rule.type === "Modifier") ) {
+    passive.splice(0, passive.length, ...passive.filter(rule => (rule.type !== "Modifier") || rule.predicate
+      || (rule.data?.domains?.join() !== "defense.ac")));
+    allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.attributes\.(?:ac\.)?bonus \(/u.test(note)));
+  }
+  for ( const rule of factRules ) if ( !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
   // What its spent Hit Point Dice heal (Periapt of Wound Closure's double), unless an Action's effect already gives it for
   // a while (Potion of Vitality's 24 hours): the Item itself would then give it just by being carried.
   const effectRuleIds = new Set(items.flatMap(item => item.system?.definition?.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
@@ -5550,6 +5570,59 @@ function savesAgainstRules(text, base) {
 }
 // "you make", "it makes", "they make" or "made" (a creature's trait reads in the third person: Poison Tolerant).
 const SAVES_AGAINST = /(?<!\bnot )\bAdvantage on saving throws(?: (?:you|it|they) makes?| made)? to avoid or end the (\w+) condition/giu;
+
+/**
+ * What a passive feature's wording gives its creature's attacks from facts about the target or the combat (gap cluster
+ * pred-facts), as rules on `attack`:
+ * - "The spirit has Advantage on attack rolls against Frightened creatures" (Tasha's Terror Frenzy): a RollMode while the
+ *   target has that condition (`{related: {creature: "target", predicate: {hasCondition}}}`);
+ * - "During the first round of each combat, you have Advantage on attack rolls against any creature that hasn't taken a
+ *   turn" (2024 Assassinate): a RollMode in round 1 (`attack.round`) against a target that has not acted
+ *   (`attack.targetActed`);
+ * - "While you're wearing Medium armor, you can add 3, rather than 2, to your AC if you have a Dexterity score of 16 or
+ *   higher" (2024 Medium Armor Master): a Modifier on `defense.ac` of the difference, while it wears that category
+ *   (`wearing.medium`) with that score.
+ */
+export function attackFactRules(text, base) {
+  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\]/gu, "$1");
+  const id = suffix => `${base || "rule"}-${suffix}`;
+  const rules = [...plain.matchAll(ATTACKS_AGAINST_CONDITION)].map(match => CONDITION_MAP[match[1].toLowerCase()]).filter(Boolean)
+    .map(condition => ({schemaVersion: 1, id: id(`attack-${condition}`), type: "RollMode",
+      predicate: {related: {creature: "target", predicate: {hasCondition: condition}}}, data: {domains: ["attack"], mode: "advantage"}}));
+  if ( FIRST_ROUND_UNACTED.test(plain) ) rules.push({schemaVersion: 1, id: id("first-round"), type: "RollMode",
+    predicate: {all: [{equals: {path: "attack.round", value: 1}}, {equals: {path: "attack.targetActed", value: false}}]},
+    data: {domains: ["attack"], mode: "advantage"}});
+  const worn = WORN_AC_RAISED.exec(plain);
+  const ability = ABILITY_NAMES[worn?.[4].toLowerCase()];
+  if ( worn && ability && (Number(worn[2]) > Number(worn[3])) ) rules.push({schemaVersion: 1, id: id("worn-ac"), type: "Modifier",
+    predicate: {all: [{wearing: {[worn[1].toLowerCase()]: true}}, {atLeast: {path: `actor.system.abilities.${ability}.value`, value: Number(worn[5])}}]},
+    data: {domains: ["defense.ac"], modifierType: "untyped", value: Number(worn[2]) - Number(worn[3])}});
+  return rules;
+}
+// Each a whole sentence with its creature as subject: a gate before it ("While your Rage is active, you have"), another
+// subject ("Allies within 10 feet of you have"), a negation or a qualifier after it ("... within 5 feet of it") is no match.
+const SENTENCE_START = String.raw`(?:^\s*|[.!?:]\s+)`;
+const ATTACKS_AGAINST_CONDITION = new RegExp(String.raw`${SENTENCE_START}(?:you have|it has|the \w+(?: \w+)? has) advantage on attack rolls against (?:an? |any creature that has the |creatures that have the )?(\w+)(?: condition| creatures?)\s*\.`, "giu");
+const FIRST_ROUND_UNACTED = new RegExp(String.raw`${SENTENCE_START}During the first round of each combat, (?:you|it) ha(?:s|ve) advantage on attack rolls against any creature that hasn[’']t taken a turn(?: yet)?\s*\.`, "iu");
+const WORN_AC_RAISED = new RegExp(String.raw`${SENTENCE_START}While you[’']re wearing (Light|Medium|Heavy) armor, you can add (\d+), rather than (\d+), to your AC if you have an? (\w+) score of (\d+) or higher\s*\.`, "iu");
+
+/**
+ * A passive damage activity whose text deals it "when you damage a target that hasn't taken a turn in this combat" (Tasha's
+ * Halfling Canine): an ExtraDamage on the attacks of its creature against a target that has not acted
+ * (`attack.targetActed`), the activity's dice and type. Null for any other activity.
+ */
+export function unactedTargetDamage(document, activity, scales={}) {
+  if ( (activity?.type !== "damage") || !["", "none", "special"].includes(activity.activation?.type ?? "") ) return null;
+  if ( !UNACTED_TARGET_DAMAGE.test(plainText(document)) ) return null;
+  const [part, ...more] = activity.damage?.parts ?? [];
+  const damageType = (part?.types?.length === 1) ? part.types[0] : null;
+  const expression = partExpression(part, {spell: false, ability: null, scales, notes: [], label: document.name});
+  if ( more.length || !DAMAGE_TYPES.includes(damageType) || !expression ) return null;
+  return {schemaVersion: 1, id: `${slugify(document.name)}-unacted-damage`, type: "ExtraDamage",
+    predicate: {equals: {path: "attack.targetActed", value: false}}, data: {domains: ["damage"], expression, damageType}};
+}
+// The whole sentence, so a qualifier ("with a weapon attack", "once per turn") leaves it by hand.
+const UNACTED_TARGET_DAMAGE = new RegExp(String.raw`${SENTENCE_START}When you (?:hit|damage) (?:a|any) (?:target|creature) that hasn[’']t taken a turn (?:in )?this combat, (?:it|the target|that target|the creature) takes an extra [^.]+? damage\s*\.`, "iu");
 
 /**
  * A creature's own trait that says it "can't regain Hit Points" caps its healing at 0, and "or gain Temporary Hit Points"

@@ -501,7 +501,8 @@ test("a Trigger's around.anchor is self (the default, written or not) or trigger
 
 test("a Trigger's actsFor names a related creature", () => {
   const trigger = actsFor => evaluateRuleElement({schemaVersion: 1, id: "absorb", type: "Trigger", data: {event: "creature.died", actsFor}});
-  assert.deepEqual(["giver", "summoner", undefined, "killer", 1].map(actsFor => trigger(actsFor).ok), [true, true, true, false, false]);
+  assert.deepEqual(["giver", "summoner", undefined, "killer", 1, "target"].map(actsFor => trigger(actsFor).ok), [true, true, true, false, false, false],
+    "an attack's target is no creature a Trigger acts as");
 });
 
 test("critical ranges widen and stack: Improved and Superior Critical are 18-20, and a set threshold is widened from", async () => {

@@ -234,8 +234,8 @@ reads it, and no dispatcher runs it.
 (2026-11-21) holds while the pool is stored with some left, so a pool not yet stored (a rolled start not yet rolled) has
 none, where `{not: {poolEmpty}}` would pass: a Helm of Brilliance's powers that last "as long as it has at least one" gem.
 
-**Wearing (2026-10-31).** `{wearing: {armor?, shield?, heavy?}}`, each true or false, reads its creature's equipped
-gear (`actor.items`): `armor` is any Light, Medium or Heavy armor, `heavy` Heavy armor only. A monk's (and a dancing
+**Wearing (2026-10-31).** `{wearing: {armor?, shield?, light?, medium?, heavy?}}`, each true or false, reads its creature's equipped
+gear (`actor.items`): `armor` is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` (2026-12-06) that category only. A monk's (and a dancing
 bard's) Unarmored Defense, Martial Arts' Monk weapon rules and strikes, and Unarmored Movement need no armor and no
 Shield; a barbarian's Unarmored Defense, Mage Armor and Draconic Resilience no armor; Fast Movement no Heavy armor. With
 no creature's Items in its context it holds. `requires` sees the creature (`requiresContext`'s `actor`).
@@ -245,7 +245,9 @@ through one helper (`relatedCreature`, module/helpers/related-creatures.mjs) ins
 - `giver`: the creature that gave the effect carrying the rule (`effectGiverActor`: its `sourceRef`, else `originRef`);
   none for an Item's rule;
 - `summoner`: the creature that summoned the rule's own creature, named by its Token's summon link
-  (`flags.wildpath.summon.casterUuid`); none for a creature placed by hand.
+  (`flags.wildpath.summon.casterUuid`); none for a creature placed by hand;
+- `target` (2026-12-06, gap cluster pred-facts): the creature an attack is against, which an attack's context passes
+  (`related.target`: an Action's own attack, its first target's, and a reaction's attack); none in any other rule.
 
 Two parts read them, in every rule whose context names its creature (`actor`) and its carrier (a Trigger's `owner`, or
 the rule's `source`, the uuid of its Item or effect, as an Actor's rules and Modifiers carry it, or a rule element's
@@ -253,7 +255,7 @@ emitted Modifier through its source's `parent`): Modifiers, roll modes, extra da
 values (an ArmorClass value, a GrantResource maximum: `evaluateRuleElement` gives its handler the rule's `source` as it
 gives its predicate) and the rest. A caller that knows them better passes `related: {giver?, summoner?}` (an Actor,
 null, or a function giving one when first read).
-- The predicate `{related: {creature: "giver" | "summoner", predicate}}` holds when `predicate` holds for that creature,
+- The predicate `{related: {creature: "giver" | "summoner" | "target", predicate}}` holds when `predicate` holds for that creature,
   judged with it as `actor` (its features, `hasFeature`; its pools; `bloodied`; `wearing`; `equals` on
   `actor.system.*`; its statuses as `hasCondition`; `distance`, below). It fails with no such creature; an unknown
   creature or a malformed inner predicate is invalid. Like `all`, it stands alone in its object.
@@ -329,6 +331,30 @@ while it has `starry-form`; a shadow dragon's Living Shadow resists outside Brig
 
 **Target health (2026-10-31).** An attack's context has `targetDamaged` (missing Hit Points: Colossus Slayer, Blood
 Frenzy) and `targetBloodied` (half or fewer: Warrior's Wrath), reactions' attacks included.
+
+**Target and combat facts (2026-12-06, gap cluster pred-facts, first slice).** An attack's context, reactions' attacks
+included, also has:
+- its target as a related creature (`related.target`, "Related creatures" above), so any predicate about it reads
+  through `related`: Terror Frenzy's "advantage on attack rolls against Frightened creatures" is a RollMode on `attack`
+  with `{related: {creature: "target", predicate: {hasCondition: "frightened"}}}`; its features, pools, `bloodied` and
+  scores read the same way.
+- `round` and `targetActed`, in a started combat its attacker fights in (`combatTurnContext`, creature-tokens): the round,
+  and whether the target has taken a turn in that combat. A target with no Combatant there has not; the Combatant whose
+  turn it is has. Both are absent outside a started combat, so a rule written `equals ... false` never holds there.
+  shortcut: it reads the turn order as it stands, so from round 2 every Combatant counts as having acted, and in round 1
+  one sorted ahead of the current turn after it began (joining late, or rolling or changing its initiative then) counts
+  as having acted though it never had a turn. Both facts are an attack's: a spell's or a save's damage has no attack
+  context, so an ExtraDamage on them never holds there.
+- Converter reads, each a whole sentence with its creature as subject (a gate, another subject, a negation or a trailing
+  qualifier is no match): `attackFactRules` (a feat's wording: Advantage against a creature with a condition, folding a
+  passive utility carrying nothing beside it; 2024 Assassinate's
+  first-round Advantage against a creature that hasn't taken a turn; Medium Armor Master's "add 3, rather than 2, to your
+  AC", a `defense.ac` Modifier gated on `wearing.medium` and the score, replacing dnd5e's ungated +1) and
+  `unactedTargetDamage` (a passive damage activity "when you damage a target that hasn't taken a turn in this combat": an
+  ExtraDamage on `attack.targetActed` false, Halfling Canine). Assassinate's Sneak Attack damage and Death Strike's
+  doubling stay by hand.
+- Homebrew: a duelist's bonus against a Prone or Restrained creature, a scout's first-round damage, a spirit's bite that
+  hits harder on a creature that hasn't acted.
 
 **DamageDieMinimum (2026-10-31).** `{domains, minimum, damageTypes?}`: the least each damage die of an Action's damage in
 its domains counts as (`damage.weapon`, `damage.spell`, ...), by its tags; the highest that applies to a component's
@@ -800,7 +826,7 @@ An Item's Trigger, or an effect with no giver, has no `giver`. Pipes of the Sewe
 reads it (companions.md, "Control by an effect").
 
 **Acting for a related creature (2026-12-05, gap framework 6, `p-death-for-giver`).** An automatic Trigger's
-`data.actsFor: "giver" | "summoner"` (one of `RELATED_CREATURES`; validation refuses another) runs its Action as that
+`data.actsFor: "giver" | "summoner"` (one of `ACTING_CREATURES`; validation refuses another, `target` included) runs its Action as that
 related creature instead of its own: the dispatcher resolves it (`relatedCreature`, with the Trigger's `owner` and
 creature), and its cost, range, `around` Emanation, `targetChoice` and `self` are that creature's, from its Token
 (`creatureToken`), its choices going to that creature's player. Its event and predicate stay its own creature's. With
