@@ -15,7 +15,6 @@
     "Cloaked Flight: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Adult Brass Dragon [mmAdultBrassDrag]": [
-    "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand",
     "Blazing Light: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Alarm [phbsplAlarm00000]": [
@@ -28,12 +27,6 @@
   ],
   "Ammunition of Slaying [dmgSlayingAmmuni]": [
     "Ammunition of Slaying: a hit on a creature its rider does not name also ends its magic, which its text keeps (by hand)"
-  ],
-  "Ancient Brass Dragon [mmAncientBrassDr]": [
-    "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
-  ],
-  "Ancient Silver Dragon [mmAncientSilverD]": [
-    "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
   ],
   "Animal Messenger [phbsplAnimalMess]": [
     "effect: \"Carrying Message\" marks its creature (narrative)"
@@ -153,9 +146,6 @@
   "Clone [phbsplClone00000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 1 hour is not an action-economy cost"
-  ],
-  "Cloud Giant [mmCloudGiant0000]": [
-    "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
   ],
   "Cloudkill [phbsplCloudkill0]": [
     "area: what else its description says is by hand"
@@ -710,9 +700,6 @@
   "Plane Shift [phbsplPlaneShift]": [
     "not automated (teleport, narrative): using it spends its cost; its description says the rest"
   ],
-  "Planetar [mmPlanetar000000]": [
-    "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
-  ],
   "Plant Growth [phbsplPlantGrowt]": [
     "\"Overgrowth\" is passive or triggered (narrative): not automated",
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
@@ -882,9 +869,6 @@
     "activation: 12 hour is not an action-economy cost",
     "Simulacrum: its repair as its caster takes a Long Rest (100 GP of components per Hit Point restored, its rules turned off meanwhile) is by hand"
   ],
-  "Solar [mmSolar000000000]": [
-    "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
-  ],
   "Sorcerous Burst [phbsplSorcerousB]": [
     "damage 1: its dice don't explode (\"1d8x@mod=8\")"
   ],
@@ -942,9 +926,6 @@
   ],
   "Stone Shape [phbsplStoneShape]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Storm Giant [mmStormGiant0000]": [
-    "Spellcasting: cast: Control Weather (Change Conditions), with no cost of its own, is by hand"
   ],
   "Storm of Vengeance [phbsplStormofVen]": [
     "area: what else its description says is by hand"

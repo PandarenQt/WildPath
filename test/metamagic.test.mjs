@@ -103,6 +103,13 @@ test("Metamagic: Extended doubles to 24 hours at most, with Advantage on Concent
   assert.deepEqual([extended(8).effects[0].duration.value, extended(16).effects[0].duration.value, extended(16).concentration.duration.value],
     [16, 24, 24], "8 hours doubles to 16; 16 hours stops at 24");
   assert.equal(extended(8).concentration.advantage, true);
+  assert.deepEqual(extended(8).effects[0].ruleElements ?? [], [], "a target's effect gains no Advantage");
+  // A marker its caster holds by concentration (Control Weather's) carries the Advantage in place of bare concentration.
+  const marked = {...lasting(8), concentration: null, effects: [{...lasting(8).effects[0], appliesTo: "source", concentration: true, ruleElements: []}]};
+  const markedExtended = resolveActionConfiguration({definition: withMetamagic(marked, actor), actorSystem: actor.system,
+    choices: {metamagic: "extended"}}).configuration.effectiveDefinition;
+  assert.deepEqual(markedExtended.effects[0].ruleElements.map(rule => [rule.type, rule.data.domains, rule.data.mode]),
+    [["RollMode", ["concentration"], "advantage"]]);
   const instant = {...lasting(1), concentration: null, effects: [{id: "effect-1", type: "effect", name: "Brief", duration: {value: 5, units: "rounds"}}]};
   assert.equal(options(withMetamagic(instant, actor)).includes("extended"), false, "30 seconds: not Extended");
   // Subtle: its components go, so Counterspell can't see it; a costly material would stay.

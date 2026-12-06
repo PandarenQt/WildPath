@@ -25,6 +25,10 @@ test("a spell cast with the Action is this turn's Magic action; Boon of Dimensio
   // Its statuses, for `hasCondition` (Expeditious Retreat's Bonus Action Dash).
   assert.equal(evaluatePredicate({hasCondition: "expeditious-retreat"}, requiresContext({...actor, statuses: new Set(["expeditious-retreat"])}, {game})).ok, true);
   assert.equal(evaluatePredicate({hasCondition: "expeditious-retreat"}, requiresContext(actor, {game})).ok, false);
+  // Control Weather's Change Conditions only while its cast's marker lasts.
+  const change = JSON.parse(fs.readFileSync("packs/_source/srd-items/control-weather-change-conditions-hd112v1ygy7jt000.json", "utf8")).system.definition;
+  assert.deepEqual([true, false].map(marked => evaluatePredicate(change.requires,
+    requiresContext(marked ? {...actor, statuses: new Set(["control-weather"])} : actor, {game})).ok), [true, false]);
   const boon = JSON.parse(fs.readFileSync("packs/_source/srd-items/boon-of-dimensional-travel-5nr432zyvqpw0000.json", "utf8")).system;
   assert.deepEqual([boon.definition.teleport, boon.ruleElements[0].data.recovery], [{distance: 30}, "turn"]);
   const allowed = context => evaluatePredicate(boon.definition.requires, context).ok;

@@ -445,6 +445,10 @@ holds `{<status>: true}` for each effect on the creature whose V14 `start` names
 (the marker's `start` is its caster's turn, written by `customEffectDocumentData`), so an Action Surge on the cast's turn
 does not give a second use. Outside combat no turn exists and it is `{}`: the Again Action is usable right after the
 cast (Q104's default). A cast copy (a Ring of Telekinesis, a Cloud Giant's Spellcasting) brings its Again Action with it.
+A concentration spell that sustains nothing else and whose later use has no cost of its own (Control Weather's Change
+Conditions, 2026-12-06) composes the same two parts: its cast puts the marker on its caster in place of bare
+`concentration`, and the later use requires `{hasCondition: <spell identifier>}` (no `startedThisTurn`), so it is never a
+free unlimited Action without the cast, and a creature's or item's cast copy carries it.
 
 It also sees its Items' bindings (2026-11-21, `enchantments`): `{<key>: true}` for each item enchantment
 (`flags.wildpath.enchantment.key`) on any of its Items that is not disabled and gives its benefits now (its Item

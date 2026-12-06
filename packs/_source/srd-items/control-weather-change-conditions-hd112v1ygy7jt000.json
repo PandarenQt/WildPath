@@ -30,7 +30,10 @@
           "wizard"
         ]
       },
-      "label": "Control Weather (Change Conditions)"
+      "label": "Control Weather (Change Conditions)",
+      "requires": {
+        "hasCondition": "control-weather"
+      }
     },
     "ruleElements": []
   },

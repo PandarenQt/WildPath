@@ -1348,6 +1348,10 @@ function applyScaleDurationEffect({definition, effect, selection}) {
   if ( definition.concentration?.duration ) definition.concentration = {...definition.concentration, duration: scaled(definition.concentration.duration)};
   // And Advantage on the Concentration saves it calls for (the caster's concentration marker carries it).
   if ( effect.concentrationAdvantage && definition.concentration ) definition.concentration = {...definition.concentration, advantage: true};
+  // A marker its caster holds by that concentration (Detect Thoughts', Control Weather's) carries it in place of one.
+  if ( effect.concentrationAdvantage ) definition.effects = definition.effects.map(entry => ((entry?.concentration && (entry.appliesTo === "source"))
+    ? {...entry, ruleElements: [...normalizeArray(entry.ruleElements), {schemaVersion: 1, id: "extended-concentration", type: "RollMode",
+      data: {domains: ["concentration"], mode: "advantage"}}]} : entry));
   return {ok: true, trace: [appliedTrace(selection, "scale-duration", {factor, cap})], errors: []};
 }
 

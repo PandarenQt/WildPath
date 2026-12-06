@@ -321,9 +321,10 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
     Prismatic Spray's Indigo save, which spends no Helm gem), and one that moves an area one of the cast's Actions
     leaves (Moonbeam (Move), its `moveArea.of` re-pointed to that Action's cast). It keeps its own notes. shortcut: a
     later use nothing of its cast gates is offered without the cast, as the spell's own is; upgrade when its cast
-    leaves a marker it can require, as Telekinesis (Again) does. A later use with no cost of its own (Control
-    Weather's 10-minute Change Conditions) would be free and unlimited, so it stays by hand: `cast: <it>, with no cost
-    of its own, is by hand`. Where the text gives "the effect of" the spell (Potion of Mind Reading), the drinker gains
+    leaves a marker it can require, as Telekinesis (Again) does. A later use with no cost of its own would be free and
+    unlimited, so it stays by hand (`cast: <it>, with no cost of its own, is by hand`), unless its spell's cast is a
+    concentration that sustains nothing: that cast then leaves its marker and the use requires it (Control Weather's
+    10-minute Change Conditions, `gateUnpaidFollowUps`), and the cast carries it gated. Where the text gives "the effect of" the spell (Potion of Mind Reading), the drinker gains
     the first Action only and the note `cast: only <first> is offered; <others> is (are) by hand` stays. An item whose
     cast is its only activity spends one of the item's uses on it though dnd5e's activity spends nothing (Cape of the
     Mountebank's 1/dawn Dimension Door, a Succubus's Recharge 5-6 Charm). Other uses of the same read: a homebrew

@@ -5346,6 +5346,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   numberedDraw({document, activities: usable, items, itemName, system, notes: allNotes, made, rows: tableUse?.rows});
   // The Actions its spell's effect gives its holder (wave E C12): a follow-up its target takes, berries it conjures.
   if ( spell ) withEffectGrants({document, activities, items, made, folded, allNotes, system, level});
+  if ( spell ) gateUnpaidFollowUps(document, items);
   // Its damage every so often, skipped above, is passive after all when its save carried no effect for it (the save left
   // by hand, or giving no condition).
   const interval = activities.find(entry => intervalDamage(document, entry));
@@ -10320,10 +10321,11 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const requiresMarker = requires => [requires, ...(requires?.all ?? [])].some(part => part?.hasCondition === identifierOf(spellDocument));
   const castIdOf = spellAction => `${base.id}-${slugify((spellAction === action) ? spellDocument.name : spellAction.name)}`;
   const spellActions = new Map(converted.items.filter(item => item.type === "action").map(item => [item.system.definition?.id, item]));
-  // A later use with no cost of its own (Control Weather's 10-minute Change Conditions) would be free and unlimited: by hand.
+  // A later use with no cost of its own would be free and unlimited: by hand, unless its cast's marker gates it
+  // (gateUnpaidFollowUps: Control Weather's 10-minute Change Conditions).
   const later = item => !effectOf && item.system.definition?.metadata?.followUp;
   const unpaid = converted.items.filter(item => (item !== action) && (item.type === "action") && later(item)
-    && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
+    && !requiresMarker(item.system.definition.requires) && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
   const followUps = converted.items.filter(item => (item !== action) && (item.type === "action") && !unpaid.includes(item)
     && ((item.system.definition?.costs?.allOf ?? []).some(cost => filled.has(cost.capability))
       || requiresMarker(item.system.definition?.requires) || later(item) || spellActions.has(item.system.definition?.moveArea?.of)));
@@ -10822,6 +10824,23 @@ function laterTurnUse(document, activity, index) {
 function laterTurnMarker(document, duration) {
   return {type: "effect", name: document.name, slug: identifierOf(document), ...(document.img ? {img: document.img} : {}),
     appliesTo: "source", ...(duration ? {duration} : {}), concentration: true, ruleElements: []};
+}
+/**
+ * A concentration spell sustaining nothing whose later use has no cost of its own (Control Weather's 10-minute Change
+ * Conditions) would give that use free and unlimited: its cast leaves its marker instead of bare concentration
+ * (laterTurnMarker, held by the same concentration), and the use requires it, so it is offered only while the spell lasts,
+ * as the cast of a creature or item carries it (castOf's requiresMarker).
+ */
+function gateUnpaidFollowUps(document, items) {
+  const actions = items.filter(item => item.type === "action");
+  const cast = actions.find(item => !item.system.definition.metadata?.followUp);
+  const {concentration, ...rest} = cast?.system.definition ?? {};
+  if ( !concentration || rest.effects?.length ) return;
+  const unpaid = actions.filter(item => item.system.definition.metadata?.followUp && !item.system.definition.requires
+    && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
+  if ( !unpaid.length ) return;
+  cast.system.definition = {...rest, effects: [{id: "effect-1", ...laterTurnMarker(document, concentration.duration)}]};
+  for ( const item of unpaid ) item.system.definition = {...item.system.definition, requires: {hasCondition: identifierOf(document)}};
 }
 const laterTurnRequires = marker => [{hasCondition: marker}, {not: {equals: {path: `startedThisTurn.${marker}`, value: true}}}];
 

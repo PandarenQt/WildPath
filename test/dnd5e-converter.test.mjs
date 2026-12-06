@@ -1318,6 +1318,32 @@ test("a cast keeps every Action of its spell, each spending the cast's own pool 
   const slowItems = convertItem(ring, {spells: {testWallSpell001: slow}}).items;
   assert.deepEqual(slowItems.map(item => item.name), ["Test Ring", "Test Ring: Test Wall"]);
   assert.ok(slowItems[1].flags.wildpath.conversion.notes.includes("cast: Test Wall (Change), with no cost of its own, is by hand"));
+  // A concentration spell sustaining nothing: its cast leaves its marker, which that later use requires, so the ring
+  // carries it, gated, and nothing of it is by hand.
+  const utility = (id, name, data={}) => activity("utility", {_id: id, name, ...data});
+  const held = {_id: "testSkySpell0001", name: "Test Sky", type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [], system: {source: SRD,
+    identifier: "test-sky", level: 8, school: "trs", preparation: {mode: "prepared"}, properties: ["vocal", "concentration"],
+    activation: {type: "minute", value: 10}, duration: {value: "8", units: "hour"}, range: {units: "self"}, target: {template: {}, affects: {}},
+    description: {value: "<p>Sky.</p>"}, activities: {a: utility("actSky", "Cast"), b: utility("actShift", "Shift", {sort: 1,
+      activation: {type: "action", override: false}, consumption: {spellSlot: false, targets: []}})}}};
+  const [skyCast, shift] = convertItem(held).items;
+  assert.deepEqual([skyCast.system.definition.concentration, skyCast.system.definition.effects.map(effect => [effect.slug,
+    effect.appliesTo, effect.concentration, effect.duration])], [undefined, [["test-sky", "source", true, {value: 8, units: "hours"}]]]);
+  assert.deepEqual(shift.system.definition.requires, {hasCondition: "test-sky"});
+  const heldItems = convertItem(ring, {spells: {testWallSpell001: held}}).items;
+  assert.deepEqual(heldItems.map(item => item.name), ["Test Ring", "Test Ring: Test Sky", "Test Ring: Test Sky (Shift)"]);
+  assert.deepEqual([heldItems[2].system.definition.requires, heldItems[2].system.definition.costs], [{hasCondition: "test-sky"}, {allOf: []}]);
+  heldItems.slice(1).forEach(valid);
+  assert.ok(!heldItems[1].flags.wildpath.conversion.notes.some(note => note.includes("with no cost of its own")));
+  // One that sustains an effect keeps it, and its costless later use stays by hand.
+  const blessing = {_id: "testSkyEffect001", name: "Test Sky Ward", changes: [], duration: {}, flags: {}, statuses: ["blinded"]};
+  const sustaining = {...held, _id: "testSkySpell0002", effects: [blessing], system: {...held.system, identifier: "test-sky-ward",
+    activities: {...held.system.activities, a: utility("actSky", "Cast", {effects: [{_id: "testSkyEffect001"}]})}}};
+  const [wardCast, wardShift] = convertItem(sustaining).items;
+  assert.deepEqual([wardCast.system.definition.effects.length > 0, wardCast.system.definition.effects.some(effect => effect.slug === "test-sky-ward"),
+    wardShift.system.definition.requires], [true, false, undefined]);
+  const wardItems = convertItem(ring, {spells: {testWallSpell001: sustaining}}).items;
+  assert.ok(wardItems[1].flags.wildpath.conversion.notes.some(note => note.includes("with no cost of its own")));
   // An item whose cast is its only activity spends one of its uses on it though dnd5e's activity spends nothing (Cape of the
   // Mountebank), and so does each other Action of the spell.
   const lone = convertItem({...ring, _id: "testRingOfWalls2", system: {...ring.system, activities: {c: activity("cast", {spell: {uuid:
@@ -5479,6 +5505,11 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const probe = creature("adult-brass-dragon-mmAdultBrassDrag").find(item => item.name === "Detect Thoughts (Probe Deeper)").system.definition;
   assert.deepEqual([probe.costs, probe.metadata.followUp, probe.requires.all[0]], [{allOf: [{capability: "action", amount: 1}]}, true,
     {hasCondition: "detect-thoughts"}], "only while its cast's marker lasts");
+  // A Storm Giant's Control Weather changes the conditions again only while its cast's marker lasts, not by hand.
+  const giant = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/storm-giant-mmStormGiant0000.json", "utf8"));
+  const [weather, change] = ["Control Weather", "Control Weather (Change Conditions)"].map(name => giant.items.find(item => item.name === name).system.definition);
+  assert.deepEqual([weather.effects[0].slug, weather.concentration, change.requires], ["control-weather", undefined, {hasCondition: "control-weather"}]);
+  assert.ok(!giant.flags.wildpath.conversion.notes.some(note => note.includes("with no cost of its own")));
   // Escapes the text names: Web's hold ends on leaving its webs; Iron Bands' passive Break Check is its Restrained's DC 20.
   assert.deepEqual(read("web-phbspl").system.definition.area.persistence.triggers[0].action.effects[0].metadata,
     {escapeDC: "save", escapeSkills: ["athletics"], endsWhen: "leavesArea"});

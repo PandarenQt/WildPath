@@ -50,12 +50,6 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 8,
-          "units": "hours"
-        }
-      },
       "metadata": {
         "spellLevel": 8,
         "spellLists": [
@@ -64,7 +58,23 @@
           "wizard"
         ]
       },
-      "label": "Control Weather (Cast and Control)"
+      "label": "Control Weather (Cast and Control)",
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Control Weather",
+          "slug": "control-weather",
+          "img": "icons/magic/air/weather-clouds-rainbow.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 8,
+            "units": "hours"
+          },
+          "concentration": true,
+          "ruleElements": []
+        }
+      ]
     },
     "ruleElements": []
   },
