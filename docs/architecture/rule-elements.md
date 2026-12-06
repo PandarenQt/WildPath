@@ -163,7 +163,9 @@ normal and long range. Eldritch Spear: `range.spell` +30 x warlock level on a ca
 reads it, and no dispatcher runs it.
 - **`event: "health.zero"`** (its own creature): `zeroHp: {mode: "set"|"save", hitPoints, pool?, ability?, dc?, whileStatus?,
   notOn?}`.
-  - `set` keeps it at `hitPoints` for a use of `pool` (Relentless Endurance).
+  - `set` keeps it at `hitPoints` for a use of `pool` (Relentless Endurance). `hitPoints` is a number or a value
+    expression worked out on its creature with no roll, rounded down and at least 1 (Undying Sentinel's 1 + three times
+    its Paladin level).
   - `save` asks for a save of `ability` against `dc`:
     - `{base, perUse, usesPool}` is base + perUse × the uses spent (Relentless Rage);
     - `{plusDamage}` is that + the damage (Undead Fortitude).

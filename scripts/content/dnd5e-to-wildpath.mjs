@@ -2529,6 +2529,54 @@ function zeroHpTrait(activities, zeroHp) {
     consumes: [...activities], notes: []};
 }
 
+/**
+ * A passive heal used as damage would drop its creature to 0 Hit Points, its text saying it drops "to 1 Hit Point instead"
+ * (Undying Sentinel's three times its Paladin level, Boon of Recovery's Last Stand: half its Hit Point maximum): a drop-to-0
+ * rule setting 1 Hit Point plus that healing, paid from the use the activity spends (its own, with that pool's rule, else
+ * its item's). "Not killed outright" is `notOn: ["killed"]`. Null for any other activity, one spending no use, or healing
+ * WildPath cannot read.
+ */
+function zeroHpHeal({document, activity, scales, pool}) {
+  if ( (activity?.type !== "heal") || !/\breduced to 0 Hit Points\b/iu.test(activity.activation?.condition ?? "") ) return null;
+  const sentence = lookupsRead(plainText(document)).split(/(?<=\.)\s+/u).find(part => /\bdrop to 1 Hit Point instead\b/iu.test(part));
+  if ( !sentence ) return null;
+  const part = activity.healing ?? {};
+  const notes = [];
+  const healing = part.custom?.enabled ? formulaExpression(part.custom.formula, {scales, health: true})
+    : partExpression(part, {spell: false, ability: null, scales, notes, label: activity.name || document.name});
+  // zeroHpFor works its Hit Points out with no roll, so a heal rolling dice is left noted rather than kept at 1.
+  if ( (part.custom?.enabled && !healing) || notes.length || JSON.stringify(healing ?? null).includes("\"type\":\"dice\"") ) return null;
+  const spends = (activity.consumption?.targets ?? []).find(target => ["activityUses", "itemUses"].includes(target.type) && !target.target);
+  const own = (spends?.type === "activityUses") ? activityPool({document, activity, scales}) : null;
+  const poolId = own?.id ?? (spends ? pool?.id : null);
+  if ( !poolId ) return null;
+  return [...(own ? [own.rule] : []), {schemaVersion: 1, id: `zero-hp-${slugify(activity.name || document.name)}`, type: "Trigger",
+    data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: healing ? add([{type: "constant", value: 1}, healing]) : 1,
+      pool: poolId, ...(/\bnot killed outright\b/iu.test(sentence) ? {notOn: ["killed"]} : {})}}}];
+}
+
+/**
+ * A passive heal its creature gets as its turn starts at 0 Hit Points, perhaps only somewhere (Mariner's Armor: "if you
+ * start your turn underwater with 0 Hit Points, you immediately regain 1d4 Hit Points", once a dawn): an automatic
+ * `turn.started` Trigger while it is at 0 (and in a place so tagged: environmentPredicate), paying the use the activity
+ * spends (its own pool's rule beside it). Null for any other activity.
+ */
+function turnHealAtZero({document, activity, ...options}) {
+  const condition = activity?.activation?.condition ?? "";
+  if ( (activity?.type !== "heal") || !/\bstarts? (?:your|its) turn\b[^.]*\bwith 0 Hit Points\b/iu.test(condition) ) return null;
+  const heal = convertActivity({document, activity, ...options});
+  if ( !heal?.healing?.length ) return null;
+  const own = (activity.consumption?.targets ?? []).some(target => target.type === "activityUses")
+    ? activityPool({document, activity, scales: options.scales}) : null;
+  const economy = new Set(Object.values(ACTIVATION_COST));
+  const costs = (heal.costs?.allOf ?? []).filter(cost => !economy.has(cost.capability));
+  const place = environmentPredicate(condition);
+  return [...(own ? [own.rule] : []), {schemaVersion: 1, id: `turn-${slugify(activity.name || document.name)}`, type: "Trigger",
+    data: {kind: "automation", event: "turn.started", predicate: {all: [...(place ? [place] : []),
+      {equals: {path: "actor.system.resources.health.value", value: 0}}, {not: {hasCondition: "dead"}}, ...costs.map(cost => ({not: {poolEmpty: cost.capability}}))]},
+    action: {...heal, label: activity.name || document.name, costs: {allOf: costs}, range: {type: "self"}, targeting: {type: "self"}}}}];
+}
+
 /** A damage activity as once-a-turn extra weapon damage of the weapon's type, under `predicate` (Frenzy, Colossus Slayer). */
 function weaponExtra(activities, scales, label, predicate) {
   const activity = activities.find(entry => entry.type === "damage");
@@ -2747,7 +2795,8 @@ export function durationExpression(value) {
 /** Scale values dnd5e's own formulas name differently from the class's table (Persistent Rage's "@scale.barbarian.rage"). */
 const SCALE_ALIASES = Object.freeze({"barbarian.rage": "barbarian.rages"});
 
-export function formulaExpression(formula, {spell=false, ability=null, scales={}, castLevel=null, challenge=null, spellDC=null, pool=null}={}) {
+export function formulaExpression(formula, {spell=false, ability=null, scales={}, castLevel=null, challenge=null, spellDC=null, pool=null,
+  health=false}={}) {
   let text = String(formula ?? "").trim();
   if ( !text ) return null;
   const variables = {};
@@ -2802,6 +2851,8 @@ export function formulaExpression(formula, {spell=false, ability=null, scales={}
     .replace(/@details\.level/g, "level")
     .replace(/@item\.level/g, castLevel == null ? "@item.level" : ((typeof castLevel === "object") ? variable(castLevel) : String(castLevel)))
     .replace(/@details\.cr/g, challenge == null ? "@details.cr" : String(challenge))
+    // With `health`, its creature's Hit Point maximum, read where the expression is worked out on it (a drop-to-0 rule's).
+    .replace(/@attributes\.hp\.max\b/g, match => (health ? variable({type: "resource-max", resource: "health"}) : match))
     // Its item's pool (`pool`): its charges left (a Staff of Power's "16 * @item.uses.value"), its maximum, and what is spent
     // (an Ivory Goat's "-@item.uses.spent": all of it given back).
     .replace(/@item\.uses\.(value|max|spent)\b/g, (match, part) => (!pool ? match : variable({value: {type: "resource-current", resource: pool},
@@ -3756,6 +3807,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         initiativeRules.push(recharge);
         continue;
       }
+      // Dropping to 1 Hit Point instead of 0, with healing (Undying Sentinel, Last Stand): a drop-to-0 rule.
+      const keptUp = zeroHpHeal({document, activity, scales, pool})
+        ?? turnHealAtZero({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts});
+      if ( keptUp ) {
+        initiativeRules.push(...keptUp);
+        allNotes.push(...notes);
+        continue;
+      }
       // A state it may fall into as its turn starts Bloodied (a golem's Berserk): automatic.
       const bloodied = bloodiedRoll(document, activity);
       if ( bloodied ) {
@@ -3846,7 +3905,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const escape = (activity.type === "check") && /escape/i.test(activity.name ?? "");
       // A free cast's own use (Dragon Companion's Expend Use) is its free cast.
       if ( !ownTrait && !marked && !metamagic && !escape && !OFFERED_BY_ENGINE.has(identifierOf(document)) && !FEATURE_ACTIONS[identifierOf(document)]
-        && !FREE_CASTS[identifierOf(document)] && !restatesItself(document, activity) && !restatedStatuses(document, activity, creature) ) {
+        && !FREE_CASTS[identifierOf(document)] && !restatesItself(document, activity) && !restatedStatuses(document, activity, creature)
+        && !poolSpendHelper(activity, activities, pool, names) ) {
         // A trait whose text names no game rule (an option's heading, a 2014 trait's flavor) is its own description. So is
         // a check that only tells an illusion or a disguise for what it is (revealsOnly).
         const narrative = NARRATIVE_ACTIVITIES.has(activity.name ?? "") || revealsOnly(document, activity)
@@ -4036,8 +4096,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // does. Not one refilling uses nothing spends (a Staff of the Adder's snake head's Hit Points, a Poisoner's doses).
       const spends = activities.some(entry => (entry !== activity) && (entry.consumption?.targets ?? [])
         .some(target => (target.type === "itemUses") && (number(target.value) > 0)));
+      // So is a use with no effect or roll that gives back another feature's uses (a Rhythm-Maker's Drum's Bardic
+      // Inspiration, Regain Psionic Energy's die): that restore is all it does.
+      const elsewhere = !activity.effects?.length && !activity.roll?.formula
+        && definition.restores?.every(entry => (entry.resourceId !== pool?.id) && !entry.resourceId.startsWith("spell-slot."));
       const refills = Boolean(definition.restores?.length)
-        && (spell || (spends && definition.restores.every(entry => entry.resourceId === pool?.id)));
+        && (spell || elsewhere || (spends && definition.restores.every(entry => entry.resourceId === pool?.id)));
       // A check naming nothing to roll (blankCheck) and an enchantment only renaming its item (restatedEnchant: Smoldering
       // Armor) are uses like a utility's.
       const used = (activity.type === "utility") || ((activity.type === "check") && blankCheck(activity.check, document.type))
@@ -12562,6 +12626,21 @@ function targetPoolId(target, pool, names) {
   if ( !target.target ) return pool?.id ?? null;
   const name = targetName(target.target, names);
   return name ? slugify(name) : (pool?.id ?? null);
+}
+
+/**
+ * dnd5e's passive helper spending one of its item's own uses by hand (Monk's Focus' Expend Focus Point, Psionic Power's
+ * Consume Die): nothing of its own, as the Actions beside it that spend or give back that pool are how it is used. Only a
+ * utility with no activation at all, effect or roll, beside such an Action: not a "special" one its text describes (a Bag
+ * of Beans' Plant Bean).
+ */
+function poolSpendHelper(activity, activities, pool, names) {
+  const own = target => (target.type === "itemUses") && (targetPoolId(target, pool, names) === pool?.id);
+  const targets = activity.consumption?.targets ?? [];
+  return Boolean(pool) && (activity.type === "utility") && !activity.activation?.type && !activity.effects?.length && !activity.roll?.formula
+    && (targets.length === 1)
+    && own(targets[0]) && !givesBack(targets[0].value)
+    && activities.some(other => (other !== activity) && other.activation?.type && (other.consumption?.targets ?? []).some(own));
 }
 
 /** The end of the note on a spend whose larger amount, chosen when used, nothing spends (consumptionDefinition). */
