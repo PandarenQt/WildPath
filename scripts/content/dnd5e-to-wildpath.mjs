@@ -3195,6 +3195,14 @@ function multiplyDice(expression, factor) {
 const cantripTable = expression => ({type: "table", key: {type: "character-level"},
   rows: {1: expression, 5: multiplyDice(expression, 2), 11: multiplyDice(expression, 3), 17: multiplyDice(expression, 4)}});
 
+/** A dnd5e damage part without an added `@mod` term ("@mod + @prof" is "@prof", a lone "@mod" is "0"). */
+function withoutAddedMod(part) {
+  const strip = formula => (/^\s*@mod\s*$/.test(formula) ? "0"
+    : formula.replace(/^\s*@mod\s*\+\s*/, "").replace(/\s*\+\s*@mod(?![\w.])/g, ""));
+  return {...part, ...(part.custom?.enabled ? {custom: {...part.custom, formula: strip(String(part.custom.formula ?? ""))}} : {}),
+    ...(part.bonus ? {bonus: strip(String(part.bonus)).replace(/^0$/, "")} : {})};
+}
+
 /** A dnd5e damage or healing part as a ValueExpression; notes what it leaves out. */
 function partExpression(part, {spell, ability, scales, notes, label, pool=null}) {
   // Exploding dice (2024 Sorcerous Burst's "1d8x@mod=8"): its dice. shortcut: an 8 rolls no extra die; upgrade when dice explode.
@@ -14153,15 +14161,21 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Damage: a weapon's own damage first (the ability modifier joins it), then the activity's parts.
   const damage = [];
   const label = document.name;
+  // A weapon attack's `@mod` is its ability's (dnd5e's blank one: Strength in melee, Dexterity at range), not a spellcasting
+  // modifier; "spellcasting" keeps spellmod.
+  const attackAbility = (!spell && definition.attack && (activity.attack?.ability !== "spellcasting")) ? (ABILITY_MAP[activity.attack?.ability]
+    ?? (((definition.attack.type === "ranged") && !definition.attack.weapon?.melee) ? "agility" : "might")) : null;
   const base = system.damage?.base;
-  const baseExpression = base ? partExpression(base, {spell, ability: null, scales, notes, label: "base damage"}) : null;
+  // The engine adds the attack's ability modifier to a weapon-base component, so its base's own added `@mod` (an Unarmed
+  // Strike's "@mod + @prof", as dnd5e adds it once) is left out rather than counted twice.
+  const baseExpression = base ? partExpression((attackAbility && (document.type === "weapon")) ? withoutAddedMod(base) : base,
+    {spell, ability: attackAbility, scales, notes, label: "base damage"}) : null;
   if ( activity.damage?.includeBase && (document.type === "weapon") && baseExpression ) {
     damage.push({id: "base", expression: baseExpression, damageType: base.types?.[0] ?? "untyped", provenance: "weapon-base"});
   } else if ( activity.damage?.includeBase && baseExpression ) {
     notes.push("damage: the item's base damage not converted");
   }
-  // A part of several types is the user's choice when used (Dragonborn's Breath Weapon, Chromatic Orb). A weapon attack's
-  // `@mod` is its ability's (dnd5e's blank one: Strength in melee, Dexterity at range), not a spellcasting modifier.
+  // A part of several types is the user's choice when used (Dragonborn's Breath Weapon, Chromatic Orb).
   const typeChoices = [];
   // "(@scaling)d6": as many dice as the uses its user spends (2024 Staff of Striking: "1d6 Force damage per charge
   // spent"), a number chosen when used (`spendAmount` with `faces`).
@@ -14170,8 +14184,6 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const spendId = spending ? targetPoolId(spending, pool, names) : null;
   const perUse = part => (spendId ? /^\(\s*@scaling\s*\)\s*d\s*(\d+)$/iu.exec(String(part?.custom?.enabled ? part.custom.formula : "").trim()) : null);
   let spent = null;
-  const attackAbility = (!spell && definition.attack && (activity.attack?.ability !== "spellcasting")) ? (ABILITY_MAP[activity.attack?.ability]
-    ?? (((definition.attack.type === "ranged") && !definition.attack.weapon?.melee) ? "agility" : "might")) : null;
   const saveAbility = (!spell && (activity.type === "save")) ? (ABILITY_MAP[saveModAbility(activity)] ?? null) : null;
   for ( const [index, part] of (activity.damage?.parts ?? []).entries() ) {
     const faces = perUse(part)?.[1];

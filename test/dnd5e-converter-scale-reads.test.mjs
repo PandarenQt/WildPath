@@ -102,3 +102,35 @@ test("a Grapple or Shove whose DC is the higher of two ability DCs stays by hand
   assert.ok(!actionsOf(result).some(item => item.system.definition.save), "no save Action of its own");
   assert.ok(result.notes.includes("save: str/dex DC (max(@abilities.str.dc, @abilities.dex.dc)) not converted"));
 });
+
+test("a weapon's base damage leaves out its added @mod, which the engine joins, and a spellcasting attack keeps the spellcasting modifier", () => {
+  const strike = (type, ability, {base, parts=[]}={}, system={}) => actionsOf(convertItem(doc(type, "Bare Fist", "You strike with your body.", {
+    a: activity("attack", {attack: {ability, bonus: "", flat: false, type: {value: "melee", classification: "unarmed"}},
+      range: {units: "ft", value: "5", override: false}, target: {override: false, template: {}, affects: {type: "creature", count: "1"}},
+      damage: {includeBase: Boolean(base), parts: parts.map(formula => ({custom: {enabled: true, formula}, types: ["bludgeoning"]}))}})},
+  {...(base ? {damage: {base: {custom: {enabled: true, formula: base}, types: ["bludgeoning"]}}} : {}), ...system}),
+  {licensed: () => true}))[0].system.definition;
+  const mod = ability => ({type: "ability-modifier", ability});
+  const prof = {type: "proficiency-bonus"};
+  const fist = strike("weapon", "str", {base: "@mod + @prof"}, {type: {value: "simpleM"}});
+  assert.equal(fist.attack.ability, "might");
+  assert.equal(fist.damage[0].provenance, "weapon-base");
+  // The engine adds the attack's ability modifier (might, as attack.ability) to a weapon-base component once.
+  assert.deepEqual(fist.damage[0].expression, prof, "neither the spellcasting modifier nor Strength's counted a second time");
+  assert.deepEqual(strike("weapon", "", {base: "@mod"}, {type: {value: "simpleM"}}).damage[0].expression, {type: "constant", value: 0},
+    "a lone @mod is the modifier the engine adds");
+  const dieBase = {number: 1, denomination: 6, bonus: "@mod", types: ["bludgeoning"]};
+  const club = actionsOf(convertItem(doc("weapon", "Stick", "A plain stick.", {a: activity("attack", {attack: {ability: "str", bonus: "",
+    flat: false, type: {value: "melee", classification: "weapon"}}, range: {units: "ft", value: "5", override: false},
+  target: {override: false, template: {}, affects: {type: "creature", count: "1"}}, damage: {includeBase: true, parts: []}})},
+  {damage: {base: dieBase}, type: {value: "simpleM"}}), {licensed: () => true}))[0].system.definition;
+  assert.deepEqual(club.damage[0].expression, {type: "dice", number: 1, faces: 6},"a bonus @mod left out too");
+  assert.deepEqual(strike("weapon", "str", {base: "1d4 + @prof"}, {type: {value: "simpleM"}}).damage[0].expression,
+    {type: "add", terms: [{type: "dice", number: 1, faces: 4}, prof]}, "a base without @mod unchanged");
+  assert.deepEqual(strike("weapon", "spellcasting", {base: "@mod"}, {type: {value: "simpleM"}}).damage[0].expression,
+    {type: "spellcasting-modifier"}, "a weapon attacking with the spellcasting ability keeps it");
+  assert.deepEqual(strike("feat", "spellcasting", {parts: ["1d8 + @mod"]}).damage[0].expression,
+    {type: "add", terms: [{type: "dice", number: 1, faces: 8}, {type: "spellcasting-modifier"}]}, "a spellcasting natural weapon keeps it");
+  assert.deepEqual(strike("spell", "", {parts: ["1d10 + @mod"]}, {level: 1, school: "evo"}).damage[0].expression,
+    {type: "add", terms: [{type: "dice", number: 1, faces: 10}, {type: "spellcasting-modifier"}]}, "a spell attack keeps it");
+});
