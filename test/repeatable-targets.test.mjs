@@ -346,6 +346,19 @@ test("the attack's card says who took a target's damage instead (Arrow-Catching 
   assert.deepEqual([plain.outcomes.redirected, createResolutionCardViewModel(plain).targets[0].redirected], [undefined, undefined]);
 });
 
+test("the card shows how many darts each creature took when more than one: all three at one, two and one shared, none for one each", async () => {
+  const shown = state => createResolutionCardViewModel(projectResolutionResultForDisclosure(sanitizeResolutionResultForTransport({state}),
+    "broadcast-safe")).targets.map(entry => entry.share ?? null);
+  assert.deepEqual(shown(plan("resolution:card-share-one", ["orc"]).state), [{label: "WILDPATH.CHAT.Outcome.Share", hint: "WILDPATH.CHAT.Outcome.ShareHint", count: 3}]);
+  const waiting = plan("resolution:card-share-two", ["orc", "goblin"]);
+  const request = waiting.state.pendingRequests[0];
+  const shared = resumeStagedActionResolution({state: waiting.state, response: {resolutionId: waiting.state.id, requestId: request.id,
+    type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, value: {decisions: [{operation: "select", targetId: "orc", count: 1},
+      {operation: "select", targetId: "goblin", count: 2}]}}});
+  assert.deepEqual(shown(shared.state), [null, {label: "WILDPATH.CHAT.Outcome.Share", hint: "WILDPATH.CHAT.Outcome.ShareHint", count: 2}]);
+  assert.deepEqual(shown(plan("resolution:card-share-three", ["orc", "goblin", "kobold"]).state), [null, null, null]);
+});
+
 test("a one-roll damage bonus is on the first hit's damage roll only; the creature's other damage modifier is on each", () => {
   // 5 in all, 3 of it Empowered Evocation's Intelligence (`modifierOneRoll`): the first ray adds 5, the second 2.
   let state = planRays("resolution:rays-one-roll", ["orc"], {damage: {modifierTotal: 5, modifierOneRoll: 3}}).state;

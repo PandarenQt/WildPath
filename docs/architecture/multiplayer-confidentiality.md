@@ -185,7 +185,8 @@ reason; `data` keeps only the resolution `status`. The full failure object stays
   on the authority.
 - `BROADCAST_SAFE`: an allow-list — ids, status, `authorityUserId`/`initiatorUserId`, action and
   source/target refs, per-target attack `hit/critical/outcome`, per-target save
-  `success/critical/outcome`, who took a target's damage instead (`redirected: {target, to}`, never the amount), the
+  `success/critical/outcome`, who took a target's damage instead (`redirected: {target, to}`, never the amount), how many of a repeatable Action's instances each target given more
+  than one was sent (`shares: [{target, count}]`: Magic Missile's darts, Scorching Ray's rays, hit or not), the
   movement outcome, and roll `natural/total` only for rolls whose
   request `visibility` is `public`, with the roller's Foundry Roll JSON when it is evaluated and its
   total equals the authority-validated total. Each roll's label is its card key and damage type; a die or number an

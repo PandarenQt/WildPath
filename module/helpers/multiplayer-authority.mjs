@@ -481,7 +481,9 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       ...(current.results?.concentrationResolution?.checks?.decisions?.length
         ? {concentration: current.results.concentrationResolution.checks.decisions} : {}),
       ...(current.input?.context?.cover?.length ? {cover: current.input.context.cover} : {}),
-      ...(current.input?.context?.unaffected?.length ? {unaffected: current.input.context.unaffected} : {})
+      ...(current.input?.context?.unaffected?.length ? {unaffected: current.input.context.unaffected} : {}),
+      // Each target given more than one of the Action's instances (Magic Missile's darts at one creature): its share.
+      ...(instanceShares(current).length ? {shares: instanceShares(current)} : {})
     },
     committedMutations: sanitizeCommittedMutations(transaction),
     trace: (current.trace ?? []).map(entry => ({
@@ -631,6 +633,9 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // The targets the Action did nothing to (`Unaffected`), as the table sees nothing happen to them.
       ...(normalizeArray(data.outcomes?.unaffected).length ? {unaffected: normalizeArray(data.outcomes.unaffected)
         .map(projectEntityRefForDisclosure)} : {}),
+      // How many of its darts or rays each target was given, as the table sees them strike.
+      ...(normalizeArray(data.outcomes?.shares).length ? {shares: normalizeArray(data.outcomes.shares).filter(entry => entry?.target)
+        .map(entry => ({target: projectEntityRefForDisclosure(entry.target), count: Number(entry.count) || 0}))} : {}),
       // The conditions and effects it gave or ended, by target, as their icons on its Tokens show anyway: a condition by
       // its id, an Action's own effect by its name; never their rules, durations or sources.
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
@@ -649,6 +654,12 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
         foundryRoll: (countedRollTotal(entry.rollResult) === (entry.rollResult?.total ?? null)) ? publicFoundryRoll(entry.rollResult) : null
       }))
   }, "resolutionResult.broadcast");
+}
+
+function instanceShares(state) {
+  return normalizeArray(state.results?.targetResolution?.targetContexts)
+    .filter(context => !context?.excluded && context.target && Number.isInteger(context.instances) && (context.instances > 1))
+    .map(context => ({target: mutationTargetIdentity(context.target), count: context.instances}));
 }
 
 /** A damage resolution's redirected results as the card shows them: whose damage it was, and who took it. */

@@ -2511,6 +2511,20 @@ test("Unaffected's reflect: a spell aimed at a reflecting creature is turned on 
     .map(context => [context.target.target.tokenId, context.instances]), [["source-token", 3]]);
 });
 
+test("the SRD Wand of Magic Missiles at one creature sends it all three darts, and its card says so (live QA round 1)", async t => {
+  const wand = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/wand-of-magic-missiles-magic-missile-62jm8s17zi2s6000.json",
+    import.meta.url), "utf8")).system.definition;
+  // Its charge cost left out (no wand pool on this fixture) and each dart a fixed 2, so three are 6.
+  const definition = {...wand, costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    damage: [{...wand.damage[0], expression: {type: "constant", value: 2}}]};
+  const fixture = syntheticRuntimeFixture(t, definition);
+  const record = await declaredRecord(fixture.game, fixture.intent, {rolls: []});
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors));
+  assert.equal(fixture.targetActor.system.resources.health.value, 14, "three darts of 2, not one");
+  assert.deepEqual(record.posts.map(post => post.result.outcomes.shares?.map(entry => [entry.target.tokenId, entry.count])),
+    [[["target-token", 3]]], "its card shows the creature's three darts");
+});
+
 test("Unaffected's reflect: a caster Unaffected by its own reflected spell is untouched by it", async t => {
   const rule = (id, data) => ({name: id, disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id,
     type: "Unaffected", data: {actions: {tagsAny: ["spell:spell-a"]}, ...data}}]}});

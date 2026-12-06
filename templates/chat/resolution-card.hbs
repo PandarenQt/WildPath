@@ -22,6 +22,7 @@
     <li class="card-target"{{#if uuid}} data-target-uuid="{{uuid}}" role="button" tabindex="0"{{/if}}>
       <span class="target-name">{{name}}</span>
       <span class="target-outcomes">
+        {{#if share}}<span class="outcome share" title="{{localize share.hint count=share.count}}" aria-label="{{localize share.hint count=share.count}}">{{localize share.label count=share.count}}</span>{{/if}}
         {{#if attack}}<span class="outcome {{attack.tone}}">{{localize attack.label}}</span>{{/if}}
         {{#if save}}<span class="outcome {{save.tone}}">{{localize save.label name=save.name}}</span>{{/if}}
         {{#if redirected}}<span class="outcome redirected">{{localize redirected.label name=redirected.name}}</span>{{/if}}

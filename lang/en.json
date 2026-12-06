@@ -152,6 +152,8 @@
         "Immune": "Immune",
         "Unaffected": "Unaffected",
         "Redirected": "Redirected to {name}",
+        "Share": "×{count}",
+        "ShareHint": "Targeted {count} times",
         "CheckSuccess": "Check succeeded",
         "CheckFailure": "Check failed"
       }
