@@ -25,7 +25,8 @@ import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
 export const ABILITY_MAP = Object.freeze({str: "might", dex: "agility", con: "fortitude", int: "intellect", wis: "wits", cha: "presence"});
 /**
  * The conditions an Item's text gives on a failed save: 2024 "On a failed save, a creature has the Prone condition",
- * "Failure: The target has the Charmed condition"; 2014 "or become frightened for 1 minute", with how long the 2014
+ * "Failure: The target has the Charmed condition"; 2014 "or become frightened for 1 minute" ("or be pushed ... and fall
+ * prone" too), with how long the 2014
  * wording says (`duration`, when every one says the same). Not one put on its user ("on you"). 2014 wordings too: "saving
  * throw against your spell save DC or be frightened of the spirit", "until the end of the mummy's next turn" (a round to
  * that turn), "Otherwise, the effect lasts 24 hours". "is Charmed or Frightened (your choice)" gives both with `choose`
@@ -44,7 +45,7 @@ function failedSaveOutcome(document, {onHit=false}={}) {
   const outcome = onHit ? /\bhit:/i : new RegExp(`on a failed save|failure:|saving throw,?(?: \\([^)]*\\))?(?: against [^.,]*?)? or (?:the target )?(?:have|has|be|become|gain)\\b|${TAKES_AND_HAS.source}`, "i");
   for ( const sentence of text.split(/(?<=[.!?])\s+/) ) {
     if ( !outcome.test(sentence) || /\bon you\b/i.test(sentence) ) continue;
-    for ( const match of sentence.matchAll(/\b(?:(?:has|have) the (\w+) condition|(?:be|becomes?) (\w+)(?: (?:of|by) [^.,;]*?)?(?= for\b| until\b|[.,;])|(?:be|is) (\w+) or (\w+) \(your choice\))/gi) ) {
+    for ( const match of sentence.matchAll(/\b(?:(?:has|have) the (\w+) condition|(?:be|becomes?|falls?) (\w+)(?: (?:of|by) [^.,;]*?)?(?= for\b| until\b|[.,;])|(?:be|is) (\w+) or (\w+) \(your choice\))/gi) ) {
       const [, named, plain, first, second] = match;
       const picked = [named ?? plain ?? first, second].filter(Boolean).map(name => CONDITION_MAP[name.toLowerCase()]);
       if ( !picked[0] || picked.some(condition => !condition) ) continue;
@@ -134,6 +135,9 @@ const FAILURE_TEXT_COMPLETE = new Set(["crawler-mucus", "ring-of-x-ray-vision", 
   // 2024 parenthesised form with a Failure line: its turn.started Emanation (turnAreaTrigger, notSummoner), the Poisoned
   // condition and its until-the-start-of-its-next-turn duration are all read.
   "festering-aura",
+  // A wave around its user on its Metamagic cast, whose cold damage lands whatever the save and whose failure pushes and
+  // knocks down: its Emanation (castTrigger's `around`), the damage, the push and Prone are all read.
+  "water-essence-shard",
   // 2014 "become frightened until the end of the mummy's next turn. If the target fails the saving throw by 5 or more, it is
   // also paralyzed for the same duration" (a Mummy's): both, their duration and its success's immunity are read; the
   // target seeing the mummy is its targeting's (SEES_ITS_USER).
@@ -2409,25 +2413,32 @@ function spellDamageBonus(activities, ability, predicate, {oneRoll=false}={}) {
 }
 
 /**
+ * "A damage type of your choice", lasting: one effect per type, named for it (`fields(type)` its other keys), and a
+ * required `type` choice keeping the one picked.
+ */
+function chosenDamageType(name, types, fields) {
+  return {effects: types.map(type => ({id: type, type: "effect", name: `${name} (${capitalize(type)})`, ...fields(type)})),
+    choice: {id: "type", type: "select-one", label: "Damage type", required: true,
+      options: types.map(type => ({id: type, label: capitalize(type), value: type})), effects: [{type: "keepEffect", effectIds: types}]}};
+}
+
+/**
  * 2024 Elemental Affinity: its type, chosen once (Acid, Cold, Fire, Lightning or Poison), is a lasting effect on the
  * sorcerer: Resistance to it, and its Charisma modifier on a spell's damage of that type. shortcut: the choice is an
  * Action used once, not tied to its Draconic ancestry.
  */
 function elementalAffinityAction(document, img, source) {
-  const types = ["acid", "cold", "fire", "lightning", "poison"];
-  const title = type => `${type.charAt(0).toUpperCase()}${type.slice(1)}`;
   const id = stableId(`${document._id}:choose`);
   const name = `${document.name} (Choose)`;
-  const effect = type => ({id: type, type: "effect", name: `${document.name} (${title(type)})`, slug: "elemental-affinity", img,
+  const {effects, choice} = chosenDamageType(document.name, ["acid", "cold", "fire", "lightning", "poison"], type => ({slug: "elemental-affinity", img,
     ruleElements: [{schemaVersion: 1, id: `affinity-${type}`, type: "Modifier", predicate: {tagsAll: [`damage:${type}`]},
       // "one damage roll of that spell"
       data: {domains: ["damage.spell"], modifierType: "untyped", valueExpression: {type: "ability-modifier", ability: "presence"},
         metadata: {oneRoll: true}}},
-    {schemaVersion: 1, id: `affinity-${type}-resistance`, type: "GrantResistance", data: {damageTypes: [type]}}]});
+    {schemaVersion: 1, id: `affinity-${type}-resistance`, type: "GrantResistance", data: {damageTypes: [type]}}]}));
   return {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description: "", definition: {schemaVersion: 1,
     id: "action:srd-elemental-affinity", label: name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
-    effects: types.map(effect), configuration: [{id: "type", type: "select-one", label: "Damage type", required: true,
-      options: types.map(type => ({id: type, label: title(type), value: type})), effects: [{type: "keepEffect", effectIds: types}]}]},
+    effects, configuration: [choice]},
   ruleElements: []}, flags: {wildpath: {source, conversion: {notes: []}}}};
 }
 
@@ -2438,17 +2449,14 @@ function elementalAffinityAction(document, img, source) {
  * upgrade when predicates see whose turn it is.
  */
 function geniesWrathAction(document, img, source) {
-  const types = ["bludgeoning", "thunder", "fire", "cold"];
-  const title = type => `${type.charAt(0).toUpperCase()}${type.slice(1)}`;
   const id = stableId(`${document._id}:choose`);
   const name = `${document.name} (Choose)`;
-  const effect = type => ({id: type, type: "effect", name: `${document.name} (${title(type)})`, slug: "genies-wrath", img,
+  const {effects, choice} = chosenDamageType(document.name, ["bludgeoning", "thunder", "fire", "cold"], type => ({slug: "genies-wrath", img,
     ruleElements: [{schemaVersion: 1, id: `genies-wrath-${type}`, type: "ExtraDamage", data: {domains: ["damage.melee", "damage.ranged"],
-      expression: {type: "proficiency-bonus"}, damageType: type, once: "turn"}}]});
+      expression: {type: "proficiency-bonus"}, damageType: type, once: "turn"}}]}));
   return {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description: "", definition: {schemaVersion: 1,
     id: "action:srd-genies-wrath", label: name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
-    effects: types.map(effect), configuration: [{id: "type", type: "select-one", label: "Damage type", required: true,
-      options: types.map(type => ({id: type, label: title(type), value: type})), effects: [{type: "keepEffect", effectIds: types}]}]},
+    effects, configuration: [choice]},
   ruleElements: []}, flags: {wildpath: {source, conversion: {notes: []}}}};
 }
 
@@ -2458,17 +2466,13 @@ function geniesWrathAction(document, img, source) {
  * pool), each choice replacing the last. shortcut: chosen with the Action after a rest, not asked as the rest ends.
  */
 function fiendishResilienceAction(document, img, source) {
-  const types = DAMAGE_TYPES.filter(type => type !== "force");
-  const title = type => `${type.charAt(0).toUpperCase()}${type.slice(1)}`;
   const id = stableId(`${document._id}:choose`);
   const name = `${document.name} (Choose)`;
-  const effect = type => ({id: type, type: "effect", name: `${document.name} (${title(type)})`, slug: "fiendish-resilience", img,
-    ruleElements: [{schemaVersion: 1, id: `resilience-${type}`, type: "GrantResistance", data: {damageTypes: [type]}}]});
+  const {effects, choice} = chosenDamageType(document.name, DAMAGE_TYPES.filter(type => type !== "force"), type => ({slug: "fiendish-resilience", img,
+    ruleElements: [{schemaVersion: 1, id: `resilience-${type}`, type: "GrantResistance", data: {damageTypes: [type]}}]}));
   return {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description: "", definition: {schemaVersion: 1,
     id: "action:srd-fiendish-resilience", label: name, costs: {allOf: [{capability: "fiendish-resilience", amount: 1}]},
-    range: {type: "self"}, targeting: {type: "self"}, effects: types.map(effect),
-    configuration: [{id: "type", type: "select-one", label: "Damage type", required: true,
-      options: types.map(type => ({id: type, label: title(type), value: type})), effects: [{type: "keepEffect", effectIds: types}]}]},
+    range: {type: "self"}, targeting: {type: "self"}, effects, configuration: [choice]},
   ruleElements: []}, flags: {wildpath: {source, conversion: {notes: []}}}};
 }
 
@@ -3553,6 +3557,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const summonTypes = summonDamageTypes(document);
   if ( summonTypes ) initiativeRules.push(summonTypes);
   for ( const entry of gainedRoll?.folds ?? [] ) folded.add(entry);
+  // A Resistance it picks on its own cast, which dnd5e gives no activity (chosenResistanceCast: an Earth Essence Shard's).
+  const resisting = chosenResistanceCast(document);
+  if ( resisting ) initiativeRules.push(resisting);
   // Its hit offers' own move of their user (selfMoveOffer), added once beside the first.
   let selfMoved = false;
   // The whole document a trait (ownTrait), or gear with properties that are traits (propertyTraits): only the first
@@ -9295,6 +9302,18 @@ const REMOVALS = Object.freeze({
   "elixir-of-health": {conditions: ["blinded", "deafened", "paralyzed", "poisoned"]}
 });
 
+/**
+ * The conditions a text lets its user end one of, listed after a colon ("end one of the following conditions affecting
+ * yourself or one creature ...: charmed, blinded, or stunned": a Lawful Essence Shard's), as a REMOVALS entry choosing
+ * one. Null when there is no such list, or one of its conditions is not WildPath's.
+ */
+export function listedRemoval(text) {
+  const list = /\bend one of the following conditions\b[^:.]{0,80}:\s*([^.]+)/iu
+    .exec(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"))?.[1];
+  const conditions = list ? list.split(/,\s*(?:or\s+)?|\s+or\s+/u).map(word => CONDITION_MAP[word.trim().toLowerCase()]) : [];
+  return (conditions.length && conditions.every(Boolean)) ? {conditions, chooseOne: "Condition"} : null;
+}
+
 /** A dnd5e document's identifier, else its name as a slug. */
 const identifierOf = document => document?.system?.identifier || slugify(String(document?.name ?? ""));
 /**
@@ -12783,43 +12802,80 @@ const SPELL_SCHOOL = "(?:abjuration|conjuration|divination|enchantment|evocation
  */
 const AFTER_CAST = new RegExp(`\\b(?:immediately after|after|when(?:ever)?) you (?:cast an? (${SPELL_SCHOOL}(?: or ${SPELL_SCHOOL})?) spell( (?:using|with) a spell slot)?|(use a Metamagic option) on a spell)\\b`, "iu");
 /** "a creature you can see within 60 feet", "You or one creature of your choice that you can see within 30 feet". */
-const CREATURE_IN_RANGE = /\b(You or )?(?:one |a )?creature (?:of your choice )?(?:that )?you can see within (\d+) feet\b/iu;
+const CREATURE_IN_RANGE = /\b((?:You|yourself) or )?(?:one |a )?creature (?:of your choice )?(?:that )?you can see within (\d+) feet\b/iu;
 /**
  * The wording dnd5e leaves out of a document whose rule it gives elsewhere: each Outer Essence Shard property (Tasha's) is
  * a document of its own, without its parent shard's "When you use a Metamagic option on a spell".
  */
-const AFTER_CAST_WORDING = Object.freeze({"good-essence-shard": "When you use a Metamagic option on a spell"});
+const AFTER_CAST_WORDING = Object.freeze({"good-essence-shard": "When you use a Metamagic option on a spell",
+  "lawful-essence-shard": "When you use a Metamagic option on a spell"});
+
+/** What a cast it answers (AFTER_CAST) makes its Trigger's data: its event, its tags, and attunement on gear needing it. */
+function afterCastData(document, cast) {
+  const when = /^when/iu.test(cast[0]);
+  const schools = cast[1] ? cast[1].toLowerCase().split(" or ").map(school => `school:${school}`) : [];
+  return {kind: "automation", event: when ? "action.cast" : "action.completed",
+    match: {tagsAll: ["cast", ...(cast[2] ? ["slot"] : []), ...(cast[3] ? ["metamagic"] : [])], ...(schools.length ? {tagsAny: schools} : {})},
+    ...((document.system?.attunement === "required") ? {predicate: {not: {equals: {path: "owner.system.attunement", value: "required"}}}} : {})};
+}
+
+/** "You gain Resistance to a damage type of your choice until the start of your next turn" (Earth Essence Shard). */
+const CHOSEN_RESISTANCE = /\byou gain resistance to a damage type of your choice until the start of your next turn\b/iu;
+
+/**
+ * A Resistance its creature picks the type of on its own cast (AFTER_CAST and CHOSEN_RESISTANCE), which dnd5e gives no
+ * activity (the Earth Essence Shard's one activity attaches the shard): an automatic Trigger whose Action, asked ("you
+ * can"), puts on its creature an effect of Resistance to the type picked (a `type` choice keeping one effect per damage
+ * type, Fiendish Resilience's shape), until the start of its next turn. Null for any other text.
+ */
+function chosenResistanceCast(document) {
+  const text = plainText(document).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{([^}]*)\})?/gu, (_, key, label) => label ?? key);
+  const cast = AFTER_CAST.exec(text);
+  if ( !cast || !CHOSEN_RESISTANCE.test(text) ) return null;
+  const {effects, choice} = chosenDamageType(document.name, DAMAGE_TYPES, type => ({duration: {value: 1, units: "rounds", expiry: "turnStart"},
+    ruleElements: [{schemaVersion: 1, id: `${slugify(document.name)}-${type}`, type: "GrantResistance", data: {damageTypes: [type]}}]}));
+  return {schemaVersion: 1, id: `after-cast-${slugify(document.name)}-resistance`, type: "Trigger", data: {...afterCastData(document, cast),
+    action: {schemaVersion: 1, id: `action:srd-${slugify(document.name)}-resistance`, label: document.name, costs: {allOf: []},
+      range: {type: "self"}, targeting: {type: "self"}, effects, configuration: [choice, useChoice(document.name)]}}};
+}
 
 /**
  * A rider on its creature's own cast (AFTER_CAST) that reaches a creature its user picks within a range (CREATURE_IN_RANGE),
  * as an automatic Trigger: on `action.cast` for "when you cast", which a countered cast reaches too, on `action.completed`
- * for "after you cast", which it never does (Q24): the activity's save, damage or healing on that creature, asked ("you
- * can"), at the activity's own cost. `cast` and the school (`school:<x>`, either of two), `slot` when it says "using a
+ * for "after you cast", which it never does (Q24): the activity's save, damage, healing or effects (a utility's ended
+ * condition) on that creature, asked ("you can"), at the activity's own cost. Or, for an activity whose area is a radius
+ * around its creature (a Water Essence Shard's wave), on each creature in it (`around`, its enemies "of your choice"),
+ * with its text's push. `cast` and the school (`school:<x>`, either of two), `slot` when it says "using a
  * spell slot", `metamagic` for a Metamagic option. Gear that needs attunement counts only attuned. Null for any other
- * activity, or one that does not name its creature so (an area, "one target of the spell").
+ * activity, or one that does not name its creature so (a placed area, "one target of the spell").
  * shortcut: "you can see" is not checked (hidden Tokens are no candidates), as for every `targetChoice`.
  */
 function castTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts}) {
-  if ( !["save", "damage", "heal"].includes(activity?.type) ) return null;
+  if ( !["save", "damage", "heal", "utility"].includes(activity?.type) ) return null;
   const text = `${AFTER_CAST_WORDING[identifierOf(document)] ?? ""} ${activityText(document, activity)}`;
   const cast = AFTER_CAST.exec(text);
   const reach = CREATURE_IN_RANGE.exec(text);
-  if ( !cast || !reach || (pick(activity, system, "target").template?.type) ) return null;
+  // Or an Emanation from its creature ("a wave bursting out from you in a 10-foot radius": a self-range radius).
+  const template = pick(activity, system, "target").template ?? {};
+  const radius = (["radius", "sphere", "emanation"].includes(template.type) && (pick(activity, system, "range").units === "self"))
+    ? Number(template.size) : 0;
+  if ( !cast || (template.type ? !(radius > 0) : !reach) ) return null;
   const own = [];
   const definition = convertActivity({document, activity, system, spell, level, scales, notes: own, pool, saveDC, spellDC, creature, beasts,
     names});
   if ( !definition || !(definition.effects?.length || definition.damage?.length || definition.healing?.length) ) return null;
-  const when = /^when/iu.test(cast[0]);
+  const data = afterCastData(document, cast);
   // A reaction's spell (Shield) reports its completion too, so "after" reaches it as "when" does.
-  notes.push(...own.filter(note => !note.startsWith("activation:")));
-  const schools =cast[1] ? cast[1].toLowerCase().split(" or ").map(school => `school:${school}`) : [];
-  const match = {tagsAll: ["cast", ...(cast[2] ? ["slot"] : []), ...(cast[3] ? ["metamagic"] : [])], ...(schools.length ? {tagsAny: schools} : {})};
-  return {schemaVersion: 1, id: `after-cast-${slugify(activity.name || document.name)}`, type: "Trigger", data: {kind: "automation",
-    event: when ? "action.cast" : "action.completed", match,
-    ...((document.system?.attunement === "required") ? {predicate: {not: {equals: {path: "owner.system.attunement", value: "required"}}}} : {}),
-    action: {...definition, label: document.name, targeting: {type: "single", required: true, count: 1},
-      targetChoice: {from: "creatures", range: Number(reach[2]), ...(reach[1] ? {includeSelf: true} : {})},
-      configuration: [...(definition.configuration ?? []), useChoice(document.name)]}}};
+  notes.push(...own.filter(note => !note.startsWith("activation:") && !(radius && note.startsWith("area"))));
+  const configuration = [...(definition.configuration ?? []), useChoice(document.name)];
+  // Its Emanation reaches each creature around it (only its enemies "of your choice"), as a turn aura's does.
+  const {range: _range, targeting: _targeting, area: _area, ...rest} = definition;
+  const push = forcedMovement(document, definition);
+  return {schemaVersion: 1, id: `after-cast-${slugify(activity.name || document.name)}`, type: "Trigger", data: {...data,
+    ...(radius ? {around: {radius, affects: /\bof your choice\b/iu.test(text) ? "enemies" : "others"}} : {}),
+    action: radius ? {...rest, label: document.name, ...(push ? {push} : {}), configuration}
+      : {...definition, label: document.name, ...(push ? {push} : {}), targeting: {type: "single", required: true, count: 1},
+      targetChoice: {from: "creatures", range: Number(reach[2]), ...(reach[1] ? {includeSelf: true} : {})}, configuration}}};
 }
 
 /**
@@ -13451,7 +13507,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
     damage.push({id: `damage-${index + 1}`, expression: cantrip ? cantripTable(expression) : expression, damageType: part.types?.[0] ?? "untyped",
       provenance: spell ? "spell-base" : "additional", ...(scale?.dice ? {scaleDice: scale.dice} : {}), ...(scale?.bonus ? {scaleBonus: scale.bonus} : {})});
   }
-  const onSave = activity.damage?.onSave;
+  // "takes 2d6 Cold damage and must succeed on a Strength saving throw or be pushed" (a Water Essence Shard's): its damage
+  // is dealt whatever the save, though dnd5e may say none on a success.
+  const always = /\btakes [^.]{0,60}? damage and must succeed on an? [^.]{0,60}?saving throw\b/iu.test(activityText(document, activity));
+  const onSave = ((activity.damage?.onSave === "none") && always) ? "full" : activity.damage?.onSave;
   if ( definition.save && damage.length && (onSave === "half" || onSave === "none") ) {
     for ( const component of damage ) component.saveOutcomePolicy = {success: onSave, failure: "full"};
   }
@@ -13691,7 +13750,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     groups.push({label: option.label, ids: effects.slice(first).map(entry => entry.id)});
   }
   // The conditions it ends (Lesser Restoration: one of four, chosen; Heal: three).
-  const removal = REMOVALS[identifierOf(document)];
+  const removal = REMOVALS[identifierOf(document)] ?? listedRemoval(activityText(document, activity));
   if ( removal && (!removal.activity || (removal.activity === activity.name)) ) {
     for ( const conditionId of removal.conditions ) {
       effects.push({id: `effect-${effects.length + 1}`, type: "condition", conditionId, levels: -1});
@@ -13886,7 +13945,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const takenText = (damage.length && !wounds) ? plainText(ownText).split(/(?<=\.)\s/u)
     .find(sentence => TAKES_AND_HAS.test(sentence) && namesActivity(sentence, activity)) : null;
   const taken = Boolean(takenText);
-  if ( definition.save && (!damage.length || wounds || taken) && !healing.length && !effects.length && !definition.check && !forcedMovement(document, definition) ) {
+  // Damage dealt whatever the save (`always`) leaves a failure's own outcome to its text, beside any push.
+  if ( definition.save && (!damage.length || wounds || taken || always) && !healing.length && !effects.length && !definition.check
+    && (always || !forcedMovement(document, definition)) ) {
     const outcome = failedSaveOutcome(taken ? {system: {description: {value: takenText}}} : document);
     const {levels, choose} = outcome;
     const lasts = outcomeLasts(outcome, outcome.duration);
