@@ -53,6 +53,16 @@ export function registerDarknessSight(config) {
     if (!tokens || !Base)
         return;
     class WildPathToken extends Base {
+        /**
+         * @inheritDoc A Token never drawn has no mesh: core makes one for an in-memory TokenDocument still among its Actor's
+         * dependents (Actor#getTokenDocument's, a config preview) on that Actor's next update, then fails setting the
+         * Invisible filter on it when a special status changes (live QA round 1). Its draw applies the statuses then.
+         */
+        _onApplyStatusEffect(statusId, active) {
+            if (!this.mesh)
+                return;
+            super._onApplyStatusEffect?.(statusId, active);
+        }
         /** @inheritDoc */
         _getVisionSourceData() {
             const data = super._getVisionSourceData();

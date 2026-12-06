@@ -53,6 +53,18 @@ test("Devil's Sight and Truesight see in the dark and through magical Darkness: 
     [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, undefined], "Darkvision alone is blinded by magical Darkness");
 });
 
+test("a Token never drawn (no mesh) ignores a special status change; a drawn one applies it (live QA round 1)", () => {
+  const applied = [];
+  const config = {Token: {objectClass: class { _getVisionSourceData() { return {}; } _onApplyStatusEffect(id, active) { applied.push([id, active]); } }}};
+  registerDarknessSight(config);
+  const phantom = new config.Token.objectClass();
+  phantom._onApplyStatusEffect("invisible", false);
+  assert.deepEqual(applied, [], "core would set the Invisible filter on its missing mesh");
+  const drawn = Object.assign(new config.Token.objectClass(), {mesh: {}});
+  drawn._onApplyStatusEffect("invisible", true);
+  assert.deepEqual(applied, [["invisible", true]]);
+});
+
 test("perceiving despite Blinded and Invisible: Blindsight, Truesight and Tremorsense within range", () => {
   const creature = (statuses=[], senses={}) => ({statuses: new Set(statuses), system: {senses}});
   assert.equal(perceives(creature(), creature()), true);

@@ -1902,7 +1902,10 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         return sceneAreas(scene).some(({ flag }) => (flag.attached && (flag.persistence?.bars?.pressed === "ends"))
             || [AREA_EVENTS.ENTERED, AREA_EVENTS.EXITED, AREA_EVENTS.MOVED].some(event => answers(flag, event)));
     }
-    /** Its anchor's committed step pressed an area's edge across a creature it bars (pressedAreas): it ends, and the GM is told. */
+    /**
+     * Its anchor's committed step pressed an area's edge across a creature it bars (pressedAreas): it ends, and the GM is told
+     * (its moving Player through the movement result: multiplayer-movement-authority's pressedAreas).
+     */
     async function press(region) {
         const flag = region.flags?.wildpath?.area;
         if (!flag)

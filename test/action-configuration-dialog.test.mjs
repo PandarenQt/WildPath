@@ -101,3 +101,18 @@ test("a pick-several choice's unticked boxes (V14's FormDataExtended gives them 
   const DialogV2 = {input: async () => ({"choice:conditions": ["blinded", null, null]})};
   assert.deepEqual(await promptActionConfiguration({definition: pick, actorSystem, DialogV2}), {conditions: {values: ["blinded"]}});
 });
+
+test("a number choice's bound written as an expression is not printed as an attribute; a plain number is (live QA round 1)", async () => {
+  let shown = null;
+  const DialogV2 = {input: async options => { shown = options; return null; }};
+  const dice = {schemaVersion: 1, id: "action:dice", label: "Dice", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "self"},
+    configuration: [{id: "hit-dice", type: "number", label: "Dice", min: 1, defaultValue: 1,
+      max: {type: "context", path: "choices.spell-slot.metadata.castingLevel"}}]};
+  await promptActionConfiguration({definition: dice, actorSystem, DialogV2});
+  assert.doesNotMatch(shown.content, /object Object/u);
+  assert.doesNotMatch(shown.content, /max="/u, "a bound read from another choice is left to the authority");
+  assert.match(shown.content, /min="1"/u);
+  const capped = {...dice, configuration: [{...dice.configuration[0], max: 3}]};
+  await promptActionConfiguration({definition: capped, actorSystem, DialogV2});
+  assert.match(shown.content, /max="3"/u);
+});

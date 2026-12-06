@@ -877,6 +877,12 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
       ?? `Wild Path | Stopped in ${event.area}`);
     return;
   }
+  // The mover's step ended one of its areas (the GM was told as it ended).
+  if ( event.type === "areaPressed" ) {
+    globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.NOTICE.AreaPressed", {name: event.area})
+      ?? `Wild Path | ${event.area}`);
+    return;
+  }
   const error = event.error ?? event.result ?? null;
   if ( !error ) return;
   const reason = error.reason ?? error.code ?? "";

@@ -390,9 +390,17 @@ function renderBooleanControl(control) {
   `;
 }
 
+/**
+ * A number field's min or max attribute, only for a plain number: a bound written as an expression (Arcane Vigor's dice
+ * up to its slot level) may read another choice in the same form, so it is left to the authority's check on submit.
+ */
+function numberBound(name, value) {
+  return Number.isFinite(value) ? ` ${name}="${value}"` : "";
+}
+
 function renderNumberControl(control) {
-  const min = control.min == null ? "" : ` min="${escapeHtml(control.min)}"`;
-  const max = control.max == null ? "" : ` max="${escapeHtml(control.max)}"`;
+  const min = numberBound("min", control.min);
+  const max = numberBound("max", control.max);
   const value = control.defaultValue == null ? "" : ` value="${escapeHtml(control.defaultValue)}"`;
   return `
     <div class="form-group">
@@ -404,8 +412,8 @@ function renderNumberControl(control) {
 
 function renderRollControl(control) {
   const name = control.type === PROMPT_CONTROL_TYPES.ROLL_NATURAL ? "natural" : "total";
-  const min = control.min == null ? "" : ` min="${escapeHtml(control.min)}"`;
-  const max = control.max == null ? "" : ` max="${escapeHtml(control.max)}"`;
+  const min = numberBound("min", control.min);
+  const max = numberBound("max", control.max);
   // With bonus dice (Bless), the total of every die as well.
   const total = control.total ? `
     <div class="form-group">

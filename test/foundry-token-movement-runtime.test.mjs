@@ -733,7 +733,42 @@ test("a mover's step that presses its own barring emanation across a creature en
   assert.equal(fixture.token.movement.state, "pending", "pressing its own area never holds the mover");
   assert.equal((await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.gmGame})).ok, true);
   assert.deepEqual(pressed, ["shell"], "it ends once, after the step commits");
+  assert.deepEqual(fixture.notices.player.filter(notice => notice.type === "areaPressed"), [{type: "areaPressed", area: "Antilife Shell"}],
+    "its moving player is told, once (live QA round 1)");
+  assert.deepEqual(fixture.notices.gm.filter(notice => notice.type === "areaPressed"), [], "the GM is told by the area as it ends");
   assert.equal(fixture.stopCount(), 0, "and the mover goes on");
+});
+
+test("a pressed area ended by the GM's retried payment is told to its moving player", async () => {
+  const pressed = [];
+  const shell = {id: "shell", flags: {wildpath: {area: {label: "Antilife Shell"}}}};
+  const port = {
+    hasCrossingAreas: () => true,
+    entered: () => [],
+    pressed: (token, {position}) => (Number(position?.x) === 50 ? [shell] : []),
+    async press(region) { pressed.push(region.id); }
+  };
+  const fixture = movementReactionFixture({count: 0, areas: port});
+  fixture.scene.regions = new Map([["shell", shell]]);
+  const original = fixture.persistence.updateActor;
+  let fail = true;
+  fixture.persistence.updateActor = async args => {
+    if ( fail ) { fail = false; throw new Error("Test movement payment failure"); }
+    return original(args);
+  };
+  const operation = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+  await approveCheckpoint(fixture, operation);
+  fixture.token.setOffset({i: 1, j: 0});
+  fixture.token.movement = {...operation, user: PLAYER, state: "pending"};
+  await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.playerGame});
+  assert.equal((await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.gmGame})).ok, false);
+  assert.deepEqual(pressed, [], "an unpaid step ends nothing");
+  const {completion} = buildFoundryMovementCompletion({tokenDocument: fixture.token, movement: operation,
+    user: PLAYER, game: fixture.playerGame});
+  await fixture.playerAuthority.commitMovementCompletion(completion);
+  assert.deepEqual(pressed, ["shell"], "the retried payment ends it");
+  assert.deepEqual(fixture.notices.player.filter(notice => notice.type === "areaPressed"), [{type: "areaPressed", area: "Antilife Shell"}],
+    "through the commit message's result too");
 });
 
 test("a step out of a lasting area is affected on leaving it, and the mover goes on", async () => {
@@ -1247,6 +1282,8 @@ function createMovementRuntimeFixture({
     ...(duplicateCacheLimit ? {duplicateCacheLimit} : {})
   };
   const semanticEvents = {player: [], gm: []};
+  // What each authority hands its client to tell its user (the runtime's notify).
+  const notices = {player: [], gm: []};
   const pauseAdapter = createFoundryV14ReactionPauseAdapter();
   const coordinator = reactionServices ? createMultiplayerActionCoordinator({userId: GM.id,
     users: () => hub.userDirectory(), activeGMUserId: GM.id, transport: gmTransport}) : null;
@@ -1257,6 +1294,7 @@ function createMovementRuntimeFixture({
     transport: playerTransport,
     game: playerGame,
     reactionPauseAdapter: pauseAdapter,
+    notify: event => notices.player.push(event),
     onAutomationEvent: event => semanticEvents.player.push(event)
   });
   const gmAuthority = createMultiplayerMovementAuthority({
@@ -1269,6 +1307,7 @@ function createMovementRuntimeFixture({
     ...(reactionServices ? {reactionServices, actionCoordinator: coordinator} : {}),
     ...(beforeStepReaction ? {beforeStepReaction} : {}),
     ...(areas ? {areas} : {}),
+    notify: event => notices.gm.push(event),
     onAutomationEvent: event => {
       semanticEvents.gm.push(structuredClone(event));
       onAutomationEvent?.(event);
@@ -1290,6 +1329,7 @@ function createMovementRuntimeFixture({
     gmAuthority,
     persistence,
     semanticEvents,
+    notices,
     warnings: [],
     coordinator,
     playerTransport,

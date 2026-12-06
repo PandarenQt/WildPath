@@ -59,10 +59,22 @@ export function applySensesToToken(token: SensingToken) {
  */
 export function registerDarknessSight(config: Data) {
   const tokens = (config as {Token?: {objectClass?: new (...args: never[]) => object}}).Token;
-  const Base = tokens?.objectClass as unknown as (new (...args: never[]) => {_getVisionSourceData(): Data}) | undefined;
+  const Base = tokens?.objectClass as unknown as (new (...args: never[]) => {_getVisionSourceData(): Data;
+    _onApplyStatusEffect?(statusId: string, active: boolean): void}) | undefined;
   if ( !tokens || !Base ) return;
   class WildPathToken extends Base {
     declare document: {actor?: {system?: {senses?: Partial<Record<string, number>> | null} | null} | null};
+    declare mesh: unknown;
+
+    /**
+     * @inheritDoc A Token never drawn has no mesh: core makes one for an in-memory TokenDocument still among its Actor's
+     * dependents (Actor#getTokenDocument's, a config preview) on that Actor's next update, then fails setting the
+     * Invisible filter on it when a special status changes (live QA round 1). Its draw applies the statuses then.
+     */
+    override _onApplyStatusEffect(statusId: string, active: boolean) {
+      if ( !this.mesh ) return;
+      super._onApplyStatusEffect?.(statusId, active);
+    }
     /** @inheritDoc */
     override _getVisionSourceData() {
       const data = super._getVisionSourceData();
