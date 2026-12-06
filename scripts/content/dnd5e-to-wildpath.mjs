@@ -235,9 +235,31 @@ function summonerPaid(document, activity) {
 const ABILITY_WORDS = Object.freeze({str: /\bStr?ength\b/i, dex: /\bDexterity\b/i, con: /\bConstitution\b/i, int: /\bIntelligence\b/i,
   wis: /\bWisdom\b/i, cha: /\bCharisma\b/i});
 
-/** The save a "coat the blade with poison" enchantment applies on its next hit (a Dagger of Venom's Poison Save), or null. */
-const coatingSave = (document, activities) => ((/\bcoat (?:the|its) blade with poison\b/iu.test(plainText(document))
-  && activities.some(entry => entry.type === "enchant")) ? (activities.find(entry => entry.type === "save") ?? null) : null);
+/** Poison put on a weapon: "coat the blade with poison" (a Dagger of Venom), "apply a poison dose to a weapon" (a poisoner's dose). */
+const COATS_WITH_POISON = /\b(?:coat (?:the|its) blade with poison|apply (?:a |one |the )?(?:dose of )?poison(?: dose)? to (?:a|one|your|the) weapon)\b/iu;
+
+/**
+ * The saves a poison-coating enchantment applies on its next hit: those its options' riders add (a Dagger of Venom's
+ * Poison Save; one per option, as a feat's save by Dexterity or by Intelligence), else its first save. [] for any other
+ * document, and for one with no enchantment (2014 wording whose dose has no use to apply it).
+ */
+function coatingSaves(document, activities) {
+  const enchant = COATS_WITH_POISON.test(plainText(document)) ? activities.find(entry => entry.type === "enchant") : null;
+  if ( !enchant ) return [];
+  const saves = activities.filter(entry => entry.type === "save");
+  const ridden = saves.filter(save => (enchant.effects ?? []).some(ref => (ref.riders?.activity ?? []).includes(save._id)));
+  return ridden.length ? ridden : saves.slice(0, 1);
+}
+
+/**
+ * "When you make a damage roll that deals Poison damage, it ignores Resistance to Poison damage": the damage type whose
+ * Resistance its creature's damage ignores (an `ignore-resistance` RollOutcome), or null. Only the same type in both.
+ */
+export function ignoredResistanceOf(text) {
+  const [, dealt, ignored] = /\bdamage roll that deals (\w+) damage, it ignores Resistance to (\w+) damage\b/iu.exec(text) ?? [];
+  const type = dealt?.toLowerCase();
+  return (type && (type === ignored.toLowerCase()) && DAMAGE_TYPES.includes(type)) ? type : null;
+}
 
 /** A save whose failure is narrative: by its document (NARRATIVE_SAVES) or its activity's dnd5e name (NARRATIVE_ACTIVITIES). */
 const narrativeSave = (document, activity) => NARRATIVE_SAVES.has(identifierOf(document)) || NARRATIVE_ACTIVITIES.has(activity?.name ?? "");
@@ -3715,7 +3737,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // The notes it repeats from the spells it casts (castSpell), which the census counts on each spell instead.
   const castNotes = [];
   const initiativeRules = [];
-  // A read retaliation's carried area and occupancy (besideRetaliation): a feature's, beside its Action.
+  // A read retaliation's carried area and occupancy (besideRetaliation), and an ignored Resistance (ignoredResistanceOf):
+  // a feature's, beside its Actions.
   const retaliationTraits = [];
   // Passive roll floors (abilityFloorRule): a granting feature's rules, never an Action's, which grant nothing.
   const floorRules = [];
@@ -3966,7 +3989,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // One another of its Actions stands in for (ACTIONS_BY_HAND `drops`: an Oathbow's Attack Sworn Enemy) is none of its own.
     if ( activities.some(entry => ACTIONS_BY_HAND[`${identifierOf(document)}/${entry.name}`]?.drops?.includes(activity.name)) ) continue;
     // The save a coating applies on its next hit (a Dagger of Venom's Poison Save) is that coating's own (below).
-    if ( (activity.type === "save") && (coatingSave(document, activities)?._id === activity._id) ) continue;
+    if ( (activity.type === "save") && coatingSaves(document, activities).some(save => save._id === activity._id) ) continue;
     // The check escaping its grapple ("escape DC 15") is the DC on that condition (escapeDCOf), which the common Escape
     // action rolls against with the better of Athletics and Acrobatics: not an Action of its own, whatever its activation
     // (a vehicle's are all Actions). Escaping Manacles or a Net, with no "escape DC", stays its own check.
@@ -4321,12 +4344,22 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // "You can take a Bonus Action to magically coat the blade with poison" (a Dagger of Venom): its enchantment is the
     // coating, and its save the poison's, as a poison's Use Poison is (coatDefinition). shortcut: the coating's next hit
     // with any weapon of its creature's spends it, not only this one's; upgrade when a hit's event names its weapon.
-    const coated = (!definition && (activity.type === "enchant")) ? coatingSave(document, activities) : null;
-    const poison = coated ? convertActivity({document, activity: coated, system, spell, level, scales, notes: [], pool, saveDC, spellDC, creature,
-      beasts, names}) : null;
-    if ( poison ) {
+    // Several saves (one per enchantment option) are a choice of coat as it is used.
+    const coated = (!definition && (activity.type === "enchant")) ? coatingSaves(document, activities) : [];
+    const poisons = coated.map(save => convertActivity({document, activity: save, system, spell, level, scales, notes: [], pool, saveDC, spellDC,
+      creature, beasts, names}));
+    if ( poisons.length && poisons.every(Boolean) ) {
       const own = manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales});
-      definition = coatDefinition({...poison, id: own.id, costs: own.costs}, document, img);
+      // A coat spends one of its document's uses though dnd5e's enchantment spends none: they are its doses (a feat's,
+      // brewed by its other use), else applying it would be free and unlimited.
+      const costs = (pool && !own.costs.allOf.some(cost => cost.capability === pool.id))
+        ? {allOf: [...own.costs.allOf, {capability: pool.id, amount: 1}]} : own.costs;
+      definition = coatDefinition({...poisons[0], id: own.id, costs}, document, img,
+        (poisons.length > 1) ? poisons.map((poison, index) => ({poison, label: coated[index].name || poison.label})) : null);
+      // Its DC's ability fixed by the feat's increase (as Fey Touched's spells' ability): no part records it, so the pick is the player's.
+      if ( (poisons.length > 1) && /\bability (?:you )?increased (?:by|with) this feat\b/iu.test(plainText(document)) ) {
+        notes.push("coat: picking the save DC of the ability this feat increased is by hand");
+      }
     }
     const speedGrant = definition ? null : speedGrantDefinition({document, activity, system, spell, level, notes, pool, names, scales, img});
     // "unless you expend a Psionic Energy die to take it again": another way to pay for it, which its cost does not offer.
@@ -5228,6 +5261,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       predicate: {equals: {path: `reveal.fromBearer.${marked}`, value: true}}, data: {details: ["damage"], toBearer: true}});
     // A bonus to a spell cast through a chosen focus (focusSpellBonus: Alchemical Savant), gated on its cast option's tag.
     passive.push(...(focusSpellBonus(plainText(document), identifierOf(document))?.rules ?? []));
+    // Its damage of a type ignoring Resistance to it (a poisoner's): the feature's, beside any Actions (where no rule is read).
+    const ignored = ignoredResistanceOf(plainText(document));
+    if ( ignored ) (items.length ? retaliationTraits : passive).push({schemaVersion: 1, id: `${identifierOf(document) || "trait"}-ignore-resistance`,
+      type: "RollOutcome", data: {outcome: "ignore-resistance", domains: ["damage"], damageTypes: [ignored]}});
   }
   // A mode its text adds while a state its own Action opens lasts (rollModeAdds `gated`: Storm Rune's prophetic state): the
   // marker that self-targeted Action gives carries the status the offer waits for (`whileStatus`), no longer by hand.
@@ -10466,16 +10503,21 @@ function activationByHand(document, activity) {
  * An injury poison (2024): using it coats its user's weapon. The coat is an effect on its user for 1 minute whose
  * reaction, on its next weapon hit, makes the creature hit take the poison's save; the hit ends it (`endsWhen: "hits"`).
  * shortcut: any weapon hit delivers it, not only a Piercing or Slashing one; upgrade when a hit's damage types reach
- * its trigger.
+ * its trigger. `choices` (`[{poison, label}]`, two or more): one coat per poison, its effect kept by a required choice as
+ * it is used (a feat's save DC by Dexterity or by Intelligence).
  */
-function coatDefinition(definition, document, img) {
-  const {costs, range: _range, targeting: _targeting, ...poison} = definition;
-  const strike = {...poison, id: `${definition.id}:coat`, label: document.name, costs: {allOf: []}, range: {type: "special"},
-    targeting: {type: "single", required: true, count: 1}};
-  return {schemaVersion: 1, id: definition.id, label: document.name, costs, ...(definition.tags ? {tags: definition.tags} : {}),
-    range: {type: "self"}, targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: document.name, img,
-      duration: {value: 1, units: "minutes"}, endsWhen: "hits", ruleElements: [{schemaVersion: 1, id: "coat", type: "Trigger",
-        data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["weapon"]}, action: strike}}]}]};
+function coatDefinition(definition, document, img, choices=null) {
+  const coat = ({costs: _costs, range: _range, targeting: _targeting, ...poison}, index) => ({id: `effect-${index + 1}`, type: "effect",
+    name: document.name, img, duration: {value: 1, units: "minutes"}, endsWhen: "hits", ruleElements: [{schemaVersion: 1, id: "coat", type: "Trigger",
+      data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["weapon"]},
+        action: {...poison, id: `${definition.id}:coat${index ? `-${index + 1}` : ""}`, label: document.name, costs: {allOf: []},
+          range: {type: "special"}, targeting: {type: "single", required: true, count: 1}}}}]});
+  const effects = (choices ?? [{poison: definition}]).map(({poison}, index) => coat(poison, index));
+  return {schemaVersion: 1, id: definition.id, label: document.name, costs: definition.costs, ...(definition.tags ? {tags: definition.tags} : {}),
+    range: {type: "self"}, targeting: {type: "self"}, effects,
+    ...(choices ? {configuration: [{id: "coat", type: "select-one", label: document.name, required: true,
+      options: choices.map(({label}, index) => ({id: effects[index].id, label, value: effects[index].id})),
+      effects: [{type: "keepEffect", effectIds: effects.map(effect => effect.id)}]}]} : {})};
 }
 
 /**

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {censusNotes, convertActor, convertItem, foldAppliedEnchantments, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {censusNotes, convertActor, convertItem, foldAppliedEnchantments, ignoredResistanceOf, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements} from "../module/helpers/rule-elements.mjs";
@@ -1302,6 +1302,61 @@ test("an enchantment already applied to a stat block's weapon is the weapon's ow
   // Each attack's own +2 alone (its Versatile two-handed copy too): no enchantment rule for whoever holds it.
   assert.deepEqual(converted.items.map(item => (item.system.ruleElements ?? []).map(rule => [rule.id, rule.data.value])),
     [[["magic-attack", 2], ["magic-damage", 2]], [["magic-attack", 2], ["magic-damage", 2]]]);
+});
+
+test("a poisoner's dose applied to a weapon is a coat spending a dose, its save DC's ability picked as used; its poison ignores Resistance", () => {
+  assertReads(ignoredResistanceOf, {reads: [
+    {text: "When you make a damage roll that deals Acid damage, it ignores Resistance to Acid damage.", expected: "acid"},
+    {text: "when you make a damage roll that deals poison damage, it ignores resistance to poison damage", expected: "poison"}],
+  misses: [{text: "The blade ignores Resistance to Slashing damage."},
+    {text: "When you make a damage roll that deals Fire damage, it ignores Resistance to Cold damage."},
+    {text: "When you make a damage roll that deals Sonic damage, it ignores Resistance to Sonic damage."}]});
+  // Synthetic wording and dnd5e's shape: a brew refilling the feat's uses, an enchantment of two options each riding its save.
+  const save = (id, name, calculation) => passive("save", {_id: id, name, consumption: {targets: [{type: "activityUses", value: "1"}]},
+    uses: {spent: 0, max: "1", recovery: []}, target: {override: false, template: {}, affects: {count: "1", type: "creature"}},
+    damage: {onSave: "none", parts: [{number: 2, denomination: 8, types: ["poison"]}]}, save: {ability: "con", dc: {calculation, formula: ""}}});
+  const feat = text => doc("feat", "Test Venomcraft", "test-venomcraft", {uses: {max: "@prof", spent: 0, recovery: []}, description: {value: text},
+    activities: {
+      a: activity("utility", {_id: "actbrew00000000", name: "Brew", activation: {type: "hour", value: 1}, consumption: {targets: [{type: "itemUses", value: "-@prof"}]}}),
+      b: activity("enchant", {_id: "actapply0000000", name: "Apply Dose", activation: {type: "bonus"},
+        effects: [{_id: "venomdex00000000", riders: {activity: ["actsavedex00000"]}}, {_id: "venomint00000000", riders: {activity: ["actsaveint00000"]}}]}),
+      c: save("actsavedex00000", "Dose Save (Dexterity)", "dex"), d: save("actsaveint00000", "Dose Save (Intelligence)", "int")}},
+  [{_id: "venomdex00000000", name: "Dosed (Dex)", type: "enchantment", system: {changes: [{key: "name", value: ", Dosed", type: "add"}]}},
+    {_id: "venomint00000000", name: "Dosed (Int)", type: "enchantment", system: {changes: [{key: "name", value: ", Dosed", type: "add"}]}}]);
+  const potent = "<p>When you make a damage roll that deals Poison damage, it ignores Resistance to Poison damage.</p>";
+  const words = "<p>As a Bonus Action you may apply a poison dose to a weapon you hold. Struck by it, a creature must succeed on a "
+    + "Constitution saving throw or take 2d8 Poison damage and have the Poisoned condition until the end of your next turn.</p>";
+  const fixed = "<p>The DC adds the modifier of the ability increased by this feat.</p>";
+  const venom = convertItem(feat(potent + words + fixed));
+  const picked = "coat: picking the save DC of the ability this feat increased is by hand";
+  assert.ok(venom.notes.includes(picked), "the feat's own ability is the player's pick");
+  assert.equal(convertItem(feat(potent + words)).notes.includes(picked), false, "no note when the options are free");
+  const apply = actions(venom).find(item => item.name === "Test Venomcraft (Apply Dose)");
+  valid(apply);
+  const coat = apply.system.definition;
+  assert.deepEqual(coat.costs.allOf, [{capability: "bonus-action", amount: 1}, {capability: "test-venomcraft", amount: 1}], "a dose spent");
+  assert.deepEqual(coat.configuration[0].options.map(option => [option.label, option.value]),
+    [["Dose Save (Dexterity)", "effect-1"], ["Dose Save (Intelligence)", "effect-2"]]);
+  assert.deepEqual(coat.configuration[0].effects, [{type: "keepEffect", effectIds: ["effect-1", "effect-2"]}]);
+  const strikes = coat.effects.map(effect => effect.ruleElements[0].data);
+  assert.deepEqual(strikes.map(strike => [strike.event, strike.action.id, strike.action.save.dc.valueExpression.terms.at(-1).ability]),
+    [["attack.hit", "action:srd-test-venomcraft-apply-dose:coat", "agility"], ["attack.hit", "action:srd-test-venomcraft-apply-dose:coat-2", "intellect"]]);
+  assert.deepEqual(strikes[1].action.effects.map(effect => [effect.conditionId, effect.duration.expiry]), [["poisoned", "sourceTurnEnd"]]);
+  assert.deepEqual(coat.effects.map(effect => effect.endsWhen), ["hits", "hits"]);
+  assert.equal(venom.notes.some(note => note.includes("Dose Save")), false, "its saves are the coat's");
+  assert.deepEqual(venom.items.filter(item => item.type === "feature").map(item => item.system.ruleElements.map(rule => rule.data)),
+    [[{outcome: "ignore-resistance", domains: ["damage"], damageTypes: ["poison"]}]], "beside its Actions");
+  // Without the coating wording (or the potent sentence) the enchantment and saves stay as they were.
+  const plain = convertItem(feat("<p>As a Bonus Action you may etch a sigil onto a weapon you hold.</p>"));
+  assert.equal(actions(plain).find(item => item.name === "Test Venomcraft (Apply Dose)").system.definition.effects, undefined);
+  assert.ok(plain.notes.includes("\"Dose Save (Dexterity)\" is passive or triggered: not automated"));
+  assert.equal(plain.items.some(item => item.type === "feature"), false);
+  // 2014 wording with no enchantment: no use applies its dose, so its save stays by hand; its potent poison is the feature's.
+  const old = convertItem(doc("feat", "Test Venomcraft", "test-venomcraft", {description: {value: potent.toLowerCase() + words},
+    activities: {a: passive("save", {save: {ability: ["con"], dc: {calculation: "", formula: "14"}},
+      damage: {onSave: "half", parts: [{number: 2, denomination: 8, types: ["poison"]}]}})}}));
+  assert.deepEqual(old.items.map(item => [item.type, item.system.ruleElements.map(rule => rule.data.outcome)]), [["feature", ["ignore-resistance"]]]);
+  assert.ok(old.notes.some(note => note.includes("is passive or triggered")));
 });
 
 test("a template's later enchantment that only adds to its name is an add-on by hand, not a choice (Hammer of Thunderbolts)", () => {
