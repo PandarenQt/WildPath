@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createFoundryDying, deathSaveResult, dyingAfterChange, makesDeathSaves, stableRecovered} from "../module/adapters/foundry-v14-dying.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
 const damage = (from, amount, max=20) => ({type: "damage", from, to: Math.max(from - amount, 0), max, amount,
   overflow: Math.max(amount - from, 0)});
@@ -364,7 +365,7 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     const vault = {id: "golem-token", parent: {id: "vault"}};
     Object.assign(golem, {getActiveTokens: () => [], getDependentTokens: () => [vault]});
     await dying.afterPlans(golem, [hit({fire: 6, slashing: 3, cold: 0})]);
-    assert.deepEqual(dispatched, [["damage.taken", {damageTaken: {fire: true, slashing: true}}]]);
+    assert.deepEqual(dispatched, [["damage.taken", {damageTaken: {fire: true, slashing: true}, damageThisTurn: 9, damageBeforeThisTurn: 0}]]);
     assert.equal(tokens[0], vault, "at its own Token, on a Scene the GM is not viewing");
     const ogre = creature({type: "npc", health: 90});
     ogre.items = [];
@@ -377,7 +378,7 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     assert.equal(dispatched.length, 1, "nothing repeats on damage");
     ogre.effects = [dominated(true)];
     await dying.afterPlans(ogre, [hit({fire: 6})]);
-    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}}]);
+    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}, damageThisTurn: 6, damageBeforeThisTurn: 0}]);
     // A drop to 0 its zero-HP rule keeps it up from (Relentless Endurance) still took the damage.
     const orc = creature({type: "npc", health: 0});
     orc.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.taken"}}]}},
@@ -388,7 +389,43 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     await dying.afterPlans(orc, [{type: "durabilityDamage", plan: {...damage(2, 3), metadata: {damageResult: {byDamageType: {cold: 3}}}}}],
       {rescue: true});
     assert.equal(orc.system.resources.health.value, 1, "kept at 1 HP");
-    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {cold: true}}]);
+    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {cold: true}, damageThisTurn: 3, damageBeforeThisTurn: 0}]);
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test("damage.taken carries the damage its creature took this combat turn, and a threshold predicate answers only the hit reaching it", async () => {
+  const dispatched = [];
+  const previous = globalThis.game;
+  globalThis.game = {wildpath: {automation: {dispatch: async (type, data) => { dispatched.push([data.actor.uuid, data.data]); }}}};
+  try {
+    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], combat: {started: true, id: "fight", round: 1, turn: 0}};
+    const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false})});
+    const hit = byDamageType => ({type: "durabilityDamage", plan: {...damage(90, 9, 93), metadata: {damageResult: {byDamageType}}}});
+    const bearer = (uuid) => Object.assign(creature({type: "npc", health: 90}), {uuid, getActiveTokens: () => [], getDependentTokens: () => [],
+      items: [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.taken"}}]}}]});
+    const sliver = bearer("Actor.sliver");
+    const other = bearer("Actor.other");
+    await dying.afterPlans(sliver, [hit({fire: 8, slashing: 4})]);
+    await dying.afterPlans(other, [hit({cold: 15})]);
+    await dying.afterPlans(sliver, [hit({piercing: 10})]);
+    await dying.afterPlans(sliver, [hit({piercing: 5})]);
+    game.combat.turn = 1;
+    await dying.afterPlans(sliver, [hit({acid: 7})]);
+    const totals = dispatched.map(([uuid, data]) => [uuid, data.damageBeforeThisTurn, data.damageThisTurn]);
+    assert.deepEqual(totals, [["Actor.sliver", 0, 12], ["Actor.other", 0, 15], ["Actor.sliver", 12, 22], ["Actor.sliver", 22, 27],
+      ["Actor.sliver", 0, 7]], "each creature's own running total, started over on a new turn");
+    // The converter's threshold predicate (20 or more in one turn) holds on the second hit alone.
+    const crossed = {all: [{atLeast: {path: "event.data.damageThisTurn", value: 20}},
+      {not: {atLeast: {path: "event.data.damageBeforeThisTurn", value: 20}}}]};
+    assert.deepEqual(dispatched.filter(([uuid]) => uuid === "Actor.sliver")
+      .map(([, data]) => evaluatePredicate(crossed, {event: {data}}).ok), [false, true, false, false]);
+    // Outside combat each hit stands alone.
+    game.combat = null;
+    await dying.afterPlans(sliver, [hit({fire: 9})]);
+    await dying.afterPlans(sliver, [hit({fire: 9})]);
+    assert.deepEqual(dispatched.slice(-2).map(([, data]) => [data.damageBeforeThisTurn, data.damageThisTurn]), [[0, 9], [0, 9]]);
   } finally {
     globalThis.game = previous;
   }

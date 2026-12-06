@@ -6,6 +6,7 @@ import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.m
 import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.mjs";
 import { creatureToken, creatureTokens } from "./foundry-v14-creature-tokens.mjs";
 import { effectsFrom, endsOn, itemCounts } from "../helpers/effect-sources.mjs";
+import { combatTurnKey } from "../helpers/combat.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
@@ -103,6 +104,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * before its own Action's other steps; key the set by resolution if Actions overlapping that way shows in play.
      */
     const exhaustedByAction = new Set();
+    // The damage each listening creature took this combat turn, by Actor UUID (dispatchDamageTaken).
+    // shortcut: kept in memory, so a GM reload mid-turn starts the turn's total over; persist it if that shows in play.
+    const turnDamage = new Map();
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
     const isDead = (actor) => hasCondition(actor, "dead") || (deathSavesOf(actor).failures >= 3);
     const worldTime = () => Number(game.time?.worldTime) || 0;
@@ -254,6 +258,10 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * What a creature took, by type, for its own `damage.taken` automation triggers (a Flesh Golem's Aversion to Fire):
      * `event.data.damageTaken.<type>` is true for each type it took more than 0 of. Only a creature that has such a trigger,
      * or an effect whose save its damage repeats, is dispatched for, so every other hit costs nothing.
+     * `event.data.damageThisTurn` is all it took this combat turn, this hit included, and `damageBeforeThisTurn` what it took
+     * before this hit, so a Trigger can answer the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque
+     * Tooth: "If you take 20 or more damage in one turn": `atLeast` the one and not the other). Outside combat each hit is
+     * its own turn.
      */
     async function dispatchDamageTaken(actor, entry) {
         const listens = [...(actor.items ?? [])]
@@ -269,7 +277,14 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const types = Object.entries(taken).filter(([, amount]) => Number(amount) > 0).map(([type]) => type);
         if (!types.length)
             return;
-        await raise("damage.taken", actor, { damageTaken: Object.fromEntries(types.map(type => [type, true])) }, "Wild Path | A damage trigger failed");
+        const amount = types.reduce((sum, type) => sum + Number(taken[type]), 0);
+        const turn = combatTurnKey(game);
+        const recorded = turnDamage.get(actor.uuid);
+        const before = (turn && (recorded?.turn === turn)) ? recorded.amount : 0;
+        if (turn)
+            turnDamage.set(actor.uuid, { turn, amount: before + amount });
+        await raise("damage.taken", actor, { damageTaken: Object.fromEntries(types.map(type => [type, true])),
+            damageThisTurn: before + amount, damageBeforeThisTurn: before }, "Wild Path | A damage trigger failed");
     }
     /**
      * The health changes `plans` committed on `actor` (a condition's damage at turn start). With `rescue`, damage outside

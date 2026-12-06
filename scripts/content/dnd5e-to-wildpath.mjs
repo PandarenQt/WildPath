@@ -3861,6 +3861,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         initiativeRules.push(regurgitation);
         continue;
       }
+      // A save on the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque Tooth): automatic.
+      const thresholdSave = damageThresholdTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC,
+        creature, beasts});
+      if ( thresholdSave ) {
+        initiativeRules.push(thresholdSave);
+        allNotes.push(...notes);
+        continue;
+      }
       // A rider on its creature's own cast (Beguiling Magic, Protective Verses): automatic once that cast completes.
       const afterCast = castTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
         beasts});
@@ -12464,6 +12472,36 @@ function regurgitateTrigger({document, activity, system, spell, level, scales, p
   return {schemaVersion: 1, id: `regurgitate-${slugify(document.name)}`, type: "Trigger", data: {kind: "automation", event: "turn.ended",
     around: {on: "swallowed", threshold}, action: {schemaVersion: 1, id: definition.id, label: `${document.name}: Regurgitate`,
       costs: {allOf: []}, save: definition.save}}};
+}
+
+/**
+ * A save its own creature makes on the hit that brings its damage in one turn to a threshold (Tasha's Jagged Sliver of
+ * Tarrasque Tooth: "If you take 20 or more damage in one turn, you must succeed on a ... saving throw"): an automatic
+ * `damage.taken` Trigger whose predicate reads the dying adapter's running total (`damageThisTurn` at least N, and
+ * `damageBeforeThisTurn` not yet), its Action the passive save activity on itself with whatever that activity applies.
+ * Not a swallower's ("from a creature inside it": regurgitateTrigger). Null for any other activity or text.
+ */
+const DAMAGE_IN_ONE_TURN = /\btakes? (\d+) (?:or more damage|damage or more) (?:in|on) (?:one|a single) turn\b(?! from)/iu;
+export function readDamageInOneTurn(text) {
+  const threshold = Number(DAMAGE_IN_ONE_TURN.exec(text)?.[1]);
+  return (threshold > 0) ? threshold : null;
+}
+function damageThresholdTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts}) {
+  if ( activity?.type !== "save" ) return null;
+  const threshold = readDamageInOneTurn(activity.activation?.condition ?? "") ?? readDamageInOneTurn(plainText(document));
+  if ( !threshold ) return null;
+  const definition = convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC, creature, beasts,
+    names});
+  if ( !definition?.save ) return null;
+  if ( !definition.effects?.length && !definition.damage?.length ) notes.push(`"${activity.name || document.name}": what a failed save does is by hand`);
+  const path = "event.data";
+  return {schemaVersion: 1, id: `damage-threshold-${slugify(activity.name || document.name)}`, type: "Trigger", data: {kind: "automation",
+    event: "damage.taken", predicate: {all: [{atLeast: {path: `${path}.damageThisTurn`, value: threshold}},
+      {not: {atLeast: {path: `${path}.damageBeforeThisTurn`, value: threshold}}},
+      ...((document.system?.attunement === "required") ? [{not: {equals: {path: "owner.system.attunement", value: "required"}}}] : [])]},
+    action: {schemaVersion: 1, id: definition.id, label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      save: definition.save, ...(definition.damage?.length ? {damage: definition.damage} : {}),
+      ...(definition.effects?.length ? {effects: definition.effects} : {})}}};
 }
 
 /**

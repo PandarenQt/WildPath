@@ -853,6 +853,20 @@ is a `turn.started` trigger whose inline Action heals its creature. Its predicat
 
 A Regeneration that names none of these (the Tarrasque's kind) heals every turn.
 
+**Damage in one turn (2026-12-06, gap cluster `p-damage-threshold`).** The dying adapter's `damage.taken` event (sent
+only to a creature with a `damage.taken` Trigger or a save its damage repeats) carries, beside `damageTaken.<type>`,
+`damageThisTurn` (all it took this combat turn, this hit included: the hit's damage by type, after its adjustments) and
+`damageBeforeThisTurn` (what it took this turn before this hit). Outside combat each hit is its own turn. So "if you
+take 20 or more damage in one turn, you must succeed on a saving throw" is a Trigger on `damage.taken` with
+`predicate: {all: [{atLeast: {path: "event.data.damageThisTurn", value: 20}}, {not: {atLeast: {path:
+"event.data.damageBeforeThisTurn", value: 20}}}]}`, which answers only the hit that reaches 20, once per turn, and an
+Action holding the save on itself (Tasha's Jagged Sliver of Tarrasque Tooth). The converter's `damageThresholdTrigger`
+writes it for a passive save activity whose activation condition (else its text) says "take(s) N or more damage (or
+"N damage or more") in one (a single) turn", not one "from a creature inside it" (a swallower's: `on: "swallowed"`
+below); it keeps the effects and damage of the activity, and notes a failed save that applies nothing as by hand (the
+Sliver's murderous fury). shortcut: the running total lives in the active GM's memory, so a reload mid-turn starts it
+over. Not built: the Hydra's lost head (no save; a different mechanic).
+
 **Around its creature (2026-10-21).** `data.around: {radius, affects, on?, notSummoner?}` makes the Action reach the creatures in its
 creature's Emanation instead of the creature itself (`tokensAround` in `foundry-v14-auras.mts`, the aura coverage
 test). `affects` is `others` (everyone else) or `enemies` (the opposite disposition: "of its choice").
