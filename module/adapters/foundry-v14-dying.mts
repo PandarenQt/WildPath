@@ -310,20 +310,23 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
 
   /**
    * What a creature took, by type, for its own `damage.taken` automation triggers (a Flesh Golem's Aversion to Fire):
-   * `event.data.damageTaken.<type>` is true for each type it took more than 0 of. Only a creature that has such a trigger,
-   * or an effect whose save its damage repeats, is dispatched for, so every other hit costs nothing.
+   * `event.data.damageTaken.<type>` is true for each type it took more than 0 of. Only a creature that has such a trigger
+   * (on an Item or an effect), or an effect whose save its damage repeats, is dispatched for, so every other hit costs nothing.
    * `event.data.damageThisTurn` is all it took this combat turn, this hit included, and `damageBeforeThisTurn` what it took
    * before this hit, so a Trigger can answer the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque
    * Tooth: "If you take 20 or more damage in one turn": `atLeast` the one and not the other). Outside combat each hit is
    * its own turn.
    */
   async function dispatchDamageTaken(actor: DyingActor, entry: Data) {
+    const carriesTrigger = (owner: {system?: {ruleElements?: Data[]}}) => (owner.system?.ruleElements ?? [])
+      .some(rule => (rule.type === "Trigger") && ((rule.data as Data | undefined)?.event === "damage.taken"));
     const listens = [...((actor as unknown as {items?: Iterable<{system?: {active?: boolean; ruleElements?: Data[]}}>}).items ?? [])]
-      .some(item => (item.system?.active !== false) && (item.system?.ruleElements ?? [])
-        .some(rule => (rule.type === "Trigger") && ((rule.data as Data | undefined)?.event === "damage.taken")))
-      // An effect whose save its creature repeats as it takes damage (Dominate Person: the automation dispatcher).
-      || [...((actor as unknown as {effects?: Iterable<RepeatingEffect>}).effects ?? [])]
-        .some(effect => !effect.disabled && (effect.flags?.wildpath?.conditionEffect?.metadata?.repeatSave?.onDamage === true));
+      .some(item => (item.system?.active !== false) && carriesTrigger(item))
+      // An effect whose save its creature repeats as it takes damage (Dominate Person), or whose own Trigger answers it
+      // (Oil's burning): the automation dispatcher runs both.
+      || [...((actor as unknown as {effects?: Iterable<RepeatingEffect & {system?: {ruleElements?: Data[]}}>}).effects ?? [])]
+        .some(effect => !effect.disabled && ((effect.flags?.wildpath?.conditionEffect?.metadata?.repeatSave?.onDamage === true)
+          || carriesTrigger(effect)));
     if ( !listens ) return;
     const taken = ((entry.plan as {metadata?: {damageResult?: {byDamageType?: Record<string, number>}}} | undefined)
       ?.metadata?.damageResult?.byDamageType) ?? {};

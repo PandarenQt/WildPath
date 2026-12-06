@@ -55,6 +55,62 @@
           }
         }
       },
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Oil",
+          "img": "icons/consumables/potions/bottle-bulb-empty-glass.webp",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "oil-burning",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "damage.taken",
+                "endsEffect": true,
+                "predicate": {
+                  "equals": {
+                    "path": "event.data.damageTaken.fire",
+                    "value": true
+                  }
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:oil-burning",
+                  "label": "Oil",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "damage": [
+                    {
+                      "id": "extra",
+                      "expression": {
+                        "type": "constant",
+                        "value": 5
+                      },
+                      "damageType": "fire",
+                      "provenance": "additional"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          },
+          "saveOutcomePolicy": "failure"
+        }
+      ],
       "label": "Oil (Throw)"
     },
     "ruleElements": [
@@ -88,9 +144,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "rolled (save); what it does is by hand"
-        ]
+        "notes": []
       },
       "price": 0.1
     }

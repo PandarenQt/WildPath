@@ -9676,6 +9676,27 @@ function turnStartDamageRules(document, {spell, scales, notes, slotted=false, pr
   }).filter(Boolean);
 }
 
+/** "If the target takes Fire damage before the oil dries (after 1 minute), the target takes an extra 5 Fire damage" (Oil). */
+const EXTRA_ON_DAMAGE = /\bIf the target takes (\w+) damage before [^.(]*\(after (\d+) (round|minute|hour)s?\),? (?:the target|it) takes an extra (\d+) (\w+) damage\b/iu;
+
+/**
+ * A failed save's mark that burns once (EXTRA_ON_DAMAGE): the effect's `damage.taken` Trigger on that damage type, which
+ * ends its effect as it fires (`endsEffect`), so its own extra damage cannot fire it again, and deals the extra damage
+ * to its creature. Null for any other text or a damage type that is none.
+ */
+export function damageTakenRider(document, ownText) {
+  const [, taken, value, unit, amount, dealt] = EXTRA_ON_DAMAGE.exec(rolledText(ownText)) ?? [];
+  const [type, extra] = [taken, dealt].map(name => name?.toLowerCase());
+  if ( !DAMAGE_TYPES.includes(type) || !DAMAGE_TYPES.includes(extra) ) return null;
+  const slug = `${slugify(document.name)}-burning`;
+  return {duration: lastingDuration({value, units: unit.toLowerCase()}), rule: {schemaVersion: 1, id: slug, type: "Trigger",
+    data: {kind: "automation", event: "damage.taken", endsEffect: true,
+      predicate: {equals: {path: `event.data.damageTaken.${type}`, value: true}},
+      action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
+        targeting: {type: "self"}, damage: [{id: "extra", expression: {type: "constant", value: Number(amount)}, damageType: extra,
+          provenance: "additional"}]}}}};
+}
+
 /**
  * A damage activity's parts as the damage components of an Action its creature takes on itself later (each turn, every 10
  * minutes). Damage of no type ("loses 5 (1d10) Hit Points") is untyped. With `slotted` (a spell-slot choice), damage
@@ -14125,6 +14146,7 @@ const DROPS_HELD = /\bsaving throw or drop whatever it is holding\b/iu;
  * caster chose, not whatever its creature holds.
  */
 const HEATED_OBJECT = /\bmust succeed on an? (\w+) saving throw or drop the object if it can\. If it doesn[’']t drop the object, it has Disadvantage on attack rolls and ability checks until the start of your next turn\b/iu;
+const LIT_AREA = /\bIf lit\b[^.]*\bdeals \d+ \w+ damage to any creature that enters\b/iu;
 function heatedObject(definition, document, ownText, fixed, notes) {
   const said = definition.save ? null : HEATED_OBJECT.exec(plainText(ownText));
   const ability = ABILITY_NAMES[said?.[1].toLowerCase()];
@@ -14836,6 +14858,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // marker's own. A spell restoring its Hit Points ends it (ENDS_ON_SPELL_HEALING), a creature's Stanch Wound check is
     // its escape (holdMetadata, below); what else its text ends it with is by hand (noted).
     const wound = (lasting && (activity.type === "save")) ? turnStartDamageRules(document, {spell, scales, notes, slotted}) : [];
+    // A failure's mark that burns once on a damage type and is gone (Oil: damageTakenRider).
+    const rider = (!conditions.length && !taken && !damage.length && !lasting && !concentration) ? damageTakenRider(document, ownText) : null;
+    if ( rider ) effects.push({id: "effect-1", type: "effect", name: document.name, ...(document.img ? {img: document.img} : {}),
+      ruleElements: [rider.rule], duration: rider.duration, saveOutcomePolicy: "failure"});
     if ( lasting || (!conditions.length && concentration && !taken) ) effects.push({id: "effect-1", type: "effect", name: document.name,
       ...(document.img ? {img: document.img} : {}), ruleElements: wound, ...(lasting ? {duration: lasting} : {}), saveOutcomePolicy: "failure",
       ...(concentration ? {concentration: true} : {})});
@@ -14850,7 +14876,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     }
     else if ( effects.length ) {
       definition.effects = effects;
-      if ( !conditions.length || !FAILURE_TEXT_COMPLETE.has(knownIdentifier(document)) ) notes.push(conditions.length
+      if ( !rider && (!conditions.length || !FAILURE_TEXT_COMPLETE.has(knownIdentifier(document))) ) notes.push(conditions.length
         ? `save: a failure gives ${conditions.join(", ")} (its text); the rest is by hand`
         : (narrativeSave(document, activity) ? "save: a failure marks its creature (narrative)"
           : "save: a failure marks its creature only; what it does is by hand"));
@@ -14864,6 +14890,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
     {id: "drops", type: "item", item: "held", outcome: "drop", saveOutcomePolicy: "failure"}];
   const heated = (activity.type === "damage") ? heatedObject(definition, document, ownText, spellDC ?? creature?.spellDC, notes) : null;
   if ( heated ) Object.assign(definition, heated);
+  // "If lit, the oil burns ... and deals 5 Fire damage to any creature that enters the area or ends its turn there" (Oil's
+  // Douse Space): its damage is rolled as it is poured; the lit area's burning is by hand.
+  if ( (activity.type === "damage") && LIT_AREA.test(plainText(ownText)) ) notes.push(
+    "damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand");
   // A -1 that wears down its target's armor or weapon until it is gone (a Rust Monster's Antennae, an ooze's Pseudopod):
   // an item row (wearOf), on a failed save or a hit.
   const wear = (definition.save || definition.attack) ? wearOf(plainText(document)) : null;

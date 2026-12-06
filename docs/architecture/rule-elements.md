@@ -870,6 +870,17 @@ below); it keeps the effects and damage of the activity, and notes a failed save
 Sliver's murderous fury). shortcut: the running total lives in the active GM's memory, so a reload mid-turn starts it
 over. Not built: the Hydra's lost head (no save; a different mechanic).
 
+**A Trigger that ends its own effect (2026-12-06, leftover `oil-burning-trigger`).** An enabled non-condition effect
+carrying a `damage.taken` Trigger is dispatched for too, as an Item carrying one is. `data.endsEffect: true` on an
+automatic Trigger an effect carries deletes that effect as the Trigger fires, before its Action runs (an ordinary
+ending: its `effect.ended` Triggers run), so damage that Action deals cannot fire it again; an event that listed it
+before then (its deletion pending or done) finds it ending or gone and runs nothing. On an Item it does nothing; absent or false, the effect stays (every
+other Trigger). The zero-HP rescue's `zeroHp.endsEffect` is its own key, defaulting the other way. Oil: a failed save gives
+a 1-minute effect whose Trigger answers `damageTaken.fire`, ends the effect and deals 5 Fire to its creature. The
+converter's `damageTakenRider` writes it for a save whose text says "If the target takes <type> damage before ... (after N
+minutes/rounds/hours), the target (or it) takes an extra N <type> damage". A damage activity whose text says "If lit, ... deals N <type> damage to
+any creature that enters" (Oil's Douse Space) is noted: its damage is rolled as it is poured, its lit burning by hand.
+
 **Around its creature (2026-10-21).** `data.around: {radius, affects, on?, notSummoner?}` makes the Action reach the creatures in its
 creature's Emanation instead of the creature itself (`tokensAround` in `foundry-v14-auras.mts`, the aura coverage
 test). `affects` is `others` (everyone else) or `enemies` (the opposite disposition: "of its choice").

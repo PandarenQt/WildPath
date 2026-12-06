@@ -281,6 +281,31 @@ test("an effect that ends runs only its own effect.ended Triggers, on the active
   assert.equal(player.intents.length, 0);
 });
 
+test("endsEffect: an effect's Trigger deletes its effect before its Action runs; an entry listed before the deletion runs nothing; an Item's deletes nothing", async () => {
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const burning = id => ({id, type: "Trigger", data: {event: "damage.taken", endsEffect: true,
+    predicate: {equals: {path: "event.data.damageTaken.fire", value: true}},
+    action: {id: `action:${id}`, label: id, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}}}});
+  // Two Triggers on one effect: the second is listed with the first, before the first deletes their effect.
+  const oiled = {id: "oiled", type: "effect", name: "Oiled", disabled: false, system: {ruleElements: [burning("first"), burning("second")]}};
+  const charm = {id: "charm", type: "feature", name: "Charm", system: {ruleElements: [burning("item")]}};
+  const deleted = [];
+  const actor = {id: "pc", uuid: "Actor.pc", documentName: "Actor", items: [charm], effects: [oiled], statuses: new Set(),
+    getActiveTokens: () => [], getDependentTokens: () => [],
+    deleteEmbeddedDocuments: async (type, ids) => { deleted.push([type, ...ids]); actor.effects = actor.effects.filter(effect => !ids.includes(effect.id)); }};
+  const intents = [];
+  const resolveAction = async ({action}) => { intents.push(action.id); return {ok: true}; };
+  const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
+    resolveAction, logger: {warn() {}}});
+  await automation.dispatch("damage.taken", {actor, data: {damageTaken: {fire: true}}});
+  assert.deepEqual(intents, ["action:item", "action:first"], "the Item's runs; the effect's first runs once, its second finds it gone");
+  assert.deepEqual(deleted, [["ActiveEffect", "oiled"]], "only the effect is deleted, once");
+  intents.length = 0;
+  await automation.dispatch("damage.taken", {actor, data: {damageTaken: {fire: true}}});
+  assert.deepEqual([intents, deleted.length], [["action:item"], 1], "the Item's still answers, deleting nothing");
+});
+
 test("a status newly gained runs its creature's effect.applied Triggers matching it, on the active GM (Prone Deficiency)", async () => {
   const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   // Hand-written: a trait answering Prone (the converter's conditionGainedRoll shape, without its draw).

@@ -8661,11 +8661,12 @@ test("Potent Spellcasting (Improved Blessed Strikes): only with that option, and
  * GM's, +5 to Presence saves), stands 15 ft away and `far` 70 ft. `choose`: the Token its player picks for a `targetChoice`.
  * `follow`: the follow-ups run as the runtime runs them (actionCompletedFollowUps, not awaited; each kept in `followUps`);
  * `waitRoll`: awaited before each of its player's rolls. `configure` and `refine` answer its player's configuration and
- * target refinement prompts.
+ * target refinement prompts. `onCompleted(event, automation)`: awaited first on each completed Action, as the runtime's other
+ * afterCompleted steps (the dying adapter's afterResolution) run before its follow-ups.
  */
 async function afterCastFixture(t, {tags=["spell", "school:enchantment"], slot=true, slots=1, trigger, choose=null,
   policy="always", pools=[], prepare=null, definition=null, actions=[], playerTotal=10, logger=undefined, follow=false,
-  waitRoll=null, configure=null, refine=null}={}) {
+  waitRoll=null, configure=null, refine=null, onCompleted=null}={}) {
   const spell = definition ?? {schemaVersion: 1, id: "action:charm", label: "Charm", tags,
     costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}, ...(slot ? [{capability: "spell-slot.1", amount: 1}] : [])]},
     range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
@@ -8715,6 +8716,7 @@ async function afterCastFixture(t, {tags=["spell", "school:enchantment"], slot=t
     publishResult: post => { posted.push(post.resolutionId); },
     afterCompleted: async event => {
       completed.push(event);
+      await onCompleted?.(event, automation);
       if ( !follow ) return void await reportActionCompleted(event, {automation, fromUuid: tokenOf});
       followUps.push(actionCompletedFollowUps(event, {automation, fromUuid: tokenOf, onError: error => { throw error; }}));
       return followUps.at(-1);
@@ -8767,6 +8769,40 @@ test("action.completed: an automatic Trigger's cost and restore worked out from 
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
   const pool = id => sourceActor.system.pools.find(entry => entry.id === id)?.value;
   assert.deepEqual([pool("charges"), pool("ward")], [3, 2], "2 spent and 2 gained: the event reaches an automatic Trigger's Action");
+});
+
+test("damage.taken: an effect's own Trigger with endsEffect (Oil) burns once on Fire, ending its effect first, so its own Fire cannot set it off again", async t => {
+  const burning = {schemaVersion: 1, id: "burning", type: "Trigger", data: {event: "damage.taken", endsEffect: true,
+    predicate: {equals: {path: "event.data.damageTaken.fire", value: true}},
+    action: {schemaVersion: 1, id: "action:burning", label: "Burning", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      damage: [{id: "burn", expression: {type: "constant", value: 5}, damageType: "fire", provenance: "feature-base"}]}}};
+  const bolt = damageType => ({schemaVersion: 1, id: "action:bolt", label: "Bolt", tags: ["spell"],
+    costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "bolt", expression: {type: "constant", value: 1}, damageType, provenance: "spell-base"}]});
+  const previous = globalThis.game;
+  t.after(() => { globalThis.game = previous; });
+  for ( const [damageType, health, left] of [["fire", 24, []], ["cold", 29, ["oiled"]]] ) {
+    let dying = null;
+    const deleted = [];
+    const {record, targetActor} = await afterCastFixture(t, {definition: bolt(damageType), slot: false, trigger: {event: "turn.started"},
+      prepare: ({game, targetActor: oiled}) => {
+        oiled.effects = [{id: "oiled", name: "Oiled", system: {ruleElements: [burning]}}];
+        oiled.deleteEmbeddedDocuments = async (type, ids) => {
+          deleted.push([type, ...ids]);
+          oiled.effects = oiled.effects.filter(effect => !ids.includes(effect.id));
+        };
+        dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false})});
+      },
+      onCompleted: (event, automation) => {
+        globalThis.game = {wildpath: {automation}};
+        return dying.afterResolution(event);
+      }});
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    assert.equal(targetActor.system.resources.health.value, health, `${damageType}: the bolt's 1, and 5 more only on Fire, once`);
+    assert.deepEqual(targetActor.effects.map(effect => effect.id), left, `${damageType}: the effect ends only as it burns`);
+    assert.deepEqual(deleted, (damageType === "fire") ? [["ActiveEffect", "oiled"]] : []);
+  }
 });
 
 test("action.completed: after its creature's own cast, its Trigger acts on the creature its player picks, which rolls its own save", async t => {

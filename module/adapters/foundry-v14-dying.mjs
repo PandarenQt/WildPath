@@ -257,20 +257,23 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     }
     /**
      * What a creature took, by type, for its own `damage.taken` automation triggers (a Flesh Golem's Aversion to Fire):
-     * `event.data.damageTaken.<type>` is true for each type it took more than 0 of. Only a creature that has such a trigger,
-     * or an effect whose save its damage repeats, is dispatched for, so every other hit costs nothing.
+     * `event.data.damageTaken.<type>` is true for each type it took more than 0 of. Only a creature that has such a trigger
+     * (on an Item or an effect), or an effect whose save its damage repeats, is dispatched for, so every other hit costs nothing.
      * `event.data.damageThisTurn` is all it took this combat turn, this hit included, and `damageBeforeThisTurn` what it took
      * before this hit, so a Trigger can answer the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque
      * Tooth: "If you take 20 or more damage in one turn": `atLeast` the one and not the other). Outside combat each hit is
      * its own turn.
      */
     async function dispatchDamageTaken(actor, entry) {
+        const carriesTrigger = (owner) => (owner.system?.ruleElements ?? [])
+            .some(rule => (rule.type === "Trigger") && (rule.data?.event === "damage.taken"));
         const listens = [...(actor.items ?? [])]
-            .some(item => (item.system?.active !== false) && (item.system?.ruleElements ?? [])
-            .some(rule => (rule.type === "Trigger") && (rule.data?.event === "damage.taken")))
-            // An effect whose save its creature repeats as it takes damage (Dominate Person: the automation dispatcher).
+            .some(item => (item.system?.active !== false) && carriesTrigger(item))
+            // An effect whose save its creature repeats as it takes damage (Dominate Person), or whose own Trigger answers it
+            // (Oil's burning): the automation dispatcher runs both.
             || [...(actor.effects ?? [])]
-                .some(effect => !effect.disabled && (effect.flags?.wildpath?.conditionEffect?.metadata?.repeatSave?.onDamage === true));
+                .some(effect => !effect.disabled && ((effect.flags?.wildpath?.conditionEffect?.metadata?.repeatSave?.onDamage === true)
+                || carriesTrigger(effect)));
         if (!listens)
             return;
         const taken = (entry.plan

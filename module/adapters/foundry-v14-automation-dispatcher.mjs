@@ -409,7 +409,9 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
                 // `runsFor`: the Item its Action runs for (runAuthorityAction's `item`), the Action Item it names or else its owner.
                 owner, runsFor: actionItem ?? owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every),
                 // `actsFor`: the related creature (RELATED_CREATURES) its Action runs as instead of its own (dispatch).
-                actsFor: (typeof data.actsFor === "string") ? data.actsFor : null }] : [];
+                actsFor: (typeof data.actsFor === "string") ? data.actsFor : null,
+                // `endsEffect`: an effect's Trigger ends that effect as it fires, before its Action runs (dispatch).
+                endsEffect: data.endsEffect === true }] : [];
     }));
 }
 /**
@@ -448,6 +450,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
     let sequence = 0;
     // A swallower's Hit Points as each creature it swallowed starts its turn (`on: "swallowed"`), by swallower and creature.
     const swallowerHealth = new Map();
+    // The effects an `endsEffect` Trigger is deleting (`<actor uuid>:<effect id>`).
+    const ending = new Set();
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
     /**
      * `tags` and `targets` are the event's (an `action.completed`'s Action: its tags, its targets), which a Trigger's
@@ -474,7 +478,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         // An Emanation on a turn event is a lasting aura, which gives no cover (Q37); one on another event (a death burst) is
         // an instant area, which keeps it from its creature (Q103 default), as do the swallowed and the held.
         const lastingAura = (around) => Boolean(around?.radius) && ["turn.started", "turn.ended"].includes(type);
-        for (const { id, definition, label, policy, around, owner, runsFor, carryKey, every, actsFor } of automationTriggers(actor, event, contextOf(), owners, token)) {
+        for (const { id, definition, label, policy, around, owner, runsFor, carryKey, every, actsFor, endsEffect } of automationTriggers(actor, event, contextOf(), owners, token)) {
             if (["others", "swallowed"].includes(String(around?.on)))
                 continue;
             // One acting for a related creature (`actsFor`: "giver", the creature that grafted its own as that one dies) runs as
@@ -520,6 +524,20 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                         : [own];
             if (!acted.length)
                 continue;
+            // One that ends its own effect (`endsEffect`: Oil's extra Fire, "and the oil is gone") does so before its Action's
+            // damage lands, so that damage cannot fire it again; a second event that listed it before then finds it ending or
+            // gone and runs nothing. Not an Item's, nor one an ended effect's own dispatch (`owners`) runs.
+            if (endsEffect && !owners && ![...(actor.items ?? [])].includes(owner)) {
+                if (ending.has(`${actor.uuid}:${owner.id}`) || ![...(actor.effects ?? [])].includes(owner))
+                    continue;
+                ending.add(`${actor.uuid}:${owner.id}`);
+                try {
+                    await actor.deleteEmbeddedDocuments?.("ActiveEffect", [owner.id]);
+                }
+                finally {
+                    ending.delete(`${actor.uuid}:${owner.id}`);
+                }
+            }
             let runs = 1;
             if (type === TIME_ELAPSED) {
                 // Once per interval the time covered, counting on from what earlier time changes left over (its owner's

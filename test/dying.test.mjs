@@ -379,6 +379,15 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     ogre.effects = [dominated(true)];
     await dying.afterPlans(ogre, [hit({fire: 6})]);
     assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}, damageThisTurn: 6, damageBeforeThisTurn: 0}]);
+    // An effect carrying its own damage.taken Trigger (Oil's burning) listens too; a disabled one does not.
+    const oiled = {system: {ruleElements: [{type: "Trigger", data: {event: "damage.taken", endsEffect: true}}]}};
+    const heard = dispatched.length;
+    ogre.effects = [{...oiled, disabled: true}];
+    await dying.afterPlans(ogre, [hit({fire: 4})]);
+    assert.equal(dispatched.length, heard, "a disabled effect's Trigger is not heard");
+    ogre.effects = [oiled];
+    await dying.afterPlans(ogre, [hit({fire: 4})]);
+    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}, damageThisTurn: 4, damageBeforeThisTurn: 0}]);
     // A drop to 0 its zero-HP rule keeps it up from (Relentless Endurance) still took the damage.
     const orc = creature({type: "npc", health: 0});
     orc.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.taken"}}]}},

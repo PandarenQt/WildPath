@@ -1052,13 +1052,13 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Octopus | actors24 | Octopus (5 items) | Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand |
 | Ogre | actors24 | Ogre (3 items) | — |
 | Ogre Zombie | actors24 | Ogre Zombie (3 items) | — |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | rolled (save); what it does is by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | rolled (save); what it does is by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | rolled (save); what it does is by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | rolled (save); what it does is by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | rolled (save); what it does is by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | rolled (save); what it does is by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | rolled (save); what it does is by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
 | Oil of Etherealness | equipment24 | Oil of Etherealness (automated) | — |
 | Oil of Sharpness | equipment24 | Oil of Sharpness (Apply Oil to Weapon) (automated), Oil of Sharpness (Apply Oil to Ammunition) (automated) | — |
 | Oil of Slipperiness | equipment24 | Oil of Slipperiness: Freedom of Movement (automated), Oil of Slipperiness: Grease (automated) | activation: 10 minute is not an action-economy cost; cast: its 8 hours (its text) is by hand; it lasts as the spell does |

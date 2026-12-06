@@ -668,7 +668,7 @@
     "Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand"
   ],
   "Oil [8dJcpxveaFEzjK5C]": [
-    "rolled (save); what it does is by hand"
+    "damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand"
   ],
   "Oil of Slipperiness [dmgOilOfSlipperi]": [
     "activation: 10 minute is not an action-economy cost",

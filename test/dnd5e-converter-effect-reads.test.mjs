@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {compelRules, convertItem, corpseEscape, droppedStable, elapsedSave, heldDeathHeal, summonDamageTypes, summonMarkDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, summonDamageTypes, summonMarkDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -394,13 +394,60 @@ test("R8a: Phantasmal Force's cast is one creature, its marker a status, and its
   for ( const item of result.items ) valid(item.system.definition);
 });
 
-test("R8a: a never-placed square on a space (Oil's Douse Space) stays an area", () => {
-  const oil = convertItem({_id: id("Oil"), name: "Oil", type: "consumable", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD,
-    identifier: "oil", description: {value: "<p>You can douse a 5-foot-square area.</p>"}, activities: {
+test("R8a: a never-placed square on a space (Oil's Douse Space) stays an area; one that burns only once lit is noted", () => {
+  const douse = text => convertItem({_id: id("Oil"), name: "Oil", type: "consumable", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD,
+    identifier: "oil", description: {value: text}, activities: {
       d: activity("actdouse00000000", "damage", {name: "Douse Space", activation: {type: "action", override: false}, range: {units: "ft", value: "5"},
         target: {override: false, prompt: false, template: {type: "square", size: "5", units: "ft"}, affects: {type: "space", count: "1"}},
         damage: d6(["fire"])})}}});
+  const oil = douse("<p>You can douse a 5-foot-square area.</p>");
   assert.deepEqual(oil.items.find(item => item.type === "action").system.definition.area, {shape: "cube", size: {value: 5, unit: "ft"}});
+  const lit = note => note.includes("burns only once lit");
+  assert.ok(!oil.notes.some(lit), "no lighting in its text: no note");
+  // Our own wording: a puddle that burns for a while once set alight.
+  const puddle = douse("<p>Spill the flask over a 5-foot square. If lit, the puddle flares for a round and deals 4 Fire damage to any"
+    + " creature that enters the square or ends its turn in it.</p>");
+  assert.ok(puddle.notes.some(lit), "its lit burning is by hand, its damage rolled as poured");
+});
+
+// Our own wording, in Oil's shape: a failure coats its creature, and the first hit of one damage type burns once more.
+const TAR = "<p>Hurl the flask at a creature within 20 feet. It makes a Dexterity saving throw or is coated in tar. If the target"
+  + " takes Fire damage before the tar sets (after 2 minutes), the target takes an extra 3 Fire damage from the blazing tar.</p>";
+const burning = (amount, extra, type="fire") => ({schemaVersion: 1, id: "tar-flask-burning", type: "Trigger", data: {kind: "automation",
+  event: "damage.taken", endsEffect: true, predicate: {equals: {path: `event.data.damageTaken.${type}`, value: true}},
+  action: {schemaVersion: 1, id: "action:tar-flask-burning", label: "Tar Flask", costs: {allOf: []}, range: {type: "self"},
+    targeting: {type: "self"}, damage: [{id: "extra", expression: {type: "constant", value: amount}, damageType: extra, provenance: "additional"}]}}});
+
+test("a failed save's mark that burns once on a damage type (Oil): an effect whose damage.taken Trigger ends it and deals the extra", () => {
+  const read = text => damageTakenRider({name: "Tar Flask"}, {system: {description: {value: text}}});
+  assertReads(read, {reads: [
+    {name: "Oil's shape", text: TAR, expected: {duration: {value: 2, units: "minutes"}, rule: burning(3, "fire")}},
+    {name: "its own damage of another type, in rounds", text: "<p>If the target takes Cold damage before the frost melts (after 3 rounds), it"
+      + " takes an extra 4 Thunder damage.</p>", expected: {duration: {value: 3, units: "rounds"}, rule: burning(4, "thunder", "cold")}},
+    {name: "dnd5e's inline damage", text: "<p>If the target takes Fire damage before the tar sets (after 2 minutes), the target takes an extra"
+      + " [[/damage 3 type=fire]] damage.</p>", expected: {duration: {value: 2, units: "minutes"}, rule: burning(3, "fire")}}],
+  misses: [
+    {name: "no trigger, only extra damage", text: "<p>The target takes an extra 5 Fire damage from burning oil.</p>"},
+    {name: "a type that is none", text: "<p>If the target takes Shadow damage before the gloom lifts (after 1 minute), it takes an extra 2"
+      + " Shadow damage.</p>"},
+    {name: "no time it lasts", text: "<p>If the target takes Fire damage before it washes off, it takes an extra 5 Fire damage.</p>"}]});
+
+  const flask = text => convertItem({_id: id("Tar Flask"), name: "Tar Flask", type: "consumable", img: "icons/svg/item-bag.svg", effects: [],
+    system: {source: SRD, identifier: "tar-flask", description: {value: text}, activities: {
+      t: activity("actthrow00000000", "save", {name: "Throw", activation: {type: "action", override: false}, range: {units: "ft", value: "20"},
+        target: {override: false, template: {}, affects: {type: "creature", count: "1"}},
+        save: {ability: ["dex"], dc: {calculation: "", formula: "13"}}})}}});
+  const converted = flask(TAR);
+  const action = converted.items.find(item => item.type === "action");
+  valid(action.system.definition);
+  assert.deepEqual(action.system.definition.effects, [{id: "effect-1", type: "effect", name: "Tar Flask", img: "icons/svg/item-bag.svg",
+    ruleElements: [burning(3, "fire")], duration: {value: 2, units: "minutes"}, saveOutcomePolicy: "failure"}]);
+  assert.deepEqual(action.flags.wildpath.conversion.notes, []);
+  // Without the burning sentence the failure still only rolls, by hand.
+  const plain = flask("<p>Hurl the flask at a creature within 20 feet. It makes a Dexterity saving throw or is coated in tar.</p>")
+    .items.find(item => item.type === "action");
+  assert.equal(plain.system.definition.effects, undefined);
+  assert.deepEqual(plain.flags.wildpath.conversion.notes, ["rolled (save); what it does is by hand"]);
 });
 
 const QUIVERING = "<p>When you hit a creature with an Unarmed Strike, you can expend 4 Focus Points to start these imperceptible vibrations,"
