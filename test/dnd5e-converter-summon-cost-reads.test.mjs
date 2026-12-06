@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertActor} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {commandedActions} from "../module/adapters/foundry-v14-summons.mjs";
 
 // Gap-analysis G2 read-summon-cost: what a summoned creature's feature costs its summoner. Synthetic documents in dnd5e's
 // shape (the newer activities and the older, pre-activity data); all wording is our own.
@@ -51,6 +52,23 @@ test("an object its summoner activates: each feature doing something is its summ
   assert.match(note, /the minimum of \+1 on its summoner's modifier/);
   assert.match(note, /the objects it ignites are by hand$/);
   assert.ok(!creature("tSomeConstruct00", [older("Bolt", {})]).notes.some(note => note.startsWith("activation:")));
+});
+
+test("an activated object's feature summoned as a commanded summon is charged once: its summoner's Bonus Action, never also an Action", () => {
+  // Checkpoint 7 judged this by reading only: summon.controllerCosts (COMMANDED_SUMMON) must not add a second charge to a
+  // feature ACTIVATED already made its summoner's (summoner-paid, costing the object nothing).
+  const cannon = creature("tcoeArtForceBall", [older("Bolt", {})]);
+  const bolt = actionsOf(cannon)[0];
+  assert.deepEqual([bolt.system.definition.costs, bolt.system.definition.controllerCosts], [{allOf: []}, BONUS]);
+  const asSummoned = {items: actionsOf(cannon).map(item => ({id: item._id, type: item.type, system: item.system}))};
+  assert.deepEqual(commandedActions(asSummoned, BONUS), [], "an Action its summoner already pays for keeps its own terms");
+  assert.deepEqual(commandedActions(asSummoned, {allOf: [{capability: "action", amount: 1}]}), []);
+  // The same feature with its own Action (not activated) is the one a command charges, once.
+  const own = creature("tSomeConstruct00", [older("Bolt", {activation: {type: "action", cost: 1}})]);
+  const ownSummoned = {items: actionsOf(own).map(item => ({id: item._id, type: item.type, system: item.system}))};
+  const [update] = commandedActions(ownSummoned, BONUS);
+  assert.deepEqual([update["system.definition"].costs, update["system.definition"].controllerCosts],
+    [{allOf: [{capability: "action", amount: 1}]}, BONUS]);
 });
 
 test("a feature its summoner's Bonus Action uses (dnd5e's \"Bonus Action used by summoner\") is read in older data and on an attack", () => {

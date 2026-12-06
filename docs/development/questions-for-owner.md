@@ -10,6 +10,10 @@ Answer inline (or in the vault's decisions list), and the next session acts on t
 - **Owner decision 2026-11-16.** As a general rule, each summon acts on its own turn at its own initiative. The caster-turn movement granted by Flaming Sphere and the 2024 Conjure Animals pack follows Q33.
 - **Owner decision 2026-11-16 (scope of the summon rule).** Every summon that acts rolls its own initiative, including summons whose text says it "shares your Initiative count" or "takes its turn immediately after yours" (Summon Dragon, Giant Insect, Animate Objects, Bag of Tricks, elemental items). Exception: a controlled mount (Find Steed) keeps its rider's turn. A summon that never acts (Mage Hand, Floating Disk, Arcane Eye, sensors, illusions) gets no combat turn.
 
+## Rituals (gap framework 4)
+
+- **Owner decision 2026-12-06.** A spell tagged `ritual` cast without a slot outside combat is intended and unlimited by design (classes-and-spellcasting.md "Cast options"). It is not an exploit; do not flag it as one.
+
 ## Open
 
 ### Q1. Should a second client logged in as the same GM be refused? (2026-10-31)
