@@ -3970,12 +3970,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       continue;
     }
     // Monster spellcasting (G4): a cast activity is its spell, at the activity's cost and uses rather than a slot.
-    if ( activity.type === "cast" ) {
-      const cast = castSpell({document, activity, system, notes, pool, options: {scales, pack, saveDC, names, creature, book, images, spells,
-        creatures, forms, beasts, tables, rollTables, castNotes}});
+    const copied = chargedSpellCopy(document, activity, spells, names);
+    if ( (activity.type === "cast") || copied ) {
+      const cast = castSpell({document, activity: copied ?? activity, system, notes, pool, options: {scales, pack, saveDC, names, creature, book,
+        images, spells, creatures, forms, beasts, tables, rollTables, castNotes, restRules: initiativeRules}});
       if ( cast ) {
         items.push(...cast);
-        made.set(listed._id, cast[0]);
+        if ( cast[0] ) made.set(listed._id, cast[0]);
         allNotes.push(...notes);
         continue;
       }
@@ -9368,10 +9369,12 @@ function missingTeleport(document, activities) {
 }
 
 /**
- * 2014 spells a 2024 item still casts by their old compendium id, as their 2024 SRD id (a Rod of Alertness's Detect Evil
- * and Good).
+ * 2014 spells an item still casts by their old compendium id with no label to name them, as their 2024 SRD id (a Rod of
+ * Alertness's Detect Evil and Good; the Crook of Rao's Banishment, Beacon of Hope and Mass Cure Wounds; the Reveler's
+ * Concertina's Irresistible Dance, its link an embed and its activity's name misspelled).
  */
-const LEGACY_SPELLS = Object.freeze({Mzh95utKDPIrjiH8: "phbsplDetectEvil"});
+const LEGACY_SPELLS = Object.freeze({Mzh95utKDPIrjiH8: "phbsplDetectEvil", pxpb2eOB6bv4phAf: "phbsplBanishment",
+  ZU9d6woBdUP8pIPt: "phbsplBeaconofHo", Pyzmm8R7rVsNAPsd: "phbsplMassCureWo", TfRzwEgBHHkCc6Ql: "phbsplOttosIrres"});
 
 /**
  * The 2024 spell among `spells` with `name` (slugified: "protection from evil and good"), or null: what a 2014
@@ -9426,6 +9429,28 @@ function targetName(target, names) {
 }
 
 /**
+ * A consumable copy of a spell that another item's charges pay for (Tasha's "Beacon of Hope (1 charge)", whose one activity,
+ * a utility or a heal with no healing of its own, spends the Crook of Rao's uses): a cast of the 2024 spell its name gives
+ * without its parentheses, at that cost. Null for any other activity, when no converted spell has that name, and when an
+ * item it spends is not among `names` (its cost would be lost, the spell free).
+ */
+function chargedSpellCopy(document, activity, spells, names={}) {
+  const targets = activity.consumption?.targets ?? [];
+  if ( (document.type !== "consumable") || (activity.type === "cast") || (Object.keys(document.system?.activities ?? {}).length !== 1)
+    || !targets.length || !targets.every(target => (target.type === "itemUses") && target.target && targetName(target.target, names)) ) return null;
+  const spell = spell2024Named(spells, String(document.name ?? "").replace(/\s*\([^)]*\)$/u, ""));
+  return spell ? {...activity, type: "cast", spell: {uuid: spell._id, level: spell.system?.level}} : null;
+}
+
+/** `value` with each save DC worked out from the creature that gave it (`fromSource` with a `valueExpression`) as `dc`. */
+function fixedSourceDC(value, dc) {
+  if ( Array.isArray(value) ) return value.map(entry => fixedSourceDC(entry, dc));
+  if ( !value || (typeof value !== "object") ) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key,
+    ((key === "dc") && entry?.fromSource && entry.valueExpression) ? {value: dc} : fixedSourceDC(entry, dc)]));
+}
+
+/**
  * A cast activity (a monster's Spellcasting, an item's spell) as its spell's Action: the spell converted with the
  * creature's own save DC and casting ability, at the activity's cost and uses, with no spell slot. Null when the
  * spell is not among `spells`, so the activity stays a manual Action.
@@ -9439,12 +9464,9 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     notes.push("cast: its spell was not found among the converted spells");
     return null;
   }
-  // A spell cast as a rest finishes (Human Molar's Sanctuary) is no Action: as one it would be free and unlimited.
-  const restCast = pick(activity, system, "activation").type;
-  if ( ["shortRest", "longRest"].includes(restCast) ) {
-    notes.push(`cast: ${spellDocument.name} is cast as a ${restCast} finishes, which is by hand`);
-    return null;
-  }
+  // A spell cast as a rest finishes (Human Molar's Sanctuary) is no Action, as one it would be free and unlimited: an
+  // automatic Trigger as that rest completes (below).
+  const restCast = ["shortRest", "longRest"].find(type => type === pick(activity, system, "activation").type) ?? null;
   const casting = ABILITY_MAP[activity.spell?.ability] ?? options.creature?.castingAbility ?? null;
   const creature = options.creature && casting
     ? {...options.creature, spellDC: options.creature.saveDC?.(Object.keys(ABILITY_MAP).find(key => ABILITY_MAP[key] === casting))?.value
@@ -9452,8 +9474,11 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   // A magic item's own save DC ("Wand of Fireballs: DC 15"), else its user's spell save DC.
   const challenge = activity.spell?.challenge;
   // dnd5e leaves some items' DC out of their cast activity (Demonomicon of Iggwilv); its text gives it ("spells (save DC 20)").
+  // Or an inline save after its spell's link ("casts @UUID[...]{sanctuary}, [[/save ability=wisdom dc=18]], on you").
   const fixedDC = challenge?.override ? number(challenge.save)
-    : (options.creature ? null : number(/\(save DC (\d+)\)/i.exec(plainText(document))?.[1]));
+    : (options.creature ? null : number(/\(save DC (\d+)\)/i.exec(plainText(document))?.[1]
+      ?? (linked ? new RegExp(`@UUID\\[[^\\]]*\\.Item\\.${linked}\\][^.]*?\\[\\[/save\\b[^\\]]*\\bdc=(\\d+)`, "i")
+        .exec(String(document.system?.description?.value ?? ""))?.[1] : null)));
   const converted = convertItem(spellDocument, {...options, creature, spellDC: fixedDC, licensed: () => true});
   const action = converted.items?.find(item => item.type === "action");
   if ( !action ) return null;
@@ -9492,6 +9517,12 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const {timed} = gainOf(action);
   if ( lasts && (textRounds !== spellRounds) && !timed ) {
     notes.push(`cast: its ${lasts[1]} ${lasts[2].toLowerCase()}${(lasts[1] === "1") ? "" : "s"} (its text) is by hand; it lasts as the spell does`);
+  }
+  // One its cast activity gives a lasting spell instead (the Human Molar's Sanctuary, a Vampire's Charm Person, for 24 hours)
+  // is by hand too; an instant spell's (a Cape of the Mountebank's 1 round of smoke) is not the spell's.
+  const length = activity.duration?.override ? {value: number(activity.duration.value) ?? 0, units: activity.duration.units} : null;
+  if ( !lasts && spellRounds && length?.value && ROUNDS[length.units] && ((length.value * ROUNDS[length.units]) !== spellRounds) ) {
+    notes.push(`cast: its ${length.value} ${length.units}${(length.value === 1) ? "" : "s"} (its activity) is by hand; it lasts as the spell does`);
   }
   const base = baseDefinition({document, activity: paying, system, spell: false, notes, pool: itemPool, names: options.names ?? {},
     scales: options.scales ?? {}});
@@ -9582,6 +9613,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
       sink.push(`cast: "${options.creature ? `${named} (${limit})` : named}" is the whole spell; its limit is by hand`);
     }
     if ( definition.attack && casting ) definition.attack = {...definition.attack, ability: casting};
+    // An item's own DC is also the one its spell's effects ask at their caster's (`fromSource`: Sanctuary's Warded ward).
+    if ( (fixedDC != null) && definition.effects ) definition.effects = fixedSourceDC(definition.effects, fixedDC);
     return definition;
   };
   const definition = castOf(action, `${base.id}-${slugify(spellDocument.name)}`, name, notes);
@@ -9625,6 +9658,21 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     configuration: rule.data.action.configuration.map(choice => (choice.fromCast
       ? {...choice, options: (choice.options ?? []).filter(option => option.value === castAt)} : choice))}}} : rule);
   const triggers = spellAction => (spellAction.system.ruleElements ?? []).filter(rule => rule.type === "Trigger").map(atCast);
+  // Cast as a rest completes: its spell's one Action as an automatic Trigger on that rest, among the item's automatic rules
+  // (options.restRules), its pools beside it. A spell with other Actions or Triggers, or one aimed at a creature or a place
+  // (an automatic Trigger runs on its own creature), stays by hand, with nothing in its stead.
+  if ( restCast ) {
+    if ( others.length || followUps.length || triggers(action).length || !options.restRules || !runsUnaimed(definition) ) {
+      notes.push(`cast: ${spellDocument.name} is cast as a ${restCast} finishes, which is by hand`);
+      return [];
+    }
+    notes.splice(0, notes.length, ...notes.filter(note => note !== `activation: ${restCast} is not an action-economy cost`));
+    const economy = ["action", "bonus-action", "reaction"];
+    options.restRules.push(...[itemPool?.rule, pool?.rule, ...spellPools].filter(Boolean), {schemaVersion: 1, id: `${slugify(name)}-rest-cast`,
+      type: "Trigger", data: {kind: "automation", event: "rest.completed", predicate: {equals: {path: "event.data.restType", value: restCast}},
+        action: {...definition, costs: {...definition.costs, allOf: (definition.costs?.allOf ?? []).filter(cost => !economy.includes(cost.capability))}}}});
+    return [];
+  }
   return [{_id: id, _key: `!items!${id}`, name, type: "action",
     img: kept(spellDocument.img, options.images ?? ["icons/"]) ?? action.img,
     system: {active: true, description: action.system.description, definition, ruleElements: [itemPool?.rule, pool?.rule, ...spellPools,

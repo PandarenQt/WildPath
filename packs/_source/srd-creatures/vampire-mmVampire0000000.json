@@ -640,7 +640,9 @@
             "castBy": "Charm"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "cast: its 24 hours (its activity) is by hand; it lasts as the spell does"
+            ]
           }
         }
       }
@@ -1305,7 +1307,8 @@
       "conversion": {
         "notes": [
           "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
-          "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest",
+          "Charm: cast: its 24 hours (its activity) is by hand; it lasts as the spell does"
         ]
       }
     }

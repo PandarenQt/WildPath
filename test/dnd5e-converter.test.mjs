@@ -4225,10 +4225,12 @@ test("a 2014 spell a document casts or carries is the converted 2024 spell of it
   assert.equal(held.system.definition.effects[0].repeatSave, "turnEnd");
   assert.deepEqual(held.system.definition.save.dc, {value: 20}, "the item's own DC its text gives, not its user's");
 
-  // A spell cast as a rest finishes is no Action (free and unlimited as one): it stays by hand.
+  // A spell cast as a rest finishes is no Action (free and unlimited as one). Hold Monster aims at a creature, which an
+  // automatic Trigger cannot (it would hold its own reader): it stays by hand, with nothing in its stead.
   const resting = convertItem({...book, system: {...book.system, activities: {a: {...book.system.activities.a,
     activation: {type: "longRest", override: true}, consumption: {targets: []}}}}}, own);
-  assert.equal(resting.items.some(item => (item.type === "action") && item.system.definition.effects?.length), false);
+  assert.equal(resting.items.some(item => item.type === "action"), false);
+  assert.equal(JSON.stringify(resting.items).includes("rest.completed"), false);
   assert.equal(resting.notes.includes("cast: Hold Monster is cast as a longRest finishes, which is by hand"), true);
 
   // A 2014 stat block's copy (no activities): the 2024 spell, cast as the copy is (its preparation and uses a day).

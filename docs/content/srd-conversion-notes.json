@@ -859,7 +859,8 @@
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
   ],
   "Sea Hag [mmSeaHag00000000]": [
-    "Vile Appearance: trigger: \"true form\" is by hand"
+    "Vile Appearance: trigger: \"true form\" is by hand",
+    "Illusory Appearance: cast: its 24 hours (its activity) is by hand; it lasts as the spell does"
   ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -1024,7 +1025,8 @@
   ],
   "Vampire [mmVampire0000000]": [
     "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
-    "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest"
+    "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest",
+    "Charm: cast: its 24 hours (its activity) is by hand; it lasts as the spell does"
   ],
   "Vampiric Touch [phbsplVampiricTo]": [
     "concentration: its caster concentrates; what it sustains is by hand"
