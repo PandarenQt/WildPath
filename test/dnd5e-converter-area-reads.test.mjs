@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Wave E C1 (srd-area-reads): a creature's own areas and occupancy, behaviour rows, a set trap, a held zone and panel walls.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only).
@@ -85,6 +86,88 @@ test("a save that rolls what its target does is a draw over its text's rows, eac
   assert.deepEqual(babbled.effects.map(effect => effect.name), ["Babble (1–4)", "Babble (5–6)", "Babble (7–8)"]);
   assert.equal(validateActionDefinition(babbled).ok, true);
   assert.deepEqual(babble.flags.wildpath.conversion.notes, ["draw: what else its result's text says is by hand"]);
+});
+
+// Leftover read-around-book: 2014 wordings of a creature's own aura, in dnd5e's older data (no activities, upgradeLegacy).
+// The wording is our own.
+const legacySave = (name, text, {radius, ability="wis"}) => convertItem({_id: `test${name.replaceAll(" ", "")}`.padEnd(16, "0").slice(0, 16),
+  name, type: "feat", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD, description: {value: text}, actionType: "save",
+    activation: {type: "special", cost: null, condition: ""}, duration: {value: "1", units: "turn"}, range: {value: null, units: "self"},
+    target: {value: String(radius), units: "ft", type: "radius"}, save: {ability, dc: 10, scaling: "flat"}, damage: {parts: []}}});
+
+test("2014 behaviour rows in running prose are the same draw (a 2014 Gibbering)", () => {
+  const PROSE = "On a 1 to 3, the creature does nothing. On a 4 or 5, the creature takes no action or bonus action and wanders off in a "
+    + "random direction. On a 6, the creature attacks whoever is nearest.";
+  const read = text => {
+    const item = legacySave("Babbling", `<p>Each creature that starts its turn within 15 feet of the blob must succeed on a DC 10 Wisdom `
+      + `saving throw. On a failure, the creature can't take reactions until the start of its next turn and rolls a d6 to determine what `
+      + `it does during its turn.</p><p>${text}</p>`, {radius: 15}).items[0];
+    const action = item.system.ruleElements[0]?.data.action;
+    return action?.draw ? {draw: action.draw, rows: action.configuration.at(-1).options.map(option => [option.label, option.range]),
+      caps: action.effects.map(effect => effect.ruleElements.map(rule => rule.data.resources)), notes: item.flags.wildpath.conversion.notes,
+      valid: validateActionDefinition(action).ok} : null;
+  };
+  assertReads(read, {reads: [{text: PROSE, expected: {draw: {choiceId: "behavior", formula: "1d6", perTarget: true},
+    rows: [["1–3", [1, 3]], ["4–5", [4, 5]], ["6", [6, 6]]],
+    caps: [[["action", "bonus", "reaction"], ["movement"]], [["action", "bonus"]], []],
+    notes: ["draw: what else its result's text says is by hand", "draw: what its failure does beside its roll is by hand"], valid: true}}],
+  misses: [{name: "a gap in its rows", text: "On a 1 to 3, the creature does nothing. On a 5 or 6, the creature attacks whoever is nearest."},
+    {name: "no rows", text: "The creature then babbles back."}]});
+});
+
+test("2014 terrain around its creature with a save for each creature starting its turn there is its CarriedArea's turn trigger (a 2014 Aberrant Ground)", () => {
+  const read = text => {
+    const item = legacySave("Sticky Ground", `<p>${text}</p>`, {radius: 10, ability: "str"}).items[0];
+    const [rule] = item.system.ruleElements;
+    if ( rule?.type !== "CarriedArea" ) return null;
+    assert.deepEqual(validateCarriedArea(rule), {ok: true, errors: []});
+    const [trigger] = rule.data.area.persistence.triggers;
+    return {size: rule.data.area.size.value, terrain: rule.data.area.persistence.difficultTerrain, on: trigger.on, save: trigger.action.save,
+      effects: trigger.action.effects.map(effect => [effect.ruleElements, effect.duration, effect.saveOutcomePolicy]),
+      notes: item.flags.wildpath.conversion.notes};
+  };
+  const zero = [{schemaVersion: 1, id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}];
+  assertReads(read, {reads: [
+    {text: "The floor in a 10-foot radius around the blob is sticky difficult terrain. Each creature that starts its turn in that area "
+      + "must succeed on a DC 10 Strength saving throw or have its speed reduced to 0 until the start of its next turn.",
+    expected: {size: 10, terrain: {types: []}, on: ["turn.started"], save: {ability: "might", dc: {value: 10}},
+      effects: [[zero, {value: 1, units: "rounds", expiry: "turnStart"}, "failure"]], notes: []}},
+    {name: "at its turn's end", text: "The floor around the blob is difficult terrain. Any creature that ends its turn in it must succeed "
+      + "on a DC 10 Strength saving throw or have its speed reduced to 0 until the end of its next turn.",
+    expected: {size: 10, terrain: {types: []}, on: ["turn.ended"], save: {ability: "might", dc: {value: 10}},
+      effects: [[zero, {value: 1, units: "rounds", expiry: "turnEnd"}, "failure"]], notes: []}}],
+  misses: [{name: "no terrain", text: "Each creature that starts its turn in that area must succeed on a DC 10 Strength saving throw or "
+    + "have its speed reduced to 0 until the start of its next turn."},
+  {name: "not difficult terrain", text: "The floor around the blob is not difficult terrain. Each creature that starts its turn in that "
+    + "area must succeed on a DC 10 Strength saving throw or have its speed reduced to 0 until the start of its next turn."}]});
+  // A failure saying more than Speed 0 keeps its marker by hand.
+  const more = legacySave("Sticky Ground", "<p>The floor around the blob is difficult terrain. Each creature that starts its turn in that "
+    + "area must succeed on a DC 10 Strength saving throw or have its speed reduced to 0 and its shoes glued.</p>", {radius: 10, ability: "str"})
+    .items[0];
+  assert.deepEqual(more.system.ruleElements[0].data.area.persistence.triggers[0].action.effects[0].ruleElements, []);
+  assert.ok(more.flags.wildpath.conversion.notes.includes("save: a failure marks its creature only; what it does is by hand"));
+  // So does one whose next sentence says more of it: every sentence after the save is the failure's, read whole or not at all.
+  const after = legacySave("Sticky Ground", "<p>The floor around the blob is difficult terrain. Each creature that starts its turn in that "
+    + "area must succeed on a DC 10 Strength saving throw or have its speed reduced to 0 until the start of its next turn. A creature "
+    + "stuck this way also can't speak.</p>", {radius: 10, ability: "str"}).items[0];
+  assert.deepEqual(after.system.ruleElements[0].data.area.persistence.triggers[0].action.effects[0].ruleElements, []);
+  assert.ok(after.flags.wildpath.conversion.notes.includes("save: a failure marks its creature only; what it does is by hand"));
+  // The failure's words are effectTextRules' failure words: "can't take reactions" is its no-Reaction cap too.
+  const reactions = legacySave("Sticky Ground", "<p>The floor around the blob is difficult terrain. Each creature that starts its turn in "
+    + "that area must succeed on a DC 10 Strength saving throw or have its speed reduced to 0 until the start of its next turn. It also "
+    + "can't take reactions until the start of its next turn.</p>", {radius: 10, ability: "str"}).items[0];
+  assert.deepEqual(reactions.system.ruleElements[0].data.area.persistence.triggers[0].action.effects[0].ruleElements.map(rule => rule.id),
+    ["speed-zero", "no-reaction"]);
+  assert.deepEqual(reactions.flags.wildpath.conversion.notes, []);
+  // Its template on the save activity (dnd5e 6.x), which a turn aura would also read: still the terrain's CarriedArea.
+  const [onActivity] = feat("Sticky Ground", "<p>The floor around the blob is difficult terrain. Each creature that starts its turn in that "
+    + "area must succeed on a DC 10 Strength saving throw or have its speed reduced to 0 until the start of its next turn.</p>",
+  {a: activity("save", {activation: {type: "special", override: false}, duration: {value: "1", units: "turn", override: false},
+    target: {template: {type: "radius", size: "10", units: "ft"}, affects: {type: "creature"}, override: false},
+    save: {ability: ["str"], dc: {calculation: "", formula: "10"}}, damage: {parts: []}})}).items;
+  const [area] = onActivity.system.ruleElements;
+  assert.deepEqual([area.type, area.data.area.persistence.difficultTerrain, area.data.area.persistence.triggers[0].on,
+    area.data.area.persistence.triggers[0].action.effects[0].ruleElements], ["CarriedArea", {types: []}, ["turn.started"], zero]);
 });
 
 const trap = text => convertItem({_id: "testHuntingTrap0", name: "Hunting Trap", type: "consumable", img: "icons/svg/trap.svg",

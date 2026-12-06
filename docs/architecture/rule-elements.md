@@ -916,7 +916,9 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   Vile Appearance, 30 feet). Whom it reaches by sight or kind is its Action's `targeting.eligible` (2026-12-05, gap F3),
   which the dispatcher checks for each creature around it: "and can see the hag" is `seesSource`, "if the spirit can
   see it" or "a creature the spirit can see" `seenBySource` (Stony Lethargy), both when a gaze says both, and "any Beast or Humanoid that starts its
-  turn" (or its lookup of the activity's `affects.special`) their creature types. shortcut: seeing a disguised Sea Hag
+  turn" (or its lookup of the activity's `affects.special`) their creature types; 2014 "and can hear the gibbering" is
+  `missingCondition: "deafened"` (Q126 default), and its creature's own "while it can see any creature" no target's sight
+  (noted by hand). shortcut: seeing a disguised Sea Hag
   counts as seeing her "true form" (a note says so); a sight its summoner has ("you can see") stays by hand.
 - Its event decides cover (2026-11-20, Q37, Q103 defaults): on `turn.started` or `turn.ended` (its own or another's
   turn) it is a lasting aura and gives no cover (`noCover`, senses-and-cover.md), unless it picks one creature

@@ -29,7 +29,27 @@ test("a turn aura's sight is who sees whom: the creature its creature, or its cr
     expected: {all: [SEES, SEEN]}}],
   misses: [{text: "When a creature starts its turn within 20 feet of the totem, the totem can strike it."},
     {text: "any creature you can see that starts its turn within 20 feet"},
-    {text: "any creature that starts its turn within 20 feet, if the target can see"}]});
+    {text: "any creature that starts its turn within 20 feet, if the target can see"},
+    {name: "its own sight of anyone (leftover read-around-book)", text: "The blob hums while it can see any creature. Each creature "
+      + "that starts its turn within 20 feet of the blob must make a DC 12 Wisdom saving throw."}]});
+});
+
+test("a 2014 turn aura's hearing is not Deafened, and its creature's own sight of anyone is left by hand", () => {
+  const read = text => {
+    const item = converted(text);
+    const [rule] = item.system.ruleElements;
+    return {eligible: rule.data.action.targeting?.eligible ?? null, predicate: rule.data.predicate ?? null,
+      notes: (item.flags?.wildpath?.conversion?.notes ?? []).filter(note => note.startsWith("trigger:"))};
+  };
+  assertReads(read, {reads: [
+    {text: "The blob hums while it can see any creature and isn't incapacitated. Each creature that starts its turn within 20 feet of "
+      + "the blob and can hear the humming must make a DC 12 Wisdom saving throw.",
+    expected: {eligible: {missingCondition: "deafened"}, predicate: {missingCondition: "incapacitated"}, notes: ['trigger: "can see" is by hand']}},
+    {text: "Each creature that starts its turn within 20 feet of the blob and can see the blob and can hear it must make a DC 12 "
+      + "Wisdom saving throw.", expected: {eligible: {all: [SEES, {missingCondition: "deafened"}]}, predicate: null, notes: []}}],
+  misses: [{text: "Each creature that starts its turn within 20 feet of the blob must make a DC 12 Wisdom saving throw. It can hear "
+    + "nothing."}],
+  none: {eligible: null, predicate: null, notes: []}});
 });
 
 test("a turn aura's sight and named kinds are its Action's targeting.eligible, and no note is left for them", () => {

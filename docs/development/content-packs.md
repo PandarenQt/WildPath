@@ -472,7 +472,12 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **Area reads (2026-11-28, wave E C1, srd-area-reads).** Twelve SRD documents and two item copies of the walls'
   Panels:
   - A creature's own areas (`ownCarriedArea`, feats only): a passive radius utility from itself on a feat whose text
-    makes Difficult Terrain is a `CarriedArea` of that terrain (Aberrant Ground; areas.md); "The first time it enters a
+    makes Difficult Terrain is a `CarriedArea` of that terrain (Aberrant Ground; areas.md); a 2014 radius save from itself
+    on such terrain ("is doughlike difficult terrain. Each creature that starts its turn in that area must succeed on a DC
+    10 Strength saving throw or have its speed reduced to 0 until the start of its next turn") is that `CarriedArea` with
+    the save as its `turn.started` (`turn.ended`) trigger, the failure's words (after "or", and the sentences after it) read as
+    `effectTextRules`' failure words when every one is read: "have its speed reduced to 0" is `ResourceCap movement 0`
+    until the start of its next turn, else a marker noted by hand. It is tried before a turn aura (2026-12-06, leftover read-around-book); "The first time it enters a
     creature's space on a turn" is a 0-foot `CarriedArea` with `includesSpace` and a `mover: "anchor"` entering trigger,
     once a turn, holding that activity's damage (Fire Form). "can enter a creature's (an enemy's) space and stop there"
     is `occupancy.enter` (`occupancy.enter.hostile`: Water Form, the Invisible Stalker's Air Form; Q155 (c) default).
@@ -481,8 +486,11 @@ equipped. Equipping it (`system.active`) turns its rules on.
     "behavior", perTarget: true}`), each row a custom effect for the current turn on a failure: "does nothing" caps
     Action, Bonus Action, Reaction and movement at 0, "takes no action or Bonus Action" those two, the rest is noted by
     hand (Gibbering; Q155 (a) default: its creature rolls). Any save Action or Trigger reads them; an aura's "Roll dN"
-    utility is folded. A gap or an overlap leaves it passive. The row reader (`textRows`, `rowsTile`, `drawnChoice`) is shared with `drawnOptions` and
-    `numberedDraw` (S10).
+    utility is folded. A gap or an overlap leaves it passive. 2014 prose rows ("rolls a d8 to determine what it does
+    during its turn. On a 1 to 4, the creature does nothing. On a 5 or 6, ...") are read the same, each row its first
+    sentence, when no numbered row is found; what its failure says beside the roll ("can't take reactions until the
+    start of its next turn and rolls") is noted by hand (2026-12-06, leftover read-around-book). Its tiling and choice (`rowsTile`, `drawnChoice`) are shared with `drawnOptions` and
+    `numberedDraw` (S10); `textRows`, with its prose fallback, is `textRowDraw`'s alone.
   - A set trap (`gearTrap`): "As a(n) Utilize/Magic/Bonus action, you can set" and a passive save "A creature that steps
     on (moves onto, enters) ... must succeed on ... saving throw or ..." is `trapDefinition` at that action's cost and
     the trap's own use (one trap, one set trap), within 5 feet, springing once (`once: "area"`); its failure clause is

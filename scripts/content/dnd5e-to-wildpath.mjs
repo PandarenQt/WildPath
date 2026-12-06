@@ -163,7 +163,8 @@ const SEEN_BY_ITS_USER = /\b(?:Saving Throw|Attack Roll)\s*:[^.]*?\b(?:it|creatu
 export const turnAuraSight = text => {
   const sees = /\b(?:and|that|who|the creatures?) can see (?!(?:the|that) creatures?\b)/iu.test(text);
   const seen = /\bcan see (?:the|that) creatures?\b/iu.test(text)
-    || /\b(?:the (?!target\b|creatures?\b)(?:(?!\b(?:the|and|that|who)\b)[^.,]){1,40}?|it) can see\b/iu.test(text);
+    // Not its own sight of anyone ("babbles incoherently while it can see any creature": a 2014 Gibbering).
+    || /\b(?:the (?!target\b|creatures?\b)(?:(?!\b(?:the|and|that|who)\b)[^.,]){1,40}?|it) can see\b(?! any\b)/iu.test(text);
   return (sees && seen) ? {all: [SEES_SOURCE, SEEN_BY_SOURCE]} : sees ? SEES_SOURCE : seen ? SEEN_BY_SOURCE : null;
 };
 /** The same in 2014 words: "The mummy targets one creature it can see within 60 feet of it" (Dreadful Glare), not a spell's "you". */
@@ -4286,6 +4287,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         initiativeRules.push(environment);
         continue;
       }
+      // A lasting area its creature carries around or on itself (Aberrant Ground, Fire Form): automatic. Before a turn aura,
+      // so a 2014 terrain's turn save (its template on the activity or the item) keeps its Difficult Terrain.
+      const carriedArea = ownCarriedArea({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
+        beasts});
+      if ( carriedArea ) {
+        initiativeRules.push(carriedArea);
+        allNotes.push(...notes);
+        continue;
+      }
       // What it does to those around it when its own turn starts or ends (an Azer Sentinel's Fire Aura): automatic.
       const turnArea = turnAreaTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
         beasts});
@@ -4300,14 +4310,6 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         // Its behaviour rows' dice (Gibbering's "Roll d8") are its draw's.
         for ( const entry of activities ) if ( turnArea.data.action.draw && (entry.type === "utility")
           && (entry.roll?.formula === turnArea.data.action.draw.formula) ) folded.add(entry);
-        continue;
-      }
-      // A lasting area its creature carries around or on itself (Aberrant Ground, Fire Form): automatic.
-      const carriedArea = ownCarriedArea({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
-        beasts});
-      if ( carriedArea ) {
-        initiativeRules.push(carriedArea);
-        allNotes.push(...notes);
         continue;
       }
       // What its own reaction bringing a hit's damage to 0 lets it do (Deflect Attacks' Redirect): reaction Triggers.
@@ -6848,6 +6850,8 @@ const D20_FLOOR = new RegExp(String.raw`\bwhenever you make (a D20 Test|${D20_RO
 // "have its Speed reduced to 0" (a Hunting Trap's failure, effectTextRules); and a sentence saying only that, read whole.
 const SPEED_ZERO = /\bSpeed (?:is )?reduced to 0\b/iu;
 const SPEED_ZERO_ONLY = /^\s*(?:and )?(?:have|has) its Speed reduced to 0(?: until the (?:start|end) of its next turn)?\.?\s*$/iu;
+/** 2014 "must succeed on a DC 10 Strength saving throw or have its speed reduced to 0 ...": the words after "or" (1), the sentences after (2). */
+const FAILURE_WORDS = /\bsaving throw or ([^.]*\.?)(.*)$/isu;
 // "gain a swimming speed equal to your walking speed", "a Climb Speed equal to your Speed" (effectTextRules); its mode word.
 const SPEED_EQUAL = /\bgain an? (swimming|climbing|flying|burrowing|swim|climb|fly|burrow) speed equal to your (?:walking )?speed\b/iu;
 const MOVEMENT_WORDS = Object.freeze({swimming: "swim", climbing: "climb", flying: "fly", burrowing: "burrow"});
@@ -8893,7 +8897,8 @@ function upcastRepeats(document, definition, several) {
 }
 
 /** "Its space is Difficult Terrain", "turns it into Difficult Terrain" (2024 Grease, Blade Barrier, Earthquake). */
-const DIFFICULT_TEXT = /\b(?:is|are|becomes?|into|treating it as)\s+(?:&(?:amp;)?Reference\[difficult ?terrain[^\]]*\]|Difficult Terrain\b)/iu;
+// 2014 words may put an adjective before it ("is doughlike difficult terrain": Aberrant Ground), never "not".
+const DIFFICULT_TEXT = /\b(?:is|are|becomes?|into|treating it as)\s+(?:(?!not\b)[a-z]+ )?(?:&(?:amp;)?Reference\[difficult[ -]?terrain[^\]]*\]|Difficult Terrain\b)/iu;
 /** "the ground in the Emanation is Difficult Terrain for your enemies" (Conjure Minor Elementals): its caster's enemies only. */
 const ENEMY_TERRAIN = new RegExp(`${DIFFICULT_TEXT.source}\\s+for your enem`, "iu");
 
@@ -13199,7 +13204,10 @@ function turnAreaTrigger(options) {
     ? (activity.target?.affects?.special ?? "") : others[1]);
   const kind = types && ((types.length > 1) ? {oneOf: {path: "actor.system.details.type", values: types}}
     : {equals: {path: "actor.system.details.type", value: types[0]}});
-  const eligible = (sight && kind) ? {all: [structuredClone(sight), kind]} : (kind ?? (sight && structuredClone(sight)));
+  // "and can hear the gibbering" (2014): not Deafened (aroundEligible's reading, Q126 default).
+  const hears = /\b(?:and|that) can hear (?:it|the \w+)\b/iu.test(text) ? {missingCondition: "deafened"} : null;
+  const parts = [sight && structuredClone(sight), kind, hears].filter(Boolean);
+  const eligible = (parts.length > 1) ? {all: parts} : parts[0];
   // What it says of whom or when that the Trigger does not check: a sight it did not read, a hag's "true form" (seeing
   // her while her illusion hides it still counts).
   // A burst as it dies "or the spell ends" is its caller's twin on `creature.dismissed` (spellEndsToo), so no note.
@@ -13209,9 +13217,9 @@ function turnAreaTrigger(options) {
     if ( said ) notes.push(`trigger: "${said}" is by hand`);
   }
   // "unless the azer has the Incapacitated condition", "while (if) it doesn't have the Incapacitated condition",
-  // "provided that the aberration isn't &Reference[incapacitated]".
+  // "provided that the aberration isn't &Reference[incapacitated]", 2014 "while it can see any creature and isn't incapacitated".
   const predicates = [
-    ...(/\b(?:unless (?:the|it|its) [^.]{0,60}?|(?:while|if) (?:it|the [^.]{0,60}?) (?:doesn't|does not) have the |provided (?:that )?[^.]{0,60}?(?:isn't|is not) (?:&(?:amp;)?Reference\[)?)Incapacitated\b/iu.test(text)
+    ...(/\b(?:unless (?:the|it|its) [^.]{0,60}?|(?:while|if) (?:it|the [^.]{0,60}?) (?:doesn't|does not) have the |(?:provided (?:that )?|while )[^.]{0,60}?(?:isn't|is not) (?:&(?:amp;)?Reference\[)?)Incapacitated\b/iu.test(text)
       ? [{missingCondition: "incapacitated"}] : []),
     ...(where ? [environmentPredicate(where[1])] : [])];
   const predicate = (predicates.length > 1) ? {all: predicates} : (predicates[0] ?? null);
@@ -13238,16 +13246,20 @@ export function spellEndsToo(text) {
   return /\bwhen (?:it|the [^.,]{1,60}?) (?:dies|drops to 0 hit points),? or (?:when )?the spell ends\b/iu.test(String(text ?? "")) || null;
 }
 
-/** "rolls [[/r 1d8]] to determine what it does" (Gibbering): the dice of the behaviour rows after it. */
-const ROWS_ROLLED = /\brolls (?:\[\[\/r )?(\d*d\d+)(?:\]\])? to determine what it does\b[^:]*:?/iu;
+/** "rolls [[/r 1d8]] to determine what it does" (Gibbering; 2014 "rolls a d8"): the dice of the behaviour rows after it. */
+const ROWS_ROLLED = /\brolls (?:a |\[\[\/r )?(\d*d\d+)(?:\]\])? to determine what it does\b[^:.]*[:.]?/iu;
 /**
  * Numbered rows of a text table ("1–4. The target does nothing. 5–6. ..."): each `{range, label, text}`, its range from
  * its number or numbers, its text up to the next row. shortcut: a row is read only at a number with its stop and a space;
  * a row whose own text holds one (" 2. ") splits there and the rows then no longer tile.
+ * Without numbered rows, 2014 running prose ("On a 1 to 4, the creature does nothing. On a 5 or 6, ..."): each row its
+ * first sentence.
  */
 function textRows(text) {
-  return [...String(text ?? "").matchAll(/(?:^|\s)(\d+)(?:[–-](\d+))?\.\s+(.*?)(?=\s\d+(?:[–-]\d+)?\.\s|$)/gsu)]
-    .map(([, from, to, row]) => ({range: [Number(from), Number(to ?? from)], label: to ? `${from}–${to}` : from, text: row.trim()}));
+  const rows = [...String(text ?? "").matchAll(/(?:^|\s)(\d+)(?:[–-](\d+))?\.\s+(.*?)(?=\s\d+(?:[–-]\d+)?\.\s|$)/gsu)];
+  return (rows.length ? rows : [...String(text ?? "").matchAll(/\bOn an? (\d+)(?: (?:to|or) (\d+))?, ([^.]*\.)/giu)])
+    .map(([, from, to, row]) => ({range: [Number(from), Number(to ?? from)], label: to ? `${from}–${to}` : from,
+      text: row.trim().replace(/^the creature\b/iu, "The target")}));
 }
 
 /** Whether ranges, in order, tile every total of `formula` once: no gap, no overlap. */
@@ -13303,6 +13315,8 @@ function textRowDraw(definition, document, text, notes) {
   if ( rows.some(row => !DOES_NOTHING.test(row.text) && !/^The target takes no action or Bonus Action\.?$/iu.test(row.text)) ) {
     notes.push("draw: what else its result's text says is by hand");
   }
+  // What its failure does beside the roll (2014 "the creature can't take reactions until the start of its next turn and rolls").
+  if ( /\band\s*$/iu.test(text.slice(0, rolled.index).split(/(?<=[.:])\s+/u).at(-1)) ) notes.push("draw: what its failure does beside its roll is by hand");
   return {...definition, effects, configuration: [...(definition.configuration ?? []), choice], draw};
 }
 
@@ -13315,7 +13329,8 @@ const OWN_SPACE = /\bthe first time (?:it|the [\w ]{1,40}?) enters a creature's 
 /**
  * A lasting area a creature's own feature carries (a `CarriedArea` rule, areas.md), as its feature's passive activity reads:
  * - its own Emanation: a utility with a radius template from itself on a feat whose text makes Difficult Terrain
- *   (difficultTerrainOf: Aberrant Ground), that terrain around it (Q155 (b) default: not slowing its carrier);
+ *   (difficultTerrainOf: Aberrant Ground), that terrain around it (Q155 (b) default: not slowing its carrier); a 2014
+ *   radius save on such terrain for each creature starting (ending) its turn in it, that save its turn trigger;
  * - its own space: a save or damage whose sentence is OWN_SPACE, a 0-foot emanation covering only the cells it stands in
  *   (`includesSpace`), whose trigger answers its own step onto a creature (`mover: "anchor"`) once a turn, that activity's
  *   save, damage and effects.
@@ -13330,6 +13345,19 @@ function ownCarriedArea(options) {
   if ( (activity.type === "utility") && (template.type === "radius") && (pick(activity, system, "range").units === "self") ) {
     const terrain = difficultTerrainOf(document, activity);
     return (terrain && (number(template.size) > 0)) ? carried(number(template.size), {difficultTerrain: terrain, triggers: []}) : null;
+  }
+  // 2014's terrain with a save for each creature starting (ending) its turn in it ("Each creature that starts its turn in that
+  // area must succeed on a DC 10 Strength saving throw": Aberrant Ground): that save as its area's turn trigger.
+  const ground = (activity.type === "save") && (template.type === "radius") && (pick(activity, system, "range").units === "self")
+    && (number(template.size) > 0) ? difficultTerrainOf(document, activity) : null;
+  const turn = ground ? /\b(?:each|any) creature that (starts|ends) its turn in (?:that area|it)\b/iu.exec(plainText(document)) : null;
+  if ( turn ) {
+    const its = [];
+    const definition = convertActivity({...options, notes: its});
+    if ( !definition?.effects?.length && !definition?.damage?.length ) return null;
+    notes.push(...its.filter(note => !note.startsWith("area") && !note.startsWith("activation:")));
+    return carried(number(template.size), {difficultTerrain: ground,
+      triggers: [{on: [(turn[1].toLowerCase() === "starts") ? "turn.started" : "turn.ended"], action: triggerActionOf(definition, document.name)}]});
   }
   const sentence = ["save", "damage"].includes(activity.type)
     ? lookupsRead(plainText(document)).split(/(?<=\.)\s+/u).find(part => OWN_SPACE.test(part)) : null;
@@ -14908,8 +14936,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
     .find(sentence => TAKES_AND_HAS.test(sentence) && namesActivity(sentence, activity)) : null;
   const taken = Boolean(takenText);
   // Damage dealt whatever the save (`always`) leaves a failure's own outcome to its text, beside any push.
+  // Not one whose failure rolls its target's behaviour rows (a 2014 Gibbering lasting 1 turn): its draw, below, is its outcome.
   if ( definition.save && (!damage.length || wounds || taken || always) && !healing.length && !effects.length && !definition.check
-    && (always || !forcedMovement(document, definition)) ) {
+    && (always || !forcedMovement(document, definition)) && !textRowDraw(definition, document, lookupsRead(plainText(document)), []).draw ) {
     const outcome = failedSaveOutcome(taken ? {system: {description: {value: takenText}}} : document);
     const {levels, choose} = outcome;
     const lasts = outcomeLasts(outcome, outcome.duration);
@@ -14937,8 +14966,14 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const rider = (!conditions.length && !taken && !damage.length && !lasting && !concentration) ? damageTakenRider(document, ownText) : null;
     if ( rider ) effects.push({id: "effect-1", type: "effect", name: document.name, ...(document.img ? {img: document.img} : {}),
       ruleElements: [rider.rule], duration: rider.duration, saveOutcomePolicy: "failure"});
+    // A 2014 failure in its save's own words and the sentences after ("or have its speed reduced to 0 until the start of its
+    // next turn": Aberrant Ground), as effectTextRules reads them, only when it reads every one of them.
+    const failure = (lasting && !wound.length) ? FAILURE_WORDS.exec(plainText(ownText)) : null;
+    const told = failure ? effectTextRules(document, null, [], `${failure[1]} ${failure[2]}`.trim()) : null;
+    const failureRead = (told?.ruleElements.length && !told.unread.length) ? told : null;
     if ( lasting || (!conditions.length && concentration && !taken) ) effects.push({id: "effect-1", type: "effect", name: document.name,
-      ...(document.img ? {img: document.img} : {}), ruleElements: wound, ...(lasting ? {duration: lasting} : {}), saveOutcomePolicy: "failure",
+      ...(document.img ? {img: document.img} : {}), ruleElements: failureRead?.ruleElements ?? wound,
+      ...((failureRead?.duration ?? lasting) ? {duration: failureRead?.duration ?? lasting} : {}), saveOutcomePolicy: "failure",
       ...(concentration ? {concentration: true} : {})});
     if ( effects.length && wound.length ) {
       definition.effects = effects;
@@ -14951,7 +14986,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     }
     else if ( effects.length ) {
       definition.effects = effects;
-      if ( !rider && (!conditions.length || !FAILURE_TEXT_COMPLETE.has(knownIdentifier(document))) ) notes.push(conditions.length
+      if ( !rider && !failureRead && (!conditions.length || !FAILURE_TEXT_COMPLETE.has(knownIdentifier(document))) ) notes.push(conditions.length
         ? `save: a failure gives ${conditions.join(", ")} (its text); the rest is by hand`
         : (narrativeSave(document, activity) ? "save: a failure marks its creature (narrative)"
           : "save: a failure marks its creature only; what it does is by hand"));
