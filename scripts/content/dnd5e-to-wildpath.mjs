@@ -10933,8 +10933,9 @@ export function corpseRisesType(text) {
 /**
  * A utility area whose text raises the corpses lying in it (a Death Tyrant's Negative Energy Cone): that area, with dnd5e's
  * summon activity with no activation as `summon: {actorRef, fromKilled: {types, inArea: true}}`, and "Creatures in that
- * area can't regain Hit Points until the start of <its> next turn" as a healing cap of 0 on those in it, that long; one
- * that "takes its turn immediately after" its creature takes its summoner's turn (`initiative: "summoner"`).
+ * area can't regain Hit Points until the start of <its> next turn" as a healing cap of 0 on those in it, that long. One
+ * that "takes its turn immediately after" its creature still rolls its own Initiative (Q32's scope: only a controlled
+ * mount keeps its summoner's turn).
  * `{activity, definition}` (the summon activity it folds, the keys it adds), or null.
  */
 function corpsesRise({document, activity, activities, creatures, system, level, scales}) {
@@ -10948,8 +10949,7 @@ function corpsesRise({document, activity, activities, creatures, system, level, 
   const blocked = /\bin that area can[’']t regain Hit Points\b[^.]*/iu.exec(text)?.[0];
   const duration = blocked ? nextTurnDuration(blocked) : null;
   return {activity: summon, definition: {range: rangeOf({activity, system, document, attack: null}) ?? {type: "self"}, targeting, ...area,
-    // "takes its turn immediately after the <creature> on the same initiative count": its summoner's turn (Q32).
-    summon: {actorRef, fromKilled: {types: [type], inArea: true}, ...(/\btakes its turn immediately after\b/iu.test(text) ? {initiative: "summoner"} : {})},
+    summon: {actorRef, fromKilled: {types: [type], inArea: true}},
     ...(blocked ? {effects: [{id: "effect-1", type: "effect", name: "Can't Regain Hit Points", img: "icons/svg/blood.svg", ...(duration ? {duration} : {}),
       ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", data: {resources: ["healing"], maximum: 0}}]}]} : {})}};
 }
@@ -11436,9 +11436,11 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
     ...(limit ? {limit} : {}),
     ...(variant ? {variantChoiceId: variant.id} : {}),
     ...(rules.endsWithSummoner ? {endsWithSummoner: true} : {}),
-    // A controlled mount keeps its rider's turn (Find Steed: "functions as a controlled mount"), as does a creature that
-    // "acts during your turn" (Primal Companion); every other summon that acts rolls its own Initiative (Q32's scope).
-    ...(/\bcontrolled mount\b|\bacts during your turn\b/iu.test(plainText(document)) ? {initiative: "summoner"} : {}),
+    // A controlled mount keeps its rider's turn (Find Steed: "functions as a controlled mount"); every other summon that
+    // acts rolls its own Initiative (Q32's scope), a creature that "acts during your turn" (Primal Companion) too, though
+    // its summoner pays for its commanded Actions (`controllerCosts`, which alone would leave it no Combatant).
+    ...(/\bcontrolled mount\b/iu.test(plainText(document)) ? {initiative: "summoner"}
+      : (/\bacts during your turn\b/iu.test(plainText(document)) ? {initiative: "own"} : {})),
     // Its Actions cost its summoner's Bonus Action too (COMMANDED_SUMMON).
     ...(COMMANDED_SUMMON.test(plainText(document)) ? {controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}} : {})};
   // A creature by its summoner's level (a Steel Defender from 3rd, its improved form from 15th: `summon.identifier`'s class).

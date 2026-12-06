@@ -338,14 +338,14 @@ by Player1.
 
   ```js
   {targeting: {type: "area"}, area: {shape: "cone", size: {value: 150, unit: "ft"}},
-    summon: {actorRef: "<Zombie>", fromKilled: {types: ["humanoid"], inArea: true}, initiative: "summoner"},
+    summon: {actorRef: "<Zombie>", fromKilled: {types: ["humanoid"], inArea: true}},
     effects: [{id: "effect-1", type: "effect", name: "Can't Regain Hit Points", duration: {value: 1, units: "rounds", expiry: "sourceTurnStart"},
       ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", data: {resources: ["healing"], maximum: 0}}]}]}
   ```
 
   The converter (`corpsesRise`) builds this from a utility activity with an area whose text says "<Type> corpse there
   (or in that area) ... rises" and a summon activity with no activation (a Death Tyrant's Negative Energy Cone), with
-  "in that area can't regain Hit Points until the start of <its> next turn" as the healing cap beside it, and "takes its turn immediately after" its creature as `initiative: "summoner"` (Q32).
+  "in that area can't regain Hit Points until the start of <its> next turn" as the healing cap beside it, and a risen creature that "takes its turn immediately after" its creature rolls its own Initiative (Q32's scope: only a controlled mount keeps its summoner's turn).
 - shortcut: it rises at once, not "at the start of your next turn" (Finger of Death); a character "reduced to 0 Hit Points dies" (Shadow Breath) is dying, so none rises from one (noted
   by hand). `inArea` raises the corpses there when the Action resolves, not one dying in the area later before its effect
   ends; its height band is not compared. A Wight's "24 hours later" stays by hand.
@@ -484,8 +484,8 @@ summon dismissed the first.
 - **Converter.** A summoning document whose text says "the only action it takes is the Dodge action unless you take a
   Bonus Action to command it" (2024 Primal Companion; Tasha's Steel Defender's wording too) gets `controllerCosts:
   {allOf: [{capability: "bonus-action", amount: 1}]}`, and its Bonus Action utility beside the summon (dnd5e's "Command")
-  is no Action of its own, as a spell's later-turn Command is (Q99 (i)). "Acts during your turn" keeps its summoner's
-  turn (`initiative: "summoner"`), as a controlled mount does.
+  is no Action of its own, as a spell's later-turn Command is (Q99 (i)). "Acts during your turn" still rolls its own
+  Initiative (`initiative: "own"`, Q32's scope), which `controllerCosts` alone would leave unset and so with no Combatant.
 - **Exceptional Training** is data on the feature: "whenever it hits with an attack roll and deals damage, it can deal
   your choice of Force damage or its normal damage type" is a `SummonRules` naming Primal Companion's summoning Action
   (`SUMMONING_FEATURES`) with a `damage-types` RollOutcome on its attacks' damage (rule-elements.md), and dnd5e's

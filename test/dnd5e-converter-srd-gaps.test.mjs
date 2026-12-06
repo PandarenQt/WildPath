@@ -1810,7 +1810,7 @@ test("a controlled mount keeps its rider's turn, and a commanded summon's caster
 const COMMAND_TEXT = "In combat, the wolf acts during your turn. It moves and reacts on its own, but the only action it takes is the Dodge"
   + " action unless you take a Bonus Action to command it to take another action.";
 
-test("a summon commanded with its summoner's Bonus Action: its Actions cost that Bonus Action, its Command is no Action, it keeps its summoner's turn", () => {
+test("a summon commanded with its summoner's Bonus Action: its Actions cost that Bonus Action, its Command is no Action, it rolls its own Initiative", () => {
   const companion = (text, extra={}) => convertItem(doc("feat", "Test Companion", "test-companion", {description: {value: `<p>${text}</p>`},
     activities: {a: activity("summon", {profiles: [{count: "", uuid: "Compendium.dnd5e.actors24.Actor.wolf"}]}), ...extra}}),
   {creatures: {wolf: "Compendium.wildpath.srd-creatures.Actor.wolf"}});
@@ -1828,7 +1828,7 @@ test("a summon commanded with its summoner's Bonus Action: its Actions cost that
     activation: {type: "bonus", override: false}})});
   assert.deepEqual(actions(commanded).map(item => item.name), ["Test Companion"], "the Command is the commanded Action's own cost");
   const {summon} = actions(commanded)[0].system.definition;
-  assert.equal(summon.initiative, "summoner", "it acts during its summoner's turn");
+  assert.equal(summon.initiative, "own", "it rolls its own Initiative (Q32's scope), though its summoner pays for its commanded Actions");
   valid(actions(commanded)[0]);
   assert.ok(commanded.notes.some(note => note.startsWith("summon: its common actions (Dash, Help) need no command")));
   const free = companion("The wolf obeys your commands.", {b: activity("utility", {_id: "actcommand", sort: 1, name: "Command",

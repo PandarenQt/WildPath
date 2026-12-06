@@ -1043,9 +1043,9 @@ test("corpses lying in a utility area rise as its user's: the area becomes the A
   valid(raised.items[0]);
   const definition = raised.items[0].system.definition;
   assert.deepEqual([definition.range, definition.targeting, definition.area], [{type: "self"}, {type: "area"}, {shape: "cone", size: {value: 60, unit: "ft"}}]);
-  assert.deepEqual(definition.summon, {actorRef: zombie, fromKilled: {types: ["humanoid"], inArea: true}, initiative: "summoner"});
-  assert.equal(cone(words.replace(" and takes its turn immediately after the gazer", "")).items[0].system.definition.summon.initiative, undefined,
-    "its own Initiative when its text does not put it after its creature");
+  // Q32's scope: "takes its turn immediately after" its creature still rolls its own Initiative (only a controlled mount
+  // keeps its summoner's turn).
+  assert.deepEqual(definition.summon, {actorRef: zombie, fromKilled: {types: ["humanoid"], inArea: true}});
   assert.deepEqual([definition.effects[0].duration, definition.effects[0].ruleElements[0].data],
     [{value: 1, units: "rounds", expiry: "sourceTurnStart"}, {resources: ["healing"], maximum: 0}], "kept from healing until the gazer's next turn");
   assert.deepEqual(raised.notes, [], "nothing of it by hand");
