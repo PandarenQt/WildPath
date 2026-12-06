@@ -108,9 +108,6 @@
   "Black Pudding [mmBlackPudding00]": [
     "Split: summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
   ],
-  "Boots of Striding and Springing [dmgBootsOfStridi]": [
-    "effect: \"Unburdened Movement\": \"Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor\" is by hand"
-  ],
   "Broom of Flying [dmgBroomOfFlying]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],

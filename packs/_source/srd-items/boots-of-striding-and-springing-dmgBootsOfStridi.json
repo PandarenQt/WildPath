@@ -19,6 +19,19 @@
           "mode": "walk",
           "distance": 30
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "unburdened-movement-2",
+        "type": "Modifier",
+        "data": {
+          "domains": [
+            "carrying.unburdened",
+            "armor.unhindered"
+          ],
+          "modifierType": "untyped",
+          "valueExpression": 1
+        }
       }
     ],
     "attunement": "required",
@@ -40,9 +53,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: \"Unburdened Movement\": \"Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor\" is by hand"
-        ]
+        "notes": []
       }
     }
   }

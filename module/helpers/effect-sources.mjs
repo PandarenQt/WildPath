@@ -122,14 +122,21 @@ export async function createEffectGrantedItems(effect, holder) {
  * A binding works while not disabled and not itemEffectSuppressed (flag reads only, so reading it cannot recurse
  * through a creature's Suppress rules). shortcut: an Antimagic Field does not give the dropped rules back; upgrade if a
  * field must restore an Item's mundane drawbacks.
+ * Heavy Armor worn by a creature whose `armor.unhindered` Modifier is above 0 (`system.armorUnhindered`, worked out in
+ * data preparation) drops its `speed` Modifiers that are not a fixed bonus: the Strength penalty, not a magic +10.
  */
 export function keptItemRules(item) {
   const rules = item?.system?.ruleElements ?? [];
   const drops = [...(item?.effects ?? [])].filter(effect => !effect.disabled && !itemEffectSuppressed(effect))
     .flatMap(effect => effect.flags?.wildpath?.enchantment?.dropsRules ?? []);
-  if ( !drops.length ) return rules;
-  return rules.filter(rule => !drops.some(drop => (normalizeRuleElementType(rule?.type) === normalizeRuleElementType(drop?.type))
-    && (rule?.data?.domains ?? []).includes(drop?.domain)));
+  const unhindered = (item?.system?.armor === "heavy") && (item.actor?.system?.armorUnhindered === true);
+  if ( !drops.length && !unhindered ) return rules;
+  const dropped = (rule, drop) => (normalizeRuleElementType(rule?.type) === normalizeRuleElementType(drop?.type))
+    && (rule?.data?.domains ?? []).includes(drop?.domain);
+  const value = rule => rule.data.valueExpression ?? rule.data.value;
+  const bonus = rule => Number((value(rule)?.type === "constant") ? value(rule).value : value(rule)) > 0;
+  return rules.filter(rule => !drops.some(drop => dropped(rule, drop))
+    && !(unhindered && dropped(rule, {type: "Modifier", domain: "speed"}) && !bonus(rule)));
 }
 
 /**

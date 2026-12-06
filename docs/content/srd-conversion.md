@@ -210,7 +210,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Boots of Elvenkind | equipment24 | Boots of Elvenkind (gear) | — |
 | Boots of Levitation | equipment24 | Boots of Levitation (gear), Boots of Levitation: Levitate (automated) | effect: "Levitating" marks its creature (narrative) |
 | Boots of Speed | equipment24 | Boots of Speed (gear), Boots of Speed (automated) | — |
-| Boots of Striding and Springing | equipment24 | Boots of Striding and Springing (gear) | effect: "Unburdened Movement": "Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor" is by hand |
+| Boots of Striding and Springing | equipment24 | Boots of Striding and Springing (gear) | — |
 | Boots of the Winterlands | equipment24 | Boots of the Winterlands (gear) | — |
 | Bottle, Glass | equipment24 | Bottle, Glass (gear) | — |
 | Bowl of Commanding Water Elementals | equipment24 | Bowl of Commanding Water Elementals (gear), Bowl of Commanding Water Elementals (automated), Bowl of Commanding Water Elementals (Dismiss) (automated) | — |

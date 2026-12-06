@@ -153,6 +153,12 @@ carried weight is every gear Item's quantity × weight, equipped or not (the she
   Encumbered (−20 ft, and Disadvantage on Might, Agility and Fortitude attack rolls, saves and checks). Over its
   capacity, the 5-foot cap too.
 - **Off:** the weight is shown, and nothing follows.
+- **Unburdened:** a character with a `carrying.unburdened` Modifier above 0 gets neither the 5-foot cap nor the
+  variant's Speed penalty, though Heavily Encumbered's Disadvantage stays; its load records `unburdened: true`.
+- **Unhindered by armor:** any creature with an `armor.unhindered` Modifier above 0 (`system.armorUnhindered`, load or
+  none) has `keptItemRules` drop the `speed` Modifiers of the Heavy Armor it wears that are not a fixed bonus (the
+  Strength penalty; a magic +10 stays). The converter reads "your Speed isn't reduced by ..." into one Modifier holding
+  each domain its clause names: carrying or encumbrance, Heavy Armor (Boots of Striding and Springing, both).
 
 Its load (`system.carrying`) is worked out in data preparation after the ability scores; its rules join the
 character's own as a "Carrying" source (`grantOwners`), so the Rules Inspector shows them. Only characters: a stat

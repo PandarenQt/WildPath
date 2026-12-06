@@ -16368,6 +16368,18 @@ function effectDuration(duration) {
 }
 
 /**
+ * The Modifier domains a Speed `text` keeps unreduced ("your Speed isn't reduced by you carrying weight in excess of
+ * your carrying capacity or wearing Heavy Armor") gives: `carrying.unburdened` for its load, `armor.unhindered` for
+ * Heavy Armor, each only where its clause names it. Null when it names neither.
+ */
+export function unburdenedSpeed(text) {
+  const clause = /\bSpeed (?:isn't|is not|can't be|cannot be) reduced by [^.]*/iu.exec(String(text ?? ""))?.[0] ?? "";
+  const domains = [...(/\b(?:carrying|encumbrance)\b/iu.test(clause) ? ["carrying.unburdened"] : []),
+    ...(/\bHeavy Armor\b/iu.test(clause) ? ["armor.unhindered"] : [])];
+  return domains.length ? domains : null;
+}
+
+/**
  * The rules a dnd5e Active Effect's changes become (G3): bonuses as Modifiers (dice ones roll with the d20),
  * advantage and disadvantage as RollModes, damage adjustments, condition immunities, and Speeds. Each change WildPath
  * has no equivalent for is noted, never approximated. `text` is its item's: a penalty its text keeps at 1 damage or more
@@ -16544,9 +16556,12 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
     } else if ( (key === "system.attributes.movement.walk") && (type === "upgrade") && (number > 0) ) {
       // Boots of Striding and Springing: a Speed of 30 unless it is higher, a walking grant (the faster of the two counts).
       rule("GrantMovement", {mode: "walk", distance: number});
-      // Carrying and Heavy Armor penalties (the `speed` domain) still reduce the grant: a Speed its text keeps unreduced is noted.
+      // Carrying and Heavy Armor penalties (the `speed` domain) still reduce the grant unless its text keeps them off
+      // (unburdenedSpeed); a Speed its text keeps unreduced by anything else is noted.
       const unreduced = /\bSpeed (?:isn't|is not|can't be|cannot be) reduced by [^.]*/iu.exec(text)?.[0];
-      if ( unreduced ) notes.push(`effect: "${effect.name}": "${unreduced}" is by hand`);
+      const unburdened = unburdenedSpeed(text);
+      if ( unburdened ) modifier(unburdened, 1);
+      else if ( unreduced ) notes.push(`effect: "${effect.name}": "${unreduced}" is by hand`);
     } else if ( (key === "system.attributes.movement.ignoredDifficultTerrain") && (type === "add") && slugify(change.value) ) {
       // Freedom of Movement ("all"), Boots of the Winterlands ("ice", "snow"): that Difficult Terrain costs nothing extra.
       const kind = slugify(change.value);

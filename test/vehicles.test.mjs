@@ -126,6 +126,34 @@ test("a maximum's factor scales what its data and Items give it; its effects' Mo
     "Speed's factors still come after every bonus (Longstrider, then Haste)");
 });
 
+test("an `armor.unhindered` Modifier drops its Heavy Armor's speed penalty in preparation, with no load; a fixed bonus stays", () => {
+  const SPEED = ["resources.movement.max", "speed"];
+  const movement = (unhindered, armor="heavy", {type="vehicle", domain="armor.unhindered", weight=0}={}) => {
+    const vehicle = ship();
+    const items = [{id: "plate", uuid: "Actor.ship.Item.plate", type: "gear", actor: vehicle, effects: [], system: {active: true, armor,
+      weight, modifiers: [], ruleElements: [{id: "strength", type: "Modifier", data: {domains: SPEED, modifierType: "untyped",
+        valueExpression: {type: "constant", value: -10}}}, {id: "swift", type: "Modifier", data: {domains: SPEED, modifierType: "untyped", value: 5}}]}}];
+    const effects = unhindered ? [{id: "e", uuid: "Actor.ship.ActiveEffect.e", disabled: false, system: {ruleElements: [{id: "free",
+      type: "Modifier", data: {domains: [domain], modifierType: "untyped", valueExpression: 1}}]}}] : [];
+    Object.assign(vehicle, {type, items, effects, allApplicableEffects: () => effects});
+    const system = Object.assign(new WildPathVehicle(), {parent: vehicle, biography: "", defenses: {ac: {base: 15}}, pools: [],
+      resources: {health: {base: 60, bonus: 0, max: 1, value: 60}, movement: {base: 30, bonus: 0, max: 0, value: 0, spent: 0}},
+      immunities: {damage: [], conditions: []}, aboard: []});
+    vehicle.system = system;
+    system.prepareBaseData();
+    system.prepareDerivedData();
+    return [system.carrying?.unburdened ?? null, system.armorUnhindered, system.resources.movement.max];
+  };
+  assert.deepEqual(movement(false), [null, false, 25], "30 - 10 + 5");
+  assert.deepEqual(movement(true), [null, true, 35], "the penalty goes, the +5 stays, though it has no load");
+  assert.deepEqual(movement(true, "medium"), [null, true, 25], "only Heavy Armor");
+  // A character carrying 200 lb past its 150 lb capacity (Might 10 when unread): `carrying.unburdened` lifts the 5-foot cap only.
+  const loaded = {type: "character", weight: 200};
+  assert.deepEqual(movement(false, "heavy", loaded), [null, false, 5], "over capacity: Speed 5");
+  assert.deepEqual(movement(true, "heavy", {...loaded, domain: "carrying.unburdened"}), [true, false, 25],
+    "unburdened: no cap, though the armor's penalty stays");
+});
+
 test("a walking GrantMovement is walking Speed, so the movement maximum's factor reaches it", () => {
   const grant = {type: "GrantMovement", data: {mode: "walk", distance: 40}};
   assert.equal(preparedWith(grant).speeds.walk, 40);

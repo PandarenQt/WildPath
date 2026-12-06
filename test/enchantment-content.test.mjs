@@ -36,6 +36,20 @@ test("a working binding drops its Item's own rules of a type and domain (Mithral
   assert.equal(keptItemRules(worn([])), plate.system.ruleElements, "an Item with no drops gives its own array back");
 });
 
+test("Heavy Armor worn by an armor-unhindered creature drops its Strength speed penalty and keeps the rest", () => {
+  const plate = srd("plate-armor-phbarmPlateArmor.json");
+  const worn = (armorUnhindered, armor=plate.system.armor, extra=[]) => keptItemRules({system: {...plate.system, armor, active: true,
+    ruleElements: [...plate.system.ruleElements, ...extra]}, effects: [], actor: {system: {armorUnhindered}}}).map(rule => rule.id);
+  assert.equal(plate.system.armor, "heavy");
+  assert.deepEqual(worn(true), ["plate-armor", "plate-armor-stealth"]);
+  assert.deepEqual(worn(false), ["plate-armor", "plate-armor-strength", "plate-armor-stealth"], "not unhindered");
+  assert.deepEqual(worn(undefined), ["plate-armor", "plate-armor-strength", "plate-armor-stealth"], "not prepared");
+  assert.deepEqual(worn(true, "medium"), ["plate-armor", "plate-armor-strength", "plate-armor-stealth"], "only Heavy Armor");
+  const bonus = (id, value) => ({id, type: "Modifier", data: {domains: ["speed"], modifierType: "untyped", ...value}});
+  assert.deepEqual(worn(true, "heavy", [bonus("swift", {value: 10}), bonus("fleet", {valueExpression: {type: "constant", value: 5}}),
+    bonus("slow", {valueExpression: -5})]), ["plate-armor", "plate-armor-stealth", "swift", "fleet"], "a fixed Speed bonus is kept");
+});
+
 test("an enchantment's dropsRules and grantedActions are validated with it", () => {
   const definition = effect => ({schemaVersion: 1, id: "action:bind", label: "Bind", costs: {allOf: []}, targeting: {type: "self"},
     configuration: [{id: "item", type: "select-one", label: "Item", required: true, options: [], optionsFrom: {type: "gear", kinds: ["armor"]}}],

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, effectRules} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, effectRules, unburdenedSpeed} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {WildPathModifier, WildPathStatistic} from "../module/helpers/modifiers.mjs";
 import {WILDPATH} from "../module/config.mjs";
@@ -60,6 +60,24 @@ test("effect changes: a walk upgrade, attunement, roll minimums, custom Telepath
   assert.deepEqual(notesOf({text: "Your Speed becomes 25 feet, and your Speed isn't reduced by heavy loads.",
     changes: [change("system.attributes.movement.walk", 25)]}), ["effect: \"Test\": \"Speed isn't reduced by heavy loads\" is by hand"]);
   assert.deepEqual(notesOf({text: "Your Speed becomes 25 feet.", changes: [change("system.attributes.movement.walk", 25)]}), []);
+});
+
+test("effect changes: a Speed its text keeps unreduced by its load or Heavy Armor (carrying.unburdened, armor.unhindered)", () => {
+  assertReads(unburdenedSpeed, {reads: [
+    {text: "Your Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor.",
+      expected: ["carrying.unburdened", "armor.unhindered"]},
+    {text: "Your Speed is not reduced by wearing Heavy Armor.", expected: ["armor.unhindered"]},
+    {text: "Your Speed can't be reduced by encumbrance.", expected: ["carrying.unburdened"]}
+  ], misses: [
+    {text: "Your Speed isn't reduced by heavy loads."},
+    {text: "Your Speed isn't reduced by difficult terrain, and you can carry more."},
+    {text: "You can carry twice as much and wear Heavy Armor."}
+  ]});
+  const text = "Your Speed becomes 25 feet, and your Speed isn't reduced by you carrying weight beyond your carrying capacity or wearing Heavy Armor.";
+  const changes = [change("system.attributes.movement.walk", 25)];
+  assert.deepEqual(read({text, changes}), [{type: "GrantMovement", data: {mode: "walk", distance: 25}},
+    {type: "Modifier", data: {domains: ["carrying.unburdened", "armor.unhindered"], modifierType: "untyped", valueExpression: 1}}]);
+  assert.deepEqual(notesOf({text, changes}), [], "no by-hand note once it is read");
 });
 
 test("effect changes: attunement upgrades keep only the highest, beside an added slot", () => {

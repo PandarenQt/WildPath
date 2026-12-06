@@ -266,7 +266,9 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       // Counting as larger (Powerful Build: `carrying.size` +1) doubles it per size.
       might: this.abilities?.might?.value, sizeFactor: carryingSizeFactor(this.parent?.prototypeToken?.width)
         * (2 ** Math.max(Number(this.parent?.getStatistic?.(["carrying.size"])?.totalModifier) || 0, 0)),
-      mode: carryingMode()}) : null;
+      mode: carryingMode(), unburdened: (Number(this.parent?.getStatistic?.(["carrying.unburdened"])?.totalModifier) || 0) > 0}) : null;
+    // Its Heavy Armor's Strength speed penalty is dropped while this is above 0 (keptItemRules); any creature, load or none.
+    this.armorUnhindered = (Number(this.parent?.getStatistic?.(["armor.unhindered"])?.totalModifier) || 0) > 0;
     this.#deriveClasses();
     this.#applyResourceModifiers();
     this.#finalizeResources();
