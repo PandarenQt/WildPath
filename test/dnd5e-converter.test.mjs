@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
-  countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  blindBeyondRange, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, reflectChanceOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -5374,6 +5374,26 @@ test("senses: creatures', species' and effects' Darkvision, Blindsight, Tremorse
     [["GrantSense", "truesight", 30]]);
   assert.deepEqual(read("srd-items", "devil-s-sight-").system.ruleElements.map(rule => rule.data), [{sense: "devilsSight", range: 120}],
     "Devil's Sight is its own sense (it sees through magical Darkness), not Darkvision");
+});
+
+test("senses: \"blind beyond this radius\" becomes a blindBeyond limit at its Blindsight's range, without its by-hand note", () => {
+  assertReads(text => blindBeyondRange({ranges: {blindsight: 30}, special: text}), {reads: [
+    {text: "Blind beyond this radius", expected: 30},
+    {text: "(blind beyond this radius.)", expected: 30}
+  ], misses: [
+    {name: "more than the limit", text: "blind beyond this radius; it smells blood within 1 mile"},
+    {name: "another special sense", text: "sees through illusions within 10 feet"},
+    {name: "no text", text: ""}
+  ]});
+  assert.equal(blindBeyondRange({special: "Blind beyond this radius"}), null, "no Blindsight range to limit it to");
+  const construct = special => convertActor({_id: "plateguard000001", name: "Plate Guard", type: "npc", items: [], system: {source: SRD,
+    details: {cr: 1}, abilities: {}, attributes: {hp: {max: 30}, movement: {walk: "25"}, ac: {calc: "flat", flat: 18},
+      senses: {ranges: {blindsight: 60}, special}}, traits: {size: "med"}}});
+  const limited = construct("Blind beyond this radius");
+  assert.deepEqual(limited.actor.items.find(item => item.name === "Traits").system.ruleElements
+    .filter(rule => rule.type === "GrantSense").map(rule => rule.data), [{sense: "blindsight", range: 60}, {sense: "blindBeyond", range: 60}]);
+  assert.ok(!limited.notes.some(note => note.startsWith("senses:")));
+  assert.ok(construct("smells blood").notes.includes("senses: \"smells blood\" by hand"), "other text keeps its note");
 });
 
 test("languages convert: a background's choices and a creature's own, with its free text and Telepathy", async () => {

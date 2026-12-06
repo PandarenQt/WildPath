@@ -8,7 +8,37 @@ import {WILDPATH} from "../module/config.mjs";
 
 test("a creature's senses are the best range each grant gives", () => {
   assert.deepEqual(bestSenses([{sense: "darkvision", range: 60}, {sense: "darkvision", range: 120}, {sense: "truesight", range: 30},
-    {sense: "smell", range: 10}]), {darkvision: 120, blindsight: 0, tremorsense: 0, truesight: 30, devilsSight: 0, seeInvisibility: 0});
+    {sense: "smell", range: 10}]), {darkvision: 120, blindsight: 0, tremorsense: 0, truesight: 30, devilsSight: 0, seeInvisibility: 0,
+    blindBeyond: 0});
+  assert.equal(bestSenses([{sense: "blindBeyond", range: 60}, {sense: "blindBeyond", range: 0}, {sense: "blindBeyond", range: 30},
+    {sense: "darkvision", range: 60}]).blindBeyond, 30, "the tightest limit, a zero range no limit");
+});
+
+test("blind beyond a radius: unseen past it in any light, its Blindsight perceiving within; its Token's sight capped there", async () => {
+  const {obscured} = await import("../module/helpers/senses.mjs");
+  const {attackSight} = await import("../module/adapters/foundry-v14-senses.mjs");
+  const creature = senses => ({statuses: new Set(), system: {senses}});
+  const armor = creature({blindsight: 60, blindBeyond: 60});
+  assert.deepEqual([obscured(armor, {distance: 60}), obscured(armor, {distance: 65}), obscured(armor)], [false, true, false],
+    "in Bright Light: within reach, beyond it, and an unknown distance");
+  assert.equal(obscured(creature({blindBeyond: 30}), {distance: 20, observedLight: "dark"}), true, "a limit is not Darkvision");
+  assert.equal(obscured(creature({blindBeyond: 30, tremorsense: 90}), {distance: 60}), false, "Tremorsense feels past it");
+  assert.deepEqual(attackSight({attacker: armor, target: creature({}), distance: 90}),
+    {seesTarget: false, seenByTarget: true, targetHidden: true, attackerHidden: false}, "Disadvantage at it, by the unseen rule");
+  assert.deepEqual(attackSight({attacker: creature({}), target: armor, distance: 90}).attackerHidden, true, "Advantage on it");
+  assert.equal(attackSight({attacker: armor, target: creature({}), distance: 30}).seesTarget, true);
+  const token = senses => ({sight: {}, detectionModes: {}, actor: {system: {senses}}});
+  const capped = token({blindsight: 60, blindBeyond: 60, darkvision: 120});
+  applySensesToToken(capped);
+  assert.deepEqual([capped.sight.range, capped.detectionModes.lightPerception, capped.detectionModes.blindsight],
+    [60, {enabled: true, range: 60}, {enabled: true, range: 60}]);
+  const sighted = token({truesight: 120, seeInvisibility: 90, tremorsense: 90, blindBeyond: 60});
+  applySensesToToken(sighted);
+  assert.deepEqual(["seeAll", "seeInvisibility", "feelTremor"].map(id => sighted.detectionModes[id].range), [60, 60, 90],
+    "Truesight and See Invisibility stop at the limit, Tremorsense does not");
+  const plain = token({darkvision: 60});
+  applySensesToToken(plain);
+  assert.equal(plain.detectionModes.lightPerception, undefined, "no limit: Foundry's unlimited light perception");
 });
 
 test("Devil's Sight and Truesight see in the dark and through magical Darkness: sight range, and the highest priority", () => {

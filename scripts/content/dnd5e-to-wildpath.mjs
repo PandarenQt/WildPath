@@ -14695,11 +14695,21 @@ const SENSE_GATE = /\bcan(?:not|'t) use its (darkvision|blindsight|tremorsense|t
  * GrantSense rules, one per sense with a range.
  */
 export function senseRules(senses) {
-  const ranges = {...(senses ?? {}), ...(senses?.ranges ?? {})};
-  return Object.entries(SENSE_KEYS).flatMap(([key, sense]) => {
+  const ranges = {...(senses ?? {}), ...(senses?.ranges ?? {}), blindBeyond: blindBeyondRange(senses)};
+  return Object.entries({...SENSE_KEYS, blindBeyond: "blindBeyond"}).flatMap(([key, sense]) => {
     const range = number(ranges[key]);
     return range ? [{schemaVersion: 1, id: `sense-${sense}`, type: "GrantSense", data: {sense, range}}] : [];
   });
+}
+
+/**
+ * Special senses saying only "blind beyond this radius" (a construct perceiving only by its Blindsight): its Blindsight's
+ * range, as the `blindBeyond` limit, so it sees nothing past it; null for any other text or without a Blindsight range.
+ */
+const BLIND_BEYOND = /^\W*blind beyond this radius\W*$/iu;
+export function blindBeyondRange(senses) {
+  if ( !BLIND_BEYOND.test(String(senses?.special ?? "")) ) return null;
+  return number({...(senses ?? {}), ...(senses?.ranges ?? {})}.blindsight) || null;
 }
 
 function traitRules(system, notes) {
@@ -14723,11 +14733,12 @@ function traitRules(system, notes) {
   rules.push(...senseRules(system.attributes?.senses));
   rules.push(...telepathyRule(traits.languages));
   // A 2024 devil's Darkvision "unimpeded by magical Darkness" is Devil's Sight, as far.
-  const special = system.attributes?.senses?.special;
+  const senses = system.attributes?.senses;
+  const special = senses?.special;
   const darkvision = rules.find(rule => rule.id === "sense-darkvision");
   if ( darkvision && /^\s*\(?unimpeded by magical darkness\)?\s*$/iu.test(special ?? "") ) {
     rules.push({schemaVersion: 1, id: "sense-devilsSight", type: "GrantSense", data: {sense: "devilsSight", range: darkvision.data.range}});
-  } else if ( special ) notes.push(`senses: "${special}" by hand`);
+  } else if ( special && !blindBeyondRange(senses) ) notes.push(`senses: "${special}" by hand`);
   const legendary = number(system.resources?.legact?.max);
   if ( legendary ) rules.push({schemaVersion: 1, id: "legendary-actions", type: "GrantResource",
     data: {resourceId: "legendary-action", label: "Legendary Actions", maximum: legendary, recovery: "turn"}});

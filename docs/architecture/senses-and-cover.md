@@ -20,6 +20,7 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 | Tremorsense | adds `feelTremor` |
 | See Invisibility | adds Foundry's `seeInvisibility` detection mode within its range |
 | Blindsight | adds `blindsight`, a WildPath detection mode |
+| Blind beyond (a limit) | caps the sight range, Foundry's `lightPerception`, `seeAll` and `seeInvisibility` at its range |
 
 - **Blindsight's mode.** It is type OTHER, so Blinded and Invisible don't stop it. Walls block it; darkness doesn't.
 - **What stays the GM's.** Whether a Token has sight at all is still set on the Token. Its range and mode are the
@@ -98,13 +99,21 @@ Live (two browsers, 14.369), Dagger from QA Caster in torchlight at the Bandit C
   other, so they cancel); with Devil's Sight 2d20kh (only the Captain is blind).
 - **Darkness only on the Captain:** the same, because a creature inside magical Darkness can't see out.
 - Darkness gave no Total Cover.
+- **Blind beyond a radius** (2026-12-06): a creature with a `blindBeyond` limit (`GrantSense {sense: "blindBeyond",
+  range}`, a construct that perceives only by its Blindsight) sees nothing beyond `range` feet in any light, so a
+  creature past it is unseen (`attack.targetHidden`, `attack.attackerHidden`, `tokenSees` false) unless its Blindsight
+  or Tremorsense reaches it (Truesight does not). Of two limits the tighter applies. Its Token's sight range, light
+  perception, Truesight and See Invisibility are capped at `range`. Being unseen there is
+  not the Blinded condition: Mirror Image and other rules naming Blinded do not read it.
 
 **Conversion.**
 - **Creatures:** `senses.ranges`.
 - **Species:** `senses`, as rules on the species Item.
 - **Effect changes:** `system.attributes.senses.<sense>` (Darkvision, Devil's Sight, Feral Senses, Witch Sight, True
   Seeing, Boon of Truesight, Stonecunning, Goggles of Night, a Robe of Eyes) become `GrantSense`.
-- **By hand:** a creature's free-text special senses are noted.
+- **Blind beyond a radius** (2026-12-06): special senses saying only "blind beyond this radius" (`blindBeyondRange`)
+  become `GrantSense {sense: "blindBeyond", range}` at the creature's Blindsight range.
+- **By hand:** a creature's other free-text special senses are noted.
 - **Devil's Sight** (2026-10-20) is its own sense (`devilsSight`), converted from its effect's Darkvision 120.
 
 **Seeing through Darkness** (`registerDarknessSight`, a Token subclass). Foundry blinds a vision source inside a

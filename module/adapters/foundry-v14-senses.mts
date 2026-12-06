@@ -3,7 +3,8 @@
  * senses (`system.senses`, helpers/senses.mts) as dnd5e's do. Darkvision, Truesight and Devil's Sight see in the dark
  * (vision mode `darkvision`, the best range of the three); Truesight and Devil's Sight also see through magical Darkness
  * (registerDarknessSight); Truesight sees everything within its range (`seeAll`); Tremorsense feels what touches the
- * ground (`feelTremor`); Blindsight perceives without sight (`blindsight`, registered here).
+ * ground (`feelTremor`); Blindsight perceives without sight (`blindsight`, registered here). A `blindBeyond` limit caps
+ * its sight, light perception, Truesight and See Invisibility at that range.
  */
 
 import {obscured, onGround, perceives} from "../helpers/senses.mjs";
@@ -31,12 +32,17 @@ export function applySensesToToken(token: SensingToken) {
   const senses = token.actor?.system?.senses;
   if ( !senses ) return;
   const range = (sense: string) => Math.max(Number(senses[sense]) || 0, 0);
+  const limit = range("blindBeyond");
   const sight = Math.max(range("darkvision"), range("truesight"), range("devilsSight"));
   // Its sight stays on or off as its Token is set; its range and mode are its senses'.
-  token.sight.range = sight;
+  token.sight.range = limit ? Math.min(sight, limit) : sight;
+  // Blind beyond a radius: lit places past it are unseen too (Foundry's light perception is otherwise unlimited).
+  if ( limit ) token.detectionModes.lightPerception = {enabled: true, range: limit};
   token.sight.visionMode = sight > 0 ? "darkvision" : "basic";
-  const modes: Array<[string, number]> = [["seeAll", range("truesight")], ["feelTremor", range("tremorsense")], ["blindsight", range("blindsight")],
-    ["seeInvisibility", range("seeInvisibility")]];
+  // The sight-based modes stop at the limit too; Tremorsense and Blindsight perceive without sight.
+  const seen = (distance: number) => (limit ? Math.min(distance, limit) : distance);
+  const modes: Array<[string, number]> = [["seeAll", seen(range("truesight"))], ["feelTremor", range("tremorsense")], ["blindsight", range("blindsight")],
+    ["seeInvisibility", seen(range("seeInvisibility"))]];
   for ( const [id, distance] of modes ) {
     if ( distance > 0 ) token.detectionModes[id] = {enabled: true, range: distance};
   }
@@ -70,7 +76,8 @@ type Placed = Parameters<typeof lightAt>[0] & Parameters<typeof onGround>[0];
 /**
  * Whether an attacker and its target see each other (2024): despite Blinded and Invisible (`perceives`), and in the
  * light each stands in (`obscured`): `seesTarget`, `seenByTarget`. `targetHidden` and `attackerHidden` mark one that
- * only light hides (it would be perceived in light): every creature's unseen rules read those (documents/actor.mjs), so
+ * only light or distance hides (it would be perceived in light, or nearer a creature blind beyond a radius): every
+ * creature's unseen rules read those (documents/actor.mjs), so
  * Invisible in Darkness is still one source of Disadvantage. `distance` in feet.
  */
 export function attackSight({attacker, target, attackerToken = null, targetToken = null, distance = null, targetLit = false}: {attacker: Creature;

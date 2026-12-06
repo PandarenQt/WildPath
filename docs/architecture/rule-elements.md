@@ -1157,7 +1157,9 @@ language, Telepathy with its range, or an understanding of every language (`any`
 
 **Senses (2026-10-20).** `GrantSense {sense, range}` gives a sense (`darkvision`, `blindsight`, `tremorsense`,
 `truesight`, `devilsSight`, `seeInvisibility`) out to `range` feet; a creature keeps the best range of each
-(senses-and-cover.md).
+(senses-and-cover.md). `blindBeyond` (2026-12-06) is a limit written the same way: the creature sees nothing beyond
+`range` feet in any light ("blind beyond this radius"), perceiving past it only by Blindsight or Tremorsense; of two
+limits the tighter applies.
 
 **Offered as it hits, by its text (2026-10-21).** Beside the named on-hit features (`OWN_HIT`), the converter offers a
 passive damage or save activity on its creature's own hits when its text says "when you hit a creature with an attack

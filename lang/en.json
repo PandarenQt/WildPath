@@ -207,7 +207,8 @@
       "tremorsense": "Tremorsense",
       "truesight": "Truesight",
       "devilsSight": "Devil's Sight",
-      "seeInvisibility": "See Invisibility"
+      "seeInvisibility": "See Invisibility",
+      "blindBeyond": "Blind beyond"
     },
     "CONDITIONS": {
       "TurnDamage": "Condition damage",
