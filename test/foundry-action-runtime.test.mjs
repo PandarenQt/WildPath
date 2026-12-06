@@ -2353,8 +2353,9 @@ test("a Cube (2024) is a block of fields: centered where it is cast, or against 
     assert.equal(resolved.ok, true, resolved.reason);
     return resolved.options.targets.map(target => target.tokenId);
   };
-  assert.deepEqual(await caught({size: 10}, {x: 75, y: 25}), ["target-token"], "a 10-ft Cube at the target: two fields across");
-  assert.deepEqual(await caught({size: 10}, {x: 275, y: 25}), ["far-token"], "and at the bystander");
+  // An even Cube has no center field: it is centered on the grid corner clicked (live QA round 1).
+  assert.deepEqual(await caught({size: 10}, {x: 100, y: 0}), ["target-token"], "a 10-ft Cube on the corner past the target: two fields across");
+  assert.deepEqual(await caught({size: 10}, {x: 300, y: 0}), ["far-token"], "and on the bystander's far corner");
   assert.deepEqual(await caught({size: 15, self: true}, {x: 175, y: 25}), ["target-token"],
     "a 15-ft Cube originating from the caster lies against its edge, toward the click, and leaves the caster out");
   // A "self" range limits where the area goes, not whom it covers: the target 5 ft away is hit.
@@ -2365,7 +2366,7 @@ test("a Cube (2024) is a block of fields: centered where it is cast, or against 
   assert.equal(planned.state.status, "ready-to-commit", JSON.stringify(planned.state.errors ?? planned.state.trace?.at(-1)));
   assert.deepEqual(planned.state.input.context.areaPoints, [{x: 175, y: 25}], "its placement, which action.declared reports (toArea)");
   const {game, intent} = areaFixture(t, {shape: "cube", size: 10, range: 5});
-  const far = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 275, y: 25}]}}, senderUserId: "player-a", game});
+  const far = await foundryActionIntentToStagedOptions({intent: {...intent, area: {points: [{x: 300, y: 0}]}}, senderUserId: "player-a", game});
   assert.deepEqual([far.ok, far.reason], [false, "That point is out of range."]);
 });
 

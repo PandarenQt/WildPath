@@ -479,9 +479,8 @@ export function resolveTacticalDirection({topology=GRID_TOPOLOGIES.SQUARE, origi
     const vector = hexVertexVector(originVertex, directionVertex);
     return nearestDirection(vector, normalizedTopology);
   }
-  const dx = Math.sign(Number(directionVertex.x) - Number(originVertex.x));
-  const dy = Math.sign(Number(directionVertex.y) - Number(originVertex.y));
-  return nearestDirection({x: dx, y: dy}, normalizedTopology);
+  return nearestDirection({x: Number(directionVertex.x) - Number(originVertex.x), y: Number(directionVertex.y) - Number(originVertex.y)},
+    normalizedTopology);
 }
 
 /* -------------------------------------------- */
@@ -564,14 +563,26 @@ function nearestDirection(vector, topology) {
     return {ok: false, code: TACTICAL_AREA_CODES.INVALID_DIRECTION, reason: "direction must not be zero"};
   }
   const directions = getGridDirections(normalizedTopology, {includeDiagonals: normalizedTopology === GRID_TOPOLOGIES.SQUARE});
-  const exact = directions.find(candidate => directionKey(candidate, normalizedTopology) === directionKey(vector, normalizedTopology));
-  if ( exact ) return {ok: true, code: TACTICAL_AREA_CODES.OK, direction: normalizeDirection(exact, normalizedTopology)};
+  // The grid direction nearest the aim by angle on the canvas, so a click a little off an axis keeps that axis.
+  const aim = canvasVector(vector, normalizedTopology);
+  const cosine = candidate => {
+    const along = canvasVector(candidate, normalizedTopology);
+    return ((along.x * aim.x) + (along.y * aim.y)) / Math.hypot(along.x, along.y);
+  };
   const best = [...directions].sort((a, b) => {
-    const projection = dotDirection(b, vector, normalizedTopology) - dotDirection(a, vector, normalizedTopology);
-    if ( projection ) return projection;
+    const projection = cosine(b) - cosine(a);
+    if ( Math.abs(projection) > 1e-9 ) return projection;
     return directionKey(a, normalizedTopology).localeCompare(directionKey(b, normalizedTopology));
   })[0];
   return {ok: true, code: TACTICAL_AREA_CODES.OK, direction: normalizeDirection(best, normalizedTopology)};
+}
+
+// Axial hex to Euclidean (pointy layout; a flat layout is the same lattice rotated, so angles between vectors agree).
+function canvasVector(vector, topology) {
+  if ( topology !== GRID_TOPOLOGIES.HEX ) return {x: Number(vector.x ?? 0), y: Number(vector.y ?? 0)};
+  const q = Number(vector.q ?? 0);
+  const r = Number(vector.r ?? 0);
+  return {x: q + (r / 2), y: r * Math.sqrt(3) / 2};
 }
 
 function hexVertexVector(originVertex, directionVertex) {

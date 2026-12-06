@@ -50,7 +50,8 @@ It is a domain helper; Foundry Scene/Grid adapters should feed it snapped fields
 
 **Cube (2026-10-15, G6).** A Cube (or a square) is a block of fields on a square grid, its side its size
 (`createCubeFootprint`). It takes one click:
-- Cast at a point, it is centered on the clicked field, and in range when any of its fields is.
+- Cast at a point, it is centered on the clicked field when its side is odd, and on the grid corner nearest the click
+  when even (a 10- or 20-ft Cube has no center field), and in range when any of its fields is.
 - "Originating from you" (a `self` range: Thunderwave), it is the block touching the caster's Token, not covering
   it, whose center is nearest the click (`cubeCornersAgainst`).
 
@@ -106,7 +107,9 @@ origin according to the action definition.
 Walls may use endpoint semantics rather than direction-only semantics.
 
 For source-boundary lines and cones, the first click selects an eligible source Token boundary
-vertex. The second click determines direction. Fixed-length effects use configured range for
+vertex. The second click determines direction: the grid direction (eight on a square grid, six on hex) nearest by
+angle to the line from the first vertex to the second (`resolveTacticalDirection`), so a click a little off an axis
+keeps that axis. Fixed-length effects use configured range for
 length; the second click does not shorten them.
 
 ## Static Targeting

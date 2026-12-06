@@ -143,7 +143,12 @@ function cubeFootprint({definition, adapter, source, point, topology, size, grid
     const footprint = best ? cube(best) : null;
     return footprint ? {ok: true, footprint} : {ok: false, code: "UnsupportedShape", reason: "Cubes need a square grid.", needs: "origin"};
   }
-  const corner = cube({x: clicked.x - Math.floor((side - 1) / 2), y: clicked.y - Math.floor((side - 1) / 2)});
+  // An odd cube is centered on the clicked field; an even one has no center field, so it is centered on the grid
+  // corner nearest the click (a square vertex x, y is the top-left corner of field x, y).
+  const vertexResult = (side % 2) ? null : adapter.pointToVertex(point) as {ok: boolean; vertex?: {x: number; y: number}};
+  if (vertexResult && (!vertexResult.ok || !vertexResult.vertex)) return {ok: false, code: "OffGrid", reason: "That point is not on the grid.", needs: "origin"};
+  const corner = cube(vertexResult?.vertex ? {x: vertexResult.vertex.x - (side / 2), y: vertexResult.vertex.y - (side / 2)}
+    : {x: clicked.x - ((side - 1) / 2), y: clicked.y - ((side - 1) / 2)});
   // Its point (the clicked field) decides its height (areaHeights).
   const footprint = corner ? {...corner, point: clicked} : null;
   if (!footprint) return {ok: false, code: "UnsupportedShape", reason: "Cubes need a square grid.", needs: "origin"};
