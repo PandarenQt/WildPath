@@ -771,6 +771,15 @@ test("a pressed area ended by the GM's retried payment is told to its moving pla
     "through the commit message's result too");
 });
 
+test("a movement result for a movement this client never asked for tells it of no ended area", async () => {
+  const fixture = movementReactionFixture({count: 0});
+  const result = await fixture.playerAuthority.handleEnvelope(createResolutionSocketEnvelope({messageType: "MOVEMENT_RESULT",
+    senderUserId: OTHER_PLAYER.id, recipientUserId: PLAYER.id, resolutionId: "movement:forged",
+    payload: {result: {ok: true, pressedAreas: ["Wall of Force"]}}}));
+  assert.equal(result.ok, true);
+  assert.deepEqual(fixture.notices.player.filter(notice => notice.type === "areaPressed"), [], "another player can't forge the notice");
+});
+
 test("a step out of a lasting area is affected on leaving it, and the mover goes on", async () => {
   const applied = [];
   const flag = {label: "Clinging Mire"};

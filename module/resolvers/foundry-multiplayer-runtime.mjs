@@ -2541,13 +2541,14 @@ export async function endEarlierConcentration({options, state}={}, {fromUuid=glo
  * each cancel. Predicates see `attack.type` and `attack.adjacent` (the attacker within 5 ft).
  */
 /** Each source of an attack's Advantage or Disadvantage against its first target (a reroll adds one more). */
-function foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken}) {
+function foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken, counts}) {
   const type = definition.attack.type ?? null;
   const target = targetEntries[0] ?? null;
   // Its rules see the Action's tags (Innate Sorcery: Advantage on spell attacks).
   const context = {...attackContext(type, spatial, target, game, sourceToken, actor), tags: definition.tags ?? []};
-  // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack.
-  Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition}));
+  // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack; `counts` leaves out the foes
+  // the odds' user may not be told of, while the roll itself counts a GM-hidden one.
+  Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}));
   return attackRollModeSources(actor, target?.actor, {type, item: action, ability: attackAbility(actor, definition.attack), context});
 }
 
@@ -3320,7 +3321,8 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     return entries.flatMap(entry => {
       const armor = resolveActorDefense(entry.actor, defenseKey)?.value;
       if ( !Number.isFinite(armor) ) return [];
-      const rollMode = combineRollModes(foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken}));
+      const rollMode = combineRollModes(foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken,
+        counts: foe => seenBy(user, foe)}));
       // Its cover raises its AC, as the attack is judged (foundryAttackBonuses).
       const defense = armor + (COVER_BONUS[actionCover({definition, sourceToken, targetToken: entry.token, item: action})] ?? 0);
       const total = modifier + ((sourceToken && highGroundOn(game)) ? highGroundBonus(sourceToken.elevation, entry.token.elevation) : 0);

@@ -502,7 +502,8 @@ export function createMultiplayerMovementAuthority({
       result
     };
     pushBounded(notifications, notification, duplicateCacheLimit);
-    for ( const area of result?.pressedAreas ?? [] ) notify?.({type: "areaPressed", area});
+    // Only a result for a movement this client asked for, from its authority, tells of ended areas (as a continuation must).
+    if ( expectedAuthorityUserId ) for ( const area of result?.pressedAreas ?? [] ) notify?.({type: "areaPressed", area});
     if ( result?.ok === false ) {
       pushBounded(errors, notification, duplicateCacheLimit);
       notify?.(notification);

@@ -188,18 +188,22 @@ interface NearToken extends SightToken {hidden?: boolean; actor?: {uuid?: string
  * 2024 Ranged Attacks in Close Combat ("within 5 feet of an enemy who can see you and who doesn't have the Incapacitated
  * condition"): whether a creature hostile to `token` (tokensHostile), on its plane, not Incapacitated nor dead, stands within
  * 5 feet of it and sees it (tokenSees), what `attack.enemyNear` reads (documents/actor.mjs gives a ranged attack roll its
- * Disadvantage). A GM-hidden foe is left out, as coverFromFoes leaves it.
+ * Disadvantage). A GM-hidden foe counts, as the rule does; `counts` leaves out a foe its caller may not tell of (the odds a
+ * player sees). `footprints` gives a creature's space by Token id where its document is not where it stands (a mover
+ * mid-step, whose document stays at its origin until its movement commits); its sight line is still read from its document.
  */
-export function enemyNear(token: NearToken | null | undefined) {
+export function enemyNear(token: NearToken | null | undefined, {footprints = {}, counts = () => true}: {
+  footprints?: Readonly<Record<string, unknown>>; counts?: (foe: NearToken) => boolean} = {}) {
   const scene = (token as {parent?: {tokens?: Iterable<NearToken>; grid?: {distance?: number}} | null} | null)?.parent;
   if ( !token?.actor || !scene ) return false;
   const conditions = (WILDPATH as {CONDITIONS?: Record<string, {endsConcentration?: boolean} | undefined>}).CONDITIONS ?? {};
   const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
-  const footprintOf = (each: NearToken) => { const result = grid.tokenToFootprint(each); return result.ok ? result.footprint : null; };
+  const footprintOf = (each: NearToken) => { if ( footprints[each.id] ) return footprints[each.id];
+    const result = grid.tokenToFootprint(each); return result.ok ? result.footprint : null; };
   const at = footprintOf(token);
   if ( !at ) return false;
   return [...(scene.tokens ?? [])].some(foe => {
-    if ( !foe.actor || (foe.id === token.id) || (foe.hidden === true) || deadCreature(foe.actor) || !tokensHostile(token as never, foe as never) ) return false;
+    if ( !foe.actor || (foe.id === token.id) || !counts(foe) || deadCreature(foe.actor) || !tokensHostile(token as never, foe as never) ) return false;
     if ( [...(foe.actor.statuses ?? [])].some(status => conditions[status]?.endsConcentration) || (planeOf(foe.actor) !== planeOf(token.actor)) ) return false;
     const there = footprintOf(foe);
     const distance = there ? (footprintDistance as unknown as (a: unknown, b: unknown) => number)(there, at) * (Number(scene.grid?.distance) || 5) : NaN;
@@ -211,14 +215,14 @@ export function enemyNear(token: NearToken | null | undefined) {
  * What a ranged attack's rules see of close combat, for both its own and a reaction's attack: `attack.enemyNear` (enemyNear)
  * and `attack.enemyNearIgnored`, whether its creature's rules lift close combat's Disadvantage for it (`enemyNear.ignored`
  * Modifiers above 0, by its Action's tags with its attack's type and statistic and its `item`'s own, as `cover.ignored` is
- * read). Nothing for another attack.
+ * read). Nothing for another attack. `footprints` and `counts` as enemyNear reads them.
  */
-export function closeCombatContext(token: NearToken | null | undefined, {item = null, definition}: {item?: unknown;
-  definition: {attack?: {type?: string | null; statistic?: string | null} | null} | null | undefined}) {
+export function closeCombatContext(token: NearToken | null | undefined, {item = null, definition, ...near}: {item?: unknown;
+  definition: {attack?: {type?: string | null; statistic?: string | null} | null} | null | undefined} & Parameters<typeof enemyNear>[1]) {
   if ( definition?.attack?.type !== "ranged" ) return {};
   const tags = [...(actionTags as unknown as (definition: unknown) => string[])(definition), definition.attack.type, definition.attack.statistic]
     .filter(Boolean);
-  return {enemyNear: enemyNear(token), enemyNearIgnored: Number(token?.actor?.getStatistic?.("enemyNear.ignored", {item, tags})?.totalModifier) > 0};
+  return {enemyNear: enemyNear(token, near), enemyNearIgnored: Number(token?.actor?.getStatistic?.("enemyNear.ignored", {item, tags})?.totalModifier) > 0};
 }
 
 /**

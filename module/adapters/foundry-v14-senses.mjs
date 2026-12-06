@@ -166,20 +166,27 @@ export function coverFromFoes(token) {
  * 2024 Ranged Attacks in Close Combat ("within 5 feet of an enemy who can see you and who doesn't have the Incapacitated
  * condition"): whether a creature hostile to `token` (tokensHostile), on its plane, not Incapacitated nor dead, stands within
  * 5 feet of it and sees it (tokenSees), what `attack.enemyNear` reads (documents/actor.mjs gives a ranged attack roll its
- * Disadvantage). A GM-hidden foe is left out, as coverFromFoes leaves it.
+ * Disadvantage). A GM-hidden foe counts, as the rule does; `counts` leaves out a foe its caller may not tell of (the odds a
+ * player sees). `footprints` gives a creature's space by Token id where its document is not where it stands (a mover
+ * mid-step, whose document stays at its origin until its movement commits); its sight line is still read from its document.
  */
-export function enemyNear(token) {
+export function enemyNear(token, { footprints = {}, counts = () => true } = {}) {
     const scene = token?.parent;
     if (!token?.actor || !scene)
         return false;
     const conditions = WILDPATH.CONDITIONS ?? {};
     const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
-    const footprintOf = (each) => { const result = grid.tokenToFootprint(each); return result.ok ? result.footprint : null; };
+    const footprintOf = (each) => {
+        if (footprints[each.id])
+            return footprints[each.id];
+        const result = grid.tokenToFootprint(each);
+        return result.ok ? result.footprint : null;
+    };
     const at = footprintOf(token);
     if (!at)
         return false;
     return [...(scene.tokens ?? [])].some(foe => {
-        if (!foe.actor || (foe.id === token.id) || (foe.hidden === true) || deadCreature(foe.actor) || !tokensHostile(token, foe))
+        if (!foe.actor || (foe.id === token.id) || !counts(foe) || deadCreature(foe.actor) || !tokensHostile(token, foe))
             return false;
         if ([...(foe.actor.statuses ?? [])].some(status => conditions[status]?.endsConcentration) || (planeOf(foe.actor) !== planeOf(token.actor)))
             return false;
@@ -192,14 +199,14 @@ export function enemyNear(token) {
  * What a ranged attack's rules see of close combat, for both its own and a reaction's attack: `attack.enemyNear` (enemyNear)
  * and `attack.enemyNearIgnored`, whether its creature's rules lift close combat's Disadvantage for it (`enemyNear.ignored`
  * Modifiers above 0, by its Action's tags with its attack's type and statistic and its `item`'s own, as `cover.ignored` is
- * read). Nothing for another attack.
+ * read). Nothing for another attack. `footprints` and `counts` as enemyNear reads them.
  */
-export function closeCombatContext(token, { item = null, definition }) {
+export function closeCombatContext(token, { item = null, definition, ...near }) {
     if (definition?.attack?.type !== "ranged")
         return {};
     const tags = [...actionTags(definition), definition.attack.type, definition.attack.statistic]
         .filter(Boolean);
-    return { enemyNear: enemyNear(token), enemyNearIgnored: Number(token?.actor?.getStatistic?.("enemyNear.ignored", { item, tags })?.totalModifier) > 0 };
+    return { enemyNear: enemyNear(token, near), enemyNearIgnored: Number(token?.actor?.getStatistic?.("enemyNear.ignored", { item, tags })?.totalModifier) > 0 };
 }
 /**
  * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),

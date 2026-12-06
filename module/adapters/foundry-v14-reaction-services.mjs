@@ -84,8 +84,9 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     const distance = Number.isFinite(fields) ? fields * sceneContext.grid.distance : null;
     const context = { attack: { type, ...(Number.isFinite(fields) ? { adjacent: distance <= 5, distance } : {}),
             ...attackSight({ attacker: reactor.actor, target: actor, attackerToken: reactor, targetToken: target, distance }),
-            // A ranged one beside an enemy, as the runtime's own attacks see it.
-            ...closeCombatContext(reactor, { item: reactionItem, definition }),
+            // A ranged one beside an enemy, as the runtime's own attacks see it, its target where it stands (a mover at its step).
+            ...closeCombatContext(reactor, { item: reactionItem, definition,
+                footprints: { [target.id]: targetFootprint.footprint } }),
             fromTarget: conditionsFrom(reactor.actor, actor),
             fromAttacker: conditionsFrom(actor, reactor.actor),
             allyNearTarget: allyNearTarget(reactor, target, targetFootprint.footprint ?? null),

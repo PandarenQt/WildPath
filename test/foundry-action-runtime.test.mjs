@@ -477,8 +477,9 @@ async function plannedWithConditions(definition, {attacker=[], target=[], offset
   const allyTokens = allies.map(({offset: at, conditions=[]}, index) => fakeTokenDocument({id: `ally-${index}`, scene, offset: at,
     actor: Object.assign(fakeActor(`roll-ally-${index}`, {system: actorSystem()}), {statuses: new Set(conditions)})}));
   // Creatures hostile to the attacker (the other disposition), each at an offset and under its own conditions.
-  const enemyTokens = enemies.map(({offset: at, conditions=[]}, index) => fakeTokenDocument({id: `foe-${index}`, scene, offset: at, disposition: 1,
-    actor: Object.assign(fakeActor(`roll-foe-${index}`, {system: actorSystem()}), {statuses: new Set(conditions)})}));
+  const enemyTokens = enemies.map(({offset: at, conditions=[], hidden=false}, index) => Object.assign(fakeTokenDocument({id: `foe-${index}`,
+    scene, offset: at, disposition: 1, actor: Object.assign(fakeActor(`roll-foe-${index}`, {system: actorSystem()}), {statuses: new Set(conditions)})}),
+  {hidden}));
   // Others at the table: each has a Token on the Scene, out of the way.
   const extraTokens = extraActors.map((actor, index) => fakeTokenDocument({id: `extra-${index}`, actor, scene, offset: {i: 6 + index, j: 6}}));
   for ( const [index, actor] of extraActors.entries() ) if ( !actor.tokens?.length ) actor.tokens = [extraTokens[index]];
@@ -539,6 +540,7 @@ test("2024 Ranged Attacks in Close Combat: a ranged attack beside a hostile crea
   assert.equal(await mode([{offset: {i: 0, j: 1}}]), "disadvantage", "a hostile creature beside it");
   assert.equal(await mode([{offset: {i: 0, j: 2}}]), "normal", "one 10 ft away");
   assert.equal(await mode([{offset: {i: 0, j: 1}, conditions: ["unconscious"]}]), "normal", "an Incapacitated one");
+  assert.equal(await mode([{offset: {i: 0, j: 1}, hidden: true}]), "disadvantage", "a GM-hidden one, as the authority rolls it");
   assert.equal(await mode([{offset: {i: 0, j: 1}}], {definition: meleeStrikeDefinition(), offset: {i: 1, j: 0}}), "normal",
     "a melee attack on its target within reach");
   // 2024 Sharpshooter's lift for its ranged weapon attacks (enemyNear.ignored), as the attacker's statistic gives it.
@@ -7045,6 +7047,32 @@ test("the odds of an attack and of a save use the authority's own numbers, and s
     assert.deepEqual(hiddenOdds({isGM: false}), [], JSON.stringify(unseen));
     assert.equal(hiddenOdds({isGM: true}).length, 1, `the GM still sees ${JSON.stringify(unseen)}`);
   }
+});
+
+test("the odds of a ranged attack show close combat's Disadvantage, but never of a foe the player may not be told of", () => {
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-close-odds"});
+  const attacker = withConditions(fakeActor("close-source", {system: actorSystem(),
+    statistics: {"attack.weapon": runtimeStatistic("attack.weapon", 4)}}), [CLOSE_COMBAT]);
+  const target = withConditions(fakeActor("close-target", {system: targetActorSystem(20, 20, {ac: 14})}));
+  const foe = withConditions(fakeActor("close-foe", {system: actorSystem()}));
+  const sourceToken = fakeTokenDocument({id: "close-source", actor: attacker, scene, offset: {i: 0, j: 0}});
+  const targetToken = fakeTokenDocument({id: "close-target", actor: target, scene, offset: {i: 3, j: 0}});
+  const foeToken = fakeTokenDocument({id: "close-foe", actor: foe, scene, offset: {i: 0, j: 1}, disposition: 1});
+  attacker.tokens = [sourceToken];
+  target.tokens = [targetToken];
+  scene.tokens = [sourceToken, targetToken, foeToken];
+  const game = fakeGame({actors: [attacker, target, foe], scenes: [scene]});
+  game.settings = {get: (scope, key) => key === "playersSeeOdds"};
+  const shot = {...meleeStrikeDefinition(), id: "action:runtime-close-odds", attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
+    range: {type: "ranged", normal: {value: 80, unit: "ft"}}, tags: ["weapon"]};
+  const mode = isGM => foundryActionOdds({actor: attacker, action: actionItem(shot, attacker), sourceToken, targetTokens: [targetToken],
+    user: {isGM}, game})[0].rollMode;
+  assert.deepEqual([mode(true), mode(false)], ["disadvantage", "disadvantage"], "a hostile creature beside the attacker");
+  foeToken.hidden = true;
+  assert.deepEqual([mode(true), mode(false)], ["disadvantage", "normal"], "a GM-hidden one: the GM sees it, the player learns nothing");
+  foeToken.hidden = false;
+  foeToken.object = {visible: false};
+  assert.equal(mode(false), "normal", "nor of one out of the player's sight");
 });
 
 test("a save's own Advantage while its target fights the caster's side (Charm Person): the target loop and the odds agree", async () => {

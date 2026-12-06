@@ -231,9 +231,14 @@ test("a ranged reaction attack beside a hostile creature that sees its reactor h
   globalThis.Actor = class {};
   globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
   const {CLOSE_COMBAT} = await import("../module/documents/actor.mjs").finally(() => Object.assign(globalThis, saved));
-  const rollMode = async ({hostile=true, lifted=false}={}) => {
+  const rollMode = async ({hostile=true, lifted=false, far=false}={}) => {
     const f = fixture({decision: "use", auto: false, ranged: true});
     const reactor = f.reactors[0];
+    // `far`: the mover starts 15 ft off, walks up beside the reactor and leaves from there, its document still at its origin.
+    if ( far ) {
+      f.movingToken.x = 150;
+      Object.assign(f.intent, {origin: f.movingToken.toObject(true), waypoints: [100, 50, 100].map(x => ({...f.movingToken.toObject(true), x}))});
+    }
     // Its Scene's Tokens as a Foundry collection iterates them, lit (no Token vision); the mover beside the reactor as it
     // starts to move.
     const scene = Object.assign(f.movingToken.parent, {tokenVision: false});
@@ -262,6 +267,7 @@ test("a ranged reaction attack beside a hostile creature that sees its reactor h
   assert.equal(await rollMode(), "disadvantage", "its hostile mover beside it");
   assert.equal(await rollMode({hostile: false}), "normal", "a mover of its own side");
   assert.equal(await rollMode({lifted: true}), "normal", "its rules lift it for this attack");
+  assert.equal(await rollMode({far: true}), "disadvantage", "its mover beside it at the step it leaves from, not where it started");
 });
 
 test("an Opportunity Attack sees its mover as its target (related) and the combat's round and turns, as a declared attack does", async () => {

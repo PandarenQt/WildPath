@@ -185,7 +185,7 @@ test("a hold's body lying on its creature (holds) gives no cover, and its creatu
 
 test("2024 Ranged Attacks in Close Combat: an enemy within 5 ft who sees the attacker and isn't Incapacitated (enemyNear), lifted by enemyNear.ignored", async () => {
   const {closeCombatContext, enemyNear} = await import("../module/adapters/foundry-v14-senses.mjs");
-  const {FOUNDRY_GRID_TYPES} = await import("../module/adapters/foundry-v14-tactical-grid-adapter.mjs");
+  const {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} = await import("../module/adapters/foundry-v14-tactical-grid-adapter.mjs");
   // The archer at (0,4) on a square grid of 5 ft (row i, column j); each other creature at its own space and disposition.
   const world = (others, {walls=[], ignored=0}={}) => {
     const s = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, isSquare: true, isHexagonal: false, isGridless: false, size: 100, sizeX: 100,
@@ -202,7 +202,7 @@ test("2024 Ranged Attacks in Close Combat: an enemy within 5 ft who sees the att
     s.tokens.push(archer, ...others.map(([id, i, j, disposition, extra]) => placed(id, i, j, disposition, extra)));
     return archer;
   };
-  const near = (others, options) => enemyNear(world(others, options));
+  const near = (others, options, nearOptions) => enemyNear(world(others, options), nearOptions);
   assert.equal(near([["foe", 0, 3, -1]]), true, "a hostile creature beside it");
   assert.equal(near([["foe", 1, 5, -1]]), true, "diagonally beside it");
   assert.equal(near([["ally", 0, 3, 1]]), false, "an ally");
@@ -210,7 +210,15 @@ test("2024 Ranged Attacks in Close Combat: an enemy within 5 ft who sees the att
   assert.equal(near([["foe", 0, 2, -1]]), false, "10 ft away");
   assert.equal(near([["foe", 0, 3, -1, {statuses: ["stunned"]}]]), false, "an Incapacitated foe");
   assert.equal(near([["foe", 0, 3, -1, {statuses: ["dead"]}]]), false, "a dead foe");
-  assert.equal(near([["foe", 0, 3, -1, {hidden: true}]]), false, "a GM-hidden foe");
+  assert.equal(near([["foe", 0, 3, -1, {hidden: true}]]), true, "a GM-hidden foe still counts for the roll");
+  assert.equal(near([["foe", 0, 3, -1, {hidden: true}]], undefined, {counts: foe => !foe.hidden}), false,
+    "... but not where its caller leaves it out (a player's odds)");
+  // A mover mid-step stands where its step is, not at its document's origin.
+  const far = world([["foe", 0, 1, -1]]);
+  const beside = world([["foe", 0, 3, -1]]).parent;
+  const step = createFoundryV14TacticalGridAdapter({scene: beside}).tokenToFootprint(beside.tokens[1]).footprint;
+  assert.equal(enemyNear(far), false, "15 ft away at its document");
+  assert.equal(enemyNear(far, {footprints: {foe: step}}), true, "beside it at its step");
   assert.equal(near([["foe", 0, 3, -1, {statuses: ["blinded"]}]]), false, "a foe that can't see it");
   assert.equal(near([["foe", 0, 3, -1]], {walls: [{c: [400, -500, 400, 600], sight: 20}]}), false, "a wall blocking sight between them");
   assert.equal(near([["foe", 0, 3, -1, {statuses: ["stunned"]}], ["other", 1, 4, -1]]), true, "any one foe that qualifies");
