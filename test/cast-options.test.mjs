@@ -191,3 +191,8 @@ test("Cast options: a Metamagic option's tags are data; Quickened's bars a level
   assert.deepEqual([await cast(tags("quickened")), await cast(tags("transmuted-cold"))], [true, false]);
   assert.equal(await cast(["spell", NO_LEVELED_SPELL_AFTER]), true, "the tag, not the option's id, bars");
 });
+
+test("castOption is a reserved flag: a spell choice may not mark spells with it (each marked spell would offer an empty option)", async () => {
+  const {spellChoiceProblem} = await import("../module/helpers/spellcasting.mjs");
+  assert.match(spellChoiceProblem({name: "Homebrew", flags: {wildpath: {spellChoice: {flag: "castOption", levels: [1]}}}}) ?? "", /may not mark "castOption"/u);
+});

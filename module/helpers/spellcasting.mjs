@@ -182,7 +182,7 @@ export function atCastLevel(definition, level) {
  */
 export const RESERVED_SPELL_FLAGS = Object.freeze(["grantedBy", "grantedByEffect", "source", "training", "freeCast", "conversion", "replaced",
     "reactionPolicy", "buildCost", "spellChoice", "damageTwice", "ignoresResistance", "slotRecall", "choiceFor", "summonSource", "onceUsed",
-    "grants", "grantedActions", "castingAbilities", "metamagic", "trainingPermanent", "prerequisites", "price", "rarity", "scrollLevel"]);
+    "grants", "grantedActions", "castingAbilities", "metamagic", "castOption", "trainingPermanent", "prerequisites", "price", "rarity", "scrollLevel"]);
 /** A feature's spell choice read: the choice, the problem that makes it unreadable, or null without one. */
 function readSpellChoice(feature) {
     const raw = feature?.flags?.wildpath?.spellChoice;
