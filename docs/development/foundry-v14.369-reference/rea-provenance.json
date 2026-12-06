@@ -1,0 +1,45 @@
+{
+  "evidenceId": "ev_7819aef1a025da5ccd3adb3dc12c58d0cc33f9f12f6cb817b8aa1a128a959e86",
+  "parentEvidenceId": "ev_540c023d1ecea69f856f20ef62fa89b9aab3b3d92e12833645b0f03409844607",
+  "artifact": {
+    "name": "app",
+    "digest": {
+      "sha256": "214adf3a00bf78a8faf914c1d4b0f8479ab5ffc5b8e63602805d619782312cec"
+    },
+    "local_path": "C:\\Program Files\\Foundry Virtual Tabletop\\resources\\app",
+    "format": "directory",
+    "architecture": null
+  },
+  "sourceSelection": {
+    "requested_paths": [
+      "package.json",
+      "client/helpers/hooks.mjs",
+      "client/hooks.mjs",
+      "common/packages/base-system.mjs",
+      "client/packages/system.mjs"
+    ],
+    "unselected_files": 11397
+  },
+  "limitations": [
+    "Boundary extraction covers unshadowed JSON/global coercions plus parse and validation method candidates.",
+    "Caller-selected source analysis leaves 11397 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+    "Child-process extraction covers asynchronous node:child_process creation, literal argv/env/stdio options, exit/error listeners, and kill signals.",
+    "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+    "Configuration extraction covers process.env, process.argv, node:fs reads, and direct logical defaults.",
+    "Event extraction covers EventEmitter-style literal registrations, removals, and dispatch candidates; dynamic names remain unknown.",
+    "Function fingerprints are static candidates; equal digests can remain ambiguous and do not prove behavioral equivalence.",
+    "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+    "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+    "Local data flow does not claim control-flow-sensitive reaching definitions or arbitrary dynamic property resolution.",
+    "Promise ownership covers explicit unshadowed Promise construction, static factories, aggregation, chaining, and await syntax only.",
+    "Request extraction covers fetch, WebSocket, node:http/node:https construction, direct option fields, and exact local response consumers.",
+    "Resource extraction covers built-in filesystem/network acquisition and exact local close/destroy/end handles.",
+    "Semantic unknown retention reached an effective capacity. Omission coverage counts examined emission occurrences by family and reason, including repeats; it does not count unexamined source frontiers or distinct discarded identities.",
+    "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+    "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+    "The semantic graph contains static syntax observations and conservative relationship candidates; it does not claim runtime execution.",
+    "Timer extraction covers global or node:timers scheduling and exact local-handle cancellation.",
+    "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+  ],
+  "note": "REA graph is partial and used for artifact provenance and selected module inspection. Comprehensive hook counts come from the independent AST inventory, not the partial REA graph. Full retained evidence exported locally to work/rea-evidence.json."
+}

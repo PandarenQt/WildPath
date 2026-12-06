@@ -1,0 +1,5798 @@
+{
+  "version": "14.369",
+  "sourceRoot": "C:/Program Files/Foundry Virtual Tabletop/resources/app",
+  "scope": "Core client/common, shipped browser bundle, dist server and main entrypoints; excludes dependencies and installed systems/modules",
+  "documentation": [
+    {
+      "name": "init",
+      "file": "client/hooks.mjs",
+      "line": 105,
+      "parameters": [],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "i18nInit",
+      "file": "client/hooks.mjs",
+      "line": 115,
+      "parameters": [],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "setup",
+      "file": "client/hooks.mjs",
+      "line": 127,
+      "parameters": [],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "ready",
+      "file": "client/hooks.mjs",
+      "line": 136,
+      "parameters": [],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "streamReady",
+      "file": "client/hooks.mjs",
+      "line": 145,
+      "parameters": [],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "error",
+      "file": "client/hooks.mjs",
+      "line": 157,
+      "parameters": [
+        "location",
+        "error",
+        "data"
+      ],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "pauseGame",
+      "file": "client/hooks.mjs",
+      "line": 172,
+      "parameters": [
+        "paused",
+        "options"
+      ],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "updateWorldTime",
+      "file": "client/hooks.mjs",
+      "line": 185,
+      "parameters": [
+        "worldTime",
+        "dt",
+        "options",
+        "userId"
+      ],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "canvasConfig",
+      "file": "client/hooks.mjs",
+      "line": 197,
+      "parameters": [
+        "config"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "canvasInit",
+      "file": "client/hooks.mjs",
+      "line": 207,
+      "parameters": [
+        "canvas"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "canvasPan",
+      "file": "client/hooks.mjs",
+      "line": 218,
+      "parameters": [
+        "canvas",
+        "position"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "canvasReady",
+      "file": "client/hooks.mjs",
+      "line": 228,
+      "parameters": [
+        "canvas"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "canvasTearDown",
+      "file": "client/hooks.mjs",
+      "line": 239,
+      "parameters": [
+        "canvas",
+        "options"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "canvasDraw",
+      "file": "client/hooks.mjs",
+      "line": 249,
+      "parameters": [
+        "canvas"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "dropCanvasData",
+      "file": "client/hooks.mjs",
+      "line": 263,
+      "parameters": [
+        "canvas",
+        "data",
+        "event"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "highlightObjects",
+      "file": "client/hooks.mjs",
+      "line": 274,
+      "parameters": [
+        "active"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeEdges",
+      "file": "client/hooks.mjs",
+      "line": 284,
+      "parameters": [
+        "scene"
+      ],
+      "category": "Canvas",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "preRenderApplication",
+      "file": "client/hooks.mjs",
+      "line": 300,
+      "parameters": [
+        "application",
+        "context",
+        "options"
+      ],
+      "category": "ApplicationV2",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "renderApplicationV2",
+      "file": "client/hooks.mjs",
+      "line": 317,
+      "parameters": [
+        "application",
+        "element",
+        "context",
+        "options"
+      ],
+      "category": "ApplicationV2",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "renderApplicationV1",
+      "file": "client/hooks.mjs",
+      "line": 331,
+      "parameters": [
+        "application",
+        "html",
+        "data"
+      ],
+      "category": "ApplicationV1",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "getHeaderControlsApplicationV2",
+      "file": "client/hooks.mjs",
+      "line": 345,
+      "parameters": [
+        "application",
+        "controls"
+      ],
+      "category": "ApplicationV2",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "getApplicationV1HeaderButtons",
+      "file": "client/hooks.mjs",
+      "line": 359,
+      "parameters": [
+        "application",
+        "buttons"
+      ],
+      "category": "ApplicationV1",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "closeApplicationV2",
+      "file": "client/hooks.mjs",
+      "line": 371,
+      "parameters": [
+        "application"
+      ],
+      "category": "ApplicationV2",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "closeApplicationV1",
+      "file": "client/hooks.mjs",
+      "line": 384,
+      "parameters": [
+        "application",
+        "html"
+      ],
+      "category": "ApplicationV1",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "getSceneControlButtons",
+      "file": "client/hooks.mjs",
+      "line": 410,
+      "parameters": [
+        "controls"
+      ],
+      "category": "SceneControls",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "hotbarDrop",
+      "file": "client/hooks.mjs",
+      "line": 424,
+      "parameters": [
+        "hotbar",
+        "data",
+        "slot"
+      ],
+      "category": "Hotbar",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "getDocumentContextOptions",
+      "file": "client/hooks.mjs",
+      "line": 436,
+      "parameters": [
+        "application",
+        "menuItems"
+      ],
+      "category": "ApplicationV2",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "getPlaceableContextOptions",
+      "file": "client/hooks.mjs",
+      "line": 449,
+      "parameters": [
+        "application",
+        "menuItems"
+      ],
+      "category": "ApplicationV2",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "collapseSidebar",
+      "file": "client/hooks.mjs",
+      "line": 460,
+      "parameters": [
+        "sidebar",
+        "collapsed"
+      ],
+      "category": "Sidebar",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "changeSidebarTab",
+      "file": "client/hooks.mjs",
+      "line": 470,
+      "parameters": [
+        "app"
+      ],
+      "category": "Sidebar",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "collapseSceneNavigation",
+      "file": "client/hooks.mjs",
+      "line": 481,
+      "parameters": [
+        "app",
+        "collapsed"
+      ],
+      "category": "SceneNavigation",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "openDetachedWindow",
+      "file": "client/hooks.mjs",
+      "line": 492,
+      "parameters": [
+        "id",
+        "win"
+      ],
+      "category": "ApplicationV2",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "closeDetachedWindow",
+      "file": "client/hooks.mjs",
+      "line": 503,
+      "parameters": [
+        "id",
+        "win"
+      ],
+      "category": "ApplicationV2",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "drawGroup",
+      "file": "client/hooks.mjs",
+      "line": 517,
+      "parameters": [
+        "group",
+        "options"
+      ],
+      "category": "CanvasGroup",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "tearDownGroup",
+      "file": "client/hooks.mjs",
+      "line": 529,
+      "parameters": [
+        "group",
+        "options"
+      ],
+      "category": "CanvasGroup",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "drawLayer",
+      "file": "client/hooks.mjs",
+      "line": 543,
+      "parameters": [
+        "layer",
+        "options"
+      ],
+      "category": "CanvasLayer",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "tearDownLayer",
+      "file": "client/hooks.mjs",
+      "line": 555,
+      "parameters": [
+        "layer",
+        "options"
+      ],
+      "category": "CanvasLayer",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "pastePlaceableObject",
+      "file": "client/hooks.mjs",
+      "line": 570,
+      "parameters": [
+        "objects",
+        "data",
+        "options"
+      ],
+      "category": "CanvasLayer",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "applyActiveEffect",
+      "file": "client/hooks.mjs",
+      "line": 586,
+      "parameters": [
+        "actor",
+        "change",
+        "current",
+        "delta",
+        "changes"
+      ],
+      "category": "ActiveEffect",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "updateCompendium",
+      "file": "client/hooks.mjs",
+      "line": 602,
+      "parameters": [
+        "pack",
+        "documents",
+        "options",
+        "userId"
+      ],
+      "category": "CompendiumCollection",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "preCreateDocument",
+      "file": "client/hooks.mjs",
+      "line": 623,
+      "parameters": [
+        "document",
+        "data",
+        "options",
+        "userId"
+      ],
+      "category": "Document",
+      "deprecated": false,
+      "returnDeclaration": "{boolean|void}                        Explicitly return false to prevent creation of this Document"
+    },
+    {
+      "name": "preUpdateDocument",
+      "file": "client/hooks.mjs",
+      "line": 642,
+      "parameters": [
+        "document",
+        "changed",
+        "options",
+        "userId"
+      ],
+      "category": "Document",
+      "deprecated": false,
+      "returnDeclaration": "{boolean|void}                          Explicitly return false to prevent update of this Document"
+    },
+    {
+      "name": "preDeleteDocument",
+      "file": "client/hooks.mjs",
+      "line": 660,
+      "parameters": [
+        "document",
+        "options",
+        "userId"
+      ],
+      "category": "Document",
+      "deprecated": false,
+      "returnDeclaration": "{boolean|void}                          Explicitly return false to prevent deletion of this Document"
+    },
+    {
+      "name": "createDocument",
+      "file": "client/hooks.mjs",
+      "line": 674,
+      "parameters": [
+        "document",
+        "options",
+        "userId"
+      ],
+      "category": "Document",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "updateDocument",
+      "file": "client/hooks.mjs",
+      "line": 689,
+      "parameters": [
+        "document",
+        "changed",
+        "options",
+        "userId"
+      ],
+      "category": "Document",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "deleteDocument",
+      "file": "client/hooks.mjs",
+      "line": 703,
+      "parameters": [
+        "document",
+        "options",
+        "userId"
+      ],
+      "category": "Document",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "preMoveToken",
+      "file": "client/hooks.mjs",
+      "line": 722,
+      "parameters": [
+        "document",
+        "movement",
+        "operation"
+      ],
+      "category": "TokenDocument",
+      "deprecated": false,
+      "returnDeclaration": "{boolean|void}                                               If false, the movement is prevented"
+    },
+    {
+      "name": "moveToken",
+      "file": "client/hooks.mjs",
+      "line": 736,
+      "parameters": [
+        "document",
+        "movement",
+        "operation",
+        "user"
+      ],
+      "category": "TokenDocument",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "stopToken",
+      "file": "client/hooks.mjs",
+      "line": 746,
+      "parameters": [
+        "document"
+      ],
+      "category": "TokenDocument",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "pauseToken",
+      "file": "client/hooks.mjs",
+      "line": 756,
+      "parameters": [
+        "document"
+      ],
+      "category": "TokenDocument",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "planToken",
+      "file": "client/hooks.mjs",
+      "line": 766,
+      "parameters": [
+        "document"
+      ],
+      "category": "TokenDocument",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "recordToken",
+      "file": "client/hooks.mjs",
+      "line": 776,
+      "parameters": [
+        "document"
+      ],
+      "category": "TokenDocument",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "drawObject",
+      "file": "client/hooks.mjs",
+      "line": 789,
+      "parameters": [
+        "object"
+      ],
+      "category": "PlaceableObject",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "refreshObject",
+      "file": "client/hooks.mjs",
+      "line": 800,
+      "parameters": [
+        "object"
+      ],
+      "category": "PlaceableObject",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "destroyObject",
+      "file": "client/hooks.mjs",
+      "line": 811,
+      "parameters": [
+        "object"
+      ],
+      "category": "PlaceableObject",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "controlObject",
+      "file": "client/hooks.mjs",
+      "line": 824,
+      "parameters": [
+        "object",
+        "controlled"
+      ],
+      "category": "PlaceableObject",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "hoverObject",
+      "file": "client/hooks.mjs",
+      "line": 837,
+      "parameters": [
+        "object",
+        "hovered"
+      ],
+      "category": "PlaceableObject",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "applyTokenStatusEffect",
+      "file": "client/hooks.mjs",
+      "line": 851,
+      "parameters": [
+        "token",
+        "statusId",
+        "active"
+      ],
+      "category": "Token",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "chatBubbleHTML",
+      "file": "client/hooks.mjs",
+      "line": 865,
+      "parameters": [
+        "token",
+        "html",
+        "message",
+        "options"
+      ],
+      "category": "ChatBubbles",
+      "deprecated": false,
+      "returnDeclaration": "{boolean|void}              May return false to prevent the calling workflow"
+    },
+    {
+      "name": "modifyTokenAttribute",
+      "file": "client/hooks.mjs",
+      "line": 881,
+      "parameters": [
+        "{attribute, value, isDelta, isBar}",
+        "updates",
+        "actor"
+      ],
+      "category": "Actor",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "targetToken",
+      "file": "client/hooks.mjs",
+      "line": 893,
+      "parameters": [
+        "user",
+        "token",
+        "targeted"
+      ],
+      "category": "Token",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "activateNote",
+      "file": "client/hooks.mjs",
+      "line": 910,
+      "parameters": [
+        "note",
+        "options"
+      ],
+      "category": "Note",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeRenderedEffectSourceShaders",
+      "file": "client/hooks.mjs",
+      "line": 922,
+      "parameters": [
+        "source"
+      ],
+      "category": "RenderedEffectSource",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "dealCards",
+      "file": "client/hooks.mjs",
+      "line": 941,
+      "parameters": [
+        "origin",
+        "destinations",
+        "{action, toCreate, fromUpdate, fromDelete}"
+      ],
+      "category": "Cards",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "passCards",
+      "file": "client/hooks.mjs",
+      "line": 958,
+      "parameters": [
+        "origin",
+        "destination",
+        "{action, toCreate, toUpdate, fromUpdate, fromDelete}"
+      ],
+      "category": "Cards",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "returnCards",
+      "file": "client/hooks.mjs",
+      "line": 974,
+      "parameters": [
+        "origin",
+        "returned",
+        "{toUpdate, fromDelete}"
+      ],
+      "category": "Cards",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "applyCompendiumArt",
+      "file": "client/hooks.mjs",
+      "line": 989,
+      "parameters": [
+        "documentClass",
+        "source",
+        "pack",
+        "art"
+      ],
+      "category": "Document",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "dropActorSheetData",
+      "file": "client/hooks.mjs",
+      "line": 1003,
+      "parameters": [
+        "actor",
+        "sheet",
+        "data"
+      ],
+      "category": "ActorSheet",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "activateLayer",
+      "file": "client/hooks.mjs",
+      "line": 1016,
+      "parameters": [
+        "layer"
+      ],
+      "category": "InteractionLayer",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "activateCanvasLayer",
+      "file": "client/hooks.mjs",
+      "line": 1026,
+      "parameters": [
+        "layer"
+      ],
+      "category": "InteractionLayer",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "deactivateLayer",
+      "file": "client/hooks.mjs",
+      "line": 1037,
+      "parameters": [
+        "layer"
+      ],
+      "category": "InteractionLayer",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "configureCanvasEnvironment",
+      "file": "client/hooks.mjs",
+      "line": 1052,
+      "parameters": [
+        "config"
+      ],
+      "category": "EnvironmentCanvasGroup",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeCanvasEnvironment",
+      "file": "client/hooks.mjs",
+      "line": 1062,
+      "parameters": [],
+      "category": "EnvironmentCanvasGroup",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeVisionMode",
+      "file": "client/hooks.mjs",
+      "line": 1074,
+      "parameters": [
+        "visibility"
+      ],
+      "category": "CanvasVisibility",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeVisionSources",
+      "file": "client/hooks.mjs",
+      "line": 1084,
+      "parameters": [
+        "sources"
+      ],
+      "category": "CanvasVisibility",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "lightingRefresh",
+      "file": "client/hooks.mjs",
+      "line": 1094,
+      "parameters": [
+        "group"
+      ],
+      "category": "EffectsCanvasGroup",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "soundsRefresh",
+      "file": "client/hooks.mjs",
+      "line": 1106,
+      "parameters": [
+        "layer",
+        "listeners"
+      ],
+      "category": "SoundsLayer",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "visibilityRefresh",
+      "file": "client/hooks.mjs",
+      "line": 1116,
+      "parameters": [
+        "visibility"
+      ],
+      "category": "CanvasVisibility",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeLightSources",
+      "file": "client/hooks.mjs",
+      "line": 1127,
+      "parameters": [
+        "group"
+      ],
+      "category": "EffectsCanvasGroup",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeSoundSources",
+      "file": "client/hooks.mjs",
+      "line": 1138,
+      "parameters": [
+        "layer"
+      ],
+      "category": "SoundsLayer",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializePriorityLightSources",
+      "file": "client/hooks.mjs",
+      "line": 1149,
+      "parameters": [
+        "group"
+      ],
+      "category": "EffectsCanvasGroup",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "sightRefresh",
+      "file": "client/hooks.mjs",
+      "line": 1159,
+      "parameters": [
+        "visibility"
+      ],
+      "category": "CanvasVisibility",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeWeatherEffects",
+      "file": "client/hooks.mjs",
+      "line": 1172,
+      "parameters": [
+        "weatherEffect",
+        "weatherEffectsConfig"
+      ],
+      "category": "WeatherEffects",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "preImportAdventure",
+      "file": "client/hooks.mjs",
+      "line": 1189,
+      "parameters": [
+        "adventure",
+        "formData",
+        "toCreate",
+        "toUpdate"
+      ],
+      "category": "AdventureImporter",
+      "deprecated": false,
+      "returnDeclaration": "{boolean|void}                      False to prevent the core software from handling the import"
+    },
+    {
+      "name": "importAdventure",
+      "file": "client/hooks.mjs",
+      "line": 1200,
+      "parameters": [
+        "adventure",
+        "formData",
+        "created",
+        "updated"
+      ],
+      "category": "AdventureImporter",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "userConnected",
+      "file": "client/hooks.mjs",
+      "line": 1213,
+      "parameters": [
+        "user",
+        "connected"
+      ],
+      "category": "Users",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "combatTurnChange",
+      "file": "client/hooks.mjs",
+      "line": 1228,
+      "parameters": [
+        "combat",
+        "prior",
+        "current"
+      ],
+      "category": "Combat",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "combatStart",
+      "file": "client/hooks.mjs",
+      "line": 1242,
+      "parameters": [
+        "combat",
+        "updateData"
+      ],
+      "category": "Combat",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "combatTurn",
+      "file": "client/hooks.mjs",
+      "line": 1259,
+      "parameters": [
+        "combat",
+        "updateData",
+        "updateOptions"
+      ],
+      "category": "Combat",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "combatRound",
+      "file": "client/hooks.mjs",
+      "line": 1276,
+      "parameters": [
+        "combat",
+        "updateData",
+        "updateOptions"
+      ],
+      "category": "Combat",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeCombatConfiguration",
+      "file": "client/hooks.mjs",
+      "line": 1286,
+      "parameters": [
+        "config"
+      ],
+      "category": "Combat",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "getProseMirrorMenuDropDowns",
+      "file": "client/hooks.mjs",
+      "line": 1301,
+      "parameters": [
+        "menu",
+        "config"
+      ],
+      "category": "ProseMirrorMenu",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "getProseMirrorMenuItems",
+      "file": "client/hooks.mjs",
+      "line": 1314,
+      "parameters": [
+        "menu",
+        "config"
+      ],
+      "category": "ProseMirrorMenu",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "createProseMirrorEditor",
+      "file": "client/hooks.mjs",
+      "line": 1330,
+      "parameters": [
+        "uuid",
+        "plugins",
+        "options"
+      ],
+      "category": "ProseMirrorEditor",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "hotReload",
+      "file": "client/hooks.mjs",
+      "line": 1344,
+      "parameters": [
+        "data"
+      ],
+      "category": "Game",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "chatInput",
+      "file": "client/hooks.mjs",
+      "line": 1363,
+      "parameters": [
+        "event",
+        "options"
+      ],
+      "category": "ChatLog",
+      "deprecated": false,
+      "returnDeclaration": "{boolean|void}                      Returning false will prevent default chat input behavior."
+    },
+    {
+      "name": "renderChatInput",
+      "file": "client/hooks.mjs",
+      "line": 1382,
+      "parameters": [
+        "app",
+        "elements",
+        "context",
+        "options"
+      ],
+      "category": "ChatLog",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "chatMessage",
+      "file": "client/hooks.mjs",
+      "line": 1397,
+      "parameters": [
+        "chatLog",
+        "message",
+        "{user, speaker}"
+      ],
+      "category": "ChatLog",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "renderChatMessageHTML",
+      "file": "client/hooks.mjs",
+      "line": 1411,
+      "parameters": [
+        "message",
+        "html",
+        "context"
+      ],
+      "category": "ChatMessage",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "globalVolumeChanged",
+      "file": "client/hooks.mjs",
+      "line": 1425,
+      "parameters": [
+        "volume"
+      ],
+      "category": "AudioHelper",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "rtcSettingsChanged",
+      "file": "client/hooks.mjs",
+      "line": 1436,
+      "parameters": [
+        "settings",
+        "changed"
+      ],
+      "category": "AVSettings",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "clientSettingChanged",
+      "file": "client/hooks.mjs",
+      "line": 1448,
+      "parameters": [
+        "key",
+        "value",
+        "options"
+      ],
+      "category": "ClientSettings",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "dropRollTableSheetData",
+      "file": "client/hooks.mjs",
+      "line": 1462,
+      "parameters": [
+        "table",
+        "sheet",
+        "data"
+      ],
+      "category": "RollTableSheet",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "initializeDynamicTokenRingConfig",
+      "file": "client/hooks.mjs",
+      "line": 1474,
+      "parameters": [
+        "ringConfig"
+      ],
+      "category": "TokenRingConfig",
+      "deprecated": false,
+      "returnDeclaration": null
+    },
+    {
+      "name": "activateEditorLegacy",
+      "file": "client/hooks.mjs",
+      "line": 1490,
+      "parameters": [
+        "editor",
+        "options",
+        "initialContent"
+      ],
+      "category": "TextEditor",
+      "deprecated": true,
+      "returnDeclaration": null
+    }
+  ],
+  "dispatchSites": [
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 1730,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "hookName.replace(\"{}\", cls.name)",
+      "arguments": [
+        "this",
+        "...hookArgs"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/applications/detached/window-manager.mjs",
+      "line": 104,
+      "dispatch": "callAll",
+      "name": "openDetachedWindow",
+      "eventExpression": "\"openDetachedWindow\"",
+      "arguments": [
+        "id",
+        "win"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/applications/detached/window-manager.mjs",
+      "line": 253,
+      "dispatch": "callAll",
+      "name": "closeDetachedWindow",
+      "eventExpression": "\"closeDetachedWindow\"",
+      "arguments": [
+        "win.id",
+        "win"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sheets/actor-sheet.mjs",
+      "line": 260,
+      "dispatch": "call",
+      "name": "dropActorSheetData",
+      "eventExpression": "\"dropActorSheetData\"",
+      "arguments": [
+        "actor",
+        "this",
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sheets/item-sheet.mjs",
+      "line": 129,
+      "dispatch": "call",
+      "name": "dropItemSheetData",
+      "eventExpression": "\"dropItemSheetData\"",
+      "arguments": [
+        "this.document",
+        "this",
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sheets/roll-table-sheet.mjs",
+      "line": 402,
+      "dispatch": "call",
+      "name": "dropRollTableSheetData",
+      "eventExpression": "\"dropRollTableSheetData\"",
+      "arguments": [
+        "this.document",
+        "this",
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/sidebar.mjs",
+      "line": 254,
+      "dispatch": "callAll",
+      "name": "changeSidebarTab",
+      "eventExpression": "\"changeSidebarTab\"",
+      "arguments": [
+        "ui[tab]"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/sidebar.mjs",
+      "line": 293,
+      "dispatch": "callAll",
+      "name": "collapseSidebar",
+      "eventExpression": "\"collapseSidebar\"",
+      "arguments": [
+        "this",
+        "!expanded"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/chat.mjs",
+      "line": 872,
+      "dispatch": "call",
+      "name": "chatMessage",
+      "eventExpression": "\"chatMessage\"",
+      "arguments": [
+        "this",
+        "message",
+        "chatData"
+      ],
+      "resultContext": "BinaryExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/chat.mjs",
+      "line": 1515,
+      "dispatch": "callAll",
+      "name": "renderChatInput",
+      "eventExpression": "\"renderChatInput\"",
+      "arguments": [
+        "this",
+        "{\n      \"#chat-message\": inputElement,\n      \"#chat-controls\": chatControls,\n      \"#chat-notifications\": notifications,\n      \"#message-modes\": modeButtons,\n      \"#roll-privacy\": modeButtons /** @deprecated since v14 */\n    }",
+        "{previousParent}",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ui/hotbar.mjs",
+      "line": 496,
+      "dispatch": "call",
+      "name": "hotbarDrop",
+      "eventExpression": "\"hotbarDrop\"",
+      "arguments": [
+        "this",
+        "data",
+        "dropSlot"
+      ],
+      "resultContext": "BinaryExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ui/scene-controls.mjs",
+      "line": 392,
+      "dispatch": "callAll",
+      "name": "getSceneControlButtons",
+      "eventExpression": "\"getSceneControlButtons\"",
+      "arguments": [
+        "controls"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ui/scene-navigation.mjs",
+      "line": 339,
+      "dispatch": "callAll",
+      "name": "collapseSceneNavigation",
+      "eventExpression": "\"collapseSceneNavigation\"",
+      "arguments": [
+        "this",
+        "!expanded"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ux/prosemirror-editor.mjs",
+      "line": 222,
+      "dispatch": "callAll",
+      "name": "createProseMirrorEditor",
+      "eventExpression": "\"createProseMirrorEditor\"",
+      "arguments": [
+        "uuid",
+        "plugins",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/api/application-v1.mjs",
+      "line": 497,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "formatHook(cls.name)",
+      "arguments": [
+        "this",
+        "...hookArgs"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/api/form-application-v1.mjs",
+      "line": 348,
+      "dispatch": "callAll",
+      "name": "activateEditorLegacy",
+      "eventExpression": "\"activateEditorLegacy\"",
+      "arguments": [
+        "editor",
+        "options",
+        "initialContent"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/sheets/actor-sheet.mjs",
+      "line": 192,
+      "dispatch": "call",
+      "name": "dropActorSheetData",
+      "eventExpression": "\"dropActorSheetData\"",
+      "arguments": [
+        "actor",
+        "this",
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/sheets/adventure-importer.mjs",
+      "line": 129,
+      "dispatch": "call",
+      "name": "preImportAdventure",
+      "eventExpression": "\"preImportAdventure\"",
+      "arguments": [
+        "this.adventure",
+        "formData",
+        "toCreate",
+        "toUpdate"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/sheets/adventure-importer.mjs",
+      "line": 153,
+      "dispatch": "callAll",
+      "name": "importAdventure",
+      "eventExpression": "\"importAdventure\"",
+      "arguments": [
+        "this.adventure",
+        "formData",
+        "created",
+        "updated"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/audio/helper.mjs",
+      "line": 335,
+      "dispatch": "callAll",
+      "name": "globalPlaylistVolumeChanged",
+      "eventExpression": "\"globalPlaylistVolumeChanged\"",
+      "arguments": [
+        "volume"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/audio/helper.mjs",
+      "line": 355,
+      "dispatch": "callAll",
+      "name": "globalAmbientVolumeChanged",
+      "eventExpression": "\"globalAmbientVolumeChanged\"",
+      "arguments": [
+        "volume"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/audio/helper.mjs",
+      "line": 370,
+      "dispatch": "callAll",
+      "name": "globalInterfaceVolumeChanged",
+      "eventExpression": "\"globalInterfaceVolumeChanged\"",
+      "arguments": [
+        "volume"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/av/settings.mjs",
+      "line": 291,
+      "dispatch": "callAll",
+      "name": "rtcSettingsChanged",
+      "eventExpression": "\"rtcSettingsChanged\"",
+      "arguments": [
+        "this",
+        "changed"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/animation/chat-bubbles.mjs",
+      "line": 107,
+      "dispatch": "call",
+      "name": "chatBubbleHTML",
+      "eventExpression": "\"chatBubbleHTML\"",
+      "arguments": [
+        "token",
+        "html",
+        "message",
+        "options"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/animation/chat-bubbles.mjs",
+      "line": 115,
+      "dispatch": "call",
+      "name": "chatBubble",
+      "eventExpression": "\"chatBubble\"",
+      "arguments": [
+        "token",
+        "$(html)",
+        "message",
+        "options"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/board.mjs",
+      "line": 759,
+      "dispatch": "callAll",
+      "name": "canvasConfig",
+      "eventExpression": "\"canvasConfig\"",
+      "arguments": [
+        "config"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/board.mjs",
+      "line": 1168,
+      "dispatch": "callAll",
+      "name": "canvasInit",
+      "eventExpression": "\"canvasInit\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/board.mjs",
+      "line": 1211,
+      "dispatch": "callAll",
+      "name": "canvasDraw",
+      "eventExpression": "\"canvasDraw\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/board.mjs",
+      "line": 1241,
+      "dispatch": "call",
+      "name": "canvasReady",
+      "eventExpression": "\"canvasReady\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/board.mjs",
+      "line": 1344,
+      "dispatch": "callAll",
+      "name": "canvasTearDown",
+      "eventExpression": "\"canvasTearDown\"",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/board.mjs",
+      "line": 1772,
+      "dispatch": "callAll",
+      "name": "canvasPan",
+      "eventExpression": "\"canvasPan\"",
+      "arguments": [
+        "this",
+        "constrained"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/board.mjs",
+      "line": 1853,
+      "dispatch": "callAll",
+      "name": "highlightObjects",
+      "eventExpression": "\"highlightObjects\"",
+      "arguments": [
+        "active"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/board.mjs",
+      "line": 2487,
+      "dispatch": "call",
+      "name": "dropCanvasData",
+      "eventExpression": "\"dropCanvasData\"",
+      "arguments": [
+        "this",
+        "data",
+        "event"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/canvas-group-mixin.mjs",
+      "line": 118,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`draw${this.hookName}`",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/canvas-group-mixin.mjs",
+      "line": 153,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`tearDown${this.hookName}`",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/effects.mjs",
+      "line": 154,
+      "dispatch": "callAll",
+      "name": "drawEffectsCanvasGroup",
+      "eventExpression": "\"drawEffectsCanvasGroup\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/effects.mjs",
+      "line": 172,
+      "dispatch": "callAll",
+      "name": "initializeLightSources",
+      "eventExpression": "\"initializeLightSources\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/effects.mjs",
+      "line": 205,
+      "dispatch": "callAll",
+      "name": "initializePriorityLightSources",
+      "eventExpression": "\"initializePriorityLightSources\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/effects.mjs",
+      "line": 274,
+      "dispatch": "callAll",
+      "name": "lightingRefresh",
+      "eventExpression": "\"lightingRefresh\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/environment.mjs",
+      "line": 144,
+      "dispatch": "call",
+      "name": "configureCanvasEnvironment",
+      "eventExpression": "\"configureCanvasEnvironment\"",
+      "arguments": [
+        "config"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/environment.mjs",
+      "line": 201,
+      "dispatch": "callAll",
+      "name": "initializeCanvasEnvironment",
+      "eventExpression": "\"initializeCanvasEnvironment\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/visibility.mjs",
+      "line": 192,
+      "dispatch": "callAll",
+      "name": "initializeVisionSources",
+      "eventExpression": "\"initializeVisionSources\"",
+      "arguments": [
+        "canvas.effects.visionSources"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/visibility.mjs",
+      "line": 205,
+      "dispatch": "callAll",
+      "name": "initializeVisionMode",
+      "eventExpression": "\"initializeVisionMode\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/visibility.mjs",
+      "line": 635,
+      "dispatch": "callAll",
+      "name": "visibilityRefresh",
+      "eventExpression": "\"visibilityRefresh\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/groups/visibility.mjs",
+      "line": 828,
+      "dispatch": "callAll",
+      "name": "sightRefresh",
+      "eventExpression": "\"sightRefresh\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/base/canvas-layer.mjs",
+      "line": 118,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`draw${this.hookName}`",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/base/canvas-layer.mjs",
+      "line": 148,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`tearDown${this.hookName}`",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/base/interaction-layer.mjs",
+      "line": 109,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`activate${this.hookName}`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/base/interaction-layer.mjs",
+      "line": 110,
+      "dispatch": "callAll",
+      "name": "activateCanvasLayer",
+      "eventExpression": "\"activateCanvasLayer\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/base/interaction-layer.mjs",
+      "line": 134,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`deactivate${this.hookName}`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/base/placeables-layer.mjs",
+      "line": 901,
+      "dispatch": "call",
+      "name": null,
+      "eventExpression": "`paste${this.constructor.documentName}`",
+      "arguments": [
+        "objects",
+        "data",
+        "{cut}"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/effects/weather-effects.mjs",
+      "line": 239,
+      "dispatch": "callAll",
+      "name": "initializeWeatherEffects",
+      "eventExpression": "\"initializeWeatherEffects\"",
+      "arguments": [
+        "this",
+        "weatherEffectsConfig"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/sounds.mjs",
+      "line": 109,
+      "dispatch": "callAll",
+      "name": "initializeSoundSources",
+      "eventExpression": "\"initializeSoundSources\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/layers/sounds.mjs",
+      "line": 131,
+      "dispatch": "callAll",
+      "name": "soundsRefresh",
+      "eventExpression": "\"soundsRefresh\"",
+      "arguments": [
+        "this",
+        "listeners"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/note.mjs",
+      "line": 333,
+      "dispatch": "call",
+      "name": "activateNote",
+      "eventExpression": "\"activateNote\"",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/placeable-object.mjs",
+      "line": 440,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`refresh${this.document.documentName}`",
+      "arguments": [
+        "this",
+        "flags"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/placeable-object.mjs",
+      "line": 510,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`destroy${this.document.documentName}`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/placeable-object.mjs",
+      "line": 546,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`draw${this.document.documentName}`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/placeable-object.mjs",
+      "line": 729,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`control${this.constructor.embeddedName}`",
+      "arguments": [
+        "this",
+        "this.#controlled"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/placeable-object.mjs",
+      "line": 769,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`control${this.constructor.embeddedName}`",
+      "arguments": [
+        "this",
+        "this.#controlled"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/placeable-object.mjs",
+      "line": 1176,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`hover${this.constructor.embeddedName}`",
+      "arguments": [
+        "this",
+        "this.hover"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/placeable-object.mjs",
+      "line": 1199,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`hover${this.constructor.embeddedName}`",
+      "arguments": [
+        "this",
+        "this.hover"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/token.mjs",
+      "line": 4543,
+      "dispatch": "callAll",
+      "name": "applyTokenStatusEffect",
+      "eventExpression": "\"applyTokenStatusEffect\"",
+      "arguments": [
+        "this",
+        "statusId",
+        "active"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/tokens/ring-config.mjs",
+      "line": 151,
+      "dispatch": "callAll",
+      "name": "initializeDynamicTokenRingConfig",
+      "eventExpression": "\"initializeDynamicTokenRingConfig\"",
+      "arguments": [
+        "CONFIG.Token.ring"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/placeables/tokens/targets.mjs",
+      "line": 65,
+      "dispatch": "callAll",
+      "name": "targetToken",
+      "eventExpression": "\"targetToken\"",
+      "arguments": [
+        "this.user",
+        "token",
+        "targeted"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/canvas/sources/rendered-effect-source.mjs",
+      "line": 275,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`initialize${this.constructor.name}Shaders`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/data/client-backend.mjs",
+      "line": 104,
+      "dispatch": "call",
+      "name": null,
+      "eventExpression": "`preCreate${type}`",
+      "arguments": [
+        "doc",
+        "createData",
+        "options",
+        "user.id"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/data/client-backend.mjs",
+      "line": 164,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`create${type}`",
+      "arguments": [
+        "doc",
+        "options",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/data/client-backend.mjs",
+      "line": 239,
+      "dispatch": "call",
+      "name": null,
+      "eventExpression": "`preUpdate${type}`",
+      "arguments": [
+        "doc",
+        "changes",
+        "options",
+        "user.id"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/data/client-backend.mjs",
+      "line": 337,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`update${type}`",
+      "arguments": [
+        "doc",
+        "change",
+        "options",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/data/client-backend.mjs",
+      "line": 405,
+      "dispatch": "call",
+      "name": null,
+      "eventExpression": "`preDelete${type}`",
+      "arguments": [
+        "doc",
+        "options",
+        "user.id"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/data/client-backend.mjs",
+      "line": 466,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`delete${type}`",
+      "arguments": [
+        "doc",
+        "options",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/data/combat-config.mjs",
+      "line": 91,
+      "dispatch": "callAll",
+      "name": "initializeCombatConfiguration",
+      "eventExpression": "\"initializeCombatConfiguration\"",
+      "arguments": [
+        "CONFIG.Combat.settings"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/active-effect.mjs",
+      "line": 903,
+      "dispatch": "call",
+      "name": "applyActiveEffect",
+      "eventExpression": "\"applyActiveEffect\"",
+      "arguments": [
+        "targetDoc",
+        "change",
+        "current",
+        "delta",
+        "changes"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/actor-delta.mjs",
+      "line": 208,
+      "dispatch": "call",
+      "name": "preUpdateActor",
+      "eventExpression": "\"preUpdateActor\"",
+      "arguments": [
+        "this.syntheticActor",
+        "data",
+        "actorOptions",
+        "user.id"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/documents/actor-delta.mjs",
+      "line": 224,
+      "dispatch": "callAll",
+      "name": "updateActor",
+      "eventExpression": "\"updateActor\"",
+      "arguments": [
+        "this.syntheticActor",
+        "changed",
+        "actorOptions",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/actor.mjs",
+      "line": 421,
+      "dispatch": "call",
+      "name": "modifyTokenAttribute",
+      "eventExpression": "\"modifyTokenAttribute\"",
+      "arguments": [
+        "{attribute, value, isDelta, isBar}",
+        "updates",
+        "this"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/documents/adventure.mjs",
+      "line": 69,
+      "dispatch": "call",
+      "name": "preImportAdventure",
+      "eventExpression": "\"preImportAdventure\"",
+      "arguments": [
+        "this",
+        "options",
+        "importData.toCreate",
+        "importData.toUpdate"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/documents/adventure.mjs",
+      "line": 97,
+      "dispatch": "callAll",
+      "name": "importAdventure",
+      "eventExpression": "\"importAdventure\"",
+      "arguments": [
+        "this",
+        "options",
+        "result.created",
+        "result.updated"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/cards.mjs",
+      "line": 126,
+      "dispatch": "call",
+      "name": "dealCards",
+      "eventExpression": "\"dealCards\"",
+      "arguments": [
+        "this",
+        "to",
+        "{\n      action: action,\n      toCreate: toCreate,\n      fromUpdate: toUpdate,\n      fromDelete: toDelete\n    }"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/documents/cards.mjs",
+      "line": 218,
+      "dispatch": "call",
+      "name": "passCards",
+      "eventExpression": "\"passCards\"",
+      "arguments": [
+        "this",
+        "to",
+        "{action, toCreate, toUpdate, fromUpdate, fromDelete}"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/documents/cards.mjs",
+      "line": 377,
+      "dispatch": "call",
+      "name": "returnCards",
+      "eventExpression": "\"returnCards\"",
+      "arguments": [
+        "this",
+        "fromDelete.map(id => this.cards.get(id))",
+        "{toUpdate, fromDelete}"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/documents/chat-message.mjs",
+      "line": 407,
+      "dispatch": "callAll",
+      "name": "renderChatMessageHTML",
+      "eventExpression": "\"renderChatMessageHTML\"",
+      "arguments": [
+        "this",
+        "html"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/chat-message.mjs",
+      "line": 449,
+      "dispatch": "callAll",
+      "name": "renderChatMessageHTML",
+      "eventExpression": "\"renderChatMessageHTML\"",
+      "arguments": [
+        "this",
+        "html",
+        "messageData"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/chat-message.mjs",
+      "line": 456,
+      "dispatch": "callAll",
+      "name": "renderChatMessage",
+      "eventExpression": "\"renderChatMessage\"",
+      "arguments": [
+        "this",
+        "$(html)",
+        "messageData"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/collections/compendium-collection.mjs",
+      "line": 989,
+      "dispatch": "callAll",
+      "name": "updateCompendium",
+      "eventExpression": "\"updateCompendium\"",
+      "arguments": [
+        "this",
+        "documents",
+        "operation",
+        "user.id"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/collections/users.mjs",
+      "line": 137,
+      "dispatch": "callAll",
+      "name": "userConnected",
+      "eventExpression": "\"userConnected\"",
+      "arguments": [
+        "user",
+        "active"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/combat.mjs",
+      "line": 214,
+      "dispatch": "callAll",
+      "name": "combatStart",
+      "eventExpression": "\"combatStart\"",
+      "arguments": [
+        "this",
+        "updateData"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/combat.mjs",
+      "line": 241,
+      "dispatch": "callAll",
+      "name": "combatRound",
+      "eventExpression": "\"combatRound\"",
+      "arguments": [
+        "this",
+        "updateData",
+        "updateOptions"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/combat.mjs",
+      "line": 261,
+      "dispatch": "callAll",
+      "name": "combatRound",
+      "eventExpression": "\"combatRound\"",
+      "arguments": [
+        "this",
+        "updateData",
+        "updateOptions"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/combat.mjs",
+      "line": 297,
+      "dispatch": "callAll",
+      "name": "combatTurn",
+      "eventExpression": "\"combatTurn\"",
+      "arguments": [
+        "this",
+        "updateData",
+        "updateOptions"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/combat.mjs",
+      "line": 317,
+      "dispatch": "callAll",
+      "name": "combatTurn",
+      "eventExpression": "\"combatTurn\"",
+      "arguments": [
+        "this",
+        "updateData",
+        "updateOptions"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/combat.mjs",
+      "line": 919,
+      "dispatch": "callAll",
+      "name": "combatTurnChange",
+      "eventExpression": "\"combatTurnChange\"",
+      "arguments": [
+        "this",
+        "previous",
+        "current"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/scene.mjs",
+      "line": 967,
+      "dispatch": "callAll",
+      "name": "initializeEdges",
+      "eventExpression": "\"initializeEdges\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/token.mjs",
+      "line": 793,
+      "dispatch": "callAll",
+      "name": "stopToken",
+      "eventExpression": "\"stopToken\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/token.mjs",
+      "line": 874,
+      "dispatch": "callAll",
+      "name": "pauseToken",
+      "eventExpression": "\"pauseToken\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/token.mjs",
+      "line": 1991,
+      "dispatch": "call",
+      "name": "preMoveToken",
+      "eventExpression": "\"preMoveToken\"",
+      "arguments": [
+        "this",
+        "move",
+        "options"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/documents/token.mjs",
+      "line": 2189,
+      "dispatch": "callAll",
+      "name": "recordToken",
+      "eventExpression": "\"recordToken\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/token.mjs",
+      "line": 2881,
+      "dispatch": "callAll",
+      "name": "planToken",
+      "eventExpression": "\"planToken\"",
+      "arguments": [
+        "document"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/token.mjs",
+      "line": 2887,
+      "dispatch": "callAll",
+      "name": "moveToken",
+      "eventExpression": "\"moveToken\"",
+      "arguments": [
+        "document",
+        "movement",
+        "operation",
+        "user"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/documents/token.mjs",
+      "line": 2890,
+      "dispatch": "callAll",
+      "name": "stopToken",
+      "eventExpression": "\"stopToken\"",
+      "arguments": [
+        "document"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/game.mjs",
+      "line": 652,
+      "dispatch": "callAll",
+      "name": "init",
+      "eventExpression": "\"init\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/game.mjs",
+      "line": 739,
+      "dispatch": "callAll",
+      "name": "setup",
+      "eventExpression": "\"setup\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/game.mjs",
+      "line": 778,
+      "dispatch": "callAll",
+      "name": "ready",
+      "eventExpression": "\"ready\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/game.mjs",
+      "line": 1784,
+      "dispatch": "callAll",
+      "name": "pauseGame",
+      "eventExpression": "\"pauseGame\"",
+      "arguments": [
+        "this.data.paused",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/game.mjs",
+      "line": 2021,
+      "dispatch": "call",
+      "name": "hotReload",
+      "eventExpression": "\"hotReload\"",
+      "arguments": [
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "client/game.mjs",
+      "line": 2438,
+      "dispatch": "callAll",
+      "name": "streamReady",
+      "eventExpression": "\"streamReady\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/helpers/client-settings.mjs",
+      "line": 328,
+      "dispatch": "callAll",
+      "name": "clientSettingChanged",
+      "eventExpression": "\"clientSettingChanged\"",
+      "arguments": [
+        "doc.key",
+        "doc.value",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/helpers/hooks.mjs",
+      "line": 187,
+      "dispatch": "callAll",
+      "name": "error",
+      "eventExpression": "\"error\"",
+      "arguments": [
+        "location",
+        "error",
+        "data"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/helpers/localization.mjs",
+      "line": 104,
+      "dispatch": "callAll",
+      "name": "i18nInit",
+      "eventExpression": "\"i18nInit\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/helpers/media/compendium-art.mjs",
+      "line": 65,
+      "dispatch": "callAll",
+      "name": "applyCompendiumArt",
+      "eventExpression": "\"applyCompendiumArt\"",
+      "arguments": [
+        "documentClass",
+        "source",
+        "pack",
+        "art"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "client/helpers/time.mjs",
+      "line": 218,
+      "dispatch": "callAll",
+      "name": "updateWorldTime",
+      "eventExpression": "\"updateWorldTime\"",
+      "arguments": [
+        "worldTime",
+        "dt",
+        "options",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "common/data/fields.mjs",
+      "line": 871,
+      "dispatch": "call",
+      "name": "applyActiveEffect",
+      "eventExpression": "\"applyActiveEffect\"",
+      "arguments": [
+        "model",
+        "change",
+        "value",
+        "delta",
+        "{}"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "common/prosemirror/chat/chat-input-plugin.mjs",
+      "line": 94,
+      "dispatch": "call",
+      "name": "chatInput",
+      "eventExpression": "\"chatInput\"",
+      "arguments": [
+        "event",
+        "inputOptions"
+      ],
+      "resultContext": "BinaryExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "source",
+      "file": "common/prosemirror/menu.mjs",
+      "line": 556,
+      "dispatch": "callAll",
+      "name": "getProseMirrorMenuDropDowns",
+      "eventExpression": "\"getProseMirrorMenuDropDowns\"",
+      "arguments": [
+        "this",
+        "menus"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "source",
+      "file": "common/prosemirror/menu.mjs",
+      "line": 676,
+      "dispatch": "callAll",
+      "name": "getProseMirrorMenuItems",
+      "eventExpression": "\"getProseMirrorMenuItems\"",
+      "arguments": [
+        "this",
+        "items"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 9546,
+      "dispatch": "call",
+      "name": "applyActiveEffect",
+      "eventExpression": "\"applyActiveEffect\"",
+      "arguments": [
+        "model",
+        "change",
+        "value",
+        "delta",
+        "{}"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 26874,
+      "dispatch": "callAll",
+      "name": "error",
+      "eventExpression": "\"error\"",
+      "arguments": [
+        "location",
+        "error",
+        "data"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 28699,
+      "dispatch": "callAll",
+      "name": "updateCompendium",
+      "eventExpression": "\"updateCompendium\"",
+      "arguments": [
+        "this",
+        "documents",
+        "operation",
+        "user.id"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 28980,
+      "dispatch": "callAll",
+      "name": "createProseMirrorEditor",
+      "eventExpression": "\"createProseMirrorEditor\"",
+      "arguments": [
+        "uuid",
+        "plugins",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 31861,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "hookName.replace(\"{}\", cls.name)",
+      "arguments": [
+        "this",
+        "...hookArgs"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 43227,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "formatHook(cls.name)",
+      "arguments": [
+        "this",
+        "...hookArgs"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 44128,
+      "dispatch": "callAll",
+      "name": "activateEditorLegacy",
+      "eventExpression": "\"activateEditorLegacy\"",
+      "arguments": [
+        "editor",
+        "options",
+        "initialContent"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 46860,
+      "dispatch": "callAll",
+      "name": "userConnected",
+      "eventExpression": "\"userConnected\"",
+      "arguments": [
+        "user",
+        "active"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 47453,
+      "dispatch": "call",
+      "name": "modifyTokenAttribute",
+      "eventExpression": "\"modifyTokenAttribute\"",
+      "arguments": [
+        "{attribute, value, isDelta, isBar}",
+        "updates",
+        "this"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 47893,
+      "dispatch": "call",
+      "name": "preImportAdventure",
+      "eventExpression": "\"preImportAdventure\"",
+      "arguments": [
+        "this",
+        "options",
+        "importData.toCreate",
+        "importData.toUpdate"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 47921,
+      "dispatch": "callAll",
+      "name": "importAdventure",
+      "eventExpression": "\"importAdventure\"",
+      "arguments": [
+        "this",
+        "options",
+        "result.created",
+        "result.updated"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 48162,
+      "dispatch": "call",
+      "name": "dealCards",
+      "eventExpression": "\"dealCards\"",
+      "arguments": [
+        "this",
+        "to",
+        "{\n      action: action,\n      toCreate: toCreate,\n      fromUpdate: toUpdate,\n      fromDelete: toDelete\n    }"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 48254,
+      "dispatch": "call",
+      "name": "passCards",
+      "eventExpression": "\"passCards\"",
+      "arguments": [
+        "this",
+        "to",
+        "{action, toCreate, toUpdate, fromUpdate, fromDelete}"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 48413,
+      "dispatch": "call",
+      "name": "returnCards",
+      "eventExpression": "\"returnCards\"",
+      "arguments": [
+        "this",
+        "fromDelete.map(id => this.cards.get(id))",
+        "{toUpdate, fromDelete}"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 49273,
+      "dispatch": "callAll",
+      "name": "renderChatMessageHTML",
+      "eventExpression": "\"renderChatMessageHTML\"",
+      "arguments": [
+        "this",
+        "html"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 49315,
+      "dispatch": "callAll",
+      "name": "renderChatMessageHTML",
+      "eventExpression": "\"renderChatMessageHTML\"",
+      "arguments": [
+        "this",
+        "html",
+        "messageData"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 49322,
+      "dispatch": "callAll",
+      "name": "renderChatMessage",
+      "eventExpression": "\"renderChatMessage\"",
+      "arguments": [
+        "this",
+        "$(html)",
+        "messageData"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 50836,
+      "dispatch": "call",
+      "name": "applyActiveEffect",
+      "eventExpression": "\"applyActiveEffect\"",
+      "arguments": [
+        "targetDoc",
+        "change",
+        "current",
+        "delta",
+        "changes"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 51321,
+      "dispatch": "callAll",
+      "name": "combatStart",
+      "eventExpression": "\"combatStart\"",
+      "arguments": [
+        "this",
+        "updateData"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 51348,
+      "dispatch": "callAll",
+      "name": "combatRound",
+      "eventExpression": "\"combatRound\"",
+      "arguments": [
+        "this",
+        "updateData",
+        "updateOptions"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 51368,
+      "dispatch": "callAll",
+      "name": "combatRound",
+      "eventExpression": "\"combatRound\"",
+      "arguments": [
+        "this",
+        "updateData",
+        "updateOptions"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 51404,
+      "dispatch": "callAll",
+      "name": "combatTurn",
+      "eventExpression": "\"combatTurn\"",
+      "arguments": [
+        "this",
+        "updateData",
+        "updateOptions"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 51424,
+      "dispatch": "callAll",
+      "name": "combatTurn",
+      "eventExpression": "\"combatTurn\"",
+      "arguments": [
+        "this",
+        "updateData",
+        "updateOptions"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 52026,
+      "dispatch": "callAll",
+      "name": "combatTurnChange",
+      "eventExpression": "\"combatTurnChange\"",
+      "arguments": [
+        "this",
+        "previous",
+        "current"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 55241,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`refresh${this.document.documentName}`",
+      "arguments": [
+        "this",
+        "flags"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 55311,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`destroy${this.document.documentName}`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 55347,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`draw${this.document.documentName}`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 55530,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`control${this.constructor.embeddedName}`",
+      "arguments": [
+        "this",
+        "this.#controlled"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 55570,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`control${this.constructor.embeddedName}`",
+      "arguments": [
+        "this",
+        "this.#controlled"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 55977,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`hover${this.constructor.embeddedName}`",
+      "arguments": [
+        "this",
+        "this.hover"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 56000,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`hover${this.constructor.embeddedName}`",
+      "arguments": [
+        "this",
+        "this.hover"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 57712,
+      "dispatch": "callAll",
+      "name": "initializeEdges",
+      "eventExpression": "\"initializeEdges\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 59906,
+      "dispatch": "call",
+      "name": "preUpdateActor",
+      "eventExpression": "\"preUpdateActor\"",
+      "arguments": [
+        "this.syntheticActor",
+        "data",
+        "actorOptions",
+        "user.id"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 59922,
+      "dispatch": "callAll",
+      "name": "updateActor",
+      "eventExpression": "\"updateActor\"",
+      "arguments": [
+        "this.syntheticActor",
+        "changed",
+        "actorOptions",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 62618,
+      "dispatch": "callAll",
+      "name": "stopToken",
+      "eventExpression": "\"stopToken\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 62699,
+      "dispatch": "callAll",
+      "name": "pauseToken",
+      "eventExpression": "\"pauseToken\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 63816,
+      "dispatch": "call",
+      "name": "preMoveToken",
+      "eventExpression": "\"preMoveToken\"",
+      "arguments": [
+        "this",
+        "move",
+        "options"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 64014,
+      "dispatch": "callAll",
+      "name": "recordToken",
+      "eventExpression": "\"recordToken\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 64706,
+      "dispatch": "callAll",
+      "name": "planToken",
+      "eventExpression": "\"planToken\"",
+      "arguments": [
+        "document"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 64712,
+      "dispatch": "callAll",
+      "name": "moveToken",
+      "eventExpression": "\"moveToken\"",
+      "arguments": [
+        "document",
+        "movement",
+        "operation",
+        "user"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 64715,
+      "dispatch": "callAll",
+      "name": "stopToken",
+      "eventExpression": "\"stopToken\"",
+      "arguments": [
+        "document"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 80710,
+      "dispatch": "callAll",
+      "name": "initializeCombatConfiguration",
+      "eventExpression": "\"initializeCombatConfiguration\"",
+      "arguments": [
+        "CONFIG.Combat.settings"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 81365,
+      "dispatch": "call",
+      "name": null,
+      "eventExpression": "`preCreate${type}`",
+      "arguments": [
+        "doc",
+        "createData",
+        "options",
+        "user.id"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 81425,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`create${type}`",
+      "arguments": [
+        "doc",
+        "options",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 81500,
+      "dispatch": "call",
+      "name": null,
+      "eventExpression": "`preUpdate${type}`",
+      "arguments": [
+        "doc",
+        "changes",
+        "options",
+        "user.id"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 81598,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`update${type}`",
+      "arguments": [
+        "doc",
+        "change",
+        "options",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 81666,
+      "dispatch": "call",
+      "name": null,
+      "eventExpression": "`preDelete${type}`",
+      "arguments": [
+        "doc",
+        "options",
+        "user.id"
+      ],
+      "resultContext": "LogicalExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 81727,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`delete${type}`",
+      "arguments": [
+        "doc",
+        "options",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 85713,
+      "dispatch": "callAll",
+      "name": "getProseMirrorMenuDropDowns",
+      "eventExpression": "\"getProseMirrorMenuDropDowns\"",
+      "arguments": [
+        "this",
+        "menus"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 85833,
+      "dispatch": "callAll",
+      "name": "getProseMirrorMenuItems",
+      "eventExpression": "\"getProseMirrorMenuItems\"",
+      "arguments": [
+        "this",
+        "items"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 88794,
+      "dispatch": "call",
+      "name": "chatInput",
+      "eventExpression": "\"chatInput\"",
+      "arguments": [
+        "event",
+        "inputOptions"
+      ],
+      "resultContext": "BinaryExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 90202,
+      "dispatch": "callAll",
+      "name": "openDetachedWindow",
+      "eventExpression": "\"openDetachedWindow\"",
+      "arguments": [
+        "id",
+        "win"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 90351,
+      "dispatch": "callAll",
+      "name": "closeDetachedWindow",
+      "eventExpression": "\"closeDetachedWindow\"",
+      "arguments": [
+        "win.id",
+        "win"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 90832,
+      "dispatch": "callAll",
+      "name": "rtcSettingsChanged",
+      "eventExpression": "\"rtcSettingsChanged\"",
+      "arguments": [
+        "this",
+        "changed"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 111448,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`draw${this.hookName}`",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 111483,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`tearDown${this.hookName}`",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 112052,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`draw${this.hookName}`",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 112082,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`tearDown${this.hookName}`",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 113135,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`activate${this.hookName}`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 113136,
+      "dispatch": "callAll",
+      "name": "activateCanvasLayer",
+      "eventExpression": "\"activateCanvasLayer\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 113160,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`deactivate${this.hookName}`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 114277,
+      "dispatch": "call",
+      "name": null,
+      "eventExpression": "`paste${this.constructor.documentName}`",
+      "arguments": [
+        "objects",
+        "data",
+        "{cut}"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 117282,
+      "dispatch": "callAll",
+      "name": "canvasConfig",
+      "eventExpression": "\"canvasConfig\"",
+      "arguments": [
+        "config"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 117691,
+      "dispatch": "callAll",
+      "name": "canvasInit",
+      "eventExpression": "\"canvasInit\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 117734,
+      "dispatch": "callAll",
+      "name": "canvasDraw",
+      "eventExpression": "\"canvasDraw\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 117764,
+      "dispatch": "call",
+      "name": "canvasReady",
+      "eventExpression": "\"canvasReady\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 117867,
+      "dispatch": "callAll",
+      "name": "canvasTearDown",
+      "eventExpression": "\"canvasTearDown\"",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 118295,
+      "dispatch": "callAll",
+      "name": "canvasPan",
+      "eventExpression": "\"canvasPan\"",
+      "arguments": [
+        "this",
+        "constrained"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 118376,
+      "dispatch": "callAll",
+      "name": "highlightObjects",
+      "eventExpression": "\"highlightObjects\"",
+      "arguments": [
+        "active"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 119010,
+      "dispatch": "call",
+      "name": "dropCanvasData",
+      "eventExpression": "\"dropCanvasData\"",
+      "arguments": [
+        "this",
+        "data",
+        "event"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 125633,
+      "dispatch": "call",
+      "name": "dropActorSheetData",
+      "eventExpression": "\"dropActorSheetData\"",
+      "arguments": [
+        "actor",
+        "this",
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 126892,
+      "dispatch": "call",
+      "name": "dropItemSheetData",
+      "eventExpression": "\"dropItemSheetData\"",
+      "arguments": [
+        "this.document",
+        "this",
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 127899,
+      "dispatch": "call",
+      "name": "dropRollTableSheetData",
+      "eventExpression": "\"dropRollTableSheetData\"",
+      "arguments": [
+        "this.document",
+        "this",
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 131201,
+      "dispatch": "call",
+      "name": "chatMessage",
+      "eventExpression": "\"chatMessage\"",
+      "arguments": [
+        "this",
+        "message",
+        "chatData"
+      ],
+      "resultContext": "BinaryExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 131844,
+      "dispatch": "callAll",
+      "name": "renderChatInput",
+      "eventExpression": "\"renderChatInput\"",
+      "arguments": [
+        "this",
+        "{\n      \"#chat-message\": inputElement,\n      \"#chat-controls\": chatControls,\n      \"#chat-notifications\": notifications,\n      \"#message-modes\": modeButtons,\n      \"#roll-privacy\": modeButtons /** @deprecated since v14 */\n    }",
+        "{previousParent}",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 144745,
+      "dispatch": "callAll",
+      "name": "changeSidebarTab",
+      "eventExpression": "\"changeSidebarTab\"",
+      "arguments": [
+        "ui[tab]"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 144784,
+      "dispatch": "callAll",
+      "name": "collapseSidebar",
+      "eventExpression": "\"collapseSidebar\"",
+      "arguments": [
+        "this",
+        "!expanded"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 145584,
+      "dispatch": "call",
+      "name": "hotbarDrop",
+      "eventExpression": "\"hotbarDrop\"",
+      "arguments": [
+        "this",
+        "data",
+        "dropSlot"
+      ],
+      "resultContext": "BinaryExpression",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 146951,
+      "dispatch": "callAll",
+      "name": "getSceneControlButtons",
+      "eventExpression": "\"getSceneControlButtons\"",
+      "arguments": [
+        "controls"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 147604,
+      "dispatch": "callAll",
+      "name": "collapseSceneNavigation",
+      "eventExpression": "\"collapseSceneNavigation\"",
+      "arguments": [
+        "this",
+        "!expanded"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 148350,
+      "dispatch": "call",
+      "name": "dropActorSheetData",
+      "eventExpression": "\"dropActorSheetData\"",
+      "arguments": [
+        "actor",
+        "this",
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 148617,
+      "dispatch": "call",
+      "name": "preImportAdventure",
+      "eventExpression": "\"preImportAdventure\"",
+      "arguments": [
+        "this.adventure",
+        "formData",
+        "toCreate",
+        "toUpdate"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 148641,
+      "dispatch": "callAll",
+      "name": "importAdventure",
+      "eventExpression": "\"importAdventure\"",
+      "arguments": [
+        "this.adventure",
+        "formData",
+        "created",
+        "updated"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 152578,
+      "dispatch": "callAll",
+      "name": "globalPlaylistVolumeChanged",
+      "eventExpression": "\"globalPlaylistVolumeChanged\"",
+      "arguments": [
+        "volume"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 152598,
+      "dispatch": "callAll",
+      "name": "globalAmbientVolumeChanged",
+      "eventExpression": "\"globalAmbientVolumeChanged\"",
+      "arguments": [
+        "volume"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 152613,
+      "dispatch": "callAll",
+      "name": "globalInterfaceVolumeChanged",
+      "eventExpression": "\"globalInterfaceVolumeChanged\"",
+      "arguments": [
+        "volume"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 156923,
+      "dispatch": "callAll",
+      "name": null,
+      "eventExpression": "`initialize${this.constructor.name}Shaders`",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 166920,
+      "dispatch": "callAll",
+      "name": "applyTokenStatusEffect",
+      "eventExpression": "\"applyTokenStatusEffect\"",
+      "arguments": [
+        "this",
+        "statusId",
+        "active"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 168379,
+      "dispatch": "call",
+      "name": "chatBubbleHTML",
+      "eventExpression": "\"chatBubbleHTML\"",
+      "arguments": [
+        "token",
+        "html",
+        "message",
+        "options"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 168387,
+      "dispatch": "call",
+      "name": "chatBubble",
+      "eventExpression": "\"chatBubble\"",
+      "arguments": [
+        "token",
+        "$(html)",
+        "message",
+        "options"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 176352,
+      "dispatch": "callAll",
+      "name": "drawEffectsCanvasGroup",
+      "eventExpression": "\"drawEffectsCanvasGroup\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 176370,
+      "dispatch": "callAll",
+      "name": "initializeLightSources",
+      "eventExpression": "\"initializeLightSources\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 176403,
+      "dispatch": "callAll",
+      "name": "initializePriorityLightSources",
+      "eventExpression": "\"initializePriorityLightSources\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 176472,
+      "dispatch": "callAll",
+      "name": "lightingRefresh",
+      "eventExpression": "\"lightingRefresh\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 176884,
+      "dispatch": "call",
+      "name": "configureCanvasEnvironment",
+      "eventExpression": "\"configureCanvasEnvironment\"",
+      "arguments": [
+        "config"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 176941,
+      "dispatch": "callAll",
+      "name": "initializeCanvasEnvironment",
+      "eventExpression": "\"initializeCanvasEnvironment\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 178299,
+      "dispatch": "callAll",
+      "name": "initializeVisionSources",
+      "eventExpression": "\"initializeVisionSources\"",
+      "arguments": [
+        "canvas.effects.visionSources"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 178312,
+      "dispatch": "callAll",
+      "name": "initializeVisionMode",
+      "eventExpression": "\"initializeVisionMode\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 178742,
+      "dispatch": "callAll",
+      "name": "visibilityRefresh",
+      "eventExpression": "\"visibilityRefresh\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 178935,
+      "dispatch": "callAll",
+      "name": "sightRefresh",
+      "eventExpression": "\"sightRefresh\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 181116,
+      "dispatch": "callAll",
+      "name": "initializeWeatherEffects",
+      "eventExpression": "\"initializeWeatherEffects\"",
+      "arguments": [
+        "this",
+        "weatherEffectsConfig"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 185994,
+      "dispatch": "callAll",
+      "name": "initializeSoundSources",
+      "eventExpression": "\"initializeSoundSources\"",
+      "arguments": [
+        "this"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 186016,
+      "dispatch": "callAll",
+      "name": "soundsRefresh",
+      "eventExpression": "\"soundsRefresh\"",
+      "arguments": [
+        "this",
+        "listeners"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 189864,
+      "dispatch": "callAll",
+      "name": "initializeDynamicTokenRingConfig",
+      "eventExpression": "\"initializeDynamicTokenRingConfig\"",
+      "arguments": [
+        "CONFIG.Token.ring"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 190136,
+      "dispatch": "callAll",
+      "name": "targetToken",
+      "eventExpression": "\"targetToken\"",
+      "arguments": [
+        "this.user",
+        "token",
+        "targeted"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 191563,
+      "dispatch": "call",
+      "name": "activateNote",
+      "eventExpression": "\"activateNote\"",
+      "arguments": [
+        "this",
+        "options"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 203441,
+      "dispatch": "callAll",
+      "name": "applyCompendiumArt",
+      "eventExpression": "\"applyCompendiumArt\"",
+      "arguments": [
+        "documentClass",
+        "source",
+        "pack",
+        "art"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 204764,
+      "dispatch": "callAll",
+      "name": "clientSettingChanged",
+      "eventExpression": "\"clientSettingChanged\"",
+      "arguments": [
+        "doc.key",
+        "doc.value",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 205313,
+      "dispatch": "callAll",
+      "name": "updateWorldTime",
+      "eventExpression": "\"updateWorldTime\"",
+      "arguments": [
+        "worldTime",
+        "dt",
+        "options",
+        "userId"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 205419,
+      "dispatch": "callAll",
+      "name": "i18nInit",
+      "eventExpression": "\"i18nInit\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 206850,
+      "dispatch": "callAll",
+      "name": "init",
+      "eventExpression": "\"init\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 206937,
+      "dispatch": "callAll",
+      "name": "setup",
+      "eventExpression": "\"setup\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 206976,
+      "dispatch": "callAll",
+      "name": "ready",
+      "eventExpression": "\"ready\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 207982,
+      "dispatch": "callAll",
+      "name": "pauseGame",
+      "eventExpression": "\"pauseGame\"",
+      "arguments": [
+        "this.data.paused",
+        "options"
+      ],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 208219,
+      "dispatch": "call",
+      "name": "hotReload",
+      "eventExpression": "\"hotReload\"",
+      "arguments": [
+        "data"
+      ],
+      "resultContext": "VariableDeclarator",
+      "conditionalCandidate": true
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 208636,
+      "dispatch": "callAll",
+      "name": "streamReady",
+      "eventExpression": "\"streamReady\"",
+      "arguments": [],
+      "resultContext": "ExpressionStatement",
+      "conditionalCandidate": false
+    }
+  ],
+  "wrapperSites": [
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 544,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._preFirstRender",
+        "{async: true, handlerArgs, debugText: \"Before first render\"}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 546,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._preRender",
+        "{\n      async: true, handlerArgs, debugText: \"Before render\", eventName: \"prerender\", hookName: \"preRender\",\n      hookArgs: handlerArgs\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 589,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onFirstRender",
+        "{handlerArgs, debugText: \"After first render\", async: true}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 591,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onRender",
+        "{\n      handlerArgs, debugText: \"After render\", eventName: \"render\", hookName: \"render\",\n      hookArgs: [this.#element, ...handlerArgs], async: true\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 597,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._postRender",
+        "{handlerArgs, debugText: \"Render finalization\", async: true}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 762,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._getHeaderControls",
+        "{\n      async: false,\n      debugText: \"Header Control Buttons\",\n      hookName: \"getHeaderControls\",\n      hookResponse: true\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 1011,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._preClose",
+        "{async: true, handlerArgs: [options], debugText: \"Before close\"}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 1039,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onClose",
+        "{handlerArgs: [options], debugText: \"After close\", eventName: \"close\",\n      hookName: \"close\"}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 1104,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._prePosition",
+        "{handlerArgs: [position], debugText: \"Before reposition\"}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 1112,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onPosition",
+        "{handlerArgs: [position], debugText: \"After reposition\", eventName: \"position\"}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 1325,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onAttach",
+        "{handlerArgs: [detached.document, document], debugText: \"Re-attached\"}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 1429,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onDetach",
+        "{handlerArgs: [source.document, detached.document], debugText: \"Detached\"}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 1715,
+      "callee": "this.#callHooks",
+      "arguments": [
+        "hookName",
+        "hookArgs",
+        "parentClassHooks"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/api/application.mjs",
+      "line": 2246,
+      "callee": "this._doEvent",
+      "arguments": [
+        "handler",
+        "{hookName, parentClassHooks, hookResponse: true}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sheets/journal/journal-entry-sheet.mjs",
+      "line": 457,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".toc .page\"",
+        "{\n      hookName: \"getJournalEntryPageContextOptions\",\n      parentClassHooks: false,\n      onOpen: this._onContextMenuOpen.bind(this),\n      onClose: this._onContextMenuClose.bind(this)\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sheets/journal/journal-entry-sheet.mjs",
+      "line": 1438,
+      "callee": "sheet._doEvent",
+      "arguments": [
+        "sheet._onCloseView",
+        "{ eventName: \"closeView\", hookName: \"closeView\" }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sheets/journal/journal-entry-sheet.mjs",
+      "line": 1440,
+      "callee": "sheet._callHooks",
+      "arguments": [
+        "\"close\"",
+        "sheet.element"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sheets/journal/journal-entry-sheet.mjs",
+      "line": 1460,
+      "callee": "sheet._callHooks",
+      "arguments": [
+        "\"render\"",
+        "view",
+        "data"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sheets/scene-config.mjs",
+      "line": 523,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getLevelContextOptions",
+        "\".levels .level\"",
+        "{\n      hookName: \"getLevelContextOptions\", parentClassHooks: false, fixed: true\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/document-directory.mjs",
+      "line": 216,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getFolderContextOptions",
+        "\".folder .folder-header\"",
+        "{\n      fixed: true,\n      hookName: \"getFolderContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/document-directory.mjs",
+      "line": 222,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".directory-item[data-entry-id]\"",
+        "{\n      fixed: true,\n      hookName: `get${this.documentName}ContextOptions`,\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/sidebar.mjs",
+      "line": 251,
+      "callee": "prev?._doEvent",
+      "arguments": [
+        "prev._onDeactivate",
+        "{ eventName: \"deactivate\", hookName: \"deactivate\" }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/sidebar.mjs",
+      "line": 253,
+      "callee": "next?._doEvent",
+      "arguments": [
+        "next._onActivate",
+        "{ eventName: \"activate\", hookName: \"activate\" }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/chat.mjs",
+      "line": 399,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".message[data-message-id]\"",
+        "{\n      hookName: \"getChatMessageContextOptions\",\n      parentClassHooks: false,\n      fixed: true\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/combat-tracker.mjs",
+      "line": 165,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".combatant\"",
+        "{fixed: true}"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/combat-tracker.mjs",
+      "line": 170,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getCombatContextOptions",
+        "\".encounter-context-menu\"",
+        "{\n        eventName: \"click\",\n        fixed: true,\n        hookName: \"getCombatContextOptions\",\n        parentClassHooks: false\n      }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/compendium-directory.mjs",
+      "line": 197,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getFolderContextOptions",
+        "\".folder .folder-header\"",
+        "{\n      fixed: true,\n      hookName: \"getFolderContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/compendium-directory.mjs",
+      "line": 203,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".directory-item[data-pack]\"",
+        "{\n      fixed: true,\n      hookName: \"getCompendiumContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/placeable-tab.mjs",
+      "line": 251,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".placeable-entry\"",
+        "{\n      fixed: true, parentClassHooks: false,\n      hookName: `get${this.documentClass.documentName}PlaceableContextOptions`\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/playlist-directory.mjs",
+      "line": 217,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getFolderContextOptions",
+        "\".folder .folder-header\"",
+        "{\n      fixed: true,\n      hookName: \"getFolderContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/playlist-directory.mjs",
+      "line": 223,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".playlist > header\"",
+        "{\n      fixed: true,\n      hookName: \"getPlaylistContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/sidebar/tabs/playlist-directory.mjs",
+      "line": 229,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getSoundContextOptions",
+        "\".playlist .sound\"",
+        "{\n      fixed: true,\n      hookName: \"getPlaylistSoundContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ui/hotbar.mjs",
+      "line": 164,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getContextMenuOptions",
+        "\".slot.full\"",
+        "{\n      fixed: true,\n      hookName: \"getMacroContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ui/players.mjs",
+      "line": 115,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getContextMenuOptions",
+        "\".player\"",
+        "{\n      hookName: \"getUserContextOptions\",\n      parentClassHooks: false,\n      fixed: true\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ui/scene-controls.mjs",
+      "line": 261,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this.#postActivate",
+        "{\n      handlerArgs: [change],\n      debugText: \"Post-activate\",\n      eventName: \"activate\",\n      hookName: \"activate\",\n      hookArgs: [change]\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ui/scene-navigation.mjs",
+      "line": 156,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getContextMenuOptions",
+        "\".scene\"",
+        "{\n      fixed: true,\n      hookName: \"getSceneContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/applications/ux/context-menu.mjs",
+      "line": 130,
+      "callee": "app._callHooks",
+      "arguments": [
+        "className => `get${className}${hookName}`",
+        "menuItems"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/api/application-v1.mjs",
+      "line": 459,
+      "callee": "this._callHooks",
+      "arguments": [
+        "\"render\"",
+        "html",
+        "data"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/api/application-v1.mjs",
+      "line": 655,
+      "callee": "this._callHooks",
+      "arguments": [
+        "className => `get${className}HeaderButtons`",
+        "buttons"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/api/application-v1.mjs",
+      "line": 834,
+      "callee": "this._callHooks",
+      "arguments": [
+        "\"close\"",
+        "el"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/sheets/journal-sheet.mjs",
+      "line": 455,
+      "callee": "sheet._callHooks",
+      "arguments": [
+        "\"render\"",
+        "view",
+        "data"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/sheets/journal-sheet.mjs",
+      "line": 481,
+      "callee": "sheet._doEvent",
+      "arguments": [
+        "sheet._onCloseView",
+        "{ eventName: \"closeView\", hookName: \"closeView\" }"
+      ]
+    },
+    {
+      "group": "source",
+      "file": "client/appv1/sheets/journal-sheet.mjs",
+      "line": 483,
+      "callee": "sheet._callHooks",
+      "arguments": [
+        "\"close\"",
+        "sheet.element"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 29296,
+      "callee": "app._callHooks",
+      "arguments": [
+        "className => `get${className}${hookName}`",
+        "menuItems"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 30675,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._preFirstRender",
+        "{async: true, handlerArgs, debugText: \"Before first render\"}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 30677,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._preRender",
+        "{\n      async: true, handlerArgs, debugText: \"Before render\", eventName: \"prerender\", hookName: \"preRender\",\n      hookArgs: handlerArgs\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 30720,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onFirstRender",
+        "{handlerArgs, debugText: \"After first render\", async: true}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 30722,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onRender",
+        "{\n      handlerArgs, debugText: \"After render\", eventName: \"render\", hookName: \"render\",\n      hookArgs: [this.#element, ...handlerArgs], async: true\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 30728,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._postRender",
+        "{handlerArgs, debugText: \"Render finalization\", async: true}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 30893,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._getHeaderControls",
+        "{\n      async: false,\n      debugText: \"Header Control Buttons\",\n      hookName: \"getHeaderControls\",\n      hookResponse: true\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 31142,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._preClose",
+        "{async: true, handlerArgs: [options], debugText: \"Before close\"}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 31170,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onClose",
+        "{handlerArgs: [options], debugText: \"After close\", eventName: \"close\",\n      hookName: \"close\"}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 31235,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._prePosition",
+        "{handlerArgs: [position], debugText: \"Before reposition\"}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 31243,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onPosition",
+        "{handlerArgs: [position], debugText: \"After reposition\", eventName: \"position\"}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 31456,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onAttach",
+        "{handlerArgs: [detached.document, document], debugText: \"Re-attached\"}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 31560,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this._onDetach",
+        "{handlerArgs: [source.document, detached.document], debugText: \"Detached\"}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 31846,
+      "callee": "this.#callHooks",
+      "arguments": [
+        "hookName",
+        "hookArgs",
+        "parentClassHooks"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 32377,
+      "callee": "this._doEvent",
+      "arguments": [
+        "handler",
+        "{hookName, parentClassHooks, hookResponse: true}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 43189,
+      "callee": "this._callHooks",
+      "arguments": [
+        "\"render\"",
+        "html",
+        "data"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 43385,
+      "callee": "this._callHooks",
+      "arguments": [
+        "className => `get${className}HeaderButtons`",
+        "buttons"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 43564,
+      "callee": "this._callHooks",
+      "arguments": [
+        "\"close\"",
+        "el"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 45624,
+      "callee": "sheet._callHooks",
+      "arguments": [
+        "\"render\"",
+        "view",
+        "data"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 45650,
+      "callee": "sheet._doEvent",
+      "arguments": [
+        "sheet._onCloseView",
+        "{ eventName: \"closeView\", hookName: \"closeView\" }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 45652,
+      "callee": "sheet._callHooks",
+      "arguments": [
+        "\"close\"",
+        "sheet.element"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 93019,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getLevelContextOptions",
+        "\".levels .level\"",
+        "{\n      hookName: \"getLevelContextOptions\", parentClassHooks: false, fixed: true\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 101511,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".toc .page\"",
+        "{\n      hookName: \"getJournalEntryPageContextOptions\",\n      parentClassHooks: false,\n      onOpen: this._onContextMenuOpen.bind(this),\n      onClose: this._onContextMenuClose.bind(this)\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 102492,
+      "callee": "sheet._doEvent",
+      "arguments": [
+        "sheet._onCloseView",
+        "{ eventName: \"closeView\", hookName: \"closeView\" }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 102494,
+      "callee": "sheet._callHooks",
+      "arguments": [
+        "\"close\"",
+        "sheet.element"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 102514,
+      "callee": "sheet._callHooks",
+      "arguments": [
+        "\"render\"",
+        "view",
+        "data"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 130728,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".message[data-message-id]\"",
+        "{\n      hookName: \"getChatMessageContextOptions\",\n      parentClassHooks: false,\n      fixed: true\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 132261,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getFolderContextOptions",
+        "\".folder .folder-header\"",
+        "{\n      fixed: true,\n      hookName: \"getFolderContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 132267,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".directory-item[data-entry-id]\"",
+        "{\n      fixed: true,\n      hookName: `get${this.documentName}ContextOptions`,\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 139751,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".placeable-entry\"",
+        "{\n      fixed: true, parentClassHooks: false,\n      hookName: `get${this.documentClass.documentName}PlaceableContextOptions`\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 140679,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".combatant\"",
+        "{fixed: true}"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 140684,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getCombatContextOptions",
+        "\".encounter-context-menu\"",
+        "{\n        eventName: \"click\",\n        fixed: true,\n        hookName: \"getCombatContextOptions\",\n        parentClassHooks: false\n      }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 141493,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getFolderContextOptions",
+        "\".folder .folder-header\"",
+        "{\n      fixed: true,\n      hookName: \"getFolderContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 141499,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".directory-item[data-pack]\"",
+        "{\n      fixed: true,\n      hookName: \"getCompendiumContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 143017,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getFolderContextOptions",
+        "\".folder .folder-header\"",
+        "{\n      fixed: true,\n      hookName: \"getFolderContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 143023,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getEntryContextOptions",
+        "\".playlist > header\"",
+        "{\n      fixed: true,\n      hookName: \"getPlaylistContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 143029,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getSoundContextOptions",
+        "\".playlist .sound\"",
+        "{\n      fixed: true,\n      hookName: \"getPlaylistSoundContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 144742,
+      "callee": "prev?._doEvent",
+      "arguments": [
+        "prev._onDeactivate",
+        "{ eventName: \"deactivate\", hookName: \"deactivate\" }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 144744,
+      "callee": "next?._doEvent",
+      "arguments": [
+        "next._onActivate",
+        "{ eventName: \"activate\", hookName: \"activate\" }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 145252,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getContextMenuOptions",
+        "\".slot.full\"",
+        "{\n      fixed: true,\n      hookName: \"getMacroContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 146306,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getContextMenuOptions",
+        "\".player\"",
+        "{\n      hookName: \"getUserContextOptions\",\n      parentClassHooks: false,\n      fixed: true\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 146820,
+      "callee": "this._doEvent",
+      "arguments": [
+        "this.#postActivate",
+        "{\n      handlerArgs: [change],\n      debugText: \"Post-activate\",\n      eventName: \"activate\",\n      hookName: \"activate\",\n      hookArgs: [change]\n    }"
+      ]
+    },
+    {
+      "group": "bundle",
+      "file": "public/scripts/foundry.mjs",
+      "line": 147421,
+      "callee": "this._createContextMenu",
+      "arguments": [
+        "this._getContextMenuOptions",
+        "\".scene\"",
+        "{\n      fixed: true,\n      hookName: \"getSceneContextOptions\",\n      parentClassHooks: false\n    }"
+      ]
+    }
+  ],
+  "hookNameOptions": [
+    {
+      "file": "client/applications/api/application.mjs",
+      "line": 547,
+      "expression": "\"preRender\""
+    },
+    {
+      "file": "client/applications/api/application.mjs",
+      "line": 592,
+      "expression": "\"render\""
+    },
+    {
+      "file": "client/applications/api/application.mjs",
+      "line": 765,
+      "expression": "\"getHeaderControls\""
+    },
+    {
+      "file": "client/applications/api/application.mjs",
+      "line": 1040,
+      "expression": "\"close\""
+    },
+    {
+      "file": "client/applications/api/application.mjs",
+      "line": 1674,
+      "expression": "hookName"
+    },
+    {
+      "file": "client/applications/api/application.mjs",
+      "line": 2243,
+      "expression": "hookName"
+    },
+    {
+      "file": "client/applications/api/application.mjs",
+      "line": 2246,
+      "expression": "hookName"
+    },
+    {
+      "file": "client/applications/sheets/journal/journal-entry-sheet.mjs",
+      "line": 458,
+      "expression": "\"getJournalEntryPageContextOptions\""
+    },
+    {
+      "file": "client/applications/sheets/journal/journal-entry-sheet.mjs",
+      "line": 1438,
+      "expression": "\"closeView\""
+    },
+    {
+      "file": "client/applications/sheets/scene-config.mjs",
+      "line": 524,
+      "expression": "\"getLevelContextOptions\""
+    },
+    {
+      "file": "client/applications/sidebar/document-directory.mjs",
+      "line": 218,
+      "expression": "\"getFolderContextOptions\""
+    },
+    {
+      "file": "client/applications/sidebar/document-directory.mjs",
+      "line": 224,
+      "expression": "`get${this.documentName}ContextOptions`"
+    },
+    {
+      "file": "client/applications/sidebar/sidebar.mjs",
+      "line": 251,
+      "expression": "\"deactivate\""
+    },
+    {
+      "file": "client/applications/sidebar/sidebar.mjs",
+      "line": 253,
+      "expression": "\"activate\""
+    },
+    {
+      "file": "client/applications/sidebar/tabs/chat.mjs",
+      "line": 400,
+      "expression": "\"getChatMessageContextOptions\""
+    },
+    {
+      "file": "client/applications/sidebar/tabs/combat-tracker.mjs",
+      "line": 173,
+      "expression": "\"getCombatContextOptions\""
+    },
+    {
+      "file": "client/applications/sidebar/tabs/compendium-directory.mjs",
+      "line": 199,
+      "expression": "\"getFolderContextOptions\""
+    },
+    {
+      "file": "client/applications/sidebar/tabs/compendium-directory.mjs",
+      "line": 205,
+      "expression": "\"getCompendiumContextOptions\""
+    },
+    {
+      "file": "client/applications/sidebar/tabs/placeable-tab.mjs",
+      "line": 253,
+      "expression": "`get${this.documentClass.documentName}PlaceableContextOptions`"
+    },
+    {
+      "file": "client/applications/sidebar/tabs/playlist-directory.mjs",
+      "line": 219,
+      "expression": "\"getFolderContextOptions\""
+    },
+    {
+      "file": "client/applications/sidebar/tabs/playlist-directory.mjs",
+      "line": 225,
+      "expression": "\"getPlaylistContextOptions\""
+    },
+    {
+      "file": "client/applications/sidebar/tabs/playlist-directory.mjs",
+      "line": 231,
+      "expression": "\"getPlaylistSoundContextOptions\""
+    },
+    {
+      "file": "client/applications/ui/hotbar.mjs",
+      "line": 166,
+      "expression": "\"getMacroContextOptions\""
+    },
+    {
+      "file": "client/applications/ui/players.mjs",
+      "line": 116,
+      "expression": "\"getUserContextOptions\""
+    },
+    {
+      "file": "client/applications/ui/scene-controls.mjs",
+      "line": 265,
+      "expression": "\"activate\""
+    },
+    {
+      "file": "client/applications/ui/scene-navigation.mjs",
+      "line": 158,
+      "expression": "\"getSceneContextOptions\""
+    },
+    {
+      "file": "client/applications/ux/context-menu.mjs",
+      "line": 126,
+      "expression": "hookName=\"EntryContext\""
+    },
+    {
+      "file": "client/appv1/sheets/journal-sheet.mjs",
+      "line": 481,
+      "expression": "\"closeView\""
+    }
+  ],
+  "documentHookNames": [
+    "preCreateActiveEffect",
+    "createActiveEffect",
+    "preUpdateActiveEffect",
+    "updateActiveEffect",
+    "preDeleteActiveEffect",
+    "deleteActiveEffect",
+    "preCreateActor",
+    "createActor",
+    "preUpdateActor",
+    "updateActor",
+    "preDeleteActor",
+    "deleteActor",
+    "preCreateActorDelta",
+    "createActorDelta",
+    "preUpdateActorDelta",
+    "updateActorDelta",
+    "preDeleteActorDelta",
+    "deleteActorDelta",
+    "preCreateAdventure",
+    "createAdventure",
+    "preUpdateAdventure",
+    "updateAdventure",
+    "preDeleteAdventure",
+    "deleteAdventure",
+    "preCreateAmbientLight",
+    "createAmbientLight",
+    "preUpdateAmbientLight",
+    "updateAmbientLight",
+    "preDeleteAmbientLight",
+    "deleteAmbientLight",
+    "preCreateAmbientSound",
+    "createAmbientSound",
+    "preUpdateAmbientSound",
+    "updateAmbientSound",
+    "preDeleteAmbientSound",
+    "deleteAmbientSound",
+    "preCreateCard",
+    "createCard",
+    "preUpdateCard",
+    "updateCard",
+    "preDeleteCard",
+    "deleteCard",
+    "preCreateCards",
+    "createCards",
+    "preUpdateCards",
+    "updateCards",
+    "preDeleteCards",
+    "deleteCards",
+    "preCreateChatMessage",
+    "createChatMessage",
+    "preUpdateChatMessage",
+    "updateChatMessage",
+    "preDeleteChatMessage",
+    "deleteChatMessage",
+    "preCreateCombat",
+    "createCombat",
+    "preUpdateCombat",
+    "updateCombat",
+    "preDeleteCombat",
+    "deleteCombat",
+    "preCreateCombatant",
+    "createCombatant",
+    "preUpdateCombatant",
+    "updateCombatant",
+    "preDeleteCombatant",
+    "deleteCombatant",
+    "preCreateCombatantGroup",
+    "createCombatantGroup",
+    "preUpdateCombatantGroup",
+    "updateCombatantGroup",
+    "preDeleteCombatantGroup",
+    "deleteCombatantGroup",
+    "preCreateDrawing",
+    "createDrawing",
+    "preUpdateDrawing",
+    "updateDrawing",
+    "preDeleteDrawing",
+    "deleteDrawing",
+    "preCreateFogExploration",
+    "createFogExploration",
+    "preUpdateFogExploration",
+    "updateFogExploration",
+    "preDeleteFogExploration",
+    "deleteFogExploration",
+    "preCreateFolder",
+    "createFolder",
+    "preUpdateFolder",
+    "updateFolder",
+    "preDeleteFolder",
+    "deleteFolder",
+    "preCreateItem",
+    "createItem",
+    "preUpdateItem",
+    "updateItem",
+    "preDeleteItem",
+    "deleteItem",
+    "preCreateJournalEntry",
+    "createJournalEntry",
+    "preUpdateJournalEntry",
+    "updateJournalEntry",
+    "preDeleteJournalEntry",
+    "deleteJournalEntry",
+    "preCreateJournalEntryCategory",
+    "createJournalEntryCategory",
+    "preUpdateJournalEntryCategory",
+    "updateJournalEntryCategory",
+    "preDeleteJournalEntryCategory",
+    "deleteJournalEntryCategory",
+    "preCreateJournalEntryPage",
+    "createJournalEntryPage",
+    "preUpdateJournalEntryPage",
+    "updateJournalEntryPage",
+    "preDeleteJournalEntryPage",
+    "deleteJournalEntryPage",
+    "preCreateLevel",
+    "createLevel",
+    "preUpdateLevel",
+    "updateLevel",
+    "preDeleteLevel",
+    "deleteLevel",
+    "preCreateMacro",
+    "createMacro",
+    "preUpdateMacro",
+    "updateMacro",
+    "preDeleteMacro",
+    "deleteMacro",
+    "preCreateNote",
+    "createNote",
+    "preUpdateNote",
+    "updateNote",
+    "preDeleteNote",
+    "deleteNote",
+    "preCreatePlaylist",
+    "createPlaylist",
+    "preUpdatePlaylist",
+    "updatePlaylist",
+    "preDeletePlaylist",
+    "deletePlaylist",
+    "preCreatePlaylistSound",
+    "createPlaylistSound",
+    "preUpdatePlaylistSound",
+    "updatePlaylistSound",
+    "preDeletePlaylistSound",
+    "deletePlaylistSound",
+    "preCreateRegion",
+    "createRegion",
+    "preUpdateRegion",
+    "updateRegion",
+    "preDeleteRegion",
+    "deleteRegion",
+    "preCreateRegionBehavior",
+    "createRegionBehavior",
+    "preUpdateRegionBehavior",
+    "updateRegionBehavior",
+    "preDeleteRegionBehavior",
+    "deleteRegionBehavior",
+    "preCreateRollTable",
+    "createRollTable",
+    "preUpdateRollTable",
+    "updateRollTable",
+    "preDeleteRollTable",
+    "deleteRollTable",
+    "preCreateScene",
+    "createScene",
+    "preUpdateScene",
+    "updateScene",
+    "preDeleteScene",
+    "deleteScene",
+    "preCreateSetting",
+    "createSetting",
+    "preUpdateSetting",
+    "updateSetting",
+    "preDeleteSetting",
+    "deleteSetting",
+    "preCreateTableResult",
+    "createTableResult",
+    "preUpdateTableResult",
+    "updateTableResult",
+    "preDeleteTableResult",
+    "deleteTableResult",
+    "preCreateTile",
+    "createTile",
+    "preUpdateTile",
+    "updateTile",
+    "preDeleteTile",
+    "deleteTile",
+    "preCreateToken",
+    "createToken",
+    "preUpdateToken",
+    "updateToken",
+    "preDeleteToken",
+    "deleteToken",
+    "preCreateUser",
+    "createUser",
+    "preUpdateUser",
+    "updateUser",
+    "preDeleteUser",
+    "deleteUser",
+    "preCreateWall",
+    "createWall",
+    "preUpdateWall",
+    "updateWall",
+    "preDeleteWall",
+    "deleteWall"
+  ],
+  "documentHookNote": "204 possible names expanded from 34 core document kinds and six backend patterns. Applicability depends on the document and operation path; these are derived names, not runtime observations."
+}

@@ -1,0 +1,9 @@
+{
+  "status": "passed",
+  "sourceHashesVerified": 879,
+  "uniqueExplicitSourceReferencesChecked": 2389,
+  "markdownFilesChecked": 9,
+  "inventoryAssertions": "passed",
+  "sourceBundleHookExpressionParity": "passed during inventory generation",
+  "note": "Validates scope, integrity, counts, source-line bounds, dispatch locations and local links; does not test Foundry runtime behavior."
+}
