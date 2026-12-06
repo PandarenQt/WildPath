@@ -122,6 +122,13 @@ export default class WildPathCombat extends FoundryCombatDocument {
   async _onEndTurn(combatant, context={}) {
     await super._onEndTurn(combatant, context);
     await this.#applyTurnEvent("turn.ended", combatant, context);
+    // The damage its turn-end Triggers read as stopping them ("unless it has taken Fire damage since its last turn") counts
+    // again from now.
+    try {
+      await globalThis.game?.wildpath?.dying?.onTurnEnd?.({combatant});
+    } catch (error) {
+      console.warn("Wild Path | A turn-end damage record failed", error);
+    }
     // In a chase, its complication roll (applications/chases.mjs).
     try {
       await chaseTurnEnded(combatant);

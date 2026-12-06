@@ -99,7 +99,257 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">The hydra has five heads. Whenever the hydra takes 25 damage or more on a single turn, one of its heads dies. The hydra dies if all its heads are dead. At the end of each of its turns when it has at least one living head, the hydra grows two heads for each of its heads that died since its last turn, unless it has taken Fire damage since its last turn. The hydra regains 20 Hit Points when it grows new heads.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "heads-pool",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "heads",
+              "label": "Heads",
+              "maximum": 20,
+              "current": 5,
+              "recovery": "none"
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "heads-lost-pool",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "heads-lost",
+              "label": "Heads lost",
+              "maximum": 20,
+              "current": 0,
+              "recovery": "none"
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "heads-lose",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "damage.taken",
+              "predicate": {
+                "all": [
+                  {
+                    "atLeast": {
+                      "path": "event.data.damageThisTurn",
+                      "value": 25
+                    }
+                  },
+                  {
+                    "not": {
+                      "atLeast": {
+                        "path": "event.data.damageBeforeThisTurn",
+                        "value": 25
+                      }
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:multiple-heads-lose",
+                "label": "Multiple Heads",
+                "range": {
+                  "type": "self"
+                },
+                "targeting": {
+                  "type": "self"
+                },
+                "costs": {
+                  "allOf": [
+                    {
+                      "capability": "heads",
+                      "amount": 1
+                    }
+                  ]
+                },
+                "restores": [
+                  {
+                    "resourceId": "heads-lost",
+                    "amount": 1
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "heads-none",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "pool.changed",
+              "predicate": {
+                "all": [
+                  {
+                    "equals": {
+                      "path": "event.data.resourceId",
+                      "value": "heads"
+                    }
+                  },
+                  {
+                    "equals": {
+                      "path": "event.data.to",
+                      "value": 0
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:multiple-heads-none",
+                "label": "Multiple Heads",
+                "range": {
+                  "type": "self"
+                },
+                "targeting": {
+                  "type": "self"
+                },
+                "costs": {
+                  "allOf": []
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "dead"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "heads-grow",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.ended",
+              "stoppedBy": [
+                "fire"
+              ],
+              "predicate": {
+                "all": [
+                  {
+                    "poolLeft": "heads-lost"
+                  },
+                  {
+                    "poolLeft": "heads"
+                  },
+                  {
+                    "not": {
+                      "equals": {
+                        "path": "actor.flags.wildpath.damageTaken.fire",
+                        "value": true
+                      }
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:multiple-heads-grow",
+                "label": "Multiple Heads",
+                "range": {
+                  "type": "self"
+                },
+                "targeting": {
+                  "type": "self"
+                },
+                "costs": {
+                  "allOf": [
+                    {
+                      "capability": "heads-lost",
+                      "amount": 1,
+                      "amountExpression": {
+                        "type": "resource-current",
+                        "resource": "heads-lost"
+                      }
+                    }
+                  ]
+                },
+                "restores": [
+                  {
+                    "resourceId": "heads",
+                    "amount": 1,
+                    "amountExpression": {
+                      "type": "multiply",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 2
+                        },
+                        {
+                          "type": "resource-current",
+                          "resource": "heads-lost"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "healing": [
+                  {
+                    "id": "healing-1",
+                    "expression": {
+                      "type": "constant",
+                      "value": 20
+                    },
+                    "healingType": "healing"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "heads-stopped",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.ended",
+              "predicate": {
+                "all": [
+                  {
+                    "poolLeft": "heads-lost"
+                  },
+                  {
+                    "equals": {
+                      "path": "actor.flags.wildpath.damageTaken.fire",
+                      "value": true
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:multiple-heads-stopped",
+                "label": "Multiple Heads",
+                "range": {
+                  "type": "self"
+                },
+                "targeting": {
+                  "type": "self"
+                },
+                "costs": {
+                  "allOf": [
+                    {
+                      "capability": "heads-lost",
+                      "amount": 1,
+                      "amountExpression": {
+                        "type": "resource-current",
+                        "resource": "heads-lost"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -145,7 +395,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "an extra Reaction for each head beyond one, for Opportunity Attacks only, is by hand"
+            ]
           }
         }
       }
@@ -170,9 +422,36 @@
               }
             ]
           },
-          "label": "Multiattack"
+          "label": "Multiattack",
+          "targeting": {
+            "type": "none"
+          },
+          "restores": [
+            {
+              "resourceId": "multiattack-bite",
+              "amount": 20,
+              "amountExpression": {
+                "type": "resource-current",
+                "resource": "heads"
+              }
+            }
+          ]
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "multiattack-bite-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "multiattack-bite",
+              "label": "Multiattack (Bite)",
+              "maximum": 20,
+              "current": 0,
+              "recovery": "none",
+              "emptiesAtTurnStart": true
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -188,9 +467,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "not automated (utility, narrative): using it spends its cost; its description says the rest"
-            ]
+            "notes": []
           }
         }
       }
@@ -208,11 +485,19 @@
           "schemaVersion": 1,
           "id": "action:srd-bite",
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack-bite",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
             ]
           },
           "attack": {
@@ -350,7 +635,7 @@
       },
       "conversion": {
         "notes": [
-          "Multiattack: not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "Reactive Heads: an extra Reaction for each head beyond one, for Opportunity Attacks only, is by hand"
         ]
       }
     }

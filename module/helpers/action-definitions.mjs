@@ -825,17 +825,19 @@ export function startsConcentration(definition) {
 /* -------------------------------------------- */
 
 /**
- * Its costs with each amount worked out from the event it answers (`amountExpression`, read with `{event}` only: an Ioun
+ * Its costs with each amount worked out from the event it answers (`amountExpression`, read with `{event}`: an Ioun
  * Stone of Absorption spends the cancelled spell's level, `event.data.castLevel`); an amount of 0 (a cantrip) spends
- * nothing. Null when an expression has no value (no event: used from the sheet), which no payment can meet.
+ * nothing. Null when an expression has no value (no event: used from the sheet), which no payment can meet. With its
+ * payer's `actorSystem` it may also read the payer's own pools (`resource-current`: a Hydra's turn end spending all its
+ * "heads lost" pool).
  */
-export function costsAtEvent(costs, event) {
+export function costsAtEvent(costs, event, actorSystem=null) {
   const requirements = costs?.anyOf ? costs.anyOf.flat() : (costs?.allOf ?? []);
   if ( !requirements.some(requirement => requirement?.amountExpression) ) return costs;
   let missing = false;
   const at = branch => branch.map(requirement => {
     if ( !requirement?.amountExpression ) return requirement;
-    const result = evaluateValueExpression(requirement.amountExpression, {event});
+    const result = evaluateValueExpression(requirement.amountExpression, {event, ...(actorSystem ? {actorSystem} : {})});
     if ( !result.ok ) missing = true;
     const {amountExpression: _expression, ...rest} = requirement;
     return {...rest, amount: Math.max(Math.trunc(Number(result.value) || 0), 0)};

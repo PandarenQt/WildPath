@@ -814,7 +814,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Hunter's Prey | classes24 | Hunter's Prey (feature) | — |
 | Hunting Trap | equipment24 | Hunting Trap (Set) (automated), Hunting Trap (Escape) (automated) | trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand |
 | Hurl Through Hell | classes24 | Hurl Through Hell (Hurl Through Hell) (automated), Hurl Through Hell (Regain Use) (automated) | — |
-| Hydra | actors24 | Hydra (6 items) | Multiattack: not automated (utility, narrative): using it spends its cost; its description says the rest |
+| Hydra | actors24 | Hydra (6 items) | Reactive Heads: an extra Reaction for each head beyond one, for Opportunity Attacks only, is by hand |
 | Hyena | actors24 | Hyena (3 items) | — |
 | Hypnotic Pattern | spells24 | Hypnotic Pattern (automated) | — |
 | Ice Devil | actors24 | Ice Devil (8 items) | Ice Wall: concentration: its caster concentrates; what it sustains is by hand |

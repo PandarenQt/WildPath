@@ -90,7 +90,9 @@ export function deathSaveResult({natural, total, deathSaves=RESET}: {natural: nu
   return failures >= 3 ? {die: true} : {deathSaves: {...deathSaves, failures}};
 }
 
-interface RegenerationRule {type?: string; enabled?: boolean; data?: {stoppedBy?: string[]; deferDeath?: boolean}}
+interface RegenerationRule {type?: string; enabled?: boolean; data?: {event?: string; stoppedBy?: string[]; deferDeath?: boolean}}
+/** A stopping rule read as its creature's turn ends, whose stopping damage counts until then. */
+const atTurnEnd = (rule: RegenerationRule) => rule.data?.event === "turn.ended";
 interface RepeatingEffect {disabled?: boolean; flags?: {wildpath?: {conditionEffect?: {metadata?: {repeatSave?: {onDamage?: boolean}}}}}}
 
 interface DyingToken {id: string; parent?: {id: string} | null; flags?: {wildpath?: {leavesAtDeath?: boolean}}}
@@ -122,7 +124,8 @@ interface Combatant {actor?: DyingActor | null; token?: DyingToken | null; token
 
 /**
  * A creature's Regeneration: `turn.started` Triggers on its active features that name the damage that stops them
- * (`stoppedBy`) or put off its death at 0 health until its turn starts (`deferDeath`). Not a suppressed one (itemCounts).
+ * (`stoppedBy`) or put off its death at 0 health until its turn starts (`deferDeath`); a `turn.ended` one naming
+ * `stoppedBy` too (a Hydra's regrowing heads). Not a suppressed one (itemCounts).
  */
 const regenerationsOf = (actor: DyingActor) => [...(actor.items ?? [])].filter(item => itemCounts(item, actor))
   .flatMap(item => item.system?.ruleElements ?? [])
@@ -544,6 +547,16 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     }
   }
 
+  /**
+   * After its own `turn.ended` Triggers: the damage that stops one read at its turn end ("unless it has taken Fire damage
+   * since its last turn": a Hydra's heads) has counted, and counts again from now.
+   */
+  async function onTurnEnd({combatant}: {combatant?: Combatant | null}) {
+    const actor = combatant?.actor ?? null;
+    if ( !actor || !isActiveGM() || !actor.flags?.wildpath?.damageTaken ) return;
+    if ( regenerationsOf(actor).some(atTurnEnd) ) await actor.unsetFlag("wildpath", "damageTaken");
+  }
+
   /** At the start of its turn a dying character (0 health, not stable, not dead) rolls its death save. */
   async function turnStart(combatant: Combatant | null | undefined) {
     const actor = combatant?.actor ?? null;
@@ -555,8 +568,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       // "It dies only if it starts its turn with 0 Hit Points and doesn't regenerate": its Regeneration has run by now.
       if ( regenerations.some(rule => rule.data?.deferDeath) && !savesForDeath(actor) && !isDead(actor) && !lies
         && ((Number(actor.system.resources?.health?.value) || 0) === 0) ) await die(actor);
-      // The damage that stopped it counted for this turn only.
-      if ( actor.flags?.wildpath?.damageTaken ) await actor.unsetFlag("wildpath", "damageTaken");
+      // The damage that stopped it counted for this turn start only; one read at its turn end clears there (onTurnEnd).
+      if ( actor.flags?.wildpath?.damageTaken && regenerations.some(rule => !atTurnEnd(rule)) ) await actor.unsetFlag("wildpath", "damageTaken");
     }
     // One lying Unconscious at 0 that no longer makes death saves (a swayed swarm its piper's Player no longer controls)
     // dies as its turn starts, as it would have dropping to 0 then; a stable one (stableAtZero) lies there.
@@ -624,5 +637,5 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     if ( await apply(actor, {die: true}) ) await settle(actor);
   }
 
-  return {afterResolution, afterPlans, onTurnStart, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
+  return {afterResolution, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
 }

@@ -550,7 +550,10 @@ event)` (action-definitions.mjs) gives each such entry its amount (0 drops it: a
 Absorption costs nothing, owner question Q82). With no event to read (used from the sheet) the cost is unpayable
 (`EVENT_REQUIRED`), so the Action is refused before anything is rolled. The targeting stage's check, the payment stage,
 the reaction window's offer (`collectReactionWindows`) and the automatic Trigger's pre-check (`affordable`) all read it
-the same way, so a stone with 2 levels left is not offered against a level-3 spell. The action bar keeps showing the static
+the same way, so a stone with 2 levels left is not offered against a level-3 spell. The payment stage and the automatic
+Trigger's pre-check also give it the payer's `actorSystem` (2026-12-06), so it may read the payer's own pools as they
+stand before the payment (`resource-current`: a Hydra's turn end spends its whole `heads-lost` pool, an amount of 0
+spending nothing); the reaction window does not, so a reaction's cost reading a pool is never offered. The action bar keeps showing the static
 `amount`. Limit: the payment a configuration picks is matched by amounts, so an Action whose configuration chooses its
 payment can't use one.
 

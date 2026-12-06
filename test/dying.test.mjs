@@ -180,6 +180,29 @@ test("a Player's companion dropped to 0 falls Unconscious instead of dying", asy
   assert.deepEqual(wolf.effects.map(effect => effect.system.type), ["unconscious"]);
 });
 
+test("a turn-end stopping rule (a Hydra's regrowth): the Fire it took counts through its turn start and ends at its turn end", async () => {
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []},
+    coordinator: {}, resolveAction: async () => ({ok: false})});
+  const hydra = creature({type: "npc", health: 100});
+  const rule = event => ({system: {active: true, ruleElements: [{type: "Trigger", data: {event, stoppedBy: ["fire"]}}]}});
+  hydra.items = [rule("turn.ended")];
+  hydra.update = async function (data) {
+    for ( const [path, value] of Object.entries(data) ) if ( path.startsWith("flags.wildpath.damageTaken.") ) this.flags.wildpath = {
+      ...this.flags.wildpath, damageTaken: {...this.flags.wildpath?.damageTaken, [path.split(".").pop()]: value}};
+  };
+  await dying.afterPlans(hydra, [{type: "durabilityDamage", plan: {...damage(100, 5, 184), metadata: {damageResult: {byDamageType: {fire: 5}}}}}]);
+  assert.deepEqual(hydra.flags.wildpath.damageTaken, {fire: true});
+  await dying.onTurnStart({combatant: {actor: hydra}});
+  assert.deepEqual(hydra.flags.wildpath.damageTaken, {fire: true}, "Fire taken before its turn still counts at its turn end");
+  await dying.onTurnEnd({combatant: {actor: hydra}});
+  assert.equal(hydra.flags.wildpath.damageTaken, undefined, "and ends there");
+  // A turn-start one's record is not cleared at the turn end.
+  hydra.items = [rule("turn.started")];
+  hydra.flags.wildpath = {damageTaken: {fire: true}};
+  await dying.onTurnEnd({combatant: {actor: hydra}});
+  assert.deepEqual(hydra.flags.wildpath.damageTaken, {fire: true});
+});
+
 test("Regeneration: a Troll at 0 lies Unconscious until its turn, Fire stops it, and it dies only if it does not regenerate", async () => {
   const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []},
     coordinator: {}, resolveAction: async () => ({ok: false})});

@@ -8805,6 +8805,77 @@ test("damage.taken: an effect's own Trigger with endsEffect (Oil) burns once on 
   }
 });
 
+test("the SRD Hydra's heads: 25 damage in one turn loses one, its turn end grows two for each unless it took Fire, none left is death, and Multiattack bites once a head", async t => {
+  const hydra = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/hydra-mmHydra000000000.json", import.meta.url), "utf8"));
+  const heads = hydra.items.find(item => item.name === "Multiple Heads");
+  const previous = globalThis.game;
+  t.after(() => { globalThis.game = previous; });
+  let dying = null;
+  const {record, sourceActor, sourceToken, automation, followUps, completed, game} = await afterCastFixture(t, {slot: false, follow: true,
+    definition: hydra.items.find(item => item.name === "Multiattack").system.definition, trigger: {event: "turn.started"},
+    pools: [{id: "heads", value: 5, max: 20}, {id: "heads-lost", value: 0, max: 20}, {id: "multiattack-bite", value: 0, max: 20}],
+    actions: [{id: "multiple-heads", type: "feature", name: heads.name, system: {active: true, ruleElements: heads.system.ruleElements}}],
+    prepare: ({game, sourceActor: creature}) => {
+      game.combat = {id: "combat", started: true, round: 1, turn: 0};
+      creature.system.resources.health = {value: 100, max: 184};
+      creature.flags = {};
+      creature.update = async data => {
+        for ( const [path, value] of Object.entries(data) ) {
+          const keys = path.split(".");
+          const last = keys.pop();
+          keys.reduce((node, key) => (node[key] ??= {}), creature)[last] = value;
+        }
+      };
+      creature.unsetFlag = async (scope, key) => { delete creature.flags[scope]?.[key]; };
+      dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false})});
+    }});
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  game.wildpath = {automation, dying};
+  globalThis.game = game;
+  const pool = id => sourceActor.system.pools.find(entry => entry.id === id).value;
+  assert.equal(pool("multiattack-bite"), 5, "Multiattack fills one Bite for each of its 5 heads");
+  const settled = () => Promise.all(followUps.map(entry => entry.holdUntil));
+  const hit = async (amount, type="slashing", turn=null) => {
+    if ( turn !== null ) game.combat.turn = turn;
+    await dying.afterPlans(sourceActor, [{type: "durabilityDamage", plan: {type: "durabilityDamage", amount, from: 100, to: 100 - amount,
+      metadata: {damageResult: {byDamageType: {[type]: amount}}}}}]);
+    await settled();
+  };
+  const turnEnd = async () => {
+    await automation.dispatch("turn.ended", {actor: sourceActor, token: sourceToken});
+    await settled();
+    await dying.onTurnEnd({combatant: {actor: sourceActor}});
+  };
+  await hit(25);
+  assert.deepEqual([pool("heads"), pool("heads-lost")], [4, 1], "25 in one turn: a head dies");
+  await hit(24, "slashing", 1);
+  assert.deepEqual([pool("heads"), pool("heads-lost")], [4, 1], "24 is not enough");
+  await hit(1);
+  assert.deepEqual([pool("heads"), pool("heads-lost")], [3, 2], "24 and 1 more in the same turn: a head dies");
+  await hit(24, "slashing", 2);
+  await hit(1, "slashing", 3);
+  assert.deepEqual([pool("heads"), pool("heads-lost")], [3, 2], "24 and 1 in two turns: none dies");
+  await turnEnd();
+  assert.deepEqual([pool("heads"), pool("heads-lost"), sourceActor.system.resources.health.value], [7, 0, 120],
+    "its turn end grows two for each of the two that died, and heals 20");
+  await turnEnd();
+  assert.deepEqual([pool("heads"), sourceActor.system.resources.health.value], [7, 120], "none died since: nothing grows");
+  await hit(30, "fire", 4);
+  assert.deepEqual([pool("heads"), pool("heads-lost"), sourceActor.flags.wildpath.damageTaken], [6, 1, {fire: true}]);
+  await turnEnd();
+  assert.deepEqual([pool("heads"), pool("heads-lost"), sourceActor.system.resources.health.value], [6, 0, 120],
+    "Fire since its last turn: none grows, and the dead one stays dead");
+  assert.deepEqual(sourceActor.flags.wildpath.damageTaken, undefined, "the Fire counted until its turn end");
+  await hit(25, "slashing", 5);
+  await turnEnd();
+  assert.deepEqual([pool("heads"), pool("heads-lost")], [7, 0], "Fire before its last turn end no longer stops it");
+  const ids = () => completed.map(event => event.state?.actionDefinition?.id);
+  assert.ok(!ids().includes("action:multiple-heads-none"));
+  for ( let turn = 6; turn < 13; turn++ ) await hit(25, "slashing", turn);
+  assert.equal(pool("heads"), 0);
+  assert.ok(ids().includes("action:multiple-heads-none"), "its last head gone, it is given the Dead condition");
+});
+
 test("action.completed: after its creature's own cast, its Trigger acts on the creature its player picks, which rolls its own save", async t => {
   const {record, completed, asked, ally, far, targetActor, sourceActor, gmRollRequests, automation, tokenOf} = await afterCastFixture(t, {trigger: AFTER_CAST_SAVE,
     choose: "ally-token"});

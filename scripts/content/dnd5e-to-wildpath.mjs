@@ -3884,6 +3884,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // A Resistance it picks on its own cast, which dnd5e gives no activity (chosenResistanceCast: an Earth Essence Shard's).
   const resisting = chosenResistanceCast(document);
   if ( resisting ) initiativeRules.push(resisting);
+  // Parts it loses to heavy damage and grows back (growingParts: a Hydra's heads), on a passive feature.
+  if ( !activities.length ) initiativeRules.push(...(growingParts(document) ?? []));
+  // shortcut: an extra Reaction per part beyond one, for Opportunity Attacks only (a Hydra's Reactive Heads), is by hand: a
+  // GrantResource paying "reaction" for "opportunity" Actions fits, but its maximum would follow another pool's current
+  // count, which a grant cannot yet read reliably as its pools are first stored. Upgrade with a grant maximum read after them.
+  const perPart = EXTRA_REACTION_PER_PART.exec(plainText(document));
+  if ( perPart ) allNotes.push(`an extra Reaction for each ${perPart[1]} beyond one, for Opportunity Attacks only, is by hand`);
   // Its hit offers' own move of their user (selfMoveOffer), added once beside the first.
   let selfMoved = false;
   let dismissId = null;
@@ -13444,6 +13451,76 @@ export function readDamageInOneTurn(text) {
   const threshold = Number(DAMAGE_IN_ONE_TURN.exec(text)?.[1]);
   return (threshold > 0) ? threshold : null;
 }
+/** The hit that brings its creature's damage this turn to `threshold` (the dying adapter's running total), as predicates. */
+const crossedInOneTurn = threshold => [{atLeast: {path: "event.data.damageThisTurn", value: threshold}},
+  {not: {atLeast: {path: "event.data.damageBeforeThisTurn", value: threshold}}}];
+
+/** "For each head [it] has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks." */
+const EXTRA_REACTION_PER_PART = /\bFor each (\w+) [^.]*?\bbeyond one, it gets an extra (?:&(?:amp;)?Reference\[)?Reaction\b/iu;
+
+/**
+ * Body parts a creature loses to heavy damage and grows back (2024 Hydra's Multiple Heads: "has five heads. Whenever
+ * [it] takes 25 damage or more on a single turn, one of its heads dies. [It] dies if all its heads are dead. At the end of
+ * each of its turns when it has at least one living head, [it] grows two heads for each of its heads that died since its
+ * last turn, unless it has taken Fire damage since its last turn. [It] regains 20 Hit Points when it grows new heads"),
+ * as its rules, from parts that exist:
+ * - a pool of them (`GrantResource` `<part>s`, starting at its count) and of those lost since its turn ended
+ *   (`<part>s-lost`, starting empty);
+ * - a `damage.taken` Trigger on the hit crossing the threshold (crossedInOneTurn) that spends one part and counts it lost;
+ * - its death when the last one goes: a `pool.changed` Trigger at 0 giving it the Dead condition;
+ * - its regrowth: a `turn.ended` Trigger, while it has one left and lost any, that spends its whole lost pool (a cost read
+ *   from its pools, costsAtEvent) and gives back that many times the number grown, with the healing its text says,
+ *   unless it took the stopping damage type since its last turn (Regeneration's `stoppedBy` record, read at its turn end);
+ *   a second one empties the lost pool without growing when it did.
+ * Null unless its text says it has a number of them and loses one to damage in one turn.
+ */
+const PARTS_HELD = /\bhas (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (\w+?)s\b/iu;
+export function growingParts(document) {
+  const text = lookupsRead(plainText(document));
+  const held = PARTS_HELD.exec(text);
+  const count = held ? (COUNTS[held[1].toLowerCase()] ?? Number(held[1])) : 0;
+  const part = held?.[2].toLowerCase();
+  const threshold = readDamageInOneTurn(text);
+  if ( !(count > 0) || !threshold || !new RegExp(`\\bone of its ${part}s dies\\b`, "iu").test(text) ) return null;
+  const pool = `${slugify(part)}s`;
+  const lost = `${pool}-lost`;
+  const label = `${part[0].toUpperCase()}${part.slice(1)}s`;
+  // shortcut: a pool needs a maximum, and growing two for one lets it pass its starting count; four times that is more
+  // than a fight reaches. Upgrade with an unbounded pool if a table ever needs more.
+  const maximum = count * 4;
+  const self = {range: {type: "self"}, targeting: {type: "self"}};
+  const action = (id, rest) => ({schemaVersion: 1, id: `action:${slugify(document.name)}-${id}`, label: document.name, ...self, ...rest});
+  const lostNow = {type: "resource-current", resource: lost};
+  const spendLost = {costs: {allOf: [{capability: lost, amount: 1, amountExpression: lostNow}]}};
+  const rules = [
+    {schemaVersion: 1, id: `${pool}-pool`, type: "GrantResource", data: {resourceId: pool, label, maximum, current: count, recovery: "none"}},
+    {schemaVersion: 1, id: `${lost}-pool`, type: "GrantResource", data: {resourceId: lost, label: `${label} lost`, maximum, current: 0,
+      recovery: "none"}},
+    {schemaVersion: 1, id: `${pool}-lose`, type: "Trigger", data: {kind: "automation", event: "damage.taken",
+      predicate: {all: crossedInOneTurn(threshold)},
+      action: action("lose", {costs: {allOf: [{capability: pool, amount: 1}]}, restores: [{resourceId: lost, amount: 1}]})}}];
+  if ( new RegExp(`\\bdies if all its ${part}s are dead\\b`, "iu").test(text) ) rules.push({schemaVersion: 1, id: `${pool}-none`, type: "Trigger",
+    data: {kind: "automation", event: "pool.changed", predicate: {all: [{equals: {path: "event.data.resourceId", value: pool}},
+      {equals: {path: "event.data.to", value: 0}}]},
+    action: action("none", {costs: {allOf: []}, effects: [{id: "effect-1", type: "condition", conditionId: "dead"}]})}});
+  const grows = new RegExp(`\\bAt the end of each of its turns\\b[^.]*?\\bgrows (one|two|three|four|\\d+) ${part}s for each of its ${part}s that died since its last turn(?:, unless it has taken (\\w+) damage since its last turn)?`, "iu").exec(text);
+  if ( grows ) {
+    const per = COUNTS[grows[1].toLowerCase()] ?? Number(grows[1]);
+    const stopping = DAMAGE_TYPES.includes(grows[2]?.toLowerCase()) ? grows[2].toLowerCase() : null;
+    const stopped = stopping ? {equals: {path: `actor.flags.wildpath.damageTaken.${stopping}`, value: true}} : null;
+    const healed = Number(new RegExp(`\\bregains (\\d+) Hit Points when it grows\\b`, "iu").exec(text)?.[1]);
+    rules.push({schemaVersion: 1, id: `${pool}-grow`, type: "Trigger", data: {kind: "automation", event: "turn.ended",
+      ...(stopping ? {stoppedBy: [stopping]} : {}),
+      predicate: {all: [{poolLeft: lost}, {poolLeft: pool}, ...(stopped ? [{not: stopped}] : [])]},
+      action: action("grow", {...spendLost,
+        restores: [{resourceId: pool, amount: 1, amountExpression: {type: "multiply", terms: [{type: "constant", value: per}, lostNow]}}],
+        ...(healed > 0 ? {healing: [{id: "healing-1", expression: {type: "constant", value: healed}, healingType: "healing"}]} : {})})}});
+    if ( stopped ) rules.push({schemaVersion: 1, id: `${pool}-stopped`, type: "Trigger", data: {kind: "automation", event: "turn.ended",
+      predicate: {all: [{poolLeft: lost}, stopped]}, action: action("stopped", spendLost)}});
+  }
+  return rules;
+}
+
 function damageThresholdTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts}) {
   if ( activity?.type !== "save" ) return null;
   const threshold = readDamageInOneTurn(activity.activation?.condition ?? "") ?? readDamageInOneTurn(plainText(document));
@@ -13452,10 +13529,8 @@ function damageThresholdTrigger({document, activity, system, spell, level, scale
     names});
   if ( !definition?.save ) return null;
   if ( !definition.effects?.length && !definition.damage?.length ) notes.push(`"${activity.name || document.name}": what a failed save does is by hand`);
-  const path = "event.data";
   return {schemaVersion: 1, id: `damage-threshold-${slugify(activity.name || document.name)}`, type: "Trigger", data: {kind: "automation",
-    event: "damage.taken", predicate: {all: [{atLeast: {path: `${path}.damageThisTurn`, value: threshold}},
-      {not: {atLeast: {path: `${path}.damageBeforeThisTurn`, value: threshold}}},
+    event: "damage.taken", predicate: {all: [...crossedInOneTurn(threshold),
       ...((document.system?.attunement === "required") ? [{not: {equals: {path: "owner.system.attunement", value: "required"}}}] : [])]},
     action: {schemaVersion: 1, id: definition.id, label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
       save: definition.save, ...(definition.damage?.length ? {damage: definition.damage} : {}),
@@ -15690,6 +15765,12 @@ function multiattack(items, notes) {
   // summoner's Proficiency Bonus (rounded up)", its controller's (`controller-proficiency-bonus`).
   const byProficiency = !count && /half the summoner['’]s Proficiency Bonus/i.test(text);
   const byLevel = !count && (byProficiency || /half (?:this|the) spell['’]s level/i.test(text));
+  // "Makes as many Bite attacks as it has heads": as many as a pool of its own holds now (growingParts' heads), up to that
+  // pool's maximum.
+  const asMany = !count && /\bmakes as many ([\w'’ -]+?) attacks as it has (\w+)\b/i.exec(text);
+  const heldPool = asMany ? items.flatMap(entry => entry.system?.ruleElements ?? [])
+    .find(rule => (rule.type === "GrantResource") && (rule.data?.resourceId === slugify(asMany[2]))) : null;
+  const heldAttack = heldPool ? attacks.find(action => bare(action.name).toLowerCase() === asMany[1].trim().toLowerCase()) : null;
   // What else it lets the creature do: another Action it uses, or one that replaces an attack. Not a result another
   // Action draws (Eye Rays' rays: `useAction`), which is that Action's.
   const drawn = new Set(items.flatMap(action => (action.system?.definition?.configuration ?? [])
@@ -15701,7 +15782,7 @@ function multiattack(items, notes) {
   const extras = multiattackExtras(description, [...new Set(others.flatMap(action => [action.name, action.flags?.wildpath?.source?.castBy])
     .filter(Boolean))]);
   // One that only uses another Action ("uses Eye Rays three times"): that use alone.
-  if ( !count && !byLevel && !extras.uses ) return;
+  if ( !count && !byLevel && !extras.uses && !heldAttack ) return;
   // "makes a number of Rend attacks equal to half this spell's level": its Rend; an Action that hits without an attack
   // roll (an Avatar of Death's Reaping Scythe) too.
   const levelName = byLevel ? /\bmakes a number of ([\w'’ -]+?) attacks equal to half/i.exec(text)?.[1] : null;
@@ -15709,7 +15790,9 @@ function multiattack(items, notes) {
     && !action.flags?.wildpath?.source?.castBy)].find(action => bare(action.name).toLowerCase() === levelName.trim().toLowerCase()) : null;
   if ( levelAttack && !attacks.includes(levelAttack) ) attacks.push(levelAttack);
   // At most half of 9th level, or of a Proficiency Bonus of 9: a restore that fills the pool whatever its size.
-  const plans = (!count && !byLevel) ? [[]] : ((byLevel ? (levelAttack ? [[{names: [levelAttack.name], amount: byProficiency ? 5 : 4}]] : null)
+  const plans = heldAttack ? [[{names: [heldAttack.name], amount: heldPool.data.maximum,
+    amountExpression: {type: "resource-current", resource: heldPool.data.resourceId}}]]
+    : (!count && !byLevel) ? [[]] : ((byLevel ? (levelAttack ? [[{names: [levelAttack.name], amount: byProficiency ? 5 : 4}]] : null)
     : multiattackPlans(description, attacks.map(action => action.name)))
     ?? [[{names: null, amount: count ?? 4}]]);
   const poolOf = group => (group.names?.length === 1 ? `multiattack-${slugify(bare(group.names[0]))}` : "multiattack");
@@ -15749,7 +15832,8 @@ function multiattack(items, notes) {
     action.name = label;
     action.system.definition = {...action.system.definition, id: `${item.system.definition.id}${index ? `-${index + 1}` : ""}`, label,
       costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "none"},
-      restores: [...plan.map(group => ({resourceId: poolOf(group), amount: group.amount})),
+      restores: [...plan.map(group => ({resourceId: poolOf(group), amount: group.amount,
+        ...(group.amountExpression ? {amountExpression: group.amountExpression} : {})})),
         ...[usesPool, replacePool].filter(Boolean).map(pool => ({resourceId: pool.id, amount: pool.maximum}))]};
     action.system.ruleElements = [...(action.system.ruleElements ?? [])];
     action.flags.wildpath.conversion.notes = note ? [note] : [];

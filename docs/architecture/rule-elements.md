@@ -849,7 +849,10 @@ is a `turn.started` trigger whose inline Action heals its creature. Its predicat
 - "if the troll takes Acid or Fire damage, this trait doesn't function on its next turn": `data.stoppedBy:
   ["acid", "fire"]` and `{not: {equals: {path: "actor.flags.wildpath.damageTaken.fire", value: true}}}` per type. The
   dying rules record those types when the creature takes more than 0 of them, and clear the record when its next
-  turn starts, after the trigger.
+  turn starts, after the trigger. A `turn.ended` Trigger may name `stoppedBy` too ("unless it has taken Fire damage
+  since its last turn": a Hydra's regrowth); its record is cleared when its creature's turn ends, after its turn-end
+  Triggers (`dying.onTurnEnd`, from `WildPathCombat#_onEndTurn`), not at its turn start. shortcut: the record is one per
+  creature, so a creature with both kinds has it cleared at each; split it by event if a creature ever needs both.
 - "the troll dies only if it starts its turn with 0 Hit Points and doesn't regenerate": `data.deferDeath: true`. At 0
   it falls Unconscious instead of dying, and at the start of its turn it dies if it is still at 0
   ([dying-and-death.md](dying-and-death.md)).
@@ -868,7 +871,23 @@ writes it for a passive save activity whose activation condition (else its text)
 "N damage or more") in one (a single) turn", not one "from a creature inside it" (a swallower's: `on: "swallowed"`
 below); it keeps the effects and damage of the activity, and notes a failed save that applies nothing as by hand (the
 Sliver's murderous fury). shortcut: the running total lives in the active GM's memory, so a reload mid-turn starts it
-over. Not built: the Hydra's lost head (no save; a different mechanic).
+over.
+
+**Parts lost and grown back (2026-12-06, leftover `hydra-heads`).** No new shape: the SRD Hydra's Multiple Heads is
+composed of existing parts, written by the converter's `growingParts` from a passive feature whose text says it "has
+N <part>s" and "one of its <part>s dies" on N damage in one turn:
+- `GrantResource` `heads` (starting at 5, maximum four times that, as two grow for one) and `heads-lost` (empty);
+- a `damage.taken` Trigger with the threshold predicate above whose Action costs 1 `heads` and restores 1 `heads-lost`;
+- "dies if all its heads are dead": a `pool.changed` Trigger on `heads` reaching 0 giving it the Dead condition
+  (dying-and-death.md, "A committed Dead is death");
+- at its turn end, while `{poolLeft: "heads-lost"}` and `{poolLeft: "heads"}` and no Fire recorded (`stoppedBy`
+  above): an Action whose cost spends all of `heads-lost` (`amountExpression: resource-current heads-lost`, which a
+  cost may now read from its payer's pools: action-definitions.md, "Costs worked out from the event") and restores
+  `heads` by twice that, healing 20; with Fire recorded, a second Trigger only spends `heads-lost`.
+Its Multiattack ("makes as many Bite attacks as it has heads") restores its Bite pool by `resource-current heads`
+(`multiattack`, when the creature has a pool of that name). By hand: Reactive Heads' extra Reactions per head beyond
+one (a `GrantResource` with `pays: ["reaction"]` and `actions: {tagsAny: ["opportunity"]}` fits, but its maximum
+would follow the heads pool's current count, which a grant does not yet read reliably as its pools are first stored).
 
 **A Trigger that ends its own effect (2026-12-06, leftover `oil-burning-trigger`).** An enabled non-condition effect
 carrying a `damage.taken` Trigger is dispatched for too, as an Item carrying one is. `data.endsEffect: true` on an

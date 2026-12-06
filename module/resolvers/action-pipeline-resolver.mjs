@@ -4293,7 +4293,7 @@ function paymentAction(state, action) {
  * the event it answers (costsAtEvent: an Ioun Stone's levels) with no event to read can't be paid.
  */
 function actionPayment(state, input, action, policies) {
-  const costs = state.actionDefinition ? costsAtEvent(state.actionDefinition.costs, state.sourceEvent) : undefined;
+  const costs = state.actionDefinition ? costsAtEvent(state.actionDefinition.costs, state.sourceEvent, input.actorSystem) : undefined;
   if ( costs === null ) return {ok: false, code: "EVENT_REQUIRED"};
   return resolveActorResourcePayment({
     actorSystem: input.actorSystem,

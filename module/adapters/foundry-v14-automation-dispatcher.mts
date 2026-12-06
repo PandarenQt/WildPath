@@ -101,13 +101,17 @@ const triggerMatches = evaluateTrigger as (trigger: Data, event: Data, context?:
  * it, after asking its controller "you can" and its pick. A creature with no snapshot is left to the pipeline to refuse.
  */
 function affordable(actor: AutomationActor, definition: Data, event: Data) {
-  // A cost worked out from the event (costsAtEvent: a spell's level) is checked at that amount, as the pipeline pays it.
-  const costs = costsAtEvent(definition.costs, event);
+  const written = actionDefinitionActivationCost(definition) as {allOf?: unknown[]; anyOf?: unknown[]};
+  if ( !written.anyOf && !written.allOf?.length ) return true;
+  let actorSystem: unknown = null;
+  try { actorSystem = foundryActorSystemSnapshot(actor as never); } catch { actorSystem = null; }
+  // A cost worked out from the event (costsAtEvent: a spell's level) or its creature's pools is checked at that amount,
+  // as the pipeline pays it.
+  const costs = costsAtEvent(definition.costs, event, actorSystem as never);
   if ( costs === null ) return false;
   const cost = actionDefinitionActivationCost({...definition, costs}) as {allOf?: unknown[]; anyOf?: unknown[]};
   if ( !cost.anyOf && !cost.allOf?.length ) return true;
-  let actorSystem: unknown;
-  try { actorSystem = foundryActorSystemSnapshot(actor as never); } catch { return true; }
+  if ( !actorSystem ) return true;
   return resolveActorResourcePayment({actorSystem, cost, action: {tags: actionTags(definition)}}).ok;
 }
 const automationEvent = createAutomationEvent as unknown as (options: Data) => Data;
