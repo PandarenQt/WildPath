@@ -683,14 +683,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {
@@ -864,14 +857,7 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 30,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "effects": [
             {

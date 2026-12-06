@@ -573,3 +573,19 @@ test("summonDamageTypes: a feature's creature dealing another damage type on its
   assert.deepEqual(trained.items[0].system.ruleElements.filter(rule => rule.type === "SummonRules"), [rules("force")]);
   assert.deepEqual(trained.notes, ["summon: the further action its creature takes with its own Bonus Action when commanded is by hand"]);
 });
+
+test("a self-range utility affecting only its user puts its effect on that user, its template only the sense's reach (Detect Magic)", () => {
+  const radius = {template: {type: "radius", size: "30", units: "ft"}, affects: {type: "self"}};
+  const sense = (name, act, effects, data={}) => spell(name, "<p>For the duration, you sense nearby things within 30 feet of yourself.</p>",
+    {u: activity("actsense00000000", act, {activation: {type: "action", override: false}, effects: [{_id: "effsense00000000"}], ...data})},
+    effects, {activation: {type: "action", condition: ""}, target: radius});
+  const [detect] = sense("Detect Sense", "utility", [effect("effsense00000000", "Detect Sense", [], {value: 600, units: "seconds"})]).items;
+  const {definition} = detect.system;
+  assert.deepEqual(definition.targeting, {type: "self"}, "the caster alone, not each creature within 30 feet");
+  assert.equal(definition.area, undefined);
+  assert.deepEqual(definition.effects.map(e => e.name), ["Detect Sense"]);
+  valid(definition);
+  // A save its creatures around make keeps its Emanation.
+  const [burst] = sense("Burst Sense", "save", [effect("effsense00000000", "Burst Sense")], {save: SPELL_SAVE}).items;
+  assert.deepEqual([burst.system.definition.targeting.type, burst.system.definition.area?.shape], ["area", "emanation"]);
+});

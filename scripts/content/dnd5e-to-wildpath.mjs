@@ -3268,7 +3268,10 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
   // Not a space doused (Oil's Douse Space: one 5-foot square).
   const path = ((template.type === "line") || (["cube", "square"].includes(template.type) && CREATURE_TARGETS.has(affects.type ?? "")))
     && (target.prompt === false) && (number(affects.count) === 1);
-  if ( template.type && !path ) {
+  // A self-range utility that affects only its user and puts an effect on it (Detect Magic's 30-foot sense): its
+  // template is how far the sense reaches, not an area whose creatures take the effect.
+  const sense = (affects.type === "self") && (rangeUnits === "self") && (activity.type === "utility") && (activity.effects?.length > 0);
+  if ( template.type && !path && !sense ) {
     // A Cube (or a square) is a block of fields; a circle is radial, as a sphere is.
     const shape = {sphere: "radial", cylinder: "radial", circle: "radial", radius: rangeUnits === "self" ? "emanation" : "radial", cone: "cone",
       line: "line", cube: "cube", square: "cube", wall: "wall", ring: "radial"}[template.type];
