@@ -1365,14 +1365,19 @@ function applySetDurationEffect({definition, effect, selection}) {
   return {ok: true, trace: [appliedTrace(selection, "set-duration", {duration, concentration: effect.concentration !== false})], errors: []};
 }
 
+/** Its tags without their Verbal, Somatic and Material components (remove-components); `component:none` when none is left. */
+export function withoutComponents(tags) {
+  const plain = new Set(["component:verbal", "component:somatic", "component:material"]);
+  const kept = normalizeArray(tags).filter(tag => !plain.has(tag));
+  return kept.some(tag => String(tag).startsWith("component:")) ? kept : [...kept, "component:none"];
+}
+
 /**
  * Subtle Spell: cast without its Verbal, Somatic or Material components; a Material one with a cost (or consumed) stays.
  * Without any it is `component:none`, which Counterspell can't answer.
  */
 function applyRemoveComponentsEffect({definition, selection}) {
-  const plain = new Set(["component:verbal", "component:somatic", "component:material"]);
-  const kept = normalizeArray(definition.tags).filter(tag => !plain.has(tag));
-  definition.tags = kept.some(tag => String(tag).startsWith("component:")) ? kept : [...kept, "component:none"];
+  definition.tags = withoutComponents(definition.tags);
   return {ok: true, trace: [appliedTrace(selection, "remove-components", {})], errors: []};
 }
 

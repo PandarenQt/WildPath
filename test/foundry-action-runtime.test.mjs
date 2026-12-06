@@ -6689,6 +6689,22 @@ test("an effect's Forbid (Spell Taxed) refuses its creature's spells, saying whi
   assert.equal(struck.ok, true, JSON.stringify(struck.reason));
 });
 
+test("a component Forbid (Silenced, a hold's bar) reads the cast as configured: a Subtle cast is not refused", async t => {
+  const silenced = {name: "Silenced", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id: "silenced",
+    type: "Forbid", data: {actions: {tagsAny: ["component:verbal"]}}}]}};
+  const spell = {...meleeStrikeDefinition(), tags: ["spell", "component:verbal", "component:somatic"], configuration: [{id: "subtle",
+    type: "select-one", label: "Subtle", required: false, options: [{id: "on", value: "on", label: "On", effects: [{type: "remove-components"}]}]}]};
+  const plain = syntheticRuntimeFixture(t, spell);
+  plain.sourceActor.effects = [silenced];
+  const refused = await foundryActionIntentToStagedOptions({intent: plain.intent, senderUserId: "player-a", game: plain.game});
+  assert.equal(refused.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+  const subtle = syntheticRuntimeFixture(t, spell);
+  subtle.sourceActor.effects = [silenced];
+  const intent = {...subtle.intent, configuration: {...(subtle.intent.configuration ?? {}), choices: {subtle: "on"}}};
+  const cast = await foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game: subtle.game});
+  assert.equal(cast.ok, true, JSON.stringify(cast.reason));
+});
+
 test("ownUse: an Action the authority runs as its creature's own use is checked for Forbid, its gear, ammunition and Charmed; without it, or sent in an intent, it is not", async t => {
   const cases = {
     forbid: ({sourceActor}) => { sourceActor.effects = [{name: "Spell Taxed", disabled: false, isSuppressed: false,

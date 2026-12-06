@@ -977,8 +977,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // itself through it (`ownUse`: a drawn ray) is checked for Forbid, its gear, ammunition and Charmed as for a click.
   const unchecked = Boolean(authorityAction) && !ownUse;
   // What its rules forbid it (`Forbid`): Spell Taxed, Silenced, and its state's (a transformation's spells, Gaseous Form,
-  // Command's Flee, armor it isn't trained with).
-  const forbid = unchecked ? null : actor.forbiddingRule?.(definition) ?? null;
+  // Command's Flee, armor it isn't trained with), as configured: a Subtle cast has no component a Silence or a hold bars.
+  const forbid = unchecked ? null : actor.forbiddingRule?.(statisticsDefinition) ?? null;
   if ( forbid ) return refused(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", {name: actor.name ?? "", by: forbid.name ?? ""});
   // 2024: a spell of 1st level or higher is cast only while prepared.
   if ( !authorityAction && isUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});

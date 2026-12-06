@@ -563,3 +563,25 @@ test("a pack's free Move is on its caster's bar, enabled once the caster has mov
   assert.equal((await bar._prepareContext()).groups.flatMap(entry => entry.actions.map(action => action.id)).includes("move"), false,
     "not on the pack's own bar");
 });
+
+test("a spell barred only by its components stays on the bar while Subtle Spell can drop them, and is greyed without it", async () => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const {forbiddingRule} = await import("../module/helpers/rule-elements.mjs");
+  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
+    .find(file => file.startsWith(prefix))}`, "utf8"));
+  const silenced = [{ruleElements: [{schemaVersion: 1, id: "silenced", type: "Forbid", data: {actions: {tagsAny: ["component:verbal"]}}}],
+    source: {name: "Silenced"}}];
+  const caster = (points) => {
+    const fireball = {...read("fireball-phb"), id: "fireball"};
+    const actor = {name: "Sorcerer", items: [fireball, read("subtle-spell-phbmmo")], effects: [], system: {resources: {action: {value: 1, max: 1},
+      bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}},
+      pools: [{id: "font-of-magic", value: points, max: 5}, {id: "spell-slot.3", label: "3rd-level slot", value: 1, max: 1}]},
+      forbiddingRule: definition => forbiddingRule(silenced, definition)};
+    fireball.actor = actor;
+    return actor;
+  };
+  const entry = actor => actionBarContext({actor}).groups.flatMap(group => group.actions).find(action => action.id === "fireball");
+  assert.equal(entry(caster(5)).enabled, true, "Subtle drops its Verbal component");
+  assert.equal(entry(caster(0)).enabled, false, "no Sorcery Points: no Subtle, still Silenced");
+  assert.equal(entry(caster(0)).reason.by, "Silenced");
+});
