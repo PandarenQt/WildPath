@@ -715,6 +715,20 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     damaged, that creature itself included as `self`.
   - **Rider fields.**
     - `protects: "target"` keys a reduction to that creature instead of the reactor.
+    - `absorbFromPool: {pool}` (2026-12-06, gap leftover ward-pool-reaction) sends the damage to its reactor's own
+      `pool` (a stored pool), with `protects: "target"` the damage the creature it protects takes: an absorption, after
+      Resistance and Vulnerability and before Temporary Hit Points (as `DamageAbsorption`, rule-elements.md), of up to
+      what the pool holds, the rest reaching that creature. The child finds its reactor as a damage target at payment
+      (`redirectChoice` with `to: "self"`, its `payer`), and the durability resolver spends the pool on the reactor by
+      what it took (`absorptionsByTarget`, the absorption's `metadata.payer`), in the Action's transaction, so it never
+      goes below 0; its reactor not found then (gone from the scene), it fails before it is paid for, its Reaction kept. A
+      payer that is the creature damaged is that creature's own pool, shared with its own ward of that id. Like a
+      reduction it takes only the first damage result on that creature (one Reaction, one hit). A
+      reactor whose pool is empty is never offered it (`collectReactionWindows`). Two creatures' pools of one id are two
+      pools. The converter's `wardAnswer` reads "When a creature you can see within N feet of you takes damage, you can
+      take a Reaction to cause your <Name> to absorb that damage" (Projected Ward) to it, on a creature it sees within N
+      feet other than itself, its pool `slugify(<Name>)` (the pool that feature's uses make). Homebrew: a Spirit Shell
+      guarding an ally; a familiar's pool soaking its master's hits.
     - `redirectDamage: {to: "self" | "chosen", range, sameRoll?, notHostile?, eligible?}` moves the damage. With
       `chosen`, the reactor's controller picks from the creatures within `range` of it, other than the attacker and the
       target (`redirectChoice`; the runtime lists them with `redirectCandidates`, which reads `redirectTokens` in

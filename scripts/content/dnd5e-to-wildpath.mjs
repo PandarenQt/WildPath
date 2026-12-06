@@ -782,6 +782,22 @@ function reductionAnswer(document, activity) {
 }
 
 /**
+ * A reaction sending another creature's damage to a pool of its own ("When a creature you can see within N feet of you
+ * takes damage, you can take a Reaction to cause your <Name> to absorb that damage": Projected Ward and its Arcane Ward):
+ * a `damage.applied` before-phase Trigger on a creature it sees within N feet other than itself (its own ward already
+ * takes its own damage), whose rider sends that damage to the pool named, its id the pool its feature's uses make
+ * (`slugify` of the name, as usesPool names it). Null for any other text.
+ */
+export function wardAnswer(text) {
+  const found = /\bWhen (?:a|another) creature (?:that )?you can see within (\d+) feet of (?:you|yourself) takes damage, you can (?:use your|take a) [Rr]eaction to (?:cause|have|make) your ((?:[A-Z][\w'’-]*\s)*[A-Z][\w'’-]*) (?:to )?absorb (?:that|the) damage\b/u
+    .exec(String(text ?? ""));
+  if ( !found ) return null;
+  return {event: "damage.applied", match: {phase: "before"},
+    triggerPredicate: {all: [...seenTargetWithin(Number(found[1])), {not: {equals: {path: "toTarget.{self}.self", value: true}}}]},
+    absorbs: {pool: slugify(found[2])}, protects: "target"};
+}
+
+/**
  * A stat block reaction whose save, made by the attacker, turns the hit into a miss ("Trigger: A creature <it> can see hits
  * it with an attack roll. Response—Wisdom Saving Throw: DC <n>, the triggering creature. Failure: The attack misses
  * instead.": the 2024 Goblin Hexer's Jinx), from its text with lookups read: an attack.hit interrupt on itself by another
@@ -886,11 +902,12 @@ export function focusSpellBonus(text, base) {
 }
 
 /**
- * The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels, damage it reduces, a
- * creature entering its reach or a hit on a creature it protects).
+ * The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels, damage it reduces, another
+ * creature's damage its pool takes, a creature entering its reach or a hit on a creature it protects).
  */
 const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
-  ?? reductionAnswer(document, activity) ?? entersReachAnswer(document, activity) ?? protectedHitAnswer(document, activity)
+  ?? reductionAnswer(document, activity) ?? wardAnswer(plainText(document)) ?? entersReachAnswer(document, activity)
+  ?? protectedHitAnswer(document, activity)
   ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
 
 /**
@@ -5343,7 +5360,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Its Trigger brings a common Action (Retaliation's melee attack) or its creature's own (Reactive Strike's weapon
     // attacks), so its own utility does nothing more.
     if ( reaction?.commonAction || reaction?.eachAction ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
-    if ( reaction?.reduces || reaction?.redirect || reaction?.reducesPush ) {
+    if ( reaction?.reduces || reaction?.redirect || reaction?.reducesPush || reaction?.absorbs ) {
       const {healing: _healing, ...rest} = definition;
       // The sizes its target or text allows the creature picked (the 2024 Goblin Boss's activity target: "a Small or Medium
       // ally", Q47).
@@ -5353,6 +5370,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...rest, range: {type: "self"}, targeting: {type: "self"}, rider: {
         ...(reaction.reduces ? {reduceDamage: structuredClone(reaction.reduces)} : {}),
         ...(reaction.reducesPush ? {reducePush: reaction.reducesPush} : {}),
+        // Projected Ward: its own pool takes the damage (`rider.absorbFromPool`).
+        ...(reaction.absorbs ? {absorbFromPool: structuredClone(reaction.absorbs)} : {}),
         ...(reaction.redirect ? {redirectDamage: {...structuredClone(reaction.redirect),
           ...(sizes ? {eligible: {oneOf: {path: "size", values: sizes}}} : {})}} : {}),
         ...(reaction.protects ? {protects: reaction.protects} : {}),

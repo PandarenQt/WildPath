@@ -1818,8 +1818,12 @@ function counterattackFixture(t, {decision="use", reactor="target", event="attac
     ...(gmMessageMode ? {rollContext: {messageMode: gmMessageMode}} : {}), ...(afterChild ? {afterChildCompleted: afterChild} : {}),
     ...(afterResumed ? {afterChildResumed: afterResumed} : {}),
     // One answer for each creature asked in turn (a bard's Cutting Words, then the target's own reaction).
-    promptPorts: [createTestPromptAdapter({id: "counterattack-choice", queue: Array.from({length: 2}, () => request => {
-      if ( request.type === "action-configuration" ) return {choices: Object.fromEntries(request.payload.requests.map(entry => [entry.id, entry.defaultValue]))};
+    promptPorts: [createTestPromptAdapter({id: "counterattack-choice", queue: Array.from({length: 3}, () => request => {
+      // Its reaction's configuration (a number of ward dice): `choose` for each choice it asks, else the default.
+      if ( request.type === "action-configuration" ) {
+        asked.push(request);
+        return {choices: Object.fromEntries(request.payload.requests.map(entry => [entry.id, choose ?? entry.defaultValue]))};
+      }
       offers.push(request);
       return decision === "use" ? {decision, candidateId: request.payload.candidates[0].id} : {decision};
     })})],
@@ -8605,6 +8609,58 @@ test("damage reactions for another creature: Interception reduces an ally's dama
   const moved2 = friendly.gm.getRecord((await friendly.player.declareActionIntent(friendly.intent)).resolutionId);
   assert.equal(moved2.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(moved2.state.errors).slice(0, 1500));
   assert.deepEqual([friendly.targetActor.system.resources.health.value, ally.system.resources.health.value], [30, 14], "the ally takes it");
+});
+
+test("a ward pool for another creature (rider.absorbFromPool): a bystander's Reaction sends the hit on its ally to its own pool, spent by what it took", async t => {
+  // Synthetic: a bystander whose "spirit-shell" pool takes the damage a creature beside it takes.
+  const shell = {id: "shell", type: "action", name: "Shell Ward", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:shell-ward", label: "Shell Ward", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
+      range: {type: "self"}, targeting: {type: "self"}, rider: {absorbFromPool: {pool: "spirit-shell"}, protects: "target"}},
+    ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+      match: {phase: "before", notSourceTokenId: "{self}"}, triggerPredicate: {all: [{atMost: {path: "toTarget.{self}.distance", value: 30}},
+        {not: {equals: {path: "toTarget.{self}.self", value: true}}}]}}}]}};
+  const warded = async (held, decision="use", gone=false) => {
+    const fixture = counterattackFixture(t, {reactor: "bystander", holderItems: [shell], decision});
+    fixture.holder.system.pools = [{id: "spirit-shell", value: held, max: 10}];
+    // Offered, then its creature can no longer be listed as the pool's payer when it is paid for (redirectCandidates).
+    if ( gone ) fixture.offers.push = function(request) {
+      const {scene} = fixture;
+      scene.tokens.values = () => scene.tokens.filter(token => token.actor !== fixture.holder).values();
+      return Array.prototype.push.call(this, request);
+    };
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    return [fixture.offers.length, fixture.targetActor.system.resources.health.value, fixture.holder.system.pools[0].value,
+      fixture.holder.system.resources.reaction.value, fixture.holder.system.resources.health.value];
+  };
+  assert.deepEqual(await warded(10), [1, 30, 4, 0, 20], "the pool takes all 6; the bystander's own health is untouched");
+  assert.deepEqual(await warded(4), [1, 28, 0, 0, 20], "4 to the pool (never below 0), the 2 left to the ally");
+  assert.deepEqual(await warded(10, "decline"), [1, 24, 10, 1, 20], "declined: nothing spent, the ally takes the 6");
+  assert.deepEqual(await warded(0), [0, 24, 0, 1, 20], "an empty pool is never offered");
+  assert.deepEqual(await warded(10, "use", true), [1, 24, 10, 1, 20], "its creature not found: it fails unpaid, the ally takes the 6");
+});
+
+test("ward dice spent by choice (spendAmount into rider.reduceDamage): the creature hit spends the dice it picks and rolls them off the damage", async t => {
+  // Synthetic: a creature holding three d8 ward dice, spending any number of them as it is hit.
+  const dice = {id: "dice", type: "action", name: "Ward Dice", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:ward-dice", label: "Ward Dice", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      rider: {}, configuration: [{id: "ward-dice", type: "number", label: "Dice", required: true, min: 1, defaultValue: 1,
+        effects: [{type: "spendAmount", resourceId: "ward-dice", faces: 8, collection: "reduceDamage"}]}]},
+    ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+      match: {phase: "before", targetTokenId: "{self}"}}}]}};
+  const spend = async (choose, decision="use") => {
+    const fixture = counterattackFixture(t, {holderItems: [dice], decision, choose, gmQueue: [{total: 4}]});
+    for ( const system of [fixture.targetSource, fixture.targetActor.system] ) system.pools = [{id: "ward-dice", value: 3, max: 3}];
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    const rolled = fixture.gmRollRequests.map(request => request.dice ?? request.formula ?? request.terms ?? null);
+    return {health: fixture.targetActor.system.resources.health.value, left: fixture.targetActor.system.pools[0].value, rolled};
+  };
+  const two = await spend(2);
+  assert.deepEqual([two.health, two.left], [28, 1], "2 dice spent, rolled for 4 off the 6");
+  assert.match(JSON.stringify(two.rolled), /"number":2[^}]*"faces":8|2d8/u, "two d8 rolled");
+  assert.deepEqual(await spend(4).then(result => [result.health, result.left]), [24, 3], "more dice than it holds: refused, nothing spent");
+  assert.deepEqual(await spend(2, "decline").then(result => [result.health, result.left]), [24, 3], "declined: nothing spent");
 });
 
 test("redirect recipients (Q47): the sizes it allows, nobody to take it spending nothing, a neutral creature until it turns hostile", async t => {

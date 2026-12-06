@@ -5,7 +5,8 @@ import {adjustDamageResult} from "../module/resolvers/damage-adjustment-resolver
 import {resolveDamageTargets} from "../module/resolvers/damage-resolver.mjs";
 import {planDamageDurabilityMutations} from "../module/resolvers/damage-durability-resolver.mjs";
 import {resolveActionDamage} from "../module/resolvers/action-resolver.mjs";
-import {effectRules, wornWhile} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, effectRules, wardAnswer, wornWhile} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap framework 11: damage wards fed by rules. DamageReduction takes an amount off before Resistance; DamageAbsorption
@@ -125,6 +126,41 @@ test("an absorption without a pool still heals its resource", () => {
     [{"system.resources.health.value": 4}, {"system.resources.health.value": 8}]);
 });
 
+test("another creature's pool (absorptionsByTarget with a payer) takes what the creature's own ward of that id left, spent on its payer", () => {
+  // The mage's own 5-point ward takes 5 of 8; the bystander's ward of the same id is its own pool and takes the 3 left.
+  const system = mage(5);
+  const bystander = {resources: {health: {value: 20, max: 20}}, pools: [{id: "arcane-ward", value: 10, max: 10}]};
+  const payer = {id: "bystander", actorId: "actor-bystander"};
+  const result = planDamageDurabilityMutations({
+    damageResolution: resolveDamageTargets({components: [{id: "force", amount: 8, damageType: "force"}],
+      targetContexts: [{target: {id: "mage", actorId: "actor-mage"}, instances: 2}]}),
+    targetSystems: {"actor:actor-mage": system, "actor:actor-bystander": bystander},
+    adjustmentProfiles: {"actor:actor-mage": damageProfileFromRuleElements([{ruleElements: [ward]}], {actorSystem: system})},
+    absorptionsByTarget: {"actor:actor-mage": [{id: "projected", type: "flat", amount: 0, metadata: {fromPool: "arcane-ward", payer}}]}});
+  assert.deepEqual(result.mutationPlans.map(entry => [entry.type, entry.target.id, entry.plan.updates]), [
+    ["durabilityDamage", "mage", {}],
+    ["durabilityAbsorption", "mage", {"system.pools.0.value": 0}],
+    ["durabilityAbsorption", "bystander", {"system.pools.0.value": 7}],
+    // Its second hit (another dart) is not the Reaction's: the mage's spent ward takes nothing and it loses 8.
+    ["durabilityDamage", "mage", {"system.resources.health.value": 12}]]);
+  assert.equal(bystander.pools[0].value, 10, "the snapshot given is not changed");
+});
+
+test("a pool absorption whose payer is the creature damaged is its own ward's pool, counted once", () => {
+  // The mage's 5-point ward and a reaction sending its damage to that same pool: 5 of 8 absorbed, not 8.
+  const system = mage(5);
+  const result = planDamageDurabilityMutations({
+    damageResolution: resolveDamageTargets({components: [{id: "force", amount: 8, damageType: "force"}],
+      targetContexts: [{target: {id: "mage", actorId: "actor-mage"}}]}),
+    targetSystems: {"actor:actor-mage": system},
+    adjustmentProfiles: {"actor:actor-mage": damageProfileFromRuleElements([{ruleElements: [ward]}], {actorSystem: system})},
+    absorptionsByTarget: {"actor:actor-mage": [{id: "self-ward", type: "flat", amount: 0,
+      metadata: {fromPool: "arcane-ward", payer: {id: "mage", actorId: "actor-mage"}}}]}});
+  assert.deepEqual(result.mutationPlans.map(entry => [entry.type, entry.target.id, entry.plan.updates]), [
+    ["durabilityDamage", "mage", {"system.resources.health.value": 17}],
+    ["durabilityAbsorption", "mage", {"system.pools.0.value": 0}]]);
+});
+
 test("wornWhile reads the armor a rule holds only in", () => {
   assertReads(wornWhile, {reads: [
     {text: "While you're wearing Heavy armor, damage you take is reduced.", expected: {wearing: {heavy: true}}},
@@ -159,4 +195,41 @@ test("the converter reads dnd5e's negative damage amounts as one DamageReduction
   assert.deepEqual(read({changes: [change("system.traits.dm.amount.fire", "2")]}).rules, []);
   assert.deepEqual(read({changes: physical.slice(0, 1), text: "from nonmagical weapons is reduced by 3"}).notes,
     ['effect: "Test" change system.traits.dm.amount.bludgeoning (add) not converted']);
+});
+
+// Our own wording, in the shape a ward sent to another creature's damage takes (Projected Ward's).
+const SHELL = "When a creature you can see within 20 feet of you takes damage, you can take a Reaction to cause your Spirit Shell to absorb that damage.";
+const shellWard = {event: "damage.applied", match: {phase: "before"}, triggerPredicate: {all: [{equals: {path: "toTarget.{self}.sees", value: true}},
+  {atMost: {path: "toTarget.{self}.distance", value: 20}}, {not: {equals: {path: "toTarget.{self}.self", value: true}}}]},
+absorbs: {pool: "spirit-shell"}, protects: "target"};
+
+test("wardAnswer reads a reaction sending another creature's damage to a pool of its own", () => {
+  assertReads(wardAnswer, {reads: [
+    {name: "a creature, take a Reaction, cause", text: `${SHELL} If the shell runs dry, the creature takes the rest.`, expected: shellWard},
+    {name: "use your reaction, have, a name in two words", text: "When another creature that you can see within 30 feet of yourself takes damage,"
+      + " you can use your reaction to have your Glass Aegis absorb the damage.",
+    expected: {...shellWard, triggerPredicate: {all: [shellWard.triggerPredicate.all[0], {atMost: {path: "toTarget.{self}.distance", value: 30}},
+      shellWard.triggerPredicate.all[2]]}, absorbs: {pool: "glass-aegis"}}}
+  ], misses: [
+    {name: "its own damage", text: "When you take damage, you can take a Reaction to cause your Spirit Shell to absorb that damage."},
+    {name: "no distance", text: "When a creature you can see takes damage, you can take a Reaction to cause your Spirit Shell to absorb that damage."},
+    {name: "reduced, not absorbed", text: "When a creature you can see within 20 feet of you takes damage, you can take a Reaction to reduce that damage."}
+  ]});
+});
+
+test("a reaction feature with that wording converts to a Reaction whose rider sends the damage to its pool", () => {
+  const result = convertItem({_id: "shellward0000000", name: "Shell Ward", type: "feat", img: "icons/svg/shield.svg", effects: [],
+    system: {source: {license: "CC-BY-4.0", rules: "2024", book: ""}, identifier: "shell-ward", description: {value: `<p>${SHELL}</p>`},
+      activities: {a: {_id: "actshellward0000", type: "utility", name: "", sort: 0, activation: {type: "reaction", override: false, condition: ""},
+        range: {override: false, units: "self"}, target: {override: false, prompt: false, template: {contiguous: false, units: "ft", type: ""},
+          affects: {choice: false, type: "creature", count: "1"}}, effects: [], consumption: {targets: []}}}}});
+  const [item] = result.items;
+  const definition = item.system.definition;
+  assert.deepEqual([definition.rider, definition.targeting, definition.costs.allOf.map(cost => cost.capability)],
+    [{absorbFromPool: {pool: "spirit-shell"}, protects: "target"}, {type: "self"}, ["reaction"]]);
+  const [trigger] = item.system.ruleElements.filter(rule => rule.type === "Trigger");
+  assert.deepEqual([trigger.data.event, trigger.data.match, trigger.data.triggerPredicate], ["damage.applied", {phase: "before"},
+    shellWard.triggerPredicate]);
+  assert.deepEqual(validateActionDefinition(definition).errors, []);
+  assert.deepEqual(item.flags.wildpath.conversion.notes, [], "nothing left by hand");
 });

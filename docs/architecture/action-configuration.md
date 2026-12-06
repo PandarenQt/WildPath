@@ -341,6 +341,14 @@ faces instead: dnd5e's "(@scaling)d6" (2024 Staff of Striking: "1d6 Force damage
 Spending 0 (2026-10-31) removes the listed components: Lay on Hands used only for Restoring Touch's conditions heals
 nothing.
 
+**Dice off the damage (2026-12-06).** `collection: "reduceDamage"` with `resourceId` and `faces` makes the amount that
+many dice of `faces` in the Action's `rider.reduceDamage.dice` (its `bonus` kept), paid from the pool: a reaction's
+rolled reduction (reactions.md, Stone's Endurance) of as many dice as its user spends. Spending 0 removes the reduction.
+Without `resourceId` or `faces`, or with `pools`, it is refused (a rider rolls one dice term; free dice would be unlimited).
+Use: ward dice its creature spends as it takes damage (Bastion of Law's "expend a number of those dice, roll them, and
+reduce the damage": a `damage.applied` before-phase Trigger on itself with a `number` choice `min: 1`); a homebrew
+Bulwark Rune spending charges as d6s off a hit.
+
 **Several pools, and Hit Point Dice (2026-11-28, wave E HDS).** `pools: [{resourceId, faces}, ...]` is used in place of
 `resourceId` and `faces`: the amount is taken from each pool in its order, as far as the creature's pool value goes, one
 cost requirement per pool used. Too few in all (or no creature known) refuses the choice

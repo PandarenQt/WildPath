@@ -324,6 +324,14 @@ export function collectReactionWindows({
       rejected.push({...dispatch, ok: false, code: AUTOMATION_CODES.REACTION_UNAVAILABLE, payment: unpaid});
       continue;
     }
+    // Nor a ward whose pool is empty (`rider.absorbFromPool`: Projected Ward's Arcane Ward at 0), which would take nothing.
+    const ward = dispatch.reaction?.action?.rider?.absorbFromPool?.pool;
+    const wardPayment = ward ? resolvePaymentOptions({cost: {allOf: [{capability: ward, amount: 1}]}, resources,
+      action: dispatch.reaction.action, policies}) : null;
+    if ( wardPayment && (wardPayment.status !== "available") ) {
+      rejected.push({...dispatch, ok: false, code: AUTOMATION_CODES.REACTION_UNAVAILABLE, payment: wardPayment});
+      continue;
+    }
 
     windows.push({
       id: `reaction-window:${dispatch.triggerId}:${dispatch.eventId ?? "event"}`,

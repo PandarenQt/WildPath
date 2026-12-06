@@ -692,6 +692,30 @@ test("a number chosen when used with `faces` is that many dice (Staff of Strikin
   assert.ok(costs.includes("staff") && costs.includes("3"), costs);
 });
 
+test("a number chosen with collection reduceDamage is that many dice of the rider's reduction, spent from the pool (ward dice)", () => {
+  const definition = {schemaVersion: 1, id: "action:ward-dice", costs: {allOf: []}, targeting: {type: "self"},
+    healing: [{id: "healing-1", expression: {type: "constant", value: 1}, healingType: "healing"}], rider: {protects: "target"},
+    configuration: [{id: "dice", type: ACTION_CHOICE_TYPES.NUMBER, label: "Dice", required: true, min: 0,
+      effects: [{type: "spendAmount", resourceId: "ward-dice", faces: 8, collection: "reduceDamage"}]}]};
+  const system = actorSystem();
+  const configure = dice => resolveActionConfiguration({definition, actorSystem: {...system, pools: [...(system.pools ?? []),
+    {id: "ward-dice", value: 4, max: 4}]}, choices: {dice}}).configuration.effectiveDefinition;
+  const two = configure(2);
+  assert.deepEqual(two.rider, {protects: "target", reduceDamage: {dice: {type: "dice", number: 2, faces: 8}}});
+  const costs = JSON.stringify(two.costs);
+  assert.ok(costs.includes("ward-dice") && costs.includes("2"), costs);
+  // None spent: no reduction and no cost, and its other parts (its healing) are left alone.
+  const none = configure(0);
+  assert.deepEqual([none.rider, JSON.stringify(none.costs).includes("ward-dice"), none.healing.length], [{protects: "target"}, false, 1]);
+  // Free dice would be unlimited: several pools, or no die size, are refused rather than rolled for nothing.
+  for ( const effect of [{type: "spendAmount", pools: [{resourceId: "ward-dice", faces: 8}], faces: 8, collection: "reduceDamage"},
+    {type: "spendAmount", resourceId: "ward-dice", collection: "reduceDamage"}] ) {
+    const refused = resolveActionConfiguration({definition: {...definition, configuration: [{...definition.configuration[0], effects: [effect]}]},
+      actorSystem: {...system, pools: [{id: "ward-dice", value: 4, max: 4}]}, choices: {dice: 2}});
+    assert.equal(refused.ok, false, JSON.stringify(effect));
+  }
+});
+
 test("a number chosen for a summon is how many come, spent per creature when it names a pool (Pipes of the Sewers)", () => {
   const pipes = resourceId => ({schemaVersion: 1, id: "action:pipes", costs: {allOf: [{capability: "bonus-action", amount: 1}]},
     targeting: {type: "self"}, summon: {actorRef: "Actor.rats", count: 1},

@@ -314,7 +314,11 @@ function applyAbsorptions(components, profile) {
     const matchingTotal = adjustedComponents
       .filter(component => matchesComponent(component, absorption))
       .reduce((sum, component) => sum + component.amount, 0);
-    const pool = absorption.metadata?.fromPool ?? null;
+    // Keyed by whose pool it is too (`metadata.payer`: another creature's ward, Projected Ward), so two creatures' pools of
+    // one id are two pools.
+    const payer = absorption.metadata?.payer;
+    const pool = absorption.metadata?.fromPool
+      ? `${payer?.tokenId ?? payer?.actorId ?? ""}:${absorption.metadata.fromPool}` : null;
     const own = absorptionAmountFor(absorption, matchingTotal, profile.rounding);
     const absorptionAmount = poolsLeft.has(pool) ? Math.min(own, poolsLeft.get(pool)) : own;
     if ( absorptionAmount <= 0 || matchingTotal <= 0 ) {

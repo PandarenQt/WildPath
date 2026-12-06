@@ -2687,9 +2687,13 @@ Two damage wards on a creature's active features, gear and enabled effects, read
   amount with its types, `attackOnly` when its text says "hit by an attack", gated by `wornWhile` ("while you're wearing Heavy armor": `{wearing: {heavy: true}}`; "while
   wearing armor": `{wearing: {armor: true}}`). A positive amount (more damage) and one whose text limits it to
   nonmagical weapons stay noted, as damage carries no mark of being magical.
-- Not built yet: a ward taking another creature's damage as a Reaction (Projected Ward: the pool is its owner's, the
-  damage another's), dice of a ward spent by choice against a hit (Bastion of Law), and Arcane Ward's own conversion
-  (book documents; its pool, absorption and refill on an Abjuration cast compose from these parts).
+- A ward taking another creature's damage as a Reaction (Projected Ward: the pool its reactor's, the damage another's)
+  is the reaction rider `absorbFromPool` (reactions.md, "Rider fields"): an absorption of the same kind, spent on its
+  reactor. Ward dice spent by choice against a hit (Bastion of Law's warded creature) are `spendAmount` with `collection:
+  "reduceDamage"` (action-configuration.md), a rolled reduction before Resistance.
+- Not built yet: Arcane Ward's own conversion and Bastion of Law's ward itself (book documents: Arcane Ward's pool,
+  absorption and refill on an Abjuration cast compose from these parts; a ward of dice its giver's spend sizes, set on
+  another creature, has no part yet, so Bastion of Law's ward stays a marker).
 
 **Only from some causes (2026-12-25).** `GrantResistance`, `GrantImmunity`, `GrantVulnerability` and `DamageReduction` take
 `from`: a list of causes, any one of which makes the rule hold, with or without `damageTypes`:

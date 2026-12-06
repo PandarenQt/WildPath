@@ -4721,8 +4721,16 @@ function createPaymentStage() {
         return failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING, code: ACTION_RESOLVER_CODES.TARGETING_FAILED,
           reason: "No creature can take the damage instead."});
       }
+      // Projected Ward: its own pool takes the damage, so its creature is found as a damage target is (the pool's payer).
+      const ward = own?.absorbFromPool?.pool ? redirectChoice(state, services, {to: "self"}) : null;
+      // Its creature not found (no runtime listing it, or it is gone): its pool can take nothing, so it fails unpaid.
+      if ( own?.absorbFromPool?.pool && !ward?.candidate ) {
+        return failActionPlanningStage({state, stage: ACTION_RESOLUTION_STAGES.TARGETING, code: ACTION_RESOLVER_CODES.TARGETING_FAILED,
+          reason: "No pool can take the damage."});
+      }
       const rider = own
         ? {...clonePlain(own), ...(penalty ? {attackPenalty: penalty.total} : {}),
+          ...(ward?.candidate ? {absorbFromPool: {...clonePlain(own.absorbFromPool), payer: ward.candidate}} : {}),
           ...(reduction ? {reduceDamage: own.reduceDamage.types ? {amount: reduction.total, types: own.reduceDamage.types} : reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
           ...(redirect?.candidate ? {redirectTo: redirect.candidate} : {}),
           // How many dice it rolls again, by its own creature's numbers (Empowered Spell's kind, bought with charges).
@@ -5863,7 +5871,25 @@ function riderDurability(input, rider, childState) {
       by: childState?.source?.tokenId ?? null, actionId: childState?.actionDefinition?.id ?? null});
   if ( rider.redirectTo?.target ) durability = withRedirect(durability, protectedId ?? protectedTokenId(childState), rider.redirectTo,
     rider.redirectDamage);
+  // Projected Ward: its creature's pool takes the damage (after Resistance, before Temporary Hit Points), spent on that
+  // creature by what it took (its `payer`, found at payment).
+  const payer = rider.absorbFromPool?.payer;
+  if ( payer?.target ) durability = withPoolAbsorption(durability, protectedId ?? childState?.source?.tokenId ?? null, payer,
+    {id: `rider:${childState?.id ?? "rider"}:absorb`, type: "flat", amount: 0,
+      metadata: {fromPool: rider.absorbFromPool.pool, payer: clonePlain(payer.target)}});
   return durability;
+}
+
+/**
+ * Durability options with a pool absorption for the creature at `key` (`absorptionsByTarget`, by Token), its pool another
+ * creature's (`payer`, a redirect candidate): that creature's snapshot under each of its keys, unless planning has one.
+ */
+function withPoolAbsorption(durability, key, payer, absorption) {
+  const options = (durability && (typeof durability === "object")) ? durability : {};
+  if ( !key ) return options;
+  const byTarget = options.absorptionsByTarget ?? {};
+  return {...options, targetSystems: {...Object.fromEntries(normalizeArray(payer.keys).map(entry => [entry, payer.actorSystem])),
+    ...(options.targetSystems ?? {})}, absorptionsByTarget: {...byTarget, [key]: [...normalizeArray(byTarget[key]), absorption]}};
 }
 
 /**

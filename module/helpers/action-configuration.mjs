@@ -1296,6 +1296,20 @@ function applySpendAmountEffect({definition, effect, selection, context}) {
   const amount = Math.trunc(finiteNumber(selection.value) ?? 0);
   const pools = normalizeArray(effect.pools).filter(pool => pool?.resourceId);
   const paid = effect.resourceId || pools.length;
+  // Ward dice spent against damage (Bastion of Law's): that many dice of `faces` rolled off it (`rider.reduceDamage`), and
+  // none spent rolls none.
+  if ( effect.collection === "reduceDamage" ) {
+    // One die size from one pool: a rider's reduction rolls a single dice term, and free dice would be unlimited.
+    const faces = finiteNumber(effect.faces);
+    if ( pools.length || !effect.resourceId || !(faces > 0) ) return {ok: false, trace: [], errors: [choiceError(
+      ACTION_CONFIGURATION_CODES.INVALID_CONFIGURATION, selection.id, "Dice off the damage need one resourceId and faces, not pools.")]};
+    const {reduceDamage, ...rider} = definition.rider ?? {};
+    definition.rider = (amount > 0) ? {...rider, reduceDamage: {...(reduceDamage ?? {}),
+      dice: {type: "dice", number: amount, faces}}} : rider;
+    if ( amount > 0 ) appendCostRequirements(definition,
+      activationCostRequirements({allOf: [{capability: effect.resourceId, amount}]}), {source: selection.source, choiceId: selection.id});
+    return {ok: true, trace: [appliedTrace(selection, (amount > 0) ? "spent-amount" : "spend-amount-noop", {amount})], errors: []};
+  }
   if ( (effect.collection === "summon") && (amount > 0) && definition.summon ) definition.summon = {...definition.summon, count: amount};
   // None spent is none of it (Lay on Hands used only for Restoring Touch's conditions).
   if ( (amount === 0) && paid && (effect.collection !== "summon") ) {
