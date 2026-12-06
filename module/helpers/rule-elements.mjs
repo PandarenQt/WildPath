@@ -1175,6 +1175,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // `automatic-success`: on `save`, the save succeeds unrolled (Trance against sleep magic); on `concentration`, damage
   // calls for no check (Relentless Hunter). `no-advantage`: on `attacked`, no attack roll against it has Advantage (Elusive).
   // `minimum-score`: a check's or save's total counts as at least the score of its ability (Indomitable Might: Might).
+  // `none-on-success`: on `save`, damage a success halves becomes none on a success, a failure still taking it all
+  // (Circle of Power): `evasion` without its halved failure, which wins where both apply.
   // `half-on-success`: on `imposed.save` (saves its creature's Actions force), damage a success would reduce to none is
   // halved instead (Potent Cantrip): `evasion`'s caster-side mirror. On `attack` (`attack.<statistic>`), its attack that
   // misses deals half its damage instead of none (each damage part's `missOutcomePolicy: "half"`, withHalfOnSuccess).
@@ -1189,11 +1191,11 @@ function rollOutcomeRuleElement(ruleElement) {
   // `attack.targetType` "object"). `damage-types` on `damage.*`: its attack's own damage parts may each deal one of
   // `damageTypes` instead of their own, picked for each creature hit as an ExtraDamage's `damageTypes` are (Exceptional
   // Training's Force on a Primal Companion beast's hits).
-  if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "critical-range", "minimum-natural", "no-advantage",
-    "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double", "damage-types"]
-    .includes(data.outcome) ) {
+  if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
+    "no-advantage", "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double",
+    "damage-types"].includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
-      + "critical-on-hit, evasion, critical-range, minimum-natural, no-advantage, minimum-score, half-on-success, ignore-resistance, "
+      + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, minimum-score, half-on-success, ignore-resistance, "
       + "reroll-damage-die, critical-dice, maximum, double or damage-types.");
   }
   const count = (data.count == null) ? 1 : Number(data.count);

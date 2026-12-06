@@ -1132,6 +1132,12 @@ Modifiers").
 
   Live (two browsers): Player1's Fireball at a creature with Evasion took nothing on a save, and 15 of 31 on a
   failure.
+- `none-on-success` on its saves (2026-12-06, gap cluster p-success-none): damage a success halves becomes none on a
+  success, while a failure still takes it all. It rides the same per-target path (`save.evasionByTarget` holds
+  `"none-on-success"`), and `evasion` wins where both apply. Circle of Power's ward is
+  `{domains: ["save"], outcome: "none-on-success"}` with `predicate: {tagsAny: ["magical"]}`, beside Advantage on
+  those saves; the converter's `magicalSaveRules` reads both from an effect's item text (see
+  `docs/development/content-packs.md`). Not checked in live Foundry.
 
 **Speed factors (2026-10-19).** Modifiers on `speed.multiplier` (every Speed) and `speed.<mode>.multiplier` (`walk`, `fly`,
 `swim`, `climb`, `burrow`) are factors, multiplied together (Haste 2, Slow 0.5; two halvings quarter a Speed), applied

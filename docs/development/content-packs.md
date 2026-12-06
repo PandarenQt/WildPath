@@ -838,6 +838,12 @@ equipped. Equipping it (`system.active`) turns its rules on.
     effect (`textEffect`) or on the Item's own passive rules, skipped there when an Action's effect already carries the
     same rule (so a carried item never gives an effect's 24 hours for good). "Whenever you make a Death Saving Throw,
     you can change a roll" is noted by hand (`minimum-natural` reads checks only). Other use: a tonic or shrine worded the same way.
+  - `magicalSaveRules` (gap cluster p-success-none): on an Action's empty effect (`textEffect`), its item's "Advantage
+    on saving throws against spells and other magical effects" is a RollMode on `save` against `magical` Actions, and
+    "a saving throw ... to take only half damage, it instead takes no damage if it succeeds" a `none-on-success`
+    RollOutcome (that ability's save if one is named; against magic only when the sentence says "a spell or magical
+    effect"). Evasion's "... and only half damage if you fail" is not read. Circle of Power's ward; book-only, no SRD
+    document changes. The aura's own shape is the converter's existing emanation Action.
   - `consumedRemovals`: a consumable's "removes any Exhaustion levels" ends all six levels and "ends the <Condition>
     condition on you" one (a `condition` effect with negative `levels`), only where `REMOVALS` has no entry, and only on
     a consumable (a feature's "ends the Charmed condition on you" may mean something else).

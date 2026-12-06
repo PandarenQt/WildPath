@@ -3144,7 +3144,9 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
   if ( forced.some(entry => entry.outcome === "automatic-failure") ) save.outcomesByTarget[key] = "automatic-failure";
   // A save it can't fail (Trance against sleep magic) wins over one it can't pass.
   if ( forced.some(entry => entry.outcome === "automatic-success") ) save.outcomesByTarget[key] = "automatic-success";
-  if ( forced.some(entry => entry.outcome === "evasion") ) (save.evasionByTarget ??= {})[key] = "evasion";
+  // Evasion's halved failure wins over a success alone taking none (Circle of Power).
+  const evades = ["evasion", "none-on-success"].find(outcome => forced.some(entry => entry.outcome === outcome));
+  if ( evades ) (save.evasionByTarget ??= {})[key] = evades;
   const legendary = legendaryResistanceFor(targetActor, targetSystem, game);
   if ( legendary ) (save.legendaryByTarget ??= {})[key] = legendary;
   return {ability, covered: Boolean(covered)};

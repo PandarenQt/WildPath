@@ -916,6 +916,22 @@ test("Evasion: an Agility save that halves takes none on a success and half on a
     .state.results.damageResolution.results[0].total, 5, "only Agility saves");
 });
 
+test("none-on-success: a save that halves takes none on a success and all of it on a failure; Evasion beside it wins", async () => {
+  const ward = [{schemaVersion: 1, id: "ward", type: "RollOutcome", data: {domains: ["save"], outcome: "none-on-success"},
+    predicate: {tagsAny: ["magical"]}}];
+  const evasion = {schemaVersion: 1, id: "evasion", type: "RollOutcome", data: {domains: ["save.agility"], outcome: "evasion"}};
+  const burst = {...fortitudeBlast("agility"), id: "action:runtime-ward-burst", tags: ["magical"], damage: [{id: "burst",
+    expression: {type: "constant", value: 10}, damageType: "fire", provenance: "spell-base", saveOutcomePolicy: {success: "half", failure: "full"}}]};
+  const taken = async (roll, rules=ward, definition=burst) => (await plannedWithConditions(definition, {target: [rules],
+    saveRoll: {total: roll, natural: roll, die: roll}})).state.results.damageResolution.results[0].total;
+  assert.equal(await taken(15), 0, "a success: none");
+  assert.equal(await taken(5), 10, "a failure: all of it");
+  assert.equal(await taken(5, [...ward, evasion]), 5, "Evasion's halved failure wins");
+  assert.equal(await taken(15, ward, {...burst, id: "action:runtime-plain-burst", tags: []}), 5, "only against magic");
+  const full = {...burst, id: "action:runtime-full-burst", damage: [{...burst.damage[0], saveOutcomePolicy: {success: "full", failure: "full"}}]};
+  assert.equal(await taken(15, ward, full), 10, "a save that does not halve is unchanged");
+});
+
 test("Sunlight Sensitivity: Disadvantage on attacks while the attacker stands in sunlight", async () => {
   const sensitive = [{schemaVersion: 1, id: "sunlight", type: "RollMode", predicate: {equals: {path: "inSunlight", value: true}},
     data: {domains: ["attack", "check"], mode: "disadvantage"}}];

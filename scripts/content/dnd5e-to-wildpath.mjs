@@ -6412,7 +6412,7 @@ function rollsOf(sentence) {
  */
 function textEffect(document, told) {
   const rules = [...savesAgainstRules(plainText(document), identifierOf(document)), ...hitDieOutcomeRules(plainText(document), identifierOf(document)),
-    ...told.ruleElements,
+    ...magicalSaveRules(plainText(document), identifierOf(document)), ...told.ruleElements,
     ...(told.nextAttack ? [told.nextAttack] : [])];
   const alone = !rules.length && !told.slug && told.attackedNext;
   return (rules.length || told.slug || alone) ? {...(told.slug ? {slug: told.slug} : {}), ruleElements: alone || rules,
@@ -10560,6 +10560,27 @@ function hitDieOutcomeRules(text, base) {
     .map(([outcome]) => ({schemaVersion: 1, id: `${base || "rule"}-hit-die-${outcome}`, type: "RollOutcome",
       data: {domains: ["healing.hitDie"], outcome}}));
 }
+
+/**
+ * What an effect's item text says of its creature's saves against magic (gap cluster p-success-none, Circle of Power):
+ * "Advantage on saving throws against spells and other magical effects" is a RollMode on `save`, and "a saving throw
+ * ... to take only half damage, it instead takes no damage if it succeeds" a `none-on-success` RollOutcome, its ability's
+ * save if one is named, against magic only ("a spell or magical effect"). Evasion's wording ("... and only half damage if
+ * you fail") is not this. Only on an effect nothing else converts (textEffect), as a Magic Resistance trait is its own.
+ */
+export function magicalSaveRules(text, base) {
+  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{([^}]*)\})?/gu, (_, key, label) => label ?? key);
+  const magical = {tagsAny: ["magical"]};
+  const none = plain.split(/(?<=\.)\s+/u).find(sentence => NONE_ON_SUCCESS.test(sentence) && !/\bhalf damage if (?:it|you|they) fails?\b/iu.test(sentence));
+  const ability = ABILITY_NAMES[/\b(\w+) saving throw\b/u.exec(none ?? "")?.[1]?.toLowerCase()];
+  return [...(ADVANTAGE_AGAINST_MAGIC.test(plain) ? [{schemaVersion: 1, id: `${base || "rule"}-magic-saves`, type: "RollMode",
+    predicate: magical, data: {domains: ["save"], mode: "advantage"}}] : []),
+  ...(none ? [{schemaVersion: 1, id: `${base || "rule"}-none-on-success`, type: "RollOutcome",
+    ...(/\bspells? or (?:an? )?(?:other )?magical effects?\b/iu.test(none) ? {predicate: structuredClone(magical)} : {}),
+    data: {domains: [ability ? `save.${ability}` : "save"], outcome: "none-on-success"}}] : [])];
+}
+const ADVANTAGE_AGAINST_MAGIC = /(?<!\bnot )\bAdvantage on saving throws against spells and other magical effects\b/iu;
+const NONE_ON_SUCCESS = /\bsaving throw\b[^.]*\btake only half (?:the )?damage\b[^.]*\binstead takes? no damage if (?:it|you|they) succeeds?\b/iu;
 
 /**
  * The conditions a consumable's own text ends on its user (wave E HDS, Potion of Vitality): "removes any Exhaustion levels"
