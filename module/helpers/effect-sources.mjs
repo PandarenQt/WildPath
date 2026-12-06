@@ -185,10 +185,14 @@ export function conditionsFrom(holder, source, game=globalThis.game) {
   return from;
 }
 
-/** Whether `target` reveals `detail` (`defenses`) to `viewer`: a `Reveal` rule on an effect `viewer` applied to it. */
+/**
+ * Whether `target` reveals `detail` (`defenses`, `damage`) to `viewer`: a `Reveal` rule on an effect `viewer` applied to
+ * it, or one with `toBearer` on `viewer`'s own features, gear and effects whose predicate holds for it.
+ */
 export function revealedTo(target, viewer, detail="defenses", game=globalThis.game) {
   return effectsFrom(target, viewer, game).some(effect => collectRuleElementContributions({ruleElements: effect.system?.ruleElements ?? [],
-    context: {actor: target, actorSystem: target.system}}).contributions.reveals.includes(detail));
+    context: {actor: target, actorSystem: target.system}}).contributions.reveals.includes(detail))
+    || (viewer?.knownDetailsOf?.(target)?.includes(detail) ?? false);
 }
 
 

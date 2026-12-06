@@ -135,6 +135,12 @@ Area and self Actions show none. Who sees them:
 The bar refreshes when the user's targets change, when a creature moves, when a target's effects change, and when
 the house rule changes.
 
+**Known defenses (2026-12-06, gap cluster p-reveal-defenses).** Each Action that deals damage or applies a condition also lists, in its tooltip,
+what the user knows of each target's defenses: "Goblin: immune to Poison, Poisoned; resistant to Fire", or that it has
+none (`foundryKnownDefenses`, `knownDefensesLines`, `WILDPATH.KNOWN.*`). The GM always sees them; a player's creature
+when the target reveals `damage` to it (a `Reveal` rule, rule-elements.md: Know Your Enemy's effect on it, Hunter's Lore
+on a creature its own Hunter's Mark marks). The house rule shows odds only, not defenses.
+
 Live (two browsers):
 - The GM saw Fire Bolt at 25% against the Bandit Captain (+4 vs AC 15, disadvantage from Prone) and a Wits save
   at 50% (DC 13, +2). Player1 saw nothing.

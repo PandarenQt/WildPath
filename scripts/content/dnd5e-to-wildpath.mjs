@@ -662,6 +662,19 @@ export function dismissesOwnSummon(text) {
   return /\b(?:renders? it inanimate|reverts? to (?:its |their )?[\w-]+(?: [\w-]+)? form)\b/iu.test(String(text ?? "")) || null;
 }
 
+/**
+ * Text saying its user knows another creature's Immunities, Resistances and Vulnerabilities ("you know whether that
+ * creature has any Immunities, Resistances, or Vulnerabilities"): `{marked}`, the slug of its user's effect that creature
+ * must bear ("while a creature is marked by your Hunter's Mark": Hunter's Lore, a `Reveal` with `toBearer`), else
+ * `{marked: null}` (Know Your Enemy: its Action's effect on the creature it targets reveals them); null without it.
+ */
+export function knowsDefenses(text) {
+  const words = String(text ?? "");
+  if ( !/\bknows? whether (?:that|the) (?:creature|target) has any Immunities, Resistances,? or Vulnerabilities\b/iu.test(words) ) return null;
+  const marked = /\b[Ww]hile a creature is marked by your ((?:[A-Z][\w'’-]*\s?)+)/u.exec(words)?.[1].trim();
+  return {marked: marked ? slugify(marked.replace(/['’]/gu, "")) : null};
+}
+
 /** The reaction its 2024 text answers with (REACTIONS by identifier, else a spell it cancels or damage it reduces). */
 const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
   ?? reductionAnswer(document, activity) ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
@@ -4456,6 +4469,19 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ends: {...(definition.ends ?? {}), summons: true, fromSource: true}};
       notes.splice(0, notes.length, ...notes.filter(note => !/^not automated \(utility[,)]/u.test(note)));
     }
+    // A utility on another creature telling its user what that creature resists (knowsDefenses with no mark: Know Your
+    // Enemy): its effect on that creature reveals them to its user, for good (what was learned stays known).
+    // Its restoring activity ("no action required": special) is not it.
+    const revealRange = definition.range ?? rangeOf({activity, system, document, attack: null});
+    if ( (activity.type === "utility") && !["", "special", "none"].includes(pick(activity, system, "activation").type ?? "")
+      && !definition.effects?.length && !definition.targeting && (revealRange?.type === "ranged")
+      && (knowsDefenses(plainText(document))?.marked === null) ) {
+      definition = {...definition, range: revealRange, targeting: {type: "single", required: true, count: 1},
+        effects: [{id: "effect-1", type: "effect", name: document.name, slug: identifierOf(document),
+        ...(document.img ? {img: document.img} : {}),
+        ruleElements: [{schemaVersion: 1, id: `${identifierOf(document)}-reveal`, type: "Reveal", data: {details: ["damage"]}}]}]};
+      notes.splice(0, notes.length, ...notes.filter(note => !/^not automated \(utility[,)]/u.test(note)));
+    }
     // A concentration spell that sustains nothing converted (Fog Cloud, Detect Thoughts): its caster still concentrates
     // on it, for its duration. What it sustains is by hand.
     // A cantrip spends no slot, so its later activities (Dancing Lights' Move Lights) are follow-ups of its first.
@@ -4952,6 +4978,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const light = activities.length ? null : SHEDS_LIGHT_TEXT.exec(plainText(document));
     if ( light ) passive.push({schemaVersion: 1, id: `${identifierOf(document) || "trait"}-light`, type: "GrantLight",
       data: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}});
+    // A trait knowing what a creature its own effect marks resists (knowsDefenses: Hunter's Lore) knows it of any creature
+    // bearing that effect from it.
+    const marked = activities.length ? null : knowsDefenses(plainText(document))?.marked;
+    if ( marked ) passive.push({schemaVersion: 1, id: `${identifierOf(document) || "trait"}-reveal`, type: "Reveal",
+      predicate: {equals: {path: `reveal.fromBearer.${marked}`, value: true}}, data: {details: ["damage"], toBearer: true}});
   }
   // A mode its text adds while a state its own Action opens lasts (rollModeAdds `gated`: Storm Rune's prophetic state): the
   // marker that self-targeted Action gives carries the status the offer waits for (`whileStatus`), no longer by hand.

@@ -795,10 +795,12 @@ function avoidOpportunityAttacksRuleElement(ruleElement) {
   return success({opportunityAttackAvoidance: [{movementModes: normalizeStrings(ruleElement.data.movementModes)}]});
 }
 
-/**
- * What the creature bearing this rule reveals to whoever applied its effect: `defenses` (its AC and save bonuses,
- * so the odds against it show, whatever the table's house rule).
- */
+/** The details a creature's grants let it know of another (`Reveal` with `toBearer`), judged with `context`. */
+export function knownDetailsFromRuleElements(owners=[], context={}) {
+  return owners.flatMap(({ruleElements=[], source=null}) =>
+    collectRuleElementContributions({ruleElements, context, source}).contributions.knows);
+}
+
 /** The senses a creature's grants give (`GrantSense`): `{sense, range}`, one per grant. */
 export function grantedSensesFromRuleElements(owners=[], context={}) {
   return owners.flatMap(({ruleElements=[], source=null}) =>
@@ -834,9 +836,24 @@ function grantLanguageRuleElement(ruleElement, context) {
     understood: data.understood === true, bond: data.bond === true, source: ruleElementSource(ruleElement)}]});
 }
 
+/**
+ * What a creature learns of another, `details`: `defenses` (its AC and save bonuses, so the odds against it show,
+ * whatever the table's house rule) and `damage` (its Immunities, Resistances and Vulnerabilities). On an effect it is
+ * what the effect's bearer reveals to whoever applied it; with `toBearer: true` it is what its bearer knows of any other
+ * creature its predicate holds for (`related.target`, and `reveal.fromBearer`: the statuses that one bears from it).
+ */
 function revealRuleElement(ruleElement) {
-  return success({reveals: normalizeStrings(ruleElement.data.details ?? "defenses")});
+  const {details=["defenses"], toBearer} = ruleElement.data;
+  const known = normalizeStrings(details);
+  if ( !known.length || known.some(detail => !REVEAL_DETAILS.includes(detail)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `Reveal details must be among ${REVEAL_DETAILS.join(", ")}.`);
+  }
+  if ( (toBearer !== undefined) && (typeof toBearer !== "boolean") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Reveal toBearer must be a boolean.");
+  }
+  return success(toBearer ? {knows: known} : {reveals: known});
 }
+const REVEAL_DETAILS = ["defenses", "damage"];
 
 /** A sense (Darkvision, Blindsight, Tremorsense, Truesight) out to `range` feet: `{sense, range}`. */
 function grantSenseRuleElement(ruleElement, context) {
@@ -1450,6 +1467,7 @@ function emptyContributions() {
     extraAttacks: [],
     armorClasses: [],
     reveals: [],
+    knows: [],
     compulsions: [],
     summonRules: [],
     triggers: []
@@ -1486,6 +1504,7 @@ function mergeContributions(target, source={}) {
   target.extraAttacks.push(...(source.extraAttacks ?? []));
   target.armorClasses.push(...(source.armorClasses ?? []));
   target.reveals.push(...(source.reveals ?? []));
+  target.knows.push(...(source.knows ?? []));
   target.compulsions.push(...(source.compulsions ?? []));
   target.summonRules.push(...(source.summonRules ?? []));
   target.triggers.push(...(source.triggers ?? []));

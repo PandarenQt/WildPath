@@ -813,6 +813,14 @@
         "disadvantage": ", disadvantage"
       }
     },
+    "KNOWN": {
+      "Line": "{name}: {list}",
+      "None": "{name}: no Immunities, Resistances or Vulnerabilities",
+      "Immune": "immune to {list}",
+      "Resistant": "resistant to {list}",
+      "Vulnerable": "vulnerable to {list}",
+      "All": "all damage"
+    },
     "ACTIONBAR": {
       "NoActions": "No actions",
       "Unavailable": "Not available now",

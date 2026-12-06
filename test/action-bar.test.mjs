@@ -494,6 +494,35 @@ test("a controller's bar lists the Actions its summons take at its cost; a summo
   assert.ok(own.includes("look") && !own.includes("move"), "the eye's own bar keeps Look and leaves its caster's Move out");
 });
 
+test("known defenses show on an Action that deals damage or applies a condition, not on one that does neither", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
+  globalThis.Hooks = {on: () => {}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {paralyzed: {id: "paralyzed", name: "Paralyzed", img: ""}}}};
+  const ogre = {id: "ogre", uuid: "Actor.ogre", effects: [], getDamageProfile: () => ({immunities: [], resistances: [], vulnerabilities: []}),
+    getConditionImmunities: () => ["paralyzed"]};
+  globalThis.game = {user: {isGM: true, targets: [{document: {id: "o", name: "Ogre", actor: ogre}}]},
+    i18n: {localize: key => key, format: (key, data) => `${key}${JSON.stringify(data)}`, has: () => false}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
+  const item = (id, definition) => ({id, type: "action", name: id, system: {getActivationCost: () => ({allOf: [{capability: "action", amount: 1}]}),
+    definition: {costs: {allOf: [{capability: "action", amount: 1}]}, ...definition}}});
+  const system = creature().system;
+  const hero = {uuid: "Actor.hero", name: "Hero", isOwner: true, effects: [], system, toObject: () => ({system}), items: withGet([
+    item("strike", {damage: [{formula: "1d8", type: "slashing"}]}), item("hold", {effects: [{type: "condition", conditionId: "paralyzed"}]}),
+    item("look", {})])};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  bar.actor = hero;
+  const actions = (await bar._prepareContext()).groups.flatMap(group => group.actions);
+  assert.deepEqual(actions.filter(action => ["strike", "hold", "look"].includes(action.id)).map(action => [action.id, Boolean(action.known)]),
+    [["strike", true], ["hold", true], ["look", false]]);
+  assert.match(actions.find(action => action.id === "hold").known, /Ogre/u);
+});
+
 test("a pack's free Move is on its caster's bar, enabled once the caster has moved on its own turn, once (Q33)", async t => {
   const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
   const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));

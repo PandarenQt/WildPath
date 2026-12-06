@@ -3327,6 +3327,22 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
 }
 
 /**
+ * The Immunities, Resistances and Vulnerabilities of each of `targetTokens` that `user` may know: the GM always, a player
+ * when the target reveals `damage` to `actor` (a `Reveal` rule: Know Your Enemy's effect on it, Hunter's Lore on its own
+ * mark). Each damage entry is its damage types (none: all damage); `conditions` are the conditions it is immune to
+ * when `actor` gives them (those limited to some givers counted for `actor`).
+ */
+export function foundryKnownDefenses({actor, targetTokens=[], user=null, game=globalThis.game}) {
+  return targetTokens.filter(token => token?.actor && (user?.isGM || revealedTo(token.actor, actor, "damage", game))).map(token => {
+    const profile = token.actor.getDamageProfile?.({token}) ?? null;
+    // shortcut: an entry's damage types only, not its tags (no converted creature limits one by tags yet).
+    const types = kind => (profile?.[kind] ?? []).map(entry => [...(entry.damageTypes ?? [])]);
+    return {tokenId: token.id, name: token.name, immunities: types("immunities"), resistances: types("resistances"),
+      vulnerabilities: types("vulnerabilities"), conditions: [...(token.actor.getConditionImmunities?.(actor) ?? [])]};
+  });
+}
+
+/**
  * The controller that pays a companion's controller costs, or a vehicle's crew Action's (any creature aboard may be
  * one; the Action's `requires` reads its role): the one the intent names, else the first listed controller the sender
  * owns (a GM owns every one) that `accepts`, else the first it owns. An Action that is not its controller's needs none.

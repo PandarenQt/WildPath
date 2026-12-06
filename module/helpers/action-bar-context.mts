@@ -109,6 +109,26 @@ export function oddsView(entries: readonly OddsEntry[] = []) {
   };
 }
 
+/** What the user knows of one target's defenses (`foundryKnownDefenses`): damage types per entry (none: all), conditions. */
+export interface KnownDefenses {name: string; immunities: readonly string[][]; resistances: readonly string[][];
+  vulnerabilities: readonly string[][]; conditions: readonly string[]}
+
+/**
+ * One tooltip line per target, in words ("Goblin: immune to Poison, Poisoned; resistant to Fire"), or that it has none
+ * (Know Your Enemy tells whether it has any). `damage` and `condition` name a type, `format` fills a lang key.
+ */
+export function knownDefensesLines(entries: readonly KnownDefenses[], {damage, condition, format}: {damage: (type: string) => string;
+  condition: (id: string) => string; format: (key: string, data: Record<string, unknown>) => string}): string[] {
+  return entries.map(entry => {
+    const listed = (kind: "immunities" | "resistances" | "vulnerabilities") => entry[kind]
+      .map(types => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {})));
+    const parts = ([["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
+      ["Vulnerable", listed("vulnerabilities")]] as const).filter(([, list]) => list.length)
+      .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, {list: [...new Set(list)].join(", ")}));
+    return format(parts.length ? "WILDPATH.KNOWN.Line" : "WILDPATH.KNOWN.None", {name: entry.name, list: parts.join("; ")});
+  });
+}
+
 /** A creature's Legendary Resistance setting (Ask by default), as its toggle shows it. */
 function legendaryPolicy(actor: BarActor) {
   const policies = (actor.flags?.wildpath as {commonPolicies?: Data} | undefined)?.commonPolicies;

@@ -1652,6 +1652,23 @@ ward (areas.md, "What the converter reads"), Protection from Evil and Good's Pro
 as the odds of attacks and saves against it, to the creature that applied the effect. This holds whatever the
 table's `playersSeeOdds` house rule says ([ui-ux-layer.md](ui-ux-layer.md)).
 
+**What a creature knows of another: `damage` and `toBearer` (2026-12-06, gap cluster p-reveal-defenses).** `details` may
+also name `damage`: the bearer's damage Immunities, Resistances and Vulnerabilities and its condition Immunities, which
+the action bar lists on the tooltip of each Action that deals damage or applies a condition, for the targets it knows (`foundryKnownDefenses`, ui-ux-layer.md);
+validation refuses any other detail. `toBearer: true` (additive) turns the rule round: on any of a creature's Items or
+effects it is what that creature knows of each other creature its predicate holds for (`Actor#knownDetailsOf`,
+`knownDetailsFromRuleElements`), the predicate seeing the other creature as `related.target` and the statuses it bears from
+the bearer as `reveal.fromBearer.<status>`. `revealedTo(target, viewer, detail)` reads both directions; a plain Reveal on
+the viewer's own effect still reveals the viewer, never what it knows. Uses: Know Your Enemy's Bonus Action, an effect on
+its target with `Reveal {details: ["damage"]}` and no duration (what was learned stays known); Hunter's Lore,
+`Reveal {details: ["damage"], toBearer: true}` with `{equals: {path: "reveal.fromBearer.hunters-mark", value: true}}`, so
+another ranger's mark does not count; a homebrew seer's "you know the defenses of every Frightened creature"
+(`toBearer` with `{related: {creature: "target", predicate: {hasCondition: "frightened"}}}`). The converter's
+`knowsDefenses` reads "know(s) whether that creature has any Immunities, Resistances, or Vulnerabilities": on a passive
+feature naming "while a creature is marked by your <effect>" the toBearer rule on that effect's slug; on an activated
+utility with a range in feet (not its "no action required" restoring one) single targeting and the revealing effect.
+shortcut: a damage entry's tags (a qualifier such as nonmagical) are not listed, as no converted creature has one.
+
 **Granted pools, for monsters (2026-10-14, G4).** A `GrantResource` may also say:
 - `current: 0`: the pool starts empty (Multiattack's attacks);
 - `emptiesAtTurnStart: true`: the pool empties at the start of each of the creature's turns;

@@ -13,13 +13,13 @@ import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {pruneActorPools} from "../helpers/migrations.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
-import {carriesSuppress, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
   resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, normalizeRuleElementType,
-  armorClassesFromRuleElements, suppressionsFromRuleElements
+  armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements
 } from "../helpers/rule-elements.mjs";
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, itemContributesWhileTransformed} from "../helpers/transformations.mjs";
 import {trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
@@ -409,6 +409,18 @@ export default class WildPathActor extends Actor {
   auraOwners() {
     const compute = () => globalThis.game?.wildpath?.auras?.ownersFor?.(this) ?? [];
     return READING_IMMUNITIES.has(this) ? compute() : cachedRules(this, "auraOwners", compute);
+  }
+
+  /**
+   * What this creature's own features, gear and effects let it know of `other` (`Reveal` with `toBearer`: Hunter's Lore
+   * on a creature its own Hunter's Mark marks). Their predicates see `other` as `related.target` and the statuses it
+   * bears from this creature as `reveal.fromBearer`.
+   */
+  knownDetailsOf(other) {
+    const compute = () => knownDetailsFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system,
+      conditions: [...(this.statuses ?? [])], related: {target: other ?? null}, reveal: {fromBearer: conditionsFrom(other, this)}});
+    // Kept per other creature like the immunities: the action bar asks once per Action and target on each render.
+    return (PREPARING.has(this) || !other?.uuid) ? compute() : cachedRules(this, `known:${other.uuid}`, compute);
   }
 
   /**

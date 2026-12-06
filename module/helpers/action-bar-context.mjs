@@ -80,6 +80,20 @@ export function oddsView(entries = []) {
         })
     };
 }
+/**
+ * One tooltip line per target, in words ("Goblin: immune to Poison, Poisoned; resistant to Fire"), or that it has none
+ * (Know Your Enemy tells whether it has any). `damage` and `condition` name a type, `format` fills a lang key.
+ */
+export function knownDefensesLines(entries, { damage, condition, format }) {
+    return entries.map(entry => {
+        const listed = (kind) => entry[kind]
+            .map(types => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {})));
+        const parts = [["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
+            ["Vulnerable", listed("vulnerabilities")]].filter(([, list]) => list.length)
+            .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, { list: [...new Set(list)].join(", ") }));
+        return format(parts.length ? "WILDPATH.KNOWN.Line" : "WILDPATH.KNOWN.None", { name: entry.name, list: parts.join("; ") });
+    });
+}
 /** A creature's Legendary Resistance setting (Ask by default), as its toggle shows it. */
 function legendaryPolicy(actor) {
     const policies = actor.flags?.wildpath?.commonPolicies;

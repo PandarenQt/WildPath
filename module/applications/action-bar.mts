@@ -1,6 +1,7 @@
-import {actionBarContext} from "../helpers/action-bar-context.mjs";
-import type {OddsEntry} from "../helpers/action-bar-context.mjs";
-import {foundryActionOdds} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {actionBarContext, knownDefensesLines} from "../helpers/action-bar-context.mjs";
+import type {KnownDefenses, OddsEntry} from "../helpers/action-bar-context.mjs";
+import {foundryActionOdds, foundryKnownDefenses} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {COMMON_ACTION_IDS, commonAction} from "../helpers/common-actions.mjs";
 import {REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
@@ -24,7 +25,7 @@ interface Globals {
     utils: {escapeHTML(text: string): string}};
   canvas?: {scene?: unknown; tokens?: {controlled?: BarToken[]; placeables?: BarToken[]}};
   game: {user?: {character?: BarActor | null; isGM?: boolean; targets?: Iterable<BarToken>}; settings?: {get(scope: string, key: string): unknown};
-    i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string};
+    i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string; has(key: string): boolean};
     tooltip?: {activate(element: HTMLElement): void}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>};
     Item: {documentClass: {prototype: {use(this: unknown): Promise<unknown>}}}};
@@ -96,6 +97,14 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         name: globals.foundry.utils.escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
         ability: line.ability ? i18n.localize(line.ability) : ""})).join("<br>")});
     }
+    // What the user knows of its targets' defenses (a Reveal of `damage`), on each of its Actions that deals damage or
+    // applies a condition (an immunity to it counts as much as one to its damage).
+    const known = this.#known(actor);
+    for ( const action of known ? context.groups.flatMap(group => group.actions) : [] ) {
+      const definition = actor.items.get(action.id ?? "")?.system?.definition as
+        {damage?: readonly unknown[]; effects?: readonly {type?: string}[]} | undefined;
+      if ( definition?.damage?.length || definition?.effects?.some(effect => effect.type === "condition") ) Object.assign(action, {known});
+    }
     return {shown: true, ...context};
   }
 
@@ -146,6 +155,20 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const odds = foundryActionOdds as unknown as (options: Record<string, unknown>) => OddsEntry[];
     return Object.fromEntries([...actor.items, ...common].filter(item => (item as {type?: string}).type === "action")
       .map(item => [(item as {id?: string}).id ?? "", odds({actor, action: item, sourceToken, targetTokens: targets, user})]));
+  }
+
+  /** The tooltip lines of what the user knows of each target's defenses, or null when it knows none. */
+  #known(actor: BarActor): string | null {
+    const {user, i18n} = globals.game;
+    const targets = [...(user?.targets ?? [])].map(token => token.document);
+    if ( !targets.length ) return null;
+    const known = foundryKnownDefenses as unknown as (options: Record<string, unknown>) => KnownDefenses[];
+    const {escapeHTML} = globals.foundry.utils;
+    const entries = known({actor, targetTokens: targets, user}).map(entry => ({...entry, name: escapeHTML(entry.name)}));
+    const conditions = globals.CONFIG.WILDPATH.CONDITIONS;
+    const lines = knownDefensesLines(entries, {damage: type => damageTypeLabel(type, i18n), format: (key, data) => i18n.format(key, data),
+      condition: id => i18n.localize(conditions[id]?.name ?? id)});
+    return lines.length ? lines.join("<br>") : null;
   }
 
   static async #onUse(this: WildPathActionBar, event: Event, target: HTMLElement) {
