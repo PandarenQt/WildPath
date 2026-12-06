@@ -124,7 +124,8 @@ test("R4: a save at each Long Rest while Poisoned (an Otyugh's Bite) is a compan
   assert.equal(result.items.length, 1, "the rest save is no Action");
   const {definition} = result.items[0].system;
   const [poisoned, companion] = definition.effects;
-  assert.deepEqual([poisoned.conditionId, companion.type], ["poisoned", "effect"]);
+  assert.deepEqual([poisoned.conditionId, companion.type, definition.effects.length], ["poisoned", "effect", 2],
+    "a rest save's Action is not the save, so no drain gated on its condition joins it");
   const [rule] = companion.ruleElements;
   assert.deepEqual([rule.data.event, rule.data.predicate], ["rest.completed", {all: [{equals: {path: "event.data.restType", value: "longRest"}},
     {hasCondition: "poisoned"}]}]);
@@ -175,11 +176,11 @@ test("R4: a save repeated every 24 hours while Poisoned (a Death Dog's Bite) is 
   const result = dogBite(DEATH_DOG);
   assert.deepEqual(result.items.map(item => item.name), ["Bite (attack)", "Bite (save)"], "the drain's roll is the repeat's, not an Action");
   const {definition} = result.items[1].system;
-  const [poisoned, companion, drain] = definition.effects;
+  const [poisoned, companion, subsequent] = definition.effects;
   assert.deepEqual([poisoned.conditionId, poisoned.metadata?.holdsRests], ["poisoned", ["resources.health.max"]]);
-  // "Subsequent Failures": its first failure's rows only on one not Poisoned yet, a drain of its own only on one that is.
-  assert.deepEqual([poisoned.predicate, companion.predicate], [{missingCondition: "poisoned"}, {missingCondition: "poisoned"}]);
-  assert.deepEqual([drain.id, drain.amount, drain.saveOutcomePolicy, drain.restsLeft, drain.stack, drain.predicate],
+  // e64fe8f90's generic drain leaves the first failure's rows ungated (a new failure refreshes Poisoned beside the drain).
+  assert.deepEqual([poisoned.predicate, companion.predicate], [undefined, undefined]);
+  assert.deepEqual([subsequent.id, subsequent.amount, subsequent.saveOutcomePolicy, subsequent.restsLeft, subsequent.stack, subsequent.predicate],
     ["effect-3", {formula: "1d10"}, "failure", 1, "separate", {hasCondition: "poisoned"}]);
   const [rule] = companion.ruleElements;
   assert.deepEqual([rule.data.event, rule.data.every, rule.data.predicate], ["time.elapsed", {value: 24, units: "hours"}, {hasCondition: "poisoned"}]);
@@ -188,13 +189,17 @@ test("R4: a save repeated every 24 hours while Poisoned (a Death Dog's Bite) is 
   assert.deepEqual([effects[0].amount, effects[0].saveOutcomePolicy, effects[0].restsLeft, effects[0].ruleElements[0].predicate],
     [{formula: "1d10"}, "failure", 1, undefined], "held through Long Rests while Poisoned, ended by the first after");
   assert.deepEqual(effects[1], {id: "effect-2", type: "condition", conditionId: "poisoned", levels: -1, saveOutcomePolicy: "success"});
-  assert.deepEqual(result.notes, [], "a second Bite failed while Poisoned drains by its gated row, nothing by hand");
+  // "Subsequent Failures": the Bite's own failure drains too, but only a creature Poisoned before it (its row's predicate).
+  assert.deepEqual([definition.effects.length, subsequent.id, subsequent.type, subsequent.amount, subsequent.saveOutcomePolicy,
+    subsequent.restsLeft, subsequent.predicate], [3, "effect-3", "effect", {formula: "1d10"}, "failure", 1, {hasCondition: "poisoned"}]);
+  assert.deepEqual(subsequent.ruleElements, effects[0].ruleElements, "the repeat's drain, held through Long Rests the same way");
+  assert.deepEqual(result.notes, [], "nothing left by hand");
   valid(definition);
-  // Without "Subsequent Failures" its rows are ungated and the second failure's drain stays by hand.
+  // e64fe8f90 reads the drain from the repeat itself, not the "Subsequent Failures" wording, so a variant without it drains too.
   const plain = dogBite(DEATH_DOG.replace("<em>Subsequent Failures</em>: The Poisoned target's Hit Point maximum", "Its Hit Point maximum"));
   const plainEffects = plain.items[1].system.definition.effects;
-  assert.deepEqual([plainEffects.length, plainEffects[0].predicate], [2, undefined]);
-  assert.deepEqual(plain.notes, ["save: a new failure while already poisoned lowers its Hit Point maximum by hand"]);
+  assert.deepEqual([plainEffects.length, plainEffects[0].predicate, plainEffects[2].predicate], [3, undefined, {hasCondition: "poisoned"}]);
+  assert.deepEqual(plain.notes, []);
   valid(rule.data.action);
   // Without its repeat the save gives Poisoned alone, and its drain roll stays an Action of its own, noted.
   const unread = dogBite(DEATH_DOG.replace(", and it repeats the save every 24 hours that elapse, ending the effect on itself on a success", ""));

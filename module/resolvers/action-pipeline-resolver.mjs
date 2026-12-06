@@ -2,6 +2,7 @@ import {
   TARGET_DEFAULT_SELECTION
 } from "../helpers/targeting.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
+import {relatedContext} from "../helpers/related-creatures.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
 import {hitDiceSpend} from "../helpers/spellcasting.mjs";
@@ -3730,10 +3731,10 @@ function createEffectStage() {
         healedTargets: healedTargetsOf(state),
         amountOf,
         durationOf,
-        // Its creatures' statuses, as they were before this Action commits (an effect row's predicate).
-        conditionsOf: target => {
+        // A row's predicate reads its creature as it is now: nothing this Action does is committed before this stage ends.
+        stateOf: target => {
           const actor = actorForTarget(services.targetActors, target);
-          return actor?.statuses ? [...actor.statuses] : null;
+          return actor ? relatedContext(actor) : null;
         }
       });
       let effectResolution = resolve();

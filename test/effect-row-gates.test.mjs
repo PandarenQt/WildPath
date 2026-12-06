@@ -77,14 +77,15 @@ test("an effect row's predicate on its creature before the Action: a first failu
     "a failure while Poisoned: the drain only, its 1d10 rolled");
 });
 
-test("an effect row's predicate reads its creature's target context too (tags), and a row on its user refuses one", async () => {
+test("an effect row's predicate reads its creature's target context too (tags), and a row on its user refuses whenDropped", async () => {
   const marked = {schemaVersion: 1, id: "action:mark", label: "Mark", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
     effects: [{id: "effect-1", type: "condition", conditionId: "frightened", predicate: {tagsAny: ["undead"]}}]};
   const targetsOf = tags => ({targets: [{id: "orc", actorId: "actor-orc", disposition: "enemy", tags}]});
   assert.deepEqual((await run(marked, creature(), targetsOf(["undead"]))).conditions, ["frightened"], "an Undead target: Frightened");
   assert.deepEqual((await run(marked, creature(), targetsOf(["humanoid"]))).conditions, [], "another: nothing");
   const self = extra => ({...marked, effects: [{id: "effect-1", type: "condition", conditionId: "frightened", appliesTo: "source", ...extra}]});
-  assert.deepEqual(validateActionDefinition(self({predicate: {hasCondition: "poisoned"}})).errors.map(entry => entry.path), ["effects.0.predicate"]);
+  // A predicate on its user's row is allowed since e64fe8f90 (read on its user), so only whenDropped is refused there.
+  assert.deepEqual(validateActionDefinition(self({predicate: {hasCondition: "poisoned"}})).errors, []);
   assert.deepEqual(validateActionDefinition(self({whenDropped: true})).errors.map(entry => entry.path), ["effects.0.whenDropped"]);
   assert.deepEqual(validateActionDefinition(self({})).errors, []);
 });

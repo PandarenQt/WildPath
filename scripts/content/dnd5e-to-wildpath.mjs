@@ -9554,17 +9554,13 @@ export function elapsedSave(text) {
  * count again if it is given again by anything (intervalDamageEffects' precedent); upgrade when an effect can end with
  * the condition it came beside.
  */
-function restSaveEffects(document, effects, options, definition, notes) {
+function restSaveEffects(document, effects, options, definition) {
   const activity = Object.values(document.system?.activities ?? {}).find(entry => restSave(document, entry));
   const elapsed = (!activity && definition.save) ? elapsedSave(inlineRolls(lookupsRead(plainText(document)))) : null;
   const {name, rest, every, formula} = (activity ? restSave(document, activity) : elapsed) ?? {};
   const carrier = effects.find(effect => (effect.type === "condition") && (effect.conditionId === name?.toLowerCase()));
   const save = !carrier ? null : elapsed ? definition.save : convertActivity({...options, document, activity, notes: [], pool: null})?.save;
   if ( !save ) return [];
-  // "Subsequent Failures: The Poisoned target's ..." (SUBSEQUENT_FAILURES): a new failure of this Action on a creature
-  // that has the condition already drains it rather than giving the condition again.
-  const subsequent = SUBSEQUENT_FAILURES.exec(plainText(document))?.[1].toLowerCase() === carrier.conditionId;
-  if ( elapsed && !subsequent ) notes.push(`save: a new failure while already ${carrier.conditionId} lowers its Hit Point maximum by hand`);
   const condition = {hasCondition: carrier.conditionId};
   const slug = `${slugify(document.name)}-${elapsed ? "elapsed" : "rest"}-save`;
   const held = HELD_MAXIMUM.test(plainText(document));
@@ -9573,18 +9569,16 @@ function restSaveEffects(document, effects, options, definition, notes) {
   const drainRow = {...drain, ...(held ? {} : {ruleElements: drain.ruleElements.map(rule => ({...rule, predicate: condition}))})};
   const when = elapsed ? {event: "time.elapsed", every, predicate: condition}
     : {event: "rest.completed", predicate: {all: [{equals: {path: "event.data.restType", value: `${rest.toLowerCase()}Rest`}}, condition]}};
-  const rows = conditionCompanions(effects, carrier, `${document.name} (${elapsed ? `every ${every.value} ${every.units}` : `${rest} Rest`})`,
+  const companions = conditionCompanions(effects, carrier, `${document.name} (${elapsed ? `every ${every.value} ${every.units}` : `${rest} Rest`})`,
     [{schemaVersion: 1, id: slug, type: "Trigger", data: {kind: "automation", ...when, action: {schemaVersion: 1, id: `action:${slug}`,
       label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}, save, effects: [{id: "effect-1", ...drainRow},
       {id: "effect-2", type: "condition", conditionId: carrier.conditionId, levels: -1, saveOutcomePolicy: "success"}]}}}]);
-  if ( !subsequent ) return rows;
-  // Its first failure's rows only on a creature without the condition, its drain only on one that has it (each row's predicate).
-  for ( const row of [carrier, ...rows] ) row.predicate = {missingCondition: carrier.conditionId};
-  return [...rows, {id: `effect-${effects.length + rows.length + 1}`, ...drainRow, predicate: condition}];
+  // "Subsequent Failures": a new failure of this Action on a creature already holding the condition drains it too, a row
+  // gated on the condition held before the Action (its `predicate`), so the failure that first gives it does not.
+  // shortcut: any copy of the condition opens it (a creature Poisoned by something else is drained on its first failure
+  // here), as the repeat's gate; upgrade when a predicate can name the effect a condition came beside.
+  return elapsed ? [...companions, {id: `effect-${effects.length + companions.length + 1}`, ...drainRow, predicate: condition}] : companions;
 }
-
-/** "Subsequent Failures: The Poisoned target's Hit Point maximum decreases ..." (a Death Dog's Bite): the condition named. */
-const SUBSEQUENT_FAILURES = /\bSubsequent Failures?\s*:\s*The (\w+) target['’]s\b/u;
 
 /**
  * A passive heal its creature gets when the creature its save holds dies (dnd5e's activation condition "the target dies
@@ -15000,7 +14994,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( activity.type === "save" ) effects.push(...intervalDamageEffects(document, effects, {spell, scales, notes}));
   // And its save as its creature finishes a rest while it lasts (an Otyugh's Bite), or every so often (a Death Dog's).
   if ( !restSave(document, activity) ) effects.push(...restSaveEffects(document, effects, {system, spell, level, scales, saveDC, spellDC, creature,
-    beasts, names}, definition, notes));
+    beasts, names}, definition));
   // And what its creature regains when the creature it holds dies (a Violet Fungus Necrohulk's grafted body).
   if ( activity.type === "save" ) effects.push(...heldDeathHealEffects(document, effects, {system, spell, level, scales, saveDC, spellDC, creature,
     beasts, names}));

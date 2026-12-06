@@ -10669,6 +10669,20 @@ test("healing its own creature by the damage dealt (appliesTo: \"source\") commi
   assert.deepEqual(await used(null), [14, 16, 5, [["source-token", 6]]], "not a spell: its steed's Life Bond gives nothing");
 });
 
+test("an effect row on its own creature gated by a predicate reads that creature's statuses, not failing the Action on another", async t => {
+  const used = async statuses => {
+    const fixture = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:steel", label: "Steel", costs: {allOf: []},
+      targeting: {type: "single", required: true, count: 1},
+      effects: [{id: "steeled", type: "condition", conditionId: "invisible", appliesTo: "source", predicate: {hasCondition: "poisoned"}}]});
+    fixture.sourceActor.statuses = new Set(statuses);
+    const record = await declaredRecord(fixture.game, fixture.intent);
+    assert.equal(record.options.targetActors[fixture.sourceActor.uuid], fixture.sourceActor, "its own creature is there to read");
+    return record.state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.conditionId);
+  };
+  assert.deepEqual(await used([]), [], "not Poisoned: the row is skipped, the Action completes");
+  assert.deepEqual(await used(["poisoned"]), ["invisible"]);
+});
+
 for ( const hiddenOrDead of ["hidden", "dead"] ) test(`healing one creature an area covered (appliesTo: {from: "area"}): a ${hiddenOrDead} creature in it is never offered`, async t => {
   const fixture = areaFixture(t, {shape: "wall", size: 25});
   fixture.action.system.definition.healing = [{id: "aid", healingType: "healing", expression: {type: "constant", value: 5}, appliesTo: {from: "area"}}];

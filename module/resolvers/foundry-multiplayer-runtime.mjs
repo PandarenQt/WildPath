@@ -1443,6 +1443,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Healing it gives its own creature (a healing entry's `appliesTo: "source"`: Vampiric Touch's) is committed on it, and
   // shared with its own bonded steeds too.
   if ( healsSource(definition) ) targetActors[actor.uuid] ??= actor;
+  // An effect row on its own creature gated by a predicate reads that creature's statuses (effectEntrySkip), its entry
+  // the scene-less Token ref conditionEffectTargetsForRequest makes of the source.
+  if ( normalizeArray(definition?.effects).some(effect => (effect?.appliesTo === "source") && effect.predicate) ) {
+    for ( const key of uniqueStrings([actor.uuid, sourceToken?.id ? tokenRef(sourceToken.id) : null]) ) targetActors[key] ??= actor;
+  }
   const lifeBonds = definition?.healing?.length
     ? [...targetEntries.flatMap(({actor: healed, hint}) => bondedSteeds(healed, targetTokenFor(healed, hint, game))),
       ...((healsSource(definition) && !targetEntries.some(entry => entry.actor === actor)) ? bondedSteeds(actor, sourceToken) : [])] : [];

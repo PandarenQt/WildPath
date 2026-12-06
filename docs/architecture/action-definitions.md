@@ -321,16 +321,22 @@ debuff with its own rules.
   - shortcut: stored health above a lowered maximum stays stored. Derived data clamps it, and the next damage or
     healing writes from the clamped value, so only a drain the GM deletes by hand before then gives health back.
     Upgrade by storing the clamp with the effect.
+- **Only on a creature already so (2026-12-06).** An effect row's `predicate` (a condition, custom effect or item row)
+  is judged on each creature it reaches as that creature was before this Action: its target context as targeting judged it
+  (tags, disposition, size) with `{actor, actorSystem, conditions}` (its statuses) laid over, read from the runtime's target Actors in the effects stage, before anything this Action does is
+  committed. So `predicate: {hasCondition: "poisoned"}` lands only on a creature already Poisoned, never on one this
+  same Action poisons. A creature failing it is skipped (`effectEntrySkip`), and a `formula` amount is not rolled for
+  it. A predicate with no creature to read (the plain action resolver, or a target missing from the Actors) fails the
+  effects with `EFFECT_PREDICATE_UNREADABLE` rather than guess. A row on its user (`appliesTo: "source"`) reads its
+  user: the runtime adds it to the target Actors when such a row has a predicate. The Death Dog's Bite: its save's Hit
+  Point drain gated on Poisoned is "Subsequent Failures" (restSaveEffects in the converter, on any save its creature
+  repeats every so often while it has the condition). shortcut: `hasCondition`
+  reads any copy of a condition, so a creature Poisoned by something else is drained on its first failed Bite too.
 - **On its user (2026-10-31).** `appliesTo: "source"` puts the effect on the creature using the Action, whatever it
   targets and whatever their rolls (`conditionEffectTargetsForRequest`). Resurrection's Taxing Cast gives its caster
   "Spell Taxed": `restsLeft: 1`, Disadvantage on D20 Tests, and a `Forbid` on spells (rule-elements.md). With no
   source it fails rather than pick someone.
-- **Gated on its creature (2026-12-06, leftover effect-row-gates).** An effect row's `predicate` (a condition, custom
-  effect or item row) is judged per creature on that creature as the Action found it, before anything commits: its
-  target context as targeting judged it (tags, disposition, size), with its live statuses as `conditions`
-  (`effectEntrySkip`; the pipeline reads them from the target's Actor, else its target context). A row is left out for a creature it fails for. A Death Dog's Bite gives Poisoned and its 24-hour save
-  with `{missingCondition: "poisoned"}`, and its drain with `{hasCondition: "poisoned"}`, so a second failure drains
-  only ("Subsequent Failures"; the converter's `SUBSEQUENT_FAILURES`).
+- **Only on a creature its damage drops (2026-12-06, leftover effect-row-gates).**
   `whenDropped: true` (a condition or custom effect row) plans the effect with a mutation plan's `whenDropped:
   {targets: [its creature], down: true}` (action-resolver.md). It commits only while the Action's damage, as committed,
   drops that creature from above 0 to 0 and leaves it there: not by massive damage, and not when a rescue keeps it up.
@@ -338,7 +344,7 @@ debuff with its own rules.
   a Vampire Familiar's Umbral Dagger have it on their Poisoned and Paralyzed, beside `stableAtZero` (dying-and-death.md).
   The converter reads "If this damage reduces the target to 0 Hit Points, the target becomes Stable" (`droppedStable`).
   Validation refuses a value other than `true`, and an item row with it. A row on its user (`appliesTo: "source"`)
-  refuses both `whenDropped` and `predicate`: its Action never drops its user, and its user's statuses are not read.
+  refuses `whenDropped`: its Action never drops its user.
   `whenHealed: true` (2026-12-06, any effect row) lands only on a creature its Action's healing reached, a healing plan
   of its own (`healedTargetsOf`): with divided healing, a creature given a share, as `whenDamaged` is a creature its
   damage reached. A feature's reward planned beside it (Blessed Healer's `onHeal`, Life Bond, `onReduce`) is not the
@@ -1326,7 +1332,7 @@ An effect row may act on an Item instead of a creature:
   (`WILDPATH.ITEM.Recharged`, `WILDPATH.ITEM.Nonmagical`). shortcut: gear's kept weapon attack is not among its grants,
   so it is lost once the gear changes hands.
 - **Gates.** The row reaches creatures as a condition row does (`conditionEffectTargetsForRequest`) and passes the same
-  per-creature checks (`effectEntrySkip`: `maxSize`, `whenDamaged`, a draw's `metadata.targetRefs`), so
+  per-creature checks (`effectEntrySkip`: `maxSize`, `whenDamaged`, a draw's `metadata.targetRefs`, `predicate`), so
   `saveOutcomePolicy`, `checkOutcomePolicy`, `whenDamaged`, `maxSize` and a draw's `keepEffect` (a d20 keeping
   `destroyed` on a 1) apply. The request carries the rows in `effects.items`, beside `effects.conditions`; a draw filters
   both, and the effects are none only when neither is left.

@@ -84,6 +84,58 @@ test("a rolled drain (Demilich 4d6) is its user's RollRequest for its creature: 
   assert.deepEqual(stamped(again)[0].terms[0], {type: "constant", value: 14}, "a second answer changes nothing");
 });
 
+test("a row's predicate is judged on its creature before the Action (a Death Dog's Subsequent Failures): only one already Poisoned drains", () => {
+  const definition = action({save: {ability: "fortitude", dc: {value: 12}}, effects: [
+    {id: "effect-1", type: "condition", conditionId: "poisoned", saveOutcomePolicy: "failure"},
+    drain({formula: "1d10"}, {id: "effect-2", saveOutcomePolicy: "failure", predicate: {hasCondition: "poisoned"}})]});
+  assert.equal(validateActionDefinition(definition).ok, true);
+  const services = statuses => ({targetActors: {"token-foe": {system: {}, statuses: new Set(statuses)}}});
+  const run = statuses => {
+    const state = planStagedActionResolution({id: "resolution:bite", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+      action: {id: definition.id, type: "action", name: definition.label, system: {definition}}, source: {actorId: "actor-dog"},
+      targets: [target], durability: {targetSystems: {"token-foe": {resources: {health: {value: 30, max: 30}}, pools: []}}},
+      services: services(statuses)}).state;
+    const resume = (current, value) => {
+      const request = current.pendingRequests[0];
+      const roll = request.payload.rollRequest;
+      return resumeStagedActionResolution({state: current, services: services(statuses), response: {resolutionId: current.id,
+        requestId: request.id, type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: roll.id, resolutionId: current.id, type: roll.type, ...value}}}).state;
+    };
+    return {failed: resume(state, fail), resume};
+  };
+  const given = state => state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.conditionId);
+
+  // Not Poisoned before: this failure poisons it, and nothing is rolled or drained.
+  const first = run([]).failed;
+  assert.equal(first.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(first.errors));
+  assert.deepEqual(given(first), ["poisoned"], "the Poisoned this very Action gives does not open the gate");
+
+  // Already Poisoned: the drain's dice are rolled for it and it lands beside the refreshed Poisoned.
+  const {failed: waiting, resume} = run(["poisoned"]);
+  assert.equal(waiting.pendingRequests[0].id, `request:${waiting.id}:amount:effect-2:token-foe`);
+  const drained = resume(waiting, {total: 6});
+  assert.equal(drained.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(drained.errors));
+  assert.equal(given(drained).length, 2);
+  assert.equal(drained.mutationPlans.find(entry => entry.definition?.amount)?.definition.amount.value, 6);
+
+  // No creature to judge it on (the plain resolver): it fails, never a guess.
+  const effects = actionDefinitionToResolverInput(action({effects: definition.effects.map(({saveOutcomePolicy, ...row}) => row)})).effects;
+  const none = resolveActionEffects({effects, targetResolution: {targetContexts: [{target, selected: true}]}, actionContext: {source: {}},
+    amountOf: () => 3});
+  assert.deepEqual([none.ok, none.code], [false, "EFFECT_PREDICATE_UNREADABLE"]);
+  const judged = statuses => resolveActionEffects({effects, targetResolution: {targetContexts: [{target, selected: true}]},
+    actionContext: {source: {}}, amountOf: () => 3, stateOf: () => ({conditions: statuses})}).mutationPlans.length;
+  assert.deepEqual([judged([]), judged(["poisoned"])], [1, 2]);
+
+  // An item row is gated the same way (its own loop).
+  const itemEffects = actionDefinitionToResolverInput(action({effects: [{id: "drops", type: "item", item: "held", outcome: "drop",
+    predicate: {hasCondition: "frightened"}}]})).effects;
+  const items = (stateOf=undefined) => resolveActionEffects({effects: itemEffects, targetResolution: {targetContexts: [{target, selected: true}]},
+    actionContext: {source: {}}, stateOf});
+  assert.equal(items().code, "EFFECT_PREDICATE_UNREADABLE");
+  assert.deepEqual([items(() => ({conditions: []})).itemOutcomes.length, items(() => ({conditions: ["frightened"]})).itemOutcomes.length], [0, 1]);
+});
+
 test("two drains on one creature add up: each copy's rules have ids of their own", async () => {
   const state = plan(action({damage: [hit(7, "necrotic")], effects: [drain({damage: "all"})]}));
   const effectPlan = state.mutationPlans.find(entry => entry.type === "conditionEffect");

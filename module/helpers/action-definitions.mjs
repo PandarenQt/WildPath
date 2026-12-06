@@ -1165,7 +1165,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
       ...(effect.whenDamaged ? {whenDamaged: true} : {}),
       ...(effect.whenDropped === true ? {whenDropped: true} : {}),
       ...(effect.whenHealed === true ? {whenHealed: true} : {}),
-      // Only on a creature for which it holds as the Action found it (its statuses as `conditions`: a second failure's drain).
+      // Only on a creature that, as it was before this Action, passes it (a Death Dog's drain: one already Poisoned).
       ...(effect.predicate ? {predicate: clonePlain(effect.predicate)} : {}),
       ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}),
       // Its source is the Action's user (the resolver's), never the Item: "until the start of your next turn" and
@@ -2402,8 +2402,9 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     if ( (effect.whenHealed != null) && (effect.whenHealed !== true) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.whenHealed`, "whenHealed is true."));
     }
-    // Each judges the creature its Action reached: its user is never dropped or healed by it, and its statuses are not read.
-    for ( const key of ["whenDropped", "whenHealed", "predicate"] ) {
+    // Each judges the creature its Action reached: its user is never dropped or healed by it. A predicate may sit on its
+    // user's row, read on that user (the runtime adds it to the target Actors).
+    for ( const key of ["whenDropped", "whenHealed"] ) {
       if ( (effect.appliesTo === "source") && (effect[key] != null) ) {
         errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, `An effect on its Action's user has no ${key}.`));
       }
