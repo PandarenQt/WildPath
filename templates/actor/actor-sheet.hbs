@@ -44,6 +44,10 @@
           <label class="actor-threat">{{localize "WILDPATH.SHEET.Threat"}}
             <select name="system.details.threat" {{disabled (not editable)}}>{{selectOptions challengeOptions selected=challenge}}</select></label>
         {{/if}}
+        {{#if variantOptions}}
+          <label class="actor-variant" title="{{localize "WILDPATH.SHEET.VariantHint"}}">{{localize "WILDPATH.SHEET.Variant"}}
+            <select name="flags.wildpath.variant" {{disabled (not variantEditable)}}>{{selectOptions variantOptions selected=variant}}</select></label>
+        {{/if}}
         {{#if portent}}<span>{{localize "WILDPATH.PORTENT.Dice"}} {{portent}}</span>{{/if}}
         <span>{{localize "WILDPATH.SHEET.ActionCount" count=summary.actionCount}}</span>
         <span>{{localize "WILDPATH.SHEET.ConditionCount" count=summary.activeConditionCount}}</span>

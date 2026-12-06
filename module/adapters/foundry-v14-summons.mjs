@@ -625,6 +625,14 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                     await token.actor
                         .updateEmbeddedDocuments("Item", commanded);
             }
+        // The kind of its stat block chosen as it is cast (`variantChoiceId`: a Giant Insect's spider), which its rows for one
+        // kind only require (variants.mjs).
+        const variantChoice = (!copied && spec.variantChoiceId && Array.isArray(choices))
+            ? choices.find(entry => entry?.id === spec.variantChoiceId) : null;
+        const variant = String(variantChoice?.value ?? variantChoice?.optionId ?? "");
+        if (variant)
+            for (const token of tokens)
+                await token.actor?.setFlag?.("wildpath", "variant", variant);
         // The level it was summoned at, which a spirit's own rules read (its Multiattack: half this spell's level), and its
         // Actions' damage with that level and its summoner's spellcasting modifier written in (withSummonNumbers).
         // `match.modifier`: the modifier fixed when the spell was stored (a spell gear holds: its storer's).

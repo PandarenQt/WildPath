@@ -535,7 +535,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   async function summon({options, state, killed: killedRefs=[]}: {options?: {actor?: CasterActor; action?: unknown;
     summonPoints?: Array<{x: number; y: number}>; areaFootprints?: {sceneId: string; footprints: Array<{topology: string; fields: Data[]}>}};
     state?: Data; killed?: readonly string[]}, used: {actorId?: string} = {}) {
-    const definition = state?.actionDefinition as {label?: string; tags?: string[]; summon?: {actorRef?: string; choiceId?: string; count?: number;
+    const definition = state?.actionDefinition as {label?: string; tags?: string[]; summon?: {actorRef?: string; choiceId?: string; variantChoiceId?: string; count?: number;
       counts?: Array<{actorRef?: string; count?: unknown}>; rounds?: number; concentration?: boolean; bonuses?: Data; spellLevel?: number; dispellable?: boolean;
       limit?: number | Data; endsWithSummoner?: boolean; uncontrolled?: boolean; initiative?: string; controllerCosts?: Data; match?: {attacks?: boolean | number; saves?: boolean | number; modifier?: number}; fromKilled?: {types?: string[]; inArea?: boolean}} & CopySpec;
       metadata?: {spellLevel?: number | null}; range?: {normal?: {value?: number}; distance?: {value?: number}} | null} | undefined;
@@ -690,6 +690,12 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
       if ( commanded.length ) await (token.actor as unknown as {updateEmbeddedDocuments(type: string, data: Data[]): Promise<unknown>})
         .updateEmbeddedDocuments("Item", commanded);
     }
+    // The kind of its stat block chosen as it is cast (`variantChoiceId`: a Giant Insect's spider), which its rows for one
+    // kind only require (variants.mjs).
+    const variantChoice = (!copied && spec.variantChoiceId && Array.isArray(choices))
+      ? choices.find(entry => entry?.id === spec.variantChoiceId) : null;
+    const variant = String(variantChoice?.value ?? variantChoice?.optionId ?? "");
+    if ( variant ) for ( const token of tokens ) await token.actor?.setFlag?.("wildpath", "variant", variant);
     // The level it was summoned at, which a spirit's own rules read (its Multiattack: half this spell's level), and its
     // Actions' damage with that level and its summoner's spellcasting modifier written in (withSummonNumbers).
     // `match.modifier`: the modifier fixed when the spell was stored (a spell gear holds: its storer's).

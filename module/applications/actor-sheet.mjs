@@ -14,6 +14,7 @@ import {LANGUAGES} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
 import {fitsSpellChoice, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
+import {variantSelect} from "../helpers/variants.mjs";
 
 /** Item types whose drop opens the level-up dialog (G8): a class's first level, a species or background. */
 const LEVELLED = new Set(["class", "species", "background"]);
@@ -181,6 +182,13 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     if ( this.actor.type === "npc" ) {
       context.challengeOptions = Object.fromEntries(CHALLENGE_RATINGS.map(value => [String(value), challengeLabel(value)]));
       context.challenge = String(this.actor.system.details?.threat ?? 0);
+    }
+    // Which kind its stat block is, when some of its Actions are one kind's only (variants.mjs: "Web Bolt (Spider Only)").
+    // The GM's to pick: a summon's kind is fixed as it is cast, so its owner may not switch it for another kind's Actions.
+    context.variantOptions = variantSelect(this.actor.items, game.i18n.localize("WILDPATH.SHEET.VariantNone"));
+    if ( context.variantOptions ) {
+      context.variant = String(this.actor.flags?.wildpath?.variant ?? "");
+      context.variantEditable = this.isEditable && game.user.isGM;
     }
     // Where each effect came from, by name (never a raw uuid).
     for ( const entry of context.effects ?? [] ) {

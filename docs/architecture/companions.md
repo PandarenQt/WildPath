@@ -361,6 +361,25 @@ and gives that document's activated utility single targeting with these `ends` (
 on the dismissal (a boat with no creatures aboard) is not read, nor a summon whose text dismisses it with no activity of
 its own ("when you dismiss it as a Bonus Action"); those stay by hand.
 
+## A stat block's kind (2026-12-06, gap cluster p-variant)
+
+One stat block printed for several kinds of creature (the SRD Giant Insect's centipede, spider or wasp; a stat block whose
+kind the GM picks) marks some rows "(Spider Only)". The creature's kind is a word in `flags.wildpath.variant`
+(`helpers/variants.mjs`), and such a row's Action `requires` it (action-definitions.md "Requires"):
+`{equals: {path: "actor.flags.wildpath.variant", value: "spider"}}`, or `{oneOf: {path, values: ["hunter", "sage"]}}` for
+"(Hunter or Sage Only)". A summon's `variantChoiceId` names a select-one configuration choice whose chosen option id is
+written as each summoned creature's variant as it appears (not on a `copyTarget` copy, which keeps its original's); the
+creature's sheet shows a Kind select (`flags.wildpath.variant`) whenever its Items' `requires` name variants
+(`creatureVariants`), so the GM picks one for a placed stat block or changes it later; only the GM's sheet can change it, a
+summon's kind being fixed as it is cast. With no variant ("None chosen"), every kind's row is greyed. Any homebrew stat block can mark its rows the same way, by data.
+
+The converter's `variantOnly` reads the kinds from a row's name ("(Spider Only)", "(Beetle or Hornet Only)"; not
+"(Self Only)" nor a form, "(Bat or Vampire Form Only)", which is a transformation), and `variantRows` gives each Action of a
+stat block naming two or more kinds that `requires`; a passive row limited so (a trait), or one beside them whose kind it
+cannot read (two words, "(Star Spawn Only)", or an "and" list), is noted by hand, and one kind named alone is not read. A summon of one stat block in several forms (`summonDefinition`'s single stat block) gets the
+"summon-variant" choice of its forms by their names, each option's id the name's last word ("Giant Spider": spider).
+shortcut: a passive row, a Speed ("Fly 40 ft. (Wasp Only)") and an Animal Lord's turn-aura rows by kind are not gated.
+
 ## A copy of its target (2026-11-22, wave D B9)
 
 `summon.copyTarget` makes the summoned creature a copy of the Action's target, as its own world Actor:

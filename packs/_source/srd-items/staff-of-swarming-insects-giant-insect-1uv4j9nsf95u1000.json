@@ -29,6 +29,28 @@
           }
         ]
       },
+      "configuration": [
+        {
+          "id": "summon-variant",
+          "type": "select-one",
+          "label": "Form",
+          "required": true,
+          "options": [
+            {
+              "id": "centipede",
+              "label": "Giant Centipede"
+            },
+            {
+              "id": "spider",
+              "label": "Giant Spider"
+            },
+            {
+              "id": "wasp",
+              "label": "Giant Wasp"
+            }
+          ]
+        }
+      ],
       "range": {
         "type": "ranged",
         "normal": {
@@ -77,7 +99,8 @@
         "match": {
           "attacks": true,
           "saves": true
-        }
+        },
+        "variantChoiceId": "summon-variant"
       },
       "metadata": {
         "spellLevel": 4

@@ -174,8 +174,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // configuration choice of creatures, `count`, and optionally `rounds`, `concentration`, `match` ({attacks, saves}: its
     // summoner's spell attack and save DC), `area` (the lasting area each creature carries) and `initiative` (whose combat
     // turn it takes: "own", "summoner" or "none"; unset, its own when its creature acts) and `uncontrolled` (no one's: no
-    // controller, its own disposition), `leavesAtDeath` (its Tokens leave once it dies) and `dispellable` (Dispel Magic
-    // ends it; unset, a lasting spell's).
+    // controller, its own disposition), `leavesAtDeath` (its Tokens leave once it dies), `dispellable` (Dispel Magic
+    // ends it; unset, a lasting spell's) and `variantChoiceId` (the choice naming its stat block's kind: variants.mjs).
     summon: normalizePlainComponent(raw.summon),
     // Forced movement (areas.md): each creature it hits, or that fails its save, is pushed `distance` feet away from
     // its source, or pulled toward it (`toward`); only one no bigger than `maxSize` when it has one. `on: "success"`
@@ -1361,6 +1361,10 @@ function validateSummon(summon, errors) {
   if ( named.length !== 1 ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon",
     "A summon names exactly one of actorRef, choiceId or copyTarget."));
   validateSummonCopy(summon, errors);
+  // The configuration choice whose option names the kind of its stat block (variants.mjs: a Giant Insect's spider).
+  if ( (summon.variantChoiceId != null) && !((typeof summon.variantChoiceId === "string") && summon.variantChoiceId) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.variantChoiceId", "A summon's variantChoiceId names a configuration choice."));
+  }
   const count = summon.count ?? 1;
   if ( !Number.isInteger(count) || (count < 1) || (count > 20) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "summon.count", "A summon's count is a whole number from 1 to 20."));

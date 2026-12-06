@@ -20,6 +20,7 @@ import {applyKeepEffectEffect} from "../../module/helpers/action-configuration.m
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 import {ATTUNEMENT_SLOTS} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
+import {VARIANT_PATH} from "../../module/helpers/variants.mjs";
 
 /** dnd5e ability keys to WildPath's. */
 export const ABILITY_MAP = Object.freeze({str: "might", dex: "agility", con: "fortitude", int: "intellect", wis: "wits", cha: "presence"});
@@ -11146,12 +11147,15 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
     return null;
   }
   // Forms dnd5e splits from the one stat block the SRD prints ("uses the Giant Insect stat block": its centipede, spider
-  // and wasp), none converted: that stat block. shortcut: what the form chosen changes in it (Web Bolt, a spider's only)
-  // is its player's to pick; upgrade when a summon can pick a stat block's variant.
+  // and wasp), none converted: that stat block, the form chosen as it is cast (`variantChoiceId`, gap cluster p-variant)
+  // by the last word of each form's name ("Giant Spider": spider), which its "(Spider Only)" rows require (variantRows).
   const block = (!byChallenge && profiles.length && profiles.every(entry => !entry.ref)
     && (new Set(profiles.map(({profile}) => String(profile.count ?? ""))).size === 1))
     ? creatureRef(creatures, /\buses the @UUID\[[^\]]*\.Actor\.(\w+)\][^.]*?\bstat block\b/iu.exec(plainText(document))?.[1] ?? "")
     : null;
+  const formNames = block ? profiles.map(({profile}) => names?.[String(profile.uuid ?? "").split(".").pop()]) : [];
+  const variant = ((formNames.length > 1) && formNames.every(Boolean)) ? {id: "summon-variant", type: "select-one", label: "Form",
+    required: true, options: formNames.map(name => ({id: name.split(" ").pop().toLowerCase(), label: name}))} : null;
   if ( block ) profiles.splice(0, profiles.length, {profile: {...profiles[0].profile, name: ""}, ref: block});
   // Forms dnd5e has that the SRD does not (Pact of the Chain's Slaad Tadpole): left out, the others kept.
   const unlicensed = profiles.filter(entry => !entry.ref);
@@ -11233,6 +11237,7 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
     ...(((activity.match?.attacks || activity.match?.saves) && (spell || (document.type === "feat")))
       ? {match: {...(activity.match.attacks ? {attacks: true} : {}), ...(activity.match.saves ? {saves: true} : {})}} : {}),
     ...(limit ? {limit} : {}),
+    ...(variant ? {variantChoiceId: variant.id} : {}),
     ...(rules.endsWithSummoner ? {endsWithSummoner: true} : {}),
     // A controlled mount keeps its rider's turn (Find Steed: "functions as a controlled mount"), as does a creature that
     // "acts during your turn" (Primal Companion); every other summon that acts rolls its own Initiative (Q32's scope).
@@ -11246,6 +11251,7 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
   const gains = rules.choose ? summonerChoice(rules.choose, concentration) : null;
   if ( gains ) Object.assign(definition, {effects: [...(definition.effects ?? []), ...gains.effects],
     configuration: [...(definition.configuration ?? []), ...gains.configuration]});
+  if ( variant ) definition.configuration = [...(definition.configuration ?? []), variant];
   if ( profiles.length === 1 ) return {...definition, ...(range ? {range} : {}), summon: {actorRef: profiles[0].ref, ...timing}};
   const choice = {id: "summon-creature", type: "select-one", label: "Creature", required: true,
     options: profiles.map(({profile, ref}) => ({id: ref, label: profile.name || names[String(profile.uuid).split(".").pop()]
@@ -11768,6 +11774,43 @@ function enteredSpaces(items, notes) {
     own.splice(0, own.length, ...own.filter(note => !note.startsWith("silent:")), held);
     notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(item.name, "silent: its text names a rule that is not converted (by hand)")),
       itemNote(item.name, held));
+  }
+}
+
+/**
+ * Gap cluster p-variant: the kinds of creature a stat block's row is limited to by its name ("Web Bolt (Spider Only)",
+ * "(Hunter or Sage Only)"), lowercase; null for none, for its caster alone ("Self Only") or for a form it shifts into
+ * ("Bat or Vampire Form Only": a transformation, not a kind).
+ */
+const VARIANT_ONLY = /\(([A-Z][a-z]+(?:(?:,| or|, or) [A-Z][a-z]+)*) Only\)/u;
+export function variantOnly(name) {
+  const read = VARIANT_ONLY.exec(String(name ?? ""));
+  const kinds = read ? read[1].split(/,? or |, /u).map(word => word.toLowerCase()) : [];
+  return (kinds.length && !kinds.includes("self")) ? kinds : null;
+}
+
+/**
+ * A stat block printed for two or more kinds (a Giant Insect's centipede and spider): each Action limited to some of them
+ * (variantOnly) `requires` its creature's variant to be one (variants.mjs), chosen as it is summoned or on its sheet. One
+ * kind named alone is not read as a variant. A passive row limited so, or a row whose kind it cannot read, is by hand.
+ */
+function variantRows(items, notes) {
+  const rows = items.map(item => [item, variantOnly(item.name)]).filter(([, kinds]) => kinds);
+  if ( new Set(rows.flatMap(([, kinds]) => kinds)).size < 2 ) return;
+  for ( const [item, kinds] of rows ) {
+    const definition = item.system?.definition;
+    if ( !definition ) {
+      notes.push(itemNote(item.name, "variant: only its stat block's own kind has it, by hand"));
+      continue;
+    }
+    const only = (kinds.length === 1) ? {equals: {path: VARIANT_PATH, value: kinds[0]}} : {oneOf: {path: VARIANT_PATH, values: kinds}};
+    definition.requires = definition.requires ? {all: [definition.requires, only]} : only;
+  }
+  // A kind variantOnly does not read beside them ("(Star Spawn Only)", "(Air, Fire, and Water Only)"): left open, by hand.
+  for ( const item of items ) {
+    if ( !variantOnly(item.name) && /\([^)]* Only\)/u.test(item.name) && !/\((?:Self|[^)]* Form) Only\)/u.test(item.name) ) {
+      notes.push(itemNote(item.name, "variant: its kind is not read, only that kind has it, by hand"));
+    }
   }
 }
 
@@ -14518,6 +14561,7 @@ export function convertActor(document, options={}) {
   reactionUses(items, notes);
   pullers(items);
   enteredSpaces(items, notes);
+  variantRows(items, notes);
 
   const traits = traitRules(system, notes);
   lairActions(document, items, traits, notes);

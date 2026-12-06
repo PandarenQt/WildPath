@@ -80,6 +80,26 @@
             "spell-slot.9": 9
           },
           "effects": []
+        },
+        {
+          "id": "summon-variant",
+          "type": "select-one",
+          "label": "Form",
+          "required": true,
+          "options": [
+            {
+              "id": "centipede",
+              "label": "Giant Centipede"
+            },
+            {
+              "id": "spider",
+              "label": "Giant Spider"
+            },
+            {
+              "id": "wasp",
+              "label": "Giant Wasp"
+            }
+          ]
         }
       ],
       "range": {
@@ -130,7 +150,8 @@
         "match": {
           "attacks": true,
           "saves": true
-        }
+        },
+        "variantChoiceId": "summon-variant"
       },
       "metadata": {
         "spellLevel": 4,

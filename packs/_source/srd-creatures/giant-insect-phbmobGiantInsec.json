@@ -409,7 +409,13 @@
               }
             }
           ],
-          "label": "Web Bolt (Spider Only)"
+          "label": "Web Bolt (Spider Only)",
+          "requires": {
+            "equals": {
+              "path": "actor.flags.wildpath.variant",
+              "value": "spider"
+            }
+          }
         },
         "ruleElements": []
       },
@@ -478,7 +484,13 @@
               "saveOutcomePolicy": "failure"
             }
           ],
-          "label": "Venomous Spew (Centipede Only)"
+          "label": "Venomous Spew (Centipede Only)",
+          "requires": {
+            "equals": {
+              "path": "actor.flags.wildpath.variant",
+              "value": "centipede"
+            }
+          }
         },
         "ruleElements": []
       },

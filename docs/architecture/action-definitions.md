@@ -440,6 +440,10 @@ way. Automatic Triggers see it too (rule-elements.md). A gear magic item's Actio
 gear gates them (`grantedBy`). A reaction's Action is offered only while its `requires` holds, read as the bar reads
 it (wave F; before, only an `eachAction` reaction's was), so Sword of Wounding's save rider needs its working binding too.
 
+It also sees its creature itself (`actor`), so a row of one kind of a stat block printed for several requires its
+creature's variant: `{equals: {path: "actor.flags.wildpath.variant", value: "spider"}}` (2026-12-06, gap cluster p-variant;
+companions.md "A stat block's kind").
+
 It also sees `ownTurn` (2026-11-23, wave E E4; `requiresContext`): true while a started combat's running combatant is
 its creature (by Actor uuid, so an unlinked Token's synthetic Actor on its own Token's turn), false on another's turn;
 with the combat not started, or outside combat, it is true, any time being its turn (as for a Trigger's `ownTurn`, and as
