@@ -1537,6 +1537,8 @@
       "Unidentified": "Unidentified item",
       "Destroyed": "{item} is destroyed.",
       "Dropped": "{name} drops {item}.",
+      "Recharged": "{item} regains {amount} charges.",
+      "Nonmagical": "{item} becomes nonmagical.",
       "WornDown": "{name}'s {item} is worn down (-{penalty}).",
       "WornEffect": "Worn down (-{penalty})"
     },

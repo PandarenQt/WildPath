@@ -103,6 +103,98 @@
             "tagsAll": []
           }
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "staff-of-striking-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "staff-of-striking"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:staff-of-striking-last-charge",
+            "label": "Staff of Striking",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Staff of Striking",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1",
+                    "label": "1",
+                    "range": [
+                      1,
+                      1
+                    ]
+                  },
+                  {
+                    "id": "roll-2-20",
+                    "label": "2-20",
+                    "range": [
+                      2,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "nonmagical"
+                    ],
+                    "keep": {
+                      "roll-1": [
+                        "nonmagical"
+                      ],
+                      "roll-2-20": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "nonmagical",
+                "type": "item",
+                "item": "granting",
+                "outcome": "nonmagical",
+                "appliesTo": "source"
+              }
+            ]
+          }
+        }
       }
     ]
   },

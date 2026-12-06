@@ -1090,10 +1090,20 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     skipped.push(...selection.skipped);
     for ( const entry of selection.entries ) {
       const skip = effectEntrySkip(request, entry, damagedTargets, conditionsOf, healedTargets);
-      if ( skip ) skipped.push(skip);
-      else itemOutcomes.push({rowId: request.id, item: request.item, outcome: request.outcome, target: entry.target,
+      if ( skip ) {
+        skipped.push(skip);
+        continue;
+      }
+      // A recharge's charges (`amount: {formula}`) are rolled by `amountOf` as an effect's amount is; none yet waits for it.
+      const amount = request.amount ? (amountOf ? amountOf(request.amount, entry.target, request) : null) : undefined;
+      if ( amount === null ) {
+        failures.push({code: "AMOUNT_UNAVAILABLE", reason: `No amount for ${request.id}.`, request, target: entry.target});
+        continue;
+      }
+      itemOutcomes.push({rowId: request.id, item: request.item, outcome: request.outcome, target: entry.target,
         ...((request.appliesTo === "source") ? {source: true} : {}), ...(request.withPool ? {withPool: true} : {}),
-        ...(request.wear ? {wear: request.wear} : {})});
+        ...(request.wear ? {wear: request.wear} : {}), ...((amount !== undefined) ? {amount} : {}),
+        ...(request.keepAttack ? {keepAttack: true} : {})});
     }
   }
 

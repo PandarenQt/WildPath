@@ -4,7 +4,7 @@ import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpe
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {resolveActionEffects, shouldResolveEffects} from "../module/resolvers/action-resolver.mjs";
-import {applyItemOutcomes, armorBaseAC, destroyOne, owningItem, wearDown, wornDownItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
+import {applyItemOutcomes, armorBaseAC, destroyOne, makeNonmagical, owningItem, wearDown, wornDownItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {runAuthorityAction} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 
 const destroyRow = {id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"};
@@ -408,4 +408,105 @@ test("applyItemOutcomes wears down a held row's creature through its target, and
   assert.equal(messages.length, 1);
   assert.equal(log.length, 1, "nothing worn without the right");
   assert.equal(warnings.filter(text => String(text).includes("ItemOutcomeFailed")).length, 1);
+});
+
+// A last charge's 1 and 20 (Staff of Power): `nonmagical` (keepAttack) and `recharge` (amount: {formula}) granting rows.
+const nonmagicalRow = {id: "nonmagical", type: "item", item: "granting", outcome: "nonmagical", appliesTo: "source"};
+const rechargeRow = {id: "recharged", type: "item", item: "granting", outcome: "recharge", appliesTo: "source", amount: {formula: "1d8+2"}};
+
+test("a recharge row has amount {formula} and only it does; keepAttack is true on a nonmagical row only; both granting only", () => {
+  const self = row => errorsOf(base({targeting: {type: "self"}, effects: [row]}));
+  assert.deepEqual(self(rechargeRow), []);
+  assert.deepEqual(self({...rechargeRow, amount: {formula: "4"}}), [], "a fixed number of charges");
+  assert.deepEqual(self(nonmagicalRow), []);
+  assert.deepEqual(self({...nonmagicalRow, keepAttack: true}), []);
+  assert.deepEqual(self({...rechargeRow, amount: undefined}), ["effects.0.amount"]);
+  assert.deepEqual(self({...rechargeRow, amount: {formula: "lots"}}), ["effects.0.amount"]);
+  assert.deepEqual(self({...rechargeRow, amount: {formula: "1d8", damage: "all"}}), ["effects.0.amount"]);
+  assert.deepEqual(self({...rechargeRow, amount: "1d8"}), ["effects.0.amount"]);
+  assert.deepEqual(self({...destroyRow, amount: {formula: "1d8"}}), ["effects.0.amount"]);
+  assert.deepEqual(self({...destroyRow, keepAttack: true}), ["effects.0.keepAttack"]);
+  assert.deepEqual(self({...nonmagicalRow, keepAttack: "yes"}), ["effects.0.keepAttack"]);
+  assert.deepEqual(errorsOf(base({effects: [{...dropRow, outcome: "nonmagical"}]})), ["effects.0.item"], "never a target's item");
+  assert.deepEqual(errorsOf(base({effects: [{...dropRow, outcome: "recharge", amount: {formula: "1"}}]})), ["effects.0.item"]);
+  const [recharge, nonmagical] = normalizeActionDefinition(base({effects: [rechargeRow, {...nonmagicalRow, keepAttack: true}]})).effects;
+  assert.deepEqual([recharge.amount, nonmagical.keepAttack], [{formula: "1d8+2"}, true]);
+});
+
+test("a last charge's d20 keeps nonmagical on a 1 and recharge on a 20, whose charges are a RollRequest of their own", () => {
+  const power = base({id: "action:power", label: "Power", range: {type: "self"}, targeting: {type: "self"},
+    draw: {formula: "1d20", choiceId: "last-charge"},
+    configuration: [{id: "last-charge", type: "option", label: "Power", required: true, options: [{id: "roll-1", label: "1", range: [1, 1]},
+      {id: "roll-2-19", label: "2-19", range: [2, 19]}, {id: "roll-20", label: "20", range: [20, 20]}],
+    effects: [{type: "keepEffect", effectIds: ["nonmagical", "recharged"], keep: {"roll-1": ["nonmagical"], "roll-2-19": [], "roll-20": ["recharged"]}}]}],
+    effects: [{...nonmagicalRow, keepAttack: true}, rechargeRow]});
+  assert.deepEqual(errorsOf(power), []);
+  const drawn = (total, charges) => {
+    const planned = planStagedActionResolution({id: `resolution:power-${total}`, actorSystem: {resources: {}, pools: []},
+      action: {id: power.id, type: "action", name: power.label, system: {definition: power}}, source: {actorId: "actor-mage", tokenId: "token-mage"}});
+    assert.equal(planned.ok, true, JSON.stringify(planned.state?.errors));
+    let state = answer(planned.state, "draw:all", {total});
+    const amount = pendingIds(state).find(id => id.startsWith("amount:recharged:"));
+    if ( charges != null ) state = answer(state, amount, {total: charges});
+    else assert.equal(amount, undefined, "no charges rolled");
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return (state.results.itemOutcomes ?? []).map(entry => [entry.rowId, entry.outcome, entry.amount ?? entry.keepAttack]);
+  };
+  assert.deepEqual(drawn(1), [["nonmagical", "nonmagical", true]]);
+  assert.deepEqual(drawn(10), []);
+  assert.deepEqual(drawn(20, 7), [["recharged", "recharge", 7]]);
+});
+
+test("applyItemOutcomes recharges the granting Item's pools by the rolled amount, up to their maximum; gear's through its Actions", async () => {
+  const log = [];
+  const pools = [{id: "magi", value: 0, max: 50}, {id: "ring", value: 48, max: 50}, {id: "other", value: 0, max: 9}];
+  const actor = creature([{id: "staff", name: "Staff", system: {ruleElements: [grant("magi-uses", "magi")]}},
+    {id: "ring", type: "gear", name: "Ring"}, {id: "wish", flags: {wildpath: {grantedBy: "ring"}}, system: {ruleElements: [grant("ring-uses", "ring")]}},
+    {id: "elsewhere", system: {ruleElements: [grant("other-uses", "other")]}}], log,
+  {system: {pools}, updatePools: async values => log.push(["pools", values])});
+  const game = {users: [], i18n: {format: (key, data) => `${key} ${JSON.stringify(data)}`}};
+  const recharge = amount => ({rowId: "recharged", item: "granting", outcome: "recharge", source: true, amount});
+  const lines = await applyItemOutcomes({options: {actor, action: {id: "staff"}}, state: {results: {itemOutcomes: [recharge(7)]}}},
+    {fromUuid: async () => null, game});
+  await applyItemOutcomes({options: {actor, action: {id: "wish"}}, state: {results: {itemOutcomes: [recharge(5)]}}}, {fromUuid: async () => null, game});
+  assert.deepEqual(log, [["pools", {magi: 7}], ["pools", {ring: 50}]], "another pool is untouched; nothing deleted or updated");
+  assert.match(lines[0], /Recharged.*Staff.*7/u);
+});
+
+test("makeNonmagical deletes the Item's pool kin but keeps it and its weapon modes, stripped; keepAttack keeps their attack and damage bonus", async () => {
+  const bonus = domain => ({type: "Modifier", id: `magic-${domain}`, data: {domains: [domain], modifierType: "untyped", value: 2}});
+  const rules = [grant("power-uses", "power"), bonus("attack"), bonus("damage"), {type: "Modifier", id: "ac", data: {domains: ["defense.ac"], value: 2}},
+    {type: "Trigger", id: "power-last-charge", data: {}}];
+  const weapon = {attack: {weapon: {category: "simple"}}, tags: ["magical"]};
+  const staff = log => creature([
+    {id: "attack", flags: {wildpath: {source: {id: "power"}}}, system: {ruleElements: rules, definition: weapon}},
+    {id: "two-handed", flags: {wildpath: {source: {id: "power"}}}, system: {ruleElements: rules, definition: weapon}},
+    {id: "fireball", flags: {wildpath: {source: {id: "fireball-spell"}}}, system: {ruleElements: [grant("power-uses", "power")], definition: {tags: ["magical"]}}},
+    {id: "strike", flags: {wildpath: {source: {id: "power"}}}, system: {ruleElements: [grant("power-uses", "power")]}},
+    {id: "other", system: {ruleElements: [grant("magi-uses", "magi")]}}], log);
+  const log = [];
+  const actor = staff(log);
+  await makeNonmagical(actor.items.get("two-handed"));
+  assert.deepEqual(log, [["deleteMany", ["fireball", "strike"]],
+    ["update", "two-handed", {"system.ruleElements": [], "system.definition.tags": []}],
+    ["update", "attack", {"system.ruleElements": [], "system.definition.tags": []}]], "a nonmagical Quarterstaff, either mode");
+  log.length = 0;
+  await applyItemOutcomes({options: {actor: staff(log), action: {id: "attack"}}, state: {results: {itemOutcomes: [{rowId: "nonmagical",
+    item: "granting", outcome: "nonmagical", source: true, keepAttack: true}]}}}, {fromUuid: async () => null, game: {users: []}});
+  assert.deepEqual(log, [["deleteMany", ["fireball", "strike"]], ["update", "attack", {"system.ruleElements": [bonus("attack"), bonus("damage")]}],
+    ["update", "two-handed", {"system.ruleElements": [bonus("attack"), bonus("damage")]}]], "its +2 kept, still magical; the rest gone");
+  log.length = 0;
+  await makeNonmagical(staff(log).items.get("fireball"));
+  assert.deepEqual(log, [["deleteMany", ["fireball", "strike"]],
+    ["update", "attack", {"system.ruleElements": [], "system.definition.tags": []}],
+    ["update", "two-handed", {"system.ruleElements": [], "system.definition.tags": []}]], "the spell's copy answering gives the same staff");
+});
+
+test("makeNonmagical on gear deletes the Actions it brought and its grants, keeping the gear (a Ring of Three Wishes)", async () => {
+  const log = [];
+  const actor = creature([{id: "ring", type: "gear", flags: {wildpath: {grants: ["wish0"]}}, system: {ruleElements: [{type: "Modifier", id: "x"}]}},
+    {id: "wish", flags: {wildpath: {grantedBy: "ring"}}, system: {ruleElements: [grant("ring-uses", "ring")]}}, {id: "other"}], log);
+  await applyItemOutcomes({options: {actor, action: {id: "wish"}}, state: {results: {itemOutcomes: [{rowId: "nonmagical", item: "granting",
+    outcome: "nonmagical", source: true}]}}}, {fromUuid: async () => null, game: {users: []}});
+  assert.deepEqual(log, [["deleteMany", ["wish"]], ["update", "ring", {"system.ruleElements": [], "flags.wildpath.grants": []}]]);
 });

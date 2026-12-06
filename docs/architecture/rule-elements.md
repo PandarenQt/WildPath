@@ -785,7 +785,9 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   overfill `{atLeast: {path: "event.data.past", value: 1}}` with `around`; a homebrew Dwindling Charm's `{atMost:
   {path: "event.data.to", value: 2}}` granting a warning effect. Limits: a pool the GM empties on the sheet raises
   nothing (QE-d default). The converter writes them since wave E C9 (content-packs.md "What ends an item"): the
-  last charge on 15 wands, staves and rods and on the Scarab and both Talismans, and the Staff of the Magi's overfill.
+  last charge on 15 wands, staves and rods and on the Scarab and both Talismans, and the Staff of the Magi's overfill;
+  since 2026-12-06 also the last charge's `nonmagical` and `recharge` rows (Staff of Power, the Magi, Striking, the
+  Woodlands, the Ring of Three Wishes).
 
 **Identical Triggers count once (wave E B23, S11).** Of several Items of one creature answering an event with a Trigger of
 the same rule id and the same `data` (an Item's Trigger copied onto each of its Action Items, as its pool's GrantResource

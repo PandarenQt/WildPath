@@ -745,7 +745,12 @@ equipped. Equipping it (`system.active`) turns its rules on.
     "destroys", "disappears", "vanishes" or "lost forever" is a `pool.changed` Trigger (`to` 0, its own pool) drawing
     1d20 whose 1 keeps the destroy row; "is destroyed when its last charge is expended" / "When you expend the last
     charge, ... is destroyed" the same Trigger with no draw. It goes beside every copy of the pool's GrantResource, as
-    identical Triggers answer once (S11). Becoming nonmagical and "On a 20, ... regains" are noted by hand.
+    identical Triggers answer once (S11). An "On a 1" making it nonmagical ("becomes a nonmagical Quarterstaff", "loses
+    all other properties", with `keepAttack` where it "retains its +N bonus to attack rolls and damage rolls") keeps a
+    `nonmagical` row instead, and "On a 20, ... regains N charges" (a whole number or dice plus one) a `recharge` row
+    (`amount: {formula}`), the draw's options then 1, 2-19 and 20 as the text has them (2026-12-06: Staff of Power, the
+    Magi, Striking, the Woodlands); "becomes nonmagical when you use the last charge" (the Ring of Three Wishes) is the
+    `nonmagical` row with no draw. A 20 whose charges are not read stays noted by hand.
   - "The staff is destroyed" in a split Action's paragraph (dnd5e's "X" and "X: Save": Retributive Strike) adds the
     destroy row; its note narrows to what it does to its user. Explosive Emanation (`ACTIONS_BY_HAND`) gains it too, its
     d20 on Fire damage still by hand (Q92 (c)).

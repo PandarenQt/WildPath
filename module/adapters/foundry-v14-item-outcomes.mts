@@ -6,8 +6,10 @@
  *   reached holds (WildPathActor#dropHeld's set).
  * - `outcome: "destroy"`: one fewer, deleted at none (destroyOne, which a read Spell Scroll uses too); `"drop"`:
  *   unequipped and kept in the inventory (Q151 (a) default: not placed on the ground); `"wear"` (a held row's
- *   `wear: {armor?, weapon?}`): one more -1 on the nonmagical armor it wears or weapon it holds, gone at its limit (wearDown).
- * Each Item destroyed, dropped or worn down is one line in chat, seen as the Action's card is.
+ *   `wear: {armor?, weapon?}`): one more -1 on the nonmagical armor it wears or weapon it holds, gone at its limit (wearDown);
+ *   a granting row's `"recharge"`: its pools regain the row's rolled `amount` (rechargeOwn); `"nonmagical"`: its other
+ *   Actions and its rules are gone, the Item kept (makeNonmagical).
+ * Each Item destroyed, dropped, worn down, recharged or made nonmagical is one line in chat, seen as the Action's card is.
  */
 import {chatVisibilityForMode} from "../helpers/chat-card-view-model.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
@@ -16,12 +18,12 @@ import {magicalItem} from "../helpers/action-definitions.mjs";
 
 type Data = Record<string, unknown>;
 interface OutcomeRule {type?: string; id?: string | null; data?: {resourceId?: unknown; resource?: unknown; id?: unknown; armor?: unknown;
-  value?: unknown} | null}
+  value?: unknown; domains?: unknown} | null}
 interface OutcomeEffect {id?: string; flags?: {wildpath?: {wear?: {penalty?: unknown}}}; update(data: Data): Promise<unknown>; delete(): Promise<unknown>}
 export interface OutcomeItem {
   id: string; name?: string; type?: string; isOwner?: boolean;
   system?: {quantity?: unknown; ruleElements?: OutcomeRule[] | null; active?: unknown; armor?: unknown; rarity?: unknown;
-    definition?: {attack?: {weapon?: {category?: unknown} | null} | null} | null};
+    definition?: {attack?: {weapon?: {category?: unknown} | null} | null; tags?: string[] | null} | null};
   flags?: {wildpath?: {grantedBy?: string | null; grantedByEffect?: string | null; source?: {id?: string | null} | null}};
   actor?: OutcomeActor | null;
   effects?: Iterable<OutcomeEffect>;
@@ -36,9 +38,11 @@ export interface OutcomeActor {
   items?: Iterable<OutcomeItem> & {get?(id: string): OutcomeItem | undefined};
   deleteEmbeddedDocuments?(type: "Item", ids: string[]): Promise<unknown>;
   dropHeld?(): Promise<OutcomeItem[]>;
+  system?: {pools?: {id?: string; value?: unknown; max?: unknown}[] | null};
+  updatePools?(values: Record<string, number>): Promise<unknown>;
 }
 interface ItemOutcome {rowId?: string; item: string; outcome: string; target?: {uuid?: string; actorRef?: string} | string | null; source?: boolean;
-  withPool?: boolean; wear?: Wear}
+  withPool?: boolean; wear?: Wear; amount?: number; keepAttack?: boolean}
 interface OutcomeEvent {
   options?: {actor?: OutcomeActor | null; action?: {id?: string; name?: string} | null; item?: {id?: string} | null;
     context?: {messageMode?: string | null}} | null;
@@ -50,10 +54,58 @@ interface OutcomeGame {
   i18n?: {format?(key: string, data: Data): string};
 }
 
+/** Its GrantResource rules and the pool id each grants. */
+function grants(item: OutcomeItem) {
+  return (item.system?.ruleElements ?? []).filter(rule => rule?.id && (normalizeRuleElementType(rule.type) === "GrantResource"))
+    .map(rule => ({rule, pool: String(rule.data?.resourceId ?? rule.data?.resource ?? rule.data?.id ?? rule.id).replaceAll("{item}", item.id)}));
+}
+
 /** Its pools: each GrantResource's rule id and pool id (the key getGrantedResources counts identical grants by). */
 function grantKeys(item: OutcomeItem) {
-  return (item.system?.ruleElements ?? []).filter(rule => rule?.id && (normalizeRuleElementType(rule.type) === "GrantResource"))
-    .map(rule => `${rule.id}:${String(rule.data?.resourceId ?? rule.data?.resource ?? rule.data?.id ?? rule.id).replaceAll("{item}", item.id)}`);
+  return grants(item).map(({rule, pool}) => `${rule.id}:${pool}`);
+}
+
+/** The Actions an Item brought (`flags.wildpath.grantedBy`: a wand's spells, a ring's Wish). */
+function grantedBy(item: OutcomeItem) {
+  return [...(item.actor?.items ?? [])].filter(other => other.flags?.wildpath?.grantedBy === item.id);
+}
+
+/**
+ * Its pools regain `amount`, each up to its maximum: those its own rules grant (a weapon-staff's) and those of the Actions
+ * it brought (gear's). Written through WildPathActor#updatePools, as a turn's refills are.
+ */
+export async function rechargeOwn(item: OutcomeItem, amount: number) {
+  const actor = item.actor;
+  const ids = new Set([item, ...grantedBy(item)].flatMap(entry => grants(entry).map(({pool}) => pool)));
+  const values = Object.fromEntries((actor?.system?.pools ?? []).filter(pool => pool.id && ids.has(pool.id))
+    .map(pool => [pool.id as string, Math.min((Number(pool.value) || 0) + Math.max(Math.trunc(amount) || 0, 0), Number(pool.max) || 0)]));
+  if ( Object.keys(values).length ) await actor?.updatePools?.(values);
+}
+
+/**
+ * The Item kept as a nonmagical object: it, the Actions it brought and its pool's kin (kinOf) are deleted, except gear
+ * and the family's weapon modes (with their weaponKin), which lose their rules and `magical` tag ("becomes a nonmagical
+ * Quarterstaff"); gear keeps no grants, so it brings no Actions again. `keepAttack` keeps its `attack` and `damage`
+ * Modifiers and its `magical` tag ("retains its +2 bonus to attack rolls and damage rolls but loses all other properties").
+ * shortcut: gear's kept weapon attack is not among its grants, so it is lost once the gear changes hands; upgrade when
+ * gear can grant an Action it carries itself.
+ */
+export async function makeNonmagical(item: OutcomeItem, {keepAttack=false}: {keepAttack?: boolean} = {}) {
+  // Modes come from the whole family, not from `item`: any carrier of the pool's Trigger may answer (a staff's Fireball).
+  const family = [item, ...kinOf(item), ...grantedBy(item)];
+  const weapons = family.filter(entry => entry.system?.definition?.attack?.weapon?.category && !entry.flags?.wildpath?.grantedByEffect);
+  const modes = [...new Set([...((item.type === "gear") ? [item] : []), ...weapons, ...weapons.flatMap(weaponKin)])];
+  const kept = new Set(modes.map(entry => entry.id));
+  const doomed = family.filter(other => !kept.has(other.id)).map(other => other.id);
+  if ( doomed.length ) await item.actor?.deleteEmbeddedDocuments?.("Item", [...new Set(doomed)]);
+  const bonus = (rule: OutcomeRule) => (normalizeRuleElementType(rule?.type) === "Modifier") && Array.isArray(rule.data?.domains)
+    && rule.data.domains.length && rule.data.domains.every(domain => ["attack", "damage"].includes(String(domain)));
+  for ( const entry of modes ) {
+    const tags = entry.system?.definition?.tags;
+    await entry.update({"system.ruleElements": keepAttack ? (entry.system?.ruleElements ?? []).filter(bonus) : [],
+      ...((!keepAttack && Array.isArray(tags)) ? {"system.definition.tags": tags.filter(tag => tag !== "magical")} : {}),
+      ...((entry.type === "gear") ? {"flags.wildpath.grants": []} : {})});
+  }
 }
 
 /**
@@ -208,9 +260,11 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
       if ( done.has(`${entry.outcome}:${item.id}`) ) continue;
       done.add(`${entry.outcome}:${item.id}`);
       if ( entry.outcome === "destroy" ) await destroyOne(item, {withPool: entry.withPool === true});
+      else if ( entry.outcome === "recharge" ) await rechargeOwn(item, Number(entry.amount) || 0);
+      else if ( entry.outcome === "nonmagical" ) await makeNonmagical(item, {keepAttack: entry.keepAttack === true});
       else await item.update({"system.active": false});
-      lines.push((entry.outcome === "destroy") ? format("WILDPATH.ITEM.Destroyed", {item: item.name ?? ""})
-        : format("WILDPATH.ITEM.Dropped", {name: actor?.name ?? "", item: item.name ?? ""}));
+      const key = ({destroy: "Destroyed", recharge: "Recharged", nonmagical: "Nonmagical"} as Record<string, string>)[entry.outcome] ?? "Dropped";
+      lines.push(format(`WILDPATH.ITEM.${key}`, {name: actor?.name ?? "", item: item.name ?? "", amount: Number(entry.amount) || 0}));
       continue;
     }
     const target = (typeof entry.target === "object") ? entry.target : null;

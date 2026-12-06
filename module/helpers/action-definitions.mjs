@@ -53,10 +53,12 @@ export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
 /**
  * An item row (`type: "item"`): which Item it acts on, `granting` (the Item this use belongs to, its user's own) or `held`
  * (what each creature it reaches holds), and what happens to it, `destroy` (one fewer, gone at none), `drop` (unequipped)
- * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit).
+ * or `wear` (a held row's `wear: {armor?, weapon?}`: one more -1 on its worn armor or held weapon, gone at its limit);
+ * a granting row's `recharge` (its pools regain `amount: {formula}`, rolled by the effects stage) or `nonmagical` (its
+ * other Actions and rules gone, the Item kept; `keepAttack: true` keeps its attack and damage bonuses).
  */
 export const ITEM_ROW_ITEMS = Object.freeze(["granting", "held"]);
-export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear"]);
+export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear", "recharge", "nonmagical"]);
 
 /** V14's ActiveEffect duration units and expiry events (CONST), for a custom effect's native duration. */
 export const CUSTOM_EFFECT_DURATION_UNITS = Object.freeze(["years", "months", "days", "hours", "minutes", "seconds", "rounds", "turns"]);
@@ -1185,7 +1187,8 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
     ...(effect.whenHealed === true ? {whenHealed: true} : {}),
     ...(effect.predicate ? {predicate: clonePlain(effect.predicate)} : {}),
     ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}), ...(effect.withPool === true ? {withPool: true} : {}),
-    ...(effect.wear ? {wear: effect.wear} : {}),
+    ...(effect.wear ? {wear: effect.wear} : {}), ...(effect.amount ? {amount: effect.amount} : {}),
+    ...(effect.keepAttack === true ? {keepAttack: true} : {}),
     metadata: {...(effect.metadata ?? {}), actionDefinitionId: definition.id, effectDefinitionId: effect.id}}));
   return mergeResolverRequest({
     conditions,
@@ -2425,14 +2428,23 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
  * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`), and only `granting` is
  * destroyed, so no Action deletes another creature's equipment outright (wear ends it only at its stated limit). Nothing
  * lasts, so no duration or concentration. `wear` is on a held row that wears, and names at least one kind, each limit a
- * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at.
+ * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at. A `recharge` row (granting
+ * only) has `amount: {formula}` and only it does; `keepAttack: true` is on a `nonmagical` row only.
  */
 function validateItemRow(effect, path, errors) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
   if ( !ITEM_ROW_ITEMS.includes(effect.item) ) fail("item", `An item row's item is one of: ${ITEM_ROW_ITEMS.join(", ")}.`);
   if ( !ITEM_ROW_OUTCOMES.includes(effect.outcome) ) fail("outcome", `An item row's outcome is one of: ${ITEM_ROW_OUTCOMES.join(", ")}.`);
   if ( (effect.item === "granting") && (effect.appliesTo !== "source") ) fail("appliesTo", "A granting item row applies to its source.");
-  if ( (effect.outcome === "destroy") && (effect.item === "held") ) fail("item", "Only the granting Item is destroyed.");
+  if ( ["destroy", "recharge", "nonmagical"].includes(effect.outcome) && (effect.item === "held") ) {
+    fail("item", "Only the granting Item is destroyed, recharged or made nonmagical.");
+  }
+  if ( (effect.outcome === "recharge") !== (effect.amount !== undefined) ) fail("amount", "amount is on an item row whose outcome is recharge, and only there.");
+  else if ( (effect.amount !== undefined) && (!isPlainObject(effect.amount) || !simpleFormulaBounds(effect.amount.formula)
+    || (Object.keys(effect.amount).length !== 1)) ) fail("amount", "A recharge's amount is {formula}: dice and whole numbers (1d8 + 2).");
+  if ( (effect.keepAttack !== undefined) && ((effect.keepAttack !== true) || (effect.outcome !== "nonmagical")) ) {
+    fail("keepAttack", "keepAttack is true, on an item row whose outcome is nonmagical.");
+  }
   if ( effect.duration || effect.concentration ) fail("duration", "An item row has no duration or concentration.");
   if ( (effect.withPool !== undefined) && ((effect.withPool !== true) || (effect.item !== "granting") || (effect.outcome !== "destroy")) ) {
     fail("withPool", "withPool is true, on a granting item row that destroys.");
@@ -3005,7 +3017,9 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
       // The Actions its creature may use while it lasts (Dragon's Breath's Exhale): effectGrantedItems.
       ...(effect.grantedActions ? {grantedActions: clonePlain(effect.grantedActions)} : {})} : {}),
     ...(type === "item" ? {item: stringOrNull(effect.item), outcome: stringOrNull(effect.outcome),
-      ...(effect.withPool !== undefined ? {withPool: effect.withPool} : {}), ...(effect.wear !== undefined ? {wear: clonePlain(effect.wear)} : {})} : {}),
+      ...(effect.withPool !== undefined ? {withPool: effect.withPool} : {}), ...(effect.wear !== undefined ? {wear: clonePlain(effect.wear)} : {}),
+      ...(effect.amount !== undefined ? {amount: clonePlain(effect.amount)} : {}),
+      ...(effect.keepAttack !== undefined ? {keepAttack: effect.keepAttack} : {})} : {}),
     ...(effect.repeatSave ? {repeatSave: String(effect.repeatSave)} : {}),
     ...(effect.repeatOnDamage === true ? {repeatOnDamage: true} : {}),
     ...(normalizeArray(effect.repeatDamage).length ? {repeatDamage: normalizeArray(effect.repeatDamage).map(normalizeDamageDefinition)} : {}),

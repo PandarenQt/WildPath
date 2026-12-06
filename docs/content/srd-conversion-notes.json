@@ -783,9 +783,6 @@
   "Ring of the Ram [dmgRingOfTheRam0]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Ring of Three Wishes [dmgRingOfThreeWi]": [
-    "last charge: becoming nonmagical is by hand"
-  ],
   "Ring of X-ray Vision [dmgRingOfXrayVis]": [
     "effect: \"X-Ray Vision\" marks its creature (narrative)"
   ],
@@ -900,23 +897,14 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Staff of Power [dmgStaffOfPower0]": [
-    "\"Retributive Strike\": what it does to its user is by hand",
-    "last charge: becoming nonmagical is by hand",
-    "last charge: a 20 regaining charges is by hand"
-  ],
-  "Staff of Striking [dmgStaffOfStriki]": [
-    "last charge: becoming nonmagical is by hand"
+    "\"Retributive Strike\": what it does to its user is by hand"
   ],
   "Staff of Swarming Insects [dmgStaffOfSwarmi]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Staff of the Magi [dmgStaffOfTheMag]": [
     "\"Retributive Strike\": what it does to its user is by hand",
-    "last charge: a 20 regaining charges is by hand",
     "reaction: what its explosion does to its user is by hand"
-  ],
-  "Staff of the Woodlands [dmgStaffOfTheWoo]": [
-    "last charge: becoming nonmagical is by hand"
   ],
   "Star [dmgDmtStar000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"

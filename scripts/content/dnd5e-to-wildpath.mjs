@@ -12758,39 +12758,55 @@ const LAST_CHARGE_ROLL = /\blast charge, roll (?:\[\[\/r )?1d20(?:\]\])?\. On a 
 const LAST_CHARGE_GONE = /\bis destroyed when its last charge is expended\b|\bWhen you expend the last charge, [^.]*\bis destroyed\b/iu;
 /** "The ring becomes nonmagical when you use the last charge" (a Ring of Three Wishes). */
 const LAST_CHARGE_NONMAGICAL = /\bbecomes nonmagical when you use the last charge\b/iu;
-/** "roll 1d20. (On a 1, ....) On a 20, the staff regains 1d8 + 2 charges" (Staff of Power, Staff of the Magi). */
-const LAST_CHARGE_REGAINS = /\blast charge, roll [^.]*\.(?: On a 1, [^.]*\.)? On a 20, [^.]*\bregains\b/iu;
+/**
+ * "roll 1d20. (On a 1, ....) On a 20, the staff regains 1d8 + 2 charges" (Staff of Power, Staff of the Magi): its
+ * charges, when they are a whole number or dice plus one.
+ */
+const LAST_CHARGE_REGAINS = /\blast charge, roll [^.]*\.(?: On a 1, [^.]*\.)? On a 20, [^.]*?\bregains\b(?: (?:\[\[\/r )?(\d+(?:d\d+(?: ?\+ ?\d+)?)?)(?:\]\])? charges\b)?/iu;
+/** The item row keeping the Item as a nonmagical object (Power's 1 keeping its attack and damage bonus: `keepAttack`). */
+const nonmagicalOwn = keepAttack => ({id: "nonmagical", type: "item", item: "granting", outcome: "nonmagical", appliesTo: "source",
+  ...(keepAttack ? {keepAttack: true} : {})});
 
 /**
- * What its last charge spent does, by its text: a d20 whose 1 destroys it ("is destroyed", "destroys", "disappears",
- * "vanishes", "lost forever": ten wands, five staves, the Rod of Resurrection) is `"d20"`; destroyed with no roll (the
- * Scarab, both Talismans) is `"always"`. Becoming nonmagical (Striking, Woodlands, Power, the Ring of Three Wishes) and a
- * 20 regaining charges (Power, the Magi) are noted by hand. `{destroyed, notes}`.
+ * What its last charge spent does, by its text, as item rows: on a d20's 1 (`one`), destroyed ("is destroyed",
+ * "destroys", "disappears", "vanishes", "lost forever": ten wands, five staves, the Rod of Resurrection) or nonmagical
+ * ("becomes a nonmagical Quarterstaff", "loses all other properties": Striking, Woodlands, Power, which "retains its +2
+ * bonus to attack rolls and damage rolls"); on its 20 (`twenty`), its charges regained (Power, the Magi); with no roll
+ * (`always`), destroyed (the Scarab, both Talismans) or nonmagical (the Ring of Three Wishes). A 20 whose charges are not
+ * read is noted by hand. `{one, twenty, always, notes}`.
  */
 function lastChargeEnd(document) {
   const text = plainText(document);
   const rolled = LAST_CHARGE_ROLL.exec(text)?.[1] ?? null;
-  const destroyed = (rolled != null) ? (/\b(?:is destroyed|destroys|disappears|vanishes|lost forever)\b/iu.test(rolled) ? "d20" : null)
-    : (LAST_CHARGE_GONE.test(text) ? "always" : null);
-  const nonmagical = /\b(?:becomes (?:a )?nonmagical|loses (?:all other|its) properties)\b/iu.test(rolled ?? "") || LAST_CHARGE_NONMAGICAL.test(text);
-  return {destroyed, notes: [...(nonmagical ? ["last charge: becoming nonmagical is by hand"] : []),
-    ...(LAST_CHARGE_REGAINS.test(text) ? ["last charge: a 20 regaining charges is by hand"] : [])]};
+  const regains = LAST_CHARGE_REGAINS.exec(text);
+  const one = (rolled == null) ? null : /\b(?:is destroyed|destroys|disappears|vanishes|lost forever)\b/iu.test(rolled) ? destroysOwn()
+    : /\b(?:becomes (?:a )?nonmagical|loses (?:all other|its) properties)\b/iu.test(rolled)
+      ? nonmagicalOwn(/\bretains its \+\d+ bonus to attack rolls and damage rolls\b/iu.test(rolled)) : null;
+  const twenty = regains?.[1] ? {id: "recharged", type: "item", item: "granting", outcome: "recharge", appliesTo: "source",
+    amount: {formula: regains[1].replace(/\s+/gu, "")}} : null;
+  const always = ((rolled != null) || regains) ? null : LAST_CHARGE_GONE.test(text) ? destroysOwn()
+    : LAST_CHARGE_NONMAGICAL.test(text) ? nonmagicalOwn(false) : null;
+  return {one, twenty, always, notes: (regains && !twenty) ? ["last charge: a 20 regaining charges is by hand"] : []};
 }
 
 /**
- * Its pool emptied (`pool.changed` to 0, raised only on a change, so from at least 1) destroys the Item it belongs to:
- * after a d20 showing 1 (`draw`, the destroy row kept on a 1 only) or at once.
+ * Its pool emptied (`pool.changed` to 0, raised only on a change, so from at least 1) runs its last charge's item rows
+ * (lastChargeEnd): after a d20 (`draw`, each row kept on its 1 or its 20 only) or at once. Null when there are none.
  */
-function lastChargeTrigger(document, poolId, destroyed) {
+function lastChargeTrigger(document, poolId, {one, twenty, always}) {
+  if ( !one && !twenty && !always ) return null;
   const id = `${poolId}-last-charge`;
-  const rolled = (destroyed === "d20") ? {configuration: [{id: "last-charge", type: "option", label: document.name, required: true,
-    options: [{id: "roll-1", label: "1", range: [1, 1]}, {id: "roll-2-20", label: "2-20", range: [2, 20]}],
-    effects: [{type: "keepEffect", effectIds: ["destroyed"], keep: {"roll-1": ["destroyed"], "roll-2-20": []}}]}],
-  draw: {choiceId: "last-charge", formula: "1d20"}} : {};
+  const [low, high] = [one ? 2 : 1, twenty ? 19 : 20];
+  const options = [...(one ? [{id: "roll-1", label: "1", range: [1, 1]}] : []), {id: `roll-${low}-${high}`, label: `${low}-${high}`, range: [low, high]},
+    ...(twenty ? [{id: "roll-20", label: "20", range: [20, 20]}] : [])];
+  const rows = always ? [always] : [one, twenty].filter(Boolean);
+  const kept = {...(one ? {"roll-1": [one.id]} : {}), [`roll-${low}-${high}`]: [], ...(twenty ? {"roll-20": [twenty.id]} : {})};
+  const rolled = always ? {} : {configuration: [{id: "last-charge", type: "option", label: document.name, required: true, options,
+    effects: [{type: "keepEffect", effectIds: rows.map(row => row.id), keep: kept}]}], draw: {choiceId: "last-charge", formula: "1d20"}};
   return {schemaVersion: 1, id, type: "Trigger", data: {kind: "automation", event: "pool.changed",
     triggerPredicate: {all: [{equals: {path: "event.data.resourceId", value: poolId}}, {equals: {path: "event.data.to", value: 0}}]},
     action: {schemaVersion: 1, id: `action:${id}`, label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
-      ...rolled, effects: [destroysOwn()]}}};
+      ...rolled, effects: rows}}};
 }
 
 /**
@@ -12962,7 +12978,7 @@ function withItemEnds({document, items, pool, overfills, blast, allNotes}) {
     .some(rule => (rule?.type === "GrantResource") && (rule.data?.resourceId === pool.id))) : [];
   if ( carriers.length ) {
     const end = lastChargeEnd(document);
-    if ( end.destroyed ) for ( const item of carriers ) item.system.ruleElements.push(lastChargeTrigger(document, pool.id, end.destroyed));
+    if ( lastChargeTrigger(document, pool.id, end) ) for ( const item of carriers ) item.system.ruleElements.push(lastChargeTrigger(document, pool.id, end));
     for ( const text of end.notes ) note(carriers[0], text);
   }
   for ( const {item, name} of overfills ) {

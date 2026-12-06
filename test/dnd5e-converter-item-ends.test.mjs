@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Wave E C9 (item-lifecycle reads): what ends an item, read from wording into item rows, pool.changed and action.completed
 // Triggers and a hold's escapeItem. Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
@@ -55,19 +56,39 @@ test("a last charge destroying the item with no roll is the same Trigger without
   }
 });
 
-test("a last charge making the item nonmagical, or a 20 regaining charges, is noted by hand with no Trigger", () => {
-  const cases = [
-    ["If you expend the last charge, roll [[/r 1d20]]. On a 1, the staff becomes a nonmagical Quarterstaff.", ["last charge: becoming nonmagical is by hand"]],
-    ["If you expend the last charge, roll 1d20. On a 1, the staff retains its +2 bonus to attack rolls and damage rolls but loses all other properties."
-      + " On a 20, the staff regains 1d8 + 2 charges.", ["last charge: becoming nonmagical is by hand", "last charge: a 20 regaining charges is by hand"]],
-    ["If you expend the last charge, roll 1d20. On a 20, the staff regains 1d12 + 1 charges.", ["last charge: a 20 regaining charges is by hand"]],
-    ["The ring becomes nonmagical when you use the last charge.", ["last charge: becoming nonmagical is by hand"]],
-    ["The wand regains 1d6 + 1 expended charges daily at dawn.", []]];
-  for ( const [ending, notes] of cases ) {
-    const result = wand(ending);
-    assert.deepEqual(result.items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "Trigger"), [], ending);
-    assert.deepEqual(result.notes.filter(note => note.startsWith("last charge")), notes, ending);
-  }
+const NONMAGICAL = {id: "nonmagical", type: "item", item: "granting", outcome: "nonmagical", appliesTo: "source"};
+const RECHARGED = formula => ({id: "recharged", type: "item", item: "granting", outcome: "recharge", appliesTo: "source", amount: {formula}});
+
+test("a last charge making the item nonmagical on a 1, regaining charges on a 20, or nonmagical with no roll, is its Trigger's item rows", () => {
+  // Each read: its d20's options (label: rows kept) and its rows, or its rows alone with no roll; null with no Trigger.
+  const read = text => {
+    const result = wand(text);
+    assert.deepEqual(result.notes.filter(note => note.startsWith("last charge")), [], text);
+    const action = ruleOf(result.items.find(item => item.type === "action"), "test-wand-last-charge")?.data.action;
+    if ( action ) valid(action);
+    const choice = action?.configuration?.[0];
+    return action ? {kept: choice ? Object.fromEntries(choice.options.map(option => [option.label, choice.effects[0].keep[option.id]])) : null,
+      effects: action.effects} : null;
+  };
+  assertReads(read, {
+    reads: [
+      {name: "a 1 only (Striking)", text: "If you expend the last charge, roll [[/r 1d20]]. On a 1, the staff becomes a nonmagical Quarterstaff.",
+        expected: {kept: {"1": ["nonmagical"], "2-20": []}, effects: [NONMAGICAL]}},
+      {name: "a 1 and a 20 (Power)", text: "If you expend the last charge, roll 1d20. On a 1, the staff retains its +2 bonus to attack rolls and"
+        + " damage rolls but loses all other properties. On a 20, the staff regains [[/r 1d8 + 2]] charges.",
+      expected: {kept: {"1": ["nonmagical"], "2-19": [], "20": ["recharged"]}, effects: [{...NONMAGICAL, keepAttack: true}, RECHARGED("1d8+2")]}},
+      {name: "a 20 only (the Magi)", text: "If you expend the last charge, roll 1d20. On a 20, the staff regains 1d12 + 1 charges.",
+        expected: {kept: {"1-19": [], "20": ["recharged"]}, effects: [RECHARGED("1d12+1")]}},
+      {name: "no roll (the Ring)", text: "The ring becomes nonmagical when you use the last charge.", expected: {kept: null, effects: [NONMAGICAL]}},
+      {name: "a 1 destroying it and a 20", text: "If you expend the last charge, roll 1d20. On a 1, the wand is destroyed. On a 20, it regains 3 charges.",
+        expected: {kept: {"1": ["destroyed"], "2-19": [], "20": ["recharged"]}, effects: [DESTROYED, RECHARGED("3")]}}],
+    misses: [{text: "The wand regains 1d6 + 1 expended charges daily at dawn."},
+      {text: "If you expend the last charge, roll 1d20. On a 1, the wand sings."},
+      {text: "The ring becomes nonmagical at dawn."}]});
+  // A 20 whose charges are not dice and a whole number stays by hand, its 1 still read.
+  const result = wand("If you expend the last charge, roll 1d20. On a 1, the wand is destroyed. On a 20, it regains half its charges.");
+  assert.deepEqual(result.notes.filter(note => note.startsWith("last charge")), ["last charge: a 20 regaining charges is by hand"]);
+  assert.deepEqual(ruleOf(result.items.find(item => item.type === "action"), "test-wand-last-charge").data.action.effects, [DESTROYED]);
 });
 
 /** dnd5e's split of one Action in two: its own activity and its others' save. */
@@ -208,15 +229,22 @@ const read = prefix => JSON.parse(readFileSync(`${PACKS}/${files.find(file => fi
 const lastCharges = item => (item.system.ruleElements ?? []).filter(rule => rule.id?.endsWith("-last-charge"));
 
 test("the SRD's last charges, Retributive Strikes, overfill, Horn, Iron Bands, Fear and Heat Metal carry their reads", () => {
-  // The d20 on every pool document of a wand or staff ending on a 1; none on the Staff of the Magi or Staff of Power.
+  // The d20 on every pool document of a wand or staff ending on a 1 or a 20.
   for ( const prefix of ["wand-of-fireballs-fireball", "wand-of-fear-command", "wand-of-fear-fear", "staff-of-healing-attack-dm",
-    "staff-of-swarming-insects-attack-dm", "rod-of-resurrection-heal"] ) assert.equal(lastCharges(read(prefix))[0]?.data.action.draw.formula, "1d20", prefix);
+    "staff-of-swarming-insects-attack-dm", "rod-of-resurrection-heal", "staff-of-the-magi-arcane-lock", "staff-of-power-fireball",
+    "staff-of-striking-charge-damage", "staff-of-the-woodlands-awaken"] ) {
+    assert.equal(lastCharges(read(prefix))[0]?.data.action.draw.formula, "1d20", prefix);
+  }
   for ( const prefix of ["scarab-of-protection-dmg", "talisman-of-ultimate-evil-ultimate-end"] ) {
     assert.deepEqual(lastCharges(read(prefix))[0]?.data.action.effects, [DESTROYED], prefix);
   }
-  for ( const prefix of ["staff-of-the-magi-attack-dm", "staff-of-power-attack-dm", "staff-of-striking-attack-dm", "ring-of-three-wishes-wish"] ) {
-    assert.deepEqual(lastCharges(read(prefix)), [], prefix);
+  const rows = prefix => lastCharges(read(prefix))[0]?.data.action.effects;
+  assert.deepEqual(rows("staff-of-power-attack-dm"), [{...NONMAGICAL, keepAttack: true}, RECHARGED("1d8+2")]);
+  assert.deepEqual(rows("staff-of-the-magi-attack-dm"), [RECHARGED("1d12+1")]);
+  for ( const prefix of ["staff-of-striking-attack-dm", "staff-of-the-woodlands-attack-dm", "ring-of-three-wishes-wish"] ) {
+    assert.deepEqual(rows(prefix), [NONMAGICAL], prefix);
   }
+  assert.equal(lastCharges(read("ring-of-three-wishes-wish"))[0].data.action.draw, undefined, "the Ring's with no roll");
   for ( const prefix of ["staff-of-power-retributive-strike", "staff-of-the-magi-retributive-strike", "helm-of-brilliance-explosive-emanation"] ) {
     assert.deepEqual(read(prefix).system.definition.effects.at(-1), DESTROYED, prefix);
   }

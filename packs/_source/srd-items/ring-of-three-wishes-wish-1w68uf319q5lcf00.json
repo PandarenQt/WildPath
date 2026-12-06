@@ -73,6 +73,54 @@
           },
           "recovery": "none"
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "ring-of-three-wishes-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "ring-of-three-wishes"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:ring-of-three-wishes-last-charge",
+            "label": "Ring of Three Wishes",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "nonmagical",
+                "type": "item",
+                "item": "granting",
+                "outcome": "nonmagical",
+                "appliesTo": "source"
+              }
+            ]
+          }
+        }
       }
     ]
   },
@@ -91,9 +139,7 @@
         "castBy": "Ring of Three Wishes"
       },
       "conversion": {
-        "notes": [
-          "last charge: becoming nonmagical is by hand"
-        ]
+        "notes": []
       },
       "price": 200000,
       "rarity": "legendary"

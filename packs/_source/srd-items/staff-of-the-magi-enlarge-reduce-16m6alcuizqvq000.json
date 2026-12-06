@@ -331,6 +331,101 @@
             }
           }
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "staff-of-the-magi-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "staff-of-the-magi"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:staff-of-the-magi-last-charge",
+            "label": "Staff of the Magi",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "configuration": [
+              {
+                "id": "last-charge",
+                "type": "option",
+                "label": "Staff of the Magi",
+                "required": true,
+                "options": [
+                  {
+                    "id": "roll-1-19",
+                    "label": "1-19",
+                    "range": [
+                      1,
+                      19
+                    ]
+                  },
+                  {
+                    "id": "roll-20",
+                    "label": "20",
+                    "range": [
+                      20,
+                      20
+                    ]
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "keepEffect",
+                    "effectIds": [
+                      "recharged"
+                    ],
+                    "keep": {
+                      "roll-1-19": [],
+                      "roll-20": [
+                        "recharged"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ],
+            "draw": {
+              "choiceId": "last-charge",
+              "formula": "1d20"
+            },
+            "effects": [
+              {
+                "id": "recharged",
+                "type": "item",
+                "item": "granting",
+                "outcome": "recharge",
+                "appliesTo": "source",
+                "amount": {
+                  "formula": "1d12+1"
+                }
+              }
+            ]
+          }
+        }
       }
     ]
   },

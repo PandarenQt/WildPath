@@ -1310,6 +1310,21 @@ An effect row may act on an Item instead of a creature:
   (`system.active: false`) and kept in the inventory (Q151 (a) default), or `"wear"` (below). Only `granting` is
   destroyed, so no Action deletes a target's equipment outright (wear only at its stated limit). Validation refuses an unknown `item` or `outcome`, `granting` without `appliesTo:
   "source"`, `held` with `destroy`, and a `duration` or `concentration`.
+- **Recharge and nonmagical** (2026-12-06, a last charge's 1 and 20), granting rows only:
+  `{id: "recharged", type: "item", item: "granting", outcome: "recharge", appliesTo: "source", amount: {formula: "1d8+2"}}`
+  gives the Item's pools (those its own GrantResource rules grant, and those of the Actions it brought) back the
+  amount, each up to its maximum (`rechargeOwn`, through `WildPathActor#updatePools`). The formula is dice and whole
+  numbers, rolled by the effects stage as an effect's `amount` is (`amount:<row>:<creature>` in `input.drawn`, a
+  RollRequest its dice policy answers); `amount` is on a `recharge` row and only there.
+  `{id: "nonmagical", type: "item", item: "granting", outcome: "nonmagical", appliesTo: "source", keepAttack?: true}`
+  keeps the Item as a nonmagical object (`makeNonmagical`): the Actions it brought and its pool's kin (as `withPool`
+  finds them) are deleted, except gear and the family's weapon modes (with their `weaponKin`), whichever carrier's
+  Trigger answered (a staff's Fireball gives the same staff as its attack), which lose every rule
+  and their `magical` tag, and gear's `flags.wildpath.grants` empties so it brings no Actions again. `keepAttack: true`
+  (only on `nonmagical`) keeps their `Modifier` rules whose domains are only `attack` and `damage`, and the `magical`
+  tag ("retains its +2 bonus to attack rolls and damage rolls but loses all other properties"). Each is one chat line
+  (`WILDPATH.ITEM.Recharged`, `WILDPATH.ITEM.Nonmagical`). shortcut: gear's kept weapon attack is not among its grants,
+  so it is lost once the gear changes hands.
 - **Gates.** The row reaches creatures as a condition row does (`conditionEffectTargetsForRequest`) and passes the same
   per-creature checks (`effectEntrySkip`: `maxSize`, `whenDamaged`, a draw's `metadata.targetRefs`), so
   `saveOutcomePolicy`, `checkOutcomePolicy`, `whenDamaged`, `maxSize` and a draw's `keepEffect` (a d20 keeping
