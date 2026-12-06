@@ -364,10 +364,16 @@
             ]
           },
           "range": {
-            "type": "self"
+            "type": "ranged",
+            "normal": {
+              "value": 5,
+              "unit": "ft"
+            }
           },
           "targeting": {
-            "type": "self"
+            "type": "single",
+            "required": true,
+            "count": 1
           },
           "effects": [
             {
@@ -414,7 +420,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand"
+            ]
           }
         }
       }
@@ -496,7 +504,9 @@
         "challenge": 7
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Protection: reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand"
+        ]
       }
     }
   }

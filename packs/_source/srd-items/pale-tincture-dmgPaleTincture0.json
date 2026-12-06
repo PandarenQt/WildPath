@@ -51,7 +51,7 @@
           "damageType": "poison",
           "provenance": "additional",
           "saveOutcomePolicy": {
-            "success": "half",
+            "success": "none",
             "failure": "full"
           }
         }

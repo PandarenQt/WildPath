@@ -1944,3 +1944,60 @@ test("a made-from weapon's once-a-dawn reroll and a gear's set natural are test 
   assert.equal(unlimited.items.some(item => item.flags.wildpath.testOffer), false);
   assert.ok(unlimited.notes.some(note => note.startsWith("\"Forgo Roll\" is passive or triggered")));
 });
+
+// Session audit: what a save deals and gives on its own text where dnd5e's data disagrees, and two targets dnd5e leaves wide.
+test("a save's success follows its text: \"Success: Half damage\" halves, \"succeed ... or take\" with no half deals none", () => {
+  const saving = (text, onSave) => actions(convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "12"}}, damage: {onSave, parts: [{number: 3, denomination: 6, types: ["acid"]}]}})}})))[0]
+    .system.definition.damage[0].saveOutcomePolicy;
+  assert.deepEqual(saving("Dexterity Saving Throw: DC 12. Failure: 10 (3d6) Acid damage. Success: Half damage.", "none"), {success: "half", failure: "full"});
+  assert.deepEqual(saving("A creature must succeed on a DC 16 Constitution saving throw or take 3 (1d6) Poison damage.", "half"), {success: "none", failure: "full"});
+  assert.deepEqual(saving("Each creature makes a DC 12 Dexterity saving throw, taking 3d6 Acid damage on a failed save or half as much on a success.", "half"),
+    {success: "half", failure: "full"}, "its text halves");
+  assert.deepEqual(saving("A creature must succeed on a DC 16 Constitution saving throw or take 3 (1d6) Poison damage. A second saving throw ends it.", "half"),
+    {success: "half", failure: "full"}, "two saves: dnd5e's word stands");
+});
+
+test("an engulfed target's damage on its creature's turns and its bar on Verbal spells are noted by hand, unless a damage activity carries the damage", () => {
+  const text = "<p>Failure: 10 (3d6) Acid damage, and the target is engulfed. An engulfed target can't cast spells with a Verbal component, has the"
+    + " Restrained condition, and takes 10 (3d6) Acid damage at the start of each of the cube's turns. Success: Half damage.</p>";
+  const save = activity("save", {save: {ability: "dex", dc: {formula: "12"}}, damage: {onSave: "none", parts: [{number: 3, denomination: 6, types: ["acid"]}]}});
+  const engulf = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save}}));
+  assert.ok(engulf.notes.includes("save: the damage the target takes at the start of each of its creature's turns is by hand"));
+  assert.ok(engulf.notes.includes("save: \"can't cast spells with a Verbal component\" is by hand"));
+  const carried = convertItem(doc("feat", "Test Engulf", "test-engulf", {description: {value: text}, activities: {a: save,
+    b: activity("damage", {_id: "actturn", activation: {type: "", override: false}, damage: {parts: [{number: 3, denomination: 6, types: ["acid"]}]}})}}));
+  assert.ok(!carried.notes.some(note => note.includes("start of each of its creature's turns")), "its own damage activity carries it");
+});
+
+test("an untimed condition a save's failure times in words lasts that long (a Sea Hag's Vile Appearance)", () => {
+  const frightened = text => actions(convertItem(doc("feat", "Test Glare", "test-glare", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {save: {ability: "wis", dc: {formula: "11"}}, effects: [{_id: "frightened", onSave: false}]})}},
+  [{_id: "frightened", name: "Frightened", statuses: ["frightened"]}])))[0].system.definition.effects.find(effect => effect.conditionId === "frightened");
+  assert.deepEqual(frightened("Wisdom Saving Throw: DC 11. Failure: The target has the Frightened condition until the start of its next turn.").duration,
+    {value: 1, units: "rounds", expiry: "turnStart"});
+  assert.equal(frightened("Wisdom Saving Throw: DC 11. Failure: The target has the Frightened condition.").duration, undefined);
+});
+
+test("a reaction for another creature hit near it targets that creature, not itself (a Shield Guardian's Protection)", () => {
+  const protection = condition => actions(convertItem(doc("feat", "Test Protection", "test-protection", {description: {value: "<p>The wearer gains a +5 bonus to AC.</p>"},
+    activities: {a: activity("utility", {activation: {type: "reaction", condition, override: false}, range: {units: "self", override: false},
+      effects: [{_id: "protected"}]})}}, [{_id: "protected", name: "Protected", changes: [{key: "system.attributes.ac.bonus", mode: 2, value: "5"}],
+    duration: {value: 1, units: "turns", expiry: "turnStart"}}])))[0];
+  const guarded = protection("An attack roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian");
+  assert.deepEqual([guarded.system.definition.range, guarded.system.definition.targeting],
+    [{type: "ranged", normal: {value: 5, unit: "ft"}}, {type: "single", required: true, count: 1}]);
+  valid(guarded);
+  assert.deepEqual(protection("An attack roll hits the guardian").system.definition.targeting, {type: "self"});
+});
+
+test("\"One creature of your choice in the Line\" is one creature in the area (a Decanter of Endless Water's Geyser)", () => {
+  const geyser = text => actions(convertItem(doc("feat", "Test Geyser", "test-geyser", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("save", {range: {units: "self", override: false}, target: {override: false, template: {type: "line", size: "30", width: "1", units: "ft"}, affects: {}},
+      save: {ability: "str", dc: {formula: "13"}}, damage: {onSave: "none", parts: [{number: 1, denomination: 4, types: ["bludgeoning"]}]}})}})))[0].system.definition.targeting;
+  assert.deepEqual(geyser("Water gushes in a 30-foot Line. One creature of your choice in the Line must succeed on a DC 13 Strength saving throw or take 1d4 Bludgeoning damage."),
+    {type: "area", count: 1, refinementPolicy: {requiresSelection: true}});
+  assert.deepEqual(geyser("Each creature in the 30-foot Line must succeed on a DC 13 Strength saving throw or take 1d4 Bludgeoning damage."), {type: "area"});
+  assert.deepEqual(geyser("Each creature of your choice in the Line makes a saving throw. One creature of your choice in that area regains 1d4 Hit Points.").count,
+    undefined, "Land's Aid's heal is not its save's count");
+});

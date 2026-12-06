@@ -449,7 +449,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "save: \"can't cast spells with a Verbal component\" is by hand"
+            ]
           }
         }
       }
@@ -560,7 +562,9 @@
         "challenge": 6
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Vortex: save: \"can't cast spells with a Verbal component\" is by hand"
+        ]
       }
     }
   }

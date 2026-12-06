@@ -3211,7 +3211,9 @@ function rangeOf({activity, system, document, attack}) {
 }
 
 /** "Each creature of your choice in a 5-foot-radius Sphere" (Sleep, Land's Aid), "... within 30 feet of you" (Pipes of Haunting). */
-const ONE_IN_AREA = /\bchoose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)\b/iu;
+// "One creature of your choice in the Line" (a Decanter of Endless Water's Geyser) too; not "in that area", which Land's
+// Aid's heal says beside its save on each creature of its choice.
+const ONE_IN_AREA = /\b(?:choose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)|one creature of your choice in the (?:Line|Cone|Cube|Sphere|Cylinder))\b/iu;
 const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)/iu;
 /** "itself and each creature of your choice within 10 feet of it" (targetingOf): its user among the creatures near it. */
 const SELF_AND_CHOSEN = /\b(?:itself|yourself|you) and each creature of (?:your|its) choice within (\d+) feet of (?:it|you)\b/iu;
@@ -3619,6 +3621,17 @@ const TEMPLATE_TYPES = new Set(["sphere", "cone", "line", "cube", "cylinder", "r
 /** A legacy save's text halving its damage ("half as much damage", "half the damage"); not another half ("fly up to half its
  * flying speed", a legacy Wing Attack's). */
 const LEGACY_HALF = /\bhalf (?:as much|(?:of )?(?:the |that |this |its )?damage)\b/iu;
+/**
+ * What a successful save deals, by the activity's text where it has one saving throw and dnd5e's onSave disagrees with
+ * it: "Success: Half damage" (a Gelatinous Cube's Engulf, onSave "none") halves; "must succeed on ... or take 1d6 Poison
+ * damage" with no half (Pale Tincture, onSave "half") deals none. Otherwise dnd5e's onSave.
+ */
+function textOnSave(text, onSave) {
+  if ( (text.match(/\bsaving throw\b/giu) ?? []).length !== 1 ) return onSave;
+  if ( (onSave === "none") && LEGACY_HALF.test(text) ) return "half";
+  if ( (onSave === "half") && !LEGACY_HALF.test(text) && /\bmust succeed on an? [^.]{0,60}?saving throw or take\b/iu.test(text) ) return "none";
+  return onSave;
+}
 
 /** Whether `html` links ("[[/item Psychic Blades]]") an Item named `name`, case aside. */
 export function linksOwnItem(name, html) {
@@ -13895,6 +13908,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( (definition.targeting?.type === "self") && (CREATURE_TARGETS.has(affected) || afterHit) && !["utility", "summon", "transform"].includes(activity.type)
     && ((activity.type !== "heal") || spell) )
     Object.assign(definition, {range: {type: "special"}, targeting: {type: "single", required: true, count: 1}});
+  // A reaction for another creature hit near it that dnd5e leaves at "self" (a Shield Guardian's Protection: "An attack
+  // roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian"): that creature,
+  // within those feet; its being the one hit and the bonus against that attack are by hand.
+  const protects = (pick(activity, system, "activation").type === "reaction") && (definition.targeting?.type === "self")
+    ? /\bhits (?:the wearer|an? (?:ally|creature other than)) [^.]*?\bwithin (\d+) feet of\b/iu.exec(pick(activity, system, "activation").condition ?? "") : null;
+  if ( protects ) {
+    Object.assign(definition, {range: {type: "ranged", normal: {value: Number(protects[1]), unit: "ft"}}, targeting: {type: "single", required: true, count: 1}});
+    notes.push("reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand");
+  }
 
   if ( activity.type === "save" ) {
     const abilities = saveAbilitiesOf(document, activity);
@@ -14007,7 +14029,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // "takes 2d6 Cold damage and must succeed on a Strength saving throw or be pushed" (a Water Essence Shard's): its damage
   // is dealt whatever the save, though dnd5e may say none on a success.
   const always = /\btakes [^.]{0,60}? damage and must succeed on an? [^.]{0,60}?saving throw\b/iu.test(activityText(document, activity));
-  const onSave = ((activity.damage?.onSave === "none") && always) ? "full" : activity.damage?.onSave;
+  const onSave = ((activity.damage?.onSave === "none") && always) ? "full" : textOnSave(activityText(document, activity), activity.damage?.onSave);
   if ( definition.save && damage.length && (onSave === "half" || onSave === "none") ) {
     for ( const component of damage ) component.saveOutcomePolicy = {success: onSave, failure: "full"};
   }
@@ -14083,7 +14105,11 @@ function convertActivity({document, activity, system, spell, level, scales, note
       notes.push(`effect: ${status} is not a WildPath condition yet`);
     }
     // As long as its dnd5e effect says ("until the start of its next turn"); none lasts until it is ended.
-    const lasts = effect ? textBoundExpiry(effectDuration(effect.duration), plainText(document)) : null;
+    // An untimed dnd5e effect a save's failure times in words ("Failure: The target has the Frightened condition until
+    // the start of its next turn", a Sea Hag's Vile Appearance): that long, when the words name each of its conditions.
+    const worded = (effect && definition.save && !effectDuration(effect.duration)) ? failedSaveOutcome(document) : null;
+    const wordedLasts = (worded?.duration && known.every(status => worded.conditions.includes(CONDITION_MAP[status]))) ? worded.duration : null;
+    const lasts = effect ? (textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? wordedLasts) : null;
     const textual = (effect && !known.length && !statuses.length) ? failedSaveOutcome(document, {onHit: !definition.save}) : null;
     const textLasts = outcomeLasts(textual, lasts);
     // "Creatures in that area ... if Medium or smaller, have the Prone condition" (the Tarrasque): none bigger takes it.
@@ -14420,6 +14446,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // prepared, not where its Token stands, so one that depends on more than a condition is by hand.
   const healsOnlyIf = (activity.type === "save") ? /\bcan[’']t regain Hit Points unless\b[^.]*/u.exec(plainText(document))?.[0] : null;
   if ( healsOnlyIf ) notes.push(`save: "${healsOnlyIf}" is by hand`);
+  // What an engulfed target suffers while held (a Gelatinous Cube's Engulf): damage on its creature's turns when no damage
+  // activity of its own carries it (a Purple Worm's swallowed damage does), and a bar on Verbal spells, which nothing
+  // models yet.
+  const heldText = (activity.type === "save") ? lookupsRead(plainText(document)) : "";
+  if ( /\bdamage at the start of each of the (?!target)[^.,]{1,60}?'s turns\b/iu.test(heldText)
+    && !Object.values(document.system?.activities ?? {}).some(entry => entry?.type === "damage") ) {
+    notes.push("save: the damage the target takes at the start of each of its creature's turns is by hand");
+  }
+  if ( /\bcan't cast spells with a Verbal component\b/iu.test(heldText) ) notes.push("save: \"can't cast spells with a Verbal component\" is by hand");
   if ( (groups.length > 1) && !settled ) definition.configuration = [...(definition.configuration ?? []),
     effectChoice(groups, effects.map(entry => entry.id), removal?.chooseOne ?? byHand?.chooseOne ?? choices?.chooseOne ?? "Effect")];
   // Its Hit Point maximum lowered as it lands (a Wraith's Life Drain, Harm), or every so often while its condition lasts

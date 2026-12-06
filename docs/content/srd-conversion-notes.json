@@ -392,6 +392,8 @@
   ],
   "Gelatinous Cube [mmGelatinousCube]": [
     "Transparent: \"check\" is passive or triggered (narrative): not automated",
+    "Engulf: save: the damage the target takes at the start of each of its creature's turns is by hand",
+    "Engulf: save: \"can't cast spells with a Verbal component\" is by hand",
     "Ooze Cube: occupancy: how many creatures fit inside it is by hand"
   ],
   "Gem [dmgDmtGem0000000]": [
@@ -511,6 +513,9 @@
   ],
   "Investment of the Chain Master [phbinvInvestment]": [
     "activation: 1 hour is not an action-economy cost"
+  ],
+  "Invisible Stalker [mmInvisibleStalk]": [
+    "Vortex: save: \"can't cast spells with a Verbal component\" is by hand"
   ],
   "Ioun Stone of Reserve [dmgReserveIounSt]": [
     "held spells: storing one spends an Action whatever its casting time and is not a cast (Counterspell, its components and \"when you cast\" effects are by hand); a creature other than its bearer casting a spell into it, and the spells it holds when found, are by hand"
@@ -871,6 +876,9 @@
   ],
   "Sending [phbsplSending000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
+  ],
+  "Shield Guardian [mmShieldGuardian]": [
+    "Protection: reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand"
   ],
   "Shield of the Cavalier [dmgShieldOfTheCa]": [
     "not automated (utility): using it spends its cost; its description says the rest"

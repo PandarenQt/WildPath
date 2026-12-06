@@ -48,7 +48,11 @@
           "id": "effect-1",
           "type": "condition",
           "conditionId": "paralyzed",
-          "saveOutcomePolicy": "failure"
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          }
         }
       ],
       "label": "Wand of Paralysis"

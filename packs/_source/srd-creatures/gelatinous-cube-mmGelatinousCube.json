@@ -135,7 +135,7 @@
                             "damageType": "acid",
                             "provenance": "additional",
                             "saveOutcomePolicy": {
-                              "success": "none",
+                              "success": "half",
                               "failure": "full"
                             }
                           }
@@ -379,7 +379,7 @@
               "damageType": "acid",
               "provenance": "additional",
               "saveOutcomePolicy": {
-                "success": "none",
+                "success": "half",
                 "failure": "full"
               }
             }
@@ -447,7 +447,10 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "save: the damage the target takes at the start of each of its creature's turns is by hand",
+              "save: \"can't cast spells with a Verbal component\" is by hand"
+            ]
           }
         }
       }
@@ -522,6 +525,8 @@
       "conversion": {
         "notes": [
           "Transparent: \"check\" is passive or triggered (narrative): not automated",
+          "Engulf: save: the damage the target takes at the start of each of its creature's turns is by hand",
+          "Engulf: save: \"can't cast spells with a Verbal component\" is by hand",
           "Ooze Cube: occupancy: how many creatures fit inside it is by hand"
         ]
       }

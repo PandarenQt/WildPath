@@ -648,7 +648,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gauntlets of Ogre Power | equipment24 | Gauntlets of Ogre Power (gear) | — |
 | Gaze of Two Minds | classes24 | Gaze of Two Minds (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Geas | spells24 | Geas (automated) | activation: 1 minute is not an action-economy cost |
-| Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Transparent: "check" is passive or triggered (narrative): not automated; Ooze Cube: occupancy: how many creatures fit inside it is by hand |
+| Gelatinous Cube | actors24 | Gelatinous Cube (5 items) | Transparent: "check" is passive or triggered (narrative): not automated; Engulf: save: the damage the target takes at the start of each of its creature's turns is by hand; Engulf: save: "can't cast spells with a Verbal component" is by hand; Ooze Cube: occupancy: how many creatures fit inside it is by hand |
 | Gem | equipment24 | Gem (gear) | "Card Effect: Jewelry" is passive or triggered (narrative): not automated; "Card Effect: Gems" is passive or triggered (narrative): not automated |
 | Gem of Brightness | equipment24 | Gem of Brightness (gear), Gem of Brightness (First Command Word) (automated), Gem of Brightness (Second Command Word) (automated), Gem of Brightness (Third Command Word) (automated) | — |
 | Gem of Seeing | equipment24 | Gem of Seeing (gear), Gem of Seeing (automated) | — |
@@ -856,7 +856,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Investment of the Chain Master | classes24 | Investment of the Chain Master (Find Familiar with Flight) (automated), Investment of the Chain Master (Find Familiar with Swimming) (automated), Investment of the Chain Master (Invest with Resistance) (automated) | activation: 1 hour is not an action-economy cost |
 | Invisibility | spells24 | Invisibility (automated) | — |
 | Invisible Sensor | actors24 | Invisible Sensor (0 items) | — |
-| Invisible Stalker | actors24 | Invisible Stalker (6 items) | — |
+| Invisible Stalker | actors24 | Invisible Stalker (6 items) | Vortex: save: "can't cast spells with a Verbal component" is by hand |
 | Ioun Stone | equipment24 | Ioun Stone (gear) | — |
 | Ioun Stone of Absorption | equipment24 | Ioun Stone of Absorption (gear), Ioun Stone of Absorption (automated) | — |
 | Ioun Stone of Agility | equipment24 | Ioun Stone of Agility (gear) | — |
@@ -1354,7 +1354,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Shawm | equipment24 | Shawm (gear), Shawm (Play a Known Tune) (automated), Shawm (Improvise a Song) (automated) | — |
 | Shield | equipment24 | Shield (gear) | — |
 | Shield | spells24 | Shield (automated) | — |
-| Shield Guardian | actors24 | Shield Guardian (7 items) | — |
+| Shield Guardian | actors24 | Shield Guardian (7 items) | Protection: reaction: the creature it protects being the one hit, and its bonus against that attack, are by hand |
 | Shield of Faith | spells24 | Shield of Faith (automated) | — |
 | Shield of Missile Attraction | equipment24 | Shield of Missile Attraction (gear) | — |
 | Shield of the Cavalier | equipment24 | Shield of the Cavalier (gear), Shield of the Cavalier (Forceful Bash) (automated), Shield of the Cavalier (Protective Field) (manual) | not automated (utility): using it spends its cost; its description says the rest |
