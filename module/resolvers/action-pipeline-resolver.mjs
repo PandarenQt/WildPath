@@ -3733,7 +3733,9 @@ function createEffectStage() {
         durationOf,
         // A row's predicate reads its creature as it is now: nothing this Action does is committed before this stage ends.
         stateOf: target => {
-          const actor = actorForTarget(services.targetActors, target);
+          // Its lookup refs (a user's scene-less Token ref) first, else its Actor's own keys (`actor:<id>`).
+          const actor = (services.targetActors ? resolveTargetLookupValue(services.targetActors, target) : null)
+            ?? actorForTarget(services.targetActors, target);
           return actor ? relatedContext(actor) : null;
         }
       });
