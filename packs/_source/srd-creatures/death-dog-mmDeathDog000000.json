@@ -251,9 +251,6 @@
                 "holdsRests": [
                   "resources.health.max"
                 ]
-              },
-              "predicate": {
-                "missingCondition": "poisoned"
               }
             },
             {
@@ -344,10 +341,7 @@
                     }
                   }
                 }
-              ],
-              "predicate": {
-                "missingCondition": "poisoned"
-              }
+              ]
             },
             {
               "id": "effect-3",
