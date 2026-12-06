@@ -3584,6 +3584,12 @@ const TEMPLATE_TYPES = new Set(["sphere", "cone", "line", "cube", "cylinder", "r
  * flying speed", a legacy Wing Attack's). */
 const LEGACY_HALF = /\bhalf (?:as much|(?:of )?(?:the |that |this |its )?damage)\b/iu;
 
+/** Whether `html` links ("[[/item Psychic Blades]]") an Item named `name`, case aside. */
+export function linksOwnItem(name, html) {
+  const own = String(name ?? "").trim().toLowerCase();
+  return !!own && [...String(html ?? "").matchAll(/\[\[\/item\s+([^\]]+?)\s*\]\]/gu)].some(([, linked]) => linked.toLowerCase() === own);
+}
+
 /**
  * An item in dnd5e's older data (before activities, dnd5e 3.x and earlier, as 2014 modules store it) in the shape the
  * converter reads: one activity from its action type, damage parts from their formulas, uses, Recharge, the template,
@@ -3597,11 +3603,15 @@ export function upgradeLegacy(document) {
   if ( system.activities || (system.actionType === undefined) ) return document;
   const upgraded = structuredClone(document);
   const s = upgraded.system;
+  // A bare activation whose text links an Item of its own name (a subclass's feature beside the weapon Item it grants)
+  // leaves its use to that Item, so this copy is passive rather than a second, empty Action.
+  const deferred = !system.actionType && linksOwnItem(document.name, String(system.description?.value ?? ""));
   // A legacy copy of an enchanting spell (a stat block's Magic Weapon) enchants, as the 2024 spell's activity does.
   const [type, attackType, classification] = ((document.type === "spell") && ENCHANTS[identifierOf(document)]) ? ["enchant"]
-    : (LEGACY_ACTIONS[system.actionType] ?? ((system.activation?.type || (document.type === "tool")) ? ["utility"] : []));
-  const parts = (system.damage?.parts ?? []).map(([formula, damageType]) => ({custom: {enabled: true, formula: String(formula ?? "")},
-    types: damageType ? [damageType] : []}));
+    : (LEGACY_ACTIONS[system.actionType] ?? (((system.activation?.type && !deferred) || (document.type === "tool")) ? ["utility"] : []));
+  // A blank part (`["", ""]`, an unfilled stub) deals nothing.
+  const parts = (system.damage?.parts ?? []).filter(([formula]) => String(formula ?? "").trim()).map(([formula, damageType]) => ({
+    custom: {enabled: true, formula: String(formula)}, types: damageType ? [damageType] : []}));
   s.activation = {...(system.activation ?? {}), value: system.activation?.cost ?? system.activation?.value ?? null};
   if ( system.properties && !Array.isArray(system.properties) ) {
     s.properties = Object.entries(system.properties).filter(([, on]) => on).map(([key]) => key);

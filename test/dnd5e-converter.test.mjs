@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, moveAreaDefinition, isSrd2024, nameIndex,
+import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, moveAreaDefinition, isSrd2024, nameIndex,
   blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
@@ -537,6 +537,29 @@ test("older dnd5e data (2014 modules, before activities) converts like the curre
   assert.deepEqual(Object.values(bonusClimb.system.activities).map(entry => entry.type), ["utility"]);
   const tool = upgradeLegacy({_id: "legacyTool000001", name: "Tools", type: "tool", effects: [], system: {...legacy, actionType: ""}});
   assert.deepEqual(Object.values(tool.system.activities).map(entry => entry.type), ["utility"]);
+
+  // A feature whose text links an Item of its own name (a subclass also grants that weapon Item) is passive, its use
+  // being that Item's; its blank damage stub (`["", ""]`) is no damage and no note (gap read-feature-weapon).
+  assertReads(text => linksOwnItem("Spirit Lance", text) || null, {
+    reads: [{text: "<p>You call up a [[/item Spirit Lance]]{spirit lance} and attack with it.</p>", expected: true},
+      {text: "<p>Make the attack with your [[/item spirit lance ]].</p>", expected: true}],
+    misses: [{name: "another Item", text: "<p>You call up a [[/item Spirit Bow]]{spirit bow}.</p>"},
+      {name: "no link", text: "<p>You call up a spirit lance and attack with it.</p>"},
+      {name: "a link by id", text: "<p>You call up a [[/item .lanceItem000001]]{spirit lance}.</p>"}]});
+  const lanceText = {value: "<p>When you take the Attack action, you can call up a [[/item Spirit Lance]]{spirit lance} and attack with it.</p>"};
+  const lance = {_id: "legacyLanceFeat1", name: "Spirit Lance", type: "feat", effects: [], system: {...legacy, description: lanceText,
+    actionType: "", activation: {type: "action", cost: 1, condition: ""}, range: {value: 60, units: "ft"}, uses: {value: null, max: "", per: null},
+    damage: {parts: [["", ""]]}}};
+  assert.deepEqual(upgradeLegacy(lance).system.activities, {});
+  const lanceResult = convertItem(lance, own);
+  assert.deepEqual([lanceResult.items.map(item => item.type), lanceResult.notes], [["feature"], []]);
+  // Without the link it stays a utility Action, though its blank stub still adds no damage note.
+  const unlinked = convertItem({...lance, system: {...lance.system, description: {value: "<p>You call up a spirit lance.</p>"}}}, own);
+  assert.deepEqual([unlinked.items.map(item => item.type), unlinked.notes.filter(note => /custom formula/.test(note))], [["action"], []]);
+  assert.ok(unlinked.notes.some(note => note.startsWith("not automated (utility")));
+  // A blank stub beside a real part leaves the real part.
+  const stubbed = upgradeLegacy({...claw, system: {...claw.system, damage: {parts: [["1d8 + @mod", "slashing"], ["", ""], ["1d6", "poison"]]}}});
+  assert.deepEqual(stubbed.system.activities.legacy.damage.parts.map(part => part.custom.formula), ["1d6"]);
 });
 
 test("an effect with its own changes becomes a custom effect with the rules they map to, and its duration (G3)", async () => {
