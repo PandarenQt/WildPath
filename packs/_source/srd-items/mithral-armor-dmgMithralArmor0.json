@@ -39,6 +39,9 @@
             "kinds": [
               "medium",
               "heavy"
+            ],
+            "notBases": [
+              "hide-armor"
             ]
           }
         }

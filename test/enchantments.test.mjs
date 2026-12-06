@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {enchantEffectFor, enchantmentsPastLimit} from "../module/adapters/foundry-v14-enchantments.mjs";
 import {attunedCount, hostedRules, itemEffectSuppressed, unattunedOnArrival} from "../module/helpers/effect-sources.mjs";
-import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
+import {actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 test("an enchantment's effect by level, and how many of its creator's oldest end past its limit", () => {
   const effects = [{name: "+1", level: {max: 9, class: "artificer"}, ruleElements: []}, {name: "+2", level: {min: 10, class: "artificer"}, ruleElements: []}];
@@ -42,6 +42,28 @@ test("an enchantment's Item choice: its creature's own gear of the kinds it suit
   assert.deepEqual(options(["armor", "shield"]), ["plate", "padded", "board"]);
   assert.deepEqual(options(["medium", "heavy"]), ["plate"], "armor of a category (Mithral's Medium or Heavy): no Light, no Shield");
   assert.deepEqual(options([]), ["sword", "dagger", "plate", "padded", "board", "rope"], "any Item");
+});
+
+test("a gear choice's notBases leaves out armor of those base items (Mithral's Except Hide Armor), and is validated", () => {
+  const base = identifier => ({wildpath: {source: {identifier}}});
+  const items = [
+    {id: "hide", type: "gear", name: "Hide Armor", system: {armor: "medium"}, flags: base("hide-armor")},
+    {id: "chain", type: "gear", name: "Chain Mail", system: {armor: "heavy"}, flags: base("chain-mail")},
+    {id: "home", type: "gear", name: "Homemade Hauberk", system: {armor: "medium"}}
+  ];
+  const definition = optionsFrom => ({schemaVersion: 1, id: "action:mithral", label: "Mithral", costs: {allOf: []}, targeting: {type: "self"},
+    configuration: [{id: "item", type: "select-one", label: "Item", required: true, options: [], optionsFrom}]});
+  const options = optionsFrom => actionDefinitionFromItem({type: "action", actor: {items}, system: {definition: definition(optionsFrom)}})
+    .definition.configuration[0].options.map(option => option.value);
+  assert.deepEqual(options({type: "gear", kinds: ["medium", "heavy"], notBases: ["hide-armor"]}), ["chain", "home"],
+    "Hide left out; Chain Mail and an Item with no base identifier offered");
+  assert.deepEqual(options({type: "gear", kinds: ["medium", "heavy"]}), ["hide", "chain", "home"], "without the field, as before");
+  assert.equal(validateActionDefinition(definition({type: "gear", kinds: ["medium"], notBases: ["hide-armor"]})).ok, true);
+  for ( const notBases of ["hide-armor", [""], [3]] ) {
+    const result = validateActionDefinition(definition({type: "gear", kinds: ["medium"], notBases}));
+    assert.equal(result.ok, false, JSON.stringify(notBases));
+    assert.ok(result.errors.some(entry => entry.path === "configuration.0.optionsFrom.notBases"), JSON.stringify(result.errors));
+  }
 });
 
 test("a nonmagical weapon only (optionsFrom.magical: false): no magic item's, bound or for a while magic weapon (Q45, Q109)", () => {

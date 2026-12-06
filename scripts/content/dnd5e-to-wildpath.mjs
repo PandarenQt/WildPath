@@ -1258,7 +1258,7 @@ export function enchantmentDrops(changes) {
 /**
  * The armor categories an armor enchantment suits (gear `kinds`: ownGear), when narrower than any armor: its activity's
  * `restrictions.categories`, else its subtitle's "Armor (Any Medium or Heavy, ...)" (Mithral and Adamantine Armor).
- * Null for any armor. shortcut: "Except Hide Armor" is not read (Hide has no Strength or Stealth drawback to drop).
+ * Null for any armor.
  */
 export function armorCategories(document, restrictions) {
   const all = ["light", "medium", "heavy"];
@@ -1266,6 +1266,15 @@ export function armorCategories(document, restrictions) {
   const subtitle = /^\s*Armor \(Any ([^)]+)/iu.exec(paragraphsOf(document)[0] ?? "")?.[1] ?? "";
   const categories = listed.length ? listed : all.filter(category => new RegExp(`\\b${category}\\b`, "iu").test(subtitle));
   return (categories.length && (categories.length < all.length)) ? categories : null;
+}
+
+/**
+ * The base armors an armor enchantment's subtitle leaves out, "Armor (Any Medium or Heavy, Except Hide Armor)" (Mithral
+ * Armor): their identifiers (`["hide-armor"]`), a `gear` choice's `notBases`. Null without an except clause.
+ */
+export function exceptedArmor(document) {
+  const except = /^\s*Armor \(Any [^)]*?,\s*Except ([^)]+)\)/iu.exec(paragraphsOf(document)[0] ?? "")?.[1];
+  return except ? except.split(/\s*(?:,|\bor\b|\band\b)\s*/iu).filter(Boolean).map(slugify) : null;
 }
 
 /**
@@ -1682,6 +1691,7 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
       ? (armorCategories(document, activity.restrictions) ?? ["armor"]) : null) : null;
   const kinds = ((activity.restrictions?.type === "weapon") || (document.type === "weapon")) ? ["weapon"]
     : named ?? (effects.some(effect => effect.ruleElements.some(rule => rule.data?.domains?.includes("defense.ac"))) ? ["armor", "shield"] : []);
+  const notBases = named ? exceptedArmor(document) : null;
   // Several with no level between them are a choice of one (+1, +2 or +3; Acid or Fire Resistance), by its index.
   const choose = (effects.length > 1) && !(raised && (effects.length === 2));
   const limited = (activity.consumption?.targets ?? []).find(target => (target.type === "itemUses") && target.target);
@@ -1692,7 +1702,7 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
     // A magic piece of ammunition is one piece: binding it onto a stack uses it up (destroysOwn), so it binds once.
     ...(AMMO_ENCHANT(document) ? {effects: [...(definition.effects ?? []), destroysOwn()]} : {}),
     configuration: [...(definition.configuration ?? []), {id: "item", type: "select-one", label: "Item", required: true, options: [],
-      optionsFrom: {type: "gear", kinds, ...nonmagical(document)}},
+      optionsFrom: {type: "gear", kinds, ...nonmagical(document), ...(notBases ? {notBases} : {})}},
     // Each option its tier's rarity, which the gear granting it picks once the GM sets the gear's (Q44, withGrantedRarity).
     ...(choose ? [{id: "enchantment", type: "option", label: document.name, required: true,
       options: effects.map((effect, index) => ({id: String(index), label: effect.name, value: String(index),

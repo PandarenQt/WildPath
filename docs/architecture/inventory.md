@@ -259,7 +259,9 @@ An Action with `enchant` puts an effect on one of its creature's Items: an Artif
 the local book module.
 - **Choosing the Item.** Its configuration has a `gear` choice (`optionsFrom: {type: "gear", kinds}`). It lists the
   creature's weapons (gear granting an attack, or a weapon that is its own attack Action, as an SRD Dagger is), armor
-  (or armor of a category: `light`, `medium`, `heavy`), Shields, or any of these.
+  (or armor of a category: `light`, `medium`, `heavy`), Shields, or any of these. `notBases` (a list of base item
+  identifiers, the Item's `flags.wildpath.source.identifier`) leaves those out: Mithral Armor's `["hide-armor"]`. An
+  Item with no base identifier (one made in the world) is still offered.
 - **The effect.** The active GM creates it on that Item once the Action completes
   (`adapters/foundry-v14-enchantments.mts`).
   - It is `transfer: true`, so whoever holds the Item has its rules. A copy given to another creature keeps them.
@@ -337,7 +339,7 @@ the local book module.
     Armor binds one armor (limit 1) and drops its Strength speed penalty and Stealth Disadvantage. shortcut: its other
     riders (Radiant Weapon's reaction) and the new name are by hand. Its "Any Medium or Heavy" is its gear choice's
     `kinds: ["medium", "heavy"]` (`armorCategories`: an armor category a `gear` choice may name, beside `armor`); its
-    "except Hide Armor" is not narrowed (Hide has no drawback to drop).
+    "Except Hide Armor" is `notBases: ["hide-armor"]` (`exceptedArmor`, 2026-12-06).
     Attunement is read (below).
   - A magic item made from a base item is a template too (2026-11-14), when dnd5e leaves its enchant no activation and it
     is no restatement of the document (`restatesItself`: Dwarven Plate): one enchant whose `riders.activity` names every

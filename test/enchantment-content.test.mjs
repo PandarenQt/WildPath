@@ -15,7 +15,7 @@ const {validateActionDefinition} = await import("../module/helpers/action-defini
 const {createFoundryEnchantments} = await import("../module/adapters/foundry-v14-enchantments.mjs");
 const {requiresContext} = await import("../module/helpers/combat.mjs");
 const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-const {armorCategories, enchantmentDrops} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+const {armorCategories, enchantmentDrops, exceptedArmor} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
 
 const srd = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${name}`, "utf8"));
 const MITHRAL_DROPS = [{type: "Modifier", domain: "speed"}, {type: "RollMode", domain: "check.stealth"}];
@@ -126,7 +126,7 @@ test("the SRD Mithral Armor binds a creature's armor and drops its drawbacks", (
   const validated = validateActionDefinition(action.system.definition);
   assert.equal(validated.ok, true, JSON.stringify(validated.errors));
   const {enchant, configuration} = validated.definition;
-  assert.deepEqual(configuration.find(choice => choice.id === enchant.choiceId).optionsFrom, {type: "gear", kinds: ["medium", "heavy"]});
+  assert.deepEqual(configuration.find(choice => choice.id === enchant.choiceId).optionsFrom, {type: "gear", kinds: ["medium", "heavy"], notBases: ["hide-armor"]});
   assert.deepEqual(enchant.effects.map(effect => [effect.ruleElements, effect.dropsRules]), [[[], MITHRAL_DROPS]]);
   assert.deepEqual(enchant.limit, {type: "constant", value: 1}, "one armor at a time");
   assert.deepEqual(action.system.definition.costs, {allOf: [{capability: "action", amount: 1}]}, "it still costs its Action");
@@ -213,4 +213,16 @@ test("armorCategories reads an armor enchantment's narrower categories, and noth
     {text: "Wondrous Item, Uncommon"}
   ]});
   assert.deepEqual(armorCategories(item("Wondrous Item"), {categories: ["heavy", "shield"]}), ["heavy"], "restrictions.categories first");
+});
+
+test("exceptedArmor reads the base armors an armor enchantment's subtitle leaves out", () => {
+  const item = subtitle => ({system: {description: {value: `<p><em>${subtitle}</em></p><p>Text.</p>`}}});
+  assertReads(text => exceptedArmor(item(text)), {reads: [
+    {text: "Armor (Any Medium or Heavy, Except Hide Armor), Uncommon", expected: ["hide-armor"]},
+    {text: "Armor (Any Heavy, Except Ring Mail or Splint Armor), Rare", expected: ["ring-mail", "splint-armor"]}
+  ], misses: [
+    {text: "Armor (Any Medium or Heavy), Uncommon"},
+    {text: "Armor (Plate Armor), Legendary"},
+    {text: "Wondrous Item, Uncommon"}
+  ]});
 });

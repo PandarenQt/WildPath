@@ -354,6 +354,13 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   }
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
+  (definition.configuration ?? []).forEach((choice, index) => {
+    const notBases = choice?.optionsFrom?.notBases;
+    if ( (notBases != null) && !(Array.isArray(notBases) && notBases.every(base => (typeof base === "string") && base)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `configuration.${index}.optionsFrom.notBases`,
+        "notBases is a list of base item identifiers."));
+    }
+  });
   validateUses(definition, errors, options);
   validateTargetChoice(definition.targetChoice, errors);
   if ( definition.swap && ((definition.targeting?.type !== "single") || ((Number(definition.targeting.count) || 1) !== 1)) ) {
@@ -493,7 +500,9 @@ function withOwnWeapons(raw, actor) {
   const nonmagical = (choice, options, weaponOf=option => option.id) => ((choice.optionsFrom.magical === false)
     ? options.filter(option => !magicalItem(weaponOf(option), {items, attacks, actor, key})) : options);
   return {...raw, configuration: choices.map(choice => {
-    if ( choice?.optionsFrom?.type === "gear" ) return {...choice, options: nonmagical(choice, ownGear(items, attacks, choice.optionsFrom.kinds))};
+    if ( choice?.optionsFrom?.type === "gear" ) {
+      return {...choice, options: nonmagical(choice, ownGear(items, attacks, choice.optionsFrom.kinds, choice.optionsFrom.notBases))};
+    }
     if ( choice?.optionsFrom?.type !== "weapons" ) return choice;
     const {melee=false, bases=[], each=null, proficient=false} = choice.optionsFrom;
     const options = new Map();
@@ -687,9 +696,10 @@ function withGrantedRarity(raw, item) {
  * Its creature's Items of the given kinds, by Item id: what an Item enchantment (an infusion) may pick. `weapon`: each
  * weapon, as its attack names it (`weapon:<id>`: the gear granting the attack, else the attack's own Action, as an SRD
  * Dagger is); `armor`, or armor of a category (`light`, `medium`, `heavy`: its `system.armor`); `shield`; none: any of
- * its gear and weapons.
+ * its gear and weapons. `notBases`: none whose base item identifier (`flags.wildpath.source.identifier`) it lists
+ * (Mithral Armor's `["hide-armor"]`).
  */
-function ownGear(items, attacks, kinds=[]) {
+function ownGear(items, attacks, kinds=[], notBases=[]) {
   const weapons = new Map();
   for ( const action of attacks ) {
     const id = action.flags?.wildpath?.grantedBy ?? action.id;
@@ -698,6 +708,7 @@ function ownGear(items, attacks, kinds=[]) {
   const kindOf = item => (weapons.has(item.id) ? "weapon" : (item.system?.armor === "shield") ? "shield" : item.system?.armor ? "armor" : "other");
   return [...new Set([...weapons.values(), ...items.filter(item => item.type === "gear")])]
     .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor)))
+    .filter(item => !notBases?.includes(item.flags?.wildpath?.source?.identifier))
     .map(item => ({id: item.id, value: item.id, label: item.name}));
 }
 
