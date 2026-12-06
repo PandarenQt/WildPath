@@ -1163,12 +1163,15 @@ function rollOutcomeRuleElement(ruleElement) {
   // `maximum` and `double`: on `healing.hitDie`, each Hit Point Die it spends heals its largest face unrolled, or twice
   // its healing (Potion of Vitality, Periapt of Wound Closure; hitDieOutcomes in spellcasting). `maximum` on `damage.*`:
   // its attack's own damage dice (not extra damage) are at their highest, unrolled (Sword of Sharpness against an object,
-  // `attack.targetType` "object").
+  // `attack.targetType` "object"). `damage-types` on `damage.*`: its attack's own damage parts may each deal one of
+  // `damageTypes` instead of their own, picked for each creature hit as an ExtraDamage's `damageTypes` are (Exceptional
+  // Training's Force on a Primal Companion beast's hits).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "critical-range", "minimum-natural", "no-advantage",
-    "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double"].includes(data.outcome) ) {
+    "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double", "damage-types"]
+    .includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, critical-range, minimum-natural, no-advantage, minimum-score, half-on-success, ignore-resistance, "
-      + "reroll-damage-die, critical-dice, maximum or double.");
+      + "reroll-damage-die, critical-dice, maximum, double or damage-types.");
   }
   const count = (data.count == null) ? 1 : Number(data.count);
   if ( (data.outcome === "reroll-damage-die") && !(Number.isInteger(count) && (count >= 1) && (count <= 10)) ) {
@@ -1183,8 +1186,8 @@ function rollOutcomeRuleElement(ruleElement) {
   }
   if ( !domains.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement requires domains.");
   const damageTypes = normalizeStrings(data.damageTypes);
-  if ( (data.outcome === "ignore-resistance") && !damageTypes.length ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "An ignore-resistance RollOutcome needs damageTypes.");
+  if ( ["ignore-resistance", "damage-types"].includes(data.outcome) && !damageTypes.length ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A${(data.outcome === "ignore-resistance") ? "n" : ""} ${data.outcome} RollOutcome needs damageTypes.`);
   }
   const threshold = Number(data.threshold);
   const widen = Number(data.widen);
@@ -1198,7 +1201,7 @@ function rollOutcomeRuleElement(ruleElement) {
   const thresholded = ["critical-range", "minimum-natural"].includes(data.outcome) && !widens;
   return success({
     rollOutcomes: [{id: data.id ?? ruleElement.id, outcome: data.outcome, domains, ...(thresholded ? {threshold} : {}), ...(widens ? {widen} : {}),
-      ...(["ignore-resistance", "reroll-damage-die", "critical-dice"].includes(data.outcome) ? {damageTypes} : {}),
+      ...(["ignore-resistance", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) ? {damageTypes} : {}),
       ...((data.outcome === "reroll-damage-die") ? {count, once: data.once ?? null} : {}),
       ...((data.outcome === "critical-dice") ? {dice} : {}),
       source: ruleElementSource(ruleElement),

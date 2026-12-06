@@ -332,7 +332,9 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const bestOfTwo = twice ? (((twice.spec.once === "turn") && turn) ? {once: {key: damageTwiceKey(twice.entry), turn}} : {}) : null;
   // An attack's damage dice rolled again (`reroll-damage-die`: Piercer's Puncture) and a Critical Hit's extra dice
   // (`critical-dice`), each only for damage of one of its types; a once-a-turn reroll already used this turn is left out.
-  const typed = outcome => !outcome.damageTypes?.length || components.some(entry => outcome.damageTypes.includes(entry.damageType));
+  // `damage-types` names the types its parts may deal instead, not the types it needs.
+  const typed = outcome => (outcome.outcome === "damage-types") || !outcome.damageTypes?.length
+    || components.some(entry => outcome.damageTypes.includes(entry.damageType));
   const outcomes = (attackDefinition && components.length) ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
     {item, context: {...context, tags: extraTags}}) ?? []).filter(typed) : [];
   const criticalDice = outcomes.filter(outcome => outcome.outcome === "critical-dice")
@@ -341,6 +343,8 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
     .map(outcome => ({count: outcome.count, ...(((outcome.once === "turn") && turn) ? {once: {key: onceKey(outcome), turn}} : {})}));
   // Its own damage dice at their highest, unrolled (`maximum`: Sword of Sharpness against an object).
   const maximumDice = outcomes.some(outcome => outcome.outcome === "maximum");
+  // The types its own damage may deal instead (`damage-types`: Exceptional Training's Force).
+  const damageTypeOptions = [...new Set(outcomes.filter(outcome => outcome.outcome === "damage-types").flatMap(outcome => outcome.damageTypes))];
   // Healing bonuses (`healing.spell`, `healing`), added once to its first component; their values see `context`
   // (`castLevel`: Disciple of Life).
   const healing = (definition?.healing ?? []).length ? (resolveActorStatisticModifier(actor,
@@ -348,11 +352,12 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
-      || criticalDice.length || rerollDice.length || maximumDice))
+      || criticalDice.length || rerollDice.length || maximumDice || damageTypeOptions.length))
       ? {modifierTotal, ...(modifierOneRoll ? {modifierOneRoll} : {}), ...(extraComponents.length ? {extraComponents} : {}), ...(replaced ? {baseExpression: replaced} : {}),
         // Dice at their highest are not rolled twice, so a once-a-turn Savage Attacker is not spent on them.
         ...(dieMinimums.length ? {dieMinimums} : {}), ...((bestOfTwo && !maximumDice) ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
-        ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {})} : null,
+        ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
+        ...(damageTypeOptions.length ? {damageTypeOptions} : {})} : null,
     ...(healing ? {healing: {modifierTotal: healing}} : {}),
     attack: statistic ? {
       statistic,

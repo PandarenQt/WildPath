@@ -763,6 +763,33 @@ test("a RollOutcome maximum on damage gated on an object target (Sword of Sharpn
   assert.deepEqual([own("object")?.maximumDice, own("humanoid")?.maximumDice], [true, undefined]);
 });
 
+test("a RollOutcome damage-types on an attack's damage (Exceptional Training's Force): its own parts may deal those types, its extras not", async () => {
+  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
+  const {validateRuleElementDefinition, collectRuleElementContributions} = await import("../module/helpers/rule-elements.mjs");
+  const rule = (data, predicate) => ({schemaVersion: 1, id: "trained", type: "RollOutcome", data: {outcome: "damage-types",
+    domains: ["damage.melee", "damage.ranged"], ...data}, ...(predicate ? {predicate} : {})});
+  const beast = rules => Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [], statuses: new Set(),
+    flags: {}, system: {}, allApplicableEffects: () => [], items: [{id: "f", uuid: "Actor.b.Item.f", type: "feature",
+      system: {active: true, modifiers: [], ruleElements: rules}}]});
+  const strike = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "bite", expression: {type: "dice", number: 1, faces: 8},
+    damageType: "piercing", provenance: "weapon-base"}]};
+  const damage = actionCombatStatistics(beast([rule({damageTypes: ["force"]})]), strike).damage;
+  assert.deepEqual(damage?.damageTypeOptions, ["force"], "not filtered out as a type its damage lacks");
+  const resolved = actionDefinitionToResolverInput({...strike, damage: [...strike.damage]}, {actorSystem: {},
+    damage: {...damage, extraComponents: [{id: "extra:fire", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire"}]}})
+    .damage.components;
+  assert.deepEqual(resolved.map(component => component.metadata?.damageTypeOptions ?? null), [["piercing", "force"], null],
+    "its own type first, then the option; the extra keeps its own");
+  assert.equal(actionCombatStatistics(beast([rule({damageTypes: ["force"]})]), {save: {ability: "agility"}, damage: strike.damage}).damage, null,
+    "a save's damage: no attack");
+  const own = actionDefinitionToResolverInput({...strike, damage: [{...strike.damage[0], damageType: "force"}]}, {actorSystem: {},
+    damage}).damage.components;
+  assert.equal(own[0].metadata?.damageTypeOptions, undefined, "already Force: nothing to pick");
+  assert.equal(collectRuleElementContributions({ruleElements: [rule({})]}).failures.length, 1, "damageTypes are required");
+  assert.equal(validateRuleElementDefinition(rule({damageTypes: ["force"]})).ok, true);
+});
+
 test("a save's roll modes: the caster's own on the saves it imposes (Magical Ambush), and marks the saver bears from it (Eldritch Strike)", async () => {
   const {saveRollModesFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");

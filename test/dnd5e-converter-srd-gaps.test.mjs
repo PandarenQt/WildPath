@@ -1593,6 +1593,37 @@ test("a controlled mount keeps its rider's turn, and a commanded summon's caster
   assert.deepEqual(actions(hound).map(item => item.name), ["test-hound (summon)", "test-hound (Move Hound)"], "an Action of its caster's stays");
 });
 
+// Synthetic wording in this project's own words, shaped as the PHB's Primal Companion row (gap cluster fw-companion).
+const COMMAND_TEXT = "In combat, the wolf acts during your turn. It moves and reacts on its own, but the only action it takes is the Dodge"
+  + " action unless you take a Bonus Action to command it to take another action.";
+
+test("a summon commanded with its summoner's Bonus Action: its Actions cost that Bonus Action, its Command is no Action, it keeps its summoner's turn", () => {
+  const companion = (text, extra={}) => convertItem(doc("feat", "Test Companion", "test-companion", {description: {value: `<p>${text}</p>`},
+    activities: {a: activity("summon", {profiles: [{count: "", uuid: "Compendium.dnd5e.actors24.Actor.wolf"}]}), ...extra}}),
+  {creatures: {wolf: "Compendium.wildpath.srd-creatures.Actor.wolf"}});
+  const summonOf = text => actions(companion(text))[0].system.definition.summon;
+  const BONUS = {allOf: [{capability: "bonus-action", amount: 1}]};
+  assertReads(text => summonOf(text).controllerCosts, {reads: [
+    {name: "a Bonus Action command", text: COMMAND_TEXT, expected: BONUS},
+    {name: "on its turn, used, a comma", text: "The only action it takes on its turn is the Dodge action, unless you use a bonus action on your"
+      + " turn to command it.", expected: BONUS}
+  ], misses: [
+    {name: "an action its summoner takes", text: COMMAND_TEXT.replace("a Bonus Action", "a Magic action")},
+    {name: "acting freely", text: "The wolf obeys your commands and takes its own turn."}
+  ]});
+  const commanded = companion(COMMAND_TEXT, {b: activity("utility", {_id: "actcommand", sort: 1, name: "Command",
+    activation: {type: "bonus", override: false}})});
+  assert.deepEqual(actions(commanded).map(item => item.name), ["Test Companion"], "the Command is the commanded Action's own cost");
+  const {summon} = actions(commanded)[0].system.definition;
+  assert.equal(summon.initiative, "summoner", "it acts during its summoner's turn");
+  valid(actions(commanded)[0]);
+  assert.ok(commanded.notes.some(note => note.startsWith("summon: its common actions (Dash, Help) need no command")));
+  const free = companion("The wolf obeys your commands.", {b: activity("utility", {_id: "actcommand", sort: 1, name: "Command",
+    activation: {type: "bonus", override: false}})});
+  assert.equal(actions(free).length, 2, "without the wording its Bonus Action use stays");
+  assert.equal(actions(free)[0].system.definition.summon.initiative, undefined);
+});
+
 test("match.saves: a class feature's summon matches its summoner's save DC too (Investment of the Chain Master)", () => {
   const feat = convertItem(doc("feat", "Test Chain", "test-chain", {activities: {a: activity("summon", {profiles: [{count: "",
     uuid: "Compendium.dnd5e.actors24.Actor.orb"}], match: {attacks: true, saves: true}})}}),

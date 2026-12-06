@@ -432,6 +432,51 @@ test("match.saves alone is applied as the summon appears (Guardian of Faith has 
   assert.deepEqual(updated.map(update => update["system.definition"].save.dc), [{value: 16}], "a fixed DC (a held spell's storer's)");
 });
 
+test("summon.controllerCosts: a commanded summon's Actions costing its Action also cost its controller that, as it appears (Primal Companion)", async () => {
+  const {createFoundrySummons, commandedActions} = await import("../module/adapters/foundry-v14-summons.mjs");
+  const cost = capability => ({allOf: [{capability, amount: 1}]});
+  const BONUS = cost("bonus-action");
+  const item = (id, costs, extra={}) => ({id, type: "action", system: {definition: {id: `action:${id}`, costs, ...extra}}});
+  const beast = {items: [item("strike", cost("action")), item("guard", cost("reaction")), item("rend", cost("action"), {controllerCosts: cost("action")}),
+    {id: "trait", type: "feature", system: {}}]};
+  assert.deepEqual(commandedActions(beast, BONUS), [{_id: "strike", "system.definition": {id: "action:strike", costs: cost("action"),
+    controllerCosts: BONUS}}], "its Action's only: not its reaction, nor one already its controller's, nor a feature");
+  assert.deepEqual(commandedActions(beast, null), []);
+  // A Multiattack's attack: its own Action way goes, so it is made only through the Multiattack its controller pays for.
+  const multi = {capability: "multiattack-claw", amount: 1};
+  const either = {anyOf: [[multi], [{capability: "action", amount: 1}]]};
+  const pack = {items: [item("multiattack", cost("action")), item("claw", either), item("free", {anyOf: [[multi], []]}),
+    item("heavy", {anyOf: [[{capability: "ammo", amount: 1}, {capability: "action", amount: 1}], [{capability: "action", amount: 1}]]})]};
+  assert.deepEqual(commandedActions(pack, BONUS), [
+    {_id: "multiattack", "system.definition": {id: "action:multiattack", costs: cost("action"), controllerCosts: BONUS}},
+    {_id: "claw", "system.definition": {id: "action:claw", costs: {anyOf: [[multi]]}}},
+    {_id: "heavy", "system.definition": {id: "action:heavy", costs: pack.items[3].system.definition.costs, controllerCosts: BONUS}}
+  ], "a Multiattack's attack loses its Action way; every way spending its Action is commanded; no Action way is left alone");
+  const tokens = new Map();
+  const updated = [];
+  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+    grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
+    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `g${i}`, parent: scene,
+      actor: {items: beast.items, updateEmbeddedDocuments: async (kind, list) => updated.push(...list)}}; tokens.set(token.id, token); return token; }),
+    deleteEmbeddedDocuments: async () => {}};
+  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
+  tokens.set("caster", casterToken);
+  const source = {uuid: "Actor.beast", getTokenDocument: async data => ({toObject: () => ({...data})})};
+  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
+    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.beast": source})[uuid] ?? null});
+  const summon = async spec => summons.afterResolution({options: {actor: {uuid: "Actor.ranger"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
+    actionDefinition: {id: "action:companion", label: "Companion", summon: {actorRef: "Actor.beast", count: 1, ...spec}}}});
+  await summon({controllerCosts: BONUS});
+  assert.deepEqual(updated.map(update => [update._id, update["system.definition"].controllerCosts]), [["strike", BONUS]]);
+  updated.length = 0;
+  await summon({});
+  assert.deepEqual(updated, [], "a summon not commanded pays for itself");
+  const definition = summon => ({schemaVersion: 1, id: "action:s", label: "S", costs: {allOf: []}, summon});
+  assert.equal(validateActionDefinition(definition({actorRef: "Actor.beast", controllerCosts: BONUS})).ok, true);
+  assert.equal(validateActionDefinition(definition({actorRef: "Actor.beast", controllerCosts: {allOf: [{amount: 1}]}})).ok, false,
+    "a cost shape: each needs its capability");
+});
+
 test("SummonRules: a summon's link keeps its Action's tags, by which its summoner's rules name it; empty or unknown rules give nothing", async () => {
   const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
   const {summonRulesFromRuleElements, validateRuleElementDefinition} = await import("../module/helpers/rule-elements.mjs");

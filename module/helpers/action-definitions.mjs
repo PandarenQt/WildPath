@@ -1023,9 +1023,16 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
   }
   // Its own dice at their highest, unrolled (`maximumDice`: Sword of Sharpness against an object); its extras are rolled.
   const maximized = index => (runtimeDamage?.maximumDice === true) && (index < own.length);
-  const components = resolved.map((component, index) => ((criticalDice.get(index) || maximized(index))
+  // The types its own parts may deal instead (`damageTypeOptions`: Exceptional Training's Force), its own type first, which
+  // the damage adjustment picks from for each creature (withChosenDamageTypes).
+  const typeOptions = (component, index) => {
+    const others = (index < own.length) ? normalizeArray(runtimeDamage?.damageTypeOptions).filter(type => type !== component.damageType) : [];
+    return others.length ? [component.damageType, ...others] : null;
+  };
+  const components = resolved.map((component, index) => ((criticalDice.get(index) || maximized(index) || typeOptions(component, index))
     ? {...component, metadata: {...(component.metadata ?? {}), ...(criticalDice.get(index) ? {criticalDice: criticalDice.get(index)} : {}),
-      ...(maximized(index) ? {maximized: true} : {})}} : component));
+      ...(maximized(index) ? {maximized: true} : {}),
+      ...(typeOptions(component, index) ? {damageTypeOptions: typeOptions(component, index)} : {})}} : component));
   return mergeResolverRequest({
     components,
     saveOutcomePolicy: firstDefined(definition.damage.map(component => component.outcomePolicy?.saveOutcomePolicy ?? component.saveOutcomePolicy)),
@@ -1360,6 +1367,8 @@ function validateSummon(summon, errors) {
   if ( (summon.initiative != null) && !["own", "summoner", "none"].includes(summon.initiative) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.initiative", "A summon's initiative is own, summoner or none."));
   }
+  // A commanded creature (a Primal Companion beast): what costs it its Action also costs its controller this, a cost shape.
+  if ( summon.controllerCosts != null ) validateCosts(summon.controllerCosts, errors, "summon.controllerCosts");
   // `leavesAtDeath`: its Tokens leave once it dies (a Simulacrum); `dispellable`: Dispel Magic ends it (default: lasting).
   for ( const key of ["uncontrolled", "leavesAtDeath", "dispellable"] ) {
     if ( (summon[key] != null) && (typeof summon[key] !== "boolean") ) {

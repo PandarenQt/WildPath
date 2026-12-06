@@ -3404,6 +3404,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // A die rolled as it gains a condition (conditionGainedRoll: a Flumph's Prone Deficiency): its passive activities' Trigger.
   const gainedRoll = conditionGainedRoll(document, activities);
   if ( gainedRoll ) initiativeRules.push(gainedRoll.rule);
+  // The other damage type its summons may deal is what it gives them (summonDamageTypes: Exceptional Training).
+  const summonTypes = summonDamageTypes(document);
+  if ( summonTypes ) initiativeRules.push(summonTypes);
   for ( const entry of gainedRoll?.folds ?? [] ) folded.add(entry);
   // Its hit offers' own move of their user (selfMoveOffer), added once beside the first.
   let selfMoved = false;
@@ -3428,7 +3431,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // A summon its caster commands "as a Bonus Action on your later turns" acts on its own turn with its own Action (Q32):
   // the spell's own Bonus Action use for it (Conjure Fey's Teleport and Attack) is its creature's Command, not a second cast
   // (Q99 (i) default).
-  const commanded = activities.some(entry => entry.type === "summon") && LATER_BONUS.test(plainText(document));
+  // So is a summon's Command its summoner pays with the commanded Action itself (COMMANDED_SUMMON: Primal Companion).
+  const commanded = activities.some(entry => entry.type === "summon")
+    && (LATER_BONUS.test(plainText(document)) || COMMANDED_SUMMON.test(plainText(document)));
   // One attack with the weapon used in its casting (weaponUse: True Strike): its rider attacks are that attack.
   const weaponUsed = weaponUse(document, activities);
   // A corpse's exit (a utility giving only Prone, beside corpseEscape's sentence) is its swallowed creature's Slip, not a use
@@ -3581,6 +3586,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( markDamage ) {
       initiativeRules.push(markDamage);
       if ( /\bcan use it twice\b/u.test(plainText(document)) ) allNotes.push("summon: its creature using that Action twice when commanded is by hand");
+      continue;
+    }
+    // dnd5e's enchantment adding that type to its creature's attack is that rule's (summonDamageTypes).
+    if ( summonTypes && (activity.type === "enchant") ) continue;
+    // A further action its creature takes when commanded (ALSO_COMMANDED) costs its summoner nothing more.
+    if ( (activity.type === "utility") && (activation === "bonus") && ALSO_COMMANDED.test(plainText(document)) ) {
+      allNotes.push("summon: the further action its creature takes with its own Bonus Action when commanded is by hand");
       continue;
     }
     // And a follow-up save a drawn row's counted repeat rolls itself (Prismatic Spray's Indigo Save: countedRowSave).
@@ -6808,6 +6820,13 @@ const MOVES_WITH_CASTER = /\bwhen you move on your turn, you can also move the \
 /** "As a Bonus Action on your later turns" (Spiritual Weapon), "On your later turns, you can take a Bonus Action" (Arcane Sword). */
 const LATER_BONUS = /\bBonus Action on your later turns\b|\bon your later turns, you can take a Bonus Action\b/iu;
 
+/**
+ * "The only action it takes is the Dodge action unless you take a Bonus Action to command it" (Primal Companion, a Steel
+ * Defender): its creature's Actions that cost its Action also cost its summoner's Bonus Action (`summon.controllerCosts`),
+ * so a Bonus Action use beside it for the command is no Action of its own.
+ */
+const COMMANDED_SUMMON = /\bthe only action it takes(?: on its turn)? is the Dodge action,? unless you (?:take|use) a Bonus Action(?: on your turn)? to command it\b/iu;
+
 /** The trigger Action a lasting area repeats from its own repeat (areaRepeat's, converted), at no cost. */
 function repeatAction(definition, document, repeat) {
   return {schemaVersion: 1, id: `${definition.id}:lasting`, label: definition.label ?? document.name, costs: {allOf: []},
@@ -8365,6 +8384,12 @@ const SUMMONING_FEATURES = Object.freeze({"primal-companion": "id:action:srd-pri
  */
 const SUMMON_MARK_DAMAGE = /\b[Tt]he first time each turn (?:it|the [A-Za-z][\w ]{0,30}?) hits a creature under the effect of your ([A-Z][\w’']*(?: [A-Z][\w’']*)*)(?: spell)?\s*,\s*(?:it|the [A-Za-z][\w ]{0,30}?) deals extra ([A-Z][a-z]+) damage (?:to the target )?equal to the bonus damage of that spell\b/u;
 
+/** A document's text with each link read as its label. */
+const linkedText = document => plainText(document).replace(/@UUID\[[^\]]*\]\{([^}]+)\}/gu, "$1");
+
+/** The summoning Action of "your <Feature> beast/creature/companion" in a text (SUMMONING_FEATURES), if any. */
+const featureSummons = text => SUMMONING_FEATURES[slugify(/\byour ([A-Z][\w’']*(?: [A-Z][\w’']*)*) (?:beast|creature|companion)\b/u.exec(text)?.[1] ?? "")];
+
 /**
  * A passive damage activity its creature's summons deal a creature bearing its own mark (SUMMON_MARK_DAMAGE), as a
  * `SummonRules` rule giving the creatures it summons (a spell its text says it casts, else SUMMONING_FEATURES) a
@@ -8374,13 +8399,12 @@ const SUMMON_MARK_DAMAGE = /\b[Tt]he first time each turn (?:it|the [A-Za-z][\w 
  */
 export function summonMarkDamage(document, activity, scales={}) {
   if ( (activity?.type !== "damage") || !["", "none", "special"].includes(activity.activation?.type ?? "") ) return null;
-  const text = plainText(document).replace(/@UUID\[[^\]]*\]\{([^}]+)\}/gu, "$1");
+  const text = linkedText(document);
   const match = SUMMON_MARK_DAMAGE.exec(text);
   const damageType = match?.[2].toLowerCase();
   if ( !match || !DAMAGE_TYPES.includes(damageType) ) return null;
   const cast = /\bcast ([A-Z][\w’']*(?: [A-Z][\w’']*)*)/u.exec(text)?.[1];
-  const feature = /\byour ([A-Z][\w’']*(?: [A-Z][\w’']*)*) (?:beast|creature|companion)\b/u.exec(text)?.[1];
-  const summons = cast ? `spell:${slugify(cast.replace(/['’]/g, ""))}` : SUMMONING_FEATURES[slugify(feature ?? "")];
+  const summons = cast ? `spell:${slugify(cast.replace(/['’]/g, ""))}` : featureSummons(text);
   const expression = partExpression(activity.damage?.parts?.[0], {spell: false, ability: null, scales, notes: [], label: document.name});
   if ( !summons || !expression ) return null;
   const id = `${slugify(document.name)}-summon-damage`;
@@ -8388,6 +8412,34 @@ export function summonMarkDamage(document, activity, scales={}) {
     predicate: {all: [{tagsAny: ["melee", "ranged"]}, {equals: {path: `attack.fromSummoner.${slugify(match[1].replace(/['’]/g, ""))}`, value: true}}]},
     data: {domains: ["damage"], expression, damageType, once: "turn"}}]}};
 }
+
+/**
+ * "Whenever it hits with an attack roll and deals damage, it can deal your choice of Force damage or its normal damage
+ * type" of a feature's creature ("your Primal Companion beast": Exceptional Training): the damage type.
+ */
+const SUMMON_DAMAGE_TYPE = /\b[Ww]henever (?:it|the [a-z]+) hits with an attack(?: roll)? and deals damage, (?:it|the [a-z]+) can deal your choice of ([A-Z][a-z]+) damage or its normal damage type\b/u;
+
+/**
+ * A feature whose summoned creature may deal another damage type on its attacks (SUMMON_DAMAGE_TYPE), as a `SummonRules`
+ * rule naming its summoning Action (SUMMONING_FEATURES) and giving its creatures a `damage-types` RollOutcome on their
+ * attacks' damage, picked for each creature hit. Null for any other document, or with no summoning Action to name.
+ */
+export function summonDamageTypes(document) {
+  const text = linkedText(document);
+  const damageType = SUMMON_DAMAGE_TYPE.exec(text)?.[1].toLowerCase();
+  const summons = featureSummons(text);
+  if ( !DAMAGE_TYPES.includes(damageType) || !summons ) return null;
+  const id = `${slugify(document.name)}-summon-damage-type`;
+  return {schemaVersion: 1, id, type: "SummonRules", predicate: {tagsAll: [summons]}, data: {rules: [{schemaVersion: 1, id, type: "RollOutcome",
+    data: {outcome: "damage-types", domains: ["damage.melee", "damage.ranged"], damageTypes: [damageType]}}]}};
+}
+
+/**
+ * "When you take a Bonus Action to command your Primal Companion beast to take an action, you can also command it to take
+ * ..." (Exceptional Training): a further action its creature takes with that command, whose Bonus Action use is not one
+ * of its summoner's own (the command's cost is the commanded Action's, COMMANDED_SUMMON).
+ */
+const ALSO_COMMANDED = /\bwhen you take a Bonus Action to command your (?:[A-Z][\w’']* )+(?:beast|creature|companion) to take an action, you can also command it\b/iu;
 
 /** A utility activity rolling a drain's dice (`formula`, whitespace-stripped): that drain's own roll, not an Action. */
 const rollsDrainDice = (activity, formula) => (activity.type === "utility") && Boolean(formula)
@@ -10175,6 +10227,8 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
   // A creature splitting into copies (Split): the copies come with their Hit Points (`summon.hp`), but nothing removes
   // the original, shrinks them or checks its trigger.
   if ( /\bsplits into\b/iu.test(plainText(document)) ) notes.push("summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand");
+  if ( COMMANDED_SUMMON.test(plainText(document)) ) notes.push("summon: its common actions (Dash, Help) need no command, and any other way "
+    + "to command it (in place of an attack, while you are Incapacitated) is by hand");
   const rules = SUMMON_RULES[identifierOf(document)] ?? {};
   const limit = (rules.limit === "uses") ? formulaExpression(String(system.uses?.max ?? ""), {scales}) : rules.limit;
   const timing = {count: uniform ? counts[0] : 1, ...(byCreature ? {counts: byCreature} : {}), ...(rounds ? {rounds} : {}),
@@ -10187,9 +10241,11 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
       ? {match: {...(activity.match.attacks ? {attacks: true} : {}), ...(activity.match.saves ? {saves: true} : {})}} : {}),
     ...(limit ? {limit} : {}),
     ...(rules.endsWithSummoner ? {endsWithSummoner: true} : {}),
-    // A controlled mount keeps its rider's turn (Find Steed: "functions as a controlled mount"); every other summon that
-    // acts rolls its own Initiative (Q32's scope).
-    ...(/\bcontrolled mount\b/iu.test(plainText(document)) ? {initiative: "summoner"} : {})};
+    // A controlled mount keeps its rider's turn (Find Steed: "functions as a controlled mount"), as does a creature that
+    // "acts during your turn" (Primal Companion); every other summon that acts rolls its own Initiative (Q32's scope).
+    ...(/\bcontrolled mount\b|\bacts during your turn\b/iu.test(plainText(document)) ? {initiative: "summoner"} : {}),
+    // Its Actions cost its summoner's Bonus Action too (COMMANDED_SUMMON).
+    ...(COMMANDED_SUMMON.test(plainText(document)) ? {controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}} : {})};
   // A creature by its summoner's level (a Steel Defender from 3rd, its improved form from 15th: `summon.identifier`'s class).
   const levelOf = profile => (((profile.level?.min ?? null) !== null) || ((profile.level?.max ?? null) !== null)
     ? {level: {...(profile.level.min != null ? {min: profile.level.min} : {}), ...(profile.level.max != null ? {max: profile.level.max} : {}),
@@ -10962,7 +11018,9 @@ function summonCount(formula, level) {
  * Tasha's creatures an artificer commands with a Bonus Action, by dnd5e id: a Steel Defender and its improved form ("the
  * only action it takes on its turn is the Dodge action, unless you take a bonus action on your turn to command it"; its
  * Dodge is the common action, which stays free), and a Homunculus Servant's homunculus. shortcut: an Eldritch Cannon's
- * features are its description (nothing to command yet).
+ * features are its description (nothing to command yet). Its summoning feature, once reconverted, also writes
+ * `summon.controllerCosts` (COMMANDED_SUMMON), which skips an Action this already gave a controller cost; this stays for
+ * creatures converted before that and summoned by features not yet reconverted (none has a Multiattack).
  */
 const COMMANDED = new Set(["tcoeSmithSteelDe", "tcoeImprovedStee", "oHIHDsxgQ8zoPyHl"]);
 

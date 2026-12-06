@@ -76,6 +76,32 @@ export function matchedAttacks(caster, summoned, { fixed } = {}) {
                     { schemaVersion: 1, id: "summon-match-attack", type: "Modifier", data: { domains: ["attack"], modifierType: "untyped", value } }] }] : [];
     });
 }
+/**
+ * A commanded summon (`summon.controllerCosts`: a Primal Companion beast, whose only action is Dodge unless its ranger
+ * spends a Bonus Action): each of its Actions that costs its own Action also costs its controller `costs`, as a Steel
+ * Defender's do (companions.md "Controller costs"). Its reactions, its movement and the common actions (Dodge) stay its
+ * own. One already its controller's keeps its own terms. An attack its Multiattack also makes (`costs.anyOf`: its own
+ * Action or the Multiattack's pool) loses its Action ways instead, so it is made only through the Multiattack, which its
+ * controller pays for (a controller cost would be paid again for each attack). shortcut: its single attack with the Attack
+ * action when commanded is its Multiattack's; upgrade if a controller cost can sit on one way. Returns Item updates.
+ */
+export function commandedActions(summoned, costs) {
+    if (!summoned || !costs)
+        return [];
+    const spendsAction = (way) => way.some(cost => cost?.capability === "action");
+    return [...(summoned.items ?? [])].flatMap((item) => {
+        const definition = item.system?.definition;
+        if ((item.type !== "action") || !definition || controllerPaid(definition))
+            return [];
+        const ways = definition.costs?.anyOf ?? [definition.costs?.allOf ?? []];
+        const others = ways.filter(way => !spendsAction(way));
+        if (others.length === ways.length)
+            return [];
+        if (others.length)
+            return [{ _id: item.id, "system.definition": { ...definition, costs: { anyOf: others } } }];
+        return [{ _id: item.id, "system.definition": { ...definition, controllerCosts: costs } }];
+    });
+}
 /** Its summoner's spell attack modifier as `match.attacks` reads it: Proficiency Bonus + spellcasting modifier. */
 export function summonerAttackBonus(caster) {
     const context = { actor: caster, actorSystem: caster.system };
@@ -583,6 +609,14 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                         await token.actor
                             .updateEmbeddedDocuments("Item", matched);
                 }
+            }
+        // A commanded creature: what costs it its Action also costs its controller (`controllerCosts`).
+        if (!copied && spec.controllerCosts)
+            for (const token of tokens) {
+                const commanded = commandedActions(token.actor, spec.controllerCosts);
+                if (commanded.length)
+                    await token.actor
+                        .updateEmbeddedDocuments("Item", commanded);
             }
         // The level it was summoned at, which a spirit's own rules read (its Multiattack: half this spell's level), and its
         // Actions' damage with that level and its summoner's spellcasting modifier written in (withSummonNumbers).

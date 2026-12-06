@@ -1382,6 +1382,27 @@ test("maximumDice (a RollOutcome maximum on damage: Sword of Sharpness against a
   assert.equal(formula(rolled), "1d8 + 2", "without it the blade is rolled");
 });
 
+test("damageTypeOptions (a RollOutcome damage-types: Exceptional Training's Force): its own damage deals the option a resistant target takes more of", () => {
+  const definition = {schemaVersion: 1, id: "action:bite", label: "Bite", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "bite", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
+  const bite = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    source: {actorId: "actor-source"}, damage,
+    targeting: {required: true, candidates: [{id: "golem", target: target("golem", {defenses: {ac: {value: 10}}}),
+      actor: {id: "actor-golem"}, disposition: "enemy", kind: "creature"}]},
+    durability: {targetSystems: {"actor:actor-golem": {resources: {health: {value: 30, max: 30}}}},
+      adjustmentProfiles: {"actor:actor-golem": {resistances: [{damageTypes: ["piercing"], multiplier: 0.5}]}}}});
+  const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
+    requestId: state.pendingRequests[0].id, type: RESOLUTION_REQUEST_TYPES.ROLL, value}}).state;
+  const dealt = damage => {
+    const state = answer(answer(bite(`resolution:bite-${Boolean(damage.damageTypeOptions)}`, damage).state, {total: 15, die: 15}), {total: 8});
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return state.mutationPlans.find(entry => entry.type === "durabilityDamage")?.plan.appliedAmount;
+  };
+  assert.equal(dealt({damageTypeOptions: ["force"]}), 8, "Force, which it does not resist");
+  assert.equal(dealt({}), 4, "without it: piercing, halved");
+});
+
 test("extra damage gated on the d20 (natural: Mace of Smiting's 20) counts only when the kept die shows it, critical or not", () => {
   const definition = {schemaVersion: 1, id: "action:mace", label: "Mace", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},

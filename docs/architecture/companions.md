@@ -422,3 +422,27 @@ Tasha's Steel Defender, Homunculus Servant and Eldritch Cannon, through the loca
 Live (two browsers, 14.369): QA Caster as a level-5 artificer (Intelligence 18) summoned the converted Steel Defender.
 It had 31 Hit Points, attacked at +7 (spell +4, Proficiency +3), and its Rend cost QA Caster's Bonus Action. A second
 summon dismissed the first.
+
+## Commanded summons (2026-12-06, gap cluster fw-companion, first slice)
+
+- **`summon.controllerCosts`** (a cost shape, as an Action's `controllerCosts`; additive): as each creature appears, every
+  Action of its own that costs its Action also costs its controller this (`commandedActions`, the summons adapter), as the
+  Steel Defender's converted Actions do. Its reactions, its movement and the common actions (Dodge) stay its own; an
+  Action already its controller's keeps its terms. An attack its Multiattack also makes (`costs.anyOf`, an Action way
+  beside the Multiattack's) loses its Action ways instead, so it is made only through the Multiattack its controller pays
+  for (shortcut: a single attack with the Attack action when commanded is its Multiattack's). So its commanded Actions are on its summoner's bar and spend its
+  summoner's Bonus Action with its own Action (Controller costs, above). Validated as a cost shape.
+- **Converter.** A summoning document whose text says "the only action it takes is the Dodge action unless you take a
+  Bonus Action to command it" (2024 Primal Companion; Tasha's Steel Defender's wording too) gets `controllerCosts:
+  {allOf: [{capability: "bonus-action", amount: 1}]}`, and its Bonus Action utility beside the summon (dnd5e's "Command")
+  is no Action of its own, as a spell's later-turn Command is (Q99 (i)). "Acts during your turn" keeps its summoner's
+  turn (`initiative: "summoner"`), as a controlled mount does.
+- **Exceptional Training** is data on the feature: "whenever it hits with an attack roll and deals damage, it can deal
+  your choice of Force damage or its normal damage type" is a `SummonRules` naming Primal Companion's summoning Action
+  (`SUMMONING_FEATURES`) with a `damage-types` RollOutcome on its attacks' damage (rule-elements.md), and dnd5e's
+  enchantment for it is dropped (`summonDamageTypes`). Its further Dash, Disengage, Dodge or Help with the beast's own
+  Bonus Action when commanded is by hand (its Bonus Action use is dropped, noted): nothing records that a creature was
+  commanded this turn.
+- By hand (noted on the summoning Action): the common actions need no command (the Steel Defender's shortcut too);
+  commanding the beast's Strike by giving up one of its summoner's attacks; its acting freely while its summoner is
+  Incapacitated. Primal Companion's revival within an hour stays its converted healing use.

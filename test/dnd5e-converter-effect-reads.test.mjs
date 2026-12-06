@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {compelRules, convertItem, corpseEscape, elapsedSave, heldDeathHeal, summonMarkDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {compelRules, convertItem, corpseEscape, elapsedSave, heldDeathHeal, summonDamageTypes, summonMarkDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -542,4 +542,34 @@ test("summonMarkDamage: its summons' extra damage against its own mark is a Summ
   // "can use it twice" (its command economy) stays by hand; an unread text keeps its passive note.
   assert.deepEqual(markFeat(`<p>The hound can use it twice.</p>${MARK_TEXT}`).notes, ["summon: its creature using that Action twice when commanded is by hand"]);
   assert.ok(markFeat(MARK_TEXT.replace("Necrotic", "Shadow")).notes.some(note => note.includes("is passive or triggered")));
+});
+
+// Synthetic wording in this project's own words, shaped as the PHB's Exceptional Training row (gap cluster fw-companion).
+const TRAINED_TEXT = "<p>When you take a Bonus Action to command your Primal Companion beast to take an action, you can also command it to"
+  + " take another action using its own Bonus Action.</p><p>Also, whenever it hits with an attack roll and deals damage, it can deal your"
+  + " choice of Force damage or its normal damage type.</p>";
+
+test("summonDamageTypes: a feature's creature dealing another damage type on its hits is a SummonRules damage-types RollOutcome", () => {
+  const read = text => summonDamageTypes({name: "Wild Training", system: {description: {value: text}}});
+  const rules = damageType => ({schemaVersion: 1, id: "wild-training-summon-damage-type", type: "SummonRules",
+    predicate: {tagsAll: ["id:action:srd-primal-companion-summon-companion"]}, data: {rules: [{schemaVersion: 1,
+      id: "wild-training-summon-damage-type", type: "RollOutcome", data: {outcome: "damage-types", domains: ["damage.melee", "damage.ranged"],
+        damageTypes: [damageType]}}]}});
+  assertReads(read, {reads: [
+    {name: "Force on its hits", text: TRAINED_TEXT, expected: rules("force")},
+    {name: "the beast hitting, an attack, Radiant", text: "<p>You train your Primal Companion beast.</p><p>Whenever the beast hits with an"
+      + " attack and deals damage, the beast can deal your choice of Radiant damage or its normal damage type.</p>", expected: rules("radiant")}
+  ], misses: [
+    {name: "its summoner's own hits", text: "<p>You train your Primal Companion beast.</p><p>Whenever you hit with an attack roll and deal"
+      + " damage, you can deal your choice of Force damage or its normal damage type.</p>"},
+    {name: "a creature no table knows", text: TRAINED_TEXT.replace("your Primal Companion beast", "your Shadow Hound creature")},
+    {name: "not a damage type", text: TRAINED_TEXT.replace("Force", "Shadow")}
+  ]});
+  // Converted: the feature carries the rule; dnd5e's enchantment for it and the further command's Bonus Action use are no Actions.
+  const trained = feat("Wild Training", TRAINED_TEXT, {c: activity("actcommand000000", "utility", {name: "Command", activation: {type: "bonus",
+    override: false, condition: ""}}), e: activity("actenchant000000", "enchant", {name: "Train", activation: {type: "special", override: false,
+    condition: ""}})});
+  assert.deepEqual(trained.items.map(item => item.type), ["feature"]);
+  assert.deepEqual(trained.items[0].system.ruleElements.filter(rule => rule.type === "SummonRules"), [rules("force")]);
+  assert.deepEqual(trained.notes, ["summon: the further action its creature takes with its own Bonus Action when commanded is by hand"]);
 });

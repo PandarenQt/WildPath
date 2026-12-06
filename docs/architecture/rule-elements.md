@@ -319,8 +319,9 @@ Not built yet (the book rows of the framework): the summoner's view of its summo
 that changes the creatures another Action summons (Investment of the Chain Master's speed choice, Bonus Action command,
 magical attacks, DC and resistance reaction: SummonRules can carry most of them once read), summon bonuses that read
 the summoned creature's own Hit Points or Hit Dice (Phantasmal Creatures, Primal Companion), an after-cast effect on the
-creature a cast summoned (Planecaller's Codex), the companion command economy (Exceptional Training), the Steel
-Defender's Improved Defender (its stat block's own rules) and Expansive Bond's Resistance.
+creature a cast summoned (Planecaller's Codex), the rest of the companion command economy (companions.md "Commanded
+summons": Exceptional Training's Force is a SummonRules `damage-types` RollOutcome now), the Steel Defender's Improved
+Defender (its stat block's own rules) and Expansive Bond's Resistance.
 
 **Damage profile context (2026-10-31).** A creature's damage profile (`getDamageProfile`) reads its rules with its
 conditions, the light its Token stands in (`inSunlight`, `inBrightLight`) and its place (`environment`, below): a Stars druid's Full of Stars resists
@@ -1285,6 +1286,16 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   whose text says "When you attack a creature" excludes the `object` type (`naturalTwentyRule`: Sword of Sharpness, Sword
   of Life Stealing). shortcut: with several targets it reads the first target's type, as the attacker's extra damage
   does; each weapon attack has one.
+- `damage-types` (2026-12-06, gap cluster fw-companion) on `damage.*`, `{damageTypes: [...]}` (required): each of the
+  attack's own damage parts (not its extra damage) may deal one of those types instead of its own. The part carries its
+  own type first, then the others (`actionCombatStatistics`: `damageTypeOptions`; the part's `metadata.damageTypeOptions`),
+  and the damage adjustment gives each creature hit the one dealing it the most, as an ExtraDamage's `damageTypes`
+  (`withChosenDamageTypes`, below; the same shortcut: picked for the attacker, never asked). `damageTypes` here are the
+  types it may deal, not the types it needs, so the rule is read whatever its damage's type. Exceptional Training:
+  `{domains: ["damage.melee", "damage.ranged"], outcome: "damage-types", damageTypes: ["force"]}` in a `SummonRules` on
+  the feature, for its Primal Companion beast's hits. Other uses: a homebrew blessed blade whose hits may be Radiant, a
+  monk's strikes that may be Force on every attack (2024 Empowered Strikes is still its own Action with a damage-type
+  choice).
 
 **Hit Point Dice outcomes (2026-11-28, wave E HDS).** Two `RollOutcome` outcomes on `healing.hitDie`, with no other
 fields, change the Hit Point Dice its creature spends:
