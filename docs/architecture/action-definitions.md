@@ -1589,7 +1589,8 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   `{"costs": {"allOf": [{"capability": "bonus-action", "amount": 1}]}, "targeting": {"type": "single", "required": true,
   "count": 1}, "ends": {"summons": true, "fromSource": true}}`. Its other parts still act on a target that is not a
   summon; `on` gates it like them. Validation refuses a value that is not a boolean. The converter writes it for a
-  utility beside a summon whose text renders "it inanimate" or makes it "revert to" its object form (`dismissesOwnSummon`;
+  utility beside a summon whose text renders "it inanimate" or makes it "revert to" its object form (`dismissesOwnSummon`),
+  and a Bonus Action of its own beside a summon whose text dismisses it "as a Bonus Action" (`dismissedAsBonusAction`;
   companions.md "Dismissing one's own summon").
   - shortcut: the target picker does not limit itself to its user's summons; `fromSource` leaves any other creature
     unchanged. Upgrade when a targeting filter by summoner exists.

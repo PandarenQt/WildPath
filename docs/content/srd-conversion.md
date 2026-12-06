@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1142 automated, 166 manual, 230 features. Creatures: 383.
+Items: 1151 automated, 166 manual, 230 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -213,13 +213,13 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Boots of Striding and Springing | equipment24 | Boots of Striding and Springing (gear) | effect: "Unburdened Movement": "Speed isn't reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor" is by hand |
 | Boots of the Winterlands | equipment24 | Boots of the Winterlands (gear) | — |
 | Bottle, Glass | equipment24 | Bottle, Glass (gear) | — |
-| Bowl of Commanding Water Elementals | equipment24 | Bowl of Commanding Water Elementals (gear), Bowl of Commanding Water Elementals (automated) | — |
+| Bowl of Commanding Water Elementals | equipment24 | Bowl of Commanding Water Elementals (gear), Bowl of Commanding Water Elementals (automated), Bowl of Commanding Water Elementals (Dismiss) (automated) | — |
 | Bracers of Archery | equipment24 | Bracers of Archery (gear) | — |
 | Bracers of Defense | equipment24 | Bracers of Defense (gear) | — |
 | Brass Dragon Wyrmling | actors24 | Brass Dragon Wyrmling (5 items) | — |
 | Brass Horn of Valhalla | equipment24 | Brass Horn of Valhalla (gear), Brass Horn of Valhalla (automated) | — |
 | Brave | origins24 | Brave (feature) | — |
-| Brazier of Commanding Fire Elementals | equipment24 | Brazier of Commanding Fire Elementals (gear), Brazier of Commanding Fire Elementals (automated) | — |
+| Brazier of Commanding Fire Elementals | equipment24 | Brazier of Commanding Fire Elementals (gear), Brazier of Commanding Fire Elementals (automated), Brazier of Commanding Fire Elementals (Dismiss) (automated) | — |
 | Breastplate | equipment24 | Breastplate (gear) | — |
 | Breath Weapon | origins24 | Breath Weapon (Breath Weapon (Cone)) (automated), Breath Weapon (Breath Weapon (Line)) (automated) | — |
 | Brewer's Supplies | equipment24 | Brewer's Supplies (gear), Brewer's Supplies (Detect Poisoned Drink) (automated), Brewer's Supplies (Identify Alcohol) (automated) | — |
@@ -261,7 +261,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Case, Map or Scroll | equipment24 | Case, Map or Scroll (gear) | — |
 | Cat | actors24 | Cat (3 items) | — |
 | Celestial Steed | actors24 | Celestial Steed (3 items) | — |
-| Censer of Controlling Air Elementals | equipment24 | Censer of Controlling Air Elementals (gear), Censer of Controlling Air Elementals (automated) | — |
+| Censer of Controlling Air Elementals | equipment24 | Censer of Controlling Air Elementals (gear), Censer of Controlling Air Elementals (automated), Censer of Controlling Air Elementals (Dismiss) (automated) | — |
 | Centaur Trooper | actors24 | Centaur Trooper (4 items) | — |
 | Chain | equipment24 | Chain (Wrap Chain Check) (automated), Chain (Escape Check) (automated), Chain (Burst Chain Check) (automated) | — |
 | Chain Devil | actors24 | Chain Devil (7 items) | — |
@@ -490,11 +490,11 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Elemental Fury | classes24 | Elemental Fury (feature) | — |
 | Elemental Fury: Potent Spellcasting | classes24 | Elemental Fury: Potent Spellcasting (feature) | — |
 | Elemental Fury: Primal Strike | classes24 | Elemental Fury: Primal Strike (automated) | — |
-| Elemental Gem | equipment24 | Elemental Gem (Blue Sapphire) (automated), Elemental Gem (Emerald) (automated), Elemental Gem (Red Corundum) (automated), Elemental Gem (Yellow Diamond) (automated) | — |
-| Elemental Gem (Blue Sapphire) | equipment24 | Elemental Gem (Blue Sapphire) (automated) | — |
-| Elemental Gem (Emerald) | equipment24 | Elemental Gem (Emerald) (automated) | — |
-| Elemental Gem (Red Corundum) | equipment24 | Elemental Gem (Red Corundum) (automated) | — |
-| Elemental Gem (Yellow Diamond) | equipment24 | Elemental Gem (Yellow Diamond) (automated) | — |
+| Elemental Gem | equipment24 | Elemental Gem (Blue Sapphire) (automated), Elemental Gem (Dismiss) (automated), Elemental Gem (Emerald) (automated), Elemental Gem (Red Corundum) (automated), Elemental Gem (Yellow Diamond) (automated) | — |
+| Elemental Gem (Blue Sapphire) | equipment24 | Elemental Gem (Blue Sapphire) (automated), Elemental Gem (Blue Sapphire) (Dismiss) (automated) | — |
+| Elemental Gem (Emerald) | equipment24 | Elemental Gem (Emerald) (automated), Elemental Gem (Emerald) (Dismiss) (automated) | — |
+| Elemental Gem (Red Corundum) | equipment24 | Elemental Gem (Red Corundum) (automated), Elemental Gem (Red Corundum) (Dismiss) (automated) | — |
+| Elemental Gem (Yellow Diamond) | equipment24 | Elemental Gem (Yellow Diamond) (automated), Elemental Gem (Yellow Diamond) (Dismiss) (automated) | — |
 | Elementalism | spells24 | Elementalism (Beckon Element) (manual), Elementalism (Sculpt Element) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Elephant | actors24 | Elephant (3 items) | — |
 | Elf, Drow | origins24 | Elf, Drow (species) | — |
@@ -1465,7 +1465,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Stirge | actors24 | Stirge (3 items) | Proboscis: activation: turnStart is not an action-economy cost |
 | Stone Giant | actors24 | Stone Giant (5 items) | — |
 | Stone Golem | actors24 | Stone Golem (7 items) | — |
-| Stone of Controlling Earth Elementals | equipment24 | Stone of Controlling Earth Elementals (gear), Stone of Controlling Earth Elementals (automated) | — |
+| Stone of Controlling Earth Elementals | equipment24 | Stone of Controlling Earth Elementals (gear), Stone of Controlling Earth Elementals (automated), Stone of Controlling Earth Elementals (Dismiss) (automated) | — |
 | Stone of Good Luck (Luckstone) | equipment24 | Stone of Good Luck (Luckstone) (gear) | — |
 | Stone Shape | spells24 | Stone Shape (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Stone's Endurance | origins24 | Stone's Endurance (automated) | — |

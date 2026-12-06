@@ -358,8 +358,15 @@ through `dismiss` (action-definitions.md "`summons: true`"): a summon that lasts
 `dismissesOwnSummon` reads "render(s) it inanimate" or "revert(s) to <its> ... form" in a document with a summon activity,
 and gives that document's activated utility single targeting with these `ends` (range `special` when dnd5e left it
 `self`), dropping its "not automated (utility)" note (Baba Yaga's Dancing Broom's Bonus Action). A condition its text sets
-on the dismissal (a boat with no creatures aboard) is not read, nor a summon whose text dismisses it with no activity of
-its own ("when you dismiss it as a Bonus Action"); those stay by hand.
+on the dismissal (a boat with no creatures aboard) is not read; it stays by hand.
+
+A summon whose text dismisses it with no activity of its own ("when you dismiss it as a Bonus Action": the SRD's elemental
+bowl, brazier, censer, stone and Elemental Gems) is read by `dismissedAsBonusAction` (2026-12-06, leftover
+dismiss-summon-bonus): beside the document's first summon Action the converter adds `<name> (Dismiss)`, a Bonus Action
+with single targeting, range `special` and these `ends` (its id derived from the summon Action's, which keeps its own).
+Gear grants it with its other Actions; a consumable has no gear, so each of its summon Actions grants it (the generic Elemental Gem's four). A document with a utility
+activity of its own gets none (it dismisses through that, as the broom does). shortcut: `fromSource` lets it dismiss any
+summon of its user's, not only the one this item called; upgrade when a summon flag records the Action that made it.
 
 ## A stat block's kind (2026-12-06, gap cluster p-variant)
 

@@ -67,6 +67,9 @@
       "conversion": {
         "notes": []
       },
+      "grants": [
+        "j5dkmn1acmgq9000"
+      ],
       "price": 400,
       "rarity": "uncommon"
     }

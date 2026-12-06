@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, dismissesOwnSummon} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, dismissedAsBonusAction, dismissesOwnSummon} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
@@ -88,4 +88,68 @@ test("ends.summons dismisses the targeted summon alone; with fromSource only its
   await run({summons: true, fromSource: true}, "mop", {dismissSummon: null});
   assert.deepEqual([dismissed, cast], [[], []], "nothing to dismiss it with: left as it was");
   delete globalThis.ChatMessage;
+});
+
+// Gap leftover dismiss-summon-bonus: a summon its text dismisses "as a Bonus Action" with no activity of its own (the
+// SRD's elemental bowls, brazier, censer, stone and gems) brings a Bonus Action that dismisses its user's own summon.
+test("dismissedAsBonusAction: text dismissing a summon as a Bonus Action", () => {
+  assertReads(dismissedAsBonusAction, {reads: [
+    {name: "it", text: "The spirit leaves after 1 hour, when it drops to 0 Hit Points, or when you dismiss it as a Bonus Action.", expected: true},
+    {name: "them", text: "The hounds stay until dawn, though you can dismiss them as a bonus action.", expected: true}
+  ], misses: [
+    {name: "as an action", text: "The spirit stays for 1 hour unless you dismiss it as an action."},
+    {name: "no action", text: "You can dismiss the spirit at any time (no action required)."},
+    {name: "rendered inanimate", text: "It moves until you take a Bonus Action to render it inanimate."}
+  ]});
+});
+
+const URN = "<p>Take a Magic action to call a Test Spirit from the urn. The spirit obeys you and leaves after 1 hour, when it"
+  + " drops to 0 Hit Points, or when you dismiss it as a Bonus Action.</p>";
+const urn = (text, {type="equipment", summon=true, utility=false}={}) => ({_id: "testSpiritUrn001", name: "Test Urn", type,
+  system: {source: SRD, description: {value: text}, activities: {
+    ...(summon ? {s: activity("actUrnSummon0001", "summon", "action", {profiles: [{_id: "p1", count: "1", uuid: "Compendium.x.Actor.testUrnSpirit"}]})} : {}),
+    ...(utility ? {u: {...activity("actUrnStill00001", "utility", "bonus"), name: "Still the Spirit"}} : {})}}});
+const urnCreatures = {creatures: {testUrnSpirit: "Compendium.wildpath.test.Actor.spirit"}};
+const dismissOf = converted => converted.items.find(item => item.name.endsWith("(Dismiss)"));
+
+test("a summon its text dismisses as a Bonus Action brings a Bonus Action dismissing its user's own summon; its gear grants both", () => {
+  const converted = convertItem(urn(URN), urnCreatures);
+  const gear = converted.items.find(item => item.type === "gear");
+  const summon = converted.items.find(item => item.system.definition?.summon);
+  const dismiss = dismissOf(converted);
+  const {definition} = dismiss.system;
+  assert.deepEqual([definition.costs, definition.targeting, definition.range, definition.ends],
+    [{allOf: [{capability: "bonus-action", amount: 1}]}, {type: "single", required: true, count: 1}, {type: "special"},
+      {summons: true, fromSource: true}]);
+  assert.equal(definition.summon, undefined);
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.deepEqual(gear.flags.wildpath.grants, [summon._id, dismiss._id]);
+  assert.equal(summon._id, "testSpiritUrn001", "the summon Action keeps its id");
+  assert.equal(summon.flags.wildpath.grants, undefined, "gear grants it, not the summon Action again");
+});
+
+test("a consumable's summon Action grants its Bonus Action dismissal (it has no gear)", () => {
+  const converted = convertItem(urn(URN, {type: "consumable"}), urnCreatures);
+  assert.equal(converted.items.some(item => item.type === "gear"), false);
+  const summon = converted.items.find(item => item.system.definition?.summon);
+  assert.deepEqual(summon.flags.wildpath.grants, [dismissOf(converted)._id]);
+});
+
+test("each summon Action of a consumable with several grants its one Bonus Action dismissal", () => {
+  const document = urn(URN, {type: "consumable"});
+  document.system.activities.t = activity("actUrnSummon0002", "summon", "action",
+    {profiles: [{_id: "p2", count: "1", uuid: "Compendium.x.Actor.testUrnSpirit"}]});
+  const converted = convertItem(document, urnCreatures);
+  const summons = converted.items.filter(item => item.system.definition?.summon);
+  const dismissals = converted.items.filter(item => item.name.endsWith("(Dismiss)"));
+  assert.equal(summons.length, 2);
+  assert.equal(dismissals.length, 1);
+  for ( const summon of summons ) assert.deepEqual(summon.flags.wildpath.grants, [dismissals[0]._id]);
+});
+
+test("no Bonus Action dismissal as an action, without a summon, or beside a utility of its own", () => {
+  for ( const [why, document] of [["as an action", urn(URN.replace("as a Bonus Action", "as an action"))],
+    ["no summon", urn(URN, {summon: false})], ["own utility", urn(URN, {utility: true})]] ) {
+    assert.equal(dismissOf(convertItem(document, urnCreatures)), undefined, why);
+  }
 });

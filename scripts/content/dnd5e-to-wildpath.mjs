@@ -831,6 +831,15 @@ export function dismissesOwnSummon(text) {
 }
 
 /**
+ * Text saying its user dismisses its summon as a Bonus Action ("disappears ... when you dismiss it as a Bonus Action": the
+ * Bowl of Commanding Water Elementals): true, else null. Its summon Action then brings a Bonus Action of its own that
+ * dismisses its user's own summon it targets (`ends.summons`).
+ */
+export function dismissedAsBonusAction(text) {
+  return /\bdismiss (?:it|them) as a Bonus Action\b/iu.test(String(text ?? "")) || null;
+}
+
+/**
  * Text saying its user knows another creature's Immunities, Resistances and Vulnerabilities ("you know whether that
  * creature has any Immunities, Resistances, or Vulnerabilities"): `{marked}`, the slug of its user's effect that creature
  * must bear ("while a creature is marked by your Hunter's Mark": Hunter's Lore, a `Reveal` with `toBearer`), else
@@ -3859,6 +3868,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   if ( resisting ) initiativeRules.push(resisting);
   // Its hit offers' own move of their user (selfMoveOffer), added once beside the first.
   let selfMoved = false;
+  let dismissId = null;
   // The whole document a trait (ownTrait), or gear with properties that are traits (propertyTraits): only the first
   // leaves its other passive activities unnoted.
   const ownTrait = traitOf(document, {activities, system, spell, level, scales, pool, saveDC, creature});
@@ -5269,6 +5279,20 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // 2024 Versatile: the weapon with both hands is its own Action, rolling its larger die.
     const twoHanded = versatileDefinition({document, system, definition});
     if ( twoHanded ) items.push(action(stableId(`${id}:two-handed`), `${document.name}${suffix} (Two-Handed)`, twoHanded));
+    // A summon its user dismisses as a Bonus Action (dismissedAsBonusAction): its own Action, once for the document, beside
+    // its first summon. A document with a utility of its own (the broom's, above) dismisses through that instead. Gear
+    // grants it with its other Actions; a consumable has no gear, so each of its summon Actions, a compendium entry of its
+    // own, grants it (every colour of the generic Elemental Gem).
+    if ( definition.summon && !activities.some(entry => entry.type === "utility")
+      && dismissedAsBonusAction(plainText(document)) ) {
+      if ( !dismissId ) {
+        dismissId = stableId(`${id}:dismiss`);
+        items.push(action(dismissId, `${document.name} (Dismiss)`, {schemaVersion: 1, id: `${definition.id}-dismiss`,
+          costs: {allOf: [{capability: "bonus-action", amount: 1}]}, range: {type: "special"},
+          targeting: {type: "single", required: true, count: 1}, ends: {summons: true, fromSource: true}}));
+      }
+      if ( document.type === "consumable" ) reacting.flags.wildpath.grants = [...(reacting.flags.wildpath.grants ?? []), dismissId];
+    }
     allNotes.push(...notes);
   }
   numberedDraw({document, activities: usable, items, itemName, system, notes: allNotes, made, rows: tableUse?.rows});
