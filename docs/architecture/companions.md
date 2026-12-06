@@ -414,8 +414,10 @@ Tasha's Steel Defender, Homunculus Servant and Eldritch Cannon, through the loca
     dismissed first.
   - `endsWithSummoner`: the Homunculus is dismissed when its summoner has the Dead condition.
 - **Commanded.** The Steel Defender's and Homunculus's Actions that cost its Action also cost its summoner's Bonus
-  Action (`controllerCosts`). Its reactions and its free Dodge stay its own. shortcut: an Eldritch Cannon's features
-  are its description.
+  Action (`controllerCosts`). Its reactions and its free Dodge stay its own.
+- **Activated.** An Eldritch Cannon's features (`ACTIVATED`, dnd5e leaves them with no activation) cost its summoner's
+  Bonus Action and the cannon nothing, read as "Bonus Action used by summoner" (`summonerPaid`). Its 60-foot activation
+  distance, the 15-foot move, a Protector's minimum of +1 and a Flamethrower's igniting stay by hand (its note).
 - **The converter** now takes an activity's own activation over an Item's leftover "none" (the Steel Defender's Rend
   became an attack).
 

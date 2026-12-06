@@ -213,10 +213,12 @@ function sizeLimitOf(document) {
  * feet}` (feet: how far it moves, when it says), or null.
  */
 function summonerPaid(document, activity) {
-  const used = /\bused by (?:its |the )?summoner\b/i.test(activity.activation?.condition ?? "");
+  // Its activity's activation, else its Item's (dnd5e's older data keeps it there: upgradeLegacy).
+  const activation = pick(activity, document.system, "activation");
+  const used = /\bused by (?:its |the )?summoner\b/i.test(activation.condition ?? "");
   const move = /\bAs an? (Bonus Action|Magic action|action), you can move the [^.]*?\bup to (\d+) feet\b/i.exec(plainText(document));
   if ( !used && !move ) return null;
-  const type = used ? activity.activation?.type : (/bonus/i.test(move[1]) ? "bonus" : "action");
+  const type = used ? activation.type : (/bonus/i.test(move[1]) ? "bonus" : "action");
   return {capability: (type === "bonus") ? "bonus-action" : "action", feet: move ? Number(move[2]) : null};
 }
 
@@ -2846,6 +2848,8 @@ function rangeOf({activity, system, document, attack}) {
 /** "Each creature of your choice in a 5-foot-radius Sphere" (Sleep, Land's Aid), "... within 30 feet of you" (Pipes of Haunting). */
 const ONE_IN_AREA = /\bchoose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)\b/iu;
 const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)/iu;
+/** "itself and each creature of your choice within 10 feet of it" (targetingOf): its user among the creatures near it. */
+const SELF_AND_CHOSEN = /\b(?:itself|yourself|you) and each creature of (?:your|its) choice within (\d+) feet of (?:it|you)\b/iu;
 /** "a 40-foot-tall, 20-foot-radius Cylinder" (Sleet Storm), "a 20-foot-radius, 40-foot-high Cylinder" (Ice Storm). */
 const CYLINDER_HEIGHT = /\b(\d+)-foot-(?:tall|high)\b[^.]{0,40}?\bCylinder\b/iu;
 
@@ -2965,6 +2969,13 @@ function targetingOf({activity, system, notes, level=0, scales={}}) {
   const within = (count > 1) ? firstTargetWithin(plainText({system})) : null;
   if ( (count > 1) || perLevel ) return {targeting: {type: (count > 1) ? "multiple" : "single", required: true, count: Math.max(count, 1),
     ...((count > 1) ? UP_TO : {}), ...(within ? {within} : {})}, perLevel};
+  // "grants itself and each creature of your choice within 10 feet of it" with no target of its own but that range (dnd5e's
+  // older data: a 2014 Eldritch Cannon's Protector): the creatures its user picks in that range, itself among them, which
+  // an Emanation would leave out.
+  const andChosen = SELF_AND_CHOSEN.exec(plainText({system}));
+  if ( andChosen && !affects.type && (rangeUnits === "ft") && (Number(pick(activity, system, "range").value) === Number(andChosen[1])) ) {
+    return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
+  }
   return {targeting: {type: "single", required: true, count: 1}};
 }
 
@@ -11219,12 +11230,33 @@ function summonCount(formula, level) {
 /**
  * Tasha's creatures an artificer commands with a Bonus Action, by dnd5e id: a Steel Defender and its improved form ("the
  * only action it takes on its turn is the Dodge action, unless you take a bonus action on your turn to command it"; its
- * Dodge is the common action, which stays free), and a Homunculus Servant's homunculus. shortcut: an Eldritch Cannon's
- * features are its description (nothing to command yet). Its summoning feature, once reconverted, also writes
+ * Dodge is the common action, which stays free), and a Homunculus Servant's homunculus (an Eldritch Cannon's features are
+ * activated instead: ACTIVATED). Its summoning feature, once reconverted, also writes
  * `summon.controllerCosts` (COMMANDED_SUMMON), which skips an Action this already gave a controller cost; this stays for
  * creatures converted before that and summoned by features not yet reconverted (none has a Multiattack).
  */
 const COMMANDED = new Set(["tcoeSmithSteelDe", "tcoeImprovedStee", "oHIHDsxgQ8zoPyHl"]);
+
+/**
+ * Tasha's objects with no actions of their own that their summoner activates with a Bonus Action, by dnd5e id: an
+ * artillerist's Eldritch Cannons, plain and explosive ("On each of your turns, you can take a bonus action to cause the
+ * cannon to activate"). dnd5e leaves their features with no activation; each one that does something is read as dnd5e
+ * writes such a feature elsewhere ("Bonus Action used by summoner": summonerPaid), so the summoner pays and the cannon
+ * nothing.
+ */
+const ACTIVATED = new Set(["tcoeArtFlamethro", "tcoeArtForceBall", "tcoeArtProtector", "tcoeExplosiveFla", "tcoeExplosiveFor",
+  "tcoeExplosivePro"]);
+
+/** An activated object's feature (ACTIVATED) with no activation, as one its summoner's Bonus Action uses; else the feature. */
+function activatedBySummoner(item) {
+  const activities = Object.values(item.system?.activities ?? {});
+  const none = activation => ["", "none"].includes(activation?.type ?? "");
+  // Only a feature doing something: an older one's action type, or a newer one's activity (not a passive trait).
+  if ( !(item.system?.actionType || activities.length) || !none(item.system?.activation) || !activities.every(entry => none(entry.activation)) ) return item;
+  const activation = {type: "bonus", value: 1, condition: "Bonus Action used by summoner"};
+  return {...item, system: {...item.system, activation, ...(activities.length ? {activities: Object.fromEntries(Object.entries(item.system.activities)
+    .map(([key, entry]) => [key, {...entry, activation: {...activation, override: true}}]))} : {})}};
+}
 
 /**
  * How many of a feature's summons may be out at once, and whether they go when their summoner dies: one Steel Defender,
@@ -13576,7 +13608,8 @@ export function convertActor(document, options={}) {
     // A part of its licensed stat block that dnd5e leaves without a license of its own (a Deva's Divine Aid) is the stat block's.
     const inherited = (!source.system?.source?.license && (source.system?.source?.rules === "2024") && document.system?.source?.license)
       ? {...source, system: {...source.system, source: {...source.system.source, license: document.system.source.license}}} : source;
-    const item = fixed ? {...inherited, system: {...inherited.system, description: {...inherited.system?.description, value: fixed}}} : inherited;
+    const described = fixed ? {...inherited, system: {...inherited.system, description: {...inherited.system?.description, value: fixed}}} : inherited;
+    const item = ACTIVATED.has(actorId) ? activatedBySummoner(described) : described;
     const result = convertItem(item, {scales, pack, saveDC, names, creature, licensed, book, images, spells, creatures, forms, tables, rollTables});
     if ( !result.ok ) {
       notes.push(itemNote(item.name, result.reason));
@@ -13612,6 +13645,13 @@ export function convertActor(document, options={}) {
     if ( (item.system?.definition?.costs?.allOf ?? []).some(cost => cost?.capability === "action") ) {
       item.system.definition.controllerCosts = {allOf: [{capability: "bonus-action", amount: 1}]};
     }
+  }
+  if ( ACTIVATED.has(document._id) ) {
+    // What its features say that their Actions leave out: a floor on the summoner's modifier (Protector), setting objects alight.
+    const said = (document.items ?? []).map(plainText).join(" ");
+    notes.push(`activation: how near its summoner must be to activate it, the move it may make with that Bonus Action${
+      /\(minimum of \+1\)/i.test(said) ? ", the minimum of +1 on its summoner's modifier" : ""}${
+      /\bignites?\b/i.test(said) ? ", the objects it ignites" : ""} are by hand`);
   }
 
   // Its caster's free Move once the caster has moved on its own turn (MOVES_WITH_CASTER: a spectral pack, Q33), on its
