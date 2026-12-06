@@ -16,7 +16,7 @@ import {attackProficient, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, withCarrier} from "./effect-sources.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
-import {freeSlotBranch, withCastOptions} from "./cast-options.mjs";
+import {freeSlotBranch, grantFacts, withCastOptions} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
 
 /**
@@ -494,7 +494,7 @@ export function actionDefinitionFromItem(item, options={}) {
   const stored = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
   const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
-    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item), actor ?? options.actor ?? null);
+    withGrantedCastingAbility(ranged, item), actor, item), item), item), actor), item), item), item), actor ?? options.actor ?? null);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost
@@ -716,16 +716,14 @@ function withContributedChoices(raw, item) {
 
 /**
  * What a predicate over an Action reads (`choiceFor.actions`, a `spells` choice's `actions`): its tags (`actionTags`:
- * `magical`, `cost:action`, `attack:weapon`...), the type of the Item that brought it (`grantedBy.type`: `gear` for a magic
- * item's, `flags.wildpath.grantedBy`), its spell level (`spellLevel`: its slot choice's lowest, else its
+ * `magical`, `cost:action`, `attack:weapon`...), how it came to its creature (`grantedBy.type` and `grantedBy.step`,
+ * cast-options.mts grantFacts), its spell level (`spellLevel`: its slot choice's lowest, else its
  * `metadata.spellLevel`, else 0), its `targeting` (`targeting.type`, `targeting.notSelf`) and the weapon mastery its creature
  * uses with it (`mastery`, helpers/weapon-mastery.mts; null without one).
  */
 function actionFacts(raw, item) {
-  const grantedBy = item?.flags?.wildpath?.grantedBy;
-  const granter = grantedBy ? [...(item?.actor?.items ?? [])].find(entry => entry?.id === grantedBy) : null;
   const targeting = (typeof raw?.targeting === "string") ? {type: raw.targeting} : (raw?.targeting ?? null);
-  return {tags: actionTags(raw), grantedBy: {type: granter?.type ?? null},
+  return {tags: actionTags(raw), grantedBy: grantFacts(item, item?.actor),
     spellLevel: spellBaseLevel(raw) ?? (Number(raw?.metadata?.spellLevel) || 0), targeting, mastery: raw?.attack?.mastery ?? null};
 }
 

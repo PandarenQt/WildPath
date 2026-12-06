@@ -5,8 +5,10 @@ import {LEGACY_METAMAGIC, NO_LEVELED_SPELL_AFTER, freeSlotBranch, withCastOption
 import {recordQuickened} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {requiresContext} from "../module/helpers/combat.mjs";
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
-import {startsConcentration} from "../module/helpers/action-definitions.mjs";
-import {concentrationFreeCast, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {actionDefinitionActivationCost, startsConcentration} from "../module/helpers/action-definitions.mjs";
+import {createActionBarViewModel} from "../module/helpers/ui-view-models.mjs";
+import {commitPaymentPlan, economyResourcesFromActorResources} from "../module/helpers/action-economy.mjs";
+import {concentrationFreeCast, convertItem, paidCastOption} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis framework 4 (wave G1): cast options as data. Metamagic, a homebrew option, Dragon Companion's cast without
@@ -131,11 +133,16 @@ test("Cast options: two options naming no value are both offered, one two Items 
   assert.deepEqual(offered([companion, widen, {...widen, id: "widen-2"}]), ["none", companion._id, "widen"], "the same option twice: once");
 });
 
-test("Cast options: a slot option with a cost is not offered (its free branch would spend nothing); a free branch is added once", () => {
+test("Cast options: a slot option with a cost pays it instead of a slot, never free; one with effects and no cost is refused; a free branch is added once", () => {
   const psionic = {id: "psi", type: "feature", name: "Psi", system: {active: true}, flags: {wildpath: {castOption: {slot: true,
     cost: {capability: "psi", amount: 1}}}}};
   const slot = actor => choice(withCastOptions(spell("fireball"), actor), "spell-slot");
-  assert.equal(slot(caster([psionic], [{id: "psi", value: 4, max: 4}])).cost.anyOf.some(branch => !branch.length), false);
+  const paid = slot(caster([psionic], [{id: "psi", value: 4, max: 4}]));
+  assert.equal(paid.cost.anyOf.some(branch => !branch.length), false, "no free branch");
+  assert.deepEqual([paid.cost.anyOf.at(-1), paid.levelByResourceId.psi], [[{capability: "psi", amount: 1}], 3]);
+  const effectsOnly = {id: "fx", type: "feature", name: "Fx", system: {active: true}, flags: {wildpath: {castOption: {slot: true,
+    effects: [{type: "remove-components"}]}}}};
+  assert.equal(slot(caster([effectsOnly])).cost.anyOf.some(branch => !branch.length), false, "effects with no cost: not offered");
   const free = {id: "free", type: "feature", name: "Free", system: {active: true}, flags: {wildpath: {castOption: {slot: true}}}};
   assert.equal(slot(caster([free])).cost.anyOf.filter(branch => !branch.length).length, 1, "a cost-free slot option still is");
   // Spell Mastery's free branch on a Ritual spell that already has one (withSpellChoices shares this).
@@ -195,4 +202,170 @@ test("Cast options: a Metamagic option's tags are data; Quickened's bars a level
 test("castOption is a reserved flag: a spell choice may not mark spells with it (each marked spell would offer an empty option)", async () => {
   const {spellChoiceProblem} = await import("../module/helpers/spellcasting.mjs");
   assert.match(spellChoiceProblem({name: "Homebrew", flags: {wildpath: {spellChoice: {flag: "castOption", levels: [1]}}}}) ?? "", /may not mark "castOption"/u);
+});
+
+// Leftover cast-option-slot-pool: a slot option paid from a pool scaled by the spell's level (Psionic Sorcery), a slot option
+// with effects (Tome of the Stilled Tongue) and an option on an Action that is no spell (Amulet of the Devout).
+const psionicSorcery = {id: "psi-sorcery", type: "feature", name: "Psionic Sorcery", system: {active: true}, flags: {wildpath: {castOption: {
+  name: "Psionic Sorcery", slot: true, cost: {capability: "font-of-magic", amount: {type: "context", path: "castLevel"}},
+  when: {equals: {path: "grantedBy.step", value: "Psionic Spells"}}, effects: [{type: "remove-components"}]}}}};
+// As the level-up grants a subclass's spells: stamped with its class's id, listed by a grant step of the subclass.
+const fireballSource = "Compendium.wildpath.srd-items.Item.fireball";
+const psionicSpells = {id: "mind-subclass", type: "subclass", name: "Mind Sorcery", system: {active: true, advancement: [
+  {level: 3, type: "grant", title: "Mind Tricks", items: ["Compendium.wildpath.srd-items.Item.other"]},
+  {level: 5, type: "grant", title: "Psionic Spells", items: [fireballSource]}]}};
+const grantedFireball = {id: "fireball-item", type: "action", _stats: {compendiumSource: fireballSource}, flags: {wildpath: {grantedBy: "sorcerer-class"}}};
+
+test("Cast options: Psionic Sorcery casts a level 3 spell its Psionic Spells gave for 3 Sorcery Points and no slot", () => {
+  const actor = caster([psionicSorcery, psionicSpells], [{id: "font-of-magic", value: 5, max: 5}]);
+  const fireball = withCastOptions(spell("fireball"), actor, grantedFireball);
+  const slot = choice(fireball, "spell-slot");
+  assert.deepEqual([slot.cost.anyOf.at(-1), slot.levelByResourceId["font-of-magic"]], [[{capability: "font-of-magic", amount: 3}], 3]);
+  const before = JSON.stringify(actor.system);
+  const offered = discoverActionConfigurationChoices({definition: fireball, actorSystem: actor.system}).requests
+    .find(entry => entry.id === "spell-slot").options.find(option => option.resources.some(entry => entry.resourceId === "font-of-magic"));
+  assert.ok(offered, "the points are offered beside the slots");
+  const resolved = resolveActionConfiguration({definition: fireball, actorSystem: actor.system, choices: {"spell-slot": offered.id}});
+  assert.equal(resolved.ok, true, JSON.stringify(resolved.errors));
+  assert.equal(resolved.configuration.castingLevel, 3);
+  const plan = resolved.configuration.selectedPaymentPlan;
+  assert.deepEqual(plan.resources.filter(entry => entry.resourceId !== "economy.action").map(entry => [entry.resourceId, entry.amount]),
+    [["font-of-magic", 3]], "3 points, no slot");
+  assert.ok(resolved.configuration.effectiveDefinition.tags.includes("component:none"), "no Verbal, Somatic or plain Material component");
+  assert.equal(JSON.stringify(actor.system), before, "discovery and configuration spend nothing");
+  // Committed through the normal payment path: the points go, the slots stay.
+  const committed = commitPaymentPlan(economyResourcesFromActorResources(actor.system), plan);
+  assert.equal(committed.ok, true);
+  const current = id => committed.resources.find(entry => entry.id === id).current;
+  assert.deepEqual([current("font-of-magic"), current("spell-slot.3")], [2, 2]);
+  // A slot keeps its components.
+  const bySlot = resolveActionConfiguration({definition: fireball, actorSystem: actor.system, choices: {"spell-slot": {resourceId: "spell-slot.3"}}});
+  assert.ok(bySlot.configuration.effectiveDefinition.tags.includes("component:verbal"));
+});
+
+test("Cast options: Psionic Sorcery is refused when short of points, and on a spell its Psionic Spells did not give", () => {
+  const short = caster([psionicSorcery, psionicSpells], [{id: "font-of-magic", value: 2, max: 5}]);
+  const fireball = withCastOptions(spell("fireball"), short, grantedFireball);
+  assert.equal(choice(fireball, "spell-slot").cost.anyOf.some(branch => branch.some(cost => cost.capability === "font-of-magic")), false);
+  const refused = resolveActionConfiguration({definition: fireball, actorSystem: short.system, choices: {"spell-slot": {resourceId: "font-of-magic"}}});
+  assert.equal(refused.ok, false, "2 points do not pay a level 3 spell");
+  const rich = caster([psionicSorcery, psionicSpells], [{id: "font-of-magic", value: 5, max: 5}]);
+  assert.equal(JSON.stringify(choice(withCastOptions(spell("fireball"), rich, {id: "own", flags: {wildpath: {}}}), "spell-slot")).includes("font-of-magic"),
+    false, "a spell it prepared itself");
+  const otherStep = {...grantedFireball, _stats: {compendiumSource: "Compendium.wildpath.srd-items.Item.other"}};
+  assert.equal(JSON.stringify(choice(withCastOptions(spell("fireball"), rich, otherStep), "spell-slot")).includes("font-of-magic"),
+    false, "a spell another step of the subclass gave");
+});
+
+test("Cast options: Tome of the Stilled Tongue's use casts as a Bonus Action without a slot, Verbal or Somatic component", () => {
+  const tome = {id: "tome", type: "feature", name: "Tome", system: {active: true}, flags: {wildpath: {castOption: {name: "Tome", slot: true,
+    cost: {capability: "tome-uses", amount: 1}, effects: [{type: "replace-cost", from: "action", to: "bonus-action"},
+      {type: "remove-components", components: ["verbal", "somatic"]}]}}}};
+  const actor = caster([tome], [{id: "tome-uses", value: 1, max: 1}]);
+  const fireball = withCastOptions(spell("fireball"), actor);
+  const configure = choices => resolveActionConfiguration({definition: fireball, actorSystem: actor.system, choices}).configuration.effectiveDefinition;
+  const used = configure({"spell-slot": {resourceId: "tome-uses"}});
+  const costs = JSON.stringify(used.costs);
+  assert.ok(costs.includes("bonus-action") && costs.includes("tome-uses") && !costs.includes("\"action\"") && !costs.includes("\"spell-slot."), costs);
+  assert.deepEqual(used.tags.filter(tag => tag.startsWith("component:")), ["component:material"]);
+  const slotted = configure({"spell-slot": {resourceId: "spell-slot.3"}});
+  assert.ok(JSON.stringify(slotted.costs).includes("\"action\"") && slotted.tags.includes("component:verbal"), "a slot: its own cost and components");
+  assert.equal(JSON.stringify(choice(withCastOptions(spell("fireball"), caster([tome], [{id: "tome-uses", value: 0, max: 1}])), "spell-slot"))
+    .includes("tome-uses"), false, "used today");
+  // Its Bonus Action keeps the spell usable on the bar once the Action is spent, as Quickened's option does.
+  const bar = (uses) => {
+    const owner = caster([tome], [{id: "tome-uses", value: uses, max: 1}]);
+    owner.system.resources.action.value = 0;
+    const definition = withCastOptions(spell("fireball"), owner);
+    const item = {id: "fireball", type: "action", name: "Fireball", definition, system: {getActionDefinition: () => ({definition}),
+      getActivationCost: () => actionDefinitionActivationCost(definition)}};
+    return createActionBarViewModel({actor: owner, actions: [item]}).actions.find(entry => entry.id === "fireball").enabled;
+  };
+  assert.deepEqual([bar(1), bar(0)], [true, false], "a Tome use left pays it with the Bonus Action; none left, it is greyed");
+});
+
+test("Cast options: Amulet of the Devout pays a Channel Divinity Action with its own use, only while equipped and attuned", () => {
+  const turn = {id: "action:turn-undead", label: "Turn Undead", tags: ["magical"], targeting: {type: "self"},
+    costs: {allOf: [{capability: "action", amount: 1}, {capability: "channel-divinity", amount: 1}]}};
+  const gear = (system = {}) => ({id: "amulet", type: "gear", name: "Amulet", system: {active: true, attunement: "attuned", ...system}, flags: {wildpath: {}}});
+  const feature = {id: "amulet-feature", type: "feature", name: "Amulet", system: {active: true}, flags: {wildpath: {grantedBy: "amulet", castOption: {
+    name: "Amulet", anyAction: true, choice: {id: "pay-with", label: "WILDPATH.CASTOPTION.PayChoice", none: "WILDPATH.CASTOPTION.UsualCost"},
+    effects: [{type: "replace-cost", from: "channel-divinity", to: "amulet-uses"}]}}}};
+  const pools = (amulet = 1) => [{id: "amulet-uses", value: amulet, max: 1}, {id: "channel-divinity", value: 2, max: 2}];
+  const actor = caster([gear(), feature], pools());
+  const configured = withCastOptions(turn, actor);
+  const offered = choice(configured, "pay-with");
+  assert.deepEqual([offered.label, offered.options.map(option => option.id)], ["WILDPATH.CASTOPTION.PayChoice", ["none", "amulet-feature"]]);
+  const resolved = resolveActionConfiguration({definition: configured, actorSystem: actor.system, choices: {"pay-with": "amulet-feature"}});
+  assert.equal(resolved.ok, true, JSON.stringify(resolved.errors));
+  const costs = JSON.stringify(resolved.configuration.effectiveDefinition.costs);
+  assert.ok(costs.includes("amulet-uses") && !costs.includes("channel-divinity"), costs);
+  assert.equal(withCastOptions(turn, caster([gear(), feature], pools(0))), turn, "its use spent");
+  assert.equal(withCastOptions(turn, caster([gear({active: false}), feature], pools())), turn, "not equipped");
+  assert.equal(withCastOptions(turn, caster([gear({attunement: "required"}), feature], pools())), turn, "not attuned");
+  const dash = {...turn, costs: {allOf: [{capability: "action", amount: 1}]}};
+  assert.equal(withCastOptions(dash, actor), dash, "an Action with no Channel Divinity cost: unchanged");
+  // An option without anyAction stays on spells.
+  const plain = withCastOptions(turn, caster([pack("quickened-spell")], [{id: "font-of-magic", value: 5, max: 5}]));
+  assert.equal(plain, turn);
+});
+
+test("paidCastOption reads a cast paid from a pool, an item's slotless cast and a feature use paid by an item", () => {
+  const psionic = {name: "Mind Casting", slot: true, cost: {capability: "font-of-magic", amount: {type: "context", path: "castLevel"}},
+    when: {equals: {path: "grantedBy.step", value: "Mind Spells"}}};
+  assertReads(text => paidCastOption(text, {name: "Mind Casting", pool: "mind-casting"}), {reads: [
+    {name: "a pool cast, every component", text: "Whenever you cast a level 1+ spell from your Mind Spells feature, you can cast it by expending a spell"
+      + " slot as normal or by expending a number of Sorcery Points equal to the spell's level. Cast that way, it requires no Verbal or Somatic"
+      + " components, and it requires no Material components unless the spell consumes them.",
+    expected: {...psionic, effects: [{type: "remove-components"}]}},
+    {name: "the older lower-case wording", text: "When you cast any spell of 1st level or higher from your Mind Spells feature, you can cast it by"
+      + " expending a spell slot as normal or by spending a number of sorcery points equal to the spell's level.",
+    expected: {...psionic, effects: []}}
+  ], misses: [
+    {name: "no feature named", text: "You can cast it by expending a spell slot as normal or by spending a number of sorcery points equal to the spell's level."},
+    {name: "a pool it does not know", text: "When you cast a spell from your Mind Spells feature, you can cast it by expending a spell slot as normal"
+      + " or by spending a number of focus beads equal to the spell's level."},
+    {name: "a slot only", text: "When you cast a spell from your Mind Spells feature, you expend a spell slot as normal."}
+  ]});
+  const byHand = "cast option: only a spell written in it is by hand";
+  assertReads(text => paidCastOption(text, {name: "Quiet Book", pool: "quiet-book"}), {reads: [
+    {name: "a Bonus Action without V or S", text: "While holding the book, you can take a Bonus Action to cast one spell written in this book without"
+      + " expending a spell slot or using any Verbal or Somatic components. This can't be done again until the next dawn.",
+    expected: {name: "Quiet Book", slot: true, cost: {capability: "quiet-book", amount: 1}, effects: [{type: "replace-cost", from: "action",
+      to: "bonus-action"}, {type: "remove-components", components: ["verbal", "somatic"]}], byHand}},
+    {name: "the older Action wording", text: "As an action, you can cast a spell written in the book without expending a spell slot.",
+      expected: {name: "Quiet Book", slot: true, cost: {capability: "quiet-book", amount: 1}, effects: [], byHand}}
+  ], misses: [
+    {name: "a spell slot spent", text: "You can cast a spell written in this book by expending a spell slot."},
+    {name: "a scroll's text", text: "You can read the scroll to cast its spell without material components."}
+  ]});
+  assertReads(text => paidCastOption(text, {name: "Holy Token", pool: "holy-token"}), {reads: [
+    {name: "a feature's use", text: "While you wear this token, you can use your Channel Divinity feature without expending one of the feature's uses."
+      + " Once used, it can't be used again until the next dawn.",
+    expected: {name: "Holy Token", anyAction: true, choice: {id: "pay-with", label: "WILDPATH.CASTOPTION.PayChoice", none: "WILDPATH.CASTOPTION.UsualCost"},
+      effects: [{type: "replace-cost", from: "channel-divinity", to: "holy-token"}]}}
+  ], misses: [
+    {name: "its uses spent", text: "You can use your Channel Divinity feature, expending one of its uses."},
+    {name: "regaining a use", text: "When you finish a Short Rest, you regain one expended use of your Channel Divinity feature."}
+  ]});
+  assert.equal(paidCastOption("you can use your Channel Divinity feature without expending one of the feature's uses", {}), null,
+    "an item's read needs its own pool");
+});
+
+test("the converter: a magic item's paid option is a feature it grants with its pool, its utility no Action", () => {
+  const gear = (name, text) => convertItem({_id: `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16), name, type: "equipment",
+    img: "icons/svg/item-bag.svg", effects: [], system: {source: {license: "CC-BY-4.0", rules: "2024", book: ""}, identifier: name.toLowerCase()
+      .replace(/\W+/g, "-"), description: {value: text}, attunement: "required", uses: {max: "1", spent: 0, recovery: [{period: "dawn", type: "recoverAll"}]},
+    activities: {util0000000000000: {_id: "util0000000000000", type: "utility", activation: {type: ""}, consumption: {targets: [{type: "itemUses", value: "1"}]}}}}}).items;
+  const items = gear("Holy Token", "<p>While you wear this token, you can use your Channel Divinity feature without expending one of the feature's uses."
+    + " Once used, it can't be used again until the next dawn.</p>");
+  const feature = items.find(item => item.type === "feature");
+  assert.equal(items.some(item => item.type === "action"), false, "no utility Action");
+  assert.equal(feature.system.ruleElements[0].type, "GrantResource");
+  assert.deepEqual(feature.flags.wildpath.castOption.effects, [{type: "replace-cost", from: "channel-divinity", to: feature.system.ruleElements[0].data.resourceId}]);
+  assert.deepEqual(items.find(item => item.type === "gear").flags.wildpath.grants, [feature._id]);
+  const book = gear("Quiet Book", "<p>You can take a Bonus Action to cast one spell written in this book without expending a spell slot.</p>");
+  const notes = book.find(item => item.type === "gear").flags.wildpath.conversion.notes;
+  assert.ok(notes.includes("cast option: only a spell written in it is by hand"), JSON.stringify(notes));
+  assert.equal(book.find(item => item.type === "feature").flags.wildpath.castOption.slot, true);
 });

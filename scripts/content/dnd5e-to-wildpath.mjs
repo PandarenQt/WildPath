@@ -2072,6 +2072,45 @@ function castOptionOf(document, metamagic) {
     : ((document.type === "feat") ? focusSpellBonus(plainText(document), identifierOf(document))?.castOption ?? null : null);
 }
 
+/** The pool a text's points name, for a cast paid with them (paidCastOption): a sorcerer's Sorcery Points are Font of Magic's. */
+const CAST_POOLS = Object.freeze({"sorcery points": "font-of-magic"});
+const POOL_CAST = /\bcast it by expending a spell slot as normal or by (?:expending|spending) (?:a number of )?([a-z][a-z ]*?) equal to the spell['’]s level\b/iu;
+const POOL_CAST_SPELLS = /\bspells? [^.]*?\bfrom your ([a-z][\w'’ ]*?) feature\b/iu;
+const SLOTLESS_CAST = /\bcast (?:a|one) spell (?:written )?in (?:it|this \w+|the \w+) without expending a spell slot\b/iu;
+const SPARED_USE = /\byou can use your ([a-z][\w'’ ]*?) (?:feature )?without expending (?:one of )?(?:the feature['’]s|its) uses\b/iu;
+
+/**
+ * A cast option paid another way (cast-options.mts), from its text, or null; `pool` is the document's own uses pool id.
+ * - "cast it by expending a spell slot as normal or by spending a number of <points> equal to the spell's level" (Psionic
+ *   Sorcery), on the spells "from your <feature> feature": a slot option paying `castLevel` of that pool (CAST_POOLS),
+ *   for the spells its subclass's grant step of that title gave (`grantedBy.step`); "requires no Verbal or Somatic components, and ... no
+ *   Material components" is remove-components (costly ones kept), "no Verbal or Somatic components" those two only.
+ * - "cast a spell written in this tome without expending a spell slot" (Tome of the Stilled Tongue): a slot option paying
+ *   one of its own uses, "Bonus Action" in its sentence its Action paid as a Bonus Action, "or using any Verbal or
+ *   Somatic components" those dropped. Which spells are written in it is by hand (`byHand`).
+ * - "you can use your <feature> without expending one of the feature's uses" (Amulet of the Devout): an option on any
+ *   Action costing that feature's pool, paying one of its own uses instead.
+ */
+export function paidCastOption(text, {name="", pool=null}={}) {
+  const plain = String(text ?? "");
+  const unvoiced = /\brequires? no Verbal or Somatic components?, and (?:it )?requires? no Material components?\b/iu.test(plain)
+    ? [{type: "remove-components"}]
+    : /\bno Verbal or Somatic components?\b/iu.test(plain) ? [{type: "remove-components", components: ["verbal", "somatic"]}] : [];
+  const pooled = POOL_CAST.exec(plain);
+  const feature = pooled ? POOL_CAST_SPELLS.exec(plain)?.[1] : null;
+  const capability = pooled ? CAST_POOLS[pooled[1].toLowerCase()] : null;
+  if ( capability && feature ) return {name, slot: true, cost: {capability, amount: {type: "context", path: "castLevel"}},
+    when: {equals: {path: "grantedBy.step", value: feature}}, effects: unvoiced};
+  const slotless = pool ? plain.split(/(?<=[.!?])\s+/u).find(sentence => SLOTLESS_CAST.test(sentence)) : null;
+  if ( slotless ) return {name, slot: true, cost: {capability: pool, amount: 1},
+    effects: [...(/\bBonus Action\b/iu.test(slotless) ? [{type: "replace-cost", from: "action", to: "bonus-action"}] : []),
+      ...(/\bor using any Verbal or Somatic components?\b/iu.test(slotless) ? [{type: "remove-components", components: ["verbal", "somatic"]}] : [])],
+    byHand: "cast option: only a spell written in it is by hand"};
+  const spared = pool ? SPARED_USE.exec(plain)?.[1] : null;
+  return spared ? {name, anyAction: true, choice: {id: "pay-with", label: "WILDPATH.CASTOPTION.PayChoice", none: "WILDPATH.CASTOPTION.UsualCost"},
+    effects: [{type: "replace-cost", from: slugify(spared.replace(/['’]/g, "")), to: pool}]} : null;
+}
+
 /**
  * A feature dnd5e leaves without automation, as the effects its use puts on its creature. 2024 Steady Aim: Advantage
  * on its next attack roll this turn, and Speed 0 until the turn ends; only while it hasn't moved this turn (`requires`).
@@ -3976,7 +4015,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const trait = ownTrait ?? propertyTraits(document, {activities, system, spell, level, scales, pool, saveDC, creature});
   // A Metamagic option (Quickened Spell: "quickened"), which its sorcerer's spells offer, and its cast option (cast-options.mjs).
   const metamagic = (system.type?.subtype === "metamagic") ? identifierOf(document).replace(/-spell$/, "") : null;
-  const castOption = castOptionOf(document, metamagic);
+  // Or one paid another way (paidCastOption: Psionic Sorcery, Tome of the Stilled Tongue, Amulet of the Devout), which its
+  // utility activities only spent by hand: they are left out.
+  const {byHand: paidNote, ...paid} = (!LEGACY_METAMAGIC[metamagic] && paidCastOption(plainText(document), {name: document.name, pool: pool?.id ?? null})) || {};
+  const paysOtherwise = Object.keys(paid).length > 0;
+  const castOption = paysOtherwise ? paid : castOptionOf(document, metamagic);
+  if ( paidNote ) allNotes.push(paidNote);
   if ( trait ) allNotes.push(...trait.notes);
   // A feature letting its creature Hide where 2024 Hide's own place requirement would not (Naturally Stealthy: obscured
   // only by a larger creature; 2014 Mask of the Wild, Skulker: Lightly Obscured). shortcut: no part relaxes the common
@@ -4005,7 +4049,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     && entry.effects?.length && entry.effects.every(ref => effectStatuses((document.effects ?? []).find(each => each._id === ref._id)).join() === "prone"))
     : [];
   const merged = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
-    .filter(entry => !corpseExit.includes(entry) && !(FREE_CASTS[identifierOf(document)] && FREE_CAST_USES.has(entry.type)))
+    .filter(entry => !corpseExit.includes(entry) && !(FREE_CASTS[identifierOf(document)] && FREE_CAST_USES.has(entry.type))
+      && !(paysOtherwise && (entry.type === "utility")))
     .filter(entry => (entry !== summonArea?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
       && (pick(entry, system, "activation").type === "bonus"))), activities);
   // A use rolling the table it embeds (tableDraw: a Wand of Wonder): that roll is an Action of its own, last, so no result
@@ -5548,15 +5593,18 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // is equipped and attuned. It keeps the document's id unless an Action of the gear has it. A feature's offer beside its
   // other Actions (Soul Blades' Homing Strikes beside Psychic Teleportation) is its own feature the same way, and so is a
   // roll-mode offer (`rollModeOffer`). So is a roll floor beside its Actions (the 2024 Starry Form's Dragon beside its form);
-  // with none, its passive rules carry it.
+  // with none, its passive rules carry it. So is a magic item's cast option (Amulet of the Devout's, paying a Channel
+  // Divinity).
   const floorFeature = Boolean(floorRules.length && items.length);
   if ( !items.length ) passive.push(...floorRules);
-  if ( (testOffer || rollModeOffer || floorFeature) && (GEAR_TYPES.has(document.type) || items.length) ) {
+  const gearCastOption = GEAR_TYPES.has(document.type) ? castOption : null;
+  if ( ((testOffer || rollModeOffer || floorFeature) && (GEAR_TYPES.has(document.type) || items.length)) || gearCastOption ) {
     const offerId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:offer`) : document._id;
     items.push({_id: offerId, _key: `!items!${offerId}`, name: document.name, type: "feature", img,
-      system: {active: true, description, ruleElements: [(testOffer || rollModeOffer) ? (testOfferRule ?? pool?.rule) : null,
+      system: {active: true, description, ruleElements: [(testOffer || rollModeOffer || gearCastOption) ? (testOfferRule ?? pool?.rule) : null,
         ...(floorFeature ? floorRules : [])].filter(Boolean)},
-      flags: {wildpath: {source, conversion: {notes: []}, ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {})}}});
+      flags: {wildpath: {source, conversion: {notes: []}, ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {}),
+        ...(gearCastOption ? {castOption: gearCastOption} : {})}}});
   }
   if ( retaliationTraits.length && items.length ) {
     const traitId = stableId(`${document._id}:trait`);

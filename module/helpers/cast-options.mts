@@ -2,15 +2,17 @@
  * Cast options (gap framework 4): what a feature or Item lets its creature do to a spell it casts, as data. An active
  * Item's `flags.wildpath.castOption` (docs/architecture/classes-and-spellcasting.md, "Cast options"):
  *
- *     {choice?: string | {id, label?, none?}, value?, order?, name?, label?, labelFrom?,
+ *     {choice?: string | {id, label?, none?}, value?, order?, name?, label?, labelFrom?, anyAction?: true,
  *      cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
  *
- * Each spell Action its creature reads gets, per `choice` (default "cast-option"), a choice of None and the options that
- * apply: `when` holds on its cast facts (castFacts), its `cost` pool holds the amount, and each effect can change this
- * spell. A `slot: true` option is no choice of its own: its spell's slot choice may be left unpaid instead, cast at the
- * spell's own level (a Ritual: RITUAL_CAST, every creature's). Metamagic is the first user (LEGACY_METAMAGIC).
- * Seeking Spell is a test offer instead. A die its creature's effects hold for spells (`addDie.spell`) is a choice too
- * (heldDiceChoices).
+ * Each spell Action its creature reads (any Action for an `anyAction` option) gets, per `choice` (default
+ * "cast-option"), a choice of None and the options that apply: `when` holds on its cast facts (castFacts), its `cost`
+ * pool holds the amount (a value expression over the cast facts: Psionic Sorcery's `castLevel`), and each effect can
+ * change this Action. A `slot: true` option is no choice of its own: its spell's slot choice gets a branch cast at the
+ * spell's own level, spending nothing (a Ritual: RITUAL_CAST, every creature's) or, with a `cost`, that pool, its
+ * effects applied only when that branch is picked (`effectsByResourceId`). Metamagic is the first user
+ * (LEGACY_METAMAGIC). Seeking Spell is a test offer instead. A die its creature's effects hold for spells
+ * (`addDie.spell`) is a choice too (heldDiceChoices).
  */
 
 import {combatTurnKey} from "./combat.mjs";
@@ -63,40 +65,81 @@ export const LEGACY_METAMAGIC: Readonly<Record<string, Data>> = Object.freeze({
     effects: [{type: "empower-damage", count: PRESENCE_COUNT}, used("empowered")]}
 });
 
-/** An Item's cast option while its rules count (itemCounts): its castOption, else the one its old `metamagic` id names. */
+/**
+ * An Item's cast option while its rules count (itemCounts), and the gear that granted it is equipped and attuned when it
+ * needs it (an Amulet of the Devout's feature): its castOption, else the one its old `metamagic` id names.
+ */
 export function castOptionOf(item: Data | null | undefined, actor?: Data | null): Data | null {
   const flags = item?.flags?.wildpath;
   const option = flags?.castOption ?? LEGACY_METAMAGIC[String(flags?.metamagic ?? "")] ?? null;
+  const gear = flags?.grantedBy ? [...(actor?.items ?? [])].find((entry: Data) => entry?.id === flags.grantedBy) : null;
+  if ( gear && ((gear.system?.active === false) || (gear.system?.attunement === "required")) ) return null;
   return (option && (itemCounts as (item: Data, actor?: Data | null) => boolean)(item as Data, actor)) ? option : null;
 }
 
 /**
  * What a cast option's `when` sees: actionFacts' `tags` and `castLevel` (its bound level, else its own: options are
- * offered before its slot is picked); `lastsSeconds`, its longest effect or concentration; `inCombat`; and
- * `slotSpellThisTurn`, a spell slot spent by its creature this combat turn. withCastOptions adds its creature (`actor`).
+ * offered before its slot is picked); `lastsSeconds`, its longest effect or concentration; `inCombat`;
+ * `slotSpellThisTurn`, a spell slot spent by its creature this combat turn; and `grantedBy` (grantFacts).
+ * withCastOptions adds its creature (`actor`).
  */
-export function castFacts(raw: Data, actor: Data | null | undefined): Data {
+export function castFacts(raw: Data, actor: Data | null | undefined, item?: Data | null): Data {
   const turn = combatTurnKey();
   const lasting = [...(raw.effects ?? []).map((effect: Data) => effect?.duration), raw.concentration?.duration].map(durationSeconds);
   return {...(actionFacts as (definition: Data) => Data)(raw),
-    lastsSeconds: Math.max(0, ...lasting), inCombat: turn !== null, slotSpellThisTurn: (turn !== null) && (actor?.flags?.wildpath?.slotSpellTurn === turn)};
+    lastsSeconds: Math.max(0, ...lasting), inCombat: turn !== null, slotSpellThisTurn: (turn !== null) && (actor?.flags?.wildpath?.slotSpellTurn === turn),
+    grantedBy: grantFacts(item, actor)};
 }
 
-/** A spell Action's definition with the cast options its creature's Items give, and every creature's Ritual cast. */
-export function withCastOptions(raw: Data | null, actor: Data | null | undefined): Data | null {
-  if ( !raw?.tags?.includes("spell") ) return raw;
+/**
+ * How an Action's Item came to its creature, for a predicate (`grantedBy.*`, cast options and action-definitions.mjs'
+ * actionFacts alike): `type`, the type of the Item its `flags.wildpath.grantedBy` names (`gear` for a magic item's), and
+ * `step`, the title of the `grant` advancement step of one of its creature's Items that lists it (by its compendium
+ * source: a subclass's "Psionic Spells", which the level-up stamps with its class's id), each null without one.
+ */
+export function grantFacts(item: Data | null | undefined, actor: Data | null | undefined): Data {
+  const items = [...(actor?.items ?? [])];
+  const grantedBy = item?.flags?.wildpath?.grantedBy;
+  const granter = grantedBy ? items.find((entry: Data) => entry?.id === grantedBy) : null;
+  const source = item?._stats?.compendiumSource;
+  const step = source ? items.flatMap((entry: Data) => entry?.system?.advancement ?? [])
+    .find((entry: Data) => (entry?.type === "grant") && (entry.items ?? []).includes(source)) : null;
+  return {type: granter?.type ?? null, step: step?.title ?? null};
+}
+
+/** A cast option's cost amount on these cast facts (a value expression: Psionic Sorcery's `castLevel`), null when unknown. */
+function costAmount(option: Data, facts: Data): number | null {
+  const amount = option.cost?.amount ?? 1;
+  if ( typeof amount !== "object" ) return Number(amount);
+  const worked = (evaluateValueExpression as (expression: unknown, context: Data) => {ok: boolean; value?: number})(amount, facts);
+  return (worked.ok && (Number(worked.value) > 0)) ? Math.trunc(Number(worked.value)) : null;
+}
+
+/**
+ * An Action's definition with the cast options its creature's Items give, and every creature's Ritual cast: a spell's,
+ * or any Action's for an option marked `anyAction` (Amulet of the Devout paying a Channel Divinity). `item` is its own
+ * Item, for `grantedBy`.
+ */
+export function withCastOptions(raw: Data | null, actor: Data | null | undefined, item?: Data | null): Data | null {
+  const spell = Boolean(raw?.tags?.includes("spell"));
+  // Most Actions are no spell and no Item gives an option for them: the flag alone says so, before itemCounts is asked.
+  if ( !raw || (!spell && ![...(actor?.items ?? [])].some(entry => entry?.flags?.wildpath?.castOption?.anyAction)) ) return raw;
   const pools = new Map<string, number>((actor?.system?.pools ?? []).map((pool: Data) => [pool.id, Number(pool.value) || 0]));
-  const facts = castFacts(raw, actor);
-  // Each with its Item's id, the value of one that names none. shortcut: a slot option with a cost or effects is not
-  // offered, as its free branch would spend nothing; upgrade with a pool-paid branch (Psionic Sorcery).
-  const offered = [{option: RITUAL_CAST as Data, id: "ritual"}, ...[...(actor?.items ?? [])]
+  const facts = castFacts(raw, actor, item);
+  // Each with its Item's id, the value of one that names none. shortcut: a slot option with effects and no cost is not
+  // offered, as its free branch could carry no effects of its own; upgrade when a free slot branch can.
+  const offered = [...(spell ? [{option: RITUAL_CAST as Data, id: "ritual"}] : []), ...[...(actor?.items ?? [])]
     .map(item => ({option: castOptionOf(item, actor) as Data, id: String(item?.id ?? item?._id ?? "cast-option")})).filter(entry => entry.option)]
-    .filter(({option}) => !option.slot || (!option.cost && !option.effects?.length))
-    .filter(({option}) => !option.cost || ((pools.get(option.cost.capability) ?? 0) >= Number(option.cost.amount ?? 1)))
+    .filter(({option}) => spell || (option.anyAction && !option.slot))
+    .filter(({option}) => !option.slot || option.cost || !option.effects?.length)
+    .filter(({option}) => !option.cost || ((costAmount(option, facts) ?? Infinity) <= (pools.get(option.cost.capability) ?? 0)))
     // Its creature too, so `hasFeature` can name an Item it holds (a focus option's tool).
     .filter(({option}) => evaluatePredicate(option.when ?? null, {...facts, actor}).ok)
     .sort((a, b) => (Number(a.option.order) || 0) - (Number(b.option.order) || 0));
-  let definition = offered.some(({option}) => option.slot) ? withFreeSlot(raw, spellBaseLevel(raw)) : raw;
+  let definition = offered.some(({option}) => option.slot && !option.cost) ? withFreeSlot(raw, spellBaseLevel(raw)) : raw;
+  for ( const {option} of offered.filter(entry => entry.option.slot && entry.option.cost) ) {
+    definition = withPaidSlot(definition, option, costAmount(option, facts)!, facts.castLevel ?? spellBaseLevel(raw), actor, pools);
+  }
   const groups = new Map<string, {choice: Data; options: Option[]}>();
   const known = new Set<string>();
   for ( const {option, id} of offered.filter(entry => !entry.option.slot) ) {
@@ -106,7 +149,7 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
     known.add(key);
     const choice = (typeof option.choice === "string") ? {id: option.choice} : (option.choice ?? {id: "cast-option"});
     if ( (definition.configuration ?? []).some((entry: Data) => entry?.id === choice.id) ) continue;
-    const options = castOptionChoices(option, raw, actor, String(option.value ?? id));
+    const options = castOptionChoices(option, raw, actor, String(option.value ?? id), option.cost ? costAmount(option, facts) : null, pools);
     if ( !options.length ) continue;
     const group = groups.get(choice.id) ?? {choice, options: [] as Option[]};
     group.options.push(...options);
@@ -154,6 +197,34 @@ function withFreeSlot(raw: Data, level: number | null): Data {
 }
 
 /**
+ * Its slot choice with a branch paying a slot option's `cost` (`amount`, worked out) from its pool instead, cast at `level`
+ * (`levelByResourceId`, as withSpellChoices' pools), its effects applied only when that branch is picked
+ * (`effectsByResourceId`); unchanged when one of them can't change this spell or the pool already pays a branch.
+ */
+function withPaidSlot(raw: Data, option: Data, amount: number, level: number | null, actor: Data | null | undefined,
+  pools: Map<string, number>): Data {
+  const slot = (raw.configuration ?? []).find((entry: Data) => entry?.id === "spell-slot");
+  const capability = String(option.cost.capability);
+  const effects = resolvedEffects(option, raw, actor, pools);
+  if ( !slot || !level || !effects || (slot.levelByResourceId?.[capability] != null) ) return raw;
+  const paid = {...slot, cost: {anyOf: [...(slot.cost?.anyOf ?? []), [{capability, amount}]]},
+    levelByResourceId: {...(slot.levelByResourceId ?? {}), [capability]: level},
+    ...(effects.length ? {effectsByResourceId: {...(slot.effectsByResourceId ?? {}), [capability]: effects}} : {})};
+  return {...raw, configuration: raw.configuration.map((entry: Data) => ((entry !== slot) ? entry : paid))};
+}
+
+/** A cast option's effects worked out for this Action (resolvedEffect), null when one of them can't change it. */
+function resolvedEffects(option: Data, raw: Data, actor: Data | null | undefined, pools: Map<string, number>): Data[] | null {
+  const effects: Data[] = [];
+  for ( const effect of option.effects ?? [] ) {
+    const resolved = resolvedEffect(effect, raw, actor, pools);
+    if ( !resolved ) return null;
+    effects.push(resolved);
+  }
+  return effects;
+}
+
+/**
  * A slot choice with a branch that spends nothing, cast at `level` (`metadata.freeCastLevel`), unless it has one: a
  * Ritual's, a Spell Mastery spell's (action-definitions.mjs withSpellChoices).
  */
@@ -167,14 +238,10 @@ export function freeSlotBranch(slot: Data, level: number): Data {
  * its effects can't change this spell. A `replace-damage-type` with `damageTypes` and no `damageType` is one choice
  * per listed type the spell deals and other listed type (Transmuted Spell).
  */
-function castOptionChoices(option: Data, raw: Data, actor: Data | null | undefined, value: string): Option[] {
-  const effects: Data[] = [];
-  for ( const effect of option.effects ?? [] ) {
-    const resolved = resolvedEffect(effect, raw, actor);
-    if ( !resolved ) return [];
-    effects.push(resolved);
-  }
-  const cost = option.cost ? Number(option.cost.amount ?? 1) : null;
+function castOptionChoices(option: Data, raw: Data, actor: Data | null | undefined, value: string, cost: number | null,
+  pools: Map<string, number>): Option[] {
+  const effects = resolvedEffects(option, raw, actor, pools);
+  if ( !effects ) return [];
   const count = effects.find(effect => Number.isFinite(effect.count))?.count;
   // A lang key with its data; `<key>One` when its count (else its cost) is 1, a default key by its cost only
   // (WILDPATH.CASTOPTION.CostOne). A data value that is a key is localized too.
@@ -200,7 +267,7 @@ function castOptionChoices(option: Data, raw: Data, actor: Data | null | undefin
 }
 
 /** A cast option's effect for this spell, null when it can't change it. A value expression `count` or `value` is worked out. */
-function resolvedEffect(effect: Data, raw: Data, actor: Data | null | undefined): Data | null {
+function resolvedEffect(effect: Data, raw: Data, actor: Data | null | undefined, pools: Map<string, number>): Data | null {
   // One that can't be worked out (a creature with no Presence score) is left out, so the effect's own default applies.
   const resolved: Data = {...effect};
   for ( const key of ["count", "value"] ) {
@@ -212,8 +279,13 @@ function resolvedEffect(effect: Data, raw: Data, actor: Data | null | undefined)
     else delete resolved[key];
   }
   switch ( effect.type ) {
-    case "replace-cost":
-      return (raw.costs?.allOf ?? []).some((cost: Data) => cost?.capability === effect.from) ? resolved : null;
+    case "replace-cost": {
+      // Paid from one of its creature's pools instead (Amulet of the Devout's charge for a Channel Divinity): while it holds
+      // what it replaces.
+      const replaced = (raw.costs?.allOf ?? []).filter((cost: Data) => cost?.capability === effect.from);
+      const needed = replaced.reduce((total: number, cost: Data) => total + (Number(cost.amount ?? 1) || 0), 0);
+      return (replaced.length && (!pools.has(effect.to) || (pools.get(effect.to)! >= needed))) ? resolved : null;
+    }
     case "scale-targets": {
       // Without its own `perLevel`, as many more as its spell's slot adds (Twinned Spell).
       if ( Number(effect.perLevel) > 0 ) return resolved;

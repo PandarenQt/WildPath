@@ -467,6 +467,12 @@ cast offers levels 1 to 3. An option without a numeric value is always offered.
   lasting another length than the spell's (2026-12-06): the length its text gives ("duplicating the effect of the ...
   spell there for 8 hours", a rolled "for 1d4 hours") or else its cast activity's duration override (a 24-hour Charm
   Person); a spell with nothing that lasts keeps the by-hand note.
+- **`{type: "remove-components", components?}`** drops the Action's plain component tags (Subtle Spell); with
+  `components` (2026-12-06) only those (`["verbal", "somatic"]`: Tome of the Stilled Tongue). A costly Material
+  component stays.
+- **A resource choice's `effectsByResourceId` (2026-12-06)** maps a resource id to configuration effects applied only
+  when the payment option spending that resource is picked (its first resource), after the choice's own `effects`: a
+  slot option's pool branch (classes-and-spellcasting.md "Cast options").
 - **`{type: "add-tags", tags}` (2026-12-05)** puts `tags` on the use, which action.completed Triggers and turn records
   read (a Metamagic option's `metamagic`, `metamagic:<option>`; Quickened's `no-leveled-spell-after`).
 - **`{type: "set-check", check}` (2026-11-21)** sets the Action's check to the one its choice decides: Escape and Free

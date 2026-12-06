@@ -393,6 +393,8 @@ function normalizeChoiceDefinition(choice={}, index=0) {
     cost: clonePlain(choice.cost ?? choice.paymentCost ?? choice.activationCost ?? choice.payment?.cost ?? null),
     levelByResourceId: clonePlain(choice.levelByResourceId ?? choice.payment?.levelByResourceId ?? {}) ?? {},
     metadataByResourceId: clonePlain(choice.metadataByResourceId ?? choice.payment?.metadataByResourceId ?? {}) ?? {},
+    // What paying from a resource also does (a slot option's pool branch: Tome of the Stilled Tongue's Bonus Action).
+    effectsByResourceId: clonePlain(choice.effectsByResourceId ?? {}) ?? {},
     source: clonePlain(choice.source ?? null),
     metadata: clonePlain(choice.metadata ?? {}) ?? {},
     raw: clonePlain(choice)
@@ -617,6 +619,7 @@ function createPaymentChoiceOption(option, choiceDefinition, resourceById) {
   // A spell cast free (a stored spell released, Spell Mastery) says so with its level; a cantrip's free option (level 0)
   // keeps "No resource".
   const free = !resources.length && (inferred.castingLevel > 0);
+  const effects = valueByResourceId(choiceDefinition.effectsByResourceId, firstResource?.resourceId);
   return {
     id: option.id,
     label: resources.length
@@ -628,7 +631,9 @@ function createPaymentChoiceOption(option, choiceDefinition, resourceById) {
     paymentPlan: clonePlain(option),
     resources,
     source: clonePlain(choiceDefinition.source),
-    metadata: inferred
+    metadata: inferred,
+    // Applied after its choice's own when it is chosen (applySelectionsToDefinition reads the selection's option).
+    ...(Array.isArray(effects) ? {effects: clonePlain(effects)} : {})
   };
 }
 
@@ -1078,7 +1083,7 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
     case "decline":
       return applyDeclineEffect({definition, effect, selection});
     case "remove-components":
-      return applyRemoveComponentsEffect({definition, selection});
+      return applyRemoveComponentsEffect({definition, effect, selection});
     case "empower-damage":
       // Empowered Spell: how many of its damage dice below average are rolled again (the damage roll stage).
       definition.metadata = {...(definition.metadata ?? {}), empowered: Math.max(1, Math.trunc(finiteNumber(effect.count) ?? 1))};
@@ -1473,8 +1478,8 @@ export function withDuration(definition, duration, {concentration}={}) {
 }
 
 /** Its tags without their Verbal, Somatic and Material components (remove-components); `component:none` when none is left. */
-export function withoutComponents(tags) {
-  const plain = new Set(["component:verbal", "component:somatic", "component:material"]);
+export function withoutComponents(tags, components=["verbal", "somatic", "material"]) {
+  const plain = new Set(normalizeArray(components).map(component => `component:${component}`));
   const kept = normalizeArray(tags).filter(tag => !plain.has(tag));
   return kept.some(tag => String(tag).startsWith("component:")) ? kept : [...kept, "component:none"];
 }
@@ -1483,8 +1488,9 @@ export function withoutComponents(tags) {
  * Subtle Spell: cast without its Verbal, Somatic or Material components; a Material one with a cost (or consumed) stays.
  * Without any it is `component:none`, which Counterspell can't answer.
  */
-function applyRemoveComponentsEffect({definition, selection}) {
-  definition.tags = withoutComponents(definition.tags);
+function applyRemoveComponentsEffect({definition, effect, selection}) {
+  // Only those `components` when it lists some (Tome of the Stilled Tongue: Verbal and Somatic).
+  definition.tags = withoutComponents(definition.tags, effect.components ?? undefined);
   return {ok: true, trace: [appliedTrace(selection, "remove-components", {})], errors: []};
 }
 

@@ -1281,16 +1281,23 @@ nothing, so their chat card offers what an Action's d20 is offered after its rol
 ## Cast options (2026-12-05, gap framework 4)
 
 What a feature or Item lets its creature do to a spell it casts is data on it: `flags.wildpath.castOption`, read on
-every spell Action whenever it is read (`withCastOptions`, module/helpers/cast-options.mts). No engine code names an
-option or a pool. An Item counts while its rules do (`itemCounts`: active, gear equipped, not suppressed).
+every spell Action whenever it is read (`withCastOptions`, module/helpers/cast-options.mts), and on any Action for an
+option marked `anyAction: true` (2026-12-06). No engine code names an option or a pool. An Item counts while its rules
+do (`itemCounts`: active, gear equipped, not suppressed), and the gear that granted it (`grantedBy`) is equipped and
+attuned when it needs it.
 
-    {choice?: "<id>" | {id, label?, none?}, value?, order?, name?, label?, labelFrom?,
+    {choice?: "<id>" | {id, label?, none?}, value?, order?, name?, label?, labelFrom?, anyAction?: true,
      cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
 
 - **Offered when** `when` holds on the spell's cast facts (`castFacts`: actionFacts' `tags` and `castLevel`, the level
-  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`; and its creature as `actor`, so
-  `hasFeature` can name an Item it holds), its creature has `cost.amount`
-  in the `cost.capability` pool, and each effect can change the spell: `replace-cost` needs its `from` cost, `set-save` a
+  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`, and `grantedBy`
+  (`grantFacts`, which action-definitions' actionFacts shares: `type`, the type of the Item its `flags.wildpath.grantedBy`
+  names, and `step`, the title of the `grant` advancement step of one of its creature's Items listing the spell's
+  compendium source, a subclass's "Psionic Spells", each null without one); and its creature as `actor`, so
+  `hasFeature` can name an Item it holds), its creature has `cost.amount` (a number, or a value
+  expression over the cast facts: `{type: "context", path: "castLevel"}`) in the `cost.capability` pool, and each effect
+  can change the spell: `replace-cost` needs its `from` cost (and, when its `to` is one of its creature's pools, that
+  pool holding what it replaces), `set-save` a
   save, `empower-damage` damage dice, `set-duration` something sustained by Concentration, `scale-targets` without
   `perLevel` the spell's own `scale-targets` (Twinned Spell takes its `perLevel`).
 - **Worked out when offered:** a value expression `count` or `value` is evaluated with its creature (Careful Spell's
@@ -1310,9 +1317,25 @@ option or a pool. An Item counts while its rules do (`itemCounts`: active, gear 
   `flags.wildpath.quickenedTurn`, barring its creature's spells of level 1+ for the rest of that turn. No engine code
   names an option's id or value.
 - **A slot option** (`slot: true`) is no choice: its spell's slot choice gets a branch spending nothing, once, cast at
-  the spell's own level (`metadata.freeCastLevel`, `freeSlotBranch`, which Spell Mastery's free branch shares).
-  shortcut: a slot option with a `cost` or `effects` is not offered, as that branch would spend nothing; upgrade with a
-  pool-paid branch (Psionic Sorcery).
+  the spell's own level (`metadata.freeCastLevel`, `freeSlotBranch`, which Spell Mastery's free branch shares). With a
+  `cost` (2026-12-06) the branch pays `cost.amount` (worked out) of that pool instead, cast at `castLevel`
+  (`levelByResourceId[<pool>]`, as withSpellChoices' pools), so the pool is spent at commit like any payment; its
+  effects, worked out as above, go to `effectsByResourceId[<pool>]` (action-configuration.md), applied only when that
+  branch is picked. shortcut: a slot option with `effects` and no `cost` is not offered (a free branch carries no
+  effects); upgrade when one is wanted.
+- **Psionic Sorcery (PHB, Tasha's):** "cast it by expending a spell slot as normal or by spending a number of Sorcery
+  Points equal to the spell's level" (`paidCastOption`) on the spells "from your Psionic Spells feature": `{slot: true,
+  cost: {capability: "font-of-magic", amount: {type: "context", path: "castLevel"}}, when: {equals: {path:
+  "grantedBy.step", value: "Psionic Spells"}}, effects: [{type: "remove-components"}]}`. A level 3 spell spends 3
+  points and no slot, cast at level 3.
+- **Tome of the Stilled Tongue (DMG):** "cast a spell written in this tome without expending a spell slot" is a slot
+  option paying one of the tome's own uses, "Bonus Action" in that sentence a `replace-cost` from `action` to
+  `bonus-action`, "or using any Verbal or Somatic components" `{type: "remove-components", components: ["verbal",
+  "somatic"]}`. Which spells are written in it is by hand (a note says so).
+- **Amulet of the Devout (Tasha's):** "you can use your Channel Divinity feature without expending one of the feature's
+  uses" is an `anyAction` option, choice `pay-with` ("Pay with", None "Its usual cost"), with `{type: "replace-cost",
+  from: "channel-divinity", to: <the amulet's own pool>}`: offered on an Action costing a Channel Divinity while the
+  amulet's use is left. A magic item's cast option is a feature it grants with its pool, as its test offer is.
 - **Ritual (2024 Rules Glossary).** A spell whose dnd5e properties hold `ritual` is tagged `ritual`. Every creature has
   the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:
   ["ritual"]}, {equals: {path: "inCombat", value: false}}]}}`. An unprepared spell can't be cast at all, so "prepared" is
@@ -1339,10 +1362,8 @@ option or a pool. An Item counts while its rules do (`itemCounts`: active, gear 
   (`metadata.oneRoll`) `damage.spell` Modifier gated on the tag and the listed types. shortcut: a spell both healing and dealing a listed type gets both bonuses, and the damage
   bonus lands on its first damage roll whatever that roll's type; no class limit (an Artificer's spells only). Arcane
   Firearm (a focus chosen by an enchantment, not a tool) is not built. Not checked in live Foundry.
-- **Not built yet** (framework 4's book rows): an option on an Action that is no spell (Amulet of the Devout's charge for
-  Channel Divinity), a slot option paid from a pool scaled by level (Psionic Sorcery), a slot option with effects
-  (Tome of the Stilled Tongue), the Disadvantage riders of Duplicitous Manuscript and Heart Weaver's Primer, and Ritual
-  Caster. The books are not reconverted.
+- **Not built yet** (framework 4's book rows): the Disadvantage riders of Duplicitous Manuscript and Heart Weaver's
+  Primer, and Ritual Caster. The books are not reconverted.
 
 ## Metamagic (2026-10-19)
 

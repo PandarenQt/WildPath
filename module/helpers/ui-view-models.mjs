@@ -300,7 +300,9 @@ function normalizeActionRef(action) {
 function costAlternatives(action, cost) {
   if ( typeof action?.system?.getActionDefinition !== "function" ) return [];
   const read = action.system.getActionDefinition({validate: false});
-  const swaps = (read?.definition?.configuration ?? []).flatMap(choice => choice?.options ?? []).flatMap(option => option?.effects ?? [])
+  // A resource choice's branch paying another way too (a slot option's pool: a Tome's Bonus Action cast).
+  const swaps = (read?.definition?.configuration ?? []).flatMap(choice => [...(choice?.options ?? []).flatMap(option => option?.effects ?? []),
+    ...Object.values(choice?.effectsByResourceId ?? {}).flat()])
     .filter(effect => effect?.type === "replace-cost");
   const swap = (branch, {from, to}) => branch.map(entry => ((entry?.capability === from) ? {...entry, capability: to} : entry));
   return swaps.map(effect => (cost?.anyOf ? {anyOf: cost.anyOf.map(branch => swap(branch, effect))} : {allOf: swap(cost?.allOf ?? [], effect)}));

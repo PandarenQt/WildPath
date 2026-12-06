@@ -550,7 +550,9 @@
       "Free": "{name}",
       "NoConcentration": "{name}: no Concentration",
       "Focus": "Spellcasting focus",
-      "HeldDie": "Add a die to one creature"
+      "HeldDie": "Add a die to one creature",
+      "PayChoice": "Pay with",
+      "UsualCost": "Its usual cost"
     },
     "METAMAGIC": {
       "heightened": "Heightened Spell: which creature has Disadvantage on its save?",
