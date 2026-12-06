@@ -33,21 +33,24 @@ export async function convertModule(moduleId, {data, srd=null, authored=null}) {
   const documents = pack => readPack(extracted, pack.name).map(withKnownActivations).map(document => (saddlebag ? withOwnTraits(document) : document));
   const all = (manifest.packs ?? []).flatMap(documents);
   const srdDocuments = srd ? ["classes24", "spells24", "equipment24", "feats24", "origins24", "actors24", "content24"].flatMap(pack => readPack(srd, pack)) : [];
-  const scales = scaleTables([...srdDocuments, ...all]);
   const names = nameIndex([...srdDocuments, ...all]);
   // The spells the other installed books hold (a Monster Manual creature's Player's Handbook spell), read the same way.
   const otherBooks = ["dnd-players-handbook", "dnd-dungeon-masters-guide", "dnd-monster-manual", "dnd-tashas-cauldron", "dnd-xanathars-guide"]
     .filter(id => (id !== moduleId) && existsSync(join(data, "modules", id, "module.json")));
-  const otherSpells = [];
+  const otherItems = [];
   for ( const id of otherBooks ) {
     const other = JSON.parse(readFileSync(join(data, "modules", id, "module.json"), "utf8"));
     for ( const pack of (other.packs ?? []).filter(entry => entry.type === "Item") ) {
       const name = `${id}--${pack.name}`;
       cpSync(join(data, "modules", id, pack.path), join(work, "db", name), {recursive: true});
       await extractPack(join(work, "db", name), join(extracted, name), {log: false});
-      otherSpells.push(...readPack(extracted, name).filter(document => document.type === "spell"));
+      otherItems.push(...readPack(extracted, name));
     }
   }
+  const otherSpells = otherItems.filter(document => document.type === "spell");
+  // Class scales: the other books' too (a Tasha's maneuver's superiority die is the Player's Handbook Battle Master's), the
+  // SRD's and then the book's own winning a scale both name.
+  const scales = scaleTables([...otherItems, ...srdDocuments, ...all]);
   // The spells a creature's Spellcasting casts, by id (the book's own, the other books' and the SRD's).
   const spells = Object.fromEntries([...otherSpells, ...srdDocuments, ...all].filter(document => document.type === "spell")
     .map(document => [document._id, document]));

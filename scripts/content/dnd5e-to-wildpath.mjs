@@ -1797,6 +1797,47 @@ function weaponUseDefinition({document, activity, folds, system, spell, level, p
     ...(damage.length ? {damage} : {}), ...(configuration.length ? {configuration} : {})}}]};
 }
 
+/**
+ * A class's pool of dice a 2014 text spends by name where dnd5e's data names neither that pool nor a scale its class has
+ * (Tasha's Battle Master maneuvers: "expend one superiority die", "@scale.battle-master.die", spending no item's uses):
+ * the pool its class feature grants and that pool's die, as the class's own documents name them.
+ */
+const NAMED_DIE_POOLS = Object.freeze({"superiority die": {pool: "combat-superiority", die: "@scale.battle-master.superiority.die"}});
+
+/**
+ * "expend one <die> and make one attack" (or "a ranged attack with a weapon that has the thrown property") and "add the
+ * <die> to the weapon's damage roll" (Tasha's Brace and Quick Toss), on a damage activity of one part: its Action pays one
+ * of that die's pool (NAMED_DIE_POOLS) beside its activation and runs one attack of its creature's weapons, a melee one
+ * for "melee weapon", a thrown one for "the thrown property", at a creature it picks, the die added to that attack's
+ * damage (`uses` with `with.damage`, as weaponUseDefinition). Null for any other activity, and for a die naming no pool or
+ * whose scale is missing: that stays by hand, never an unpaid roll of the die.
+ */
+function poolDieAttackDefinition({document, activity, system, spell, level, notes, scales}) {
+  if ( (activity.type !== "damage") || ((activity.damage?.parts ?? []).length !== 1) ) return null;
+  const text = plainText(document).replace(/’/gu, "'");
+  const spendPattern = /\bexpend one ([a-z]+ die) and make (?:one|a) (?:ranged |melee )?attack\b/iu;
+  const spend = spendPattern.exec(text);
+  const named = spend ? NAMED_DIE_POOLS[spend[1].toLowerCase()] : null;
+  const added = spend ? `add the ${spend[1].toLowerCase()} to the weapon's damage roll` : null;
+  if ( !named || !text.toLowerCase().includes(added) ) return null;
+  const die = formulaExpression(named.die, {scales});
+  if ( !die ) return null;
+  // Any sentence past the spend and the added die (a draw, a rider on the target) is by hand, never dropped silently.
+  if ( text.trim().split(/(?<=[.!?])\s+/u).some(sentence => !spendPattern.test(sentence) && !sentence.toLowerCase().includes(added)) ) {
+    notes.push("uses: the rest of its text is by hand");
+  }
+  const thrown = /\bwith a weapon that has the thrown property\b/iu.test(text);
+  const melee = !thrown && /\bmelee weapon\b/iu.test(text);
+  const {range: _range, ...definition} = manualDefinition({document, activity, system, spell, level, notes: [], pool: null});
+  // Its reaction is offered by no Trigger: used by hand when a creature enters its reach (Brace).
+  if ( pick(activity, system, "activation").type === "reaction" ) notes.push("reaction: when it is used is by hand");
+  return {...definition, costs: {...definition.costs, allOf: [...(definition.costs?.allOf ?? []), {capability: named.pool, amount: 1}]},
+    targeting: {type: "none"}, configuration: [...(definition.configuration ?? []), {id: "weapon", type: "select-one", label: "Weapon",
+      required: true, options: [], optionsFrom: {type: "weapons", each: "attack", ...(thrown ? {thrown: true} : {}), ...(melee ? {melee: true} : {})},
+      effects: [{type: "bindChoice"}]}],
+    uses: [{action: "{{weapon}}", target: "pick", with: {damage: [{id: slugify(document.name), expression: die}]}}]};
+}
+
 /** Dice whose count grows with its creature's level as a table by level, nothing below its first die; any other as it is. */
 function levelDice(expression) {
   const counts = ((expression?.type === "dice") && expression.number && (typeof expression.number === "object")) ? levelTable(expression.number) : null;
@@ -2462,7 +2503,7 @@ function hitOffer(document, activity, activities=[]) {
   const wider = hit ? null : (widerHit(document, activity, activities, own || (WIDER_HIT[2].test(condition) ? condition : ""))
     ?? ownStrikeHit(activity, activities, document));
   if ( !hit && !wider ) return null;
-  const once = wider?.once || /\bonce (?:per turn|on each of (?:your|its) turns)\b/iu.test(text);
+  const once = wider?.once || /\b(?:once|the first time) (?:per turn|on each of (?:your|its) turns)\b/iu.test(text);
   // "On each of your turns": only on its creature's own turn, never on an Opportunity Attack's hit on another's turn.
   const ownTurn = /\bon each of (?:your|its) turns\b/iu.test(text);
   // Only while a feature of its creature's lasts ("while your Rage is active"): its effect's status.
@@ -2475,7 +2516,9 @@ function hitOffer(document, activity, activities=[]) {
   const told = own || plainText(document);
   const byHand = [...(/\beither push(?:es)? the target \d+ feet\b[^.]*\bor\b[^.]*\(your choice\)/iu.test(told)
     ? ["hit offer: pushing the target instead of its condition is by hand"] : []),
-  ...(/\bwhen you deal one of these (?:damage )?types\b/iu.test(told) ? ["hit offer: only a hit dealing the damage types its text names is by hand"] : [])];
+  ...(/\bwhen you deal one of these (?:damage )?types\b/iu.test(told) ? ["hit offer: only a hit dealing the damage types its text names is by hand"] : []),
+  // A creature its feature marks first (Favored Foe's quarry): the mark and the hit only on that creature.
+  ...(/\bhit your quarry\b/iu.test(told) ? ["hit offer: marking its quarry, and only a hit on that creature, are by hand"] : [])];
   // A part of any type (dnd5e lists every one: "add the die to the attack's damage roll") is the attack's own type: a
   // rider on the attack it answers, whose type is the attack's.
   const anyType = (activity.damage?.parts ?? []).map(part => (part.types ?? []).length >= DAMAGE_TYPES.length);
@@ -3217,6 +3260,28 @@ export function durationExpression(value) {
 /** Scale values dnd5e's own formulas name differently from the class's table (Persistent Rage's "@scale.barbarian.rage"). */
 const SCALE_ALIASES = Object.freeze({"barbarian.rage": "barbarian.rages"});
 
+/**
+ * `scales` with each class scale its activities name that no class document gives (Tasha's Favored Foe's
+ * "@scale.ranger.die") read from its own words: the dice it first adds ("increase that damage by 1d4") from level 1, then
+ * each "to 1d6 at 6th level" of its "increases when you reach certain levels in this class" sentence, on the level of the
+ * class the scale names. `scales` itself when its words give no such steps.
+ */
+export function textScales(document, scales={}) {
+  const text = plainText(document);
+  const steps = /\bincreases? when you reach certain levels in this class: ([^.]+)\./iu.exec(text)?.[1];
+  const first = steps ? /\bby (\d+)d(\d+)\b/iu.exec(text) : null;
+  if ( !first ) return scales;
+  const rows = {1: {number: Number(first[1]), faces: Number(first[2])}};
+  for ( const [, count, faces, at] of steps.matchAll(/\bto (\d+)d(\d+) at (\d+)(?:st|nd|rd|th) level\b/giu) ) {
+    rows[at] = {number: Number(count), faces: Number(faces)};
+  }
+  const missing = [...JSON.stringify(document.system?.activities ?? {}).matchAll(/@scale\.([a-z0-9-]+)\.([a-z0-9-]+)/giu)]
+    .filter(([, owner, id]) => !scales[SCALE_ALIASES[`${owner}.${id}`] ?? `${owner}.${id}`]);
+  if ( (Object.keys(rows).length < 2) || !missing.length ) return scales;
+  return {...scales, ...Object.fromEntries(missing.map(([, owner, id]) => [`${owner}.${id}`,
+    Object.defineProperty(structuredClone(rows), "key", {value: {type: "class-level", class: owner}, enumerable: false})]))};
+}
+
 export function formulaExpression(formula, {spell=false, ability=null, scales={}, castLevel=null, challenge=null, spellDC=null, pool=null,
   health=false}={}) {
   let text = String(formula ?? "").trim();
@@ -3917,6 +3982,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // Older (2014) text writes its rule words in lower case ("has advantage"), so the silent check below reads any case.
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
   document = foldAppliedEnchantments(upgraded);
+  scales = textScales(document, scales);
   // A magic weapon dnd5e leaves without damage of its own (an Energy Bow): its base weapon's, as dnd5e fills it when used.
   const baseWeapon = ((document.type === "weapon") && !number(document.system?.damage?.base?.denomination))
     ? weapons[document.system?.type?.baseItem] : null;
@@ -4472,6 +4538,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const ownTeleport = utilityTeleport(document, activity, system);
     let definition = ((activity === weaponUsed?.activity)
       ? weaponUseDefinition({document, activity, folds: weaponUsed.folds, system, spell, level, pool, notes}) : null)
+      ?? poolDieAttackDefinition({document, activity, system, spell, level, notes, scales})
       ?? selfTransformDefinition({document, activity, system, spell, level, notes, pool, forms})
       ?? targetsTransformDefinition({document, activity, system, spell, level, notes, pool, forms})
       ?? ((trades && (activity.type === "utility")) ? {...manualDefinition({document, activity, system, spell, level, notes,

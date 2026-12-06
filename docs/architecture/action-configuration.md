@@ -513,6 +513,9 @@ cast offers levels 1 to 3. An option without a numeric value is always offered.
   another"); `proficient` keeps only the attacks `attackProficient` allows its creature (True Strike: "a weapon you're
   proficient with"; a homebrew maneuver with martial weapons only, beside `bases`). With `magical: false` an attack listed
   by its own id is still judged by its weapon (the gear granting it).
+- **`thrown: true`** (2026-12-06) on a `weapons` choice: only a thrown weapon's ranged attack (`attack.type` `ranged`
+  with `thrown` among its `properties`), so a Dagger's thrown attack is listed and its melee one is not (Quick Toss: "a
+  ranged attack with a weapon that has the thrown property"; a homebrew throwing maneuver).
 - **`magical: false`** (2026-11-20, Q45 and Q109's default), on a `weapons` or a `gear` choice: "a nonmagical weapon"
   only. A weapon is magical while an attack it grants is tagged `magical` (a magic item's, from dnd5e's `mgc`), while its
   Item carries an enchantment (`flags.wildpath.enchantment`) with another key than the Action's own `enchant.key` (another

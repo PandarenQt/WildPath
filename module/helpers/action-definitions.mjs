@@ -573,7 +573,8 @@ function withToggledOff(raw, item) {
  * Shillelagh): its options are the weapons whose attacks the creature has, by the weapon's own Item id (the gear that
  * grants the attack, else the attack itself), worked out whenever the Action is read, so a forged id is never one.
  * `each: "attack"` lists each attack by its own Action Item instead (a Dagger's and its thrown one's: what a used Action
- * runs, `uses`); `proficient` only the attacks its creature is proficient with (`attackProficient`: True Strike).
+ * runs, `uses`); `proficient` only the attacks its creature is proficient with (`attackProficient`: True Strike); `thrown`
+ * only a thrown weapon's ranged attack (a Dagger's thrown one, not its melee one: Quick Toss).
  */
 function withOwnWeapons(raw, actor) {
   const choices = raw?.configuration;
@@ -593,12 +594,14 @@ function withOwnWeapons(raw, actor) {
       return {...choice, options: nonmagical(choice, ownGear(items, attacks, choice.optionsFrom.kinds, choice.optionsFrom.notBases))};
     }
     if ( choice?.optionsFrom?.type !== "weapons" ) return choice;
-    const {melee=false, bases=[], each=null, proficient=false} = choice.optionsFrom;
+    const {melee=false, thrown=false, bases=[], each=null, proficient=false} = choice.optionsFrom;
     const options = new Map();
     const weapons = new Map();
     for ( const action of attacks ) {
       const attack = action.system.definition.attack;
-      if ( (melee && (attack.type !== "melee")) || (bases.length && !bases.includes(attack.weapon.base))
+      if ( (melee && (attack.type !== "melee"))
+        || (thrown && ((attack.type !== "ranged") || !(attack.properties ?? []).includes("thrown")))
+        || (bases.length && !bases.includes(attack.weapon.base))
         || (proficient && !attackProficient(actor, attack)) ) continue;
       const weapon = action.flags?.wildpath?.grantedBy ?? action.id;
       const id = (each === "attack") ? action.id : weapon;

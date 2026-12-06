@@ -860,6 +860,17 @@ none, kept as written by the normalizer):
   `system.damage.parts` / `system.damage.base.bonus` as `damage` (dice whose count grows with level as a table by level
   whose `default` is 0), and `system.damage.base.types` as a choice of the weapon's type or that type. Its rider attacks
   (dnd5e's "Spellcasting Attack" documents) fold into it, so only True Strike's own document remains.
+- The converter also writes it for a die a pool pays (2026-12-06, `poolDieAttackDefinition`): a damage activity of one
+  part whose text says "expend one <die> and make one attack" (or "a ranged attack with a weapon that has the thrown
+  property") and "add the <die> to the weapon's damage roll" (Tasha's Brace and Quick Toss) costs its activation plus one
+  of that die's pool, and uses one attack of a `weapons` choice (`each: "attack"`, `thrown` for "the thrown property",
+  `melee` for "melee weapon") at a creature it picks, the die in `with.damage`. Which pool and die a name means is the
+  converter's `NAMED_DIE_POOLS` table ("superiority die": the `combat-superiority` pool and
+  `@scale.battle-master.superiority.die`, as the 2014 data names neither); a die it lacks, or a missing class scale,
+  leaves the maneuver by hand, never an unpaid roll of the die (a book run reads the other installed books' class scales
+  too, so Tasha's finds the Player's Handbook Battle Master's); any other sentence of its text is noted by hand. shortcut: a reaction one (Brace) has no Trigger, so its
+  user takes it by hand when a creature enters its reach (noted); upgrade with a reach-entering Trigger that pays its
+  Item's costs.
 
 How it runs (wave E B27):
 - Once the Action completes, `usedDefinitionActions(state)` (runtime) reads its `uses` as configured (so `{{weapon}}` is

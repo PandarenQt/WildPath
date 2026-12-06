@@ -2,6 +2,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertActor, convertItem, describe, multiattackExtras, multiattackPlans} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {ECONOMY_AVAILABILITY, commitPaymentPlan, createEconomyResource, resolvePaymentOptions, selectDefaultPaymentOption}
+  from "../module/helpers/action-economy.mjs";
 
 // Gap-analysis F2: reads the converter already had, each widened to wording it missed (an identifier spelt otherwise, a
 // regex too narrow, a 2014 shape). Synthetic documents in dnd5e's shape; all wording is our own.
@@ -32,16 +35,93 @@ test("a 2014 light source's identifier and its unnamed utility light it", () => 
   misses: [{text: "brass-lantern"}]});
 });
 
-test("a 2014 maneuver whose die is its class's superiority die stays by hand, not a free damage roll", () => {
-  // Review: aliasing "@scale.battle-master.die" made such a maneuver an unlimited Bonus Action dealing the die, its die unspent.
-  const rows = {3: {number: 4, faces: 8}};
+test("a 2014 maneuver spends a superiority die from its class's pool and adds that die to one weapon attack", () => {
+  // Before, it stayed by hand: aliasing "@scale.battle-master.die" alone made it an unlimited Bonus Action dealing the die,
+  // its die unspent. Now its Action pays Combat Superiority's pool and the die rides on the weapon attack it makes.
+  const rows = {3: {number: 4, faces: 8}, 10: {number: 5, faces: 10}};
   const scales = {"battle-master.superiority": Object.defineProperty(rows, "key", {value: {type: "class-level", class: "fighter"}, enumerable: false})};
-  const maneuver = formula => actionsOf(convertItem(doc("feat", "Quick Throw", "quick-throw", "As a bonus action, you can expend one superiority die "
-    + "to throw a dagger.", {a: activity("damage", {activation: {type: "bonus", override: false}, consumption: {targets: [{type: "itemUses",
-    value: "1", target: ""}]}, damage: {parts: [{custom: {enabled: true, formula}, number: null, denomination: null, types: [], bonus: ""}]}})},
-  {source: LEGACY, uses: {max: "", recovery: []}}), {scales, licensed: () => true}))[0]?.system.definition.damage?.length ? "rolls" : null;
-  assertReads(maneuver, {reads: [{text: "@scale.battle-master.superiority.die", expected: "rolls"}],
-    misses: [{text: "@scale.battle-master.die"}]});
+  const die = {type: "table", key: {type: "class-level", class: "fighter"}, rows: {3: {type: "dice", number: 1, faces: 8},
+    10: {type: "dice", number: 1, faces: 10}}};
+  const convert = (text, activation="bonus", formula="@scale.battle-master.die", options={scales}) => convertItem(doc("feat", "Quick Throw",
+    "quick-throw", text, {a: activity("damage", {activation: {type: activation, override: false}, consumption: {targets: [{type: "itemUses",
+      value: "1", target: ""}]}, damage: {parts: [{custom: {enabled: true, formula}, number: null, denomination: null, types: [], bonus: ""}]}})},
+  {source: LEGACY, uses: {max: "", recovery: []}}), {licensed: () => true, ...options});
+  const read = text => {
+    const [action] = actionsOf(convert(text));
+    const definition = action?.system.definition;
+    return definition?.uses ? [definition.costs.allOf, definition.configuration.at(-1).optionsFrom, definition.uses] : null;
+  };
+  const used = [{action: "{{weapon}}", target: "pick", with: {damage: [{id: "quick-throw", expression: die}]}}];
+  assertReads(read, {reads: [
+    {text: "As a bonus action, you can expend one superiority die and make a ranged attack with a weapon that has the thrown property. "
+      + "You may draw it as part of the attack. If you hit, add the superiority die to the weapon's damage roll.",
+    expected: [[{capability: "bonus-action", amount: 1}, {capability: "combat-superiority", amount: 1}],
+      {type: "weapons", each: "attack", thrown: true}, used]},
+    {text: "As a bonus action, you can expend one superiority die and make one attack with the melee weapon you hold. If the attack "
+      + "hits, add the superiority die to the weapon's damage roll.",
+    expected: [[{capability: "bonus-action", amount: 1}, {capability: "combat-superiority", amount: 1}],
+      {type: "weapons", each: "attack", melee: true}, used]}],
+  misses: [{name: "a die naming no pool", text: "As a bonus action, you can expend one focus die and make one attack with a weapon. If "
+    + "the attack hits, add the focus die to the weapon's damage roll."},
+  {name: "a die not added to the attack", text: "As a bonus action, you can expend one superiority die and make one attack with a weapon."},
+  {name: "no attack", text: "As a bonus action, you can expend one superiority die to steady yourself. Add the superiority die to the "
+    + "weapon's damage roll."}]});
+
+  // A sentence the read does not take (a draw, a rider on the target) is noted by hand, never dropped (review).
+  const withRider = more => convert("As a bonus action, you can expend one superiority die and make one attack with the melee weapon you "
+    + `hold.${more} If the attack hits, add the superiority die to the weapon's damage roll.`).notes;
+  assert.deepEqual([withRider(""), withRider(" The target is knocked prone.")], [[], ["uses: the rest of its text is by hand"]]);
+
+  // A maneuver read stays by hand where it reads nothing: no Action deals the die unpaid.
+  const unread = convert("As a bonus action, you can expend one focus die to throw a dagger.");
+  assert.deepEqual([actionsOf(unread).some(item => item.system.definition.damage?.length), unread.notes],
+    [false, ["not automated (damage): using it spends its cost; its description says the rest",
+      "damage 1: custom formula \"@scale.battle-master.die\" not converted"]]);
+  // Nor without its class's scale (the class not converted beside it).
+  const brace = "When a creature you can see enters the reach of the melee weapon you hold, you can use your reaction to expend one "
+    + "superiority die and make one attack against that creature, using that weapon. If the attack hits, add the superiority die to "
+    + "the weapon's damage roll.";
+  assert.equal(actionsOf(convert(brace, "reaction", undefined, {}))[0]?.system.definition.uses, undefined);
+  // Its reaction is used by hand (no Trigger offers it), paying its Reaction and the die.
+  const braced = convert(brace, "reaction");
+  const definition = actionsOf(braced)[0].system.definition;
+  assert.deepEqual([definition.costs.allOf, definition.configuration.at(-1).optionsFrom, braced.notes],
+    [[{capability: "reaction", amount: 1}, {capability: "combat-superiority", amount: 1}], {type: "weapons", each: "attack", melee: true},
+      ["reaction: when it is used is by hand"]]);
+  assert.equal(validateActionDefinition(definition).ok, true);
+
+  // One superiority die paid from the pool, and refused once it is empty.
+  const pay = current => resolvePaymentOptions({resources: [createEconomyResource({id: "combat-superiority", current, maximum: 4})],
+    cost: definition.costs.allOf[1]});
+  const paid = commitPaymentPlan([createEconomyResource({id: "combat-superiority", current: 1, maximum: 4})], selectDefaultPaymentOption(pay(1).options));
+  assert.deepEqual([pay(1).code, paid.resources[0].current, pay(0).code], [ECONOMY_AVAILABILITY.AVAILABLE, 0, ECONOMY_AVAILABILITY.INSUFFICIENT_RESOURCE]);
+});
+
+test("a class die its feature's words give, where no class scale has it: Favored Foe's d4, d6 and d8", () => {
+  const text = "When you hit a creature with an attack roll, you can mark it as your quarry for 1 minute. The first time on each of "
+    + "your turns that you hit your quarry and deal damage to it, you can increase that damage by 1d4. This feature's extra damage "
+    + "increases when you reach certain levels in this class: to 1d6 at 6th level and to 1d8 at 14th level.";
+  const foe = (words, formula="@scale.ranger.die", scales={}) => convertItem(doc("feat", "Quarry Mark", "quarry-mark", words,
+    {a: passive("damage", {consumption: {targets: [{type: "itemUses", value: "1", target: ""}]}, damage: {parts: [{custom: {enabled: true,
+      formula}, number: null, denomination: null, types: [], bonus: ""}]}})}, {source: LEGACY, uses: {max: "@prof", recovery: [{period: "lr",
+    type: "recoverAll"}]}}), {licensed: () => true, scales});
+  const dieOf = words => actionsOf(foe(words))[0]?.system.definition.damage?.[0]?.expression ?? null;
+  assertReads(dieOf, {reads: [{text, expected: {type: "table", key: {type: "class-level", class: "ranger"}, rows: {
+    1: {type: "dice", number: 1, faces: 4}, 6: {type: "dice", number: 1, faces: 6}, 14: {type: "dice", number: 1, faces: 8}}}},
+  {text: "When you hit a creature with an attack roll, you can increase that damage by 1d6. This feature's extra damage increases "
+    + "when you reach certain levels in this class: to 2d6 at 11th level.", expected: {type: "table", key: {type: "class-level", class: "ranger"},
+    rows: {1: {type: "dice", number: 1, faces: 6}, 11: {type: "dice", number: 2, faces: 6}}}}],
+  misses: [{name: "no steps", text: "When you hit a creature with an attack roll, you can increase that damage by 1d4."},
+    {name: "steps but no first die", text: "When you hit a creature with an attack roll, you can deal extra damage. This feature's extra "
+      + "damage increases when you reach certain levels in this class: to 1d6 at 6th level."}]});
+  // Its die is read; its first hit each turn is its offer's once-a-turn limit, its quarry by hand (review: neither was).
+  const offer = actionsOf(foe(text))[0]?.system.ruleElements.find(rule => rule.type === "Trigger")?.data;
+  assert.deepEqual([offer?.once, offer?.ownTurn, foe(text).notes], ["turn", true,
+    ["hit offer: marking its quarry, and only a hit on that creature, are by hand"]]);
+  // A scale its class does give is its class's own, not its words'.
+  const own = Object.defineProperty({1: {number: 1, faces: 10}}, "key", {value: {type: "class-level", class: "ranger"}, enumerable: false});
+  assert.deepEqual(actionsOf(foe(text, "@scale.ranger.die", {"ranger.die": own}))[0].system.definition.damage[0].expression.rows,
+    {1: {type: "dice", number: 1, faces: 10}});
 });
 
 test("a 2014 Vampire Weaknesses trait is the vampire's weakness: sunlight's Disadvantage, its written damage read", () => {

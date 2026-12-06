@@ -132,8 +132,9 @@ const wielder = ({magicDagger=false}={}) => {
   return {system: {training: {weapons: ["simple"]}},
     effects: magicDagger ? [{disabled: false, flags: {wildpath: {conditionEffect: {definition: {magicWeapon: "dagger"}}}}}] : [],
     items: [{id: "dagger", type: "gear", name: "Dagger", system: {}}, {id: "sword", type: "gear", name: "Longsword", system: {}},
-      attack("stab", "Dagger", "dagger", {type: "melee", weapon: {category: "simple", base: "dagger"}}),
-      attack("toss", "Dagger (Thrown)", "dagger", {type: "ranged", weapon: {category: "simple", base: "dagger", melee: true}}),
+      attack("stab", "Dagger", "dagger", {type: "melee", properties: ["finesse", "thrown"], weapon: {category: "simple", base: "dagger"}}),
+      attack("toss", "Dagger (Thrown)", "dagger", {type: "ranged", properties: ["finesse", "thrown"],
+        weapon: {category: "simple", base: "dagger", melee: true}}),
       attack("slash", "Longsword", "sword", {type: "melee", weapon: {category: "martial", base: "longsword"}})]};
 };
 const weaponOptions = (optionsFrom, actor=wielder()) => actionDefinitionFromItem({type: "action", actor,
@@ -147,6 +148,8 @@ test("a weapons choice lists each attack by its own Action (each), only the prof
     "a simple-weapon wielder is not proficient with a Longsword");
   assert.deepEqual(weaponOptions({each: "attack", magical: false}, wielder({magicDagger: true})), [["slash", "Longsword"]],
     "an attack is magical by its weapon: Magic Weapon on the Dagger leaves out both of its attacks");
+  // Quick Toss: a thrown weapon's ranged attack only, not the Dagger's melee one (its properties name thrown too).
+  assert.deepEqual(weaponOptions({each: "attack", thrown: true}), [["toss", "Dagger (Thrown)"]]);
 });
 
 test("the chosen attack is bound into uses, and an attack not among the options is refused", () => {
