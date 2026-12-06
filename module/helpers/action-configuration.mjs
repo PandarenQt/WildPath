@@ -1043,6 +1043,16 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
       // Damage the Action also deals its own source (Overchannel's backlash), rolled after its damage.
       definition.sourceDamage = [...normalizeArray(definition.sourceDamage), ...normalizeArray(effect.damage).map(clonePlain)];
       return {ok: true, trace: [appliedTrace(selection, "add-source-damage", {count: normalizeArray(effect.damage).length})], errors: []};
+    case "add-damage":
+    case "add-healing": {
+      // Parts the choice adds to the Action's damage or healing (a held die added to a spell: cast-options.mts). A damage
+      // part naming no type takes its first part's as configured so far (a chosen or transmuted type, applied before it).
+      const collection = (normalizeEffectType(effect.type) === "add-damage") ? "damage" : "healing";
+      const firstType = normalizeArray(definition.damage)[0]?.damageType ?? "untyped";
+      definition[collection] = [...normalizeArray(definition[collection]), ...normalizeArray(effect[collection]).map(part => ((collection === "damage")
+        && !part?.damageType) ? {...clonePlain(part), damageType: firstType} : clonePlain(part))];
+      return {ok: true, trace: [appliedTrace(selection, normalizeEffectType(effect.type), {count: normalizeArray(effect[collection]).length})], errors: []};
+    }
     case "require-level": {
       // Only at a level from `min` to `max` of its level choice (Overchannel: a slot of level 1 to 5).
       const level = scalingLevel(effect, selection, selectionsById) ?? 0;

@@ -508,3 +508,44 @@ test("a shared roll critical for every creature it hit, with a missed creature t
   assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
   assert.deepEqual(damagePlans(state), [["token-orc", 30, 17], ["token-goblin", 30, 27]], "13 for the orc, half of 7 for the goblin");
 });
+
+// A held die added to the spell (`metadata.oneTarget`: Magical Inspiration) is dealt once, to one creature, not per dart or ray.
+const heldPart = {id: "held-die:inspired", expression: {type: "constant", value: 3}, damageType: "fire", provenance: "additional",
+  metadata: {oneTarget: true, sourceName: "Inspired"}};
+
+test("a part one creature gets rides one dart only: three darts at one creature take it once", () => {
+  const definition = {...darts, damage: [...darts.damage, heldPart]};
+  const done = planStagedActionResolution({id: "resolution:darts-held", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    action: {...action, system: {definition}}, source: {actorId: "actor-caster", tokenId: "token-caster"},
+    targeting: {required: true, candidates: [candidate("orc")]}, durability: {targetSystems: {"token-orc": health(30)}}});
+  assert.equal(done.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.state.errors));
+  assert.deepEqual(damagePlans(done.state), [["token-orc", 30, 24], ["token-orc", 24, 21], ["token-orc", 21, 18]], "3+3, then 3, then 3");
+});
+
+test("a part one creature gets rides one ray only: with its creature's first hit, never again on a further ray", () => {
+  const definition = {...rays, damage: [...rays.damage, heldPart]};
+  let state = planRays("resolution:rays-held-one", ["orc"], {definition}).state;
+  for ( const suffix of ["attack-roll", "attack-roll:2", "attack-roll:3"] ) state = answer(state, suffix, {natural: 15, total: 15});
+  state = answer(state, "damage-roll", {total: 7});
+  state = answer(state, "damage-roll:hit-2", {total: 5});
+  state = answer(state, "damage-roll:hit-3", {total: 4});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(damagePlans(state), [["token-orc", 30, 20], ["token-orc", 20, 15], ["token-orc", 15, 11]], "7+3, then 5, then 4");
+
+  // Two rays at the orc, one at the goblin, the goblin picked: the die rides the goblin's ray, a further one.
+  const waiting = planRays("resolution:rays-held-two", ["orc", "goblin"], {definition}).state;
+  const refine = waiting.pendingRequests[0];
+  state = resumeStagedActionResolution({state: waiting, response: {resolutionId: waiting.id, requestId: refine.id,
+    type: RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, value: {decisions: [{operation: "select", targetId: "orc", count: 2},
+      {operation: "select", targetId: "goblin", count: 1}]}}}).state;
+  for ( const suffix of ["attack-roll", "attack-roll:2", "attack-roll:3"] ) state = answer(state, suffix, {natural: 15, total: 15});
+  state = answer(state, "damage-roll", {total: 7});
+  state = answer(state, "damage-roll:hit-2", {total: 5});
+  state = answer(state, "damage-roll:hit-3", {total: 4});
+  const ask = state.pendingRequests[0];
+  assert.equal(ask?.payload.id, "one-target:held-die:inspired");
+  state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: ask.id, type: RESOLUTION_REQUEST_TYPES.CHOICE,
+    value: {choices: {"one-target:held-die:inspired": ask.payload.options.find(option => option.value.includes("goblin")).value}}}}).state;
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(damagePlans(state), [["token-orc", 30, 23], ["token-orc", 23, 18], ["token-goblin", 30, 23]], "7, 5, and 4+3");
+});

@@ -3200,6 +3200,9 @@ function createDamageStage() {
         durability: preparePlanningDurabilityOptions(state.input?.durability, services.targetActors, services.snapshotActor,
           services.damageProfileOf)
       };
+      const picked = oneTargetParts(state, input, "damage", ACTION_PIPELINE_STAGE_IDS.DAMAGE);
+      if ( picked.stop ) return picked.stop;
+      if ( picked.part ) input.damage = picked.part;
       if ( !shouldResolveDamage(input.damage) && !sourceDamageComponents(input).length ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
@@ -3360,6 +3363,64 @@ function dividedHealing(state, input) {
   return {healing: split.length ? {...input.healing, components: split} : null};
 }
 
+/**
+ * Its damage or healing (`collection`) with each part only one creature gets (`metadata.oneTarget`: a held die added to a
+ * spell, Magical Inspiration's "choose a target affected by the spell") kept for that creature (`metadata.targetRefs`):
+ * its user's pick, asked once the part is rolled, among the creatures it targets; the GM's when one has no public name,
+ * as dividedHealing. One creature takes it unasked. It is dealt once: the copies a repeatable attack's further hits rolled
+ * (`byInstance`) are dropped, and the part goes with its creature's first hit; its critical copy (`oneTargetOf`,
+ * withCriticalDice) follows the pick, left out when that creature was not critically hit. `{part}` (the collection), or
+ * `{stop}` while asked.
+ * shortcut: a target its attack missed is offered too (its part then lands nowhere); upgrade by offering only those hit.
+ */
+function oneTargetParts(state, input, collection, stageId) {
+  const part = input[collection];
+  const components = normalizeArray(part?.components);
+  const one = component => component?.metadata?.oneTarget || component?.metadata?.oneTargetOf;
+  if ( !components.some(one) ) return {part};
+  const byInstance = part.byInstance ? Object.fromEntries(Object.entries(part.byInstance).map(([instance, values]) => [instance,
+    {...values, components: normalizeArray(values?.components).filter(component => !one(component))}])) : null;
+  const targets = normalizeArray(part?.targetContexts ?? state.results?.targetResolution?.targetContexts)
+    .filter(context => (context?.selected !== false) && !context?.excluded && (context?.resolutionState !== "excluded"))
+    .map(context => context.target ?? context);
+  if ( targets.length < 2 ) return {part: {...part, ...(byInstance ? {byInstance} : {})}};
+  const options = targets.map(target => ({value: rollModeTargetKey(target), label: target?.name ?? target?.target?.name ?? null}));
+  const chooser = options.some(option => !option.label) ? ROLL_AUTHORITY.GM : ROLL_AUTHORITY.SOURCE_CONTROLLER;
+  const kept = [];
+  const picks = new Map();
+  for ( const component of components ) {
+    if ( !one(component) ) {
+      kept.push(component);
+      continue;
+    }
+    if ( component.metadata.oneTargetOf ) {
+      const refs = picks.get(component.metadata.oneTargetOf);
+      if ( refs && sameTargetRefs(refs, normalizeArray(component.metadata.targetRefs)) ) kept.push({...component,
+        metadata: {...component.metadata, targetRefs: refs}});
+      continue;
+    }
+    const id = `one-target:${component.id}`;
+    const requestId = requestIdFor(state, id);
+    const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    if ( !answer ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
+      id: requestId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice", chooser,
+      authority: {kind: chooser}, payload: {id, type: "select-one", required: true, label: "WILDPATH.PROMPT.OneTarget",
+        labelData: {name: component.metadata.sourceName ?? "", amount: Number(component.amount) || 0}, options, defaultValue: options[0].value},
+      metadata: {title: "WILDPATH.TARGET_CHOICE.Title"}}), reason: "Its user chooses the creature this part goes to."})};
+    const index = options.findIndex(option => option.value === choiceAnswer(answer, id));
+    if ( index < 0 ) return {stop: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
+      reason: "The creature chosen is none of its targets.", errors: [{requestId, value: clonePlain(answer.response?.value ?? null)}]})};
+    const refs = targetLookupRefs(targets[index]);
+    picks.set(component.id, refs);
+    const picked = {...component, metadata: {...component.metadata, targetRefs: refs}};
+    // Its creature's first hit is a further one (another creature's was the Action's own roll): it rides that hit's damage.
+    const first = instanceHits(state).find(hit => sameTargetRefs(targetLookupRefs(hit.target), refs))?.targetContext?.instance;
+    if ( byInstance?.[first] ) byInstance[first] = {...byInstance[first], components: [...byInstance[first].components, picked]};
+    else kept.push(picked);
+  }
+  return {part: {...part, components: kept, ...(byInstance ? {byInstance} : {})}};
+}
+
 function createHealingStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.HEALING,
@@ -3369,6 +3430,9 @@ function createHealingStage() {
         durability: preparePlanningDurabilityOptions(state.input?.durability, services.targetActors, services.snapshotActor,
           services.damageProfileOf)
       };
+      const picked = oneTargetParts(state, input, "healing", ACTION_PIPELINE_STAGE_IDS.HEALING);
+      if ( picked.stop ) return picked.stop;
+      if ( picked.part ) input.healing = picked.part;
       const own = ownHealing(state, input);
       if ( !shouldResolveHealing(input.healing) && !own.results.length ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
@@ -4740,10 +4804,12 @@ function withCriticalDice(state, input, damage) {
     if ( !refs.length || (!component.dice && !dice.length) ) return [];
     const more = Number(component.metadata?.criticalDice) || 0;
     const {expression: _expression, bonus: _bonus, ...rest} = component;
+    // A part one creature gets keeps its critical dice for the creature picked for it (`oneTargetOf`: oneTargetParts).
+    const {oneTarget, ...metadata} = component.metadata ?? {};
     return [{...rest, id: `${component.id ?? "damage"}:critical`,
       ...(component.dice ? {dice: {...component.dice, number: (Number(component.dice.number) || 1) + more}}
         : {expression: withMoreDice({type: "add", terms: dice}, more)}),
-      metadata: {...(component.metadata ?? {}), targetRefs: refs}}];
+      metadata: {...metadata, ...(oneTarget ? {oneTargetOf: component.id} : {}), targetRefs: refs}}];
   });
   return {...damage, components: [...normalizeArray(damage?.components), ...extras],
     extraComponents: [...normalizeArray(damage?.extraComponents), ...extras], criticalSplit: true};

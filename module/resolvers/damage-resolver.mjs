@@ -154,7 +154,8 @@ export function resolveDamageTargets({
     if ( components.length && !own.length ) return [{ok: true, code: DAMAGE_RESOLVER_CODES.TARGET_SKIPPED,
       target: normalizeTargetRef(targetContext.target ?? targetContext), targetContext: normalizeTargetContext(targetContext),
       components: [], total: 0, byDamageType: {}, reason: "none of its damage is for this target"}];
-    return Array.from({length: targetContext.instances ?? 1}, () => damageInstanceGroups(own)
+    // A part one creature gets (`metadata.oneTarget`: a held die) is dealt with its first instance only.
+    return Array.from({length: targetContext.instances ?? 1}, (_, i) => damageInstanceGroups(i ? own.filter(component => !component?.metadata?.oneTarget) : own)
       .map(group => resolveDamageTarget({components: group, targetContext, context}))).flat();
   });
   const attempted = results.filter(result => result.code !== DAMAGE_RESOLVER_CODES.TARGET_SKIPPED);

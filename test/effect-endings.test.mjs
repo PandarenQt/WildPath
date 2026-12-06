@@ -173,6 +173,18 @@ test("an effect ends once its creature acts: damages another, makes another save
   assert.deepEqual(await run({actionDefinition: strike}, {effects: stance()}), ["stance"], "an Action");
 });
 
+test("a held die a cast added (its spent-effect:<id> tag, a cast choice) is spent as it completes, that effect alone", async () => {
+  const run = (tags, countered=null) => {
+    const caster = holder([applied("inspired"), applied("other")]);
+    return endEffectsOnActing({state: {id: "now", source: {tokenRef: "Scene.s.Token.c"}, actionDefinition: {id: "ray", tags}}},
+      {fromUuid: async () => ({id: "c", actor: caster.actor}), countered}).then(ended => [ended, caster.deleted]);
+  };
+  assert.deepEqual(await run(["spell", "spent-effect:inspired"]), [["inspired"], ["inspired"]]);
+  assert.deepEqual(await run(["spell"]), [[], []], "not added: kept");
+  assert.deepEqual(await run(["spell", "spent-effect:inspired"], {tags: ["spell", "cast", "spent-effect:inspired"]}), [[], []],
+    "a countered cast dealt nothing: kept");
+});
+
 test("a countered cast is still cast: a Verbal one ends Hide's Invisible (acts, with counteredCastEvent's tags), a Somatic one does not", async () => {
   const {afterActionCancelled} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const [row] = commonAction({}, "hide").system.definition.effects;

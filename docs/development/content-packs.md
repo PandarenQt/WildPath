@@ -978,6 +978,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
     creature that gave it, its roller rolls it and the total grows by it, and the effect ends (a condition removal plan).
     Live: QA Caster (a d8 copy) inspired QA Fighter; on a failed Grapple save (1, total 0) Player1 added the d8 (4): still
     a failure at 4, both rolls on the card, Inspired gone.
+    Its die also carries `addDie.spell` (2026-12-06): while its bard has Magical Inspiration it is a cast choice on a spell
+    that deals damage or heals, added for one creature the caster picks (classes-and-spellcasting.md "A held die on a spell").
   - An added die may be several (`addDie.number`, worked out from the giver too) and only for one kind of roll
     (`addDie.tests`: "attack", "check", "save"; unset is any). Inspiring Help (an Expert sidekick, 2026-11-01): the
     feature brings its own "Help" and "Assist" Actions (FEATURE_ACTIONS), each putting "Inspiring Help" on another

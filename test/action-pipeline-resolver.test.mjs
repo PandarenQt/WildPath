@@ -2461,3 +2461,68 @@ test("divided healing: its rolled total is split as its user chooses among the c
   const bonusedAlone = answerFirst(plan("resolution:share-bonus-alone", ["ally"], "healing", {healing: {modifierTotal: 3}}), {total: 13}).state;
   assert.deepEqual(healingPlansOn(bonusedAlone, "token-ally"), [[2, 15]], "one creature alone: its roll and its bonus");
 });
+
+test("a part one creature gets (metadata.oneTarget: a held die on a spell) goes to its user's pick among its targets, once rolled", () => {
+  const held = {id: "held-die:inspired", expression: {type: "constant", value: 3}, metadata: {oneTarget: true, sourceName: "Inspired"}};
+  const plan = (id, names, kind="damage", extra={}) => planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
+    targets: names.map(name => target(name, {name, ...extra[name]})),
+    action: definitionAction({schemaVersion: 1, id: `action:${kind}`, label: "Burst", tags: ["spell"], costs: {allOf: []},
+      targeting: {type: "multiple", required: true, count: 2, refinementPolicy: {minSelections: 1}},
+      ...((kind === "damage") ? {damage: [{id: "fire", expression: {type: "constant", value: 6}, damageType: "fire"},
+        {...held, damageType: "fire", provenance: "additional"}]}
+        : {healing: [{id: "mend", healingType: "healing", expression: {type: "constant", value: 5}}, held]})}),
+    durability: {targetSystems: Object.fromEntries(names.map(name => [`token-${name}`, targetActorSystem(10, 30)]))}}).state;
+  const damageOn = (state, tokenId) => state.mutationPlans.filter(entry => (entry.type === "durabilityDamage")
+    && (entry.target?.tokenId === tokenId)).map(entry => [entry.plan.from, entry.plan.to]);
+
+  const asked = plan("resolution:held-damage", ["imp", "orc"]);
+  const [ask] = asked.pendingRequests;
+  assert.deepEqual([ask.type, ask.chooser, ask.payload.id, ask.payload.type, ask.payload.label, ask.payload.labelData,
+    ask.payload.options.map(option => option.value)], [RESOLUTION_REQUEST_TYPES.CHOICE, "source-controller", "one-target:held-die:inspired",
+    "select-one", "WILDPATH.PROMPT.OneTarget", {name: "Inspired", amount: 3}, ["token-imp", "token-orc"]]);
+  const picked = answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-orc"}}).state;
+  assert.equal(picked.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(picked.errors));
+  assert.deepEqual([damageOn(picked, "token-imp"), damageOn(picked, "token-orc")], [[[10, 4]], [[10, 1]]], "6 each, the 3 for the orc alone");
+  assert.equal(answerFirst(asked, {choices: {"one-target:held-die:inspired": "token-elf"}}).state.status, RESOLUTION_STATE_STATUS.FAILED,
+    "a creature it does not target");
+  const alone = plan("resolution:held-alone", ["orc"]);
+  assert.equal(alone.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, "one creature takes it unasked");
+  assert.deepEqual(damageOn(alone, "token-orc"), [[10, 1]]);
+  assert.equal(plan("resolution:held-hidden", ["imp", "orc"], "damage", {orc: {name: null}}).pendingRequests[0].chooser, "gm",
+    "a creature with no public name: the GM picks");
+
+  const mend = plan("resolution:held-healing", ["imp", "orc"], "healing");
+  assert.equal(mend.pendingRequests[0].payload.id, "one-target:held-die:inspired");
+  const mended = answerFirst(mend, {choices: {"one-target:held-die:inspired": "token-imp"}}).state;
+  assert.deepEqual([healingPlansOn(mended, "token-imp"), healingPlansOn(mended, "token-orc")], [[[10, 18]], [[10, 15]]],
+    "5 each, the 3 for the imp alone");
+});
+
+test("a part one creature gets keeps its critical dice for the creature picked, asked once, left out when it was no critical", () => {
+  const definition = {schemaVersion: 1, id: "action:sweep", label: "Sweep", tags: ["spell"], costs: {allOf: []},
+    targeting: {type: "multiple", required: true, count: 2}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"},
+      {id: "held-die:inspired", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "additional",
+        metadata: {oneTarget: true, sourceName: "Inspired"}}]};
+  const run = pick => {
+    let state = planStagedActionResolution({id: `resolution:sweep-held-${pick}`, actorSystem: actorSystem(1), action: definitionAction(definition),
+      source: {actorId: "actor-source"}, attack: {outcomesByTarget: {"token-b": "critical-on-hit"}},
+      targeting: {required: true, candidates: ["a", "b"].map(id => ({id, target: target(id, {name: id, defenses: {ac: {value: 10}}}),
+        actor: {id: `actor-${id}`}, disposition: "enemy", kind: "creature"}))}}).state;
+    const asked = [];
+    for ( let step = 0; (step < 10) && state.pendingRequests[0]; step++ ) {
+      const request = state.pendingRequests[0];
+      const choice = request.type === RESOLUTION_REQUEST_TYPES.CHOICE;
+      if ( choice ) asked.push(request.payload.id);
+      state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+        value: choice ? {choices: {[request.payload.id]: `token-${pick}`}} : {total: step ? 4 : 17, die: 12}}}).state;
+    }
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return {asked, parts: Object.fromEntries(state.results.damageResolution.results.map(entry => [entry.target.id,
+      entry.components.map(component => component.id).sort()]))};
+  };
+  assert.deepEqual(run("b"), {asked: ["one-target:held-die:inspired"], parts: {a: ["blade"],
+    b: ["blade", "blade:critical", "held-die:inspired", "held-die:inspired:critical"]}}, "B, critically hit: its die doubled");
+  assert.deepEqual(run("a"), {asked: ["one-target:held-die:inspired"], parts: {a: ["blade", "held-die:inspired"],
+    b: ["blade", "blade:critical"]}}, "A, no critical: the die alone, its critical copy nowhere");
+});

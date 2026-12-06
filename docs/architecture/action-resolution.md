@@ -158,6 +158,20 @@ undivided total stays in `input.healing`; the split is worked out from the store
 when a creature without a public name is among them; a healing bonus already in the amount is taken out of the pool and
 added to each share.
 
+## A part one creature gets (2026-12-06, gap cluster p-insp-spell)
+
+A damage or healing component with `metadata.oneTarget: true` (a held die added to a spell: classes-and-spellcasting.md
+"A held die on a spell") goes to one of its Action's selected targets: once rolled, the damage or healing stage
+(`oneTargetParts`) asks its source's controller a `one-target:<component id>` choice among them ("Inspired (5): which
+creature gets it?"), the GM when one has no public name, and keeps the component for that creature alone
+(`metadata.targetRefs`). One target takes it unasked; an answer naming none of them fails the stage. The pick is worked out
+from the stored answer on every run, as divided healing's is.
+It is dealt once: a repeatable attack's further hits drop the copy each rolled (`damage.byInstance`), and the part rides
+its creature's first hit; a creature given several instances (Magic Missile's darts) takes it with its first only (the
+damage resolver). Its critical copy (`withCriticalDice`, when only some of a shared roll's targets are critically hit)
+carries `metadata.oneTargetOf: <component id>` instead and follows the pick, left out when that creature was not
+critically hit.
+
 ## Healing for its user, or one creature its user picks (2026-11-16)
 
 A healing entry with `appliesTo` (action-definitions.md "Component Model") is healing the Action gives its own user or

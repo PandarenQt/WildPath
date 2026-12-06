@@ -412,6 +412,12 @@ pool spent "up to the level of the slot you expend".
     uses before it, `resource-max` less `resource-current` of its `overchannel` pool).
   - `{type: "require-level", levelChoiceId, min?, max?}` refuses the configuration unless its level choice picked a
     level in that range (Overchannel: a slot of level 1 to 5).
+- **`{type: "add-damage", damage}` and `{type: "add-healing", healing}` (2026-12-06, gap cluster p-insp-spell)** append
+  components to the Action's own `damage` or `healing`, rolled and resolved as its other parts. A damage part naming no
+  `damageType` takes the Action's first part's type as configured when it applies (a chosen type, Transmuted Spell's,
+  applied by an earlier choice). A held die added to a
+  spell is the first user (classes-and-spellcasting.md, "A held die on a spell"); its part carries `metadata.oneTarget`,
+  which the damage and healing stages keep for one creature (action-resolution.md).
 - **`{type: "restore", resourceId, amount?}`** adds a pool of the acting creature to the Action's `restores`, refilled
   at payment up to its maximum. Its amount is by default the level its choice selected (`levelChoiceId`: a spent slot's
   level in Sorcery Points). It is refused when the creature lacks the pool or the pool is full.

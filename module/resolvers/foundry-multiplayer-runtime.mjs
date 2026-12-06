@@ -1377,7 +1377,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const ownOffer = (definition?.attack || definition?.check)
     ? withAddedDice(inspirationOffer(actor, actorSystem, game, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, payers}), actor, game,
       {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, target: {id: actor.id, actorId: actor.id, actorRef: actor.uuid, uuid: actor.uuid,
-        tokenId: sourceToken?.id ?? null}, test: definition?.check ? "check" : "attack", context: ownAttackContext}) : null;
+        tokenId: sourceToken?.id ?? null}, test: definition?.check ? "check" : "attack", context: ownAttackContext, tags: chosenTags ?? []}) : null;
   // An ally's on its check too (Flash of Genius), each paying creature committed on like a target.
   // A test offer's predicate reads the attack's context (ownAttackContext), the Action's tags, the Item it came from
   // (`identifier`: Homing Strikes, only a Psychic Blade's miss) and its check (checkContext).
@@ -2727,12 +2727,13 @@ function joinOwnOptions(offer, options, {chooser, label, rollerName=null}) {
  * "save"; Inspiring Help's on the roll its Help covers), and one with a `predicate` only when the roll's `context` fits it
  * (effectAddedDice).
  */
-export function withAddedDice(offer, roller, game, {chooser, target, test=null, context={}}={}) {
+export function withAddedDice(offer, roller, game, {chooser, target, test=null, context={}, tags=[]}={}) {
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
   for ( const effect of roller?.effects ?? [] ) {
     const flag = effect?.flags?.wildpath?.conditionEffect;
-    const dice = flag?.conditionId ? effectAddedDice(effect, roller, {test, context}) : null;
+    // One the roll's own Action already spends (`tags`: its `spent-effect:<id>`, a held die added to the spell) is not offered again.
+    const dice = (flag?.conditionId && !tags.includes(`spent-effect:${effect.id}`)) ? effectAddedDice(effect, roller, {test, context}) : null;
     if ( !dice ) continue;
     const {number: count, faces, refundOnFail} = dice;
     // `addDie.anyResult: true`, as a test offer's: offered whatever the roll shows, not only on a failure. `refundOnFail`:
@@ -3505,7 +3506,9 @@ export async function endEffectsOnActing({state, used=true, ownUse=false}, {from
   const forcesSave = !countered && (state?.results?.saveResolution?.results ?? [])
     .some(result => result?.target?.tokenId && (String(result.target.tokenId) !== String(sourceToken.id)));
   const {tags} = countered ?? actionCompletedEvent({state});
-  const ending = effect => ((damages && endsOn(effect, "damages", tags)) ? "damages" : null)
+  // A held die its use added (`spent-effect:<id>`: a cast choice, cast-options.mts heldDiceChoices) is spent, unless countered.
+  const ending = effect => ((!countered && tags.includes(`spent-effect:${effect.id}`)) ? "spent" : null)
+    ?? ((damages && endsOn(effect, "damages", tags)) ? "damages" : null)
     ?? ((forcesSave && endsOn(effect, "forcesSave", tags)) ? "forcesSave" : null)
     ?? ((((used !== false) || ownUse) && endsOn(effect, "acts", tags)) ? "acts" : null);
   return endEffects(actor, [...actor.effects].filter(effect => !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? [])

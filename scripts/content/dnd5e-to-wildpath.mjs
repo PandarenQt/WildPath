@@ -5495,13 +5495,19 @@ const ENGINE_FEATURES = new Set(["ability-score-improvement", "divine-order", "p
   "rune-carver",
   // A Draconic Spirit's Shared Resistances: Summon Dragon's choice as it is cast (SUMMON_RULES).
   "shared-resistances",
-  // Unfailing Inspiration: its Bardic Inspiration dice read it through their giver (UNFAILING_INSPIRATION).
-  "unfailing-inspiration"]);
+  // Unfailing Inspiration: its Bardic Inspiration dice read it through their giver (UNFAILING_INSPIRATION); Magical
+  // Inspiration too (MAGICAL_INSPIRATION).
+  "unfailing-inspiration", "magical-inspiration"]);
 /**
  * Unfailing Inspiration: a creature whose roll still fails after adding the bard's die keeps the die. Bardic Inspiration's
  * added die is kept (`addDie.refundOnFail`) while the bard that gave it has the feature.
  */
 const UNFAILING_INSPIRATION = Object.freeze({related: {creature: "giver", predicate: {hasFeature: "unfailing-inspiration"}}});
+/**
+ * Tasha's Magical Inspiration: a creature holding the bard's die may add it to one creature's damage or healing from a
+ * spell it casts. Bardic Inspiration's die may go on a spell (`addDie.spell`, cast-options.mts) while its bard has it.
+ */
+const MAGICAL_INSPIRATION = Object.freeze({related: {creature: "giver", predicate: {hasFeature: "magical-inspiration"}}});
 /**
  * Features whose rule nothing in play exercises, so their text is their rule (an informational note, not a gap): what a
  * creature can't carry (Ephemeral), thoughts no one reads (Shielded Mind, Inscrutable: an Insight check is the GM's call
@@ -14062,11 +14068,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
     notes.splice(0, notes.length, ...notes.filter(note => ![...names].some(name => note.includes(`"${name}"`))));
   }
   // Bardic Inspiration: the creature may add the bard's die to a failed d20 test (its size on the bard's level). Its die
-  // is kept on a test that still fails while its bard has Unfailing Inspiration (UNFAILING_INSPIRATION).
+  // is kept on a test that still fails while its bard has Unfailing Inspiration (UNFAILING_INSPIRATION), and goes on a
+  // spell's damage or healing while it has Magical Inspiration (MAGICAL_INSPIRATION).
   if ( identifierOf(document) === "bardic-inspiration" ) {
     const faces = formulaExpression("@scale.bard.inspiration.faces", {scales});
     if ( faces ) for ( const effect of effects.filter(entry => entry.type === "effect") ) {
-      effect.metadata = {...(effect.metadata ?? {}), addDie: {faces, refundOnFail: structuredClone(UNFAILING_INSPIRATION)}};
+      effect.metadata = {...(effect.metadata ?? {}), addDie: {faces, refundOnFail: structuredClone(UNFAILING_INSPIRATION),
+        spell: structuredClone(MAGICAL_INSPIRATION)}};
       // Its die is its rule (effect-sources.mjs offers it), not a bare marker.
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }

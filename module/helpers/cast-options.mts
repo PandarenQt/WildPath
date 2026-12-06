@@ -9,16 +9,17 @@
  * apply: `when` holds on its cast facts (castFacts), its `cost` pool holds the amount, and each effect can change this
  * spell. A `slot: true` option is no choice of its own: its spell's slot choice may be left unpaid instead, cast at the
  * spell's own level (a Ritual: RITUAL_CAST, every creature's). Metamagic is the first user (LEGACY_METAMAGIC).
- * Seeking Spell is a test offer instead.
+ * Seeking Spell is a test offer instead. A die its creature's effects hold for spells (`addDie.spell`) is a choice too
+ * (heldDiceChoices).
  */
 
 import {combatTurnKey} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {damageTypeKey} from "./damage-type-label.mjs";
-import {itemCounts} from "./effect-sources.mjs";
+import {effectSpellDice, itemCounts} from "./effect-sources.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {actionFacts} from "./rule-elements.mjs";
-import {RITUAL_CAST, spellBaseLevel} from "./spellcasting.mjs";
+import {isFollowUp, RITUAL_CAST, spellBaseLevel} from "./spellcasting.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
 
 type Data = Record<string, any>;
@@ -111,10 +112,38 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
     group.options.push(...options);
     groups.set(choice.id, group);
   }
-  if ( !groups.size ) return definition;
+  const held = heldDiceChoices(raw, actor);
+  if ( !groups.size && !held.length ) return definition;
   return {...definition, configuration: [...(definition.configuration ?? []), ...[...groups.values()].map(({choice, options}) => ({id: choice.id,
     type: "select-one", label: choice.label ?? "WILDPATH.CASTOPTION.Choice", required: true, defaultValue: "none",
-    options: [{id: "none", label: choice.none ?? "WILDPATH.CASTOPTION.None", value: "none"}, ...options]}))]};
+    options: [{id: "none", label: choice.none ?? "WILDPATH.CASTOPTION.None", value: "none"}, ...options]})), ...held]};
+}
+
+/**
+ * A choice for each die its creature's effects let it add to a spell's damage or healing (`addDie.spell`, effectSpellDice:
+ * Magical Inspiration's Bardic Inspiration die): chosen, the die is one more part of the spell's damage (its first part's
+ * type as configured: add-damage), else of its targets' healing (not Temporary Hit Points), for one creature it reaches (`metadata.oneTarget`: its
+ * user picks among several, the damage and healing stages), and its tag `spent-effect:<effect id>` ends the effect once the
+ * spell completes (endEffectsOnActing). None on a spell that neither deals damage nor heals, nor on a follow-up of one
+ * already cast (no cast).
+ */
+function heldDiceChoices(raw: Data, actor: Data | null | undefined): Data[] {
+  if ( isFollowUp(raw) ) return [];
+  const damage = (raw.damage ?? [])[0];
+  const heals = (raw.healing ?? []).some((entry: Data) => !entry?.appliesTo && (entry?.healingType !== "temporary"));
+  if ( !damage && !heals ) return [];
+  return [...(actor?.effects ?? [])].flatMap((effect: Data) => {
+    const dice = (effectSpellDice as (effect: Data, caster: Data | null | undefined) => {number: number; faces: number} | null)(effect, actor);
+    if ( !dice ) return [];
+    const id = `held-die:${effect.id}`;
+    const part = {id, expression: {type: "dice", ...dice}, metadata: {oneTarget: true, sourceName: effect.name ?? ""}};
+    const added = damage ? {type: "add-damage", damage: [{...part, provenance: "additional"}]}
+      : {type: "add-healing", healing: [part]};
+    return [{id, type: "select-one", label: "WILDPATH.CASTOPTION.HeldDie", required: true, defaultValue: "none",
+      options: [{id: "none", label: "WILDPATH.CASTOPTION.None", value: "none"}, {id: "add", value: "add",
+        label: (dice.number > 1) ? "WILDPATH.INSPIRATION.AddDice" : "WILDPATH.INSPIRATION.AddDie", labelData: {name: effect.name ?? "", ...dice},
+        effects: [added, {type: "add-tags", tags: [`spent-effect:${effect.id}`]}]}]}];
+  });
 }
 
 /** Its slot choice with a branch that spends nothing, once, cast at the spell's own level (freeSlotBranch). */

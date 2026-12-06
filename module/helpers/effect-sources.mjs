@@ -166,13 +166,32 @@ export function effectAddedDice(effect, roller, {test=null, context={}}={}) {
   if ( effect?.disabled || !die || sourceSuppressed(effect, roller) ) return null;
   if ( Array.isArray(die.tests) && !die.tests.includes(test) ) return null;
   if ( !evaluatePredicate(die.predicate ?? null, context).ok ) return null;
-  const giver = effectGiverActor(effect) ?? roller;
+  const dice = heldDice(effect, die, roller);
+  if ( !dice ) return null;
+  const kept = (die.refundOnFail === true) || (Boolean(die.refundOnFail) && (typeof die.refundOnFail === "object")
+    && evaluatePredicate(die.refundOnFail, {...context, actor: roller, actorSystem: roller?.system, owner: effect}).ok);
+  return {...dice, ...(kept ? {refundOnFail: true} : {})};
+}
+
+/** An effect's held dice (`addDie.faces`, `number`) worked out from its giver, else its holder, as `{number, faces}`; null when unworkable. */
+function heldDice(effect, die, holder) {
+  const giver = effectGiverActor(effect) ?? holder;
   const faces = evaluateValueExpression(die.faces, {actor: giver, actorSystem: giver?.system});
   const number = (die.number == null) ? {ok: true, value: 1} : evaluateValueExpression(die.number, {actor: giver, actorSystem: giver?.system});
   if ( !faces.ok || !(faces.value > 0) || !number.ok || !(number.value >= 1) ) return null;
-  const kept = (die.refundOnFail === true) || (Boolean(die.refundOnFail) && (typeof die.refundOnFail === "object")
-    && evaluatePredicate(die.refundOnFail, {...context, actor: roller, actorSystem: roller?.system, owner: effect}).ok);
-  return {number: Math.trunc(number.value), faces: faces.value, ...(kept ? {refundOnFail: true} : {})};
+  return {number: Math.trunc(number.value), faces: faces.value};
+}
+
+/**
+ * The dice `effect` lets its creature add to one creature's damage or healing from a spell it casts (`addDie.spell`: true,
+ * or a predicate judged with the caster as `actor` and the effect as `owner`, so `related` reads its giver: Magical
+ * Inspiration's bard), as `{number, faces}`, whatever `addDie.tests` names. Null when it has none or it does not hold.
+ */
+export function effectSpellDice(effect, caster) {
+  const die = effect?.flags?.wildpath?.conditionEffect?.metadata?.addDie;
+  if ( effect?.disabled || !die?.spell || sourceSuppressed(effect, caster) ) return null;
+  if ( (die.spell !== true) && !evaluatePredicate(die.spell, {actor: caster, actorSystem: caster?.system, owner: effect}).ok ) return null;
+  return heldDice(effect, die, caster);
 }
 
 /**

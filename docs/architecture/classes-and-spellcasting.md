@@ -1192,6 +1192,27 @@ nothing, so their chat card offers what an Action's d20 is offered after its rol
   attack and save (the save stage keeps it for each target whose save with it still fails, even when Legendary
   Resistance then succeeds instead). Bardic Inspiration's die is kept
   while its bard has Unfailing Inspiration (rule-elements.md "Related creatures").
+- **A held die on a spell (2026-12-06, gap cluster p-insp-spell).** An effect's `metadata.addDie.spell` (additive; true,
+  or a predicate judged with the caster as `actor` and the effect as `owner`, so `related` reads its giver) lets its
+  creature add the die (its `faces` and `number`, worked out from its giver as on a d20 test; `tests` does not narrow it)
+  to one creature's damage or healing from a spell it casts (`effectSpellDice`, effect-sources.mjs):
+  - **Offered** as a cast choice of its own (`held-die:<effect id>`, "Add a die to one creature": None or "Add Inspired
+    (d8)"; `heldDiceChoices`, cast-options.mts) on a spell with damage, else with healing for its targets that is not
+    Temporary Hit Points; none on a spell with neither, nor on a follow-up of one already cast (Flame Blade's attack).
+  - **Chosen**, it adds the die as one more part (`add-damage` with its first damage part's type as configured, a
+    chosen type included, else `add-healing`; action-configuration.md) carrying `metadata.oneTarget`: once rolled, the damage or healing stage asks its user which
+    of its targets gets it (the GM when one has no public name; one target takes it unasked) and keeps it for that
+    creature alone (`metadata.targetRefs`, `oneTargetParts`). The part is a component of the spell's own damage, so it is
+    halved with it on a save and doubled on a Critical Hit.
+    It is dealt once, whatever its darts or rays (action-resolution.md "A part one creature gets"), and the spell's own
+    attack roll is not offered the same die (`withAddedDice` skips an effect its Action's tags spend).
+  - **Spent:** its tag `spent-effect:<effect id>` ends that effect as the cast completes (`endEffectsOnActing`, ended by
+    `"spent"`), not when a counter stopped the cast, nor when the cast fails.
+  - Bardic Inspiration's die has `spell: {related: {creature: "giver", predicate: {hasFeature: "magical-inspiration"}}}`
+    (Tasha's Magical Inspiration; the converter's MAGICAL_INSPIRATION, and the feature is no by-hand note).
+  - shortcut: a target its attack missed is offered too, the part then landing nowhere; a spell both damaging and healing
+    offers the die on its damage only. Combat Inspiration (the die on a weapon's damage roll after the hit) is not built.
+    Not checked in live Foundry.
 - **Judged rolls:** a roll its caller judges at once (Dispel Magic's caster check, a scroll's, a contagion's or forced
   march's save, a chase's Dash) is `Actor#rollTest` with `judged: true`. Its card has no `rollTest` flag, so nothing that
   could no longer count (a test offer, Portent, Heroic Inspiration) is offered on it. A Search card keeps its flag (the

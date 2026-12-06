@@ -308,6 +308,7 @@
       "TargetShares": "Share {count} among these targets: at least 1 each, {count} in all (0 leaves one out)",
       "TargetNumber": "Target {number}",
       "HealingShares": "Divide {total} among these creatures: {total} at most in all (0 leaves one out)",
+      "OneTarget": "{name} ({amount}): which creature gets it?",
       "Batch": {
         "Title": "Saving throws",
         "Hint": "Type the dice you rolled. Rows left empty are rolled for you.",
@@ -540,7 +541,8 @@
       "CostOne": "{name} (costs 1)",
       "Free": "{name}",
       "NoConcentration": "{name}: no Concentration",
-      "Focus": "Spellcasting focus"
+      "Focus": "Spellcasting focus",
+      "HeldDie": "Add a die to one creature"
     },
     "METAMAGIC": {
       "heightened": "Heightened Spell: which creature has Disadvantage on its save?",
