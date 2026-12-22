@@ -11,7 +11,7 @@ import {summonerFromToken, summonTokenOf} from "../helpers/related-creatures.mjs
 import {requiresContext} from "../helpers/combat.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
-import {pruneActorPools} from "../helpers/migrations.mjs";
+import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
 import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {
@@ -100,6 +100,17 @@ export default class WildPathActor extends Actor {
     invalidateRules();
     PREPARING.add(this);
     try { super.prepareData(); } finally { PREPARING.delete(this); invalidateRules(); }
+  }
+
+  /**
+   * Content older than the world's migrations (a pack import, paste or JSON import) is fixed before it is stored
+   * (`actorCreateFix`); the world migrations only reach what existed when they ran.
+   */
+  async _preCreate(data, options, user) {
+    if ( (await super._preCreate(data, options, user)) === false ) return false;
+    const fix = actorCreateFix(this._source);
+    if ( fix ) this.updateSource(fix);
+    return undefined;
   }
 
   /* -------------------------------------------- */

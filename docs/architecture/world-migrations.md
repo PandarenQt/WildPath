@@ -10,8 +10,14 @@
 - A migration that throws stops the run. The GM is told which one (`WILDPATH.MIGRATION.Failed`), the console has the
   error, and the run starts again from that migration at the next start.
 - A migration goes through every world Actor, then each unlinked Token's own Actor on every Scene (after its base
-  Actor, so a fix on the base is already seen). Compendia are not migrated: the system's packs are regenerated, and a
-  world's own packs are left as they are.
+  Actor, so a fix on the base is already seen), then the Actors of the world's own unlocked compendium packs; World
+  Items likewise come before the world packs' Items (`worldPackDocuments`). A world pack a GM locked, and every system
+  or module pack (even unlocked), is skipped: the system's packs are regenerated, and a module's next install replaces
+  its packs. Unlinked Tokens inside world Scene packs are not reached.
+- An Actor being created (a pack import, a paste, a JSON import) takes migrations 1 and 3 before it is stored
+  (`actorCreateFix`, in `WildPathActor#_preCreate`), since the world migrations only reach what existed when they ran.
+  Migrations 2, 4 and 5 are not applied on creation: 2 could drop a pool whose granting Item is added after the
+  Actor, and 4 and 5 would need compendium lookups on every creation.
 - A new migration takes the next version in `MIGRATIONS`. One that finds nothing to change changes nothing, so a new
   world runs them all harmlessly.
 

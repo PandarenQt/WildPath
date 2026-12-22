@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {creatureTypeFix, featureShapeFix, fillFeatureShapes, fortitudeFix, runMigrations, stalePoolIds, threatFix}
+import {MIGRATIONS, actorCreateFix, creatureTypeFix, featureShapeFix, fillFeatureShapes, fortitudeFix, runMigrations, stalePoolIds,
+  threatFix, worldPackDocuments}
   from "../module/helpers/migrations.mjs";
 
 test("a pool is stale only when nothing names it and it has no base of its own", () => {
@@ -220,4 +221,49 @@ test("feature shapes (migration 5): a summoned steed's Items are found through i
   await fillFeatureShapes(game, async uuid => packs[uuid] ?? null);
   assert.deepEqual(updates, [["steed", "Item", [{_id: "b", "system.ruleElements": [bond]}]],
     ["wizard", "Item", [{_id: "p", "system.ruleElements": [potent]}]]], "the homebrew feature, with no copy, is left as it is");
+});
+
+test("an Actor created from old content (import, paste) takes migrations 1 and 3 before it is stored", () => {
+  const oldNpc = {type: "npc", system: {details: {threat: 0}}, flags: {wildpath: {source: {challenge: 0.25}}}};
+  assert.deepEqual(actorCreateFix(oldNpc), {"system.details.threat": 0.25});
+  const oldCharacter = {type: "character", system: {classes: [{}], abilities: {fortitude: {value: 14}}, resources: {health: {}}}};
+  assert.deepEqual(actorCreateFix(oldCharacter), {"system.resources.health.perLevelFortitude": 2});
+  assert.equal(actorCreateFix({type: "npc", system: {details: {threat: 3}}, flags: {wildpath: {source: {challenge: 3}}}}), null,
+    "current content: nothing");
+  assert.equal(actorCreateFix({type: "character", system: {classes: [], resources: {health: {}}}}), null);
+});
+
+function packOf(documentName, packageType, documents, {locked}={}) {
+  // CompendiumCollection#locked (V14): config.locked ?? (metadata.packageType !== "world").
+  return {documentName, metadata: {packageType}, locked: locked ?? (packageType !== "world"),
+    getDocuments: async () => documents};
+}
+
+function oldNpc(id) {
+  const updates = [];
+  return {id, updates, items: [], effects: [], flags: {}, update: async change => { updates.push(change); },
+    toObject: () => ({type: "npc", system: {details: {threat: 0}}, flags: {wildpath: {source: {challenge: 0.5}}}})};
+}
+
+test("world migrations reach the world's own unlocked packs, never locked, system or module packs", async () => {
+  const world = oldNpc("world"), open = oldNpc("open"), closed = oldNpc("closed"), system = oldNpc("system"), module = oldNpc("module");
+  const game = {actors: [world], scenes: [], packs: [packOf("Actor", "world", [open]), packOf("Actor", "world", [closed], {locked: true}),
+    packOf("Actor", "system", [system], {locked: false}), packOf("Actor", "module", [module], {locked: false}), packOf("Item", "world", [])]};
+  const opened = [];
+  for await ( const actor of worldPackDocuments(game, "Actor") ) opened.push(actor.id);
+  assert.deepEqual(opened, ["open"]);
+  await MIGRATIONS.find(migration => migration.version === 1).run(game);
+  assert.deepEqual([world, open, closed, system, module].map(actor => actor.updates.length), [1, 1, 0, 0, 0]);
+  assert.deepEqual(open.updates, [{"system.details.threat": 0.5}]);
+});
+
+test("feature shapes (migration 5) also fill an Item stored in the world's own unlocked pack", async () => {
+  const potent = {schemaVersion: 1, id: "potent-cantrip", type: "RollOutcome", data: {outcome: "half-on-success", domains: ["imposed.save"]}};
+  const copy = {toObject: () => ({type: "feature", system: {ruleElements: [potent]}})};
+  const updates = [];
+  const stored = {_stats: {compendiumSource: "Compendium.wildpath.srd-items.Item.potent"}, flags: {},
+    toObject: () => ({type: "feature", flags: {}, system: {ruleElements: []}}), update: async change => { updates.push(change); }};
+  const game = {items: [], actors: [], scenes: [], packs: [packOf("Item", "world", [stored])]};
+  await fillFeatureShapes(game, async uuid => ((uuid === "Compendium.wildpath.srd-items.Item.potent") ? copy : null));
+  assert.deepEqual(updates, [{"system.ruleElements": [potent]}]);
 });

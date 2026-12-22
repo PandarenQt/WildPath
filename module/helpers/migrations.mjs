@@ -107,6 +107,22 @@ export function featureShapeFix(source, packSource) {
     ...(offer ? {"flags.wildpath.testOffer": structuredClone(offer)} : {})};
 }
 
+/**
+ * The fix an Actor being created (pack import, paste, JSON import) takes at once: the migrations decided by its own
+ * source alone (1 and 3), so content older than the world's migrations is not stored stale. Null when it needs none.
+ * shortcut: migrations 2, 4 and 5 are not applied on create (2 could drop a pool whose granting Item is added after the
+ * Actor; 4 and 5 need compendium lookups on every creation); add them here if stale imports of those turn up.
+ * @param {object} source
+ * @returns {object|null}
+ */
+export function actorCreateFix(source) {
+  const threat = threatFix(source);
+  const fortitude = fortitudeFix(source);
+  const fix = {...((threat !== null) ? {"system.details.threat": threat} : {}),
+    ...((fortitude !== null) ? {"system.resources.health.perLevelFortitude": fortitude} : {})};
+  return Object.keys(fix).length ? fix : null;
+}
+
 /** Every world Actor, then the unlinked Tokens' own Actors on every Scene (after their base, so they see its fix). */
 export function* everyActor(game) {
   yield* game.actors ?? [];
@@ -115,15 +131,42 @@ export function* everyActor(game) {
   }
 }
 
+/**
+ * The documents of a world's own compendium packs a GM may write (`CompendiumCollection#locked` is false only for a
+ * world pack, or one unlocked by hand). System and module packs are skipped even when unlocked: their next install
+ * replaces them, and their content is migrated on import instead.
+ * shortcut: unlinked Tokens inside world Scene packs are not reached; add Scene packs if one needs migrating.
+ * @param {object} game
+ * @param {"Actor"|"Item"} documentName
+ */
+export async function* worldPackDocuments(game, documentName) {
+  for ( const pack of game.packs ?? [] ) {
+    if ( (pack?.documentName !== documentName) || pack.locked || (pack.metadata?.packageType !== "world") ) continue;
+    yield* await pack.getDocuments();
+  }
+}
+
+/** `everyActor`, then the Actors of the world's own unlocked compendium packs. */
+async function* migratableActors(game) {
+  yield* everyActor(game);
+  yield* worldPackDocuments(game, "Actor");
+}
+
+/** World Items, then the Items of the world's own unlocked compendium packs. */
+async function* migratableItems(game) {
+  yield* game.items ?? [];
+  yield* worldPackDocuments(game, "Item");
+}
+
 async function migrateThreat(game) {
-  for ( const actor of everyActor(game) ) {
+  for await ( const actor of migratableActors(game) ) {
     const threat = threatFix(actor.toObject(true));
     if ( threat !== null ) await actor.update({"system.details.threat": threat});
   }
 }
 
 async function recordFortitude(game) {
-  for ( const actor of everyActor(game) ) {
+  for await ( const actor of migratableActors(game) ) {
     const fortitude = fortitudeFix(actor.toObject(true));
     if ( fortitude !== null ) await actor.update({"system.resources.health.perLevelFortitude": fortitude});
   }
@@ -140,14 +183,14 @@ async function recordCreatureTypes(game) {
       types.set(name, types.has(name) && (types.get(name)?.type !== entry.system.details.type) ? null : entry.system.details);
     }
   }
-  for ( const actor of everyActor(game) ) {
+  for await ( const actor of migratableActors(game) ) {
     const fix = creatureTypeFix(actor.toObject(true), types);
     if ( fix ) await actor.update(fix);
   }
 }
 
 async function pruneStalePools(game) {
-  for ( const actor of everyActor(game) ) await pruneActorPools(actor);
+  for await ( const actor of migratableActors(game) ) await pruneActorPools(actor);
 }
 
 /** Remove `actor`'s stale pools (see `stalePoolIds`); used by the migration and when an Item or effect is deleted. */
@@ -178,12 +221,12 @@ export async function fillFeatureShapes(game, fromUuid=globalThis.fromUuid) {
   };
   const bySource = await packItemsBySourceId(game);
   const sourceCopy = id => ((id && bySource.has(id)) ? copy(bySource.get(id)) : null);
-  for ( const item of game.items ?? [] ) {
+  for await ( const item of migratableItems(game) ) {
     const fix = featureShapeFix(item.toObject(true), (await copy(item._stats?.compendiumSource))
       ?? (await sourceCopy(item.flags?.wildpath?.source?.id)));
     if ( fix ) await item.update(fix);
   }
-  for ( const actor of everyActor(game) ) {
+  for await ( const actor of migratableActors(game) ) {
     const packActor = await copy(actor.flags?.wildpath?.summonSource ?? actor._stats?.compendiumSource);
     const updates = [];
     for ( const item of actor.items ?? [] ) {
