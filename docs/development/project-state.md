@@ -1,6 +1,30 @@
 # WildPath — Current Project State
 
-## Current state (verified 2026-10-31)
+## Current state (verified 2026-12-23)
+
+- Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
+  (Checkpoint 11, 2026-12-07) and created with no upstream. That remote branch is the source of truth. Push this
+  branch by name: `git push -u origin port/live-proof-donor`. `main` is still `61d6268b`.
+- **A parallel line exists; it is used only as a source of pieces to port.** `milestone/action-runtime-representative-gates`
+  (406 bot commits, local only, decisions 1-241 in its `nextPromptForCodex.md`) forked from `main` and shares no history
+  with live-proof. The local branch named `milestone/action-runtime-live-proof` (`ca75741f`, 5 bot commits) is part of
+  that line, **not** the remote branch of the same name: never push it under that name.
+- Ported so far (commit `6ef2c164`, `docs/architecture/world-migrations.md`):
+  - an Actor being created (pack import, paste, JSON import) takes migrations 1 and 3 in `WildPathActor#_preCreate`
+    (`actorCreateFix`);
+  - world migrations also walk the world's own unlocked compendium packs (`worldPackDocuments`; system and module
+    packs are never written).
+  The donor's id-based migration runner and its 10 steps were not ported: they repair data written under the donor
+  line's own decisions, and switching to an id list would change the stored setting.
+- Candidates left to compare before porting: ruleset policies (2014/2024), zero-hit-points resolver, dice and damage
+  policy adapters, gridless areas, inventory repository. Compare each with live-proof's own version first.
+- `npm test` (2026-12-22): 1,889 passed, 1 failed. The failing file is `test/content-packs.test.mjs`, which cannot
+  import `@foundryvtt/foundryvtt-cli` (a devDependency not installed on this machine; it fails on `1ee4c316` too). Run
+  `npm install` before relying on it. `npm run typecheck` clean. With `core.autocrlf=true`, `test/mts-sync.test.mjs`
+  can fail on line endings only (CRLF checkout against `tsc`'s LF output).
+- Not verified: Quench or any live Foundry check since Checkpoint 11.
+
+## State as of 2026-10-31 (history)
 
 - Branch `milestone/action-runtime-live-proof`, HEAD `103d4089` before this note's commit; local `main` is still
   `61d6268b` (the branch has not been merged).
