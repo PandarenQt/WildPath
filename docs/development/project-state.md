@@ -31,8 +31,9 @@
   of the state (about 800 KB at its largest in that test, half of it `results`).
 - SRD gap census (2026-12-23): 95 real gaps. The books' conversion notes are not on this machine; the last count with
   them was 1,040 at `f4a57619` (`gap-analysis-f4a57619.md`).
-- Quench v0.10.0 is installed in this machine's Foundry `Data/modules/quench`, not yet enabled in a world. The compiled
-  packs are not built here either: run `npm run build:packs` before a live check.
+- Quench v0.10.0 is installed in this machine's Foundry and enabled in the disposable world `wildpath-action-qa`, and the
+  compiled packs are built (2,447 documents). That world was last run by the donor line's code (system version 0.0.1),
+  so its first launch on this branch runs this branch's migrations over donor data. No Quench run yet.
 - The lanes `lane/leftovers` and `lane/srd-gaps` were still running when Checkpoint 11 was cut (`session-handoff.md`).
   Their branches are not in this clone, so any later commits are only on the machine that ran them.
 - Not verified: Quench or any live Foundry check since Checkpoint 11.
