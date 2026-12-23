@@ -151,7 +151,9 @@ export function createResolutionState({
     metadata: cloneSerializable(metadata, "metadata") ?? {}
   };
 
-  assertSerializable(state, "ResolutionState");
+  // Every other field above is a checked copy or a normalized primitive.
+  assertSerializable(schemaVersion, "ResolutionState.schemaVersion");
+  assertSerializable(status, "ResolutionState.status");
   return state;
 }
 
@@ -160,10 +162,21 @@ export function createResolutionState({
 /** @param {import("../types/contracts.js").ResolutionState} state
  * @param {Partial<import("../types/contracts.js").ResolutionState>} [patch] */
 export function updateResolutionState(state, patch={}) {
-  return createResolutionState({
-    ...createResolutionState(state),
-    ...patch
-  });
+  return createResolutionState({...state, ...patch});
+}
+
+/**
+ * updateResolutionState for a state this module has just copied and has not handed out yet: only the patched fields
+ * are copied, since nothing else can hold the rest. Never use it on a state a caller, a stage or a service has seen.
+ * @param {import("../types/contracts.js").ResolutionState} state
+ * @param {Partial<import("../types/contracts.js").ResolutionState>} patch
+ * @returns {import("../types/contracts.js").ResolutionState}
+ */
+function patchOwnState(state, patch) {
+  const normalized = createResolutionState({id: state.id, ...patch});
+  const next = {...state};
+  for ( const key of Object.keys(patch) ) next[key] = normalized[key];
+  return next;
 }
 
 /* -------------------------------------------- */
@@ -175,7 +188,7 @@ export function cancelResolutionState(state, {
   data={}
 }={}) {
   const current = createResolutionState(state);
-  return updateResolutionState(current, {
+  return patchOwnState(current, {
     status: RESOLUTION_STATE_STATUS.CANCELLED,
     currentStageId: stageId ?? current.currentStageId,
     pendingRequests: [],
@@ -210,7 +223,7 @@ export function failResolutionState(state, {
 }={}) {
   const current = createResolutionState(state);
   const normalizedErrors = errors.length ? errors : [{code, reason, data}];
-  return updateResolutionState(current, {
+  return patchOwnState(current, {
     status: RESOLUTION_STATE_STATUS.FAILED,
     currentStageId: stageId ?? current.currentStageId,
     pendingRequests: [],
@@ -369,14 +382,6 @@ export function runResolutionPipeline({
   services={}
 }={}) {
   let current = createResolutionState(state);
-  const validation = validateResolutionStateSerializable(current);
-  if ( !validation.ok ) {
-    return pipelineResult(failResolutionState(current, {
-      code: RESOLUTION_PIPELINE_CODES.NON_SERIALIZABLE_STATE,
-      reason: validation.reason,
-      data: validation
-    }));
-  }
   if ( TERMINAL_STATUSES.has(current.status) ) return pipelineResult(current);
 
   const preparedStages = normalizeStages(stages);
@@ -388,7 +393,7 @@ export function runResolutionPipeline({
     }));
   }
 
-  current = updateResolutionState(current, {
+  current = patchOwnState(current, {
     status: RESOLUTION_STATE_STATUS.RUNNING,
     pendingRequests: []
   });
@@ -412,7 +417,7 @@ export function runResolutionPipeline({
       continue;
     }
 
-    current = updateResolutionState(current, {
+    current = patchOwnState(current, {
       currentStageId: stage.id,
       stageStatuses: {
         ...current.stageStatuses,
@@ -438,7 +443,7 @@ export function runResolutionPipeline({
   }
 
   if ( !TERMINAL_STATUSES.has(current.status) ) {
-    current = updateResolutionState(current, {
+    current = patchOwnState(current, {
       status: RESOLUTION_STATE_STATUS.COMPLETED,
       currentStageId: current.currentStageId ?? preparedStages.stages.at(-1)?.id ?? null,
       pendingRequests: []
@@ -488,7 +493,7 @@ export function resumeResolutionPipeline({
       response: cloneSerializable(normalizedResponse, "response")
     }
   };
-  const nextState = updateResolutionState(current, {
+  const nextState = patchOwnState(current, {
     status: remainingRequests.length
       ? statusForRequests(remainingRequests)
       : RESOLUTION_STATE_STATUS.RUNNING,
@@ -615,7 +620,9 @@ export function createChildResolutionState(parentState, {
 /* -------------------------------------------- */
 
 export function validateResolutionStateSerializable(state) {
-  const failure = firstNonSerializable(state, "state", new WeakSet());
+  const failure = state !== undefined && copyPlainData(state, []) !== NOT_PLAIN_DATA
+    ? null
+    : firstNonSerializable(state, "state", new WeakSet());
   if ( failure ) {
     return {
       ok: false,
@@ -635,7 +642,7 @@ export function validateResolutionStateSerializable(state) {
 /* -------------------------------------------- */
 
 function applyStageResult(current, stage, result, stages, index) {
-  const base = result.state ? createResolutionState(result.state) : current;
+  const base = result.state ?? current;
   const trace = [
     ...base.trace,
     createTraceEntry(base, {
@@ -659,7 +666,7 @@ function applyStageResult(current, stage, result, stages, index) {
       stageId: stage.id,
       path: `requests.${requestIndex}`
     }));
-    return updateResolutionState(base, {
+    return patchOwnState(base, {
       status: result.status ?? statusForRequests(requests),
       currentStageId: stage.id,
       pendingRequests: requests,
@@ -675,7 +682,7 @@ function applyStageResult(current, stage, result, stages, index) {
     const normalizedErrors = normalizeArray(result.errors).length
       ? normalizeArray(result.errors)
       : [{code: result.code ?? RESOLUTION_PIPELINE_CODES.FAILED, reason: result.reason, data: result.data ?? {}}];
-    return updateResolutionState(base, {
+    return patchOwnState(base, {
       status: RESOLUTION_STATE_STATUS.FAILED,
       currentStageId: stage.id,
       pendingRequests: [],
@@ -689,7 +696,7 @@ function applyStageResult(current, stage, result, stages, index) {
   }
 
   if ( result.type === RESOLUTION_STAGE_RESULT.COMPLETE ) {
-    return updateResolutionState(base, {
+    return patchOwnState(base, {
       status: result.status ?? RESOLUTION_STATE_STATUS.COMPLETED,
       currentStageId: stage.id,
       pendingRequests: [],
@@ -702,7 +709,7 @@ function applyStageResult(current, stage, result, stages, index) {
     });
   }
 
-  return updateResolutionState(base, {
+  return patchOwnState(base, {
     status: result.status ?? RESOLUTION_STATE_STATUS.RUNNING,
     currentStageId: stages[index + 1]?.id ?? stage.id,
     pendingRequests: [],
@@ -781,19 +788,22 @@ function runStage(stage, state, services) {
 
   const result = normalizeStageResult(rawResult);
   if ( !result.ok ) return result;
-  const validation = result.result.state
-    ? validateResolutionStateSerializable(result.result.state)
-    : {ok: true};
-  if ( !validation.ok ) return {
-    ok: false,
-    code: RESOLUTION_PIPELINE_CODES.NON_SERIALIZABLE_STATE,
-    reason: validation.reason
-  };
+  // The stage may still hold the state it returned, so the pipeline goes on with its own copy.
+  let ownState = null;
+  try {
+    if ( result.result.state ) ownState = createResolutionState(result.result.state);
+  } catch (error) {
+    return {
+      ok: false,
+      code: RESOLUTION_PIPELINE_CODES.NON_SERIALIZABLE_STATE,
+      reason: validateResolutionStateSerializable(result.result.state).reason ?? error.message
+    };
+  }
 
   return {
     ok: true,
     code: RESOLUTION_PIPELINE_CODES.OK,
-    result: result.result
+    result: {...result.result, state: ownState}
   };
 }
 
@@ -854,9 +864,8 @@ function evaluateStageCanRun(stage, state, services) {
   }
 }
 
-function markStageSkipped(state, stage, reason=null) {
-  const current = createResolutionState(state);
-  return updateResolutionState(current, {
+function markStageSkipped(current, stage, reason=null) {
+  return patchOwnState(current, {
     currentStageId: stage.id,
     completedStageIds: appendUnique(current.completedStageIds, stage.id),
     stageStatuses: {
@@ -905,8 +914,9 @@ function stageStatusForResult(result) {
   }
 }
 
-function pipelineResult(state) {
-  const current = createResolutionState(state);
+/** Hands the pipeline's own copy to the caller.
+ * @param {import("../types/contracts.js").ResolutionState} current */
+function pipelineResult(current) {
   const waiting = current.pendingRequests.length > 0;
   const failed = current.status === RESOLUTION_STATE_STATUS.FAILED;
   const cancelled = current.status === RESOLUTION_STATE_STATUS.CANCELLED;
@@ -1017,8 +1027,37 @@ function assertSerializable(value, path) {
 
 function cloneSerializable(value, path) {
   if ( value == null ) return value;
+  const copy = copyPlainData(value, []);
+  if ( copy !== NOT_PLAIN_DATA ) return copy;
   assertSerializable(value, path);
   return JSON.parse(JSON.stringify(value));
+}
+
+const NOT_PLAIN_DATA = Symbol("not plain data");
+
+/**
+ * Checks and copies in one pass, with JSON's results (undefined entries dropped, or null in an array).
+ * A state is copied hundreds of times per Action, so the walk that names the bad path runs only on a failure.
+ */
+function copyPlainData(value, ancestors) {
+  if ( value === null || typeof value === "string" || typeof value === "boolean" ) return value;
+  if ( typeof value === "number" ) return Number.isFinite(value) ? value + 0 : NOT_PLAIN_DATA;
+  if ( typeof value !== "object" || ancestors.includes(value) ) return NOT_PLAIN_DATA;
+
+  const isArray = Array.isArray(value);
+  if ( !isArray && !isPlainObject(value) ) return NOT_PLAIN_DATA;
+  ancestors.push(value);
+  const copy = isArray ? new Array(value.length) : {};
+  for ( const key of isArray ? value.keys() : Object.keys(value) ) {
+    const entry = value[key];
+    if ( entry === undefined && !isArray ) continue;
+    const copied = entry === undefined ? null : copyPlainData(entry, ancestors);
+    if ( copied === NOT_PLAIN_DATA ) return NOT_PLAIN_DATA;
+    if ( key === "__proto__" ) Object.defineProperty(copy, key, {value: copied, enumerable: true, configurable: true, writable: true});
+    else copy[key] = copied;
+  }
+  ancestors.pop();
+  return copy;
 }
 
 function firstNonSerializable(value, path, seen) {

@@ -343,3 +343,30 @@ test("ResolutionState rejects non-serializable runtime data", () => {
     }
   }), /JSON-serializable/);
 });
+
+test("ResolutionState copies its data as JSON would, sharing nothing with its input", () => {
+  const shared = {amount: 1};
+  const metadata = {a: shared, b: shared, dropped: undefined, list: [1, undefined, -0]};
+  const state = createResolutionState({...baseState(), metadata});
+
+  assert.deepEqual(state.metadata, JSON.parse(JSON.stringify(metadata)));
+  assert.equal("dropped" in state.metadata, false);
+  shared.amount = 2;
+  assert.equal(state.metadata.a.amount, 1);
+
+  const circular = {};
+  circular.self = circular;
+  assert.throws(() => createResolutionState({...baseState(), metadata: circular}), /metadata\.self must not contain circular/);
+  assert.throws(() => createResolutionState({...baseState(), metadata: {deep: [{n: NaN}]}}), /metadata\.deep\.0\.n must be finite/);
+  assert.throws(() => createResolutionState({...baseState(), metadata: {when: new Date(0)}}), /metadata\.when must be plain/);
+  assert.throws(() => createResolutionState({...baseState(), status: () => {}}), /JSON-serializable/);
+});
+
+test("An update reads each value of the state once (a state is large, and every stage updates it)", () => {
+  let reads = 0;
+  const results = {get value() { reads += 1; return 1; }};
+  const updated = updateResolutionState({...baseState(), results}, {status: RESOLUTION_STATE_STATUS.RUNNING});
+
+  assert.equal(updated.results.value, 1);
+  assert.equal(reads, 1);
+});

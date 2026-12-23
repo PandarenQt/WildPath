@@ -3,8 +3,8 @@
 ## Current state (verified 2026-12-23)
 
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
-  (Checkpoint 11, 2026-12-07) and created with no upstream. That remote branch is the source of truth. Push this
-  branch by name: `git push -u origin port/live-proof-donor`. `main` is still `61d6268b`.
+  (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
+  of truth. `main` is still `61d6268b`.
 - **A parallel line exists; it is used only as a source of pieces to port.** `milestone/action-runtime-representative-gates`
   (406 bot commits, local only, decisions 1-241 in its `nextPromptForCodex.md`) forked from `main` and shares no history
   with live-proof. The local branch named `milestone/action-runtime-live-proof` (`ca75741f`, 5 bot commits) is part of
@@ -18,11 +18,26 @@
   line's own decisions, and switching to an id list would change the stored setting.
 - Candidates left to compare before porting: ruleset policies (2014/2024), zero-hit-points resolver, dice and damage
   policy adapters, gridless areas, inventory repository. Compare each with live-proof's own version first.
-- `npm test` (2026-12-22): 1,889 passed, 1 failed. The failing file is `test/content-packs.test.mjs`, which cannot
-  import `@foundryvtt/foundryvtt-cli` (a devDependency not installed on this machine; it fails on `1ee4c316` too). Run
-  `npm install` before relying on it. `npm run typecheck` clean. With `core.autocrlf=true`, `test/mts-sync.test.mjs`
-  can fail on line endings only (CRLF checkout against `tsc`'s LF output).
+- Tests (2026-12-23, after the speed fix below, every test file run): 3,397 tests, 3,394 passed, 1 failed, 2 skipped.
+  `npm run typecheck` clean. The failure is `test/mts-sync.test.mjs`, on line endings only (`core.autocrlf=true` gives a
+  CRLF checkout, `tsc` writes LF): all 91 built files match their sources otherwise. An earlier note here said 1,889
+  passed; that run was incomplete.
+- `npm install` is needed once per machine: without `@foundryvtt/foundryvtt-cli`, `content-packs`, `local-module` and one
+  `dnd5e-converter` test fail on the missing package. Done on this machine.
+- Speed fix (2026-12-23, `module/helpers/resolution-state.mjs`): every update of a ResolutionState checked and copied
+  the whole state several times. It now checks and copies in one pass, and the pipeline copies only the changed fields of
+  a state nobody else holds. The Hellish Rebuke test of `test/foundry-action-runtime.test.mjs` went from 18.5 s to under
+  3 s; that file (392 tests) had not finished in ten minutes. Not yet timed in Foundry. What remains is mostly the size
+  of the state (about 800 KB at its largest in that test, half of it `results`).
+- SRD gap census (2026-12-23): 95 real gaps. The books' conversion notes are not on this machine; the last count with
+  them was 1,040 at `f4a57619` (`gap-analysis-f4a57619.md`).
+- Quench v0.10.0 is installed in this machine's Foundry `Data/modules/quench`, not yet enabled in a world. The compiled
+  packs are not built here either: run `npm run build:packs` before a live check.
+- The lanes `lane/leftovers` and `lane/srd-gaps` were still running when Checkpoint 11 was cut (`session-handoff.md`).
+  Their branches are not in this clone, so any later commits are only on the machine that ran them.
 - Not verified: Quench or any live Foundry check since Checkpoint 11.
+- Next: a full Quench run and a two-browser pass on vehicles, shared Bastions and creature spaces, which the owner set as
+  the condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17).
 
 ## State as of 2026-10-31 (history)
 
