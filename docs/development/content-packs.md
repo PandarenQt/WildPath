@@ -316,7 +316,21 @@ node scripts/content/item-text-census.mjs <converted module | JSON list | extrac
 ```
 
 counts the by-hand Actions before and after and the commonest unread clause shapes; `--show` prints what a reader read
-beside what it made of it. It works on a copy and writes nothing else. `test/item-text.test.mjs` uses made-up items.
+beside what it made of it. It works on a copy and writes nothing else. `test/item-text*.test.mjs` use made-up items.
+
+**What a use's readers read (2026-12-24, `item-text/activated.mjs`).** Each takes the words after a use's cost. Between them they
+take out the phrases they know (who, where, how much, how long); what is left must be plain description (`scenery`: no
+number and none of the words a rule needs), else the reader refuses.
+- `teleport`; `self-benefit` and `benefit` (AC, rolls, senses, flight, Speed or light for its user or a creature it
+  reaches; light alone may last until it is put out); `end-conditions` (one, chosen, or any).
+- `saving-throw`: a creature, up to some number, or a cone, line, Cube, sphere or Emanation ("of your choice", "you can
+  see", "that can hear you", "Medium or smaller"), against damage, conditions, a push or pull, a slowed Speed, with its
+  repeated save. Not read: a placed area that spares its user, a hostile-only area, a push away from a point.
+- `item-attack` (a spell attack, its own bonus as `attack.fixedBonus`), `healing` (Hit Points or Temporary Hit Points).
+- `lasting-area`: a placed area with its obscurement, Difficult Terrain and what entering, starting or ending a turn there does.
+
+Words that only concern the item or objects (its last charge, what it burns, a use limit) go to `rest`. Not read yet: extra
+damage of the item's own weapon for a while, the choice of a damage type, sunlight, areas that move with their user.
 
 ### Common monster traits (G5)
 
