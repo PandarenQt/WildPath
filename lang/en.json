@@ -1465,7 +1465,7 @@
         "RepeatOnDamage": "Save again when it takes damage",
         "Separate": "Several add up",
         "Toggle": "Using it again ends it",
-        "ToggleHint": "Only for an effect on the user. Ending it costs the action, but no resources.",
+        "ToggleHint": "Only for an effect on the user, on an action without an attack, a save, damage or its own concentration. While the effect lasts, the action only ends it, for its action cost but no resources.",
         "Tags": "Tags"
       },
       "Units": {

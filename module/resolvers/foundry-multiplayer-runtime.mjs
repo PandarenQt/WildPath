@@ -2112,7 +2112,7 @@ export async function reportActionCompleted({resolutionId, options, state, used=
  * `creature.dropped` on the creature whose Action (whoever started it: a user, a Trigger, its lasting area, a reaction)
  * reduced others to 0 Hit Points (`dropped`, the dying adapter's droppedBy), one after another, each keyed by this
  * resolution and that creature, so never twice for it; never for dropping itself. Tagged as the Action is and as its
- * attack's events are (`melee`, `weapon:<id>`, `critical`), a rider on its own hit as that hit too.
+ * attack's events are (`melee`, `weapon:<id>`, `critical`), a rider on its own hit or miss (Graze) as that attack too.
  */
 export async function reportDropped({resolutionId, options, state, initiatorUserId=null}={}, dropped=[], {automation,
   fromUuid=globalThis.fromUuid}={}) {
@@ -2121,7 +2121,7 @@ export async function reportDropped({resolutionId, options, state, initiatorUser
   if ( !actor || !automation || !others.length ) return [];
   const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
   const hit = state?.sourceEvent;
-  const riding = ["attack.hit", "damage.applied"].includes(hit?.type) && Boolean(hit.source?.tokenId) && (hit.source.tokenId === state?.source?.tokenId);
+  const riding = ["attack.hit", "attack.miss", "damage.applied"].includes(hit?.type) && Boolean(hit.source?.tokenId) && (hit.source.tokenId === state?.source?.tokenId);
   const tags = [...new Set([...actionCompletedEvent({state}).tags, ...attackEventTags(state, state?.input ?? {}), ...(riding ? hit.tags ?? [] : [])])];
   const raised = [];
   for ( const {actorRef, actorId, tokenId, data} of others ) raised.push(...await automation.dispatch(AUTOMATION_EVENT_TYPES.CREATURE_DROPPED,

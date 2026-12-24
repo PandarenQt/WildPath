@@ -522,7 +522,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   /**
    * The creatures a completed Action's damage took from above 0 Hit Points to 0 and that lie there now, each once: one
    * kept up (Relentless Endurance, Death Ward) has Hit Points again. Read after afterResolution, which settles a
-   * rescue and a death, and before a dead creature's Token leaves.
+   * rescue and a death, and before a dead creature's Token leaves. An object (objectActorData) or a vehicle is no creature.
    * shortcut: a possessed body dropped (dropForm) counts for nobody, as its creature has its own Hit Points back; add
    * the body here if a table needs it.
    */
@@ -537,8 +537,9 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       const actor = (lookupActor(options?.targetActors, target, entry, {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value})
         ?? (target.actorRef ? await fromUuid(String(target.actorRef)) : null)) as DyingActor | null;
       if ( !actor?.uuid || dropped.has(actor.uuid) || ((Number(actor.system.resources?.health?.value) || 0) > 0) ) continue;
-      const token = creatureToken(actor, game);
       const details = actor.system.details as {type?: string; threat?: number} | undefined;
+      if ( (actor.type === "vehicle") || (details?.type === "object") ) continue;
+      const token = creatureToken(actor, game);
       dropped.set(actor.uuid, {actorRef: actor.uuid, actorId: actor.id, tokenId: (target.tokenId as string | null | undefined) ?? token?.id ?? null,
         data: {killed: isDead(actor), targetType: details?.type || null, size: token ? foundryTokenCreatureSize(token) as string : null,
           challenge: details?.threat ?? null}});

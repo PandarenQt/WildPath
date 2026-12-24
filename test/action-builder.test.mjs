@@ -602,14 +602,21 @@ test("an effect row: on the user, on a successful save, until something happens,
   const hum = invented({save: {ability: "wits", dc: {value: 13}}, effects: [{id: "effect-1", type: "effect", name: "Humming", duration: {value: 1, units: "minutes"},
     ruleElements: [], saveOutcomePolicy: "failure"}, {id: "effect-2", type: "condition", conditionId: "invisible"}]});
   const changed = built(hum, {effects: {0: {onUser: true, onFailedSave: false, onSuccessfulSave: true, endsWhen: ["damaged"], maxSize: "medium", separate: true,
-    toggle: true, repeatOnDamage: true, tags: "tune, curse"}, 1: {endsWhen: ["attacks", "casts"], separate: true, toggle: true}}});
+    repeatOnDamage: true, tags: "tune, curse"}, 1: {endsWhen: ["attacks", "casts"], separate: true, toggle: true}}});
   assert.deepEqual(changed.effects[0], {...hum.effects[0], saveOutcomePolicy: "success", metadata: {tags: ["tune", "curse"]}, appliesTo: "source",
-    repeatOnDamage: true, maxSize: "medium", stack: "separate", toggle: true, endsWhen: "damaged"});
+    repeatOnDamage: true, maxSize: "medium", stack: "separate", endsWhen: "damaged"});
   // A condition's endings are in its metadata, where the engine reads them; only a custom effect adds up.
   assert.deepEqual(changed.effects[1], {...hum.effects[1], metadata: {endsWhen: ["attacks", {when: "acts", actions: {tagsAny: ["cast"]}}]}});
-  const cleared = built(changed, {effects: {0: {onUser: false, onSuccessfulSave: false, endsWhen: [], maxSize: "", separate: false, toggle: false, repeatOnDamage: false, tags: ""},
+  const cleared = built(changed, {effects: {0: {onUser: false, onSuccessfulSave: false, endsWhen: [], maxSize: "", separate: false, repeatOnDamage: false, tags: ""},
     1: {endsWhen: []}}});
   assert.deepEqual(cleared.effects, [{id: "effect-1", type: "effect", name: "Humming", duration: {value: 1, units: "minutes"}, ruleElements: []}, hum.effects[1]]);
+  // Used again it ends: only without the save it would replace.
+  const {save: _save, ...unsaved} = hum;
+  const quiet = {...unsaved, effects: [{id: "effect-1", type: "effect", name: "Humming", ruleElements: []}, hum.effects[1]]};
+  const toggled = built(quiet, {effects: {0: {onUser: true, toggle: true}, 1: {toggle: true}}});
+  assert.deepEqual(toggled.effects, [{...quiet.effects[0], appliesTo: "source", toggle: true}, hum.effects[1]]);
+  assert.deepEqual(built(toggled, {effects: {0: {onUser: false, toggle: false}}}).effects, quiet.effects);
+  assert.deepEqual(validateActionDefinition({...toggled, save: hum.save}).errors.map(entry => entry.path), ["effects.0.toggle"]);
   const watched = {...hum, effects: [{...hum.effects[0], endsWhen: {when: "statusEnds", status: "raging"}}]};
   assert.deepEqual(builderGaps(watched), ["effects.endsWhen"]);
   assert.deepEqual(submit(watched, {effects: {0: {endsWhen: ["attacks"]}}}).definition.effects[0].endsWhen, watched.effects[0].endsWhen, "kept");

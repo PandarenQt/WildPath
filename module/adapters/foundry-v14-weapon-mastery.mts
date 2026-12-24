@@ -1,12 +1,14 @@
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {FOLLOW_UP_MASTERIES} from "../helpers/weapon-mastery.mjs";
+import {attackEventTags} from "../resolvers/action-pipeline-resolver.mjs";
 import {actorAbilityModifier, actorProficiencyBonus, attackAbility} from "../helpers/combat-statistics.mjs";
 
 /**
  * Weapon Mastery that follows an attack (2024, G8; helpers/weapon-mastery.mts): once an attack with Topple or Graze
  * (`attack.mastery`) completes, the active GM resolves the rider as its own authority Action for each creature it
  * concerns. Topple: a creature hit makes a Fortitude save (DC 8 + the attack's ability modifier + Proficiency Bonus)
- * or has the Prone condition. Graze: a creature missed takes damage equal to that modifier, of the weapon's type.
+ * or has the Prone condition. Graze: a creature missed takes damage equal to that modifier, of the weapon's type; it
+ * answers that miss (`sourceEvent`), so a creature it drops counts as the weapon's (reportDropped).
  */
 
 type Data = Record<string, unknown>;
@@ -15,6 +17,8 @@ interface AttackResult {ok?: boolean; hit?: boolean; target?: {tokenId?: string}
 interface MasteryState {
   actionDefinition?: {id?: string; attack?: {mastery?: string; type?: string} & Data; damage?: Array<{damageType?: string}>; tags?: string[]};
   source?: {tokenRef?: string};
+  input?: Data;
+  actionContext?: {action?: {tags?: string[]} | null} | null;
   results?: {attackResolution?: {results?: AttackResult[]}};
 }
 
@@ -44,6 +48,9 @@ export function createFoundryWeaponMastery({game, coordinator, resolveAction, fr
       : (modifier > 0 ? {damage: [{id: "graze", expression: {type: "constant", value: modifier},
         damageType: definition.damage?.[0]?.damageType ?? "bludgeoning"}]} : null);
     if ( !rider ) return [];
+    // The attack's tags without what only another creature it hit gives it.
+    const missTags = (mastery === "graze") ? [...new Set([...(state?.actionContext?.action?.tags ?? []), "miss",
+      ...(attackEventTags(state, state?.input ?? {}) as string[]).filter(tag => !["hit", "critical"].includes(tag))])] : [];
     const done = [];
     for ( const result of results ) {
       const target = scene.tokens.get(String(result.target!.tokenId));
@@ -51,6 +58,7 @@ export function createFoundryWeaponMastery({game, coordinator, resolveAction, fr
       done.push(await runAuthorityAction({coordinator: coordinator as never, resolveAction: resolveAction as never, logger,
         senderUserId: String(game.user?.id), resolutionId: `mastery:${mastery}:${attacker.uuid}:${++sequence}`, label, actorRef: attacker.uuid,
         source: {tokenId: sourceToken.id, sceneId: scene.id}, target: {actorRef: target.actor.uuid, tokenId: target.id, sceneId: scene.id},
+        ...((mastery === "graze") ? {sourceEvent: {type: "attack.miss", source: {tokenId: sourceToken.id}, targets: [{tokenId: target.id}], tags: missTags}} : {}),
         definition: {schemaVersion: 1, id: `action:mastery-${mastery}`, label, costs: {allOf: []}, tags: ["weapon-mastery"], ...rider}}));
     }
     return done;

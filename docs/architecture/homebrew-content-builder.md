@@ -592,7 +592,8 @@ does `gap-census.mjs`. The Builder now has fields for:
 - **When it can be used** (`requires`): while the user has a condition (and not on the turn it began), on the user's turn,
   where the user can hide. Any other predicate stays Advanced.
 - **Refills:** a number or a formula without dice, and "not usable while it is full".
-- **Using it again ends it** (`toggle`), on a custom effect of the user's.
+- **Using it again ends it** (`toggle`), on a custom effect of the user's, when the Action has no attack, save, damage or
+  concentration of its own (the effect's own concentration is fine).
 - **Charges the user chooses to spend:** a pool, from N to M. It is one `option` choice whose options each cost that many
   (`add-cost`). Each charge above the least can add dice to the first damage or healing row, targets, or feet of area.
 - **Spell slots:** the same four scalings, and "cast without a slot, at level N", which writes the `fromCast` choice the

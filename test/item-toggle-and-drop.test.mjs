@@ -5,6 +5,7 @@ import {actionDefinitionActivationCost, actionDefinitionFromItem, validateAction
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
+import {createFoundryWeaponMastery} from "../module/adapters/foundry-v14-weapon-mastery.mjs";
 import {endEffectsOnTargets, foundryActionIntentToStagedOptions, reportDropped} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
@@ -43,6 +44,10 @@ test("a toggle's Action ends its effect only while its user bears it from itself
   assert.equal(read([{...borne(), disabled: true}]).effects.length, 1);
   const {toggle: _toggle, ...plain} = glow().effects[0];
   assert.equal(read([borne()], glow({effects: [plain]})).effects.length, 1, "without toggle it is given again, as before");
+  // Stored without an id, it is the Item's, as its effect's status is.
+  const {id: _id, ...unnamed} = glow();
+  const unnamedOff = read([borne("Actor.hero", "glow-item:effect-1")], unnamed);
+  assert.deepEqual([unnamedOff.id, unnamedOff.ends?.statuses], ["glow-item", ["glow-item:effect-1"]]);
   // Either way to pay keeps its economy part; a slot choice and its slot are left out.
   const ways = read([borne()], glow({costs: {anyOf: [[{capability: "action", amount: 1}, {capability: "embers", amount: 1}], [{capability: "embers", amount: 2}]]}}));
   assert.deepEqual(ways.costs.allOf.map(cost => cost.capability), ["action"], "never free because one way was a pool alone");
@@ -83,6 +88,14 @@ test("toggle is validated: true or false, on a custom effect its user gets", () 
   assert.deepEqual(errors(glow({targeting: {type: "single", count: 1}})), ["effects.0.toggle"]);
   assert.deepEqual(errors(glow({targeting: {type: "single", count: 1}, effects: [{...row, appliesTo: "source"}]})), []);
   assert.deepEqual(errors(glow({effects: [{id: "effect-1", type: "condition", conditionId: "prone", toggle: true}]})), ["effects.0.toggle"]);
+  // Nothing ending it would silently replace or leave behind.
+  const damage = [{id: "damage-1", expression: {type: "constant", value: 2}, damageType: "fire"}];
+  for ( const part of [{attack: {type: "melee", statistic: "weapon"}}, {save: {ability: "wits", dc: {value: 12}}}, {damage},
+    {concentration: {duration: {value: 1, units: "hours"}}}] ) {
+    assert.deepEqual(errors(glow(part)), ["effects.0.toggle"], Object.keys(part)[0]);
+    assert.deepEqual(errors(glow({...part, effects: [{...row, toggle: false}]})), []);
+  }
+  assert.deepEqual(errors(glow({effects: [{...row, concentration: true}]})), [], "the effect's own concentration ends with it");
 });
 
 /* `creature.dropped`: what a creature's Action reduced to 0 Hit Points. */
@@ -103,6 +116,37 @@ test("droppedBy: each creature the damage took to 0 and left there, once; a resc
     ["wolf", "token-wolf", {killed: true, targetType: "beast", size: null, challenge: 2}],
     ["knight", "token-knight", {killed: false, targetType: "humanoid", size: null, challenge: null}]]);
   assert.deepEqual(await make("player").droppedBy({state}), [], "the active GM only");
+});
+
+test("droppedBy: an object or a vehicle is no creature", async () => {
+  const actors = {"Actor.crate": creature("crate", 0, {type: "object"}), "Actor.cart": {...creature("cart", 0, {type: null}), type: "vehicle"}};
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator: {}, resolveAction: async () => ({ok: false}),
+    fromUuid: async uuid => actors[uuid] ?? null});
+  assert.deepEqual(await dying.droppedBy({state: {mutationPlans: [hit("crate", 9, 0), hit("cart", 9, 0)]}}), []);
+});
+
+test("a creature Graze drops counts as dropped by the weapon that missed it", async () => {
+  const scene = {id: "s", tokens: new Map()};
+  const attacker = {id: "hero", uuid: "Actor.hero", system: {abilities: {might: {value: 16}}}};
+  const token = {id: "t", actor: attacker, parent: scene};
+  scene.tokens.set("prey", {id: "prey", actor: {uuid: "Actor.prey"}, parent: scene});
+  const ran = [];
+  const masteries = createFoundryWeaponMastery({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, fromUuid: async () => token,
+    resolveAction: async ({action}) => ({ok: true, options: {action}}), coordinator: {resolveAuthorityAction: async ({resolved, onComplete}) => {
+      ran.push(resolved.options);
+      onComplete({state: {status: "completed"}});
+      return {ok: true};
+    }}});
+  const attack = {type: "melee", statistic: "weapon", ability: "might", mastery: "graze"};
+  await masteries.afterResolution({state: {source: {tokenRef: "Scene.s.Token.t"}, input: {attack: {weaponId: "fang"}}, actionDefinition: {id: "action:swing", attack},
+    // It hit another creature: the missed one was not hit.
+    results: {attackResolution: {hits: [{outcome: "criticalHit"}], results: [{ok: true, hit: false, target: {tokenId: "prey"}}]}}}});
+  assert.equal(ran.length, 1);
+  const seen = [];
+  await reportDropped({resolutionId: "g", options: {actor: attacker}, state: {actionDefinition: ran[0].action.system.definition, source: {tokenId: "t"}, sourceEvent: ran[0].sourceEvent, input: {}}},
+    [{actorRef: "Actor.prey", actorId: "prey", tokenId: "prey", data: {}}], {fromUuid: () => null, automation: {dispatch: async (_type, event) => { seen.push(...event.tags); return []; }}});
+  assert.deepEqual(["melee", "weapon", "weapon:fang", "weapon-mastery"].filter(tag => !seen.includes(tag)), []);
+  assert.ok(!seen.includes("hit") && !seen.includes("critical"));
 });
 
 test("creature.dropped runs its causer's Triggers once per creature, by the Action's and its attack's tags, on the active GM only", async () => {

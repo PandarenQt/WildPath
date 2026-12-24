@@ -332,6 +332,11 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `effects.${index}.toggle`,
         "toggle is true or false, on a custom effect its Action's user gets (a self target, or appliesTo: \"source\")."));
     }
+    // Ending it replaces the whole Action, and a marker on its user (`concentration`) is none of the effect's.
+    else if ( effect.toggle && (definition.attack || definition.save || definition.damage.length || definition.concentration) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `effects.${index}.toggle`,
+        "An Action with an attack, a save, damage or its own concentration cannot have toggle: ending the effect would replace it. Put concentration on the effect."));
+    }
   });
   validateGmPrompt(definition, errors);
   // `ends.on`: only the targets whose save had that outcome; `ends.concentration`: what they sustain ends too.
@@ -497,7 +502,9 @@ function withToggledOff(raw, item) {
     && (effect.type === "effect") && onItsUser(effect, raw));
   if ( !toggles.length || !item?.actor ) return raw;
   const borne = new Set(effectsFrom(item.actor, item.actor).flatMap(effect => [...(effect.statuses ?? [])]));
-  const statuses = toggles.map(effect => customEffectId(raw.id, effect)).filter(status => borne.has(status));
+  // As normalizeActionDefinition names it, which the effect's status is made from.
+  const id = raw.id ?? raw.actionId ?? item.id ?? item.uuid;
+  const statuses = toggles.map(effect => customEffectId(id, effect)).filter(status => borne.has(status));
   if ( !statuses.length ) return raw;
   const economy = new Set(Object.values(ECONOMY_CAPABILITIES));
   const free = costs => {
@@ -505,9 +512,9 @@ function withToggledOff(raw, item) {
       .filter(way => way.length);
     return (ways.length > 1) ? {anyOf: ways} : {allOf: ways[0] ?? []};
   };
-  const kept = Object.fromEntries(["schemaVersion", "id", "slug", "label", "category", "tags", "source", "origin", "requires", "byController"]
+  const kept = Object.fromEntries(["schemaVersion", "slug", "label", "category", "tags", "source", "origin", "requires", "byController"]
     .filter(key => key in raw).map(key => [key, raw[key]]));
-  return {...kept, costs: free(raw.costs), ...(raw.controllerCosts ? {controllerCosts: free(raw.controllerCosts)} : {}),
+  return {...kept, id, costs: free(raw.costs), ...(raw.controllerCosts ? {controllerCosts: free(raw.controllerCosts)} : {}),
     range: {type: "self"}, targeting: {type: "self"}, ends: {statuses, fromSource: true}, metadata: {followUp: true}};
 }
 

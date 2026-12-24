@@ -793,12 +793,12 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   `{killed, targetType, size, challenge}`: whether it died rather than fell Unconscious, its creature type, its Token's
   size and its Challenge Rating (null when it has none). Its tags are the Action's (`spell`, `id:<definition id>`) and
   its attack's (`melee`, `weapon:<id>`, `critical`: `attackEventTags`); extra damage riding the creature's own hit has
-  that hit's tags too. The dropped creature is its first target. The dying adapter's `droppedBy` reads the committed
+  that hit's tags too, as damage answering its own miss (Graze) has that miss's. The dropped creature is its first target. The dying adapter's `droppedBy` reads the committed
   damage plans after `afterResolution`, so a creature kept up (Relentless Endurance, Death Ward) has Hit Points again
   and did not drop. `reportDropped` dispatches on the active GM after the deaths settle, not awaited, keyed
   `<resolution id>:dropped:<creature uuid>`. Example: `{event: "creature.dropped", match: {tagsAll: ["weapon:<id>"]},
   predicate: {equals: {path: "event.data.killed", value: true}}, action: {restores: [...]}}`.
-  Not raised: for a creature dropping itself; for damage no Action of the causer deals (a condition's at turn start, a
+  Not raised: for an object (type `object`) or a vehicle, which are no creatures; for a creature dropping itself; for damage no Action of the causer deals (a condition's at turn start, a
   fall, a repeated save's, which runs as the creature it hurts); for a Dead condition given without damage; for a
   possessed body. shortcut: a reaction's own damage does not run the dying rules, so its `killed` is false.
 
