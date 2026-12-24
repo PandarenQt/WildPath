@@ -1,0 +1,89 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {basesOf, passiveChanges, toDnd5e, typeLine, usesOf} from "../scripts/content/saddlebag-to-dnd5e.mjs";
+import {convertItem, nameIndex} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+
+// Made-up items in the book's set phrases, not its text.
+const blade = (name, value, denomination) => ({name, type: "weapon", system: {type: {value, baseItem: name.toLowerCase()}, weight: {value: 3, units: "lb"},
+  range: {value: null, long: null, reach: null, units: "ft"}, properties: [], damage: {base: {number: 1, denomination, types: ["slashing"], bonus: ""}, versatile: {}}}});
+const armor = (name, value) => ({name, type: "equipment", system: {type: {value, baseItem: name.toLowerCase()}, weight: {value: 10, units: "lb"}, armor: {value: 14}, properties: []}});
+const gear = {longsword: blade("Longsword", "martialM", 8), greatsword: blade("Greatsword", "martialM", 6), dagger: blade("Dagger", "simpleM", 4),
+  plate: armor("Plate", "heavy"), leather: armor("Leather", "light"), shield: armor("Shield", "shield")};
+const spells = {fireball: {name: "Fireball", uuid: "Compendium.dnd5e.spells24.Item.fireball00000000"}};
+const make = (type, ...paragraphs) => toDnd5e({name: "Test Thing", type, page: 7, html: paragraphs.map(text => `<p>${text}</p>`).join("")}, {gear, spells, book: "Test Book"});
+const activities = document => Object.values(document.system.activities);
+const extra = document => activities(document)[0].damage.parts.map(part => `${part.number}d${part.denomination} ${part.types}`);
+const offers = document => activities(document).filter(entry => entry.type === "damage");
+
+test("a type line gives its kind, bases, rarity and attunement", () => {
+  const line = typeLine("Weapon (longsword or dagger), very rare (requires attunement by a paladin)");
+  assert.deepEqual([line.kind, line.rarity, Boolean(line.attunement)], ["weapon", "veryRare", true]);
+  assert.deepEqual(basesOf(line, gear), ["longsword", "dagger"]);
+  assert.deepEqual(make("Weapon (longsword or dagger), rare", "A blade.").map(entry => entry.name), ["Test Thing (Longsword)", "Test Thing (Dagger)"]);
+  assert.throws(() => typeLine("just a sentence"), /Not a type line/);
+});
+
+test("charges and their recovery", () => {
+  assert.deepEqual(usesOf("The wand has 7 charges. It regains 1d6 + 1 expended charges daily at dawn."), {max: "7", recovery: [{period: "dawn", type: "formula", formula: "1d6+1"}]});
+  assert.deepEqual(usesOf("It has 3 charges. It regains all expended charges daily at dusk."), {max: "3", recovery: [{period: "dusk", type: "recoverAll"}]});
+  assert.equal(usesOf("It has no magic left."), null);
+});
+
+test("extra damage is every hit's only when no condition limits it", () => {
+  const sword = text => make("Weapon (longsword), rare", text)[0];
+  assert.deepEqual(extra(sword("When you hit with an attack using this magic sword, the target takes an extra 1d6 fire damage.")), ["1d6 fire"]);
+  assert.deepEqual(extra(sword("The longsword deals an extra 1d6 poison damage to any creature hit by it.")), ["1d6 poison"]);
+  for ( const text of ["The first target you hit with the sword on each of your turns takes an extra 1d6 fire damage from the attack.",
+    "When you hit a creature that's missing any of its hit points with this sword, it takes an extra 1d6 fire damage.",
+    "When you hit a creature that's made of metal, the target takes an extra 1d6 fire damage.",
+    "A creature hit with the sword takes an extra 1d6 fire damage from the attack, unless it is asleep.",
+    "The sword deals an extra 1d6 fire damage to any fiend it hits.",
+    "Any fey hit with this weapon takes an extra 1d6 fire damage from the attack."] ) {
+    const document = sword(text);
+    assert.deepEqual(extra(document), [], text);
+    assert.equal(offers(document).length, 1, text);
+  }
+  assert.match(offers(sword("The first target you hit with the sword on each of your turns takes an extra 1d6 fire damage."))[0].activation.condition, /^Once per turn/);
+  // What another use's own hit deals is not this weapon's.
+  assert.equal(offers(sword("On a hit, the target takes an extra 4d6 fire damage.")).length, 0);
+});
+
+test("a conditional extra damage converts to an offer on that weapon's own hits", () => {
+  const [document] = make("Weapon (longsword), rare", "The first target you hit with the sword on each of your turns takes an extra 1d6 fire damage.");
+  const {items} = convertItem(document, {scales: {}, names: nameIndex([document]), licensed: () => true, book: "Test Book", images: ["icons/"], spells: {}, weapons: {}});
+  const actions = items.filter(entry => entry.type === "action").map(entry => entry.system.definition);
+  assert.ok(actions.every(definition => validateActionDefinition(definition).ok));
+  const attack = actions.find(definition => definition.attack), offer = actions.find(definition => !definition.attack);
+  assert.ok(attack.tags.includes("hit:test-thing"));
+  assert.equal(attack.damage.length, 1);
+  assert.equal(offer.damage[0].damageType, "fire");
+  const rules = JSON.stringify(items.flatMap(entry => entry.system.ruleElements ?? []));
+  assert.match(rules, /hit:test-thing/);
+});
+
+test("a use reads its cost, charges, save, area and damage", () => {
+  const [document] = make("Wondrous item, rare (requires attunement)", "This orb has 5 charges. It regains all expended charges daily at dawn.",
+    "<strong><em>Burst.</em></strong> While holding the orb, you can use an action to expend 2 of its charges. Each creature in a 20-foot-radius sphere must make a DC 15 Dexterity saving throw. A creature takes 4d6 fire damage on a failed save, or half as much damage on a successful one.");
+  const [burst] = activities(document);
+  assert.deepEqual([burst.type, burst.name, burst.activation.type, burst.consumption.targets[0].value, burst.save.dc.formula, burst.save.ability, burst.damage.onSave, burst.target.template.size],
+    ["save", "Burst", "action", "2", "15", ["dex"], "half", "20"]);
+  assert.deepEqual([document.system.uses.max, document.system.attunement, document.system.rarity], ["5", "required", "rare"]);
+});
+
+test("a spell is cast from an item, not when its text only names it", () => {
+  const casts = text => activities(make("Wondrous item, rare", text)[0]).filter(entry => entry.type === "cast");
+  const [cast] = casts("You can use an action to cast the <em>fireball</em> spell (save DC 15) from it. It can't be used this way again until the next dawn.");
+  assert.deepEqual([cast.spell.uuid, cast.spell.challenge.save, cast.uses.max, cast.uses.recovery[0].period], [spells.fireball.uuid, 15, "1", "dawn"]);
+  assert.equal(casts("It ends early if targeted by the <em>fireball</em> spell.").length, 0);
+});
+
+test("only what an item always gives is a passive effect", () => {
+  const changes = (...paragraphs) => passiveChanges(paragraphs.map(text => `<p>${text}</p>`).join("")).map(change => `${change.key.replace("system.", "")}=${change.value}`);
+  assert.deepEqual(changes("While wearing this cloak, you have resistance to cold and fire damage."), ["traits.dr.value=cold", "traits.dr.value=fire"]);
+  assert.deepEqual(changes("You gain a +1 bonus to AC and saving throws while wearing these gloves."), ["attributes.ac.bonus=+1", "bonuses.abilities.save=+1"]);
+  assert.deepEqual(changes("You can use an action to turn to stone. You have resistance to fire damage."), []);
+  assert.deepEqual(changes("You have resistance to fire damage until the end of your next turn."), []);
+  assert.deepEqual(changes("Choose one of the following options daily at dawn.", "<strong><em>Sand.</em></strong> You gain resistance to fire damage."), []);
+  assert.deepEqual(changes("<strong><em>Curse.</em></strong> You have resistance to fire damage."), []);
+});

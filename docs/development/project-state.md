@@ -44,6 +44,8 @@
   changes and leaving a vehicle; a Bastion map window left open erased squares saved since; a Flaming Sphere rolled into
   a creature neither made it save nor stopped. Not covered: squeezing, vehicle Opportunity Attacks, a second GM client.
 - Tests after these fixes: every Node test passes (3,401 tests, 2 skipped); `mts-sync` passes once `npm run build` has run.
+- The Griffon's Saddlebag (2026-12-24): Books One and Two convert from the publisher's dnd5e modules, Three and Four from
+  PDFs of their magic items (`content-packs.md`). All four are local modules on this machine, not opened in Foundry yet.
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 

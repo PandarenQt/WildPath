@@ -251,7 +251,31 @@ rules), converted the same way; the books' own files name their install links.
   and not converted.
 - A link to an effect the document no longer has is none, and a summon of more than 20 is by hand.
 - Read back with the Foundry CLI, not opened in Foundry yet. The vehicles are not converted.
-- Books Three and Four are here only as PDFs of their magic items, which this converter can't read.
+
+**The Griffon's Saddlebag, Books Three and Four (2026-12-24).** There are no modules of these here, only PDFs of each
+book's Part One: its magic items. Three steps make a local dnd5e module of a PDF, which then converts like any other:
+
+```
+pip install pymupdf pillow        (once; in a virtual environment, no dependency of this repository)
+python scripts/content/read-saddlebag-pdf.py <book.pdf> <read folder>
+node scripts/content/build-saddlebag-module.mjs <read folder> --book Three --srd <extracted dnd5e packs>
+node scripts/content/convert-dnd5e-module.mjs the-griffons-saddlebag-book-three-magic-items --srd <extracted dnd5e packs>
+```
+
+| Package | Items in the book | Items: automated / manual / features / gear |
+| --- | --- | --- |
+| Book Three | 479 | 635 / 418 / 2 / 337 |
+| Book Four | 458 | 508 / 345 / 2 / 326 |
+
+- `saddlebag-to-dnd5e.mjs` turns the books' set phrases into dnd5e activities: costs, charges and their recovery, uses
+  until dawn, saves, areas, damage, spells cast, a weapon's bonus and extra damage. The whole text stays the description.
+- A weapon or armor of several kinds ("any sword") is one Item for each.
+- Extra damage is the attack's own only when no condition limits it. Otherwise it is offered on that weapon's hits
+  (once a turn where the text says so), and its holder judges the condition.
+- Passive effects are read only from sentences limited by nothing but wearing or holding the item.
+- Every name was checked against the book's own index. 54 items have no picture (30 and 24). The creatures these items
+  summon are not in Part One, so those summons are by hand.
+- Read back with the Foundry CLI, not opened in Foundry yet.
 
 ### Common monster traits (G5)
 
