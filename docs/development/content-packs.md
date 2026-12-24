@@ -300,12 +300,40 @@ which `convert-dnd5e-module.mjs` runs on each item after `convertItem`. SRD docu
    something happens) or `activated` (a use, with its cost, charges and limit). Flavour, curses and sentience, and what the
    converted data tells already are not offered.
 2. Each clause goes to its family's readers in order (`item-text/passive.mjs`, `triggered.mjs`, `activated.mjs`): objects
-   `{id, read(clause, context)}` giving `null` or `{ruleElements?, attackRules?, trigger?, outcome?, rest?}`. Shared phrases
+   `{id, read(clause, context)}` giving `null` or `{ruleElements?, attackRules?, trigger?, outcome?, scale?, rest?}`. Shared phrases
    (dice, durations, saves, areas, charges) are in `item-text/parse.mjs`.
 3. What was read is folded in: rules on the gear (a weapon that gives its holder something becomes gear), triggers on the
    gear, the weapon or the by-hand Action, an outcome in the by-hand Action the clause belongs to. That Action keeps its id,
    costs and pools. Two that could be the one, or an invalid result, change nothing.
 4. The "not automated" note goes; `text: ... (by hand)` notes say what is left.
+
+What a clause says of itself, besides `property`, `kind`, `text`, `cost`, `charges` and `limit`:
+- `outcome`: a use's words after its cost, also when they say no cost ("When you drink this potion, you ...": `uncosted`).
+- `scaled: {min, max, per}`: its charges are chosen (`max` null: as many as it has; `per`: its words "for each charge you
+  expend", or null). Only a reader that returns `scale: {componentIds, collection = "damage", faces | per}` is folded: those
+  components, written for `min` charges, become that many dice of `faces` (or `per` points) for each charge through a
+  `spendAmount` choice, in place of the Action's fixed charges. Refused when they are not exactly that at `min`. `all: true`
+  is set when it must expend all its charges: no choice says that, so it is never folded, whatever a reader returns.
+- `listed: {intro, option}`: one option of "use one of the following properties:", a use of its own at the intro's cost,
+  folded only into an Action of the option's name. Not offered when the intro does more, or its charges vary and the option
+  names none. `joined`: its text took in another list, so it is not offered.
+- A passive under a property's name is offered only when that name is a title: nothing in the text speaks of a form, a
+  state, a choice or the name itself. One held only in a form stays by hand.
+
+**Which Action a clause belongs to** (`actionsFor`), surest first, each only where neither could be another's: its
+property's name; the spell it casts; every word of the Action's name; its cost and charges alone; Actions of one name
+numbered in the text's order; the item's only by-hand Action and only use. An Action with no activation cost, or no
+charges, is given the ones its words say when they are read.
+- Its words are its use's: the sentence the clause opens with and those that go on from it, not others taken in with it.
+- By cost alone, an Action, converted ones too, must be named as the item, or have every word of its name in those words
+  or its first one in the first sentence. One that costs as much but is named for something else blocks the match.
+- An Action named for ending something ("Extinguish Light") takes only a use that says so, and a clause that casts a
+  spell some Action casts is never matched by cost.
+
+**Bookkeeping.** `bookkeeping: ...` in place of "not automated" (informational: conversion-notes.mjs) marks a by-hand
+Action no clause belongs to that only shows its item's text in chat, only gives back charges, rolls for a last charge the
+item rolls for itself, or is named as an item whose text names no use. Never one whose notes say its conversion left
+something out. The note stays on its own Action (and the gear), and the item's unread text is still noted.
 
 **A wrong rule is worse than none.** A reader accounts for every condition, limit, duration and target restriction of its
 clause, names the words it leaves in `rest`, or refuses. It matches whole sentences and reads any item's text, never one
