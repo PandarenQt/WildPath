@@ -247,8 +247,15 @@ rules), converted the same way; the books' own files name their install links.
 | Book Two | 1233 / 430 / 41 / 366 | 24 |
 
 - Their data uses activation types dnd5e doesn't have: an attack's "active" is read as an action and "bonus action" as a
-  bonus action (`withKnownActivations`); any other "active" is noted for by hand. Many effects are written for midi-qol
-  and not converted.
+  bonus action (`withKnownActivations`); any other "active" is noted for by hand.
+- Their effects are written for midi-qol, ATL and Chris's Premades. A change that says exactly what a rule says becomes it
+  (`helperModuleRules`: Speed, Advantage and Disadvantage, light); one its condition already does adds nothing; damage over
+  time and optional damage stay by hand.
+- Their module tools made passive effects of any trait an item's text names, whoever has it ("Immunity to Fire" from the
+  ice a Chillspike makes). Only those the text gives the holder stay passive (`withOwnTraits`).
+- Their summons link the 2014 SRD's creatures: extract dnd5e's `monsters` pack beside the others, and each becomes the
+  2024 creature of its name (`legacyCreatureIds`). A cast with a dead link is the spell its own name casts.
+- Their subclasses and species count as third-party in the level-up dialog's source settings.
 - A link to an effect the document no longer has is none, and a summon of more than 20 is by hand.
 - Read back with the Foundry CLI, not opened in Foundry yet. The vehicles are not converted.
 

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, withKnownActivations, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, moveAreaDefinition, isSrd2024, nameIndex,
-  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, endsOnDamageOf, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
+  blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, endsOnDamageOf, failureByMargin, legacyCreatureIds, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -2756,6 +2756,9 @@ test("a summon's creature by its id, an old id a module redirects, or a PHB appe
   assert.equal(creatureRef(creatures, "Compendium.dnd5e.actors24.Actor.phbmobGiantCenti"), "centipede", "a name cut short");
   assert.equal(creatureRef(creatures, "Compendium.dnd5e.monsters.Actor.OBujQLLPSmlJiZnL"), null, "a random id it does not know");
   assert.equal(creatureRef(withRedirects(creatures, {zzz: "mmGriffon0000000"}), "x.zzz"), "griffon", "a plain id map");
+  assert.deepEqual(legacyCreatureIds([{_id: "old1", name: "Griffon"}, {_id: "old2", name: "Swarm of Poisonous Snakes"}, {_id: "old3", name: "Quipper"}],
+    [{_id: "mmGriffon0000000", name: "Griffon"}, {_id: "mmSnakes", name: "Swarm of Venomous Snakes"}]), {old1: "mmGriffon0000000", old2: "mmSnakes"},
+  "a 2014 creature is the 2024 one of its name");
 });
 
 test("what a creature does around itself at a turn boundary is an automatic Emanation Trigger (Fire Aura, Fear Aura)", () => {

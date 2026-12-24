@@ -3,7 +3,7 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {contentStamp} from "./content-stamp.mjs";
 import {extractPack} from "@foundryvtt/foundryvtt-cli";
-import {spellListsOf, convertTable, PROGRESSION_TYPES, baseWeapons, censusNotes, creatureFormsOf, convertActor, convertFacility, convertItem, convertProgression, isSrd2024, mapGrantItems, nameIndex, scaleTables,
+import {spellListsOf, convertTable, PROGRESSION_TYPES, baseWeapons, censusNotes, creatureFormsOf, convertActor, convertFacility, convertItem, convertProgression, isSrd2024, legacyCreatureIds, mapGrantItems, nameIndex, scaleTables,
   withKnownActivations, withRedirects} from "./dnd5e-to-wildpath.mjs";
 import {readPack} from "./packs.mjs";
 import {withOwnTraits} from "./saddlebag-to-dnd5e.mjs";
@@ -41,8 +41,8 @@ for ( const pack of manifest.packs ?? [] ) {
   cpSync(join(source, pack.path), join(work, "db", pack.name), {recursive: true});
   await extractPack(join(work, "db", pack.name), join(extracted, pack.name), {log: false});
 }
-const documents = pack => readPack(extracted, pack.name).map(withKnownActivations)
-  .map(document => (moduleId.startsWith("the-griffons-saddlebag-") ? withOwnTraits(document) : document));
+const saddlebag = moduleId.startsWith("the-griffons-saddlebag-");
+const documents = pack => readPack(extracted, pack.name).map(withKnownActivations).map(document => (saddlebag ? withOwnTraits(document) : document));
 const srd = option("--srd");
 const all = (manifest.packs ?? []).flatMap(documents);
 const srdDocuments = srd ? ["classes24", "spells24", "equipment24", "feats24", "origins24", "actors24", "content24"].flatMap(pack => readPack(srd, pack)) : [];
@@ -68,11 +68,13 @@ const spells = Object.fromEntries([...otherSpells, ...srdDocuments, ...all].filt
 // (a Folding Boat's Rowboat, as the SRD run has them); an old id the book
 // redirects (its scripts/redirects.mjs) brings the one it points to.
 const redirects = existsSync(join(source, "scripts", "redirects.mjs")) ? readFileSync(join(source, "scripts", "redirects.mjs"), "utf8") : "";
-const creatures = withRedirects(Object.fromEntries([
-  ...srdDocuments.filter(document => ["npc", "vehicle"].includes(document.type) && isSrd2024(document))
-    .map(document => [document._id, `Compendium.wildpath.srd-creatures.Actor.${document._id}`]),
+// A 2014 book's summons name the 2014 SRD's creatures (`monsters`, when it was extracted too): the 2024 ones of that name.
+const srdCreatures = srdDocuments.filter(document => ["npc", "vehicle"].includes(document.type) && isSrd2024(document));
+const legacyIds = (srd && existsSync(join(srd, "monsters"))) ? legacyCreatureIds(readPack(srd, "monsters"), srdCreatures) : {};
+const creatures = withRedirects(withRedirects(Object.fromEntries([
+  ...srdCreatures.map(document => [document._id, `Compendium.wildpath.srd-creatures.Actor.${document._id}`]),
   ...(manifest.packs ?? []).filter(pack => pack.type === "Actor").flatMap(documents).filter(document => document.type === "npc")
-    .map(document => [document._id, `Compendium.wildpath-${moduleId}.creatures.Actor.${document._id}`])]), redirects);
+    .map(document => [document._id, `Compendium.wildpath-${moduleId}.creatures.Actor.${document._id}`])]), redirects), legacyIds);
 // The creatures a transformation may choose (Polymorph and Wild Shape the Beasts among them): the SRD's and the book's own.
 const forms = creatureFormsOf([...srdDocuments.filter(isSrd2024), ...(manifest.packs ?? []).filter(pack => pack.type === "Actor").flatMap(documents)],
   document => creatures[document._id]).filter(form => form.uuid);
@@ -134,6 +136,8 @@ for ( const pack of manifest.packs ?? [] ) {
     if ( !PROGRESSION_TYPES[document.type] ) continue;
     const result = convertProgression(document, {...options, uuidOf, pack: pack.name});
     if ( !result.ok ) continue;
+    // A third-party book, for the level-up dialog's source settings.
+    if ( saddlebag ) result.item.flags.wildpath.source.thirdParty = true;
     progressions.push(result.item);
     notes.push([`${document.name} [${document._id}]`, result.notes]);
   }

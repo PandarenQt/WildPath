@@ -123,3 +123,15 @@ test("changes written for helper modules become rules only where one says exactl
   // A black light is darkness.
   assert.equal(rules({"ATL.light.bright": "10", "ATL.light.color": "#000000"})[0].length, 0);
 });
+
+test("a cast with a dead link is the spell its own name casts", () => {
+  const spell = {_id: "testspell0000001", name: "Fireball", type: "spell", system: {level: 3, source: {rules: "2024"}, properties: [], activation: {type: "action"},
+    range: {value: "150", units: "ft"}, target: {template: {type: "sphere", size: "20", units: "ft"}, affects: {type: "creature"}}, description: {value: ""},
+    activities: {a: {_id: "a", type: "save", activation: {type: "action"}, save: {ability: ["dex"], dc: {calculation: "spellcasting"}}, damage: {onSave: "half", parts: [{number: 8, denomination: 6, types: ["fire"]}]}}}}};
+  const cast = name => ({_id: "testring00000001", name: "Test Ring", type: "equipment", system: {source: {rules: "2014"}, type: {value: "ring"}, description: {value: ""},
+    activities: {a: {_id: "a", type: "cast", name, activation: {type: "action"}, spell: {uuid: "Compendium.gone.pack.nothing", level: 3, challenge: {}}, consumption: {targets: []}}}}});
+  const notes = name => convertItem(cast(name), {scales: {}, names: {}, licensed: () => true, book: "Test Book", images: ["icons/"], spells: {[spell._id]: spell}, weapons: {}})
+    .items.flatMap(entry => entry.flags.wildpath.conversion.notes);
+  assert.equal(notes("Cast Fireball").some(note => note.startsWith("cast: its spell was not found")), false);
+  assert.equal(notes("Fireball at will").some(note => note.startsWith("cast: its spell was not found")), true);
+});

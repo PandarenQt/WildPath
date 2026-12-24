@@ -10160,7 +10160,9 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const linked = String(activity.spell?.uuid ?? "").split(".").pop();
   // A 2014 link (Compendium.dnd5e.spells) is the 2024 spell its label names ("@UUID[...Item.<id>]{sanctuary}").
   const label = linked && new RegExp(`@UUID\\[[^\\]]*\\.Item\\.${linked}\\]\\{([^}]+)\\}`).exec(String(document.system?.description?.value ?? ""))?.[1];
-  const spellDocument = options.spells?.[LEGACY_SPELLS[linked] ?? linked] ?? spell2024Named(options.spells, label);
+  // One whose link is blank or dead (The Griffon's Saddlebag's "Cast Haste") is the spell its own name casts.
+  const spellDocument = options.spells?.[LEGACY_SPELLS[linked] ?? linked] ?? spell2024Named(options.spells, label)
+    ?? spell2024Named(options.spells, /^Cast (.+)$/u.exec(String(activity.name ?? "").trim())?.[1]);
   if ( !spellDocument ) {
     notes.push("cast: its spell was not found among the converted spells");
     return null;
@@ -11220,6 +11222,18 @@ export function withRedirects(creatures, redirects) {
     if ( target && !creatures[id] && !aliases[id] ) aliases[id] = target;
   }
   return {...creatures, ...aliases};
+}
+
+/** 2014 SRD creatures the 2024 SRD has under another name. */
+const RENAMED_CREATURES = Object.freeze({"Swarm of Poisonous Snakes": "Swarm of Venomous Snakes", "Swarm of Spiders": "Swarm of Insects"});
+
+/**
+ * The redirects (withRedirects) from dnd5e's 2014 SRD creatures (`old`, its `monsters` pack) to the 2024 ones of the same
+ * name (`current`): what a 2014 book's summons link to.
+ */
+export function legacyCreatureIds(old, current) {
+  const byName = new Map(current.map(document => [document.name, document._id]));
+  return Object.fromEntries(old.map(({_id, name}) => [_id, byName.get(RENAMED_CREATURES[name] ?? name)]).filter(([, id]) => id));
 }
 
 /** "A Humanoid killed by this spell rises ...", "A Humanoid reduced to 0 Hit Points by this damage dies, and a Shadow rises". */
