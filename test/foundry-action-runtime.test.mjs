@@ -11062,3 +11062,74 @@ test("a saver's d20 floor (Trance of Order: minimum-natural on save) rides its s
   assert.deepEqual([floored.naturalMinimumByTarget, floored.modifiersByTarget], [{"token-sorcerer": 10}, {"token-sorcerer": 2}]);
   assert.equal(prepared([floor(["save.might"])]).naturalMinimumByTarget, undefined, "another ability's save");
 });
+
+test("a TestOffer rule with a range or a side: an ally's failure raised, set or hit instead, a foe's success lowered, by an amount chosen", async t => {
+  const {withAllyTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {testOffersFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const {scene, targetToken} = syntheticRuntimeFixture(t);
+  const game = {i18n: {format: key => key.split(".").at(-1)}};
+  const offered = (data, disposition, kind="attack") => {
+    const actor = withFoundryActorSystem(fakeActor("warden", {system: {...targetActorSystem(), pools: [{id: "embers", value: 2, max: 5}]}}));
+    actor.getTestOffers = context => testOffersFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "nudge", type: "TestOffer",
+      data: {tests: ["attack", "save"], pool: "embers", ...data}}], source: {id: "charm", name: "Charm"}}], context);
+    const token = fakeTokenDocument({id: "warden-token", actor, scene, offset: {i: 1, j: 2}, disposition});
+    scene.tokens.push(token);
+    const options = withAllyTestOffers(null, targetToken, {}, game, kind, {chooser: "target-controller"})?.options ?? [];
+    scene.tokens.splice(scene.tokens.indexOf(token), 1);
+    return options;
+  };
+  const ally = targetToken.disposition;
+  const spend = {add: 2, range: 30, side: "both", spend: {max: 3}};
+  assert.deepEqual(offered(spend, ally).map(option => [option.value, option.addFlat, option.plan.updates["system.pools.0.value"]]),
+    [["ally-offer:Actor.warden:charm.nudge:1", 2, 1], ["ally-offer:Actor.warden:charm.nudge:2", 4, 0]]);
+  assert.deepEqual(offered(spend, -ally).map(option => [option.value, option.addFlat, option.succeededOnly]),
+    [["foe-offer:Actor.warden:charm.nudge:1", -2, true], ["foe-offer:Actor.warden:charm.nudge:2", -4, true]]);
+  assert.deepEqual(offered({setNatural: 20, range: 30}, ally).map(option => option.setNatural), [20]);
+  assert.deepEqual(offered({reroll: true, range: 30}, ally).map(option => [option.rollMode, option.label]), [[undefined, "AllyRerollPlain"]]);
+  assert.deepEqual(offered({forceHit: true, tests: ["attack"], range: 30}, ally).map(option => option.forceHit), [true]);
+  assert.deepEqual(offered({add: 2, range: 5}, ally), [], "out of its range");
+});
+
+/** A charm its bearer's own hit (or the damage it rolled) is answered with, spending charges to roll damage dice again. */
+function rerollCharm(rerollDamage, {event="attack.hit"}={}) {
+  const charges = {id: "charges", type: "option", label: "Charges", required: true, effects: [{type: "bindChoice"}],
+    options: [1, 2, 3].map(amount => ({id: `charges-${amount}`, label: String(amount), value: amount,
+      effects: [{type: "add-cost", cost: {allOf: [{capability: "embers", amount}]}}]}))};
+  return {id: "charm", type: "action", name: "Charm", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:charm", label: "Charm", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      configuration: [charges], rider: {rerollDamage}},
+    ruleElements: [{schemaVersion: 1, id: "charm", type: "Trigger", data: {kind: "reaction", event,
+      // Damage rolled and not yet dealt is its `before` phase.
+      match: {phase: (event === "attack.hit") ? "interrupt" : "before", sourceTokenId: "{self}"}}}]}};
+}
+
+for ( const event of ["attack.hit", "damage.applied"] ) for ( const physical of [false, true] ) {
+  test(`charges spent on ${event} roll that many of its lowest damage dice again, with ${physical ? "typed totals" : "digital dice"}`, async t => {
+    const dice = (...results) => ({total: results.reduce((sum, value) => sum + value, 0),
+      ...(physical ? {} : {dice: [{number: results.length, faces: 6, results: results.map(result => ({result, active: true}))}]})});
+    const {sourceActor, targetActor, gm, player, intent, action, playerRollRequests} = counterattackFixture(t, {reactor: "source", choose: 2,
+      items: [rerollCharm({count: "{{charges}}"}, {event})], queue: [{natural: 18, total: 22}, dice(1, 1, 2), dice(5, 6)]});
+    action.system.definition.damage[0].expression = {type: "dice", number: 3, faces: 6};
+    sourceActor.system.pools = [{id: "embers", value: 3, max: 3}];
+    const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    const rolled = playerRollRequests.filter(request => request.type !== "attack").map(request => request.definition.dice.map(die => `${die.number}d${die.faces}`).join());
+    assert.deepEqual(rolled.slice(-2), ["3d6", "2d6"], "two charges, two dice");
+    // 1, 1, 2 become 5, 6, 2; a typed 4 is shared as 2, 1, 1.
+    assert.equal(targetActor.system.resources.health.value, 30 - 13);
+    assert.equal(sourceActor.system.pools[0].value, 1);
+  });
+}
+
+test("a reroll for some damage types leaves the others' dice", async t => {
+  const {targetActor, gm, player, intent, action, playerRollRequests, sourceActor} = counterattackFixture(t, {reactor: "source", choose: 3,
+    items: [rerollCharm({count: "{{charges}}", damageTypes: ["fire"]})],
+    queue: [{natural: 18, total: 22}, {total: 3}, {total: 2}, {total: 10}]});
+  action.system.definition.damage = [{id: "weapon", expression: {type: "dice", number: 3, faces: 6}, damageType: "slashing", provenance: "weapon-base"},
+    {id: "flame", expression: {type: "dice", number: 2, faces: 6}, damageType: "fire", provenance: "additional"}];
+  sourceActor.system.pools = [{id: "embers", value: 3, max: 3}];
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.deepEqual(playerRollRequests.at(-1).definition.dice.map(die => [die.number, die.faces]), [[2, 6]], "the two fire dice only");
+  assert.equal(targetActor.system.resources.health.value, 30 - 13);
+});

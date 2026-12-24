@@ -2418,12 +2418,12 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   const natural = Number(original?.natural ?? original?.die) || 0;
   // A creature's own options (its own offer's, or `failedOnly` beside a monster offer) only when the roll failed; a foe's
   // (`succeededOnly`) only on a rolled success; one for any result (`anyResult`: Ambush) whatever it shows. A critical hit
-  // made normal only on one (`criticalOnly`), dice taken off never from a natural one's (it hits anyway). An option
+  // made normal only on one (`criticalOnly`), dice or a number taken off never from a natural one's (it hits anyway). An option
   // spending what its payer already spent in this stage (`paid`: the same pool or its Reaction) is not asked again.
   const offer = offered ? {...offered, options: (offered.options ?? []).filter(option => (!(Number(option.natural) > 0)
     || (Number(option.natural) === natural)) && (option.succeededOnly ? (!failed && !automatic)
       : (failed || option.anyResult || !(option.failedOnly || offered.own)))
-    && (!option.criticalOnly || critical) && !(option.addDice?.subtract && naturalCritical) && !spentPaths(option).some(path => paid.has(path)))}
+    && (!option.criticalOnly || critical) && !((option.addDice?.subtract || (option.succeededOnly && (Number(option.addFlat) < 0))) && naturalCritical) && !spentPaths(option).some(path => paid.has(path)))}
     : offered;
   if ( !offer?.options?.length ) return {};
   // Each decider is asked in turn, and the first option taken is used: the offer's chooser for its own options, then
@@ -2474,7 +2474,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     const roll = {...(original ?? {}), total: (Number(original?.total) || 0) + added,
       modifiers: [...(original?.modifiers ?? []), {id: "added", value: added, label: option.label ?? null}]};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-added`, roll, reroll: true, targetKey: key, added,
-      ...addedByOf(option)},
+      ...addedByOf(option), ...((added < 0) ? {subtracted: true} : {})},
       payment: option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null};
   }
   // Peerless Aim (Boon of Combat Prowess): the miss hits instead (`forceHit`); its d20 stays, so it is no critical hit.
@@ -3155,27 +3155,40 @@ function highestRoll(rollRequest) {
  * Puncture): its damage dice below their die's average, lowest first, up to that many, are rolled again and the new rolls
  * are used. One roll per die size. `{wait}` while rolled, `{values, state}` once done (`empowered: "done"`), null when
  * there is nothing to reroll. With no die to reroll, a once-a-turn reroll is not spent (its `rerollDice` is dropped).
+ * A reaction's rerolls (`rider.rerollDamage`) are entries too, with `damageTypes` for dice of those types alone; those
+ * bought once the damage was rolled (`late: true`) are done by the damage stage (`late`), and leave `rerollDice` there.
  */
-function empoweredReroll(state, input, values, stageId) {
-  const count = (Number(state.actionDefinition?.metadata?.empowered) || 0)
-    + normalizeArray(values?.rerollDice).reduce((sum, entry) => sum + (Number(entry?.count) || 0), 0);
-  if ( !count || (values?.empowered === "done") ) return null;
+function empoweredReroll(state, input, values, stageId, {late=false}={}) {
+  const entries = normalizeArray(values?.rerollDice);
+  const due = entries.filter(entry => Boolean(entry?.late) === late);
+  const empowered = late ? 0 : (Number(state.actionDefinition?.metadata?.empowered) || 0);
+  // Those for some damage types pick first, so one for any type is not used up on their dice.
+  const budgets = [...due.filter(entry => entry?.damageTypes?.length), {count: empowered}, ...due.filter(entry => !entry?.damageTypes?.length)]
+    .filter(entry => Number(entry?.count) > 0);
+  if ( !budgets.length || (!late && (values?.empowered === "done")) ) return null;
+  const finished = kept => ({...kept, ...(late ? {rerollDice: entries.filter(entry => !entry?.late)} : {empowered: "done"})});
   // A penalty's dice (Reduce's 1d4 less) are not the spell's damage dice.
-  const picked = normalizeArray(values?.components).flatMap((component, i) => (component?.metadata?.subtract ? []
-    : normalizeArray(component?.dice?.results))
-    .map((value, j) => ({i, j, value: Number(value), faces: Number(component.dice.faces)})))
+  const dice = normalizeArray(values?.components).map(component => (component?.metadata?.subtract ? null : rolledDamageDice(state, component)));
+  const left = dice.flatMap((rolled, i) => normalizeArray(rolled?.results)
+    .map((value, j) => ({i, j, value: Number(value), faces: Number(rolled.faces)})))
     .filter(entry => (entry.faces > 0) && (entry.value < ((entry.faces + 1) / 2)))
-    .sort((a, b) => ((a.value - ((a.faces + 1) / 2)) - (b.value - ((b.faces + 1) / 2)))).slice(0, count);
+    .sort((a, b) => ((a.value - ((a.faces + 1) / 2)) - (b.value - ((b.faces + 1) / 2))));
+  const picked = [];
+  for ( const {count, damageTypes} of budgets ) {
+    const own = left.filter(entry => !damageTypes?.length || damageTypes.includes(values.components[entry.i].damageType)).slice(0, Number(count));
+    picked.push(...own);
+    for ( const entry of own ) left.splice(left.indexOf(entry), 1);
+  }
   if ( !picked.length ) {
     const {rerollDice: _unused, ...rest} = values;
-    return {values: {...rest, empowered: "done"}, state};
+    return {values: finished(late ? values : {...rest, ...(entries.some(entry => entry?.late) ? {rerollDice: entries.filter(entry => entry?.late)} : {})}), state};
   }
   const bySize = new Map();
   for ( const entry of picked ) bySize.set(entry.faces, [...(bySize.get(entry.faces) ?? []), entry]);
   let current = state;
   const rerolled = new Map();
   for ( const [faces, entries] of bySize ) {
-    const requestId = requestIdFor(current, `damage-roll:empowered:${faces}`);
+    const requestId = requestIdFor(current, `damage-roll:empowered:${faces}${late ? ":late" : ""}`);
     const rollRequest = createDamageRollRequest({id: requestId, resolutionId: current.id, type: ROLL_TYPES.CUSTOM, formula: `${entries.length}d${faces}`,
       definition: {dice: [{number: entries.length, faces}]}, source: current.source ?? input.source ?? null, chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER,
       authority: {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER}, metadata: {rollKind: "damage-empowered"}});
@@ -3201,14 +3214,30 @@ function empoweredReroll(state, input, values, stageId) {
         rollResult: normalized.result, roll: {total: normalized.result.total}}]});
   }
   const components = normalizeArray(values.components).map((component, i) => {
-    const old = normalizeArray(component?.dice?.results);
+    const old = normalizeArray(dice[i]?.results);
     if ( !old.some((_, j) => rerolled.has(`${i}:${j}`)) ) return component;
     const results = old.map((value, j) => (rerolled.has(`${i}:${j}`) ? rerolled.get(`${i}:${j}`) : value));
     const delta = results.reduce((sum, value, j) => sum + (Number(value) - Number(old[j])), 0);
-    return {...component, amount: (Number(component.amount) || 0) + delta, rolled: (Number(component.rolled) || 0) + delta,
-      dice: {...component.dice, results}, metadata: {...(component.metadata ?? {}), empowered: picked.filter(entry => entry.i === i).length}};
+    return {...component, amount: Math.max((Number(component.amount) || 0) + delta, 0), rolled: (Number(component.rolled) || 0) + delta,
+      dice: {...dice[i], results}, metadata: {...(component.metadata ?? {}), empowered: picked.filter(entry => entry.i === i).length}};
   });
-  return {values: {...values, components, empowered: "done"}, state: current};
+  return {values: finished({...values, components}), state: current};
+}
+
+/**
+ * A rolled component's dice, `{number, faces, results}`. A total typed in (physical dice) shows no die, so its dice share
+ * that total, less its flat part, evenly: physical and digital dice can both be rolled again.
+ * shortcut: only for a component of one kind of die, and by that even share; upgrade by asking for each die's face.
+ */
+function rolledDamageDice(state, component) {
+  if ( component?.dice?.results?.length ) return component.dice;
+  const request = normalizeArray(state.rollRequests).find(entry => entry?.id === component?.metadata?.rollRequestId);
+  const terms = normalizeArray(request?.definition?.dice);
+  const {number, faces} = terms[0] ?? {};
+  if ( (terms.length !== 1) || !(Number(number) > 0) || !(Number(faces) > 0) ) return null;
+  const total = Math.min(Math.max((Number(component.metadata.rollResult?.total) || 0) - (Number(request.definition.modifierTotal) || 0), number), number * faces);
+  return {number, faces, formula: `${number}d${faces}`,
+    results: Array.from({length: number}, (_, index) => Math.floor(total / number) + ((index < (total % number)) ? 1 : 0))};
 }
 
 function createDamageStage() {
@@ -3220,6 +3249,14 @@ function createDamageStage() {
         durability: preparePlanningDurabilityOptions(state.input?.durability, services.targetActors, services.snapshotActor,
           services.damageProfileOf)
       };
+      // Dice a reaction to its rolled damage rolls again (`rider.rerollDamage`), before anything reads that damage.
+      const rerolled = shouldResolveDamage(input.damage)
+        ? empoweredReroll(state, input, input.damage, ACTION_PIPELINE_STAGE_IDS.DAMAGE, {late: true}) : null;
+      if ( rerolled?.wait || rerolled?.fail ) return rerolled.wait ?? rerolled.fail;
+      if ( rerolled ) {
+        input.damage = rerolled.values;
+        state = updateResolutionState(rerolled.state, {input});
+      }
       const picked = oneTargetParts(state, input, "damage", ACTION_PIPELINE_STAGE_IDS.DAMAGE);
       if ( picked.stop ) return picked.stop;
       if ( picked.part ) input.damage = picked.part;
@@ -4445,6 +4482,9 @@ function createPaymentStage() {
         ? {...clonePlain(own), ...(penalty ? {attackPenalty: penalty.total} : {}),
           ...(reduction ? {reduceDamage: reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
           ...(redirect?.candidate ? {redirectTo: redirect.candidate} : {}),
+          // How many dice it rolls again, by its own creature's numbers (Empowered Spell's kind, bought with charges).
+          ...(own.rerollDamage ? {rerollDamage: {...clonePlain(own.rerollDamage), count: Math.trunc(Number((typeof own.rerollDamage.count === "object")
+            ? evaluateValueExpression(own.rerollDamage.count, {actorSystem: input.actorSystem ?? null}).value : own.rerollDamage.count) || 0)}} : {}),
           ...(decoy ? {missChance: {...clonePlain(own.missChance), total: decoy.total,
             missed: decoy.total >= (Number(own.missChance.atLeast) || 1),
             // The reaction that made the decoy, so only its own effect loses a duplicate (spendDecoys).
@@ -5398,6 +5438,17 @@ function riderPatch(state, rider, {window, childState}) {
   // more source (Warding Flare: the attack's Advantage and its Disadvantage cancel out).
   const legacyMode = (rider.rollMode && (rider.rollMode !== "normal")) ? rider.rollMode : null;
   const forgoMode = rider.forgoRollMode ?? ((rider.rollMode === "normal") ? "advantage" : null);
+  // Its damage, each part of the rider in turn. Cutting Words on a damage roll: that much comes off the roll, before any
+  // target's share of it is worked out. Dice rolled again (`rerollDamage`) join its other rerolls, `late` once rolled.
+  let changed = (forgo || added.length) ? {...damage, ...(damage.components ? {components} : {}), extraComponents: [...extras, ...riderDefinitions]} : null;
+  if ( (Number(rider.damagePenalty) > 0) && damage.components ) changed = {...(changed ?? damage),
+    components: lessRolledDamage((changed ?? damage).components, rider.damagePenalty)};
+  if ( Number(rider.rerollDamage?.count) > 0 ) {
+    const base = changed ?? state.input?.damage ?? {};
+    changed = {...base, rerollDice: [...normalizeArray(base.rerollDice), {count: rider.rerollDamage.count,
+      ...(rider.rerollDamage.damageTypes?.length ? {damageTypes: [...rider.rerollDamage.damageTypes]} : {}),
+      ...((window?.timing === REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE) ? {late: true} : {})}]};
+  }
   let attack = input.attack;
   if ( attack && legacyMode ) attack = {...Object.fromEntries(Object.entries(attack).filter(([key]) => key !== "rollModeSourcesByTarget")),
     rollMode: legacyMode, rollModeSources: [legacyMode]};
@@ -5409,11 +5460,7 @@ function riderPatch(state, rider, {window, childState}) {
     reactionWindowId: window?.id ?? null,
     childResolutionId: childState?.id ?? null,
     inputPatch: {
-      ...((forgo || added.length) ? {damage: {...damage, ...(damage.components ? {components} : {}),
-        extraComponents: [...extras, ...riderDefinitions]}} : {}),
-      // Cutting Words on a damage roll: that much comes off the roll, before any target's share of it is worked out.
-      ...((Number(rider.damagePenalty) > 0) && damage.components ? {damage: {...damage,
-        components: lessRolledDamage(damage.components, rider.damagePenalty)}} : {}),
+      ...(changed ? {damage: changed} : {}),
       ...(attack !== input.attack ? {attack} : {}),
       ...(rider.tags?.length ? {riderTags: uniqueStrings([...(input.riderTags ?? []), ...rider.tags])} : {}),
       ...(ownHealing.length ? {riderOwnHealing: [...normalizeArray(input.riderOwnHealing), ...ownHealing]} : {}),

@@ -14,7 +14,7 @@ function asForm(builder) {
   const rows = list => Object.fromEntries(list.map((row, index) => [index, row]));
   return {basics: builder.basics, costs: rows(builder.costs), range: builder.range, targets: builder.targets, area: builder.area,
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
-    restores: rows(builder.restores), push: builder.push, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
+    restores: rows(builder.restores), push: builder.push, reroll: builder.reroll, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
     triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges};
 }
 
@@ -635,4 +635,21 @@ test("every word the Builder tab uses is in the language file", () => {
   for ( const ending of EFFECT_ENDINGS ) keys.add(`WILDPATH.BUILDER.Ending.${ending}`);
   for ( const event of AREA_PERSISTENCE_EVENTS ) keys.add(`WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`);
   assert.deepEqual([...keys].filter(key => typeof key.split(".").reduce((node, part) => node?.[part], lang) !== "string"), []);
+});
+
+test("damage dice rolled again: a number, a formula, or as many as the charges spent", () => {
+  const charm = invented({});
+  const rerolls = changes => built(charm, changes).rider;
+  assert.deepEqual(rerolls({reroll: {count: "2", damageTypes: "fire, cold"}}), {rerollDamage: {count: 2, damageTypes: ["fire", "cold"]}});
+  assert.deepEqual(rerolls({reroll: {count: "prof"}}), {rerollDamage: {count: {type: "proficiency-bonus"}}});
+  assert.deepEqual(submit(charm, {reroll: {count: "1d4"}}).errors.map(error => [error.field, error.key]), [["reroll.count", "DiceNotAllowed"]]);
+  const spent = built(built(charm, {charges: {pool: "embers", min: 1, max: 3}}), {reroll: {spent: true}});
+  assert.deepEqual([spent.rider, spent.configuration[0].effects], [{rerollDamage: {count: "{{charges}}"}}, [{type: "bindChoice"}]]);
+  assert.deepEqual(builderGaps(spent), []);
+  assert.equal(submit(spent, {}).changed, false);
+  assert.deepEqual(built(spent, {charges: {max: 2}}).rider, spent.rider);
+  assert.deepEqual(built(spent, {charges: {pool: ""}}).rider, {rerollDamage: {count: 1}}, "no charges to count");
+  assert.equal(built(spent, {reroll: {spent: false, count: ""}}).rider, null);
+  const other = {...charm, rider: {tags: ["odd"]}};
+  assert.deepEqual([builderGaps(other), submit(other, {reroll: {count: "1"}}).definition.rider], [["rider"], {tags: ["odd"], rerollDamage: {count: 1}}]);
 });

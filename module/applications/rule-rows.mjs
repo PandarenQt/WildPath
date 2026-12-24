@@ -1,4 +1,4 @@
-import {MOVEMENT_MODES, RULE_KINDS, WHILE_PREDICATES, ruleDomains, rulesToRows} from "../helpers/rule-builder.mjs";
+import {MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, RULE_KINDS, WHILE_PREDICATES, ruleDomains, rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
 import {SENSES} from "../helpers/senses.mjs";
@@ -107,19 +107,24 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isSense: row.kind === "sense", isLanguage: row.kind === "language", isResource: row.kind === "resource",
       isExtraDamage: row.kind === "extraDamage", isForbid: row.kind === "forbid", isAura: row.kind === "aura", isAbilityScore: row.kind === "abilityScore",
       isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at) : null,
+      isTestOffer: row.kind === "testOffer",
+      offer: row.kind === "testOffer" ? {adds: row.offerChange === "add", sets: row.offerChange === "setNatural",
+        spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
+        savesOnly: row.offerChange === "succeed", changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       scoreAdds: row.scoreMode === "add",
       hasAppliesTo: ["bonus", "rollMode", "extraDamage"].includes(row.kind),
       appliesToChoices: domains[row.kind] ?? {},
       // An effect's own status (a feature's "raging") is no condition listed.
       whileChoices: keep(conditions, row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
+        offerAmount: errorText[`${key}.offerAmount`], offerNatural: errorText[`${key}.offerNatural`],
         regainShort: errorText[`${key}.regainShort`], regainLong: errorText[`${key}.regainLong`]},
       rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at) : []
     };
   });
   const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
-  // An aura grants no Forbid or Trigger (each is read from a creature's own owners), so its rules can't be one.
-  const {aura: _aura, forbid: _forbid, trigger: _trigger, ...nestedKinds} = kinds;
+  // An aura grants no Forbid, Trigger or TestOffer (each is read from a creature's own owners), so its rules can't be one.
+  const {aura: _aura, forbid: _forbid, trigger: _trigger, testOffer: _offer, ...nestedKinds} = kinds;
   return {
     rows: view(rows, prefix, field, []),
     ctx: {
@@ -133,6 +138,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       affects: options(["allies", "enemies", "all"], "WILDPATH.RULES.Affects."),
       abilities: Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])),
       scoreModes: options(["upgrade", "add", "downgrade", "override"], "WILDPATH.RULES.ScoreMode."),
+      offerSides: {"": "WILDPATH.RULES.Offer.Side.Own", ...options(OFFER_SIDES, "WILDPATH.RULES.Offer.Side.")},
       conditions,
       attackKinds: {"": "WILDPATH.RULES.Trigger.Attack.Any", ...options(ATTACK_KINDS, "WILDPATH.RULES.Trigger.Attack.")},
       intervals: options(EVERY_UNITS, "WILDPATH.BUILDER.Units."),

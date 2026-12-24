@@ -19,7 +19,7 @@ import {
   modifiersFromRuleElements,
   resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, normalizeRuleElementType,
-  armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements
+  armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements
 } from "../helpers/rule-elements.mjs";
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, itemContributesWhileTransformed} from "../helpers/transformations.mjs";
 import {trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
@@ -513,6 +513,13 @@ export default class WildPathActor extends Actor {
     if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
     return rollOutcomesFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system,
       conditions: [...(this.statuses ?? [])], ...context}});
+  }
+
+  /** The changes to a d20 test its features, gear and effects let it pay for (`TestOffer`), for the roll's `context`. */
+  getTestOffers(context={}) {
+    // Every Token is asked on every roll, so its owners are found once (cachedRules).
+    const owners = cachedRules(this, "testOfferOwners", () => grantOwners(this));
+    return testOffersFromRuleElements(owners, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])], ...context});
   }
 
   /** Ceilings on this creature's resource maxima (`ResourceCap`): `{action: 0, movement: 0, ...}`. */

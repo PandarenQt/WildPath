@@ -12,9 +12,9 @@ import { defaultTriggerData, triggerGaps, triggerToRow, writeTrigger } from "./t
 const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "GrantResistance",
     immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
-    forbid: "Forbid", aura: "Aura", trigger: "Trigger" };
+    forbid: "Forbid", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer" };
 const KIND_OF_TYPE = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
-/** The kinds a row can be; an aura's own rules can be any but another aura or a trigger. */
+/** The kinds a row can be; an aura's own rules can be any but another aura, a trigger or a change to a roll. */
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
 export const DAMAGE_DOMAINS = Object.freeze(["damage", "damage.melee", "damage.ranged", "damage.weapon", "damage.spell"]);
 export const MOVEMENT_MODES = Object.freeze(["walk", "fly", "swim", "climb", "burrow"]);
@@ -31,6 +31,24 @@ export function ruleDomains(kind, abilities = []) {
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
     return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", ...DAMAGE_DOMAINS];
+}
+/** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
+export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed"]);
+export const OFFER_SIDES = Object.freeze(["both", "foes"]);
+const OFFER_TESTS = Object.freeze([["attack", "offerAttack"], ["check", "offerCheck"], ["save", "offerSave"]]);
+/** A `TestOffer`'s data as its row's fields. What it adds is one text: a number, a formula, or dice. */
+function offerFields(data) {
+    const change = ["reroll", "setNatural", "succeed", "forceHit", "uncritical"].find(key => data[key]) ?? "add";
+    const added = data.faces ? ((typeof data.faces === "number") ? { type: "dice", number: number(data.number) ?? 1, faces: data.faces } : null)
+        : data.addAbility ? { type: "ability-modifier", ability: data.addAbility } : (data.add ?? (data.spend ? 1 : ""));
+    const amount = (added === "") ? "" : added && amountText(added);
+    return {
+        ...Object.fromEntries(OFFER_TESTS.map(([test, field]) => [field, [].concat(data.tests ?? []).includes(test)])),
+        offerChange: change, offerAmount: amount ?? "", offerAmountReadOnly: (change === "add") && (amount === null),
+        offerNatural: number(data.setNatural) ?? "", offerPool: data.pool ?? "", offerUses: number(data.amount) ?? 1,
+        offerSpendMax: data.spend ? (number(data.spend.max) ?? 20) : "", offerSpendPer: number(data.spend?.per) ?? 1,
+        offerReaction: Boolean(data.reaction), offerRange: number(data.range) ?? "", offerSide: data.side ?? "", offerAnyResult: data.anyResult === true
+    };
 }
 /** Conditions a row's "while" offers besides a condition on its creature, by key ("@magical": against magic). */
 export const WHILE_PREDICATES = Object.freeze({
@@ -146,6 +164,7 @@ function ruleToRow(rule, abilities) {
         rules: kind === "aura" ? (Array.isArray(data.ruleElements) ? data.ruleElements : []).map((nested) => ruleToRow(nested, abilities)) : [],
         while: onlyCondition ? predicate.hasCondition : (named ?? ""),
         whileReadOnly: Boolean(predicate) && !onlyCondition && !named,
+        ...(kind === "testOffer" ? offerFields(data) : {}),
         ...trigger
     };
 }
@@ -169,7 +188,9 @@ const ROW_DATA = {
     extraDamage: ["domains", "domain", "selector", "expression", "valueExpression", "damageType", "once", "subtract", "minimum", "natural"],
     abilityScore: ["ability", "mode", "value", "maximum"],
     forbid: ["actions", "reason"],
-    aura: ["radius", "affects", "ruleElements"]
+    aura: ["radius", "affects", "ruleElements"],
+    testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "pool", "amount", "spend", "reaction", "range",
+        "side", "anyResult"]
 };
 /**
  * What of a list of RuleElements the rule rows cannot show or edit, as `<Type>` (a type with no row) or
@@ -205,6 +226,11 @@ export function ruleGaps(ruleElements, { abilities = [] } = {}) {
             }
             if (row.whileReadOnly)
                 gaps.add(`${name}.predicate`);
+            if (row.offerAmountReadOnly)
+                gaps.add(`${name}.amount`);
+            // Its Reaction only on others' rolls.
+            if ((row.kind === "testOffer") && (rule.data?.reaction === "others"))
+                gaps.add(`${name}.reaction`);
             if (row.forbidReadOnly)
                 gaps.add(`${name}.actions`);
             const data = { ...Object.fromEntries(Object.entries(rule).filter(([key]) => !ROOT_KEYS.has(key))), ...(rule.data ?? {}) };
@@ -236,6 +262,7 @@ export function defaultRule(kind, id) {
         case "abilityScore": return rule({ ability: "might", mode: "upgrade", value: 19 });
         case "forbid": return rule({ actions: { tagsAny: ["spell"] } });
         case "trigger": return rule(defaultTriggerData(id));
+        case "testOffer": return rule({ tests: ["save"], pool: "points", add: 1 });
         case "aura": return rule({ radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)] });
         default: return { schemaVersion: 1, id, type: "Modifier", data: { domains: ["defense.ac"], value: 1, modifierType: "untyped" } };
     }
@@ -451,6 +478,71 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
             if (changed("scoreMaximum"))
                 set("maximum", number(row.scoreMaximum) ?? undefined);
             break;
+        case "testOffer": {
+            const tests = OFFER_TESTS.filter(([, key]) => (row[key] ?? model[key])).map(([test]) => test);
+            if (OFFER_TESTS.some(([, key]) => changed(key)) && tests.length)
+                set("tests", tests);
+            const change = String(row.offerChange ?? model.offerChange);
+            const adds = change === "add";
+            if (changed("offerChange") && OFFER_CHANGES.includes(change)) {
+                for (const key of ["faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical"])
+                    set(key, undefined);
+                set(change, (adds) ? 1 : (change === "setNatural") ? 20 : true);
+                // Only what adds something counts uses, and only a save's stage lets it succeed instead.
+                if (!adds)
+                    set("spend", undefined);
+                if (["setNatural", "succeed"].includes(change))
+                    set("side", undefined);
+            }
+            else if (adds && changed("offerAmount") && !model.offerAmountReadOnly) {
+                const expression = formula("offerAmount", true);
+                const dice = expression?.type === "dice";
+                if (expression && !dice && JSON.stringify(expression).includes('"dice"')) {
+                    errors.push({ field: `${field}.${index}.offerAmount`, key: "DiceOnly", data: {} });
+                }
+                else if (expression) {
+                    for (const key of ["faces", "number", "add", "addAbility"])
+                        set(key, undefined);
+                    if (dice) {
+                        set("faces", expression.faces);
+                        if (Number(expression.number) > 1)
+                            set("number", expression.number);
+                    }
+                    else
+                        set("add", expression.type === "constant" ? expression.value : expression);
+                }
+            }
+            else if ((change === "setNatural") && changed("offerNatural")) {
+                const natural = Number(row.offerNatural);
+                if (Number.isInteger(natural) && (natural >= 1) && (natural <= 20))
+                    set("setNatural", natural);
+                else
+                    errors.push({ field: `${field}.${index}.offerNatural`, key: "D20Needed", data: {} });
+            }
+            if (changed("offerChange") && (change === "succeed"))
+                set("tests", ["save"]);
+            if (changed("offerPool"))
+                set("pool", String(row.offerPool ?? "").trim() || undefined);
+            if (changed("offerUses"))
+                set("amount", Math.max(1, Math.trunc(number(row.offerUses) ?? 1)));
+            if (changed("offerReaction"))
+                set("reaction", row.offerReaction ? true : undefined);
+            if (changed("offerRange"))
+                set("range", (number(row.offerRange) ?? 0) > 0 ? number(row.offerRange) : undefined);
+            if (changed("offerSide") && !["setNatural", "succeed"].includes(change))
+                set("side", OFFER_SIDES.includes(row.offerSide) ? row.offerSide : undefined);
+            if (changed("offerAnyResult"))
+                set("anyResult", row.offerAnyResult ? true : undefined);
+            if (adds && (changed("offerSpendMax") || changed("offerSpendPer"))) {
+                const max = Math.min(20, Math.trunc(number(row.offerSpendMax ?? model.offerSpendMax) ?? 0));
+                const per = Math.trunc(number(row.offerSpendPer ?? model.offerSpendPer) ?? 1);
+                set("spend", (max >= 1) ? { max, ...(per > 1 ? { per } : {}) } : undefined);
+            }
+            // A choice of how many uses needs a pool to take them from.
+            if (!rule.data.pool)
+                set("spend", undefined);
+            break;
+        }
         case "aura":
             if (changed("radius"))
                 set("radius", Math.max(5, number(row.radius) ?? 10));
@@ -532,7 +624,7 @@ export function removeRule(rules, index, path = []) {
 }
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-    "Reveal", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress"]);
+    "Reveal", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
 /**
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's
  * own handler refuses (a Modifier without domains), tried without its predicate.

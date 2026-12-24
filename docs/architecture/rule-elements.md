@@ -40,6 +40,7 @@ The default registry currently supports these contribution types:
 - `Compel` (what a compulsion makes its creature do; contributes `compulsions`: the `Compel` section)
 - `SummonRules` (what its creature's summons gain while they stay; contributes `summonRules`, read by each summon's
   `summonOwners`: "What a summoner's features give its summons" under Related creatures)
+- `TestOffer` (spending something to change a d20 test once it is seen; contributes `testOffers`: the `TestOffer` section)
 
 Handlers return contribution bundles only:
 
@@ -52,6 +53,7 @@ Handlers return contribution bundles only:
 - `forbids`, `allows`, `unaffected`, `suppressions`
 - `conditionImmunities`
 - `triggers`
+- `testOffers`
 
 `GrantActionEconomyResource` was removed on 2026-10-14: nothing read it. Extra Actions are counters whose maximum
 effects raise (action-economy.md).
@@ -2413,6 +2415,30 @@ Two damage wards on a creature's active features, gear and enabled effects, read
 - Not built yet: a ward taking another creature's damage as a Reaction (Projected Ward: the pool is its owner's, the
   damage another's), dice of a ward spent by choice against a hit (Bastion of Law), and Arcane Ward's own conversion
   (book documents; its pool, absorption and refill on an Abjuration cast compose from these parts).
+
+## TestOffer (2026-12-24)
+
+A change to an attack roll, check or save its creature may pay for once it sees the roll. Its data is what an Item's
+`flags.wildpath.testOffer` holds (classes-and-spellcasting.md, "Dice on a failed d20 test"), and one reader serves both
+(`testOffersOf` in the multiplayer runtime), so converted Items keep their flag and an effect can carry an offer too.
+
+```js
+{schemaVersion: 1, id: "nudge", type: "TestOffer", data: {tests: ["save", "check"], pool: "embers", add: 1, spend: {max: 3}}}
+```
+
+- `tests`: one or more of `attack`, `check`, `save`.
+- One change: `add` (a number or value expression), `addAbility`, `faces` (with `number`), `reroll` (with `rollMode`,
+  `bonus`), `setNatural`, `succeed` (saves only), `forceHit` or `uncritical` (attacks only).
+- `pool` and `amount` (uses, 1 by default), `reaction`. An offer that names neither is free.
+- `spend: {max?, per?}`: one option for each number of uses from `amount` to `max` (all it has, at most 20) that the pool
+  can pay. Each use gives `add` (1 when nothing says how much) or its dice, `per` times. It needs a `pool`.
+- `range` offers it to allies within that many feet too; `side: "both"` or `"foes"` offers it against a hostile
+  creature's success, where a number or dice are subtracted. `anyResult` offers it on a success as well.
+- The rule's `predicate` sees the roll's context (`save.ability`, `tags`, ...). The flag's other keys (`whileStatus`,
+  `against`, `seen`, `others`, ...) work the same.
+
+`actor.getTestOffers(context)` reads the rules of the creature's own features, gear and effects; an aura grants none. The
+rule row is "Change a roll after seeing it"; `rollMode`, `bonus`, `forceHit` and the like stay in Advanced.
 
 ## Future Types
 

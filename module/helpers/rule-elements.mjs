@@ -38,7 +38,8 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   PHASE: "Phase",
   CARRIED_AREA: "CarriedArea",
   COMPEL: "Compel",
-  SUMMON_RULES: "SummonRules"
+  SUMMON_RULES: "SummonRules",
+  TEST_OFFER: "TestOffer"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -101,7 +102,8 @@ const TYPE_ALIASES = Object.freeze({
   trigger: RULE_ELEMENT_TYPES.TRIGGER,
   phase: RULE_ELEMENT_TYPES.PHASE,
   carriedarea: RULE_ELEMENT_TYPES.CARRIED_AREA,
-  summonrules: RULE_ELEMENT_TYPES.SUMMON_RULES
+  summonrules: RULE_ELEMENT_TYPES.SUMMON_RULES,
+  testoffer: RULE_ELEMENT_TYPES.TEST_OFFER
 });
 
 /* -------------------------------------------- */
@@ -167,7 +169,8 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.PHASE, phaseRuleElement],
     [RULE_ELEMENT_TYPES.CARRIED_AREA, carriedAreaRuleElement],
     [RULE_ELEMENT_TYPES.COMPEL, compelRuleElement],
-    [RULE_ELEMENT_TYPES.SUMMON_RULES, summonRulesRuleElement]
+    [RULE_ELEMENT_TYPES.SUMMON_RULES, summonRulesRuleElement],
+    [RULE_ELEMENT_TYPES.TEST_OFFER, testOfferRuleElement]
   ]);
 }
 
@@ -461,6 +464,12 @@ export function aurasFromRuleElements(owners=[], context={}) {
  * with its type inside its data is kept for the reading to settle. */
 function rulesOfType(ruleElements, type) {
   return collectionContents(ruleElements).filter(rule => (normalizeRuleElementType(rule?.type ?? rule?.key ?? rule?.rule) ?? type) === type);
+}
+
+/** The changes to a d20 test a creature's owners let it pay for (`TestOffer`), as `{id, name, spec}`, for the roll's `context`. */
+export function testOffersFromRuleElements(owners=[], context={}) {
+  return owners.flatMap(({ruleElements=[], source=null}) =>
+    collectRuleElementContributions({ruleElements: rulesOfType(ruleElements, RULE_ELEMENT_TYPES.TEST_OFFER), context, source}).contributions.testOffers);
 }
 
 /** What a creature's owners give the creatures it summons (`SummonRules`), for the summoning Action's `context.tags`. */
@@ -1368,6 +1377,41 @@ function summonRulesRuleElement(ruleElement, context={}) {
   return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
 }
 
+const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical"];
+
+/**
+ * Spending something to change a d20 test once it is seen: the keys of an Item's `flags.wildpath.testOffer`
+ * (classes-and-spellcasting.md) and `spend: {max?, per?}`, one option for each number of uses from `amount` to `max`, each
+ * use giving its `add` (1 without one) or its dice `per` times (1).
+ */
+function testOfferRuleElement(ruleElement) {
+  const invalid = reason => handlerFailure(RULE_ELEMENT_CODES.INVALID, `A TestOffer ${reason}`);
+  // Its predicate is the rule's own, already met.
+  const {predicate: _predicate, ...spec} = ruleElement.data;
+  const whole = (value, max=Infinity) => Number.isInteger(value) && (value >= 1) && (value <= max);
+  const tests = normalizeArray(spec.tests);
+  if ( !tests.length || tests.some(test => !["attack", "check", "save"].includes(test)) ) return invalid("needs tests: attack, check or save.");
+  const changes = TEST_OFFER_CHANGES.filter(key => (spec[key] != null) && (spec[key] !== false));
+  if ( (changes.length > 1) || (!changes.length && !spec.spend) ) return invalid(`makes one change: ${TEST_OFFER_CHANGES.join(", ")}.`);
+  const [change="add"] = changes;
+  if ( (change === "succeed") && tests.some(test => test !== "save") ) return invalid("that succeeds instead is for saves only.");
+  if ( ["forceHit", "uncritical"].includes(change) && tests.some(test => test !== "attack") ) return invalid(`with ${change} is for attacks only.`);
+  if ( (change === "setNatural") && !whole(spec.setNatural, 20) ) return invalid("sets a natural from 1 to 20.");
+  if ( (spec.side != null) && !["both", "foes"].includes(spec.side) ) return invalid("side is both or foes.");
+  if ( spec.side && ["setNatural", "succeed", "forceHit"].includes(change) ) return invalid(`with ${change} has no foe's side.`);
+  if ( (change === "uncritical") && !spec.side ) return invalid("with uncritical answers a foe: it needs a side.");
+  if ( (spec.amount != null) && !whole(spec.amount) ) return invalid("amount is a whole number from 1.");
+  if ( (spec.range != null) && !(Number(spec.range) > 0) ) return invalid("range is a positive number of feet.");
+  if ( spec.spend != null ) {
+    if ( !isPlainObject(spec.spend) || ((spec.spend.max != null) && !whole(spec.spend.max, 20)) || ((spec.spend.per != null) && !whole(spec.spend.per)) ) {
+      return invalid("spend is {max: 1 to 20, per: a whole number from 1}.");
+    }
+    if ( !spec.pool || !["faces", "add", "addAbility"].includes(change) ) return invalid("with spend needs a pool, and adds a number or dice.");
+  }
+  const source = ruleElement.source ?? null;
+  return success({testOffers: [{id: `${source?.id ?? "rule"}.${ruleElement.id}`, name: source?.name ?? ruleElement.label ?? "", spec: {...spec, tests}}]});
+}
+
 function triggerRuleElement(ruleElement) {
   const data = ruleElement.data;
   const event = data.event ?? data.eventType ?? null;
@@ -1502,6 +1546,7 @@ function emptyContributions() {
     knows: [],
     compulsions: [],
     summonRules: [],
+    testOffers: [],
     triggers: []
   };
 }
@@ -1539,6 +1584,7 @@ function mergeContributions(target, source={}) {
   target.knows.push(...(source.knows ?? []));
   target.compulsions.push(...(source.compulsions ?? []));
   target.summonRules.push(...(source.summonRules ?? []));
+  target.testOffers.push(...(source.testOffers ?? []));
   target.triggers.push(...(source.triggers ?? []));
 
   const damage = source.damageAdjustments ?? {};

@@ -111,6 +111,37 @@
         {{#if row.scoreAdds}}<label>{{localize "WILDPATH.RULES.ScoreMaximum"}}
           <input type="number" name="{{row.name}}.scoreMaximum" value="{{row.scoreMaximum}}" step="1" placeholder="20"></label>{{/if}}
       {{/if}}
+      {{#if row.isTestOffer}}
+        {{#unless row.offer.savesOnly}}<fieldset class="inline"><legend>{{localize "WILDPATH.RULES.Offer.Rolls"}}</legend>
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.offerAttack" {{checked row.offerAttack}}>{{localize "WILDPATH.RULES.Offer.attack"}}</label>
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.offerCheck" {{checked row.offerCheck}}>{{localize "WILDPATH.RULES.Offer.check"}}</label>
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.offerSave" {{checked row.offerSave}}>{{localize "WILDPATH.RULES.Offer.save"}}</label>
+        </fieldset>{{else}}<span class="hint">{{localize "WILDPATH.RULES.Offer.save"}}</span>{{/unless}}
+        <select name="{{row.name}}.offerChange" aria-label="{{localize "WILDPATH.RULES.Offer.ChangeLabel"}}">
+          {{selectOptions row.offer.changes selected=row.offerChange localize=true}}</select>
+        {{#if row.offer.adds}}{{#if row.offerAmountReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <input type="text" class="formula" name="{{row.name}}.offerAmount" value="{{row.offerAmount}}" placeholder="1d6"
+               aria-label="{{localize "WILDPATH.RULES.Amount"}}" data-tooltip="{{localize "WILDPATH.RULES.Offer.AmountHint"}}"
+               {{#if row.errors.offerAmount}}aria-invalid="true"{{/if}}>{{/if}}{{/if}}
+        {{#if row.offer.sets}}<input type="number" name="{{row.name}}.offerNatural" value="{{row.offerNatural}}" min="1" max="20" step="1"
+               aria-label="{{localize "WILDPATH.RULES.Offer.Change.setNatural"}}">{{/if}}
+        <label>{{localize "WILDPATH.RULES.Offer.Pool"}}
+          <input type="text" name="{{row.name}}.offerPool" value="{{row.offerPool}}" placeholder="points"></label>
+        {{#if row.offerPool}}<label>{{localize "WILDPATH.RULES.Offer.Uses"}}
+          <input type="number" name="{{row.name}}.offerUses" value="{{row.offerUses}}" min="1" step="1"></label>{{/if}}
+        {{#if row.offer.spends}}<label>{{localize "WILDPATH.RULES.Offer.SpendMax"}}
+          <input type="number" name="{{row.name}}.offerSpendMax" value="{{row.offerSpendMax}}" min="1" max="20" step="1"></label>
+        {{#if row.offerSpendMax}}<label>{{localize "WILDPATH.RULES.Offer.SpendPer"}}
+          <input type="number" name="{{row.name}}.offerSpendPer" value="{{row.offerSpendPer}}" min="1" step="1"></label>{{/if}}{{/if}}
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.offerReaction" {{checked row.offerReaction}}>
+          {{localize "WILDPATH.RULES.Offer.Reaction"}}</label>
+        <label>{{localize "WILDPATH.RULES.Offer.Range"}}
+          <input type="number" name="{{row.name}}.offerRange" value="{{row.offerRange}}" min="0" step="5"></label>
+        {{#if row.offer.takesSide}}<select name="{{row.name}}.offerSide" aria-label="{{localize "WILDPATH.RULES.Offer.SideLabel"}}">
+          {{selectOptions ../ctx.offerSides selected=row.offerSide localize=true}}</select>{{/if}}
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.offerAnyResult" {{checked row.offerAnyResult}}>
+          {{localize "WILDPATH.RULES.Offer.AnyResult"}}</label>
+      {{/if}}
       {{#if row.isAura}}
         <label>{{localize "WILDPATH.RULES.Radius"}}
           <input type="number" name="{{row.name}}.radius" value="{{row.radius}}" min="5" step="5"></label>

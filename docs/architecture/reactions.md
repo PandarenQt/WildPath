@@ -410,6 +410,14 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     meaning, that mode replacing every source. The roll-mode parts apply in turn (old `rollMode`, `forgoRollMode`,
     `addRollMode`), so one rider can combine them. `tags`: on its later events; `push`: the creatures it
     hits are pushed (forced movement reads `input.riderPush`).
+  - `rerollDamage: {count, damageTypes?}` (2026-12-24): that many of the Action's lowest damage dice below their average
+    are rolled again (only those of `damageTypes`, when given), joining `damage.rerollDice`, which Empowered Spell's
+    reroll reads. It answers `attack.hit` (before the damage is rolled) or `damage.applied` in its `before` phase (rolled,
+    not dealt); after that phase there is nothing left to reroll. `count` is a whole number, a value expression of the
+    reacting creature, or the `{{token}}` of a choice with a `bindChoice` effect, which now binds `rider` too: with the
+    Builder's choice of charges, `"{{charges}}"` is as many dice as charges spent. A total typed in shows no single die,
+    so its dice share it evenly before the lowest are picked (`rolledDamageDice`); this holds for Empowered Spell and
+    Piercer's reroll too.
   - `healing` (wave E B8, additive): healing entries in the Action healing contract (action-definitions.md, "Healing for
     its user"), each `appliesTo: "source"`: they heal the user of the Action the rider rides, never its targets, and are
     earned as that Action's own `appliesTo` entries are (on an attack, by a hit; `saveOutcomePolicy` by its targets'

@@ -618,3 +618,10 @@ sections (28) and an area's light (19).
 
 Checked in Node only: the tests, and the tab's template rendered over all 7,960 converted Actions with its posted form
 changing none of them. Not yet seen in a running Foundry.
+
+### Changing rolls (2026-12-24)
+
+- Rule row "Change a roll after seeing it": a `TestOffer` (rule-elements.md).
+- Action Builder, "Does it roll damage dice again?": a reaction's `rider.rerollDamage`, as a number, a formula, or as many
+  as the charges spent (shown once the Action has a pool of charges). Any other `rider` part is still Advanced's. The
+  shorter Trigger row does not show it.
