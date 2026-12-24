@@ -2428,7 +2428,9 @@ A change to an attack roll, check or save its creature may pay for once it sees 
 
 - `tests`: one or more of `attack`, `check`, `save`.
 - One change: `add` (a number or value expression), `addAbility`, `faces` (with `number`), `reroll` (with `rollMode`,
-  `bonus`), `setNatural`, `succeed` (saves only), `forceHit` or `uncritical` (attacks only).
+  `bonus`), `setNatural`, `succeed` (saves only), `forceHit` or `uncritical` (attacks only). `add` is above 0 and has no
+  dice (those are `faces` and `number`), `addAbility` is a configured ability; anything else is refused. An amount that
+  comes to less than 1 for its creature, or can't be worked out, is not offered.
 - `pool` and `amount` (uses, 1 by default), `reaction`. An offer that names neither is free.
 - `spend: {max?, per?}`: one option for each number of uses from `amount` to `max` (all it has, at most 20) that the pool
   can pay. Each use gives `add` (1 when nothing says how much) or its dice, `per` times. It needs a `pool`.
@@ -2436,6 +2438,8 @@ A change to an attack roll, check or save its creature may pay for once it sees 
   creature's success, where a number or dice are subtracted. `anyResult` offers it on a success as well.
 - The rule's `predicate` sees the roll's context (`save.ability`, `tags`, ...). The flag's other keys (`whileStatus`,
   `against`, `seen`, `others`, ...) work the same.
+
+An offer from an unidentified magic item is asked under the name its players see (`source.shownName`, `unidentifiedName`).
 
 `actor.getTestOffers(context)` reads the rules of the creature's own features, gear and effects; an aura grants none. The
 rule row is "Change a roll after seeing it"; `rollMode`, `bonus`, `forceHit` and the like stay in Advanced.

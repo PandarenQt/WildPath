@@ -13,7 +13,7 @@ import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
-import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
@@ -1741,12 +1741,8 @@ function contributesWhileTransformed(owner, transformation) {
     || itemContributesWhileTransformed(owner.type, transformation.policy);
 }
 
-function unidentifiedGear(item) {
-  const gear = (item?.type === "gear") ? item : (item?.actor?.items?.get?.(item?.flags?.wildpath?.grantedBy) ?? null);
-  return (gear?.type === "gear") && (gear._source?.system?.identified === false);
-}
-
 function documentRuleElementSource(document, type) {
+  const shownName = unidentifiedName((type === "effect") ? document.parent : document);
   return {
     type,
     uuid: document.uuid ?? null,
@@ -1754,7 +1750,8 @@ function documentRuleElementSource(document, type) {
     name: document.name ?? null,
     // Its gear's (it, the Item it is on, or the one granting it) real name is hidden from players (WildPathItem), and the
     // GM's client, which resolves and posts the card, reads the real one: a card must not name it (`unidentified`).
-    ...(unidentifiedGear((type === "effect") ? document.parent : document) ? {unidentified: true} : {}),
+    // What asks a player something says `shownName` instead.
+    ...((shownName === null) ? {} : {unidentified: true, shownName}),
     // A leveled condition's rules can depend on its level (`source.level`, 2014 Exhaustion).
     ...((type === "effect") ? {level: document.system?.level ?? null} : {})
   };

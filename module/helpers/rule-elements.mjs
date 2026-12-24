@@ -2,9 +2,10 @@ import {AUTOMATION_EVENT_TYPES, createTriggerDefinition} from "./automation-even
 import {durationSeconds} from "./combat-timeline.mjs";
 import {createMovementCapability} from "./movement.mjs";
 import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
-import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
+import {VALUE_EXPRESSION_CODES, evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
 import {collectionContents} from "./collections.mjs";
 import {ACTING_CREATURES} from "./related-creatures.mjs";
+import {WILDPATH} from "../config.mjs";
 
 export const RULE_ELEMENT_TYPES = Object.freeze({
   MODIFIER: "Modifier",
@@ -1384,7 +1385,7 @@ const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural"
  * (classes-and-spellcasting.md) and `spend: {max?, per?}`, one option for each number of uses from `amount` to `max`, each
  * use giving its `add` (1 without one) or its dice `per` times (1).
  */
-function testOfferRuleElement(ruleElement) {
+function testOfferRuleElement(ruleElement, context) {
   const invalid = reason => handlerFailure(RULE_ELEMENT_CODES.INVALID, `A TestOffer ${reason}`);
   // Its predicate is the rule's own, already met.
   const {predicate: _predicate, ...spec} = ruleElement.data;
@@ -1394,6 +1395,15 @@ function testOfferRuleElement(ruleElement) {
   const changes = TEST_OFFER_CHANGES.filter(key => (spec[key] != null) && (spec[key] !== false));
   if ( (changes.length > 1) || (!changes.length && !spec.spend) ) return invalid(`makes one change: ${TEST_OFFER_CHANGES.join(", ")}.`);
   const [change="add"] = changes;
+  // A number or a formula, not dice: a formula this creature can't work out now is no mistake, one nobody could is (a
+  // table without a row for its key may have one later).
+  const amount = value => isPlainObject(value) ? (!JSON.stringify(value).includes('"type":"dice"') && (JSON.stringify(value).includes('"type":"table"')
+    || (evaluateValueExpression(value, context).code !== VALUE_EXPRESSION_CODES.INVALID_EXPRESSION))) : Number.isFinite(value);
+  if ( (spec.add != null) && !(amount(spec.add) && (isPlainObject(spec.add) || (spec.add > 0))) ) return invalid("adds a number above 0 or a formula; dice go in faces and number.");
+  if ( (spec.addAbility != null) && !Object.hasOwn(WILDPATH.ABILITIES, spec.addAbility) ) return invalid(`adds the modifier of an ability: ${Object.keys(WILDPATH.ABILITIES).join(", ")}.`);
+  if ( (spec.faces != null) && !(isPlainObject(spec.faces) ? amount(spec.faces) : whole(spec.faces)) ) return invalid("has dice whose faces are a whole number from 1 or a formula.");
+  if ( (spec.number != null) && !whole(spec.number) ) return invalid("rolls a whole number of dice from 1.");
+  if ( (spec.bonus != null) && !amount(spec.bonus) ) return invalid("has a bonus that is a number or a formula.");
   if ( (change === "succeed") && tests.some(test => test !== "save") ) return invalid("that succeeds instead is for saves only.");
   if ( ["forceHit", "uncritical"].includes(change) && tests.some(test => test !== "attack") ) return invalid(`with ${change} is for attacks only.`);
   if ( (change === "setNatural") && !whole(spec.setNatural, 20) ) return invalid("sets a natural from 1 to 20.");
@@ -1409,7 +1419,7 @@ function testOfferRuleElement(ruleElement) {
     if ( !spec.pool || !["faces", "add", "addAbility"].includes(change) ) return invalid("with spend needs a pool, and adds a number or dice.");
   }
   const source = ruleElement.source ?? null;
-  return success({testOffers: [{id: `${source?.id ?? "rule"}.${ruleElement.id}`, name: source?.name ?? ruleElement.label ?? "", spec: {...spec, tests}}]});
+  return success({testOffers: [{id: `${source?.id ?? "rule"}.${ruleElement.id}`, name: source?.shownName ?? source?.name ?? ruleElement.label ?? "", spec: {...spec, tests}}]});
 }
 
 function triggerRuleElement(ruleElement) {

@@ -1811,7 +1811,7 @@ function counterattackFixture(t, {decision="use", reactor="target", event="attac
         if ( (request.type === "action-configuration") && (decision === "close") ) return {ok: false,
           status: PROMPT_PORT_OUTCOMES.CANCELLED, code: CHOICE_COORDINATOR_CODES.PROMPT_CANCELLED, reason: "Prompt was cancelled."};
         if ( request.type === "action-configuration" ) return {choices: Object.fromEntries(request.payload.requests
-          .map(entry => [entry.id, choose ?? entry.defaultValue]))};
+          .map(entry => [entry.id, (typeof choose === "function" ? choose(request, scene) : choose) ?? entry.defaultValue]))};
         return {choices: {[request.payload.id]: (typeof choose === "function" ? choose(request, scene) : choose) ?? request.payload.defaultValue}};
       }
       offers.push(request);
@@ -11091,7 +11091,7 @@ test("a TestOffer rule with a range or a side: an ally's failure raised, set or 
 });
 
 /** A charm its bearer's own hit (or the damage it rolled) is answered with, spending charges to roll damage dice again. */
-function rerollCharm(rerollDamage, {event="attack.hit"}={}) {
+function rerollCharm(rerollDamage, {event="attack.hit", phase=(event === "attack.hit") ? "interrupt" : "before"}={}) {
   const charges = {id: "charges", type: "option", label: "Charges", required: true, effects: [{type: "bindChoice"}],
     options: [1, 2, 3].map(amount => ({id: `charges-${amount}`, label: String(amount), value: amount,
       effects: [{type: "add-cost", cost: {allOf: [{capability: "embers", amount}]}}]}))};
@@ -11100,30 +11100,36 @@ function rerollCharm(rerollDamage, {event="attack.hit"}={}) {
       configuration: [charges], rider: {rerollDamage}},
     ruleElements: [{schemaVersion: 1, id: "charm", type: "Trigger", data: {kind: "reaction", event,
       // Damage rolled and not yet dealt is its `before` phase.
-      match: {phase: (event === "attack.hit") ? "interrupt" : "before", sourceTokenId: "{self}"}}}]}};
+      match: {phase, sourceTokenId: "{self}"}}}]}};
 }
 
-for ( const event of ["attack.hit", "damage.applied"] ) for ( const physical of [false, true] ) {
-  test(`charges spent on ${event} roll that many of its lowest damage dice again, with ${physical ? "typed totals" : "digital dice"}`, async t => {
+/** Answers a typed total's "what does each die show?" with `faces`, in turn for each time it is asked; a choice of charges with `charges`. */
+const diceShown = (charges, ...faces) => request => (request.type === "action-configuration") ? charges
+  : Object.fromEntries((faces.length > 1 ? faces.shift() : faces[0]).map((face, index) => [`die-${index}`, face]));
+
+for ( const [event, phase] of [["attack.hit", "interrupt"], ["damage.applied", "before"], ["damage.applied", "interrupt"]] ) for ( const physical of [false, true] ) {
+  test(`charges spent on ${event} (${phase}) roll that many of its lowest damage dice again, with ${physical ? "typed totals" : "digital dice"}`, async t => {
     const dice = (...results) => ({total: results.reduce((sum, value) => sum + value, 0),
       ...(physical ? {} : {dice: [{number: results.length, faces: 6, results: results.map(result => ({result, active: true}))}]})});
-    const {sourceActor, targetActor, gm, player, intent, action, playerRollRequests} = counterattackFixture(t, {reactor: "source", choose: 2,
-      items: [rerollCharm({count: "{{charges}}"}, {event})], queue: [{natural: 18, total: 22}, dice(1, 1, 2), dice(5, 6)]});
-    action.system.definition.damage[0].expression = {type: "dice", number: 3, faces: 6};
+    const {sourceActor, targetActor, gm, player, intent, action, playerRollRequests} = counterattackFixture(t, {reactor: "source",
+      // Faces that don't add up to the typed total are asked for again.
+      choose: diceShown(2, [1, 1, 1, 1], [6, 1, 6, 3]), items: [rerollCharm({count: "{{charges}}"}, {event, phase})],
+      queue: [{natural: 18, total: 22}, dice(6, 1, 6, 3), dice(5, 6)]});
+    action.system.definition.damage[0].expression = {type: "dice", number: 4, faces: 6};
     sourceActor.system.pools = [{id: "embers", value: 3, max: 3}];
     const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
     assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
     const rolled = playerRollRequests.filter(request => request.type !== "attack").map(request => request.definition.dice.map(die => `${die.number}d${die.faces}`).join());
-    assert.deepEqual(rolled.slice(-2), ["3d6", "2d6"], "two charges, two dice");
-    // 1, 1, 2 become 5, 6, 2; a typed 4 is shared as 2, 1, 1.
-    assert.equal(targetActor.system.resources.health.value, 30 - 13);
+    assert.deepEqual(rolled.slice(-2), ["4d6", "2d6"], "two charges, two dice");
+    assert.equal(targetActor.system.resources.health.value, 30 - 23, "the 1 and the 3 become 5 and 6");
     assert.equal(sourceActor.system.pools[0].value, 1);
   });
 }
 
 test("a reroll for some damage types leaves the others' dice", async t => {
-  const {targetActor, gm, player, intent, action, playerRollRequests, sourceActor} = counterattackFixture(t, {reactor: "source", choose: 3,
-    items: [rerollCharm({count: "{{charges}}", damageTypes: ["fire"]})],
+  const {targetActor, gm, player, intent, action, playerRollRequests, sourceActor} = counterattackFixture(t, {reactor: "source",
+    // A 2 on 2d6 can only be two 1s, so nothing is asked.
+    choose: diceShown(3), items: [rerollCharm({count: "{{charges}}", damageTypes: ["fire"]})],
     queue: [{natural: 18, total: 22}, {total: 3}, {total: 2}, {total: 10}]});
   action.system.definition.damage = [{id: "weapon", expression: {type: "dice", number: 3, faces: 6}, damageType: "slashing", provenance: "weapon-base"},
     {id: "flame", expression: {type: "dice", number: 2, faces: 6}, damageType: "fire", provenance: "additional"}];

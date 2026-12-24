@@ -410,7 +410,9 @@ function tokenReactions(token: TokenLike, {avoidedModes = [], scene}: {avoidedMo
         const trigger = reactionTrigger({
           id: `reaction:${token.id}:${item.id}:${String(element.id ?? "trigger")}${data.eachAction ? `:${actionItem!.id}` : ""}`,
           event,
-          match: bindSelfValues((data.match as Data | undefined) ?? {phase: "interrupt"}, token.id),
+          // Damage dice are rolled again (`rider.rerollDamage`) before the damage is dealt, so never offered once it is.
+          match: bindSelfValues({...((data.match as Data | undefined) ?? {phase: "interrupt"}),
+            ...(((definition.definition.rider as Data | undefined)?.rerollDamage && (event === "damage.applied")) ? {phase: "before"} : {})}, token.id),
           actorId: actor.uuid,
           tokenId: token.id,
           action: definition.definition,

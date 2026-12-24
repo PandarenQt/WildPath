@@ -413,11 +413,13 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   - `rerollDamage: {count, damageTypes?}` (2026-12-24): that many of the Action's lowest damage dice below their average
     are rolled again (only those of `damageTypes`, when given), joining `damage.rerollDice`, which Empowered Spell's
     reroll reads. It answers `attack.hit` (before the damage is rolled) or `damage.applied` in its `before` phase (rolled,
-    not dealt); after that phase there is nothing left to reroll. `count` is a whole number, a value expression of the
+    not dealt); after that phase there is nothing left to reroll, so a `damage.applied` Trigger whose Action has this
+    rider is always offered in the `before` phase, whatever its `match.phase` says. `count` is a whole number, a value expression of the
     reacting creature, or the `{{token}}` of a choice with a `bindChoice` effect, which now binds `rider` too: with the
     Builder's choice of charges, `"{{charges}}"` is as many dice as charges spent. A total typed in shows no single die,
-    so its dice share it evenly before the lowest are picked (`rolledDamageDice`); this holds for Empowered Spell and
-    Piercer's reroll too.
+    so whoever typed it is asked what each die shows (`rolledDamageDice`: a `shares` choice, asked again until the faces
+    add up to the total) unless only one answer is possible or none can be below average; this holds for Empowered Spell
+    and Piercer's reroll too. As with those, charges spent when no die is below its average reroll nothing.
   - `healing` (wave E B8, additive): healing entries in the Action healing contract (action-definitions.md, "Healing for
     its user"), each `appliesTo: "source"`: they heal the user of the Action the rider rides, never its targets, and are
     earned as that Action's own `appliesTo` entries are (on an attack, by a hit; `saveOutcomePolicy` by its targets'

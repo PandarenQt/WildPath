@@ -3168,7 +3168,11 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
   if ( !budgets.length || (!late && (values?.empowered === "done")) ) return null;
   const finished = kept => ({...kept, ...(late ? {rerollDice: entries.filter(entry => !entry?.late)} : {empowered: "done"})});
   // A penalty's dice (Reduce's 1d4 less) are not the spell's damage dice.
-  const dice = normalizeArray(values?.components).map(component => (component?.metadata?.subtract ? null : rolledDamageDice(state, component)));
+  const dice = normalizeArray(values?.components).map(component => ((component?.metadata?.subtract
+    || !budgets.some(({damageTypes}) => !damageTypes?.length || damageTypes.includes(component?.damageType))) ? null : rolledDamageDice(state, component)));
+  const ask = dice.find(entry => entry?.ask)?.ask;
+  if ( ask ) return {wait: waitResolutionStage({state: updateResolutionState(state, {input: {...input, damage: values}}),
+    request: createResolutionRequest({...ask, resolutionId: state.id, stageId}), reason: "Which dice are rolled again depends on what each shows."})};
   const left = dice.flatMap((rolled, i) => normalizeArray(rolled?.results)
     .map((value, j) => ({i, j, value: Number(value), faces: Number(rolled.faces)})))
     .filter(entry => (entry.faces > 0) && (entry.value < ((entry.faces + 1) / 2)))
@@ -3225,19 +3229,39 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
 }
 
 /**
- * A rolled component's dice, `{number, faces, results}`. A total typed in (physical dice) shows no die, so its dice share
- * that total, less its flat part, evenly: physical and digital dice can both be rolled again.
- * shortcut: only for a component of one kind of die, and by that even share; upgrade by asking for each die's face.
+ * A rolled component's dice, `{number, faces, results}` (its first kind of die, as a digital roll's). A total typed in
+ * (physical dice) shows no die: `{ask}`, the choice asking whoever typed it what each die shows, until its faces add up to
+ * that total, so physical and digital dice are rolled again alike. Unasked when only one answer is possible; null when no
+ * die of it can be below its average, or it has none.
  */
 function rolledDamageDice(state, component) {
   if ( component?.dice?.results?.length ) return component.dice;
   const request = normalizeArray(state.rollRequests).find(entry => entry?.id === component?.metadata?.rollRequestId);
-  const terms = normalizeArray(request?.definition?.dice);
-  const {number, faces} = terms[0] ?? {};
-  if ( (terms.length !== 1) || !(Number(number) > 0) || !(Number(faces) > 0) ) return null;
-  const total = Math.min(Math.max((Number(component.metadata.rollResult?.total) || 0) - (Number(request.definition.modifierTotal) || 0), number), number * faces);
-  return {number, faces, formula: `${number}d${faces}`,
-    results: Array.from({length: number}, (_, index) => Math.floor(total / number) + ((index < (total % number)) ? 1 : 0))};
+  const terms = normalizeArray(request?.definition?.dice).filter(term => (Number(term.number) > 0) && (Number(term.faces) > 0));
+  if ( !terms.length ) return null;
+  const {number, faces} = terms[0];
+  const dice = terms.flatMap(term => Array.from({length: term.number}, () => ({faces: term.faces, sign: term.sign ?? 1})));
+  const sum = shown => dice.reduce((total, die, index) => total + (die.sign * shown[index]), 0);
+  const [lowest, highest] = [-1, 1].map(end => dice.map(die => ((die.sign === end) ? die.faces : 1)));
+  const total = (Number(component.metadata.rollResult?.total) || 0) - (Number(request.definition.modifierTotal) || 0);
+  const summary = shown => ({number, faces, formula: `${number}d${faces}`, results: shown.slice(0, number)});
+  if ( total <= sum(lowest) ) return summary(lowest);
+  if ( total >= sum(highest) ) return summary(highest);
+  if ( dice.length === 1 ) return summary([total]);
+  // The least one of its dice can show, with every other at its best.
+  if ( (total - (sum(highest) - faces)) >= ((faces + 1) / 2) ) return null;
+  for ( let attempt = 1; ; attempt++ ) {
+    const id = `damage-dice:${attempt}`;
+    const requestId = `${request.id}:${id}`;
+    const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE})?.response?.value;
+    if ( !answer ) return {ask: {id: requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice", chooser: request.chooser,
+      authority: request.authority, metadata: {title: "WILDPATH.PROMPT.Title.Default"},
+      payload: {id, type: "shares", label: "WILDPATH.PROMPT.DamageDice", required: true, max: Math.max(...dice.map(die => die.faces)),
+        labelData: {total, formula: terms.map((term, index) => `${(term.sign < 0) ? "-" : (index ? "+" : "")}${term.number}d${term.faces}`).join("")},
+        options: dice.map((die, index) => ({value: `die-${index}`, label: "WILDPATH.PROMPT.DieNumber", labelData: {faces: die.faces}}))}}};
+    const shown = dice.map((_, index) => Number((answer.choices?.[id] ?? answer)[`die-${index}`]));
+    if ( shown.every((value, index) => Number.isInteger(value) && (value >= 1) && (value <= dice[index].faces)) && (sum(shown) === total) ) return summary(shown);
+  }
 }
 
 function createDamageStage() {

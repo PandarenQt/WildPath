@@ -14,9 +14,9 @@ const system = value => ({resources: {reaction: {value: 1, max: 1}}, pools: [{id
 const offerRule = (data, extra={}) => ({schemaVersion: 1, id: "nudge", type: "TestOffer", data, ...extra});
 
 /** A real Actor holding `rules` on a carried charm, or on a timed effect (`onEffect`). */
-function hero(rules, {onEffect=false, items=[]}={}) {
+function hero(rules, {onEffect=false, items=[], charm: extra={}}={}) {
   const effects = onEffect ? [{id: "glow", name: "Glow", disabled: false, isSuppressed: false, system: {ruleElements: rules}}] : [];
-  const charm = {id: "charm", name: "Charm", type: "feature", system: {active: true, ruleElements: rules}, flags: {}};
+  const charm = {id: "charm", name: "Charm", type: "feature", system: {active: true, ruleElements: rules}, flags: {}, ...extra};
   const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "hero", uuid: "Actor.hero", name: "Hero", effects, statuses: new Set(),
     flags: {}, system: system(5), items: [...items, ...(onEffect ? [] : [charm])]});
   actor.allApplicableEffects = () => effects;
@@ -86,4 +86,34 @@ test("a TestOffer that could not work is refused", () => {
     assert.ok(refused(data), JSON.stringify(data));
   }
   assert.equal(refused({tests: ["save"], pool: "embers", spend: {max: 3}}), false);
+  // Amounts nobody could work out, or that add nothing.
+  const die = {type: "dice", number: 1, faces: 6};
+  for ( const change of [{add: die}, {add: {type: "add", terms: [2, die]}}, {add: "two"}, {add: 0}, {add: {type: "nonsense"}}, {addAbility: "nonsense"},
+    {addAbility: ""}, {faces: "d6"}, {faces: 0}, {faces: die}, {faces: 6, number: "x"}, {faces: 6, number: -2}, {reroll: true, bonus: "x"}] ) {
+    assert.ok(refused({tests: ["save"], pool: "embers", ...change}), JSON.stringify(change));
+  }
+  const table = {type: "table", key: {type: "class-level", class: "bard"}, rows: {5: 6, 10: 8}};
+  for ( const change of [{add: {type: "proficiency-bonus"}}, {add: table}, {addAbility: "wits"}, {faces: table}, {faces: 4, number: 2}, {reroll: true, bonus: table}] ) {
+    assert.equal(refused({tests: ["save"], pool: "embers", ...change}), false, JSON.stringify(change));
+  }
+});
+
+test("an offer whose amount comes to nothing, or can't be worked out for its creature, is not made", () => {
+  for ( const spec of [{add: {type: "context", path: "nowhere"}}, {add: {type: "constant", value: 0}}, {faces: {type: "context", path: "nowhere"}}] ) {
+    const data = {tests: ["save"], pool: "embers", ...spec};
+    const flagged = {id: "charm", name: "Charm", type: "feature", system: {active: true}, flags: {wildpath: {testOffer: data}}};
+    assert.deepEqual(own(hero([offerRule(data)]), "save"), [], JSON.stringify(spec));
+    assert.deepEqual(own({uuid: "Actor.hero", name: "Hero", items: [flagged]}, "save"), [], JSON.stringify(spec));
+  }
+});
+
+test("an offer from an unidentified magic item is asked under the name its players see", () => {
+  const spec = {tests: ["save"], pool: "embers", add: 2};
+  const gear = (name, identified=false) => ({name: "Charm of Secrets", type: "gear", _source: {system: {identified, unidentified: {name}}}});
+  const names = charm => own(hero([offerRule(spec)], {charm}), "save").map(option => [option.name, option.label.includes("Secrets")]);
+  assert.deepEqual(names(gear("Plain Charm")), [["Plain Charm", false]]);
+  assert.deepEqual(names(gear("Plain Charm", true)), [["Charm of Secrets", true]]);
+  assert.equal(names(gear(""))[0][1], false, "without a name for it either");
+  const flagged = {id: "charm", ...gear("Plain Charm"), system: {active: true}, flags: {wildpath: {testOffer: spec}}};
+  assert.deepEqual(own({uuid: "Actor.hero", name: "Hero", items: [flagged]}, "save").map(option => option.name), ["Plain Charm"]);
 });

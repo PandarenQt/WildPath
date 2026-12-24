@@ -105,7 +105,7 @@ import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
@@ -2896,7 +2896,9 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
           label: format("WILDPATH.INSPIRATION.SetNatural", {name, natural: Number(spec.setNatural)})});
         continue;
       }
-      const {added, faces, number} = offerAdds(spec, times, bearer, system);
+      const adds = offerAdds(spec, times, bearer, system);
+      if ( !adds ) continue;
+      const {added, faces, number} = adds;
       if ( added !== null ) push({addFlat: added, name, plan, label: format("WILDPATH.INSPIRATION.AddFlat", {name, value: added})});
       else if ( faces > 0 ) push({addDice: {number, faces}, name, plan, ...(spec.refundOnFail ? {refundOnFail: true} : {}),
         label: (number > 1) ? format("WILDPATH.INSPIRATION.AddDice", {name, number, faces})
@@ -2915,7 +2917,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
 function testOffersOf(bearer, context) {
   const items = [...(bearer?.items ?? [])];
   return [...items.filter(item => item?.flags?.wildpath?.testOffer && offerItemCounts(item, items, bearer))
-    .map(item => ({id: item.id, name: item.name ?? "", spec: item.flags.wildpath.testOffer})),
+    .map(item => ({id: item.id, name: unidentifiedName(item) ?? item.name ?? "", spec: item.flags.wildpath.testOffer})),
   ...(bearer?.getTestOffers?.(context) ?? []).filter(({spec}) => !spec.requires || evaluatePredicate(spec.requires, requiresContext(bearer)).ok)];
 }
 
@@ -2941,13 +2943,16 @@ function offerPayments(spec, system, reacts) {
 
 /**
  * What a test offer adds, `times` over: `added`, a number (`addAbility`'s modifier, or `add`, a number or a value
- * expression; 1 for a `spend` naming neither), else null; and its dice, `number` of `faces` (0 without any).
+ * expression; 1 for a `spend` naming neither), else null; and its dice, `number` of `faces` (0 without any). Null when
+ * what it adds comes to nothing or can't be worked out: it is not offered, so nothing is paid for it.
  */
 function offerAdds(spec, times, bearer, system) {
   const worth = expression => Math.trunc(Number(evaluateValueExpression((typeof expression === "object") ? expression
     : {type: "constant", value: Number(expression)}, {actor: bearer, actorSystem: system}).value) || 0);
-  const add = spec.addAbility ? {type: "ability-modifier", ability: spec.addAbility} : (spec.add ?? ((spec.spend && !spec.faces) ? 1 : null));
-  return {added: (add === null) ? null : worth(add) * times, faces: spec.faces ? worth(spec.faces) : 0,
+  const adds = spec.addAbility ? {type: "ability-modifier", ability: spec.addAbility} : (spec.add ?? ((spec.spend && !spec.faces) ? 1 : null));
+  const [add, faces] = [adds, spec.faces ?? null].map(value => ((value === null) ? null : worth(value)));
+  if ( ((add ?? 1) < 1) || ((faces ?? 1) < 1) ) return null;
+  return {added: (add === null) ? null : add * times, faces: faces ?? 0,
     number: Math.max(1, Math.trunc(Number(spec.number) || 1)) * times};
 }
 
@@ -3052,7 +3057,9 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
       for ( const {uses, times, plan} of payments ) {
         // Flash of Genius adds its bearer's modifier (`addAbility`) to the roll, a Sphinx of Wonder's Burst of Ingenuity a
         // number (`add`), Boon of Fate dice (`faces`, `number`: 2d4); Countercharm rerolls it.
-        const {added, faces, number} = offerAdds(spec, times, bearer, system);
+        const adds = offerAdds(spec, times, bearer, system);
+        if ( !adds ) continue;
+        const {added, faces, number} = adds;
         const push = (kind, key, option) => {
           const label = format(`WILDPATH.INSPIRATION.${key}`, {name: bearer.name ?? "", feature: name, value: added, number, faces});
           options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, name, payerRef: bearer.uuid, plan, ...authority, ...option,
