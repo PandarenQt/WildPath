@@ -135,3 +135,14 @@ test("a cast with a dead link is the spell its own name casts", () => {
   assert.equal(notes("Cast Fireball").some(note => note.startsWith("cast: its spell was not found")), false);
   assert.equal(notes("Fireball at will").some(note => note.startsWith("cast: its spell was not found")), true);
 });
+
+test("a weapon that gives its holder something is gear that brings its Actions", () => {
+  const convert = text => { const [document] = make("Weapon (longsword), rare (requires attunement)", text);
+    return convertItem(document, {scales: {}, names: {}, licensed: () => true, book: "Test Book", images: ["icons/"], spells: {}, weapons: {}}).items; };
+  const items = convert("While holding this sword, you have resistance to fire damage.");
+  const gear = items.find(entry => entry.type === "gear");
+  assert.deepEqual([gear.system.active, gear.system.attunement, gear.system.ruleElements.map(rule => rule.type)], [false, "required", ["GrantResistance"]]);
+  assert.deepEqual(gear.flags.wildpath.grants, items.filter(entry => entry.type === "action").map(entry => entry._id));
+  assert.equal(new Set(items.map(entry => entry._id)).size, items.length);
+  assert.equal(convert("A plain sword.").some(entry => entry.type === "gear"), false);
+});

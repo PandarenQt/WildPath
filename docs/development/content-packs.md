@@ -257,7 +257,14 @@ rules), converted the same way; the books' own files name their install links.
   2024 creature of its name (`legacyCreatureIds`). A cast with a dead link is the spell its own name casts.
 - Their subclasses and species count as third-party in the level-up dialog's source settings.
 - A link to an effect the document no longer has is none, and a summon of more than 20 is by hand.
-- Read back with the Foundry CLI, not opened in Foundry yet. The vehicles are not converted.
+- The vehicles are not converted.
+
+**Weapons that give their holder something (2026-12-24).** A weapon became only its Actions, so what it gives while held (a
+Staff of Fire's Fire Resistance, a Staff of Power's AC) was lost without a note. Such a weapon is now also gear: it is
+equipped and attuned like a ring, and brings its Actions. One made from a base weapon still gives it by its enchantment
+(Frost Brand). Six SRD weapons gained their gear Item, added by hand: this machine has dnd5e 5.3.0, and a full SRD
+reconversion needs the 6.0.2 data the packs were made from. That run will also refresh `docs/content/srd-conversion.md` and
+the content stamp.
 
 **The Griffon's Saddlebag, Books Three and Four (2026-12-24).** There are no modules of these here, only PDFs of each
 book's Part One: its magic items. Three steps make a local dnd5e module of a PDF, which then converts like any other:

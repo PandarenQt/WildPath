@@ -5526,7 +5526,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     else items.push(store);
   }
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
-  if ( GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length) ) {
+  // So is a weapon that gives its holder something while held (a Staff of Fire's Resistance): its Actions alone would lose it.
+  // One made from a base weapon gives it by its enchantment instead (Frost Brand).
+  const wielded = (document.type === "weapon") && !creature && passive.length && items.length
+    && !items.some(item => item.system?.definition?.enchant);
+  if ( wielded || (GEAR_TYPES.has(document.type) && !((document.type === "consumable") && items.length)) ) {
     // Not onto a left-out first activity's id (idTaken): a world copy's old grant of that Action would grant the gear again.
     const gearId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:gear`) : document._id;
     // Its training is its flag, no longer a note.
