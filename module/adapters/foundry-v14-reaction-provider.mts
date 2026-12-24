@@ -373,10 +373,10 @@ function tokenReactions(token: TokenLike, {avoidedModes = [], scene}: {avoidedMo
         if ( data.ownTurn && fight?.started && (fight.combatant?.tokenId !== token.id) ) return [];
         // Only while its creature has a feature (Improved Blessed Strikes' heal: its Potent Spellcasting option), as `hasFeature`,
         // or any one of a list (Giants' Bane: a Belt of Giant Strength or Gauntlets of Ogre Power); an Item that needs
-        // attunement counts only when attuned, as its own rules do.
+        // attunement counts only when attuned, and an Action it brought only while it does.
         const features = [data.whileFeature].flat();
-        if ( data.whileFeature && !items.some(entry => (entry.system?.active !== false) && (entry.system?.attunement !== "required")
-          && features.includes(entry.flags?.wildpath?.source?.identifier)) ) return [];
+        if ( data.whileFeature && !features.some(hasFeature => (evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean})(
+          {hasFeature}, {actor}).ok) ) return [];
         // Not one its rules forbid it (`Forbid`: a Silenced wizard's Shield, a Spell Taxed caster's spells).
         if ( actor.forbiddingRule?.(definition.definition) ) return [];
         // Once a turn (Stunning Strike): not offered again this combat turn; its use records it (`metadata.once`).

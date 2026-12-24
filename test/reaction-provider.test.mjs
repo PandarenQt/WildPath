@@ -222,6 +222,9 @@ test("whileFeature names one feature or a list of them (any one), and an Item ne
   assert.equal(offered(either, gear("belt-of-giant-strength", {attunement: "required"})), false, "worn but not attuned");
   assert.equal(offered(either, gear("belt-of-giant-strength", {active: false, attunement: "attuned"})), false, "not worn");
   assert.equal(offered(either, gear("cloak-of-protection", {attunement: "attuned"})), false, "another item");
+  // Its gear's Actions share its identifier, and stand in for it no more than the gear itself does.
+  const brought = {...gear("belt-of-giant-strength"), id: "brought", flags: {wildpath: {grantedBy: "belt-of-giant-strength", source: {identifier: "belt-of-giant-strength"}}}};
+  assert.equal(offered(either, gear("belt-of-giant-strength", {attunement: "required"}), brought), false, "an Action of an unattuned item");
   // One identifier, as before; a feature with no attunement counts while active.
   assert.equal(offered("potent-spellcasting", gear("potent-spellcasting")), true);
   assert.equal(offered("potent-spellcasting", gear("other")), false);

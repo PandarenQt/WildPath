@@ -432,7 +432,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   (`flags.wildpath.source.identifier`, as the `hasFeature` predicate reads it), or any one of a list of them (wave E B7,
   2026-11-23: `whileFeature: ["belt-of-giant-strength", "gauntlets-of-ogre-power"]`, Hammer of Thunderbolts' Giants'
   Bane). An Item that needs attunement counts only when attuned (`system.attunement !== "required"`), as its own rules
-  do and as `hasFeature` reads it too. Another use: a homebrew ring's reaction that works only while its wearer also wears its matching amulet.
+  do and as `hasFeature` reads it too; an Action an Item brought (`grantedBy`) counts only while that Item does
+  (2026-12-24). Another use: a homebrew ring's reaction that works only while its wearer also wears its matching amulet.
 - **`targetHealth`** (reaction context, wave E B7): `{value, max, temp}` of the event's first creature
   (`system.resources.health`, `temp` 0 when it has none), as it stands when the predicate is read, so on `attack.hit`
   before the hit's damage (Nine Lives Stealer's "fewer than 100 Hit Points": `{atMost: {path: "targetHealth.value", value:

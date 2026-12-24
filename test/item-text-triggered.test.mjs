@@ -2,11 +2,12 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
-import {clausesOf} from "../scripts/content/item-text.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {clausesOf, readItemText} from "../scripts/content/item-text.mjs";
 import {TRIGGERED_READERS} from "../scripts/content/item-text/triggered.mjs";
 
 // Made-up items and sentences.
-const context = ({type="weapon", attunement="", damage=[], pools=["test-charges"]}={}) => ({name: "Test Thing", img: null, type, attacks: [{}],
+const context = ({type="weapon", attunement="", damage=[], pools=["test-charges"], attacks=1, action=null}={}) => ({name: "Test Thing", img: null, type, action, attacks: Array(attacks).fill({}),
   items: [{system: {definition: {damage}, ruleElements: []}}], pools: new Map(pools.map(id => [id, {recovery: "longRest"}])),
   gear: {system: {attunement}, flags: {wildpath: {source: {identifier: "test-thing"}}}},
   rules: (rules, suffix) => rules.map((rule, index) => ({schemaVersion: 1, id: `test-${suffix}-${index}`, ...rule}))});
@@ -59,7 +60,7 @@ test("a hit's save: half on a success, a push, a repeated save and damage each t
   const push = read("When you hit a creature with this weapon, it must succeed on a DC 14 Strength saving throw or take 1d6 cold damage and be pushed 10 feet away from you.").outcome;
   assert.deepEqual([push.push, push.damage[0].saveOutcomePolicy.success], [{distance: 10, on: "failure"}, "none"]);
   const lasting = read("When you hit a creature with this weapon, it must succeed on a DC 14 Constitution saving throw or be poisoned for 1 minute. While poisoned in this way, the target takes 1d4 poison damage at the start of each of its turns. The target can repeat the saving throw at the end of each of its turns, ending the effect on itself on a success.").outcome;
-  assert.deepEqual(lasting.effects.map(({type, repeatSave, saveOutcomePolicy}) => [type, repeatSave, saveOutcomePolicy]), [["condition", "turnEnd", "failure"], ["effect", undefined, "failure"]]);
+  assert.deepEqual(lasting.effects.map(({type, repeatSave, saveOutcomePolicy}) => [type, repeatSave, saveOutcomePolicy]), [["condition", "turnEnd", "failure"], ["effect", "turnEnd", "failure"]]);
   const {data} = lasting.effects[1].ruleElements[0];
   assert.deepEqual([data.event, data.predicate], ["turn.started", {hasCondition: "poisoned"}]);
 });
@@ -107,4 +108,68 @@ test("any word a reader can't account for refuses the clause", () => {
     "When you hit the target with the attack, it takes an extra 1d6 cold damage."] ) assert.equal(read(text), null, text);
   for ( const text of ["When you finish a long rest outdoors, you gain 10 temporary hit points.", "When you finish a long rest, you gain 10 temporary hit points. You lose them if you remove it.",
     "When you take fire damage, you can use your reaction to reduce the damage by 1d8, provided that you have a free hand."] ) assert.equal(read(text, {type: "equipment"}), null, text);
+});
+
+test("only known weapon words name its own weapon, and a spell attack is not its own", () => {
+  for ( const weapon of ["it", "this weapon", "this magic weapon", "the greatsword", "this light hammer", "the staff"] ) {
+    assert.ok(read(`When you hit a creature with ${weapon}, it takes an extra 1d6 cold damage.`)?.attackRules, weapon);
+  }
+  for ( const weapon of ["it while raging", "this weapon twice", "this weapon underwater", "the ignited blade", "this", "a spell attack using this staff", "a ranged spell attack using this staff"] ) {
+    assert.equal(read(`When you hit a creature with ${weapon}, it takes an extra 1d6 cold damage.`), null, weapon);
+  }
+  assert.equal(read("When you roll a 20 on an attack roll made with it while bloodied, the target takes an extra 1d6 cold damage."), null);
+  assert.equal(read("When you hit a creature with this weapon on your turn, it takes an extra 1d6 cold damage.").trigger.ownTurn, true);
+});
+
+test("once a turn is counted once for all of a weapon's attacks", () => {
+  const text = "Once per turn when you hit a creature with this weapon, it takes an extra 1d6 cold damage.";
+  assert.equal(read(text).attackRules[0].data.once, "turn");
+  const {attackRules, trigger, outcome} = read(text, {attacks: 2});
+  assert.deepEqual([attackRules, trigger.once, trigger.ownAttack, trigger.policy, outcome.rider.damage.length], [undefined, "turn", true, "always", 1]);
+  // A rule only an attack's own damage can read has no such Trigger.
+  assert.equal(read("Once per turn when you hit a creature that's missing any of its hit points with this weapon, it takes an extra 1d6 cold damage.", {attacks: 2}), null);
+});
+
+test("a moment's Trigger on a by-hand Action asks for its gear, worn and attuned", () => {
+  const {trigger: {predicate}} = read("When you roll initiative, you gain 5 temporary hit points.", {type: "equipment", attunement: "required", action: {}});
+  const source = {identifier: "test-thing"};
+  const holds = system => {
+    const action = {id: "action", type: "action", system: {}, flags: {wildpath: {source, grantedBy: "gear"}}};
+    return evaluatePredicate(predicate, {owner: action, actor: {items: [{id: "gear", type: "gear", system, flags: {wildpath: {source}}}, action]}}).ok;
+  };
+  assert.deepEqual([{attunement: "required"}, {attunement: "attuned"}, {attunement: "attuned", active: false}].map(holds), [false, true, false]);
+});
+
+test("a sentence that may limit what was read is never a rest", () => {
+  const gear = {type: "equipment"}, reduce = "When you take fire damage, you can use your reaction to reduce the damage by 1d8.";
+  for ( const more of ["This works only in sunlight.", "You must hold the ring aloft to do so.", "You need to be in sunlight for this benefit.", "This benefit applies in bright light.", "When you do, you can't do so again until the next dawn."] ) {
+    assert.equal(read(`${reduce} ${more}`, gear), null, more);
+    assert.equal(read(`When you hit a creature with this weapon, it takes an extra 1d6 cold damage. ${more}`), null, more);
+    assert.equal(read(`When you roll initiative, you gain 5 temporary hit points. ${more}`, gear), null, more);
+  }
+  assert.equal(read(`${reduce} When you do, you gain 5 temporary hit points.`, gear).rest, "When you do, you gain 5 temporary hit points.");
+});
+
+test("only a hostile creature's hit, when the words say so", () => {
+  const {trigger} = read("When a hostile creature within 5 feet of you hits you with a melee attack, it takes 1d6 cold damage.", {type: "equipment"});
+  assert.deepEqual(trigger.triggerPredicate.all, [{equals: {path: "toSource.{self}.hostile", value: true}}, {atMost: {path: "toSource.{self}.distance", value: 5}}]);
+  assert.deepEqual(trigger.match.tagsAll, ["melee"]);
+});
+
+test("damage each turn ends with the condition it comes with", () => {
+  const text = "When you hit a creature with this weapon, it must succeed on a DC 14 Constitution saving throw or be poisoned for 1 minute. While poisoned in this way, the target takes 1d4 poison damage at the start of each of its turns.";
+  assert.deepEqual(read(text).outcome.effects[1].endsWhen, {when: "statusEnds", status: "poisoned"});
+  // One repeated save ends both.
+  assert.deepEqual(read(`${text} The target can repeat the saving throw at the end of each of its turns, ending the effect on itself on a success.`).outcome.effects.map(effect => effect.repeatSave), ["turnEnd", "turnEnd"]);
+});
+
+test("an Action that gives by hand what is automatic now says so", () => {
+  const slow = {schemaVersion: 1, id: "slow", type: "Modifier", data: {domains: ["resources.movement.max", "speed"], modifierType: "untyped", value: -5}};
+  const item = (id, definition) => ({_id: id, type: "action", name: `Test Thing (${id})`, img: null, flags: {wildpath: {source: {identifier: "test-thing"}, conversion: {notes: []}}},
+    system: {description: "<p>When you hit a creature with this weapon, its speed is reduced by 5 feet until the end of its next turn.</p>", ruleElements: [],
+      definition: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: []}, targeting: {type: "single", required: true, count: 1}, ...definition}}});
+  const {items: [attack, twin, other]} = readItemText({_id: "test", name: "Test Thing", type: "weapon", system: {}}, {ok: true, notes: [], items: [item("Attack", {attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}}),
+    item("Slow", {effects: [{id: "effect-1", type: "effect", name: "Slow", ruleElements: [slow]}]}), item("Shine", {})]});
+  assert.equal(attack.system.ruleElements[0].type, "Trigger");
+  assert.deepEqual([twin, other].map(({flags}) => flags.wildpath.conversion.notes.length), [1, 0]);
 });

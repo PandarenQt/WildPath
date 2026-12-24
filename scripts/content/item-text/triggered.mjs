@@ -8,11 +8,14 @@ import {abilityOf, conditionsOf, creatureTypesOf, damagePart, damageTypesOf, dic
  */
 
 const SIZES = ["tiny", "small", "medium", "large", "huge", "gargantuan"];
-const OWN = String.raw`(?:made )?(?:with|using) (?:this|the|it)(?: magic)?(?: (?!attack\b)[\w-]+){0,2}?`;
+/** A weapon's own words, kept to known ones: any other after "this" or "it" may be a limit ("while raging", "the ignited blade"). */
+const ARMS = "(?:(?:short|long|great|broad)?sword|scimitar|rapier|blade|sabre|saber|dagger|knife|(?:battle|great|hand)?axe|(?:war|light |throwing )?hammer|maul|mace|morningstar|flail|club|greatclub|"
+  + "(?:war[ -])?pick|spear|javelin|lance|pike|glaive|halberd|polearm|trident|sickle|scythe|whip|(?:quarter|bow)?staff|(?:short|long|great)?bow|(?:(?:light|hand|heavy) )?crossbow|sling|blowgun|dart|net|shield)";
+const OWN = `(?:made )?(?:with|using) (?:it|(?:this|the)(?: magic(?:al)?)? (?:weapon|${ARMS}))`;
 const KIND = "(?:(melee|ranged) )?(?:(weapon|spell) )?";
 const WHO = "an?|the";
-/** Its hit: whom (1), with what kind of attack (2-3), its own or any (4), and what follows (5). */
-const HIT = new RegExp(`^(?:(?:when(?:ever)?|if) )?you hit(?: ((?:${WHO}) [^,]+?))?(?: with an? ${KIND}attack)?( ${OWN})?(?: on your turn)?, (.+)$`, "i");
+/** Its hit: whom (1), with what kind of attack (2-3), its own or any (4), only on its turn (5), and what follows (6). */
+const HIT = new RegExp(`^(?:(?:when(?:ever)?|if) )?you hit(?: ((?:${WHO}) [^,]+?))?(?: with an? ${KIND}attack)?( ${OWN})?( on your turn)?, (.+)$`, "i");
 /** Its 20 on the die (kind 1-2, whom 3, what follows 4) or its Critical Hit (whom 1 or 4, kind 2-3, what follows 5). */
 const TWENTY = new RegExp(`^(?:when(?:ever)?|if) you roll a 20 on (?:an?|the|your) ${KIND}attack roll ${OWN}(?: against ((?:${WHO}) [^,]+?))?, (.+)$`, "i");
 const CRITICAL = new RegExp(`^(?:when(?:ever)?|if) you score a critical hit (?:against ((?:${WHO}) [^,]+?) )?(?:with an? ${KIND}attack )?${OWN}(?: against ((?:${WHO}) [^,]+?))?, (.+)$`, "i");
@@ -39,13 +42,17 @@ function hitOf(said) {
     .replace(/^(?:the )?first time you hit (.+?) on each of your turns (?=with |using )/i, (_, whom) => `you hit ${whom} `);
   const first = turn || (text !== said);
   const once = first ? {once: "turn", ...(turn?.[1] ? {} : {ownTurn: true})} : {};
-  const hit = HIT.exec(text), twenty = TWENTY.exec(text), critical = CRITICAL.exec(text);
+  const hit = HIT.exec(text);
+  if ( hit?.[5] ) once.ownTurn = true;
+  const twenty = TWENTY.exec(text), critical = CRITICAL.exec(text);
   if ( hit && !first && !/^(?:when|if)/i.test(text) ) return null;
-  const [kinds, target, then, own] = hit ? [[hit[2], hit[3]], hit[1], hit[5], Boolean(hit[4])]
+  const [kinds, target, then, own] = hit ? [[hit[2], hit[3]], hit[1], hit[6], Boolean(hit[4])]
     : twenty ? [[twenty[1], twenty[2]], twenty[3], twenty[4], true] : critical ? [[critical[2], critical[3]], critical[1] ?? critical[4], critical[5], true] : [];
   const whom = then && whomOf(target);
   if ( !whom || (critical?.[1] && critical[4]) ) return null;
-  return {own, then, whom, once, natural: Boolean(twenty), tags: [...(critical ? ["critical"] : []), ...kinds.filter(Boolean).map(kind => kind.toLowerCase())]};
+  const tags = [...(critical ? ["critical"] : []), ...kinds.filter(Boolean).map(kind => kind.toLowerCase())];
+  // An item's own attacks are its weapon's: a spell attack made with it is none of them.
+  return (own && tags.includes("spell")) ? null : {own, then, whom, once, natural: Boolean(twenty), tags};
 }
 
 const TARGET = "(?:the (?:target|creature)(?: of the attack)?|(?:that|a) (?:creature|target)|the attacker|the attacking creature|it|them)";
@@ -109,8 +116,13 @@ const HALVES = new RegExp(`^(?:On a success(?:ful save)?|If it succeeds), (?:${T
 const REPEATS = new RegExp(`^(?:${TARGET}|A ${W.CONDITION} (?:creature|target)) can (?:repeat|make) (?:the|this|another) (?:SAVE|saving throw) at the (start|end) of each of its turns, ending the effect(?: on itself)? on a success$`, "i");
 const REPEATS_FIRST = new RegExp(`^At the (start|end) of each of its turns, (?:${TARGET}|a ${W.CONDITION} (?:creature|target)) can (?:repeat|make) (?:the|another) (?:SAVE|saving throw), ending the effect(?: on itself)? on a success$`, "i");
 const TICKS = new RegExp(`^(?:While (${W.CONDITION})(?: in this way)?, |(?:A|The) (?:creature|target) (${W.CONDITION}) in this way )(?:${TARGET} )?takes (${W.DICE}) (${W.DAMAGE}) damage at the (start|end) of each of its turns(?: for the duration)?$`, "i");
-/** A sentence after what was read that may limit it: with one, nothing is read. */
-const BOUNDS = /\b(?:you (?:then |also )?take|ends?|ending|immun\w+|resistan\w+|automatically|unless|only|can't|cannot|if|until|instead|no effect|once|again|duration|succeeds?|success\w*|fail\w*|repeat|save|saving|must|less|minimum|maximum|except|constructs?|undead|this way|the (?:target|creature|attacker)|that (?:target|creature)|it|its)\b/i;
+/**
+ * The one kind of sentence that may be left by hand after what was read: more that follows from it. The clause's text has
+ * no sentence without a rule in it (clausesOf), so any other may limit what was read ("This works only in sunlight").
+ */
+const MORE = /^(?:When you do|If you have the [\w' -]+? trait), (?!.*\b(?:can't|cannot|must|only|unless|again|once|instead|no longer|no effect|lose)\b)/i;
+/** Whether a `rest` (null: none) only adds to what was read. */
+const adds = rest => !rest || sentencesOf(rest).every(sentence => MORE.test(sentence));
 
 /**
  * What a moment's words do to the other creature, and what its user gets: `{dice, effects, push, healing, charges, save, rest}`
@@ -153,7 +165,7 @@ function consequencesOf(then) {
     else break;
     more.shift();
   }
-  if ( more.some(sentence => BOUNDS.test(sentence)) ) return null;
+  if ( !more.every(sentence => MORE.test(sentence)) ) return null;
   const lasting = (failed?.effects ?? []).filter(effect => effect.duration);
   if ( (repeat && (!lasting.length || (lasting.length !== failed.effects.length))) || (tick && !lasting.some(effect => effect.conditionId === conditionsOf(tick.condition)[0])) ) return null;
   return {direct, ...(asked ? {save: asked.save, failed, half} : {}), repeat, tick, asks: /^you can\b/i.test(first), ...(more.length ? {rest: `${more.join(". ")}.`} : {})};
@@ -175,6 +187,8 @@ function outcomeOf(read, context, {rides=false}={}) {
   if ( tick ) {
     const [conditionId] = conditionsOf(tick.condition), {duration} = effects.find(row => row.conditionId === conditionId);
     effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: context.name, ...(context.img ? {img: context.img} : {}), duration, saveOutcomePolicy: "failure",
+      // It goes with its condition, so the same condition from elsewhere doesn't bring it back.
+      endsWhen: {when: "statusEnds", status: conditionId}, ...(repeat ? {repeatSave: repeat} : {}),
       ruleElements: context.rules([{type: "Trigger", data: {kind: "automation", event: tick.event, predicate: {hasCondition: conditionId},
         action: {schemaVersion: 1, id: "action:turn-damage", label: context.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}, damage: [damagePart(tick.dice, tick.type)]}}}], "turn-damage")});
   }
@@ -216,7 +230,8 @@ const onHit = {
     // Words naming no weapon on a weapon may mean only its own hits.
     if ( !read || (!hit.own && (context.type === "weapon")) || !paid(clause, sentencesOf(hit.then)[0], read.asks) ) return null;
     const {direct} = read, attackRules = [];
-    const sure = hit.own && !read.asks && !hit.once.ownTurn && !hit.tags.includes("critical") && hit.whom.attack;
+    // Each attack counts its own rule's once a turn; one Trigger counts for all of them.
+    const sure = hit.own && !read.asks && !hit.once.ownTurn && !(hit.once.once && (context.attacks.length > 1)) && !hit.tags.includes("critical") && hit.whom.attack;
     if ( direct.damage && sure ) {
       const plain = !hit.natural && !hit.whom.attack.length;
       for ( const [dice, type] of direct.damage ) {
@@ -243,9 +258,9 @@ const onHit = {
   }
 };
 
-const FOE = "an?(?:other)?(?: hostile)? creature";
+const FOE = "an?(?:other)?( hostile)? creature";
 const NEAR = "(?: within (\\d+) feet of you)?( that you can see| you can see)?(?: within (\\d+) feet of you)?";
-/** Another creature's hit on it, or damage from one: its nearness (1, 3 or 6, 8), being seen (2 or 7), its attack (4-5), and what follows (9). */
+/** Another creature's hit on it, or damage from one: hostile (1 or 7), its nearness (2, 4 or 8, 10), being seen (3 or 9), its attack (5-6), and what follows (11). */
 const STRIKES = `when(?:ever)? (?:(?:${FOE}${NEAR} hits you|you(?:'re| are) hit) (?:with|by) an? ${KIND}attack|you take damage from ${FOE}${NEAR})`;
 const STRUCK = new RegExp(`^${STRIKES}, (.+)$`, "i");
 const STRUCK_LAST = new RegExp(`^you can use your reaction ${STRIKES} to (.+)$`, "i");
@@ -256,13 +271,13 @@ const onStruck = {
   read(clause, context) {
     const last = STRUCK_LAST.exec(clause.said), found = STRUCK.exec(clause.said) ?? last;
     if ( clause.limit || !found ) return null;
-    const read = consequencesOf(last ? `you can use your reaction to ${found[9]}` : found[9]);
+    const read = consequencesOf(last ? `you can use your reaction to ${found[11]}` : found[11]);
     if ( !read || !(read.save || read.direct.damage || read.direct.effects || read.direct.push) || !paid(clause, sentencesOf(clause.said)[0], read.asks) ) return null;
     const outcome = outcomeOf(read, context);
     if ( !outcome ) return null;
-    const feet = found[1] ?? found[3] ?? found[6] ?? found[8], sees = found[2] ?? found[7];
-    const tags = [found[4], found[5]].filter(Boolean).map(kind => kind.toLowerCase());
-    const parts = [...(feet ? [{atMost: {path: "toSource.{self}.distance", value: Number(feet)}}] : []), ...(sees ? [{equals: {path: "toSource.{self}.sees", value: true}}] : [])];
+    const hostile = found[1] ?? found[7], feet = found[2] ?? found[4] ?? found[8] ?? found[10], sees = found[3] ?? found[9];
+    const tags = [found[5], found[6]].filter(Boolean).map(kind => kind.toLowerCase());
+    const parts = [...(hostile ? [{equals: {path: "toSource.{self}.hostile", value: true}}] : []), ...(feet ? [{atMost: {path: "toSource.{self}.distance", value: Number(feet)}}] : []), ...(sees ? [{equals: {path: "toSource.{self}.sees", value: true}}] : [])];
     return {trigger: {event: /you take damage/i.test(found[0]) ? "damage.applied" : "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}", notSourceTokenId: "{self}", ...(tags.length ? {tagsAll: tags} : {})},
       ...(parts.length ? {triggerPredicate: (parts.length > 1) ? {all: parts} : parts[0]} : {}), ...attuned(context), ...(read.asks ? {} : {policy: "always"})}, outcome, ...(read.rest ? {rest: read.rest} : {})};
   }
@@ -288,11 +303,16 @@ const onMoment = {
     if ( !pattern ) return null;
     const {first, rest} = firstOf(clause.said.replace(pattern, ""));
     const boon = joined(first, BOONS);
-    if ( !boon || (rest && BOUNDS.test(rest)) || boon.healing?.some(entry => entry.amount) ) return null;
+    if ( !boon || !adds(rest) || boon.healing?.some(entry => entry.amount) ) return null;
     const {parts=[], ...event} = make(pattern.exec(clause.said).slice(1));
     const own = outcomeOf({direct: {charges: boon.charges}}, context);
     if ( !own ) return null;
-    if ( context.gear?.system.attunement === "required" ) parts.push({not: {equals: {path: "owner.system.attunement", value: "required"}}});
+    // Its Trigger may stand on the by-hand Action, which is neither worn nor attuned: it asks for its gear by name.
+    if ( context.gear && (context.action || (context.gear.system.attunement === "required")) ) {
+      const hasFeature = context.gear.flags?.wildpath?.source?.identifier;
+      if ( !hasFeature ) return null;
+      parts.push({hasFeature});
+    }
     return {trigger: {kind: "automation", ...event, ...(parts.length ? {predicate: (parts.length > 1) ? {all: parts} : parts[0]} : {})},
       outcome: {range: {type: "self"}, targeting: {type: "self"}, ...own, ...(boon.healing ? {healing: boon.healing.map((entry, index) => ({id: `healing-${index + 1}`, ...entry}))} : {})}, ...(rest ? {rest} : {})};
   }
@@ -310,7 +330,7 @@ const reduceDamage = {
     const spend = "(?:expend [^.,]{1,50}? charges? (?:to|and) )?";
     const found = new RegExp(`^${TAKEN}, you can use your reaction to ${spend}${REDUCE}$`, "i").exec(first)
       ?? new RegExp(`^you can use your reaction ${TAKEN} to ${spend}${REDUCE}$`, "i").exec(first);
-    if ( !found ) return null;
+    if ( !found || !adds(rest) ) return null;
     const [, also, other, sees, feet, types, dice, flat, ability] = found;
     const at = key => `toTarget.{self}.${key}`;
     const near = other ? [{atMost: {path: at("distance"), value: Number(feet)}}, ...(sees ? [{equals: {path: at("sees"), value: true}}] : []),
