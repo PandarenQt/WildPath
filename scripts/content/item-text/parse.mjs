@@ -27,6 +27,23 @@ export const W = Object.freeze({
   THING: String.raw`(?:this|the|it|these|them|your)(?: (?!\b(?:in|that|as|and|or|to|for|with|while)\b)[\w'-]+){0,3}?`
 });
 
+const KINDS = new Set(("item weapon armor shield sword longsword shortsword greatsword rapier scimitar blade dagger axe battleaxe greataxe handaxe hammer warhammer maul mace club flail morningstar whip staff quarterstaff "
+  + "spear pike glaive halberd lance trident bident scythe sickle bow longbow shortbow crossbow sling pistol musket rod wand orb ring necklace amulet pendant medallion talisman charm brooch pin bracelet bracer armband gauntlet glove "
+  + "belt sash boot shoe slipper greave cloak cape mantle robe garment shirt vest apron helm helmet hat cap hood crown circlet headband mask goggle glasse earring cuff bag backpack book tome instrument lantern lamp pauldron brace").split(" "));
+/** Words of make and look: never a state the item is only sometimes in. */
+const MADE_OF = /^(?:magic(?:al)?|black|white|gold(?:en)?|silver|platinum|brass|bronze|iron|steel|metal|wooden|leather|ear)$/i;
+const singular = word => word.toLowerCase().replace(/'s?$/, "").replace(/s$/, "");
+const NAMED_LAST = new RegExp(`\\b(${W.THING})\\W*$`, "i");
+/**
+ * Whether the thing a wearing phrase ends in ("while holding the magic sword") is the item called `name` as it always is: a
+ * pronoun, its kind, its make or words of its name. Any other word may be a state, a part or a second thing ("the lit torch").
+ */
+export function isItself(phrase, name) {
+  const [own, ...more] = NAMED_LAST.exec(phrase)?.[1].split(" ") ?? [];
+  const named = new Set(String(name ?? "").split(/[^\p{L}']+/u).filter(Boolean).map(singular));
+  return Boolean(own) && more.every(word => named.has(singular(word)) || (!/^your$/i.test(own) && (MADE_OF.test(word) || KINDS.has(singular(word)))));
+}
+
 /** Plain words of an item's HTML: straight quotes, one space between words. */
 export const plain = html => words(String(html ?? "").replace(/<br[^>]*>|<\/h\d>/g, " ").replaceAll("&nbsp;", " ").replace(/[“”]/g, "\""));
 

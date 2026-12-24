@@ -339,6 +339,15 @@ something out. The note stays on its own Action (and the gear), and the item's u
 clause, names the words it leaves in `rest`, or refuses. It matches whole sentences and reads any item's text, never one
 item by name.
 
+The passive readers (2026-12-24) also take a sentence of several benefits apart: each part must be a benefit of its own, a
+situation the engine has a fact for (no armor, no shield, not incapacitated, underwater) becomes the rules' predicate, a
+rarity list gives the item's own rarity its number, and any other limit refuses the whole. A bonus the converted data holds
+with another value or condition, or a Speed or sense it holds otherwise, is left by hand. "While holding the X" is left
+out only when X is the item: a pronoun, its kind, its make or a word of its name; any other X may be a state or a second
+thing. A later sentence that may take a benefit back ("However, ...", "in this way", "The cloak doesn't work ...") keeps the
+whole by hand, and so do words after the last of several benefits that may be about them all. What a part leaves is noted. Not expressible yet: a critical range of one weapon only, a critical hit
+turned into a normal one, resistance to nonmagical damage only, checks that rely on one sense, saves against poison.
+
 ```
 node scripts/content/item-text-census.mjs <converted module | JSON list | extracted folder>... [--show <reader id>] [--unread <passive|triggered|activated>] [--limit <n>] [--clauses]
 ```
