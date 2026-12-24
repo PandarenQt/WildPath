@@ -56,7 +56,7 @@ test("a held die is a cast choice: added to the spell's damage (its first part's
   const added = configured(SPELL, "add");
   const part = ({id, expression, damageType, provenance, metadata}) => ({id, expression, ...(damageType ? {damageType, provenance} : {}), metadata});
   assert.deepEqual(part(added.damage.at(-1)), {id: "held-die:inspired", expression: {type: "dice", number: 1, faces: 8}, damageType: "cold",
-    provenance: "additional", metadata: {oneTarget: true, sourceName: "Inspired"}});
+    provenance: "additional", metadata: {oneTarget: true, followsAttackType: true, sourceName: "Inspired"}});
   assert.ok(added.tags.includes("spent-effect:inspired"), "its tag spends the effect as the cast completes");
   const plain = configured(SPELL, "none");
   assert.deepEqual([plain.damage.length, plain.tags.includes("spent-effect:inspired")], [2, false], "None: nothing added, nothing spent");
