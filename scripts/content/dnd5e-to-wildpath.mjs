@@ -3034,6 +3034,19 @@ const IMMUNITY_MAP = Object.freeze({...CONDITION_MAP, surprised: "surprised", bl
 export const immuneConditions = ids => ids.map(id => IMMUNITY_MAP[id]).filter(Boolean);
 const ACTIVATION_COST = Object.freeze({action: "action", bonus: "bonus-action", reaction: "reaction", legendary: "legendary-action",
   lair: "lair-action"});
+/**
+ * A source document with activation types dnd5e doesn't have put right, in place (The Griffon's Saddlebag's modules):
+ * "bonus action" is `bonus`, and an attack's "active" is an `action`, else its attacks would cost nothing. Any other
+ * "active" stays, noted for by hand: its words may say an action, a bonus action or neither.
+ */
+export function withKnownActivations(document) {
+  for ( const item of [document, ...(document.items ?? [])] ) for ( const activity of Object.values(item.system?.activities ?? {}) ) {
+    const type = activity.activation?.type;
+    if ( type === "bonus action" ) activity.activation.type = "bonus";
+    else if ( (type === "active") && (activity.type === "attack") ) activity.activation.type = "action";
+  }
+  return document;
+}
 const RECOVERY = Object.freeze({lr: "longRest", sr: "shortRest", day: "longRest", dawn: "longRest", dusk: "longRest", turn: "turn", turnStart: "turn",
   round: "turn"});
 /** A full refill its text gives ("you regain all expended uses of it when you finish a Short or Long Rest"), its rest the
@@ -11762,7 +11775,8 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
     if ( (from > (Number(level) || 0)) && (counts[index] !== null) ) counts[index] = {type: "table", key: {type: "context", path: "castLevel"},
       rows: {[from]: (typeof counts[index] === "object") ? counts[index] : {type: "constant", value: counts[index]}}, default: {type: "constant", value: 0}};
   }
-  if ( counts.some(count => (count === null) || (Number.isInteger(count) && (count < 1))) ) {
+  // More than 20 is more than one summon may bring (action-definitions.mjs): Arborguard Shield's 24 trees.
+  if ( counts.some(count => (count === null) || (Number.isInteger(count) && ((count < 1) || (count > 20)))) ) {
     notes.push(`summon: a count of "${profiles.map(({profile}) => profile.count).join(", ")}" is not converted`);
     return null;
   }
@@ -14660,7 +14674,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const toggled = ((activity.type === "utility") && (document.type === "feat") && (pick(activity, system, "target").affects?.type === "self")
     && ((document.effects ?? []).length === 1) && document.effects[0].transfer && document.effects[0].disabled) ? [{_id: document.effects[0]._id}] : [];
   const meant = (document.effects ?? []).filter(effect => effect.name === EFFECT_ERRATA[`${identifierOf(document)}/${activity.name}`]);
-  const references = meant.length ? meant.map(effect => ({_id: effect._id})) : activity.effects?.length ? activity.effects : (effectsByHand(document, activity)
+  // A link to an effect the document no longer has (a Griffon's Saddlebag Blizzard Sphere's) is none: its words decide.
+  const linked = (activity.effects ?? []).filter(ref => (document.effects ?? []).some(effect => effect._id === ref._id));
+  const references = meant.length ? meant.map(effect => ({_id: effect._id})) : linked.length ? linked : (effectsByHand(document, activity)
     ? (document.effects ?? []).filter(effect => !effect.transfer).map(effect => ({_id: effect._id})) : toggled);
   const byHand = effectsByHand(document, activity);
   // A grapple's or restraint's escape (holdMetadata): its DC, from its Escape Check activity, "(escape DC 13)" or the check

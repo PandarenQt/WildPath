@@ -238,6 +238,21 @@ were read back live (level-up choices, Elemental Adept, Rune Knight).
 Each package was read back with the Foundry CLI, and every art path resolves on disk. They have not been opened
 in Foundry yet; that waits for the next world launch.
 
+**The Griffon's Saddlebag, Books One and Two (2026-12-24).** The publisher's own dnd5e modules (3.0.1 and 3.0.2, 2014
+rules), converted the same way; the books' own files name their install links.
+
+| Package | Items: automated / manual / features / gear | Creatures |
+| --- | --- | --- |
+| Book One | 1187 / 299 / 37 / 214 | 12 |
+| Book Two | 1233 / 430 / 41 / 366 | 24 |
+
+- Their data uses activation types dnd5e doesn't have: an attack's "active" is read as an action and "bonus action" as a
+  bonus action (`withKnownActivations`); any other "active" is noted for by hand. Many effects are written for midi-qol
+  and not converted.
+- A link to an effect the document no longer has is none, and a summon of more than 20 is by hand.
+- Read back with the Foundry CLI, not opened in Foundry yet. The vehicles are not converted.
+- Books Three and Four are here only as PDFs of their magic items, which this converter can't read.
+
 ### Common monster traits (G5)
 
 A feature is matched by its dnd5e identifier (or its name) and gets the rules of that trait:

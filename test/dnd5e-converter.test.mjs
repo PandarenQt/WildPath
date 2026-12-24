@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, moveAreaDefinition, isSrd2024, nameIndex,
+import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, withKnownActivations, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, moveAreaDefinition, isSrd2024, nameIndex,
   blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, endsOnDamageOf, failureByMargin, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
@@ -7557,4 +7557,32 @@ test("a stat block's AC: an unarmored calculation is its own formula, a flat AC 
   const custom = convertActor(block({calc: "custom", formula: "12"}));
   assert.equal(custom.actor.system.defenses.ac.value, 13);
   assert.ok(custom.notes.includes("AC: \"custom\" worked out as worn armor"));
+});
+
+test("an activity's link to an effect the document no longer has is none: its words decide", () => {
+  const orb = {_id: "testOrb000000001", name: "Test Orb", type: "consumable", effects: [], system: {source: SRD,
+    description: {value: "<p>On a failed save, a creature takes 4d8 cold damage and its speed is halved until the start of its next turn.</p>"},
+    activities: {a: activity("save", {effects: [{_id: "goneEffect000001"}], save: {ability: ["con"], dc: {calculation: "", formula: "15"}},
+      damage: {onSave: "half", parts: [{number: 4, denomination: 8, bonus: "", types: ["cold"]}]}})}}};
+  const linked = convertItem(structuredClone(orb));
+  orb.system.activities.a.effects = [];
+  assert.deepEqual(linked, convertItem(orb));
+});
+
+test("activation types dnd5e doesn't have: an attack's \"active\" is an action, \"bonus action\" a bonus action", () => {
+  const costs = (type, kind) => withKnownActivations({system: {activities: {a: activity(kind, {activation: {type}})}}}).system.activities.a.activation.type;
+  assert.equal(costs("active", "attack"), "action");
+  assert.equal(costs("bonus action", "cast"), "bonus");
+  assert.equal(costs("active", "utility"), "active", "its words may say anything: noted for by hand");
+  const creature = withKnownActivations({items: [{system: {activities: {a: activity("attack", {activation: {type: "active"}})}}}]});
+  assert.equal(creature.items[0].system.activities.a.activation.type, "action", "a stat block's own Items");
+});
+
+test("a summon of more than 20 creatures, more than an Action may bring, is by hand", () => {
+  const grove = count => convertItem({_id: "testGrove0000001", name: "Test Grove", type: "spell", effects: [], system: {source: SRD, level: 3,
+    activities: {a: activity("summon", {profiles: [{_id: "p", count, uuid: "Compendium.x.creatures.Actor.tree000000000001"}]})}}},
+  {creatures: {tree000000000001: "Compendium.y.creatures.Actor.tree000000000001"}}).items[0];
+  assert.equal(grove("20").system.definition.summon.count, 20);
+  assert.equal(grove("24").system.definition.summon, undefined);
+  assert.ok(grove("24").flags.wildpath.conversion.notes.includes('summon: a count of "24" is not converted'));
 });

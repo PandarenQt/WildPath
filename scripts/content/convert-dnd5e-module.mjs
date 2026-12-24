@@ -4,7 +4,7 @@ import {join, resolve} from "node:path";
 import {contentStamp} from "./content-stamp.mjs";
 import {extractPack} from "@foundryvtt/foundryvtt-cli";
 import {spellListsOf, convertTable, PROGRESSION_TYPES, baseWeapons, censusNotes, creatureFormsOf, convertActor, convertFacility, convertItem, convertProgression, isSrd2024, mapGrantItems, nameIndex, scaleTables,
-  withRedirects} from "./dnd5e-to-wildpath.mjs";
+  withKnownActivations, withRedirects} from "./dnd5e-to-wildpath.mjs";
 import {readPack} from "./packs.mjs";
 import {censusDocuments} from "../../module/helpers/conversion-notes.mjs";
 import {insideRepository, writeLocalModule} from "./local-module.mjs";
@@ -40,7 +40,7 @@ for ( const pack of manifest.packs ?? [] ) {
   cpSync(join(source, pack.path), join(work, "db", pack.name), {recursive: true});
   await extractPack(join(work, "db", pack.name), join(extracted, pack.name), {log: false});
 }
-const documents = pack => readPack(extracted, pack.name);
+const documents = pack => readPack(extracted, pack.name).map(withKnownActivations);
 const srd = option("--srd");
 const all = (manifest.packs ?? []).flatMap(documents);
 const srdDocuments = srd ? ["classes24", "spells24", "equipment24", "feats24", "origins24", "actors24", "content24"].flatMap(pack => readPack(srd, pack)) : [];
