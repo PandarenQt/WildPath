@@ -145,7 +145,7 @@ through the real runtime on a marked Scene with two unlinked Tokens, with the in
 `buildFoundryActionUseIntent` from the real `core.messageMode` setting, and checks exactly one chat
 card per resolution: `public` (authored by the initiator, attack roll attached and equal to the
 validated total, target named by its Token and never by the base Actor), `gm` (whispered to the GMs,
-no rolls) and `blind` (blind, no rolls). It restores the setting and deletes its cards. Core 14.369
+with its rolls: only GMs read it) and `blind` (blind, with its rolls). It restores the setting and deletes its cards. Core 14.369
 logs `Cannot set properties of null (setting 'hidden')` from `ChatLog#postNotification` whenever a
 chat message is deleted while the chat sidebar is collapsed (plain core messages reproduce it); this
 is not a WildPath failure.

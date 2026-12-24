@@ -184,10 +184,7 @@ export function normalizeRuleElementType(type) {
 
 export function normalizeRuleElementDefinition(data={}, {source=null, index=0}={}) {
   const raw = isPlainObject(data) ? data : {};
-  const payload = clonePlain({
-    ...clonePlain(raw.data ?? {}),
-    ...directPayload(raw)
-  });
+  const payload = clonePlain({...(raw.data ?? {}), ...directPayload(raw)});
   const type = normalizeRuleElementType(raw.type ?? raw.key ?? raw.rule ?? payload.type ?? payload.key);
   const id = raw.id ?? raw.slug ?? payload.id ?? (type ? `${type}:${index}` : `RuleElement:${index}`);
   return {
@@ -209,6 +206,11 @@ export function normalizeRuleElementDefinition(data={}, {source=null, index=0}={
 /* -------------------------------------------- */
 
 export function validateRuleElementDefinition(definition={}, {source=null, index=0}={}) {
+  return validateDefinition(definition, source, () => normalizeRuleElementDefinition(definition, {source, index}));
+}
+
+/** `normalize` gives the definition normalized: one that already is passes itself, so it is not copied again. */
+function validateDefinition(definition, source, normalize) {
   if ( !isPlainObject(definition) ) {
     return validationFailure("RuleElement definition must be a plain object.", "ruleElement");
   }
@@ -224,7 +226,7 @@ export function validateRuleElementDefinition(definition={}, {source=null, index
     return validationFailure("RuleElement schemaVersion must be a positive integer.", "schemaVersion");
   }
 
-  const ruleElement = normalizeRuleElementDefinition(definition, {source, index});
+  const ruleElement = normalize();
   if ( !ruleElement.type ) return validationFailure("RuleElement requires a type.", "type", ruleElement);
   if ( normalizeSchemaVersion(ruleElement.schemaVersion) == null ) {
     return validationFailure("RuleElement schemaVersion must be a positive integer.", "schemaVersion", ruleElement);
@@ -285,7 +287,10 @@ export function evaluateRuleElement(definition, context={}, {
   index=0
 }={}) {
   const validation = validateRuleElementDefinition(definition, {source, index});
-  const ruleElement = normalizeRuleElementDefinition(definition, {source, index});
+  return evaluateValidated(validation, validation.ruleElement ?? normalizeRuleElementDefinition(definition, {source, index}), context, registry);
+}
+
+function evaluateValidated(validation, ruleElement, context, registry) {
   if ( !validation.ok ) return ruleElementFailure(ruleElement, validation.code, validation.reason, null, validation);
   if ( !ruleElement.type ) return ruleElementFailure(ruleElement, RULE_ELEMENT_CODES.INVALID, "RuleElement requires a type.");
   if ( !ruleElement.enabled ) return ruleElementSkipped(ruleElement, RULE_ELEMENT_CODES.DISABLED, RULE_ELEMENT_TRACE_STATUS.DISABLED);
@@ -350,7 +355,8 @@ export function collectRuleElementContributions({
   const failures = [];
 
   for ( const ruleElement of normalized ) {
-    const result = evaluateRuleElement(ruleElement, {ruleElements: normalized, ...context}, {registry, source});
+    const result = evaluateValidated(validateDefinition(ruleElement, source, () => ruleElement), ruleElement,
+      {ruleElements: normalized, ...context}, registry);
     traces.push(result.trace);
     if ( !result.ok ) {
       failures.push(result);
@@ -447,7 +453,10 @@ export function suppressionsFromRuleElements(owners=[], context={}) {
 
 /** The auras (`Aura`) a creature's owners give it: each grants its rules to creatures within its radius. */
 export function aurasFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions.auras);
+  // Only its Aura rules are evaluated: every creature reads the auras of all those around it.
+  const isAura = rule => normalizeRuleElementType(rule?.type ?? rule?.key ?? rule?.rule) === RULE_ELEMENT_TYPES.AURA;
+  return owners.flatMap(({ruleElements=[], source=null}) =>
+    collectRuleElementContributions({ruleElements: collectionContents(ruleElements).filter(isAura), context, source}).contributions.auras);
 }
 
 /** What a creature's owners give the creatures it summons (`SummonRules`), for the summoning Action's `context.tags`. */

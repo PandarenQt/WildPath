@@ -70,21 +70,21 @@ export function registerActionResultTests(quench) {
         assert.include(card.content,game.i18n.localize("WILDPATH.CHAT.Outcome.Hit"));
       });
 
-      it("a gm-mode Action whispers its card to the GMs without rolls", async function () {
+      it("a GM's gm-mode Action whispers its card to the GMs with its rolls", async function () {
         const {cards} = await useAction({mode:"gm",ac:100});
         assert.equal(cards.length,1);
         assert.deepEqual([...cards[0].whisper].sort(),gmIds());
         assert.equal(cards[0].blind,false);
-        assert.equal(cards[0].rolls.length,0,"a gm-only roll is never attached to the card");
+        assert.equal(cards[0].rolls.length,1,"a card only GMs read shows its rolls");
         assert.include(cards[0].content,game.i18n.localize("WILDPATH.CHAT.Outcome.Miss"));
       });
 
-      it("a blind Action posts a blind card to the GMs without rolls", async function () {
+      it("a blind Action posts a blind card to the GMs with its rolls", async function () {
         const {cards} = await useAction({mode:"blind"});
         assert.equal(cards.length,1);
         assert.deepEqual([...cards[0].whisper].sort(),gmIds());
         assert.equal(cards[0].blind,true);
-        assert.equal(cards[0].rolls.length,0);
+        assert.equal(cards[0].rolls.length,1,"a blind card is hidden from its author, so only GMs read it");
       });
     });
   }, {displayName:"WILDPATH: Action Results",preSelected:false});

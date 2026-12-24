@@ -282,7 +282,8 @@ export function registerCombatTests(quench) {
 
       it("2024 Incapacitated: initiative at disadvantage, concentration ends, and Unconscious brings Prone", async function () {
         const enc = await encounter({name:"incapacitated caster"});
-        const ally = await fixtures.createActor({name:"blessed ally"});
+        // On a Token: a world Actor whose Tokens are unlinked is only their template, and sustains or bears nothing.
+        const ally = (await fixtures.createToken(enc.scene,await fixtures.createActor({name:"blessed ally"}),{name:"blessed ally",x:300})).actor;
         const blessing = await fixtures.createEffect(ally,{name:"blessing"});
         await blessing.update({"flags.wildpath.conditionEffect.concentration.sourceRef":`token:${enc.token.id}`});
         await enc.actor.toggleCondition("stunned");

@@ -590,3 +590,18 @@ test("an ExtraDamage's damageTypes are the types its attacker picks from, the fi
   assert.equal(empty.code, RULE_ELEMENT_CODES.INVALID);
   assert.match(empty.reason, /damageTypes must list damage types/);
 });
+
+test("auras are read from Aura rules only, whatever name their type goes by, and a rule is read once per collection", async () => {
+  const {aurasFromRuleElements, collectRuleElementContributions} = await import("../module/helpers/rule-elements.mjs");
+  const granted = [{schemaVersion: 1, id: "brave", type: "ConditionImmunity", data: {conditions: ["frightened"]}}];
+  let reads = 0;
+  const other = {schemaVersion: 1, id: "other", type: "Modifier", data: {domains: ["save"], get value() { reads++; return 1; }}};
+  const auras = aurasFromRuleElements([{ruleElements: [other, {id: "a", type: "Aura", data: {radius: 10, affects: "allies", ruleElements: granted}},
+    {id: "b", key: "aura", radius: 5, affects: "allies", ruleElements: granted}], source: null}]);
+  assert.deepEqual(auras.map(aura => [aura.id, aura.radius]), [["a", 10], ["b", 5]]);
+  assert.equal(reads, 0, "another rule is never evaluated for them");
+  assert.equal(collectRuleElementContributions({ruleElements: [other]}).ok, true);
+  assert.equal(reads, 1, "copied once, not once more to validate it");
+  assert.equal(collectRuleElementContributions({ruleElements: [{...other, data: {domains: ["save"], value: 1, predicate: {nonsense: 1}}}]}).ok, false,
+    "a rule read this way is still validated");
+});
