@@ -491,6 +491,8 @@
           {{#unless row.isCondition}}
           <label class="checkbox"><input type="checkbox" name="wildpath.builder.effects.{{@index}}.separate" {{checked row.separate}}>
             {{localize "WILDPATH.BUILDER.Effects.Separate"}}</label>
+          <label class="checkbox" data-tooltip="WILDPATH.BUILDER.Effects.ToggleHint"><input type="checkbox" name="wildpath.builder.effects.{{@index}}.toggle" {{checked row.toggle}}>
+            {{localize "WILDPATH.BUILDER.Effects.Toggle"}}</label>
           {{/unless}}
           <label>{{localize "WILDPATH.BUILDER.Effects.Tags"}}
             <input type="text" name="wildpath.builder.effects.{{@index}}.tags" value="{{row.tags}}" placeholder="curse"></label>

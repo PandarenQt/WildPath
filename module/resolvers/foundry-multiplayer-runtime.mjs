@@ -103,6 +103,7 @@ import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {completedTargetRefs, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
+import {attackEventTags} from "./action-pipeline-resolver.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed} from "../helpers/effect-sources.mjs";
@@ -211,6 +212,9 @@ export function registerFoundryV14MultiplayerResolution({
       // goes on meanwhile.
       raiseActionPoolChanges({resolutionId, state}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
         ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
+      // Nor its `creature.dropped` Triggers, for what its own damage dropped.
+      reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, await dying.droppedBy({state}),
+        {automation, fromUuid: globalThis.fromUuid ?? (() => null)}).catch(error => logger.warn("Wild Path | A drop trigger failed", error));
       // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
       await releaseHeldSpell({options: {actor}, state});
     },
@@ -231,6 +235,8 @@ export function registerFoundryV14MultiplayerResolution({
       await areas.create(event);
       await areas.afterResolution(event);
       const killed = await dying.afterResolution(event);
+      // Who it dropped to 0 Hit Points, any rescue settled; read now, as a dead creature's Token may leave below.
+      const dropped = await dying.droppedBy(event);
       await applyActionTransformation(event, {logger});
       await grantChosenItems(event);
       // Each carries the lasting area its summon gives it (summon.area: Flaming Sphere's flames).
@@ -286,6 +292,9 @@ export function registerFoundryV14MultiplayerResolution({
       // Its item rows (an Item destroyed or dropped), once every step above has read the Items as they were, before the
       // Triggers below start.
       await applyItemOutcomes(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
+      // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.
+      reportDropped(event, dropped, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
+        .catch(error => logger.warn("Wild Path | A drop trigger failed", error));
       // Then the Actions its drawn options use and its creature's own Triggers, not awaited; its creature is held until
       // those Actions have run (`holdUntil`).
       return actionCompletedFollowUps(event, {automation, fromUuid: globalThis.fromUuid ?? (() => null),
@@ -1673,10 +1682,11 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       endedNames.push(token.hidden ? null : token.name);
       continue;
     }
-    const actor = token?.actor;
+    // Its own user, using it without a Token on the scene.
+    const actor = token?.actor ?? ((!target?.tokenId && caster?.id && (target?.actorId === caster.id)) ? caster : null);
     if ( !actor?.effects ) continue;
     // `fromSource`: only what its own user gave this creature (a holder letting go); each group is still ended whole.
-    const own = ends.fromSource ? new Set(effectsFrom(actor, source?.actor, game, {disabled: true}).map(effect => effect.id)) : null;
+    const own = ends.fromSource ? new Set(effectsFrom(actor, source?.actor ?? ((actor === caster) ? caster : null), game, {disabled: true}).map(effect => effect.id)) : null;
     const effects = [...actor.effects].filter(effect => !own || own.has(effect.id));
     const ids = [];
     for ( const effect of effects ) {
@@ -2096,6 +2106,27 @@ export async function reportActionCompleted({resolutionId, options, state, used=
   // A completed cast is a cast too: its "when you cast" Triggers (`action.cast`) before its "after you cast" ones.
   const cast = tags.includes("cast") ? await automation.dispatch("action.cast", event) : [];
   return [...ran, ...cast, ...await automation.dispatch("action.completed", event)];
+}
+
+/**
+ * `creature.dropped` on the creature whose Action (whoever started it: a user, a Trigger, its lasting area, a reaction)
+ * reduced others to 0 Hit Points (`dropped`, the dying adapter's droppedBy), one after another, each keyed by this
+ * resolution and that creature, so never twice for it; never for dropping itself. Tagged as the Action is and as its
+ * attack's events are (`melee`, `weapon:<id>`, `critical`), a rider on its own hit as that hit too.
+ */
+export async function reportDropped({resolutionId, options, state, initiatorUserId=null}={}, dropped=[], {automation,
+  fromUuid=globalThis.fromUuid}={}) {
+  const actor = options?.actor ?? null;
+  const others = dropped.filter(creature => creature.actorRef !== actor?.uuid);
+  if ( !actor || !automation || !others.length ) return [];
+  const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
+  const hit = state?.sourceEvent;
+  const riding = ["attack.hit", "damage.applied"].includes(hit?.type) && Boolean(hit.source?.tokenId) && (hit.source.tokenId === state?.source?.tokenId);
+  const tags = [...new Set([...actionCompletedEvent({state}).tags, ...attackEventTags(state, state?.input ?? {}), ...(riding ? hit.tags ?? [] : [])])];
+  const raised = [];
+  for ( const {actorRef, actorId, tokenId, data} of others ) raised.push(...await automation.dispatch(AUTOMATION_EVENT_TYPES.CREATURE_DROPPED,
+    {actor, token, tags, targets: [{actorId, tokenId}], data, key: `${resolutionId ?? state?.id ?? ""}:dropped:${actorRef}`, initiatorUserId}));
+  return raised;
 }
 
 /**

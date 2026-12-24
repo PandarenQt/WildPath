@@ -262,6 +262,14 @@ debuff with its own rules.
   beside its own status while it lasts, so a predicate's `hasCondition` sees them. Applied again with other statuses,
   as with other rules, it replaces the old copy. A choice adds them with `add-to-effect` (action-configuration.md):
   Rage of the Wilds' `rage-eagle` on Rage's `raging`.
+- **Used again, it ends (2026-12-24).** `toggle: true` on a custom effect its Action's user gets (a `self` target, or
+  `appliesTo: "source"`; validation refuses it elsewhere): while the user bears that effect from itself, the Action is
+  read as another one (`withToggledOff`, in `actionDefinitionFromItem`) that only ends it, with every other effect the
+  same use gave (`ends: {statuses, fromSource: true}`). It costs the Action, Bonus Action or other economy part of its
+  costs, never a pool, and asks none of its choices. The action bar, the prompts, the authority and the pipeline all
+  read the Action there, so they agree. It is no cast (`metadata.followUp`); its `requires` and tags still apply. On an
+  Action Item only: a Trigger's inline Action gives the effect again. shortcut: a lasting area, summon or transformation
+  the same Action made stays.
 - **One copy per giver (2026-11-21).** A custom effect with `replacesEarlier: true` replaces its giver's earlier copies.
   When an Action that gives it completes and gave a new copy to at least one creature, the runtime's afterCompleted
   (`endReplacedEffects`) ends every other enabled copy that the Action's user gave, on any creature in the world: its

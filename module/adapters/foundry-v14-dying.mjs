@@ -7,6 +7,7 @@ import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.
 import { creatureToken, creatureTokens } from "./foundry-v14-creature-tokens.mjs";
 import { effectsFrom, endsOn, itemCounts } from "../helpers/effect-sources.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
+import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
@@ -479,6 +480,35 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         return killed;
     }
     /**
+     * The creatures a completed Action's damage took from above 0 Hit Points to 0 and that lie there now, each once: one
+     * kept up (Relentless Endurance, Death Ward) has Hit Points again. Read after afterResolution, which settles a
+     * rescue and a death, and before a dead creature's Token leaves.
+     * shortcut: a possessed body dropped (dropForm) counts for nobody, as its creature has its own Hit Points back; add
+     * the body here if a table needs it.
+     */
+    async function droppedBy({ options, state }) {
+        const dropped = new Map();
+        if (!isActiveGM())
+            return [];
+        for (const entry of state?.mutationPlans ?? []) {
+            const change = (entry.plan ?? entry);
+            if (!DAMAGE.has(String(entry.type)) || !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0))
+                continue;
+            const target = mutationTargetIdentity((entry.target ?? entry.plan?.target ?? {}));
+            // A reaction's own damage comes without the Actors it was planned on.
+            const actor = (lookupActor(options?.targetActors, target, entry, { selectValue: value => value?.actor ?? value })
+                ?? (target.actorRef ? await fromUuid(String(target.actorRef)) : null));
+            if (!actor?.uuid || dropped.has(actor.uuid) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
+                continue;
+            const token = creatureToken(actor, game);
+            const details = actor.system.details;
+            dropped.set(actor.uuid, { actorRef: actor.uuid, actorId: actor.id, tokenId: target.tokenId ?? token?.id ?? null,
+                data: { killed: isDead(actor), targetType: details?.type || null, size: token ? foundryTokenCreatureSize(token) : null,
+                    challenge: details?.threat ?? null } });
+        }
+        return [...dropped.values()];
+    }
+    /**
      * A `stabilize` Action (2024: Spare the Dying, or an ally's DC 10 Medicine check) makes each dying target stable:
      * three successes, no failures. A failed check withholds it, as it withholds the Action's effects.
      */
@@ -610,5 +640,5 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (await apply(actor, { die: true }))
             await settle(actor);
     }
-    return { afterResolution, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
+    return { afterResolution, droppedBy, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
 }

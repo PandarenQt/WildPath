@@ -37,6 +37,8 @@ export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   longRest: {event: "rest.completed", kind: "automation", rest: "longRest", who: ["owner"]},
   anyRest: {event: "rest.completed", kind: "automation", who: ["owner"]},
   dies: {event: "creature.died", kind: "automation", who: ["others", "enemies"]},
+  // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
+  drops: {event: "creature.dropped", kind: "automation", match: {}, attack: true, who: AROUND},
   poolEmpty: {event: "pool.changed", kind: "automation", pool: true, who: AROUND},
   // Only an effect's own ending: offered on an effect's rules alone.
   ended: {event: "effect.ended", kind: "automation", who: AROUND},

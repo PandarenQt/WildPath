@@ -136,7 +136,8 @@ A `Trigger` RuleElement is a rule row (`module/helpers/trigger-builder.mts`), in
 A new one starts as "when you hit, 1d6 fire damage to the target".
 
 - **When:** you hit, you score a Critical Hit, you are hit, a creature damages you, you take damage (of chosen types),
-  your turn starts or ends, you roll Initiative, you finish a rest, you die, a pool of yours is emptied, every N rounds,
+  your turn starts or ends, you roll Initiative, you finish a rest, you die, you reduce a
+  creature to 0 Hit Points (with any attack or one kind; "spell" is any spell there), a pool of yours is emptied, every N rounds,
   minutes, hours or days; and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.
 - **Only if:** the "while" select. A reaction can test only a status of its own (`whileStatus`).
 - **Ask first**, or always. **Once a turn** is offered on the attack and damage reactions, the only ones that read it.
@@ -591,6 +592,7 @@ does `gap-census.mjs`. The Builder now has fields for:
 - **When it can be used** (`requires`): while the user has a condition (and not on the turn it began), on the user's turn,
   where the user can hide. Any other predicate stays Advanced.
 - **Refills:** a number or a formula without dice, and "not usable while it is full".
+- **Using it again ends it** (`toggle`), on a custom effect of the user's.
 - **Charges the user chooses to spend:** a pool, from N to M. It is one `option` choice whose options each cost that many
   (`add-cost`). Each charge above the least can add dice to the first damage or healing row, targets, or feet of area.
 - **Spell slots:** the same four scalings, and "cast without a slot, at level N", which writes the `fromCast` choice the

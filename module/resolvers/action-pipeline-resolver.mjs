@@ -718,7 +718,7 @@ function attackKindTags(state, input) {
  * `input.attack.enchantments`), all from actionCombatStatistics. An Action with no attack roll gives only its extras'
  * and riders' tags.
  */
-function attackEventTags(state, input) {
+export function attackEventTags(state, input) {
   const hits = state.results?.attackResolution?.hits ?? [];
   return [...attackKindTags(state, input), hits.length ? "hit" : null,
     input.attack?.weaponId ? `weapon:${input.attack.weaponId}` : null,

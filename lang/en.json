@@ -1031,6 +1031,7 @@
           "longRest": "you finish a Long Rest",
           "anyRest": "you finish a Short or Long Rest",
           "dies": "you die",
+          "drops": "you reduce a creature to 0 Hit Points",
           "poolEmpty": "a pool of yours is emptied:",
           "ended": "this effect ends",
           "every": "time passes: every"
@@ -1463,6 +1464,8 @@
         "EndsWhen": "Ends early when",
         "RepeatOnDamage": "Save again when it takes damage",
         "Separate": "Several add up",
+        "Toggle": "Using it again ends it",
+        "ToggleHint": "Only for an effect on the user. Ending it costs the action, but no resources.",
         "Tags": "Tags"
       },
       "Units": {

@@ -788,6 +788,19 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   last charge on 15 wands, staves and rods and on the Scarab and both Talismans, and the Staff of the Magi's overfill;
   since 2026-12-06 also the last charge's `nonmagical` and `recharge` rows (Staff of Power, the Magi, Striking, the
   Woodlands, the Ring of Three Wishes).
+- `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
+  Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
+  `{killed, targetType, size, challenge}`: whether it died rather than fell Unconscious, its creature type, its Token's
+  size and its Challenge Rating (null when it has none). Its tags are the Action's (`spell`, `id:<definition id>`) and
+  its attack's (`melee`, `weapon:<id>`, `critical`: `attackEventTags`); extra damage riding the creature's own hit has
+  that hit's tags too. The dropped creature is its first target. The dying adapter's `droppedBy` reads the committed
+  damage plans after `afterResolution`, so a creature kept up (Relentless Endurance, Death Ward) has Hit Points again
+  and did not drop. `reportDropped` dispatches on the active GM after the deaths settle, not awaited, keyed
+  `<resolution id>:dropped:<creature uuid>`. Example: `{event: "creature.dropped", match: {tagsAll: ["weapon:<id>"]},
+  predicate: {equals: {path: "event.data.killed", value: true}}, action: {restores: [...]}}`.
+  Not raised: for a creature dropping itself; for damage no Action of the causer deals (a condition's at turn start, a
+  fall, a repeated save's, which runs as the creature it hurts); for a Dead condition given without damage; for a
+  possessed body. shortcut: a reaction's own damage does not run the dying rules, so its `killed` is false.
 
 **Identical Triggers count once (wave E B23, S11).** Of several Items of one creature answering an event with a Trigger of
 the same rule id and the same `data` (an Item's Trigger copied onto each of its Action Items, as its pool's GrantResource

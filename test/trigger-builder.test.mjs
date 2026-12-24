@@ -116,6 +116,7 @@ test("the other moments run through the automation dispatcher, only on their own
   const raised = {damaged: ["damage.taken", {damageTaken: {fire: true}}], turnStart: ["turn.started"], turnEnd: ["turn.ended"],
     initiative: ["initiative.rolled"], shortRest: ["rest.completed", {restType: "shortRest"}], longRest: ["rest.completed", {restType: "longRest"}],
     anyRest: ["rest.completed", {restType: "longRest"}], poolEmpty: ["pool.changed", {resourceId: "embers", from: 1, to: 0}],
+    drops: ["creature.dropped", {killed: true}],
     ended: ["effect.ended"], every: ["time.elapsed", {seconds: 1200}]};
   for ( const [moment, [type, data]] of Object.entries(raised) ) {
     const runs = await dispatched(when(moment, {every: "10", pool: "embers"}), type, data);

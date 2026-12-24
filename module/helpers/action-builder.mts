@@ -483,6 +483,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       repeatOnDamage: effect.repeatOnDamage === true,
       // Several of it add up instead of the newest replacing the last.
       separate: effect.stack === "separate",
+      // Used again while its user bears it, it ends.
+      toggle: effect.toggle === true,
       // What it is known by ("curse"), for an Action that ends such effects.
       tags: textOf(effect.metadata?.tags),
       name: effect.name ?? "",
@@ -981,7 +983,7 @@ const WRITERS = {
           Object.assign(effect, {type: "effect", name: effect.name || row.name || "Effect", ruleElements: effect.ruleElements ?? [],
             duration: effect.duration ?? {value: 1, units: "rounds"}});
         } else {
-          for ( const key of ["name", "slug", "img", "ruleElements", "duration", "endsWhen", "stack"] ) delete effect[key];
+          for ( const key of ["name", "slug", "img", "ruleElements", "duration", "endsWhen", "stack", "toggle"] ) delete effect[key];
           Object.assign(effect, {type: "condition", conditionId: row.conditionId || options.conditions?.[0] || "prone"});
         }
       }
@@ -1019,7 +1021,8 @@ const WRITERS = {
         else if ( field === "onFailedSave" ? isFailureOnly(effect.saveOutcomePolicy) : isSuccessOnly(effect.saveOutcomePolicy) ) delete effect.saveOutcomePolicy;
       }
       for ( const [field, key, content] of [["onUser", "appliesTo", "source"], ["repeatOnDamage", "repeatOnDamage", true], ["maxSize", "maxSize", row.maxSize],
-        ["separate", "stack", "separate"]] as const ) if ( changed(field) && ((field !== "separate") || (effect.type === "effect")) ) {
+        ["separate", "stack", "separate"], ["toggle", "toggle", true]] as const ) if ( changed(field)
+          && (!["separate", "toggle"].includes(field) || (effect.type === "effect")) ) {
         if ( row[field] ) effect[key] = content;
         else delete effect[key];
       }
@@ -1267,7 +1270,7 @@ const GAP_SPEC: GapSpec = {
   effects: [{id: true, type: (type: string) => gapIf(!["condition", "effect"].includes(type)), conditionId: true, levels: true, concentration: true,
     saveOutcomePolicy: (policy: unknown) => gapIf(!isFailureOnly(policy) && !isSuccessOnly(policy)), name: true, slug: true, img: true,
     duration: {value: true, units: true, expiry: true}, metadata: {escapeDC: (dc: unknown) => gapIf(dc === "save"), tags: true, endsWhen: endingGap}, repeatSave: true,
-    appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, endsWhen: endingGap,
+    appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, toggle: true, endsWhen: endingGap,
     ruleElements: (rules: unknown, {abilities}: BuilderOptions) => ruleGaps(rules, {abilities: abilities ?? null}).map(gap => `.${gap}`)}],
   // The spell slot choice is checked whole, below.
   configuration: true

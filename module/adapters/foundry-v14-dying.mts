@@ -7,6 +7,7 @@ import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mj
 import {creatureToken, creatureTokens} from "./foundry-v14-creature-tokens.mjs";
 import {effectsFrom, endsOn, itemCounts} from "../helpers/effect-sources.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
+import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 
 /**
  * Dying and death (maintainer decision, 2026-10-14: the 2024 rules, with Pathfinder 2e's conventions where they
@@ -19,6 +20,9 @@ import {combatTurnKey} from "../helpers/combat.mjs";
 type Data = Record<string, unknown>;
 export interface DeathSaves {successes: number; failures: number}
 export interface DurabilityChange {type?: string; from?: number; to?: number; max?: number; amount?: number; overflow?: number}
+/** A creature an Action reduced to 0 Hit Points: its refs and what `creature.dropped` tells of it (`event.data`). */
+export interface DroppedCreature {actorRef: string; actorId: string; tokenId: string | null;
+  data: {killed: boolean; targetType: string | null; size: string | null; challenge: number | null}}
 export interface DyingConsequence {die?: boolean; unconscious?: boolean; wake?: boolean; heal?: number; deathSaves?: DeathSaves;
   atZero?: boolean}
 
@@ -516,6 +520,33 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   }
 
   /**
+   * The creatures a completed Action's damage took from above 0 Hit Points to 0 and that lie there now, each once: one
+   * kept up (Relentless Endurance, Death Ward) has Hit Points again. Read after afterResolution, which settles a
+   * rescue and a death, and before a dead creature's Token leaves.
+   * shortcut: a possessed body dropped (dropForm) counts for nobody, as its creature has its own Hit Points back; add
+   * the body here if a table needs it.
+   */
+  async function droppedBy({options, state}: {options?: {targetActors?: unknown}; state?: Data}): Promise<DroppedCreature[]> {
+    const dropped = new Map<string, DroppedCreature>();
+    if ( !isActiveGM() ) return [];
+    for ( const entry of (state?.mutationPlans as Data[] | undefined) ?? [] ) {
+      const change = (entry.plan ?? entry) as DurabilityChange;
+      if ( !DAMAGE.has(String(entry.type)) || !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0) ) continue;
+      const target = mutationTargetIdentity((entry.target ?? (entry.plan as Data | undefined)?.target ?? {}) as Data) as Data;
+      // A reaction's own damage comes without the Actors it was planned on.
+      const actor = (lookupActor(options?.targetActors, target, entry, {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value})
+        ?? (target.actorRef ? await fromUuid(String(target.actorRef)) : null)) as DyingActor | null;
+      if ( !actor?.uuid || dropped.has(actor.uuid) || ((Number(actor.system.resources?.health?.value) || 0) > 0) ) continue;
+      const token = creatureToken(actor, game);
+      const details = actor.system.details as {type?: string; threat?: number} | undefined;
+      dropped.set(actor.uuid, {actorRef: actor.uuid, actorId: actor.id, tokenId: (target.tokenId as string | null | undefined) ?? token?.id ?? null,
+        data: {killed: isDead(actor), targetType: details?.type || null, size: token ? foundryTokenCreatureSize(token) as string : null,
+          challenge: details?.threat ?? null}});
+    }
+    return [...dropped.values()];
+  }
+
+  /**
    * A `stabilize` Action (2024: Spare the Dying, or an ally's DC 10 Medicine check) makes each dying target stable:
    * three successes, no failures. A failed check withholds it, as it withholds the Action's effects.
    */
@@ -637,5 +668,5 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     if ( await apply(actor, {die: true}) ) await settle(actor);
   }
 
-  return {afterResolution, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
+  return {afterResolution, droppedBy, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
 }

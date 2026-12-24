@@ -14,7 +14,7 @@ import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
-import {endsOn} from "./effect-sources.mjs";
+import {effectsFrom, endsOn} from "./effect-sources.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, withCastOptions} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
@@ -327,6 +327,12 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
       "A fall drops its creature a positive number of feet, or as deep as the opening that ran it."));
   }
   validateOpens(definition.opens, errors);
+  normalizeArray(definition.effects).forEach((effect, index) => {
+    if ( (effect.toggle != null) && ((typeof effect.toggle !== "boolean") || (effect.toggle && ((effect.type !== "effect") || !onItsUser(effect, definition)))) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `effects.${index}.toggle`,
+        "toggle is true or false, on a custom effect its Action's user gets (a self target, or appliesTo: \"source\")."));
+    }
+  });
   validateGmPrompt(definition, errors);
   // `ends.on`: only the targets whose save had that outcome; `ends.concentration`: what they sustain ends too.
   if ( (definition.ends?.on != null) && !["failure", "success"].includes(definition.ends.on) ) {
@@ -438,8 +444,8 @@ export function actionDefinitionFromItem(item, options={}) {
   const actor = item?.actor ?? null;
   const stored = system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null;
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
-  const raw = withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
-    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item);
+  const raw = withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
+    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost
@@ -475,6 +481,35 @@ export function actionDefinitionFromItem(item, options={}) {
 }
 
 /* -------------------------------------------- */
+
+/** Whether an effect row lands on its Action's user, whoever it targets: what `toggle` needs. */
+const onItsUser = (effect, definition) => (effect?.appliesTo === "source") || ((definition?.targeting?.type ?? definition?.targeting) === "self");
+
+/**
+ * An Action with a `toggle: true` effect while its creature bears that effect from itself (a lantern's light, a cloak's
+ * form): using it only ends that effect, with the others its use gave (`ends`), for its Action, Bonus Action or other
+ * economy cost; its pools, choices and every other part are left out. Read here, so the action bar, the
+ * prompts, the authority and the pipeline all see the same Action. No cast (`followUp`), so nothing answers it as one.
+ * shortcut: a lasting area, summon or transformation the same Action made stays; end those too when a toggle needs it.
+ */
+function withToggledOff(raw, item) {
+  const toggles = normalizeArray(raw?.effects).map(normalizeEffectApplicationDefinition).filter(effect => (effect.toggle === true)
+    && (effect.type === "effect") && onItsUser(effect, raw));
+  if ( !toggles.length || !item?.actor ) return raw;
+  const borne = new Set(effectsFrom(item.actor, item.actor).flatMap(effect => [...(effect.statuses ?? [])]));
+  const statuses = toggles.map(effect => customEffectId(raw.id, effect)).filter(status => borne.has(status));
+  if ( !statuses.length ) return raw;
+  const economy = new Set(Object.values(ECONOMY_CAPABILITIES));
+  const free = costs => {
+    const ways = (costs?.anyOf ?? [costs?.allOf ?? []]).map(way => normalizeArray(way).filter(cost => economy.has(cost?.capability)))
+      .filter(way => way.length);
+    return (ways.length > 1) ? {anyOf: ways} : {allOf: ways[0] ?? []};
+  };
+  const kept = Object.fromEntries(["schemaVersion", "id", "slug", "label", "category", "tags", "source", "origin", "requires", "byController"]
+    .filter(key => key in raw).map(key => [key, raw[key]]));
+  return {...kept, costs: free(raw.costs), ...(raw.controllerCosts ? {controllerCosts: free(raw.controllerCosts)} : {}),
+    range: {type: "self"}, targeting: {type: "self"}, ends: {statuses, fromSource: true}, metadata: {followUp: true}};
+}
 
 /**
  * 2024 Extra Attack: while the Item's creature has an `ExtraAttack` pool, each of its weapon attacks that costs the
@@ -3034,6 +3069,8 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
     ...(effect.whenHealed != null ? {whenHealed: effect.whenHealed} : {}),
     // On the creature using the Action, whoever it targets (Resurrection's Taxing Cast: its caster is Spell Taxed).
     ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}),
+    // A custom effect its Action, used again while its user bears it, ends instead (withToggledOff).
+    ...(effect.toggle != null ? {toggle: effect.toggle} : {}),
     predicate: clonePlain(effect.predicate ?? null),
     source: clonePlain(effect.source ?? null),
     origin: clonePlain(effect.origin ?? null),
