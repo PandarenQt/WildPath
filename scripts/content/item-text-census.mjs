@@ -29,20 +29,30 @@ const jsonsIn = folder => readdirSync(folder, {recursive: true}).filter(file => 
 
 /** Converted Items as `[document, result]` pairs, one per dnd5e document they came from. */
 function grouped(items) {
-  const groups = new Map();
+  const groups = new Map(), casts = [];
   for ( const [index, item] of items.entries() ) {
     const source = item.flags?.wildpath?.source;
     const system = item.system ?? item.sys;
     if ( !source?.id || !system || item.actor ) continue;
     const key = `${item.b ?? ""}:${source.id}`;
+    if ( source.castBy ) { casts.push([item, index, system]); continue; }
     if ( !groups.has(key) ) groups.set(key, {source, items: []});
     groups.get(key).items.push({...item, _id: item._id ?? stableId(`${key}:${index}`), system: structuredClone(system), flags: structuredClone(item.flags)});
   }
-  return [...groups.values()].map(({source, items: own}) => {
+  const documents = [...groups.values()].map(({source, items: own}) => {
     const gear = own.find(item => item.type === "gear");
     const notes = [...new Set(own.flatMap(item => item.flags.wildpath.conversion?.notes ?? []))];
     return [{_id: source.id, name: gear?.name ?? own.map(item => item.name.split(/ \(|: /)[0]).sort((a, b) => a.length - b.length)[0], type: source.type, system: {}}, {ok: true, items: own, notes}];
   });
+  // An item's spells are its own Actions, though their source is the spell's.
+  const named = new Map(documents.map(([document, result]) => [document.name, result]));
+  for ( const [item, index, system] of casts ) {
+    const {source} = item.flags.wildpath, own = {...item, _id: item._id ?? stableId(`cast:${index}`), system: structuredClone(system), flags: structuredClone(item.flags)};
+    const caster = named.get(source.castBy);
+    if ( caster ) caster.items.push(own);
+    else documents.push([{_id: source.id, name: item.name, type: source.type, system: {}}, {ok: true, items: [own], notes: []}]);
+  }
+  return documents;
 }
 
 async function read(source) {
@@ -77,9 +87,9 @@ for ( const source of sources ) {
   for ( const [document, result] of await read(source) ) {
     totals.items += 1;
     totals.before += byHand(result.items);
-    const handled = new Set(result.items.filter(item => byHand([item])).map(item => item.name));
+    const handled = new Set(result.items.filter(item => byHand([item])).map(item => item._id));
     const {items, clauses=[]} = readItemText(document, result);
-    totals.found += new Set(clauses.map(clause => clause.action).filter(name => handled.has(name))).size;
+    totals.found += new Set(clauses.map(clause => clause.actionId).filter(id => handled.has(id))).size;
     totals.after += byHand(items);
     for ( const clause of clauses ) {
       states[`${clause.kind} ${clause.state}`] = (states[`${clause.kind} ${clause.state}`] ?? 0) + 1;

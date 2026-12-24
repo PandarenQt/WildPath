@@ -19,6 +19,7 @@ const RULES = [
   [/cantrip damage growing/, () => "cantrip scaling by level"],
   [/more healing at higher levels/, () => "healing upcast"],
   [/^text: /, () => "text: what else its text says (by hand)"],
+  [/^bookkeeping: /, () => "bookkeeping use (nothing to automate)"],
   [/versatile/, () => "versatile damage"],
   [/Recharge/, () => "recharge"],
   [/temporary Hit Points/, () => "temporary Hit Points"],
@@ -91,7 +92,7 @@ const RULES = [
   [/^grant: .* is not in the source/, () => "grant: not in the source data (left out)"]
 ];
 /** Reasons that say how something is handled rather than what is missing: counted apart from the real gaps. */
-export const INFORMATIONAL = new Set(["narrative use (its cost is all there is)", "passive trait (its text is its rule)",
+export const INFORMATIONAL = new Set(["narrative use (its cost is all there is)", "bookkeeping use (nothing to automate)", "passive trait (its text is its rule)",
   "narrative marker (a reminder, nothing to automate)", "narrative save (it tells or hides; nothing to automate)", "effect image (how it looks)",
   "concentration sustained (its effect is noted apart)",
   "long activation (minutes, hours)", "resistance bypasses",
