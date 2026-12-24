@@ -983,8 +983,8 @@
         "action": "Actions",
         "bonus": "Bonus Actions",
         "reaction": "Reactions",
-        "healing": "Regaining Hit Points",
-        "temporaryHealth": "Temporary Hit Points"
+        "healing": "Regaining Hit Points (0 only)",
+        "temporaryHealth": "Temporary Hit Points (0 only)"
       },
       "ArmorKindLabel": "What it is",
       "ArmorKind": {

@@ -441,7 +441,8 @@ takes. In a started combat the authority refuses it and the action bar greys it 
 `WILDPATH.REFUSAL.LongUse`), as a Ritual is not offered there. The sheet's row and the Builder's summary show the time.
 An Action the authority runs itself (a Trigger's) is not checked. shortcut: the world clock does not move; the GM
 advances it. A module's conversion writes it from an activation in minutes, hours or days (`withLongUses`); the SRD's
-keeps its note.
+keeps its note. So does a spell's attack or damage Action beside a long one with neither (the cast): it happens later,
+in combat too.
 
 ## Requires (2026-10-20)
 

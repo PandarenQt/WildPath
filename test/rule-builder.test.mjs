@@ -277,3 +277,9 @@ test("a roll outcome row: each outcome's own number, damage types and rolls", ()
   const other = [{id: "p", type: "RollOutcome", data: {domains: ["save.might"], outcome: "minimum-score"}}];
   assert.deepEqual([ruleGaps(other, {abilities}), submit(other, {0: {outcomeNumber: "3"}}).ruleElements], [["RollOutcome.outcome"], other]);
 });
+
+test("a limit on regaining Hit Points or Temporary Hit Points can only be 0: another number is an issue, not a rule that does nothing", () => {
+  const cap = (resources, maximum) => ruleIssues([{id: "c", type: "ResourceCap", data: {resources, maximum}}]).length;
+  assert.deepEqual([cap(["healing"], 5), cap(["reaction", "temporaryHealth"], 1), cap(["healing"], {type: "constant", value: 5})], [1, 1, 1]);
+  assert.deepEqual([cap(["healing", "temporaryHealth"], 0), cap(["movement"], 5)], [0, 0]);
+});

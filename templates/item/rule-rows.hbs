@@ -5,7 +5,7 @@
       <input type="hidden" name="{{row.name}}.kind" value="other">
       <span class="hint">{{row.type}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>
     {{else}}
-      <select name="{{row.name}}.kind" aria-label="{{localize "WILDPATH.RULES.KindLabel"}}">{{selectOptions ../kinds selected=row.kind localize=true}}</select>
+      <select name="{{row.name}}.kind" aria-label="{{localize "WILDPATH.RULES.KindLabel"}}">{{selectOptions row.kinds selected=row.kind localize=true}}</select>
       {{#if row.hasAppliesTo}}
         {{#if row.appliesToText}}<span class="hint">{{row.appliesToText}}</span>{{else}}
         <select name="{{row.name}}.appliesTo" aria-label="{{localize "WILDPATH.RULES.AppliesTo"}}">
@@ -274,7 +274,7 @@
       {{#if line.isEffect}}{{#unless line.isNew}}
       <div class="effect-rules">
         <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Rules"}}</span>
-        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=line.rules kinds=../../ctx.kinds ctx=../../ctx path=line.path}}
+        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=line.rules ctx=../../ctx path=line.path}}
       </div>
       {{/unless}}{{/if}}
       {{/each}}
@@ -294,7 +294,7 @@
     {{#each row.errors as |error|}}{{#if error}}<span class="field-error">{{error}}</span>{{/if}}{{/each}}
     {{#if row.isAura}}
       <div class="aura-rules">
-        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=row.rules kinds=../ctx.nestedKinds ctx=../ctx path=row.path}}
+        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=row.rules ctx=../ctx path=row.path}}
       </div>
     {{/if}}
   </li>

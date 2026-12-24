@@ -92,3 +92,17 @@ test("light, ceiling, Armor Class, roll outcome and tag rows have copy for every
   assert.deepEqual(rows[1].capChoices.filter(choice => choice.on).map(choice => choice.id), ["movement"]);
   assert.deepEqual([...kinds, "rollOutcome"].filter(kind => kind in ctx.nestedKinds), []);
 });
+
+test("a rule of a kind an aura can't grant, already in one, keeps its kind in the choices: an untouched form would else post the first", async t => {
+  withGlobals(t);
+  const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
+  const {defaultRule} = await import("../module/helpers/rule-builder.mjs");
+  const kinds = ["bonus", "light", "cap", "armorClass", "rollOutcome", "unaffected", "allow", "forbid"];
+  const {rows} = ruleRowsContext([{...aura, data: {...aura.data, ruleElements: kinds.map(kind => defaultRule(kind, kind))}}],
+    {prefix: "wildpath.rules", list: "item"});
+  for ( const row of rows[0].rules ) assert.equal(typeof lookup(row.kinds[row.kind]), "string", row.kind);
+  assert.equal("light" in rows[0].rules[0].kinds, false, "others are not offered");
+  assert.equal("light" in rows[0].kinds, true);
+  const template = readFileSync(new URL("../templates/item/rule-rows.hbs", import.meta.url), "utf8");
+  assert.match(template, /selectOptions row\.kinds selected=row\.kind/u);
+});

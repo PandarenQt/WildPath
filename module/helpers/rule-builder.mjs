@@ -51,7 +51,7 @@ export function ruleDomains(kind, abilities = [], outcome = "") {
         if (typeof on !== "string")
             return [...on];
         const saves = ["save", ...abilities.map(ability => `save.${ability}`), "save.death"];
-        return on === "saves" ? saves : ["attack", "attack.weapon", "attack.spell", ...saves, "check.proficient",
+        return on === "saves" ? saves : [...ATTACK_DOMAINS, ...saves, "check.proficient",
             ...ruleDomains("rollMode", abilities).filter(domain => domain.split(".")[0] === "check")];
     }
     // Skills are CONFIG.WILDPATH's (the same object), so a skill a world adds is offered too.
@@ -719,6 +719,14 @@ export function ruleIssues(ruleElements) {
         const type = validation.ruleElement.type;
         if (!DEFAULT_RULE_ELEMENT_REGISTRY.has(type))
             return [{ index, text: `Unknown RuleElement type: ${rule.type}` }];
+        if (type === "ResourceCap") {
+            // The engine asks these two only whether they are 0; any other number would silently do nothing.
+            const { resources, resource, maximum, max } = validation.ruleElement.data;
+            if ([].concat(resources ?? resource ?? []).some(id => ["healing", "temporaryHealth"].includes(id))
+                && ((number(amountText(maximum ?? max ?? 0)) ?? 0) > 0)) {
+                return [{ index, text: "Regaining Hit Points and Temporary Hit Points can only be limited to 0 (none at all)." }];
+            }
+        }
         if (!CONTEXT_FREE.has(type))
             return [];
         const { predicate: _predicate, ...unconditional } = rule;

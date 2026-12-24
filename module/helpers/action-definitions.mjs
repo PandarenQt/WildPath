@@ -1667,7 +1667,8 @@ export function usedDefinition(own, use={}) {
   const definition = {...rest, costs, ...(kept.length ? {restores: kept} : {}),
     ...((own.attack && changes.attack?.ability) ? {attack: {...own.attack, ability: changes.attack.ability}} : {}),
     damage: [...normalizeArray(own.damage), ...normalizeArray(changes.damage).map(part => ({provenance: "additional", ...clonePlain(part),
-      damageType: part.damageType ?? part.type ?? type}))],
+      damageType: part.damageType ?? part.type ?? type,
+      ...((part.damageType ?? part.type) ? {} : {metadata: {...part.metadata, followsAttackType: true}})}))],
     effects: [...normalizeArray(own.effects), ...normalizeArray(changes.effects).map(clonePlain)],
     configuration: [...normalizeArray(changes.configuration).map(clonePlain), ...normalizeArray(own.configuration)]};
   // One acting only on its own creature (a Dodge) has nobody to pick.

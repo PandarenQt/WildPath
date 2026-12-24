@@ -23,7 +23,7 @@ export function createFoundryWeaponMastery({ game, coordinator, resolveAction, f
                 effects: [{ id: "topple-prone", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure" }] }
             // Graze deals nothing with a modifier of 0 or less.
             : (modifier > 0 ? { damage: [{ id: "graze", expression: { type: "constant", value: modifier },
-                        damageType: definition.damage?.[0]?.damageType ?? "bludgeoning" }] } : null);
+                        damageType: state?.input?.damage?.components?.[0]?.damageType ?? definition.damage?.[0]?.damageType ?? "bludgeoning" }] } : null);
         if (!rider)
             return [];
         const done = [];

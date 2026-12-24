@@ -97,12 +97,18 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       errors: Object.entries(errorText).filter(([at]) => at.startsWith(`${field}.`) && !at.includes(".rules.", field.length)).map(([, text]) => text)
     };
   };
-  const view = (list, namePrefix, fieldPrefix, path) => list.map((row, index) => {
+  const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
+  // An aura grants none of these (each is read from a creature's own owners), so its rules can't be one.
+  const {aura: _aura, forbid: _forbid, trigger: _trigger, light: _light, cap: _cap, armorClass: _armorClass, rollOutcome: _rollOutcome,
+    unaffected: _unaffected, allow: _allow, ...nestedKinds} = kinds;
+  const view = (list, namePrefix, fieldPrefix, path, inAura=false) => list.map((row, index) => {
     const name = `${namePrefix}.${index}`;
     const key = `${fieldPrefix}.${index}`;
     const at = [...path, index];
     return {
       ...row, name, path: at.join("."),
+      // One an aura already holds stays its kind: a select without it would post its first.
+      kinds: (inAura && !(row.kind in nestedKinds)) ? {...nestedKinds, [row.kind]: kinds[row.kind]} : (inAura ? nestedKinds : kinds),
       isOther: row.kind === "other", isBonus: row.kind === "bonus", isRollMode: row.kind === "rollMode",
       isDamageTypes: ["resistance", "immunity", "vulnerability"].includes(row.kind),
       isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isSense: row.kind === "sense", isLanguage: row.kind === "language", isResource: row.kind === "resource",
@@ -121,13 +127,9 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
         outcomeNumber: errorText[`${key}.outcomeNumber`],
         regainShort: errorText[`${key}.regainShort`], regainLong: errorText[`${key}.regainLong`]},
-      rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at) : []
+      rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at, true) : []
     };
   });
-  const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
-  // An aura grants none of these (each is read from a creature's own owners), so its rules can't be one.
-  const {aura: _aura, forbid: _forbid, trigger: _trigger, light: _light, cap: _cap, armorClass: _armorClass, rollOutcome: _rollOutcome,
-    unaffected: _unaffected, allow: _allow, ...nestedKinds} = kinds;
   return {
     rows: view(rows, prefix, field, []),
     ctx: {

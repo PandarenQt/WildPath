@@ -108,14 +108,15 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
 **More kinds (2026-12-24):**
 - light (`GrantLight`): Bright and Dim Light in feet, and a cone's angle;
 - a limit (`ResourceCap`): Speed, Actions, Bonus Actions, Reactions, regaining or Temporary Hit Points, or a pool by id,
-  at most N ("Speed 0", "no Reactions");
+  at most N ("Speed 0", "no Reactions"). The two Hit Point choices can only be 0: another number is an issue;
 - a way to work out Armor Class (`ArmorClass`): without armor, worn armor, or never lower than;
 - how a roll counts (`RollOutcome`): the outcomes in `ROLL_OUTCOMES`, each with its number, damage types and the rolls it
   is read on. `minimum-score`, `half-on-success`, `double`, `reroll` and `reroll-damage-die` stay read-only;
 - Actions that do nothing to it (`Unaffected`) and an exception to a "Can't use" rule (`Allow`), by tags: any of, all of,
   not. `reflect` and other predicates stay Advanced.
 
-None of these can be an aura's rule: each is read only from its creature's own Items and effects. A row's "while" also
+None of these can be an aura's rule: each is read only from its creature's own Items and effects. One
+an aura already holds keeps its kind. A row's "while" also
 offers "wearing no armor".
 
 **What a row applies to** is chosen in plain words, each one an engine statistic domain:

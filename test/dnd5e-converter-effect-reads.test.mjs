@@ -698,3 +698,15 @@ test("withLongUses: a module's Action activated in minutes takes them (longUse) 
   valid(action.system.definition);
   assert.equal([...read.notes, ...read.items.flatMap(item => item.flags.wildpath.conversion.notes)].some(entry => note.test(entry)), false);
 });
+
+test("withLongUses: a spell whose cast is an Action of its own keeps its later damage usable in combat; one that is all damage takes its time", () => {
+  const hour = {activation: {type: "hour", value: 1}, range: {units: "touch"}, target: {affects: {type: "creature", count: "1"}, template: {}}};
+  const blast = activity("actblast00000000", "save", {name: "Burst", save: {...SPELL_SAVE, ability: ["dex"]},
+    damage: {parts: [{number: 2, denomination: 6, bonus: "", types: ["fire"], custom: {enabled: false, formula: ""}, scaling: {}}], onSave: "half"}});
+  const times = activities => withLongUses(spell("Ember Seal", "<p>A seal glows.</p>", activities, [], hour)).items
+    .filter(item => item.type === "action").map(item => [Boolean(item.system.definition.damage?.length), item.system.definition.longUse ?? null,
+      item.flags.wildpath.conversion.notes.some(note => /not an action-economy cost/.test(note))]);
+  const time = {value: 1, units: "hours"};
+  assert.deepEqual(times({b: blast, c: activity("actcast000000000", "utility", {name: "Draw"})}).sort(), [[false, time, false], [true, null, true]]);
+  assert.deepEqual(times({b: blast}), [[true, time, false]]);
+});

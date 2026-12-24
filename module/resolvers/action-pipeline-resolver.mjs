@@ -5377,7 +5377,8 @@ function riderPatch(state, rider, {window, childState}) {
   const lessDice = component => ((forgo?.ruleId && (component?.metadata?.ruleId === forgo.ruleId) && component.dice)
     ? {...component, dice: {...component.dice, number: Math.max((Number(component.dice.number) || 0) - (Number(forgo.dice) || 0), 0)}}
     : component);
-  const type = state.actionDefinition?.damage?.[0]?.damageType ?? "untyped";
+  // Its untyped damage takes the type the attack deals, a forced one (`forcedDamageTypes`) too.
+  const type = damage.components?.[0]?.damageType ?? state.actionDefinition?.damage?.[0]?.damageType ?? "untyped";
   const riderDefinitions = normalizeArray(rider.damage).map((component, index) => ({...clonePlain(component),
     id: component.id ?? `rider:${childState?.id ?? "rider"}:${index}`, damageType: component.damageType ?? type, provenance: "additional"}));
   const added = riderDefinitions.length ? (actionDefinitionToResolverInput({schemaVersion: 1, id: "rider", damage: riderDefinitions},
