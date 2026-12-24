@@ -202,7 +202,7 @@ export function triggerGaps(rule: Data, options: RuleOptions={}): string[] {
   if ( shown.costsReadOnly ) gaps.add("action.costs");
   if ( shown.rowsReadOnly ) gaps.add("action.rows");
   // What the Action Builder shows and this shorter row does not.
-  for ( const key of ["area", "push", "teleport", "summon", "restores"] ) if ( action[key] && (!Array.isArray(action[key]) || action[key].length) ) gaps.add(`action.${key}`);
+  for ( const key of ["area", "push", "teleport", "summon", "restores", "rider"] ) if ( action[key] && (!Array.isArray(action[key]) || action[key].length) ) gaps.add(`action.${key}`);
   if ( action.configuration.length ) gaps.add("action.configuration");
   if ( listOf(action.tags).includes("spell") ) gaps.add("action.tags.spell");
   for ( const effect of listOf(action.effects) ) {

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import {withCastOptions as withMetamagic} from "../module/helpers/cast-options.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {withTestOffers} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
 
 const spell = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
   .find(file => file.startsWith(`${prefix}-`))}`, "utf8")).system.definition;
@@ -188,6 +189,29 @@ test("Empowered Spell: a choice beside the other option; its lowest damage die b
   assert.equal(reroll.formula, "1d6", "only the 1 (below the average 3.5) is rolled again");
   const damage = state.mutationPlans.find(entry => entry.type === "durabilityDamage");
   assert.equal(damage.plan.amount, 21, "16 with the 1 become a 6");
+});
+
+test("Empowered Spell on a typed total asks what each die shows, then rolls the low one again", async () => {
+  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const target = {id: "t", actorId: "actor-t", tokenId: "tok", disposition: "enemy"};
+  const definition = {schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []}, metadata: {empowered: 1},
+    targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "fire", expression: {type: "add", terms: [{type: "dice", number: 2, faces: 8}, {type: "dice", number: 1, faces: 4}, 3]}, damageType: "fire"}]};
+  let state = planStagedActionResolution({id: "resolution:typed", actorSystem: {resources: {}, pools: []}, source: {actorId: "sorc"}, targets: [target],
+    action: {id: definition.id, type: "action", name: "Burst", system: {definition}}}).state;
+  const request = () => state.pendingRequests[0];
+  const answer = value => { state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request().id, type: request().type, value}}).state; };
+  const total = value => { const roll = request().payload.rollRequest; answer({requestId: roll.id, resolutionId: state.id, type: roll.type, total: value}); return roll.formula; };
+  total(16);
+  const [control] = createPromptViewModel(request()).controls;
+  assert.deepEqual([control.labelData, control.instances, control.options.map(option => [option.id, option.label, option.labelData])],
+    [{total: 13, formula: "2d8+1d4"}, 8, [8, 8, 4].map((faces, index) => [`die-${index}`, "WILDPATH.PROMPT.DieNumber", {number: index + 1, faces}])]);
+  const shown = (...faces) => answer({choices: {[control.choiceId]: Object.fromEntries(faces.map((face, index) => [`die-${index}`, face]))}});
+  shown(8, 1, 3);
+  assert.equal(request().type, "choice", "12 is not 13: asked again");
+  answer({choices: {[request().payload.id]: {"die-0": 8, "die-1": 2, "die-2": 3}}});
+  assert.equal(total(7), "1d8");
+  assert.equal(state.input.damage.components[0].amount, 21);
 });
 
 test("Metamagic: Transmuted on a spell of several listed types (Prismatic Spray's rays) changes one of them", () => {

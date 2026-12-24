@@ -311,6 +311,8 @@ export function chargeChoice(configuration) {
     return entry ? { entry, pool: String(entry.options[0].effects[0].cost.allOf[0].capability), min: Number(entry.options[0].value),
         max: Number(entry.options.at(-1).value) } : null;
 }
+/** What stands for the number of charges chosen, once their choice binds it (`bindChoice`). */
+const chargesToken = (entry) => `{{${(entry.effects ?? []).find((effect) => effect?.type === "bindChoice")?.token ?? entry.id}}}`;
 const isSuccessOnly = (policy) => String(policy ?? "").toLowerCase() === "success";
 const isFailureOnly = (policy) => ["failure", "failed", "fail"].includes(String(policy ?? "").toLowerCase());
 /** The builder's form values for a stored definition, plus what the form needs to show (`readOnly`, counts). */
@@ -329,6 +331,9 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
     const dc = dcText(d.save?.dc ?? d.check?.dc);
     const slot = spellSlotChoice(d.configuration);
     const charges = chargeChoice(d.configuration);
+    const reroll = d.rider?.rerollDamage?.count ?? null;
+    const rerollSpent = Boolean(charges) && (reroll === chargesToken(charges.entry));
+    const rerollCount = (rerollSpent || (reroll === null)) ? "" : (typeof reroll === "number") ? String(reroll) : formatFormula(reroll);
     const tags = Array.isArray(d.tags) ? d.tags : [];
     const eligible = eligibility(targeting?.eligible);
     const requires = requirement(d.requires);
@@ -421,6 +426,8 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         // Forced movement on a hit or a failed save (or, `onSuccess`, on a successful one); `toward` pulls.
         push: { distance: d.push?.distance ?? null, toward: d.push?.toward === true, maxSize: d.push?.maxSize ?? "",
             onSuccess: d.push?.on === "success" },
+        // A reaction's damage dice rolled again: how many, or (`spent`) as many as the charges its user spends.
+        reroll: { count: rerollCount ?? "", countReadOnly: rerollCount === null, spent: rerollSpent, damageTypes: textOf(d.rider?.rerollDamage?.damageTypes) },
         // Its own level (the slot it needs, or what a fixed level grows from), and the level it is cast at with no slot (`fixed`).
         slot: { level: slot ? (slot.fixed === null ? Math.min(...slot.levels) : (SCALE_KEYS.map(key => scaleOf(slot.entry, key)?.baseLevel).find(Number.isInteger)
                 ?? slot.fixed)) : "", fixed: slot?.fixed ?? null, ...scaleFields(slot?.entry) },
@@ -644,6 +651,37 @@ const WRITERS = {
         else
             delete push.on;
         next.push = push;
+    },
+    reroll({ next, submitted, model, errors, options }) {
+        const { value, changed } = fields(submitted, model);
+        const { rerollDamage: stored, ...rider } = next.rider ?? {};
+        const charges = chargeChoice(next.configuration);
+        const text = String(value("count") ?? "").trim();
+        let count = stored?.count ?? null;
+        if (charges && value("spent")) {
+            count = chargesToken(charges.entry);
+            const effects = charges.entry.effects ?? [];
+            if (!effects.some(effect => effect?.type === "bindChoice"))
+                next.configuration = next.configuration
+                    .map((entry) => (entry === charges.entry ? { ...entry, effects: [...effects, { type: "bindChoice" }] } : entry));
+        }
+        else if (changed("count") || changed("spent")) {
+            const expression = text ? readFormula(text, "reroll.count", errors, { dice: false, abilities: options.abilities ?? null }) : null;
+            if (expression === undefined)
+                return;
+            const least = (expression?.type === "constant") ? Math.trunc(Number(expression.value)) : null;
+            count = (least === null) ? expression : (least >= 1) ? least : null;
+        }
+        const types = listOf(value("damageTypes"));
+        const written = (count === null) ? rider : { ...rider, rerollDamage: { ...(stored ?? {}), count, ...(types.length ? { damageTypes: types } : {}) } };
+        if (!types.length && written.rerollDamage)
+            delete written.rerollDamage.damageTypes;
+        next.rider = Object.keys(written).length ? written : null;
+        // Its binding goes once nothing reads it.
+        if (charges && changed("spent") && !value("spent") && !JSON.stringify(next).includes(chargesToken(charges.entry))) {
+            next.configuration = next.configuration.map((entry) => (entry === charges.entry
+                ? { ...entry, effects: (entry.effects ?? []).filter((effect) => effect?.type !== "bindChoice") } : entry));
+        }
     },
     restores({ next, submitted, model, errors, options }) {
         const stored = next.restores ?? [];
@@ -970,6 +1008,10 @@ const WRITERS = {
         const pool = String(value("pool") ?? "").trim();
         if (!pool) {
             next.configuration = others;
+            // As many dice as charges spent, with none to spend: one.
+            if (found && (next.rider?.rerollDamage?.count === chargesToken(found.entry)))
+                next.rider = { ...next.rider,
+                    rerollDamage: { ...next.rider.rerollDamage, count: 1 } };
             return;
         }
         // shortcut: at most 20 options; raise it when an item spends more at once.
@@ -1287,7 +1329,7 @@ export function removeBuilderRow(definition, section, index) {
     return next;
 }
 const SECTION_OF_PATH = { costs: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
-    save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push" };
+    save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll" };
 /**
  * What is wrong with a definition, by builder section: the engine validator's errors, and warnings for things that
  * are valid but probably not meant (it deals damage but has no targets).
@@ -1344,6 +1386,7 @@ const GAP_SPEC = {
         eligible: (predicate) => gapIf(eligibility(predicate) === null) },
     push: { distance: true, toward: true, maxSize: true, on: (on) => gapIf(!["failure", "success"].includes(String(on))) },
     teleport: { distance: true, withTargets: true },
+    rider: (rider) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
     // `spellLevel` is the cast level its bonuses read when no slot is chosen.
     summon: { actorRef: true, count: (count) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true },
     area: { shape: (shape) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
@@ -1416,12 +1459,16 @@ export function builderGaps(definition, options = {}) {
         if (!entry)
             continue;
         for (const effect of (entry.effects ?? [])) {
+            if ((effect?.type === "bindChoice") && (entry === charges?.entry) && view.reroll.spent)
+                continue;
             if (!SCALE_KEYS.some(key => scaleOf(entry, key) === effect))
                 gaps.add(`configuration.${effect?.type}`);
         }
         for (const gap of scaleGaps(entry, base, d))
             gaps.add(gap);
     }
+    if (view.reroll.countReadOnly)
+        gaps.add("rider");
     if (d.ammunition && !d.attack)
         gaps.add("ammunition");
     return [...gaps].sort();

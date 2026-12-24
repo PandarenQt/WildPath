@@ -894,6 +894,11 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
   d20 as rolled. Live: QA Caster's Dagger missed with a 3; Stroke of Luck made it a critical hit (2d4), and the use was
   spent.
 
+- **The same offer as a rule (2026-12-24):** a `TestOffer` RuleElement holds these keys, plus `spend` for an amount
+  chosen when used (rule-elements.md, "TestOffer"). A creature's own offer can now also add a number (`add`,
+  `addAbility`) or several dice (`number`), an ally's can set the d20 or make the attack hit, and a foe's can subtract a
+  number.
+
 - **Rerolls (2026-10-20):** `testOffer.reroll` offers a plain reroll of the d20. Disciplined Survivor's is a save, for 1
   Focus Point (its activity's pool). Halfling Luck's names no pool (free) and `natural: 1`: it is offered only when the
   d20 shows a 1 (`inspirationReroll` filters by natural). A reroll may carry its own `rollMode` and `bonus`

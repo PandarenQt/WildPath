@@ -244,3 +244,25 @@ test("a language row (GrantLanguage): its language and Telepathy's range, edited
   [{language: "telepathy", range: 120, spokenOnly: false, writtenOnly: false, understood: false, bond: false},
     {language: "any", range: null, spokenOnly: true, writtenOnly: false, understood: true, bond: false}]);
 });
+
+test("a test offer row: what it adds or does, its pool, a chosen number of uses, whose rolls", () => {
+  const start = [defaultRule("testOffer", "nudge")];
+  assert.deepEqual(ruleIssues(start), []);
+  const write = (fields, rules=start) => submit(rules, {0: fields}).ruleElements;
+  const data = (...args) => write(...args)[0].data;
+  const many = write({offerCheck: true, offerPool: "embers", offerAmount: "2", offerSpendMax: "3", offerSpendPer: "2", offerRange: "30", offerSide: "both"});
+  assert.deepEqual(many[0].data, {tests: ["check", "save"], pool: "embers", add: 2, range: 30, side: "both", spend: {max: 3, per: 2}});
+  assert.deepEqual([ruleGaps(many), ruleIssues(many)], [[], []]);
+  assert.equal(submit(many, {}).changed, false);
+  assert.deepEqual(data({offerAmount: "2d4"}), {tests: ["save"], pool: "points", faces: 4, number: 2});
+  assert.deepEqual(data({offerChange: "succeed"}, many), {tests: ["save"], pool: "embers", range: 30, succeed: true}, "saves only, one use");
+  const natural = write({offerChange: "setNatural"});
+  assert.deepEqual(data({offerNatural: "18", offerReaction: true, offerAnyResult: true, while: "raging"}, natural),
+    {tests: ["save"], pool: "points", setNatural: 18, reaction: true, anyResult: true});
+  assert.deepEqual(submit(natural, {0: {offerNatural: "21"}}).errors.map(error => [error.field, error.key]), [["rules.0.offerNatural", "D20Needed"]]);
+  assert.deepEqual(submit(start, {0: {offerAmount: "1d4 + 1"}}).errors.map(error => [error.field, error.key]), [["rules.0.offerAmount", "DiceOnly"]]);
+  assert.deepEqual(ruleGaps([{...start[0], data: {tests: ["attack"], pool: "points", forceHit: true}}]), ["TestOffer.forceHit"]);
+  const table = [{...start[0], data: {tests: ["save"], pool: "points", faces: {type: "table", key: {type: "proficiency-bonus"}, rows: {2: 6}}}}];
+  assert.deepEqual(ruleGaps(table), ["TestOffer.amount"], "a die that grows is Advanced's");
+  assert.equal(submit(table, {}).changed, false);
+});

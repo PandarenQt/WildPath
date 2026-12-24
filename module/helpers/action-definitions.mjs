@@ -387,6 +387,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.saveOutcomePolicy",
       "A rider's saveOutcomePolicy is \"failure\" or \"success\", on an Action with a save."));
   }
+  if ( definition.rider?.rerollDamage != null ) validateRerollDamage(definition, errors);
   if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
   }
@@ -2330,6 +2331,23 @@ function validateDamage(components, errors, prefix="damage") {
         "missOutcomePolicy is \"half\", \"none\", \"full\" or a multiplier of 0 or more."));
     }
   });
+}
+
+/**
+ * A reaction's damage dice rolled again (`rider.rerollDamage: {count, damageTypes?}`): a whole number from 1, a
+ * ValueExpression, or the `"{{token}}"` of an amount its user chooses (a `bindChoice` choice: the charges spent).
+ */
+function validateRerollDamage(definition, errors) {
+  const {count, damageTypes} = definition.rider.rerollDamage;
+  const token = (typeof count === "string") ? /^\{\{([\w-]+)\}\}$/u.exec(count)?.[1] : null;
+  if ( count && (typeof count === "object") ) validateValueExpressionShape(count, "rider.rerollDamage.count", errors);
+  else if ( !(token ? boundTokens(definition).has(token) : (Number.isInteger(count) && (count >= 1))) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.rerollDamage.count",
+      "rerollDamage's count is a whole number from 1, a value expression, or the {{token}} of a choice it binds."));
+  }
+  if ( (damageTypes != null) && !(Array.isArray(damageTypes) && damageTypes.every(type => (typeof type === "string") && type)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.rerollDamage.damageTypes", "damageTypes is a list of damage types."));
+  }
 }
 
 /**

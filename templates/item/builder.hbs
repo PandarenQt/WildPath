@@ -581,6 +581,23 @@
     {{/if}}
   </fieldset>
 
+  <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.Reroll.Legend"}}</legend>
+    <span class="hint">{{localize "WILDPATH.BUILDER.Reroll.Hint"}}</span>
+    {{#if b.values.reroll.countReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+    {{#unless b.values.reroll.spent}}
+    <label>{{localize "WILDPATH.BUILDER.Reroll.Count"}}
+      <input type="text" class="formula" name="wildpath.builder.reroll.count" value="{{b.values.reroll.count}}" placeholder="0"
+             {{#if b.rerollError}}aria-invalid="true"{{/if}}></label>
+    {{#if b.rerollError}}<span class="field-error">{{b.rerollError}}</span>{{/if}}
+    {{/unless}}
+    {{#if b.values.charges.pool}}<label class="checkbox"><input type="checkbox" name="wildpath.builder.reroll.spent" {{checked b.values.reroll.spent}}>
+      {{localize "WILDPATH.BUILDER.Reroll.Spent"}}</label>{{/if}}
+    {{/if}}
+    <label>{{localize "WILDPATH.BUILDER.Reroll.Types"}}
+      <input type="text" name="wildpath.builder.reroll.damageTypes" value="{{b.values.reroll.damageTypes}}" placeholder="fire, cold"></label>
+  </fieldset>
+
   {{#if b.advancedOnly.length}}
   <p class="hint">{{localize "WILDPATH.BUILDER.AdvancedOnly"}} {{b.advancedOnly}}</p>
   {{/if}}

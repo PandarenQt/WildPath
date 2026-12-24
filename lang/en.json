@@ -310,6 +310,8 @@
       "TargetShares": "Share {count} among these targets: at least 1 each, {count} in all (0 leaves one out)",
       "TargetNumber": "Target {number}",
       "HealingShares": "Divide {total} among these creatures: {total} at most in all (0 leaves one out)",
+      "DamageDice": "{formula} came to {total}. Enter what each die shows ({total} in all).",
+      "DieNumber": "Die {number} (d{faces})",
       "OneTarget": "{name} ({amount}): which creature gets it?",
       "Batch": {
         "Title": "Saving throws",
@@ -646,6 +648,8 @@
           "FailedAgainst": "{name}'s save of {total} failed against DC {against}."
         }
       },
+      "AddFlat": "Add {value} ({name})",
+      "Spending": "{label}, spending {uses}",
       "AddDie": "Add {name} (d{faces})",
       "AddDice": "Add {name} ({number}d{faces})",
       "AddDieKept": "Add {name} (d{faces}; kept if it still fails)",
@@ -655,9 +659,11 @@
       "AllyAdd": "Add {value} with {name}'s {feature}",
       "AllyDice": "Add {number}d{faces} with {name}'s {feature}",
       "AllyReroll": "{name}'s {feature}: reroll with Advantage (its Reaction)",
+      "AllyRerollPlain": "{name}'s {feature}: reroll",
       "FoeTest": "{name}'s roll succeeded. Change the result?",
       "FoeSave": "{name}'s save succeeded. Change the result?",
       "FoeDice": "Subtract {number}d{faces} with {name}'s {feature}",
+      "FoeFlat": "Subtract {value} with {name}'s {feature}",
       "FoeReroll": "{name}'s {feature}: make it reroll",
       "FoeUncritical": "{name}'s {feature}: a normal hit instead",
       "RerollWith": "Reroll with {name}",
@@ -996,6 +1002,33 @@
         "From": "Recharge {value}-6",
         "Six": "Recharge 6"
       },
+      "Offer": {
+        "Rolls": "Which rolls",
+        "attack": "Attack rolls",
+        "check": "Ability checks",
+        "save": "Saving throws",
+        "ChangeLabel": "What it does",
+        "Change": {
+          "add": "adds",
+          "reroll": "rolls the d20 again",
+          "setNatural": "turns the d20 into",
+          "succeed": "succeeds instead"
+        },
+        "AmountHint": "A number, a formula, or dice such as 1d6",
+        "Pool": "Spends (pool id)",
+        "Uses": "Uses spent",
+        "SpendMax": "Or up to",
+        "SpendPer": "Each use counts",
+        "Reaction": "Uses its Reaction",
+        "Range": "Also others within (ft)",
+        "SideLabel": "Whose rolls",
+        "Side": {
+          "Own": "its own and its allies'",
+          "both": "allies' failures and enemies' successes",
+          "foes": "enemies' successes"
+        },
+        "AnyResult": "Offer it whatever the result"
+      },
       "Radius": "Radius (ft)",
       "AffectsLabel": "Affects",
       "Kind": {
@@ -1014,7 +1047,8 @@
         "abilityScore": "An ability score",
         "forbid": "Can't use",
         "aura": "An aura",
-        "trigger": "Something happens when..."
+        "trigger": "Something happens when...",
+        "testOffer": "Change a roll after seeing it"
       },
       "Trigger": {
         "WhenLabel": "When",
@@ -1151,7 +1185,8 @@
         "requires": "Requirements",
         "ends": "What it ends",
         "teleport": "Teleport",
-        "push": "Push or pull"
+        "push": "Push or pull",
+        "reroll": "Damage dice rolled again"
       },
       "Summary": {
         "ControllerCost": "Controller cost",
@@ -1209,7 +1244,8 @@
         "UnknownWord": "Unknown word \"{word}\". Use prof, level, level(class), mod(ability), spellmod, resource(id), floor() or ceil().",
         "UnknownAbility": "Unknown ability \"{ability}\". Use one of: {abilities}.",
         "DiceOnly": "Only dice here, such as 1d6.",
-        "D20Range": "Enter a whole number from 1 to 20, or leave it blank."
+        "D20Range": "Enter a whole number from 1 to 20, or leave it blank.",
+        "D20Needed": "Enter a whole number from 1 to 20."
       },
       "Template": {
         "Legend": "Start from a template",
@@ -1278,6 +1314,13 @@
         "MaxSize": "Up to size",
         "AnySize": "Any size",
         "OnSuccess": "On a successful save instead"
+      },
+      "Reroll": {
+        "Legend": "Does it roll damage dice again?",
+        "Hint": "For a reaction to a hit or to damage: the lowest dice of that damage are rolled again.",
+        "Count": "How many dice",
+        "Spent": "As many as the charges spent",
+        "Types": "Only these damage types (empty for any)"
       },
       "Restores": {
         "Legend": "What does it refill when used?",

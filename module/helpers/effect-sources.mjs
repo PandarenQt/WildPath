@@ -306,6 +306,13 @@ export function itemCounts(item, actor=ownerOf(item)) {
   return (item?.system?.active !== false) && !sourceSuppressed(item, actor);
 }
 
+/** What players see an unidentified magic item, or what it granted, called (as WildPathItem names it to them); null for any other. */
+export function unidentifiedName(item) {
+  const gear = (item?.type === "gear") ? item : (item?.actor?.items?.get?.(item?.flags?.wildpath?.grantedBy) ?? null);
+  if ( (gear?.type !== "gear") || (gear._source?.system?.identified !== false) ) return null;
+  return gear._source.system.unidentified?.name || (globalThis.game?.i18n?.localize?.("WILDPATH.ITEM.Unidentified") ?? "");
+}
+
 /**
  * The keys of an Item's bindings (`flags.wildpath.enchantment.key`) that give their benefits now: enabled and not
  * suppressed (its Item equipped, and attuned when it needs it).

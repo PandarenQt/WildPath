@@ -560,3 +560,14 @@ test("a hold's metadata: escapeAdds holds effect rows and damage, holder a body;
     ends: {statuses: ["blinded"], fromSource}});
   assert.deepEqual([paths(release(true)), paths(release("yes"))], [[], ["ends.fromSource"]]);
 });
+
+test("rider.rerollDamage: a count from 1, an expression, or an amount a choice binds; damage types as a list", () => {
+  const issues = (rerollDamage, configuration=[]) => validateActionDefinition({schemaVersion: 1, id: "action:charm", label: "Charm", costs: {allOf: []},
+    configuration, rider: {rerollDamage}}).errors.map(entry => entry.path);
+  const chosen = {id: "charges", type: "option", label: "Charges", options: [{id: "one", value: 1}], effects: [{type: "bindChoice"}]};
+  assert.deepEqual(issues({count: 2, damageTypes: ["fire"]}), []);
+  assert.deepEqual(issues({count: {type: "proficiency-bonus"}}), []);
+  assert.deepEqual(issues({count: "{{charges}}"}, [chosen]), []);
+  for ( const count of [0, 1.5, "2", "{{charges}}", undefined] ) assert.deepEqual(issues({count}), ["rider.rerollDamage.count"], String(count));
+  assert.deepEqual(issues({count: 1, damageTypes: "fire"}), ["rider.rerollDamage.damageTypes"]);
+});

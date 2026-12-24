@@ -1131,7 +1131,7 @@ function applyScaleAreaEffect({definition, effect, selection, selectionsById}) {
  * (a number: `{type: "constant", value: "{{spell-slot}}"}`). A token alone in a list takes a select-many's picks as
  * its members (`["{{creature-types}}"]` is `["fiend", "undead"]`). It reaches the effects deep (a granted Action's
  * too), the lasting area's persistence (its bars, each trigger's Action, what it leaves), a summon's carried area and the
- * Actions it uses (`uses`).
+ * Actions it uses (`uses`), and a reaction's `rider`.
  */
 function applyBindChoiceEffect({definition, effect, selection}) {
   const token = `{{${effect.token ?? selection.id}}}`;
@@ -1144,6 +1144,8 @@ function applyBindChoiceEffect({definition, effect, selection}) {
   if ( definition.summon?.area?.persistence ) definition.summon.area.persistence = bind(definition.summon.area.persistence);
   // The Actions it uses (`action: "{{weapon}}"`: True Strike's chosen attack) and what it changes in them.
   if ( definition.uses ) definition.uses = bind(normalizeArray(definition.uses));
+  // What it changes in the Action it answers (`rider.rerollDamage.count`: as many dice as charges spent).
+  if ( definition.rider ) definition.rider = bind(definition.rider);
   return {ok: true, trace: [appliedTrace(selection, "bind-choice", {token, value})], errors: []};
 }
 
