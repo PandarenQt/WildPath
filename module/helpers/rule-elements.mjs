@@ -405,12 +405,12 @@ export function grantedResourcesFromRuleElements(owners=[], context={}) {
  * source. A RollMode's predicate sees `context` (for example `attack.adjacent` for "within 5 feet").
  */
 export function rollModesFromRuleElements(owners=[], {domains=[], context={}}={}) {
-  return contributionsInDomains(owners, "rollModes", domains, context);
+  return contributionsInDomains(owners, RULE_ELEMENT_TYPES.ROLL_MODE, "rollModes", domains, context);
 }
 
 /** The forced outcomes (`RollOutcome`) a creature's owners give in any of `domains`. */
 export function rollOutcomesFromRuleElements(owners=[], {domains=[], context={}}={}) {
-  return contributionsInDomains(owners, "rollOutcomes", domains, context);
+  return contributionsInDomains(owners, RULE_ELEMENT_TYPES.ROLL_OUTCOME, "rollOutcomes", domains, context);
 }
 
 /**
@@ -453,10 +453,14 @@ export function suppressionsFromRuleElements(owners=[], context={}) {
 
 /** The auras (`Aura`) a creature's owners give it: each grants its rules to creatures within its radius. */
 export function aurasFromRuleElements(owners=[], context={}) {
-  // Only its Aura rules are evaluated: every creature reads the auras of all those around it.
-  const isAura = rule => normalizeRuleElementType(rule?.type ?? rule?.key ?? rule?.rule) === RULE_ELEMENT_TYPES.AURA;
   return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements: collectionContents(ruleElements).filter(isAura), context, source}).contributions.auras);
+    collectRuleElementContributions({ruleElements: rulesOfType(ruleElements, RULE_ELEMENT_TYPES.AURA), context, source}).contributions.auras);
+}
+
+/** The rules of one type, so a reading that only that type can add to doesn't evaluate a creature's every rule; one
+ * with its type inside its data is kept for the reading to settle. */
+function rulesOfType(ruleElements, type) {
+  return collectionContents(ruleElements).filter(rule => (normalizeRuleElementType(rule?.type ?? rule?.key ?? rule?.rule) ?? type) === type);
 }
 
 /** What a creature's owners give the creatures it summons (`SummonRules`), for the summoning Action's `context.tags`. */
@@ -495,19 +499,19 @@ export function bestAuraCopies(owners=[]) {
 
 /** The extra damage (`ExtraDamage`) a creature's owners add to an Action's damage in any of `domains`. */
 export function extraDamageFromRuleElements(owners=[], {domains=[], context={}}={}) {
-  return contributionsInDomains(owners, "extraDamage", domains, context);
+  return contributionsInDomains(owners, RULE_ELEMENT_TYPES.EXTRA_DAMAGE, "extraDamage", domains, context);
 }
 
-function contributionsInDomains(owners, key, domains, context) {
+function contributionsInDomains(owners, type, key, domains, context) {
   const wanted = new Set(domains);
   return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions[key]
+    collectRuleElementContributions({ruleElements: rulesOfType(ruleElements, type), context, source}).contributions[key]
       .filter(entry => entry.domains.some(domain => wanted.has(domain))));
 }
 
 /** The damage die minimums (`DamageDieMinimum`) a creature's owners give in any of `domains`. */
 export function dieMinimumsFromRuleElements(owners=[], {domains=[], context={}}={}) {
-  return contributionsInDomains(owners, "dieMinimums", domains, context);
+  return contributionsInDomains(owners, RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM, "dieMinimums", domains, context);
 }
 
 /** The lowest ceiling each resource has from a creature's owners (`ResourceCap`), as `{resourceId: maximum}`. */
