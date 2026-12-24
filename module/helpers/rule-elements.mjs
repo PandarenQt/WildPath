@@ -1205,7 +1205,7 @@ function rollOutcomeRuleElement(ruleElement) {
   // its attack's own damage dice (not extra damage) are at their highest, unrolled (Sword of Sharpness against an object,
   // `attack.targetType` "object"). `damage-types` on `damage.*`: its attack's own damage parts may each deal one of
   // `damageTypes` instead of their own, picked for each creature hit as an ExtraDamage's `damageTypes` are (Exceptional
-  // Training's Force on a Primal Companion beast's hits).
+  // Training's Force on a Primal Companion beast's hits); with `force: true`, they deal one of them always, never their own.
   // `maximum` on `healing.received`: its creature regains the most any healing gives it, each rolled healing's dice at their
   // highest for it alone, a dice `healing.received` Modifier too, and its Hit Point Dice on a rest (Beacon of Hope).
   // `reroll` on `healing` or `healing.spell`: its creature's healing dice showing `threshold` or lower are rolled once more,
@@ -1255,7 +1255,7 @@ function rollOutcomeRuleElement(ruleElement) {
     rollOutcomes: [{id: data.id ?? ruleElement.id, outcome: data.outcome, domains, ...(thresholded ? {threshold} : {}), ...(widens ? {widen} : {}),
       ...(["ignore-resistance", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) ? {damageTypes} : {}),
       ...((data.outcome === "reroll-damage-die") ? {count, once: data.once ?? null} : {}),
-      ...((data.outcome === "critical-dice") ? {dice} : {}),
+      ...((data.outcome === "critical-dice") ? {dice} : {}), ...(((data.outcome === "damage-types") && (data.force === true)) ? {force: true} : {}),
       source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)}]
   });

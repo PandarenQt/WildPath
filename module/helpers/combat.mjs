@@ -47,6 +47,11 @@ export function combatTurnKey(game=globalThis.game) {
   return combat?.started ? `${combat.id}:${combat.round}:${combat.turn ?? 0}` : null;
 }
 
+/** Whether an Action that takes a minute or longer (`longUse`) is refused now: a combat has started, as for a Ritual. */
+export function tooLongForCombat(definition, game=globalThis.game) {
+  return Boolean(definition?.longUse) && (combatTurnKey(game) !== null);
+}
+
 /**
  * What an Action's `requires` predicate sees of its creature: its data (`actorSystem`), and whether it already made an
  * attack roll this combat turn (`attackedThisTurn`: Reckless Attack, "your first attack roll on your turn";

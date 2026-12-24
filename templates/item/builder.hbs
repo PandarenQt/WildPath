@@ -112,6 +112,11 @@
       {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="costs">{{localize "WILDPATH.BUILDER.Costs.Add"}}</button>
       <button type="button" data-action="builderAdd" data-section="costs" data-alternative="true">{{localize "WILDPATH.BUILDER.Costs.Alternative"}}</button>{{/if}}
     {{/if}}
+    <label>{{localize "WILDPATH.BUILDER.LongUse.Label"}}
+      <input type="number" name="wildpath.builder.longUse.value" value="{{b.values.longUse.value}}" min="0" step="1"
+             data-tooltip="{{localize "WILDPATH.BUILDER.LongUse.Hint"}}"></label>
+    <select name="wildpath.builder.longUse.units" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
+      {{selectOptions b.choices.longUseUnits selected=b.values.longUse.units localize=true}}</select>
     <datalist id="{{b.listId}}-capabilities">{{#each b.capabilities as |value|}}<option value="{{value}}"></option>{{/each}}</datalist>
   </fieldset>
 

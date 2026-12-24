@@ -1,4 +1,4 @@
-import {MOVEMENT_MODES, RULE_KINDS, WHILE_PREDICATES, ruleDomains, rulesToRows} from "../helpers/rule-builder.mjs";
+import {ARMOR_CLASS_KINDS, CAP_RESOURCES, MOVEMENT_MODES, ROLL_OUTCOMES, RULE_KINDS, WHILE_PREDICATES, ruleDomains, rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
 import {SENSES} from "../helpers/senses.mjs";
@@ -12,7 +12,8 @@ const DOMAIN_KEYS = {
   "attack.spell": "attackSpell", save: "save", check: "check", initiative: "initiative", "defense.ac": "ac",
   "resources.health.max": "hp", "resources.movement.max": "speed", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
-  perceived: "perceived"
+  perceived: "perceived", "check.proficient": "checkProficient", "save.death": "saveDeath", "healing.received": "healingReceived",
+  "healing.hitDie": "healingHitDie"
 };
 
 /** A statistic domain in plain words: "Melee attack rolls", "Agility saves". */
@@ -108,18 +109,25 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isExtraDamage: row.kind === "extraDamage", isForbid: row.kind === "forbid", isAura: row.kind === "aura", isAbilityScore: row.kind === "abilityScore",
       isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at) : null,
       scoreAdds: row.scoreMode === "add",
-      hasAppliesTo: ["bonus", "rollMode", "extraDamage"].includes(row.kind),
-      appliesToChoices: domains[row.kind] ?? {},
+      isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",
+      isTagged: ["unaffected", "allow"].includes(row.kind), isAllow: row.kind === "allow",
+      capChoices: row.kind === "cap" ? CAP_RESOURCES.map(id => ({id, label: `WILDPATH.RULES.Cap.${id}`, on: row.caps[id]})) : [],
+      o: ROLL_OUTCOMES[row.outcome] ?? {}, canForce: row.outcome === "damage-types",
+      hasAppliesTo: ["bonus", "rollMode", "extraDamage"].includes(row.kind) || ((row.kind === "rollOutcome") && !row.outcomeReadOnly),
+      appliesToChoices: row.kind === "rollOutcome" ? Object.fromEntries(ruleDomains(row.kind, abilities, row.outcome)
+        .map(domain => [domain, domainLabel(domain)])) : (domains[row.kind] ?? {}),
       // An effect's own status (a feature's "raging") is no condition listed.
       whileChoices: keep(conditions, row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
+        outcomeNumber: errorText[`${key}.outcomeNumber`],
         regainShort: errorText[`${key}.regainShort`], regainLong: errorText[`${key}.regainLong`]},
       rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at) : []
     };
   });
   const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
-  // An aura grants no Forbid or Trigger (each is read from a creature's own owners), so its rules can't be one.
-  const {aura: _aura, forbid: _forbid, trigger: _trigger, ...nestedKinds} = kinds;
+  // An aura grants none of these (each is read from a creature's own owners), so its rules can't be one.
+  const {aura: _aura, forbid: _forbid, trigger: _trigger, light: _light, cap: _cap, armorClass: _armorClass, rollOutcome: _rollOutcome,
+    unaffected: _unaffected, allow: _allow, ...nestedKinds} = kinds;
   return {
     rows: view(rows, prefix, field, []),
     ctx: {
@@ -133,6 +141,8 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       affects: options(["allies", "enemies", "all"], "WILDPATH.RULES.Affects."),
       abilities: Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])),
       scoreModes: options(["upgrade", "add", "downgrade", "override"], "WILDPATH.RULES.ScoreMode."),
+      armorKinds: options(ARMOR_CLASS_KINDS, "WILDPATH.RULES.ArmorKind."),
+      outcomes: options(Object.keys(ROLL_OUTCOMES), "WILDPATH.RULES.Outcome."),
       conditions,
       attackKinds: {"": "WILDPATH.RULES.Trigger.Attack.Any", ...options(ATTACK_KINDS, "WILDPATH.RULES.Trigger.Attack.")},
       intervals: options(EVERY_UNITS, "WILDPATH.BUILDER.Units."),

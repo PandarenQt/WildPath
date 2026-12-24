@@ -434,6 +434,15 @@ in a held spell, a summon's `bonuses` other than spellcasting-modifier and profi
 (Moonblade), a spell stored in a glyph and released by its trigger (Glyph of Warding's spell glyph), and swapping a
 prepared spell for one an Item holds; Contingency keeps its `storedCast` and the GM's release.
 
+## Long use (2026-12-24)
+
+`longUse: {value, units}` (`units`: `minutes`, `hours` or `days`; optional, none by default) is how long using the Action
+takes. In a started combat the authority refuses it and the action bar greys it (`tooLongForCombat`,
+`WILDPATH.REFUSAL.LongUse`), as a Ritual is not offered there. The sheet's row and the Builder's summary show the time.
+An Action the authority runs itself (a Trigger's) is not checked. shortcut: the world clock does not move; the GM
+advances it. A module's conversion writes it from an activation in minutes, hours or days (`withLongUses`); the SRD's
+keeps its note.
+
 ## Requires (2026-10-20)
 
 `requires` is a predicate on its creature, seen as `{actorSystem, tags}`: what must hold for the Action to be used. The

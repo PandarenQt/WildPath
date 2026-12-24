@@ -1466,6 +1466,11 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   the feature, for its Primal Companion beast's hits. Other uses: a homebrew blessed blade whose hits may be Radiant, a
   monk's strikes that may be Force on every attack (2024 Empowered Strikes is still its own Action with a damage-type
   choice).
+  **`force: true` (2026-12-24)** replaces instead of offers: the weapon's own parts deal the first of `damageTypes`, never
+  their own type (`withForcedDamageType`; a weapon's added parts keep theirs, and an attack with no weapon part changes
+  every part). With several types, each creature takes the one that deals it the most. What reads the attack's type
+  (extra damage with none of its own, `critical-dice`) reads the new one. A blade that burns for a minute is
+  `{domains: ["damage.weapon"], outcome: "damage-types", damageTypes: ["fire"], force: true}` on a timed effect.
 
 **Hit Point Dice outcomes (2026-11-28, wave E HDS).** Two `RollOutcome` outcomes on `healing.hitDie`, with no other
 fields, change the Hit Point Dice its creature spends:

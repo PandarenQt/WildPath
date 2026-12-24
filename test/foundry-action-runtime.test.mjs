@@ -6725,6 +6725,18 @@ test("an effect's Forbid (Spell Taxed) refuses its creature's spells, saying whi
   assert.equal(struck.ok, true, JSON.stringify(struck.reason));
 });
 
+test("an Action that takes a minute or longer is refused in a started combat, as a Ritual is, and used outside one", async t => {
+  for ( const started of [true, false] ) {
+    const fixture = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), longUse: {value: 10, units: "minutes"}});
+    fixture.game.combat = {id: "c", started, round: 1, turn: 0, combatants: []};
+    const staged = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game});
+    if ( started ) {
+      assert.equal(staged.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+      assert.match(staged.reason, /REFUSAL.LongUse|too long/);
+    } else assert.equal(staged.ok, true, JSON.stringify(staged.reason));
+  }
+});
+
 test("a component Forbid (Silenced, a hold's bar) reads the cast as configured: a Subtle cast is not refused", async t => {
   const silenced = {name: "Silenced", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id: "silenced",
     type: "Forbid", data: {actions: {tagsAny: ["component:verbal"]}}}]}};

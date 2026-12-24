@@ -246,7 +246,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const tags = [...(definition?.tags ?? []), ...[weaponId, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
     ...enchantments.map(key => `enchanted:${key}`)];
   const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags}) : null;
-  const components = definition?.damage ?? [];
+  let components = definition?.damage ?? [];
   const weapon = !statistic?.spell && Number.isFinite(statistic?.abilityModifier)
     && components.some(component => component.provenance === "weapon-base");
   const damageStatistic = components.length
@@ -260,6 +260,14 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // Extra damage rules ("+1d6 fire on a melee hit"), less any once-per-turn rule already used this turn.
   // Its tags include the weapon's properties (`finesse`), so a predicate can ask for them.
   const extraTags = [attackDefinition?.type, ...tags, statistic?.ability, ...(attackDefinition?.properties ?? [])].filter(Boolean);
+  const damageOutcomes = (attackDefinition && components.length) ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
+    {item, context: {...context, tags: extraTags}}) ?? []) : [];
+  const typesOf = force => [...new Set(damageOutcomes.filter(outcome => (outcome.outcome === "damage-types") && ((outcome.force === true) === force))
+    .flatMap(outcome => outcome.damageTypes))];
+  // The types its weapon's damage deals in place of its own (`damage-types` with `force`): what follows, extra damage with
+  // no type of its own too, reads the new one.
+  const forcedDamageTypes = typesOf(true);
+  components = withForcedDamageType(components, forcedDamageTypes);
   // The target's own (`attacked`: Hunter's Mark, Hex) count on an attack; its predicates see this attack
   // (`attack.fromAttacker`: the marks it bears from this attacker).
   // Read under each roll mode the attack may still end up with, as a cancel or a rider (Warding Flare, Brutal Strike) can
@@ -335,8 +343,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // `damage-types` names the types its parts may deal instead, not the types it needs.
   const typed = outcome => (outcome.outcome === "damage-types") || !outcome.damageTypes?.length
     || components.some(entry => outcome.damageTypes.includes(entry.damageType));
-  const outcomes = (attackDefinition && components.length) ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
-    {item, context: {...context, tags: extraTags}}) ?? []).filter(typed) : [];
+  const outcomes = damageOutcomes.filter(typed);
   const criticalDice = outcomes.filter(outcome => outcome.outcome === "critical-dice")
     .map(outcome => ({dice: outcome.dice, damageTypes: outcome.damageTypes ?? []}));
   const rerollDice = outcomes.filter(outcome => (outcome.outcome === "reroll-damage-die") && unused(outcome))
@@ -344,7 +351,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // Its own damage dice at their highest, unrolled (`maximum`: Sword of Sharpness against an object).
   const maximumDice = outcomes.some(outcome => outcome.outcome === "maximum");
   // The types its own damage may deal instead (`damage-types`: Exceptional Training's Force).
-  const damageTypeOptions = [...new Set(outcomes.filter(outcome => outcome.outcome === "damage-types").flatMap(outcome => outcome.damageTypes))];
+  const damageTypeOptions = typesOf(false);
   // Healing bonuses (`healing.spell`, `healing`), added once to its first component; their values see `context`
   // (`castLevel`: Disciple of Life). Healing that gives Temporary Hit Points is tagged `healing:temporary`, so a bonus to
   // Hit Points restored can leave it out.
@@ -358,12 +365,12 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
-      || criticalDice.length || rerollDice.length || maximumDice || damageTypeOptions.length))
+      || criticalDice.length || rerollDice.length || maximumDice || damageTypeOptions.length || forcedDamageTypes.length))
       ? {modifierTotal, ...(modifierOneRoll ? {modifierOneRoll} : {}), ...(extraComponents.length ? {extraComponents} : {}), ...(replaced ? {baseExpression: replaced} : {}),
         // Dice at their highest are not rolled twice, so a once-a-turn Savage Attacker is not spent on them.
         ...(dieMinimums.length ? {dieMinimums} : {}), ...((bestOfTwo && !maximumDice) ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
         ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
-        ...(damageTypeOptions.length ? {damageTypeOptions} : {})} : null,
+        ...(damageTypeOptions.length ? {damageTypeOptions} : {}), ...(forcedDamageTypes.length ? {forcedDamageTypes} : {})} : null,
     ...((healing || healingReroll) ? {healing: {modifierTotal: healing, ...(healingReroll ? {reroll: healingReroll} : {})}} : {}),
     attack: statistic ? {
       statistic,
@@ -381,6 +388,16 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       modifiers: [{id: `statistic:${statistic.domain}`, value: statistic.totalModifier, source: statistic.source}]
     } : null
   };
+}
+
+/**
+ * An attack's damage parts dealing the first of `types` instead of their own (a `damage-types` RollOutcome's `force`): its
+ * weapon's own parts, or every part when none is the weapon's. Others (a weapon's added cold) keep theirs.
+ */
+export function withForcedDamageType(components, types) {
+  if ( !types?.length ) return components;
+  const weapon = components.some(component => component.provenance === "weapon-base");
+  return components.map(component => ((!weapon || (component.provenance === "weapon-base")) ? {...component, damageType: types[0]} : component));
 }
 
 const isSpellAttack = (attack, tags=[]) => (attack?.statistic === "spell") || tags.includes("spell");

@@ -345,6 +345,8 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         costs: simpleCosts ? groups.flatMap((group, option) => group.map(requirement => ({ capability: requirement.capability,
             amount: requirement.amount ?? 1, option: option + 1 }))) : [],
         costsReadOnly: !simpleCosts,
+        // A minute or longer to use, which a started combat refuses.
+        longUse: { value: number(d.longUse?.value), units: d.longUse?.units ?? "minutes" },
         costOptions: groups.length > 1,
         // Pools the Action refills when used (Multiattack refills its attacks' pools).
         restores: (Array.isArray(d.restores) ? d.restores : []).map((entry) => ({ resourceId: entry.resourceId ?? entry.resource ?? "",
@@ -571,6 +573,11 @@ const WRITERS = {
         set("on", String);
         // Whose save and whose effects say nothing alone.
         next.ends = Object.keys(ends).some(key => !["on", "fromSource"].includes(key)) ? ends : null;
+    },
+    longUse({ next, submitted, model }) {
+        const { value } = fields(submitted, model);
+        const time = Math.trunc(number(value("value")) ?? 0);
+        next.longUse = time > 0 ? { value: time, units: String(value("units") || "minutes") } : null;
     },
     costs({ next, submitted, view }) {
         if (view.costsReadOnly)
@@ -1283,7 +1290,7 @@ export function removeBuilderRow(definition, section, index) {
     }
     return next;
 }
-const SECTION_OF_PATH = { costs: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
+const SECTION_OF_PATH = { costs: "costs", longUse: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
     save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push" };
 /**
  * What is wrong with a definition, by builder section: the engine validator's errors, and warnings for things that
@@ -1334,6 +1341,7 @@ const GAP_SPEC = {
     // Shown with an attack, below.
     ammunition: true,
     costs: { allOf: [{ capability: true, amount: true, unit: true }], anyOf: [[{ capability: true, amount: true, unit: true }]] },
+    longUse: { value: true, units: true },
     restores: [{ resourceId: true, resource: true, amount: true, amountExpression: formulaSpec, refuseWhenFull: true }],
     range: { type: true, distance, normal: distance, long: distance },
     targeting: { type: true, required: true, count: (count) => gapIf(typeof count !== "number"), refinementPolicy: { minSelections: true, requiresSelection: true },

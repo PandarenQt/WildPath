@@ -1,20 +1,21 @@
 /**
  * The Homebrew Builder's formula field: a small, safe grammar (no eval) turned into the engine's ValueExpressions,
  * and back. "2d6 + 3", "1d8 + mod(might)", "2 * prof", "floor(level / 2)" and "ceil(level / 2)" all work; an
- * expression outside the grammar (a table, a context path) formats to null and stays editable only as JSON.
+ * expression outside the grammar (a context path) formats to null and stays editable only as JSON.
  *
  *   expr   := term (("+" | "-") term)*
  *   term   := unary (("*" | "/") unary)*
  *   unary  := "-" NUMBER | factor
  *   factor := NUMBER | [INT] "d" INT ["r" ["<="] INT] | "(" expr ")" | prof | level | level(class) | mod(ability) | spellmod
- *           | resource(id) | resourcemax(id) | floor(expr) | ceil(expr) | min(expr, ...) | max(expr, ...) | variable
+ *           | score(ability) | resource(id) | resourcemax(id) | floor(expr) | ceil(expr) | min(expr, ...) | max(expr, ...)
+ *           | table(expr, NUMBER ":" expr, ..., ["else" ":" expr]) | variable
  */
 
 export type Expression = Record<string, unknown>;
 export type FormulaError = {ok: false; key: string; data: Record<string, string>; at: number};
 export type FormulaResult = {ok: true; expression: Expression} | FormulaError;
 
-interface Token {kind: "number" | "dice" | "word" | "op" | "open" | "close" | "comma"; text: string; at: number; value?: number;
+interface Token {kind: "number" | "dice" | "word" | "op" | "open" | "close" | "comma" | "colon"; text: string; at: number; value?: number;
   number?: number; faces?: number; reroll?: number}
 
 class FormulaFailure extends Error {
@@ -24,7 +25,7 @@ class FormulaFailure extends Error {
 function tokenize(text: string): Token[] {
   const tokens: Token[] = [];
   // Dice may reroll a low die once ("1d6r1", "1d10r<=2"): `reroll`, that number or lower. A bare "r2" (Foundry: exactly 2) is refused.
-  const pattern = /\s*(?:(\d*)d(\d+)(?:r(<=)?(\d+))?|(\d+(?:\.\d+)?)|([a-z][a-z0-9-]*)|([+\-*/])|(\()|(\))|(,))/giy;
+  const pattern = /\s*(?:(\d*)d(\d+)(?:r(<=)?(\d+))?|(\d+(?:\.\d+)?)|([a-z][a-z0-9-]*)|([+\-*/])|(\()|(\))|(,)|(:))/giy;
   let match: RegExpExecArray | null;
   let index = 0;
   while ( index < text.length ) {
@@ -48,7 +49,8 @@ function tokenize(text: string): Token[] {
     else if ( match[7] !== undefined ) tokens.push({kind: "op", text: match[7], at});
     else if ( match[8] !== undefined ) tokens.push({kind: "open", text: "(", at});
     else if ( match[9] !== undefined ) tokens.push({kind: "close", text: ")", at});
-    else tokens.push({kind: "comma", text: ",", at});
+    else if ( match[10] !== undefined ) tokens.push({kind: "comma", text: ",", at});
+    else tokens.push({kind: "colon", text: ":", at});
     index = pattern.lastIndex;
   }
   return tokens;
@@ -99,12 +101,13 @@ export function parseFormula(text: string, {dice=true, abilities=null, variables
         case "prof": return {type: "proficiency-bonus"};
         case "spellmod": return {type: "spellcasting-modifier"};
         case "level": return peek()?.kind === "open" ? {type: "class-level", class: wordArgument()} : {type: "character-level"};
+        case "score":
         case "mod": {
           const ability = wordArgument();
           if ( abilities && !abilities.includes(ability) ) {
             throw new FormulaFailure("UnknownAbility", {ability, abilities: abilities.join(", ")}, token.at);
           }
-          return {type: "ability-modifier", ability};
+          return {type: token.text === "mod" ? "ability-modifier" : "ability-score", ability};
         }
         case "resource": return {type: "resource-current", resource: wordArgument()};
         case "resourcemax": return {type: "resource-max", resource: wordArgument()};
@@ -127,6 +130,26 @@ export function parseFormula(text: string, {dice=true, abilities=null, variables
           }
           expect("close");
           return {type: token.text, terms};
+        }
+        // The row with the highest number at or below its first part: "table(level(monk), 1: 1d6, 5: 1d8, else: 1)".
+        case "table": {
+          expect("open");
+          const key = expression();
+          const rows: Record<string, unknown> = {};
+          let otherwise: unknown;
+          do {
+            expect("comma");
+            const at = take();
+            if ( (at?.kind !== "number") && (at?.text !== "else") ) throw new FormulaFailure("Unexpected", {token: at?.text ?? ""}, at?.at ?? source.length);
+            expect("colon");
+            const row = expression();
+            const value = (row.type === "constant") ? row.value : row;
+            if ( at.kind === "number" ) rows[String(at.value)] = value;
+            else otherwise = value;
+          } while ( peek()?.kind === "comma" );
+          expect("close");
+          if ( !Object.keys(rows).length ) throw new FormulaFailure("Unexpected", {token: "else"}, token.at);
+          return {type: "table", key, rows, ...(otherwise === undefined ? {} : {default: otherwise})};
         }
         default:
           // A named value the caller supplies (a converter's class scale table, for one).
@@ -196,7 +219,8 @@ function format(expression: unknown, parent: number): string {
   if ( !expression || (typeof expression !== "object") ) throw new Error("not a formula");
   const e = expression as Expression;
   const wrap = (text: string, precedence: number) => (precedence < parent ? `(${text})` : text);
-  const terms = (Array.isArray(e.terms) ? e.terms : []) as unknown[];
+  // A subtraction may be stored as its two sides.
+  const terms = (Array.isArray(e.terms) ? e.terms : ((e.type === "subtract") && (e.right != null)) ? [e.left ?? 0, e.right] : []) as unknown[];
   switch ( e.type ) {
     case "constant": return String(e.value);
     case "dice": {
@@ -208,6 +232,7 @@ function format(expression: unknown, parent: number): string {
     case "character-level": return "level";
     case "class-level": return `level(${e.class})`;
     case "ability-modifier": return `mod(${e.ability})`;
+    case "ability-score": return `score(${e.ability})`;
     case "resource-current": return `resource(${resourceId(e)})`;
     case "resource-max": return `resourcemax(${resourceId(e)})`;
     case "add": if ( terms.length < 2 ) throw new Error("not a formula");
@@ -230,6 +255,16 @@ function format(expression: unknown, parent: number): string {
     case "min":
     case "max": if ( terms.length < 1 ) throw new Error("not a formula");
       return `${e.type}(${terms.map(term => format(term, 0)).join(", ")})`;
+    case "table": {
+      const rows = Object.entries((e.rows ?? {}) as Record<string, unknown>);
+      const key = e.key as Expression | undefined;
+      // A key bound as the Action is cast ("{{spell-slot}}") is no number to write.
+      if ( !rows.length || rows.some(([at]) => !/^\d+(\.\d+)?$/.test(at)) || ((key?.type === "constant") && !Number.isFinite(key.value)) ) {
+        throw new Error("not a formula");
+      }
+      return `table(${[format(key, 0), ...rows.map(([at, row]) => `${at}: ${format(row, 0)}`),
+        ...(e.default == null ? [] : [`else: ${format(e.default, 0)}`])].join(", ")})`;
+    }
     default: throw new Error("not a formula");
   }
 }

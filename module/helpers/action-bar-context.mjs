@@ -7,7 +7,7 @@ import { economyResourcesFromActorResources, resolvePaymentOptions } from "./act
 import { isUnprepared } from "./spellcasting.mjs";
 import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
-import { requiresContext } from "./combat.mjs";
+import { requiresContext, tooLongForCombat } from "./combat.mjs";
 import { WILDPATH } from "../config.mjs";
 const viewModel = createActionBarViewModel;
 const policyOf = reactionPolicyOf;
@@ -136,7 +136,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         return (drops && !actor.forbiddingRule?.({ ...raw, tags: withoutComponents(raw.tags) })) ? null : forbid;
     };
     const requiresMet = (action) => {
-        if (forbidden(action))
+        if (forbidden(action) || tooLongForCombat(rawDefinition(action)))
             return false;
         const requires = rawDefinition(action)?.requires;
         return !requires || evaluatePredicate(requires, { ...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); } }).ok;
@@ -159,6 +159,8 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         const forbid = forbidden(action);
         if (forbid)
             return { key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? "" };
+        if (tooLongForCombat(rawDefinition(action)))
+            return { key: "WILDPATH.REFUSAL.LongUse", name: action.label };
         if (!requiresMet(action))
             return { key: "WILDPATH.ACTIONBAR.Reason.Requires", name: "" };
         const failures = [...(action.payment?.failures ?? []), ...controllerShort(action)];

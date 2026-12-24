@@ -804,6 +804,32 @@ test("a RollOutcome damage-types on an attack's damage (Exceptional Training's F
   assert.equal(validateRuleElementDefinition(rule({damageTypes: ["force"]})).ok, true);
 });
 
+test("a forced damage type replaces the weapon's own (a blade that burns), from a timed effect too; its other parts keep theirs", async () => {
+  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
+  const die = faces => ({type: "dice", number: 1, faces});
+  const strike = {attack: {type: "melee", statistic: "weapon"}, damage: [{id: "blade", expression: die(8), damageType: "slashing", provenance: "weapon-base"},
+    {id: "chill", expression: die(4), damageType: "cold", provenance: "additional"}]};
+  const outcome = (id, data) => ({schemaVersion: 1, id, type: "RollOutcome", data: {domains: ["damage.weapon"], ...data}});
+  const burning = damageTypes => outcome("burning", {outcome: "damage-types", damageTypes, force: true});
+  const keen = outcome("keen", {outcome: "critical-dice", dice: 1, damageTypes: ["fire"]});
+  const sneaky = {schemaVersion: 1, id: "ambush", type: "ExtraDamage", data: {domains: ["damage.weapon"], expression: die(6)}};
+  const actor = rules => {
+    const effect = {id: "oil", type: "base", disabled: false, isSuppressed: false, system: {ruleElements: rules}};
+    return Object.assign(Object.create(WildPathActor.prototype), {id: "b", uuid: "Actor.b", effects: [effect], statuses: new Set(), flags: {},
+      system: {}, items: [], allApplicableEffects: () => [effect]});
+  };
+  const parts = rules => {
+    const damage = actionCombatStatistics(actor(rules), strike).damage;
+    return actionDefinitionToResolverInput(structuredClone(strike), {actorSystem: {}, damage: damage ?? undefined}).damage.components
+      .map(component => [component.damageType, component.metadata?.damageTypeOptions ?? null, component.metadata?.criticalDice ?? 0]);
+  };
+  assert.deepEqual(parts([]).map(([type]) => type), ["slashing", "cold"]);
+  assert.deepEqual(parts([burning(["fire"]), keen, sneaky]), [["fire", null, 1], ["cold", null, 0], ["fire", null, 0]],
+    "rules about fire damage see it, and untyped extra damage deals it");
+  assert.deepEqual(parts([burning(["fire", "force"])]), [["fire", ["fire", "force"], 0], ["cold", null, 0]], "one of several, never slashing");
+});
+
 test("a save's roll modes: the caster's own on the saves it imposes (Magical Ambush), and marks the saver bears from it (Eldritch Strike)", async () => {
   const {saveRollModesFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");

@@ -12,7 +12,7 @@ import {
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, simpleFormulaBounds} from "./rolls.mjs";
-import {attackProficient} from "./combat-statistics.mjs";
+import {attackProficient, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {endsOn} from "./effect-sources.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
@@ -59,6 +59,9 @@ export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
  */
 export const ITEM_ROW_ITEMS = Object.freeze(["granting", "held"]);
 export const ITEM_ROW_OUTCOMES = Object.freeze(["destroy", "drop", "wear", "recharge", "nonmagical"]);
+
+/** The units an Action's own using time (`longUse`) is in. */
+export const LONG_USE_UNITS = Object.freeze(["minutes", "hours", "days"]);
 
 /** V14's ActiveEffect duration units and expiry events (CONST), for a custom effect's native duration. */
 export const CUSTOM_EFFECT_DURATION_UNITS = Object.freeze(["years", "months", "days", "hours", "minutes", "seconds", "rounds", "turns"]);
@@ -245,6 +248,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // What its creature must be for it to be used: a predicate on `{actorSystem, tags}` (Steady Aim: it has not moved
     // this turn). The authority refuses it otherwise, and the action bar greys it.
     ...(raw.requires ? {requires: clonePlain(raw.requires)} : {}),
+    // How long using it takes when that is a minute or more (`{value, units}`, LONG_USE_UNITS): refused in a started combat.
+    ...(raw.longUse ? {longUse: normalizePlainComponent(raw.longUse)} : {}),
     // A reaction's changes to the Action it answers (reactions.md): {forgoDice, damage, healing, forgoRollMode, addRollMode, tags, push}.
     ...(raw.rider ? {rider: normalizePlainComponent(raw.rider)} : {}),
     // Its own damage, moved to a creature within `range` of its target (Superior Hunter's Prey): {range}.
@@ -304,6 +309,10 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   const concentrationUnits = definition.concentration?.duration?.units;
   if ( concentrationUnits && !CUSTOM_EFFECT_DURATION_UNITS.includes(concentrationUnits) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "concentration.duration.units", `Unknown duration unit: ${concentrationUnits}`));
+  }
+  const {longUse} = definition;
+  if ( longUse && (!Number.isInteger(longUse.value) || (longUse.value < 1) || !LONG_USE_UNITS.includes(longUse.units)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "longUse", `A long use is a whole number of ${LONG_USE_UNITS.join(", ")}.`));
   }
   validateSummon(definition.summon, errors);
   validateEnchant(definition.enchant, errors);
@@ -1022,8 +1031,9 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
   const extras = normalizeArray(runtimeDamage?.extraComponents)
     .map((component, index) => normalizeDamageDefinition(component, definition.damage.length + index));
   // A larger die rolled in place of the weapon's own (Martial Arts with a Monk weapon: `baseExpression`).
-  const own = runtimeDamage?.baseExpression ? definition.damage.map(component => ((component.provenance === "weapon-base")
-    ? {...component, expression: clonePlain(runtimeDamage.baseExpression)} : component)) : definition.damage;
+  const forcedTypes = normalizeArray(runtimeDamage?.forcedDamageTypes);
+  const own = withForcedDamageType(runtimeDamage?.baseExpression ? definition.damage.map(component => ((component.provenance === "weapon-base")
+    ? {...component, expression: clonePlain(runtimeDamage.baseExpression)} : component)) : definition.damage, forcedTypes);
   // A spell's damage says so (Spell Resistance: Resistance to damage from spells).
   const spell = (definition.tags ?? []).includes("spell");
   // Its dice's floor (Great Weapon Fighting: a 1 or 2 counts as 3), rolled as their `min` modifier: the highest that
@@ -1055,7 +1065,10 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
   // The types its own parts may deal instead (`damageTypeOptions`: Exceptional Training's Force), its own type first, which
   // the damage adjustment picks from for each creature (withChosenDamageTypes).
   const typeOptions = (component, index) => {
-    const others = (index < own.length) ? normalizeArray(runtimeDamage?.damageTypeOptions).filter(type => type !== component.damageType) : [];
+    // Forced to one of several types (`forcedDamageTypes`), it picks among them.
+    const forced = ((own[index]?.provenance === "weapon-base") || !own.some(part => part.provenance === "weapon-base")) ? forcedTypes : [];
+    const others = (index < own.length) ? [...new Set([...forced, ...normalizeArray(runtimeDamage?.damageTypeOptions)])]
+      .filter(type => type !== component.damageType) : [];
     return others.length ? [component.damageType, ...others] : null;
   };
   const components = resolved.map((component, index) => ((criticalDice.get(index) || maximized(index) || typeOptions(component, index))

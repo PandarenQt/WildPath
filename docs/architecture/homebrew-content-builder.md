@@ -54,9 +54,11 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
 - **Formulas** use a small safe grammar, never eval (`module/helpers/formula.mts`):
   - numbers, `NdM`, `+ - * /` and parentheses;
   - `prof`, `level`, `level(class)`, `mod(ability)`, `spellmod`, `resource(id)`, `resourcemax(id)`, `floor()` and
-    `ceil()`.
+    `ceil()`;
+  - (2026-12-24) `score(ability)`, and `table(level(monk), 1: 1d6, 5: 1d8, else: 1)`: the row with the highest number at
+    or below its first part, `else` below them all or when that part can't be read.
   - A DC refuses dice.
-  - An expression outside the grammar, such as a table, shows "edit on the Advanced tab" and is kept.
+  - An expression outside the grammar, such as a context path, shows "edit on the Advanced tab" and is kept.
 - **Overlay writing** (`module/helpers/action-builder.mts`):
   - Only fields the user changed are written. A changed one is written over its stored object.
   - Rows are matched by a hidden id.
@@ -103,6 +105,19 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
   penalty in dice, as Reduce's);
 - an aura (`Aura`), with a radius, who it affects, and its own rows. An aura's rows can't be another aura.
 
+**More kinds (2026-12-24):**
+- light (`GrantLight`): Bright and Dim Light in feet, and a cone's angle;
+- a limit (`ResourceCap`): Speed, Actions, Bonus Actions, Reactions, regaining or Temporary Hit Points, or a pool by id,
+  at most N ("Speed 0", "no Reactions");
+- a way to work out Armor Class (`ArmorClass`): without armor, worn armor, or never lower than;
+- how a roll counts (`RollOutcome`): the outcomes in `ROLL_OUTCOMES`, each with its number, damage types and the rolls it
+  is read on. `minimum-score`, `half-on-success`, `double`, `reroll` and `reroll-damage-die` stay read-only;
+- Actions that do nothing to it (`Unaffected`) and an exception to a "Can't use" rule (`Allow`), by tags: any of, all of,
+  not. `reflect` and other predicates stay Advanced.
+
+None of these can be an aura's rule: each is read only from its creature's own Items and effects. A row's "while" also
+offers "wearing no armor".
+
 **What a row applies to** is chosen in plain words, each one an engine statistic domain:
 - attack rolls: all, melee, ranged, weapon or spell;
 - saving throws, all or per ability, and ability checks, all or per ability;
@@ -116,7 +131,7 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
   predicate shows as "set on the Advanced tab" and is kept.
 - **Overlay writing.** Only a changed field is written, into the rule's `data`; a copy of it at the rule's root,
   which would win, is removed. Rows match stored rules by position.
-  - A rule no row can show (`ResourceCap`, `RollOutcome`, a `Trigger` at a moment the row does not offer) stays read-only.
+  - A rule no row can show (`ExtraAttack`, `CarriedArea`, a `Trigger` at a moment the row does not offer) stays read-only.
   - So do domains outside the list and amounts outside the formula grammar.
   - Node proves an unchanged form gives back every condition's rules.
 - **Issues.** A list shows each rule's problem: its shape, an unknown type, or what its handler refuses when tried
@@ -618,3 +633,18 @@ sections (28) and an area's light (19).
 
 Checked in Node only: the tests, and the tab's template rendered over all 7,960 converted Actions with its posted form
 changing none of them. Not yet seen in a running Foundry.
+
+### The rest of the rule types, and tables (2026-12-24)
+
+The new rule rows and `table()` (above) and "Takes a minute or longer" (`longUse`, action-definitions.md). Census:
+
+| Fully editable | Actions before | Actions after | Rule lists before | Rule lists after |
+| --- | --- | --- | --- | --- |
+| SRD | 2,242 / 2,869 | 2,321 | 1,393 / 1,793 | 1,433 |
+| Book 1 | 1,293 / 1,496 | 1,335 | 1,034 / 1,063 | 1,049 |
+| Book 2 | 1,429 / 1,689 | 1,511 | 1,170 / 1,260 | 1,227 |
+| Book three | 968 / 1,053 | 983 | 601 / 699 | 643 |
+| Book four | 753 / 853 | 789 | 481 / 561 | 511 |
+
+Checked in Node only: the tests, and both templates rendered over all converted rule lists and Actions with the posted
+form changing none of them. Not yet seen in a running Foundry.

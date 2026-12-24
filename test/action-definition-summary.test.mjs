@@ -21,7 +21,8 @@ test("the item sheet summarizes what a definition does, one line per part", () =
   assert.deepEqual(summarizeActionDefinition(null), []);
   // A count that grows (Eldritch Blast's beams by level, a table) is named as damage's expressions are, not "[object Object]".
   const blast = JSON.parse(readFileSync("packs/_source/srd-items/eldritch-blast-phbsplEldritchBl.json", "utf8")).system.definition;
-  assert.equal(new Map(summarizeActionDefinition(blast, localize)).get("Targets"), "multiple (table)");
+  assert.equal(new Map(summarizeActionDefinition(blast, localize)).get("Targets"), "multiple (table(level, 1: 1, 5: 2, 11: 3, 17: 4))");
+  assert.deepEqual(summarizeActionDefinition({longUse: {value: 1, units: "hours"}}, localize), [["Cost", "Free"], ["Time", "1 hour"]]);
 });
 
 test("the summary's labels and a free cost are lang keys the sheet localizes", () => {

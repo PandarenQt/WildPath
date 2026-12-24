@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, summonDamageTypes, summonMarkDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, summonDamageTypes, summonMarkDamage, withLongUses} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -682,4 +682,19 @@ test("a self-range utility affecting only its user puts its effect on that user,
   // A save its creatures around make keeps its Emanation.
   const [burst] = sense("Burst Sense", "save", [effect("effsense00000000", "Burst Sense")], {save: SPELL_SAVE}).items;
   assert.deepEqual([burst.system.definition.targeting.type, burst.system.definition.area?.shape], ["area", "emanation"]);
+});
+
+test("withLongUses: a module's Action activated in minutes takes them (longUse) in place of its note; convertItem alone keeps the note", () => {
+  const converted = () => feat("Slow Bell", "<p>The bell hums.</p>", {a: activity("actbell000000000", "heal", {activation: {type: "minute", value: 10, override: true},
+    range: {units: "self", override: true}, target: {override: true, prompt: false, template: {}, affects: {type: "self"}},
+    healing: {number: 1, denomination: 4, bonus: "", types: ["healing"], custom: {enabled: false, formula: ""}, scaling: {}}})});
+  const note = /not an action-economy cost/;
+  const plain = converted();
+  assert.equal(plain.items.some(item => item.system.definition?.longUse), false);
+  assert.ok(plain.notes.some(entry => note.test(entry)));
+  const read = withLongUses(converted());
+  const action = read.items.find(item => item.type === "action");
+  assert.deepEqual(action.system.definition.longUse, {value: 10, units: "minutes"});
+  valid(action.system.definition);
+  assert.equal([...read.notes, ...read.items.flatMap(item => item.flags.wildpath.conversion.notes)].some(entry => note.test(entry)), false);
 });

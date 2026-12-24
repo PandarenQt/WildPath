@@ -7,7 +7,7 @@ import {economyResourcesFromActorResources, resolvePaymentOptions} from "./actio
 import {isUnprepared} from "./spellcasting.mjs";
 import {spellLevelOf} from "./spell-scrolls.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
-import {requiresContext} from "./combat.mjs";
+import {requiresContext, tooLongForCombat} from "./combat.mjs";
 import {WILDPATH} from "../config.mjs";
 
 /**
@@ -175,7 +175,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     return (drops && !actor.forbiddingRule?.({...raw, tags: withoutComponents(raw.tags)})) ? null : forbid;
   };
   const requiresMet = (action: ActionView) => {
-    if ( forbidden(action) ) return false;
+    if ( forbidden(action) || tooLongForCombat(rawDefinition(action)) ) return false;
     const requires = rawDefinition(action)?.requires;
     return !requires || (evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean})(requires,
       {...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); }}).ok;
@@ -195,6 +195,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     if ( !itemReady(action) ) return {key: "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: sourceItem(action)?.name ?? ""};
     const forbid = forbidden(action);
     if ( forbid ) return {key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? ""};
+    if ( tooLongForCombat(rawDefinition(action)) ) return {key: "WILDPATH.REFUSAL.LongUse", name: action.label};
     if ( !requiresMet(action) ) return {key: "WILDPATH.ACTIONBAR.Reason.Requires", name: ""};
     const failures: Data[] = [...(action.payment?.failures ?? []), ...controllerShort(action)];
     const spent = [...new Set(failures.filter(failure => failure.code === "INSUFFICIENT_RESOURCE")
