@@ -14,18 +14,22 @@ const feet = value => ({value: Number(value), unit: "ft"});
 const saidIn = text => sentencesOf(text).map(sentence => sentence.replace(/\.$/, ""));
 
 /** Words a rule needs. What has none of them only describes; anything else a reader leaves over makes it refuse. */
-const RULES = any(String.raw`\d|\b(?:if|unless|until|while|when(?:ever)?|only|must|can|can't|cannot|may|might|damages?|sav(?:e|es|ing)|creatures?|targets?|all(?:y|ies)|enem(?:y|ies)|hostile|friendly|willing|(?:dis)?advantage|feet|foot|hit|spells?|cast|casts|casting|(?:a|its|your|their|can't take|no) reactions?|bonus|speed|lights?|attacks?|each|every|any|instead|except|provided|once|twice|first|last|choice|choose|chosen|command(?! (?:word|phrase))|immun\w+|resist\w*|vulnerab\w+|cure[ds]?|diseases?|half|double[ds]?|turns?|rounds?|minutes?|hours?|days?|dawn|lose|loses|sacrifice|spend|expend|charges?|check|proficien\w+|concentrat(?:e|es|ing|ion)|yourself|other|additional|extra|also|teleport\w*|summon\w*|transform\w*|forms?|state|size|humanoids?|undead|fiends?|objects?|terrain|obscure[ds]?|points?|space|destroy\w*|dying|die[sd]?|dead|corpses?|illusion\w*|ignore[sd]?|heal\w*|push\w*|pull\w*|knock\w*|dash|dodge|disengage|nearby|drift\w*|hide|hover\w*|swim\w*|climb\w*|wearing|holding|fly|flying|flown|move|moves|within|between|equal|total|no|not|never|isn't|doesn't|${W.CONDITION}|${W.DAMAGE}(?= damage))\b`);
-const scenery = text => !RULES.test(text);
+const RULES = any(String.raw`\d|\b(?:if|unless|until|while|when(?:ever)?|only|must|can|can't|cannot|may|might|damages?|sav(?:e|es|ing)|creatures?|targets?|all(?:y|ies)|enem(?:y|ies)|hostile|friendly|willing|(?:dis)?advantage|feet|foot|hit|spells?|cast|casts|casting|(?:a|its|your|their|can't take|no) reactions?|bonus|speed|lights?|attacks?|each|every|any|instead|except|provided|once|twice|first|last|choice|choose|chosen|command(?! (?:word|phrase))|immun\w+|resist\w*|vulnerab\w+|cure[ds]?|diseases?|half|double[ds]?|turns?|rounds?|minutes?|hours?|days?|dawn|lose|loses|sacrifice|spend|expend|charges?|check|proficien\w+|concentrat(?:e|es|ing|ion)|yourself|other|additional|extra|also|teleport\w*|summon\w*|transform\w*|forms?|state|size|humanoids?|undead|fiends?|objects?|terrain|obscure[ds]?|points?|space|destroy\w*|dying|die[sd]?|dead|corpses?|illusion\w*|ignore[sd]?|heal\w*|push\w*|pull\w*|knock\w*|dash|dodge|disengage|nearby|drift\w*|hide|hover\w*|swim\w*|climb\w*|wearing|holding|fly|flying|flown|move|moves|within|between|equal|total|no|not|never|isn't|doesn't|${W.CONDITION}|${W.DAMAGE}(?= damage)`
+  // Who is spared, when it may be used, what ends it, and what becomes of its user.
+  + String.raw`|${W.CREATURE}|(?:un)?affected|automatic\w*|ends?|ended|ending|expires?|burns?|follow(?:s|ing)?|a?sleep|blind|deaf|exhaust\w*|tired|has to|have to|needs?|requires?|works?|functions?`
+  + String.raw`|sun(?:rise|set|light|down|up)|(?:moon|star|day)light|(?:mid|to)?night(?:time|fall)?|daytime|midday|noon|dusk|darkness|underwater|indoors|outdoors|horseback|(?:short|long) rest|behind|beside|both|second|another|anyone|everyone|others|foes?|companions?|familiar|steed|mount)\b`);
+/** Words that only describe. A place or time before what is done ("at the shore, blow the horn") is when it may be. */
+const scenery = text => !RULES.test(text) && !/(?:^|[.] )(?:at|in|on|under|below|above|near|by|during|after|before|from|inside|outside|amid|among)\b[^,.]*, /i.test(text);
 const AFTER = "(?:(?:When|If|Once) you do(?: so)?, |Then, |In doing so, |On impact, )?";
 const bare = text => text.replace(any(`^${AFTER}`), "");
 
 const LAST_CHARGE = String.raw`If you expend the (?:[\w']+ )?last charge, roll a d20`;
 /**
- * What a sentence no reader read leaves: "" for description, the sentence itself when it is only of the item or of objects
+ * What a sentence no reader read leaves: the sentence itself when it only describes, or is only of the item or of objects
  * (its last charge, being used up, how often it is used, what burns), null when it may change what was read.
  */
 function leftover(sentence) {
-  if ( scenery(sentence) ) return "";
+  if ( scenery(sentence) ) return sentence;
   const aside = [LAST_CHARGE,
     String.raw`The [\w' ]+ is (?:then )?(?:destroyed|consumed|used up)(?: (?:afterwards?|in the process|by this use))?`,
     String.raw`(?:The|This) [\w' ]+ (?:ignites|sets fire to) (?:any )?(?:flammable|unattended) objects[^.]{0,60}(?:worn or carried|carried or worn)`];
@@ -33,29 +37,28 @@ function leftover(sentence) {
   return (aside.some(source => whole(source, sentence)) || whole(String.raw`(?:This (?:property|ability|effect)|The [\w' ]{1,40}|Once [^,.]{1,60}, (?:it|this (?:property|ability|effect))) can't be used (?:again |in this way )*(?:for|until) [^,.]{1,60}`, sentence)) ? sentence : null;
 }
 /** Whether a sentence narrows or ends what its use does: never merely noted. */
-const NARROWS = /\b(?:only|unless|provided|instead|except|must|no effect|fails?)\b|\byou can't (?:teleport|use)\b|\b(?:ends?|vanish(?:es)?|stops?)\b[^.]*\b(?:if|when|as soon as)\b/i;
+const NARROWS = /\b(?:only|unless|provided|instead|except|must|no effect|fails?|while(?! (?:you(?:'re| are) )?(?:hidden|invisible)\b)|ha(?:s|ve|d) to|needs?|requires?|works?|functions?)\b|^(?:The|That|This|These|Both|Each|Either|Your)(?: [\w']+)? (?:spaces?|destinations?|effects?|benefits?|property|ability|use|magic)\b(?! can't be used)|^(?:This|It) (?:is|costs?)\b|\byou can't (?:teleport|use)\b|\b(?:ends?|vanish(?:es)?|stops?)\b[^.]*\b(?:if|when|as soon as)\b/i;
 /** The `rest` of a reading from the sentences it left, or null when one may change it. */
 function restOf(sentences) {
   // What rolling for its last charge does is the item's.
   const left = sentences.map((sentence, index) => ((/^On a (?:1|20), /.test(sentence) && sentences.slice(0, index).some(before => whole(LAST_CHARGE, before))) ? sentence : leftover(sentence)));
   if ( left.includes(null) ) return null;
-  const said = left.filter(Boolean);
-  return said.length ? {rest: `${said.join(". ")}.`} : {};
+  return left.length ? {rest: `${left.join(". ")}.`} : {};
 }
 
 /* -------------------------------------------- */
 /*  Who and where                               */
 /* -------------------------------------------- */
 
-const SEEN = "(?: (?:that )?you can see)";
+const SEEN = "(?: (?:that )?you can see)", SEEN_BY_USER = {equals: {path: "seenBySource", value: true}};
 const FAR = String.raw`(?: (?:that(?:'s| is) )?(?:within|up to) (\d+) feet(?: (?:of|away from|from) you| away)?)`;
 const CHOICE = "(?: of your choice)";
 const NOT_YOU = String.raw`(?:,? \(?(?:other than|except(?: for)?|excluding) you(?:rself)?\)?,?)`;
 /** Takes one phrase out of a text: `{found, left}`, or null when it isn't there. */
 const taken = (source, text) => { const found = any(source).exec(text); return found && {found, left: `${text.slice(0, found.index)} ${text.slice(found.index + found[0].length)}`.trim()}; };
 
-/** Whether what follows a creature or a point narrows it ("that's made of water"); "with the spear" doesn't. */
-const narrowedBy = (text, {found}) => /^\W*(?:that|who|whose|which|made|in|on|behind|wearing|without|with(?! (?:the|this|it)\b))\b/i.test(text.slice(found.index + found[0].length));
+/** Whether anything follows a creature or a point in its sentence, and so may narrow it ("wielding a sword", "and one beside it"); "with this spear" doesn't. */
+const narrowedBy = (text, {found}) => !/^(?:,? with (?:it|(?:the|this|your)(?: (?!(?:on|in|and|or|that)\b)[\w'-]+){1,3}))?,?\s*(?:$|[.])/i.test(text.slice(found.index + found[0].length));
 /** "touch a willing creature", "a creature you can see within 60 feet of you", "up to three creatures of your choice within 30 feet of you", as `{keys, left}`. */
 function takeCreature(text) {
   const COUNT = String.raw`(?:an?|one|up to (\w+))(?: different)?`, KIND = String.raw`(willing |friendly )?(?:(tiny|small|medium|large|huge) or smaller )?(?:creature|target)s?(?!['\\w])`;
@@ -67,9 +70,10 @@ function takeCreature(text) {
   const [, most, willing, size, notYou, range] = hit.found;
   const count = most ? numberOf(most) : 1;
   if ( !(count >= 1) ) return null;
+  const seen = any(`${SEEN}\\b`).test(hit.found[0]);
   return {left: hit.left, keys: {range: own ? {type: "touch", distance: feet(5)} : {type: "ranged", normal: feet(range)},
     targeting: {type: (count > 1) ? "multiple" : "single", required: true, count, ...((count > 1) ? {refinementPolicy: {minSelections: 1}} : {}),
-      ...(willing ? {notHostile: true} : {}), ...(size ? {maxSize: size.toLowerCase()} : {}), ...(notYou ? {notSelf: true} : {})}}};
+      ...(willing ? {notHostile: true} : {}), ...(size ? {maxSize: size.toLowerCase()} : {}), ...(notYou ? {notSelf: true} : {}), ...(seen ? {eligible: structuredClone(SEEN_BY_USER)} : {})}}};
 }
 
 /** "a point on the ground you can see within 60 feet of you" as its feet. */
@@ -153,7 +157,7 @@ function reached(lead, subject, charges) {
     range = {type: "ranged", normal: feet(point.feet)};
   } else if ( (found.area.shape === "emanation") && !around && !notYou && !choice ) return null; // "In the area" around you is you too.
   if ( !clean(left) ) return null;
-  const limits = [...(size ? [{oneOf: {path: "size", values: SIZES.slice(0, SIZES.indexOf(size.toLowerCase()) + 1)}}] : []), ...(seen ? [{equals: {path: "seenBySource", value: true}}] : []), ...(hears ? [{missingCondition: "deafened"}] : [])];
+  const limits = [...(size ? [{oneOf: {path: "size", values: SIZES.slice(0, SIZES.indexOf(size.toLowerCase()) + 1)}}] : []), ...(seen ? [structuredClone(SEEN_BY_USER)] : []), ...(hears ? [{missingCondition: "deafened"}] : [])];
   return {range, targeting: {type: "area", ...(choice ? {refinementPolicy: {requiresSelection: true}} : {}), ...(limits.length ? {eligible: (limits.length > 1) ? {all: limits} : limits[0]} : {})}, area: found.area};
 }
 
@@ -223,7 +227,7 @@ const HALF = `half (?:as much(?: (?:${W.DAMAGE} )?damage)?|(?:the|that) damage|d
 const SUCCEEDED = "on a success(?:ful (?:save|one|saving throw))?";
 const FAILED = "on a fail(?:ure|ed (?:save|one|saving throw))";
 const REPEAT = String.raw`(?:${WHO}) can (?:repeat|make) the (?:saving throw|save)(?: again)? at the (start|end) of each of its turns, ending the (?:effect|condition)(?:s)?(?: on itself)? on a success(?:ful save)?`;
-const UNHARMED = String.raw`(?:,? (?:and|but) (?:isn't|is not|doesn't|suffers no|its|is)(?: (?:pushed|pulled|moved|affected|knocked prone|fall prone|${W.CONDITIONS}|(?:other|further|additional) effects?|speed is unaffected))(?: or (?:pushed|knocked prone|${W.CONDITIONS}))?)`;
+const UNHARMED = String.raw`(?:,? (?:and|but) (?:its speed is unaffected|(?:isn't|is not|doesn't|suffers no) (?:pushed|pulled|moved|affected|knocked prone|fall prone|${W.CONDITIONS}|(?:other|further|additional) effects?)(?: or (?:pushed|knocked prone|${W.CONDITIONS}))?))`;
 
 /**
  * A saving throw and what failing it does, from a text's sentences: `{subject, lead, save, outcome, more}` (`more`: the sentences
@@ -317,7 +321,11 @@ const healing = {
     // What else it cures is by hand.
     const rest = (cured || others.rest) ? {rest: [cured && `The creature ${cured}.`, others.rest].filter(Boolean).join(" ")} : {};
     const [said, who, dice, temporary] = heal.found;
-    const creature = takeCreature(heal.left), self = !creature && (/^you$/i.test(who ?? "") || (heal.found.index === 0));
+    const creature = takeCreature(heal.left), toOther = / to (?:it|(?:that|the) (?:creature|target))$/i.test(said);
+    // "... to your steed" is someone no reader reads.
+    const after = text.slice(heal.found.index + said.length);
+    if ( !/^\s*(?:$|[.,])/.test(after) && !(creature && /^ to (?:an?|one|up to) /i.test(after)) ) return null;
+    const self = !creature && !toOther && (/^you$/i.test(who ?? "") || (!who && (heal.found.index === 0)));
     // Its user healed beside a creature it does something else to, or nobody said.
     if ( creature ? (/^you$/i.test(who ?? "") || (!who && !/\b(?:grant|give|restore|to (?:it|that|the) )/i.test(`${text.slice(0, heal.found.index)} ${said}`))) : !self ) return null;
     if ( !scenery((creature?.left ?? heal.left).replace(/^(?:grant|give|restore)\b/i, "").trim()) ) return null;
@@ -441,6 +449,13 @@ function enhanced(text) {
 const LIGHT = String.raw`(?:shed|cast|emit|project)(?:s|t?ing|ding)? (?:bright light in an? (\d+)-foot[- ]radius and dim light for (?:an additional|another) (\d+) feet|dim light in an? (\d+)-foot[- ]radius)`;
 /** A person's own word ends it early: "until you use a bonus action to extinguish it", "dismiss it". Named as by hand. */
 const AT_WILL = String.raw`until you (?:(?:use|take) an? (?:bonus )?action to (?:end|extinguish|dismiss|douse|speak|deactivate)\b(?:(?! or )[^.,]){0,50}|(?:end|dismiss|extinguish) (?:it|them|the (?:effect|light))(?: early)?(?: \((?:no action required|as an? (?:bonus )?action)\))?|speak the command word again)`;
+/** A gesture with the item, which stays with its user: not thrown, planted or sent ahead. */
+const GESTURE = String.raw`(?:mentally |magically )?(?:speak|say|utter|whisper|shake|rub|tap|twist|turn|press|squeeze|stroke|hold|raise|lift|ignite|kindle|open|activate) (?:it|(?:the|this|its|your|a)(?: (?!(?:and|then|to|at|into|on|onto|toward|off|above|over|around|near|under|against|with|from)\b)[\w']+){1,4})`;
+/** Something made on its user ("create a flame above your head"), or the item lit ("causing the wisp to glow brighter"). */
+const SHEDS = String.raw`(?:it|its [\w']+|the (?!(?:ground|floor|walls?|ceiling|air|sky|area)\b)[\w']+(?: (?!to\b)[\w']+)?)`;
+const LIT = String.raw`(?:mentally |magically )?(?:create|conjure|form) an? (?:[\w-]+ ){1,3}(?:just )?(?:above|over|on|around) your (?:head|brow|shoulders?|chest|body|back|arms?|hands?|palms?|fingertips)|(?:caus(?:e|ing) )?${SHEDS}(?: to(?: (?:glow|ignite|flare)(?: brightly| brighter)?)?)?`;
+/** Whether the words before a light leave it on its user, whose token sheds it. */
+const litOnUser = text => scenery(text) && Boolean(whole(String.raw`(?:(?:${GESTURE}|${LIT})(?:,? (?:and|to)\b)?[,.]*\s*)*`, text));
 const LASTING = String.raw`(?:The|This|These|Its?|Your) ?(?:[\w']+ ){0,3}?(?:lasts?|remains?|persists?)(?: lit| active)?`;
 
 /**
@@ -462,11 +477,11 @@ const benefit = {
       if ( held ) { durations.push(held[1]); if ( held[2] ) left.push(`ends early: ${held[2]}`); continue; }
       if ( kept ) { durations.push(`for ${kept[1]}`); concentration = true; continue; }
       if ( quenched ) { open = true; left.push(sentence); continue; }
-      const shed = taken(`(?:(?:and|,|to|it|,? causing it to|the [\\w']+) )*${LIGHT}`, sentence);
+      const shed = taken(`(?:(?:and|,) )*${LIGHT}`, sentence);
       if ( shed ) {
         const [, bright, more, dim] = shed.found;
         const until = whole(`(.*?),?(?: ?(${W.DURATION})(?:,? or (${AT_WILL}))?)?`, shed.left.trim());
-        if ( !scenery(until[1].replace(any(`^cause (?:it|the [\\w']+|its [\\w']+)(?: to)?$`), "")) || /^cause an? /i.test(until[1]) || light ) return null;
+        if ( light || !litOnUser([...lead, until[1]].join(". ")) ) return null;
         if ( until[2] ) durations.push(until[2]);
         if ( until[3] ) left.push(`ends early: ${until[3]}`);
         light = true;
@@ -490,7 +505,8 @@ const benefit = {
         if ( timed ) durations.push(timed);
       } else left.push(sentence);
     }
-    const notes = left.filter(entry => /^ends early: |^Speaking the command word/.test(entry) || any(`^${LASTING} until you `).test(entry));
+    if ( light && !durations.length && !open ) left.push("no end stated: ended by hand");
+    const notes = left.filter(entry => /^ends early: |^no end stated|^Speaking the command word/.test(entry) || any(`^${LASTING} until you `).test(entry));
     const rest = restOf(left.filter(entry => !notes.includes(entry)));
     // Light alone is as SRD gear's: until it is put out. Two durations may be two effects'.
     if ( !rest || !rules.length || (durations.length > 1) || (!durations.length && !(light && (rules.length === 1))) || (open && (durations.length || !light)) ) return null;
@@ -536,7 +552,7 @@ const lastingArea = {
         persistence.triggers.push({on: [...(met[1] ? ["area.entered"] : []), (turn === "starts") ? "turn.started" : "turn.ended"], action: {schemaVersion: 1, id: `${context.action?.system?.definition?.id ?? "action:item"}:lasting`, label: context.name, tags: ["magical"],
           costs: {allOf: []}, ...(hurt.save ? {save: hurt.save} : {}), ...hurt.outcome}});
         index = sentences.length - hurt.more.length - 1;
-      } else if ( !duration && !persistence.obscures && !persistence.difficultTerrain && !persistence.triggers.length ) lead.push(sentence);
+      } else if ( !duration && !persistence.obscures && !persistence.difficultTerrain && !persistence.triggers.length && !takeArea(lead.join(". ")) ) lead.push(sentence);
       else left.push(sentence);
     }
     if ( !duration || !(persistence.obscures || persistence.difficultTerrain || persistence.triggers.length) ) return null;

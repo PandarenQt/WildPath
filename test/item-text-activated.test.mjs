@@ -46,7 +46,7 @@ test("whom an area reaches is as it says: chosen, seen, of a size", () => {
 
 test("one creature's save, against the item's DC or its user's", () => {
   const one = read("target a creature you can see within 60 feet of you. That creature must make a Wisdom saving throw against your spell save DC. On a failed save, the creature takes 2d6 psychic damage and its speed is halved until the start of your next turn.");
-  assert.deepEqual([one.range.normal.value, one.targeting, one.save.dc.valueExpression.type], [60, {type: "single", required: true, count: 1}, "add"]);
+  assert.deepEqual([one.range.normal.value, one.targeting, one.save.dc.valueExpression.type], [60, {type: "single", required: true, count: 1, eligible: {equals: {path: "seenBySource", value: true}}}, "add"]);
   assert.deepEqual([kinds(one.effects), one.effects[0].duration.expiry], [["Modifier"], "sourceTurnStart"]);
   assert.deepEqual(read("force a creature within 30 feet of you to make a DC 14 Strength saving throw. On a failure, the target is pulled up to 15 feet toward you.").push, {distance: 15, toward: true});
   assert.deepEqual(read("target a creature within 30 feet of you. It must succeed on a DC 14 Wisdom saving throw or be incapacitated for 1 minute or until it takes damage.").effects[0].metadata, {endsWhen: ["damaged"]});
@@ -126,6 +126,34 @@ test("a teleport with a limit of its own is refused, and more it does is noted",
   assert.deepEqual(read("teleport, along with anything you are wearing or carrying, up to 30 feet to an unoccupied space you can see.").teleport, {distance: 30});
   assert.equal(read("teleport up to 30 feet to an unoccupied space you can see. If it is night, you leave a copy behind.").rest, "If it is night, you leave a copy behind.");
   refused("teleport up to 30 feet to an unoccupied space you can see. You must be standing in water.");
+});
+
+test("what limits, ends or spares is refused; what only describes is left by hand, never dropped", () => {
+  const stun = "Each creature within 20 feet of you must succeed on a DC 14 Wisdom saving throw or be stunned for 1 minute.";
+  assert.equal(read(`blow the horn. ${stun} The horn then goes grey.`).rest, "The horn then goes grey.");
+  assert.equal(read("create a 20-foot-radius sphere of fog centered on a point within 60 feet of you. The fog smells of pine. The area is heavily obscured. The fog lasts for 10 minutes.").rest, "The fog smells of pine.");
+  refused(...["Constructs are unaffected.", "Oozes automatically succeed.", "The stun ends at sunrise.", "You then fall asleep.", "You are then exhausted."].map(more => `blow the horn. ${stun} ${more}`),
+    ...["at night, ", "in moonlight, ", "underwater, ", "at the shore, "].map(when => `${when}blow the horn. ${stun}`),
+    ...[", a construct or an ooze", " wielding a sword", " currently in flight", " and a second one beside it", " with the helm on"].map(who => `target a creature within 30 feet of you${who}. The target must succeed on a DC 14 Wisdom saving throw or fall prone.`),
+    ...["The fog follows you.", "Fire burns the fog away.", "Plants are unaffected."].map(more => `create a 20-foot-radius sphere of fog centered on a point within 60 feet of you. The area is heavily obscured. The fog lasts for 10 minutes. ${more}`),
+    ...["The space has to be in dim light or darkness.", "Both spaces need to be in shadow.", "The space is always a doorway."].map(more => `teleport up to 30 feet to an unoccupied space you can see. ${more}`),
+    "become invisible for 1 minute. This works for you while in dim light.");
+});
+
+test("a success that still does something is refused; one that spares is read", () => {
+  const save = "blow the horn. Each creature within 20 feet of you must make a DC 14 Strength saving throw. On a failed save, a creature takes 2d6 cold damage and is pushed 10 feet away from you. On a success, a creature takes half as much damage and";
+  assert.deepEqual([read(`${save} isn't pushed.`).push, read(`${save} its speed is unaffected.`).push], [{distance: 10}, {distance: 10}]);
+  refused(`${save} is pushed.`, `${save} is blinded.`, `${save} is knocked prone.`, `${save} is moved.`);
+});
+
+test("another's healing or light is never its user's", () => {
+  refused("restore 2d4 hit points to that creature.", "restore 10 hit points to it.", "it regains 10 hit points.", "restore 2d4 hit points to your steed.", "touch a creature. Restore 2d4 hit points to your steed.");
+  assert.deepEqual([read("restore 2d4 hit points to a creature you touch.").targeting.type, read("grant up to two creatures that you can see within 30 feet of you 5 temporary hit points.").targeting.eligible], ["single", {equals: {path: "seenBySource", value: true}}]);
+  const light = "sheds bright light in a 20-foot radius and dim light for an additional 20 feet for 1 hour.";
+  refused(`mark a foe. The foe ${light}`, `throw the stone. It ${light}`, `raise the torch and hurl it at the gate. It ${light}`, `plant the staff in the ground. The staff ${light}`, `send the lantern floating ahead. The lantern ${light}`,
+    `create a lantern on the wall. The lantern ${light}`, `create a flame above your foe. The flame ${light}`, `speak the word. The ground ${light}`);
+  assert.equal(read(`create a small flame just above your head. The flame ${light}`).rest, undefined);
+  assert.match(read("speak the lamp's command word to cause it to shed dim light in a 10-foot radius.").rest, /no end stated/);
 });
 
 test("a read use fills its by-hand Action, its cost and pool kept", () => {

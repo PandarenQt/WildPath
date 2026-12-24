@@ -320,9 +320,11 @@ beside what it made of it. It works on a copy and writes nothing else. `test/ite
 
 **What a use's readers read (2026-12-24, `item-text/activated.mjs`).** Each takes the words after a use's cost. Between them they
 take out the phrases they know (who, where, how much, how long); what is left must be plain description (`scenery`: no
-number and none of the words a rule needs), else the reader refuses.
+number and none of the words a rule needs), else the reader refuses. Description after the outcome goes to `rest`, never dropped;
+what follows a creature in its sentence ("wielding a sword"), and a place or time before the use, refuse.
 - `teleport`; `self-benefit` and `benefit` (AC, rolls, senses, flight, Speed or light for its user or a creature it
-  reaches; light alone may last until it is put out); `end-conditions` (one, chosen, or any).
+  reaches; light alone may last until it is put out, with a by-hand note when no end is said, and
+  only from the item or something on its user, not one thrown, planted or marked); `end-conditions` (one, chosen, or any).
 - `saving-throw`: a creature, up to some number, or a cone, line, Cube, sphere or Emanation ("of your choice", "you can
   see", "that can hear you", "Medium or smaller"), against damage, conditions, a push or pull, a slowed Speed, with its
   repeated save. Not read: a placed area that spares its user, a hostile-only area, a push away from a point.
