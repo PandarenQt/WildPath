@@ -105,11 +105,14 @@ export default class WildPathActor extends Actor {
   /**
    * Content older than the world's migrations (a pack import, paste or JSON import) is fixed before it is stored
    * (`actorCreateFix`); the world migrations only reach what existed when they ran.
+   * A new character is one person, so its Tokens share its sheet (Foundry links none by default). Creation data that says
+   * either way (a duplicate, an import, a summon) is kept.
    */
   async _preCreate(data, options, user) {
     if ( (await super._preCreate(data, options, user)) === false ) return false;
     const fix = actorCreateFix(this._source);
     if ( fix ) this.updateSource(fix);
+    if ( (this.type === "character") && (data?.prototypeToken?.actorLink === undefined) ) this.updateSource({prototypeToken: {actorLink: true}});
     return undefined;
   }
 

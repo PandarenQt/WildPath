@@ -33,11 +33,13 @@
   them was 1,040 at `f4a57619` (`gap-analysis-f4a57619.md`).
 - Quench v0.10.0 is installed in this machine's Foundry and enabled in the disposable world `wildpath-action-qa`, and the
   compiled packs are built (2,447 documents). That world was last run by the donor line's code (system version 0.0.1),
-  so its first launch on this branch runs this branch's migrations over donor data. No Quench run yet.
+  so its first launch on this branch runs this branch's migrations over donor data.
+- Full Quench run (2026-12-24, Foundry 14.369, new disposable world `wildpath-live-qa`, one GM): **113/113**. The first
+  pass was 109: two `action-results` cases and one `combat` case were out of date, and the 20-Token speed probe was over
+  budget (rule reading is now about twice as fast). New characters' Tokens are now linked to their sheets.
 - The lanes `lane/leftovers` and `lane/srd-gaps` were still running when Checkpoint 11 was cut (`session-handoff.md`).
   Their branches are not in this clone, so any later commits are only on the machine that ran them.
-- Not verified: Quench or any live Foundry check since Checkpoint 11.
-- Next: a full Quench run and a two-browser pass on vehicles, shared Bastions and creature spaces, which the owner set as
+- Next: a two-browser pass (GM and Player1) on vehicles, shared Bastions and creature spaces, which the owner set as
   the condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17).
 
 ## State as of 2026-10-31 (history)

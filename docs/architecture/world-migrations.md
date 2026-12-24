@@ -18,6 +18,8 @@
   (`actorCreateFix`, in `WildPathActor#_preCreate`), since the world migrations only reach what existed when they ran.
   Migrations 2, 4 and 5 are not applied on creation: 2 could drop a pool whose granting Item is added after the
   Actor, and 4 and 5 would need compendium lookups on every creation.
+- A character being created links its Tokens to its sheet (`prototypeToken.actorLink`, the owner, 2026-12-24), unless
+  its creation data says either way. Characters made before, and Tokens already placed, are not changed.
 - A new migration takes the next version in `MIGRATIONS`. One that finds nothing to change changes nothing, so a new
   world runs them all harmlessly.
 

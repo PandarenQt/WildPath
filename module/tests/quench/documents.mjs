@@ -13,6 +13,7 @@ export function registerDocumentTests(quench) {
           assert.instanceOf(actor,CONFIG.Actor.documentClass,`${type} must use the real Actor class`);
           assert.instanceOf(actor.system,Model,`${type} must use its actual WildPath DataModel`);
           assert.equal(actor.type,type,"Actor type should survive creation");
+          assert.equal(actor.toObject(true).prototypeToken.actorLink,type === "character","only a character's Tokens share its sheet");
           assert.equal(actor.system.details[detail],1,`${type} detail should receive its schema default`);
           assert.equal(actor.system.resources.health.max,10,`${type} health maximum should prepare correctly`);
           assert.equal(actor.system.resources.reaction.value,1,`${type} reaction should receive its schema default`);
