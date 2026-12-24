@@ -162,7 +162,7 @@ test("a 20's extra damage and a hit's save are the weapon's own", () => {
 });
 
 test("a triggered clause with more conditions than its reader knows is refused", () => {
-  for ( const text of ["When you hit a fiend with this weapon, it must succeed on a DC 15 Wisdom saving throw or be frightened until the end of your next turn.",
+  for ( const text of ["When you hit an evil-aligned creature with this weapon, it must succeed on a DC 15 Wisdom saving throw or be frightened until the end of your next turn.",
     "When you hit a creature with this weapon, it must succeed on a DC 15 Wisdom saving throw or be frightened.",
     "When you hit a creature with this weapon, it must succeed on a DC 15 Wisdom saving throw or be frightened for 1 minute if it is Large or smaller.",
     "Once per day when you hit a creature with this weapon, it must succeed on a DC 15 Wisdom saving throw or be knocked prone."] ) {
