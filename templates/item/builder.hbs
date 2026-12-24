@@ -112,6 +112,11 @@
       {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="costs">{{localize "WILDPATH.BUILDER.Costs.Add"}}</button>
       <button type="button" data-action="builderAdd" data-section="costs" data-alternative="true">{{localize "WILDPATH.BUILDER.Costs.Alternative"}}</button>{{/if}}
     {{/if}}
+    <label>{{localize "WILDPATH.BUILDER.LongUse.Label"}}
+      <input type="number" name="wildpath.builder.longUse.value" value="{{b.values.longUse.value}}" min="0" step="1"
+             data-tooltip="{{localize "WILDPATH.BUILDER.LongUse.Hint"}}"></label>
+    <select name="wildpath.builder.longUse.units" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
+      {{selectOptions b.choices.longUseUnits selected=b.values.longUse.units localize=true}}</select>
     <datalist id="{{b.listId}}-capabilities">{{#each b.capabilities as |value|}}<option value="{{value}}"></option>{{/each}}</datalist>
   </fieldset>
 
@@ -503,7 +508,7 @@
         {{#unless row.isCondition}}
         <div class="effect-rules">
           <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Rules"}}</span>
-          {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=row.r.rows kinds=row.r.ctx.kinds ctx=row.r.ctx path=""}}
+          {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=row.r.rows ctx=row.r.ctx path=""}}
         </div>
         {{/unless}}
       </li>

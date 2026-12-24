@@ -1,4 +1,5 @@
-import {MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, RULE_KINDS, WHILE_PREDICATES, ruleDomains, rulesToRows} from "../helpers/rule-builder.mjs";
+import {ARMOR_CLASS_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, ROLL_OUTCOMES, RULE_KINDS, WHILE_PREDICATES, ruleDomains,
+  rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
 import {SENSES} from "../helpers/senses.mjs";
@@ -12,7 +13,8 @@ const DOMAIN_KEYS = {
   "attack.spell": "attackSpell", save: "save", check: "check", initiative: "initiative", "defense.ac": "ac",
   "resources.health.max": "hp", "resources.movement.max": "speed", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
-  perceived: "perceived"
+  perceived: "perceived", "check.proficient": "checkProficient", "save.death": "saveDeath", "healing.received": "healingReceived",
+  "healing.hitDie": "healingHitDie"
 };
 
 /** A statistic domain in plain words: "Melee attack rolls", "Agility saves". */
@@ -96,12 +98,18 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       errors: Object.entries(errorText).filter(([at]) => at.startsWith(`${field}.`) && !at.includes(".rules.", field.length)).map(([, text]) => text)
     };
   };
-  const view = (list, namePrefix, fieldPrefix, path) => list.map((row, index) => {
+  const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
+  // An aura grants none of these (each is read from a creature's own owners), so its rules can't be one.
+  const {aura: _aura, forbid: _forbid, trigger: _trigger, light: _light, cap: _cap, armorClass: _armorClass, rollOutcome: _rollOutcome,
+    unaffected: _unaffected, allow: _allow, testOffer: _offer, ...nestedKinds} = kinds;
+  const view = (list, namePrefix, fieldPrefix, path, inAura=false) => list.map((row, index) => {
     const name = `${namePrefix}.${index}`;
     const key = `${fieldPrefix}.${index}`;
     const at = [...path, index];
     return {
       ...row, name, path: at.join("."),
+      // One an aura already holds stays its kind: a select without it would post its first.
+      kinds: (inAura && !(row.kind in nestedKinds)) ? {...nestedKinds, [row.kind]: kinds[row.kind]} : (inAura ? nestedKinds : kinds),
       isOther: row.kind === "other", isBonus: row.kind === "bonus", isRollMode: row.kind === "rollMode",
       isDamageTypes: ["resistance", "immunity", "vulnerability"].includes(row.kind),
       isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isSense: row.kind === "sense", isLanguage: row.kind === "language", isResource: row.kind === "resource",
@@ -112,19 +120,22 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
         savesOnly: row.offerChange === "succeed", changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       scoreAdds: row.scoreMode === "add",
-      hasAppliesTo: ["bonus", "rollMode", "extraDamage"].includes(row.kind),
-      appliesToChoices: domains[row.kind] ?? {},
+      isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",
+      isTagged: ["unaffected", "allow"].includes(row.kind), isAllow: row.kind === "allow",
+      capChoices: row.kind === "cap" ? CAP_RESOURCES.map(id => ({id, label: `WILDPATH.RULES.Cap.${id}`, on: row.caps[id]})) : [],
+      o: ROLL_OUTCOMES[row.outcome] ?? {}, canForce: row.outcome === "damage-types",
+      hasAppliesTo: ["bonus", "rollMode", "extraDamage"].includes(row.kind) || ((row.kind === "rollOutcome") && !row.outcomeReadOnly),
+      appliesToChoices: row.kind === "rollOutcome" ? Object.fromEntries(ruleDomains(row.kind, abilities, row.outcome)
+        .map(domain => [domain, domainLabel(domain)])) : (domains[row.kind] ?? {}),
       // An effect's own status (a feature's "raging") is no condition listed.
       whileChoices: keep(conditions, row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
         offerAmount: errorText[`${key}.offerAmount`], offerNatural: errorText[`${key}.offerNatural`],
+        outcomeNumber: errorText[`${key}.outcomeNumber`],
         regainShort: errorText[`${key}.regainShort`], regainLong: errorText[`${key}.regainLong`]},
-      rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at) : []
+      rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at, true) : []
     };
   });
-  const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
-  // An aura grants no Forbid, Trigger or TestOffer (each is read from a creature's own owners), so its rules can't be one.
-  const {aura: _aura, forbid: _forbid, trigger: _trigger, testOffer: _offer, ...nestedKinds} = kinds;
   return {
     rows: view(rows, prefix, field, []),
     ctx: {
@@ -139,6 +150,8 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       abilities: Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])),
       scoreModes: options(["upgrade", "add", "downgrade", "override"], "WILDPATH.RULES.ScoreMode."),
       offerSides: {"": "WILDPATH.RULES.Offer.Side.Own", ...options(OFFER_SIDES, "WILDPATH.RULES.Offer.Side.")},
+      armorKinds: options(ARMOR_CLASS_KINDS, "WILDPATH.RULES.ArmorKind."),
+      outcomes: options(Object.keys(ROLL_OUTCOMES), "WILDPATH.RULES.Outcome."),
       conditions,
       attackKinds: {"": "WILDPATH.RULES.Trigger.Attack.Any", ...options(ATTACK_KINDS, "WILDPATH.RULES.Trigger.Attack.")},
       intervals: options(EVERY_UNITS, "WILDPATH.BUILDER.Units."),

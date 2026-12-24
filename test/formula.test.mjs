@@ -35,7 +35,6 @@ test("formatting gives back text that parses to the same expression", () => {
     assert.ok(formatted, `${text} formats`);
     assert.deepEqual(parse(formatted), expression, `${text} -> ${formatted}`);
   }
-  assert.equal(formatFormula({type: "table", key: {type: "character-level"}, rows: {1: 2}}), null, "a table stays JSON");
   assert.equal(formatFormula({type: "context", path: "effect.system.level"}), null);
   assert.equal(formatFormula({type: "dice", number: 1, faces: 8, bonus: 2}), "1d8 + 2");
 });
@@ -50,6 +49,19 @@ test("every pack damage and healing expression formats and parses back unchanged
       assert.deepEqual(parse(text), component.expression, `${file}: ${text}`);
     }
   }
+});
+
+test("tables by level or score, and a subtraction stored as two sides", () => {
+  const table = {type: "table", key: {type: "class-level", class: "monk"}, rows: {1: dice(1, 6), 5: dice(1, 8)}, default: 2};
+  assert.deepEqual(parse("table(level(monk), 1: 1d6, 5: 1d8, else: 2)"), table);
+  assert.equal(formatFormula(table), "table(level(monk), 1: 1d6, 5: 1d8, else: 2)");
+  const heavy = {type: "table", key: {type: "ability-score", ability: "might"}, rows: {0: -10, 15: 0}};
+  assert.deepEqual(parse(formatFormula(heavy)), heavy);
+  assert.equal(formatFormula({type: "table", key: {type: "constant", value: "{{spell-slot}}"}, rows: {2: 1}}), null, "a key bound as it is cast");
+  for ( const text of ["table(level)", "table(level, else: 1)", "table(level, 1 2)", "table(level, 1: 2"] ) assert.equal(parseFormula(text).ok, false, text);
+  assert.equal(parseFormula("table(level, 1: 1d6)", {dice: false}).key, "DiceNotAllowed");
+  assert.equal(formatFormula({type: "subtract", left: {type: "spellcasting-modifier"}, right: {type: "ability-modifier", ability: "might"}}),
+    "spellmod - mod(might)");
 });
 
 test("bad formulas name what is wrong and where", () => {

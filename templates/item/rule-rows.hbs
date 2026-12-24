@@ -5,7 +5,7 @@
       <input type="hidden" name="{{row.name}}.kind" value="other">
       <span class="hint">{{row.type}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>
     {{else}}
-      <select name="{{row.name}}.kind" aria-label="{{localize "WILDPATH.RULES.KindLabel"}}">{{selectOptions ../kinds selected=row.kind localize=true}}</select>
+      <select name="{{row.name}}.kind" aria-label="{{localize "WILDPATH.RULES.KindLabel"}}">{{selectOptions row.kinds selected=row.kind localize=true}}</select>
       {{#if row.hasAppliesTo}}
         {{#if row.appliesToText}}<span class="hint">{{row.appliesToText}}</span>{{else}}
         <select name="{{row.name}}.appliesTo" aria-label="{{localize "WILDPATH.RULES.AppliesTo"}}">
@@ -100,6 +100,60 @@
         {{#if row.forbidReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
         <input type="text" name="{{row.name}}.forbidTags" value="{{row.forbidTags}}" placeholder="spell, attack"
                aria-label="{{localize "WILDPATH.RULES.ForbidTags"}}" data-tooltip="{{localize "WILDPATH.RULES.ForbidTagsHint"}}">
+        {{/if}}
+      {{/if}}
+      {{#if row.isLight}}
+        {{#if row.lightReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <label>{{localize "WILDPATH.RULES.Bright"}}
+          <input type="number" name="{{row.name}}.bright" value="{{row.bright}}" min="0" step="5"></label>
+        <label>{{localize "WILDPATH.RULES.Dim"}}
+          <input type="number" name="{{row.name}}.dim" value="{{row.dim}}" min="0" step="5" data-tooltip="{{localize "WILDPATH.RULES.DimHint"}}"></label>
+        <label>{{localize "WILDPATH.RULES.Angle"}}
+          <input type="number" name="{{row.name}}.angle" value="{{row.angle}}" min="0" max="360" step="1" placeholder="360"></label>
+        {{/if}}
+      {{/if}}
+      {{#if row.isCap}}
+        {{#each row.capChoices as |cap|}}<label class="checkbox"><input type="checkbox" name="{{row.name}}.caps.{{cap.id}}" {{checked cap.on}}>
+          {{localize cap.label}}</label>{{/each}}
+        <input type="text" name="{{row.name}}.capOther" value="{{row.capOther}}" placeholder="spirit-points"
+               aria-label="{{localize "WILDPATH.RULES.CapOther"}}" data-tooltip="{{localize "WILDPATH.RULES.CapOther"}}">
+        {{#if row.maximumReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <label>{{localize "WILDPATH.RULES.AtMost"}}
+          <input type="text" class="formula" name="{{row.name}}.maximum" value="{{row.maximum}}" placeholder="0"
+                 {{#if row.errors.maximum}}aria-invalid="true"{{/if}}></label>
+        {{/if}}
+      {{/if}}
+      {{#if row.isArmorClass}}
+        <select name="{{row.name}}.armorKind" aria-label="{{localize "WILDPATH.RULES.ArmorKindLabel"}}">
+          {{selectOptions ../ctx.armorKinds selected=row.armorKind localize=true}}</select>
+        {{#if row.amountReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <input type="text" class="formula" name="{{row.name}}.amount" value="{{row.amount}}" placeholder="13"
+               aria-label="{{localize "WILDPATH.RULES.Domain.ac"}}" {{#if row.errors.amount}}aria-invalid="true"{{/if}}>
+        {{/if}}
+      {{/if}}
+      {{#if row.isRollOutcome}}
+        {{#if row.outcomeReadOnly}}<span class="hint">{{row.outcome}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <select name="{{row.name}}.outcome" aria-label="{{localize "WILDPATH.RULES.OutcomeLabel"}}">
+          {{selectOptions ../ctx.outcomes selected=row.outcome localize=true}}</select>
+        {{#if row.o.number}}<input type="number" name="{{row.name}}.outcomeNumber" value="{{row.outcomeNumber}}" min="{{row.o.min}}" max="{{row.o.max}}" step="1"
+               aria-label="{{localize "WILDPATH.RULES.Amount"}}" {{#if row.errors.outcomeNumber}}aria-invalid="true"{{/if}}>{{/if}}
+        {{#if row.o.types}}<label>{{localize "WILDPATH.RULES.DamageTypes"}}
+          <input type="text" name="{{row.name}}.damageTypes" value="{{row.damageTypes}}" placeholder="fire"></label>{{/if}}
+        {{#if row.canForce}}<label class="checkbox"><input type="checkbox" name="{{row.name}}.force" {{checked row.force}}>
+          {{localize "WILDPATH.RULES.Force"}}</label>{{/if}}
+        {{/if}}
+      {{/if}}
+      {{#if row.isTagged}}
+        {{#if row.isAllow}}<label>{{localize "WILDPATH.RULES.Lifts"}}
+          <input type="text" name="{{row.name}}.lifts" value="{{row.lifts}}" placeholder="transformed"
+                 data-tooltip="{{localize "WILDPATH.RULES.LiftsHint"}}"></label>{{/if}}
+        {{#if row.tagsReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <label>{{localize "WILDPATH.RULES.AnyTags"}}
+          <input type="text" name="{{row.name}}.anyTags" value="{{row.anyTags}}" placeholder="spell" data-tooltip="{{localize "WILDPATH.RULES.ForbidTagsHint"}}"></label>
+        <label>{{localize "WILDPATH.RULES.AllTags"}}
+          <input type="text" name="{{row.name}}.allTags" value="{{row.allTags}}" data-tooltip="{{localize "WILDPATH.RULES.ForbidTagsHint"}}"></label>
+        <label>{{localize "WILDPATH.RULES.NotTags"}}
+          <input type="text" name="{{row.name}}.notTags" value="{{row.notTags}}" data-tooltip="{{localize "WILDPATH.RULES.ForbidTagsHint"}}"></label>
         {{/if}}
       {{/if}}
       {{#if row.isAbilityScore}}
@@ -251,7 +305,7 @@
       {{#if line.isEffect}}{{#unless line.isNew}}
       <div class="effect-rules">
         <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Rules"}}</span>
-        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=line.rules kinds=../../ctx.kinds ctx=../../ctx path=line.path}}
+        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=line.rules ctx=../../ctx path=line.path}}
       </div>
       {{/unless}}{{/if}}
       {{/each}}
@@ -271,7 +325,7 @@
     {{#each row.errors as |error|}}{{#if error}}<span class="field-error">{{error}}</span>{{/if}}{{/each}}
     {{#if row.isAura}}
       <div class="aura-rules">
-        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=row.rules kinds=../ctx.nestedKinds ctx=../ctx path=row.path}}
+        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=row.rules ctx=../ctx path=row.path}}
       </div>
     {{/if}}
   </li>

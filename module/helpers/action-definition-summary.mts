@@ -20,11 +20,18 @@ function amountText(expression: DiceLike | undefined | null): string {
   return formatFormula(expression) ?? expression?.type ?? "?";
 }
 
+/** How long using an Action takes (`longUse`), in the game's language ("10 minutes"); null when it takes no such time. */
+export function longUseText(longUse: {value?: number; units?: string} | null | undefined): string | null {
+  if ( !longUse?.value ) return null;
+  const lang = (globalThis as {game?: {i18n?: {lang?: string}}}).game?.i18n?.lang ?? "en";
+  return new Intl.NumberFormat(lang, {style: "unit", unit: String(longUse.units).replace(/s$/, ""), unitDisplay: "long"}).format(longUse.value);
+}
+
 /** One line per part of the definition, as [label, text] pairs; an absent part has no line. `localize` reads the lang keys. */
 export function summarizeActionDefinition(definition: Data | null | undefined,
   localize: (key: string) => string = key => key): Array<[string, string]> {
   if ( !definition ) return [];
-  const d = definition as {costs?: Parameters<typeof costText>[0]; controllerCosts?: Parameters<typeof costText>[0];
+  const d = definition as {longUse?: {value?: number; units?: string}; costs?: Parameters<typeof costText>[0]; controllerCosts?: Parameters<typeof costText>[0];
     targeting?: {type?: string; count?: number | DiceLike}; range?: {type?: string; distance?: {value?: number}; normal?: {value?: number};
       long?: {value?: number}}; area?: {shape?: string; size?: {value?: number}; persistence?: unknown};
     attack?: {type?: string; defenseKey?: string; properties?: string[]; proficient?: boolean}; save?: {ability?: string; dc?: {value?: number}};
@@ -35,6 +42,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined,
     stabilize?: boolean};
   const lines: Array<[string, string | null]> = [
     ["WILDPATH.BUILDER.Section.costs", costText(d.costs) ?? localize("WILDPATH.BUILDER.Costs.Free")],
+    ["WILDPATH.BUILDER.Summary.LongUse", longUseText(d.longUse)],
     ["WILDPATH.BUILDER.Summary.ControllerCost", costText(d.controllerCosts)],
     ["WILDPATH.BUILDER.Section.targets", d.targeting?.type
       // A count that grows (Eldritch Blast's beams by level) is named as its formula or type, as damage is.

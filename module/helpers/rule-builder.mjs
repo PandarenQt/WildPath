@@ -12,14 +12,48 @@ import { defaultTriggerData, triggerGaps, triggerToRow, writeTrigger } from "./t
 const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "GrantResistance",
     immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
-    forbid: "Forbid", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer" };
+    forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
+    unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer" };
 const KIND_OF_TYPE = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 /** The kinds a row can be; an aura's own rules can be any but another aura, a trigger or a change to a roll. */
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
 export const DAMAGE_DOMAINS = Object.freeze(["damage", "damage.melee", "damage.ranged", "damage.weapon", "damage.spell"]);
 export const MOVEMENT_MODES = Object.freeze(["walk", "fly", "swim", "climb", "burrow"]);
-/** What a row of `kind` can apply to, as the engine's statistic domains. */
-export function ruleDomains(kind, abilities = []) {
+/** What a ceiling row (`ResourceCap`) can hold down, one checkbox each; another pool is typed by its id. */
+export const CAP_RESOURCES = Object.freeze(["movement", "action", "bonus", "reaction", "healing", "temporaryHealth"]);
+/** What an `ArmorClass` value is: a way to work the AC out, armor worn, or the lowest it can be. */
+export const ARMOR_CLASS_KINDS = Object.freeze(["unarmored", "armor", "minimum"]);
+const ATTACK_DOMAINS = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell"];
+/**
+ * The forced outcomes a `RollOutcome` row offers: the domains each is read on (`saves`: `save` and each ability's;
+ * `d20`: those, checks and attacks), its number (`number`: the data key, from `min` to `max`, `initial` when new), and its
+ * damage types (`types`). "critical-widen" is `critical-range`'s `widen`.
+ */
+export const ROLL_OUTCOMES = Object.freeze({
+    "critical-range": { on: ATTACK_DOMAINS, number: "threshold", min: 2, max: 20, initial: 19 },
+    "critical-widen": { on: ATTACK_DOMAINS, number: "widen", min: 1, max: 18, initial: 1 },
+    "critical-dice": { on: DAMAGE_DOMAINS, number: "dice", min: 1, max: 10, initial: 1, types: true },
+    "minimum-natural": { on: "d20", number: "threshold", min: 1, max: 20, initial: 10 },
+    "damage-types": { on: DAMAGE_DOMAINS, types: true },
+    "ignore-resistance": { on: DAMAGE_DOMAINS, types: true },
+    maximum: { on: [...DAMAGE_DOMAINS, "healing.received", "healing.hitDie"] },
+    "automatic-success": { on: "saves" },
+    "automatic-failure": { on: "saves" },
+    evasion: { on: "saves" },
+    "none-on-success": { on: "saves" },
+    "critical-on-hit": { on: ["attacked"] },
+    "no-advantage": { on: ["attacked"] }
+});
+/** What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`. */
+export function ruleDomains(kind, abilities = [], outcome = "") {
+    if (kind === "rollOutcome") {
+        const on = ROLL_OUTCOMES[outcome]?.on ?? [];
+        if (typeof on !== "string")
+            return [...on];
+        const saves = ["save", ...abilities.map(ability => `save.${ability}`), "save.death"];
+        return on === "saves" ? saves : [...ATTACK_DOMAINS, ...saves, "check.proficient",
+            ...ruleDomains("rollMode", abilities).filter(domain => domain.split(".")[0] === "check")];
+    }
     // Skills are CONFIG.WILDPATH's (the same object), so a skill a world adds is offered too.
     const skills = Object.keys(WILDPATH.SKILLS ?? {});
     const d20 = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell", "save", ...abilities.map(ability => `save.${ability}`),
@@ -57,7 +91,8 @@ export const WHILE_PREDICATES = Object.freeze({
     "@ranged": { tagsAny: ["ranged"] },
     "@allyNearTarget": { equals: { path: "attack.allyNearTarget", value: true } },
     "@inSunlight": { equals: { path: "inSunlight", value: true } },
-    "@inBrightLight": { equals: { path: "inBrightLight", value: true } }
+    "@inBrightLight": { equals: { path: "inBrightLight", value: true } },
+    "@unarmored": { wearing: { armor: false } }
 });
 const whileOf = (predicate) => (predicate ? (Object.entries(WHILE_PREDICATES)
     .find(([, known]) => JSON.stringify(known) === JSON.stringify(predicate))?.[0] ?? null) : null);
@@ -100,6 +135,15 @@ function amountText(value) {
         return String(value);
     return formatFormula(value);
 }
+/** Predicates on an Action's tags an Unaffected or Allow row shows, by its field. */
+const TAG_ROWS = { anyTags: "tagsAny", allTags: "tagsAll", notTags: "notTagsAny" };
+/** An `actions` predicate as those fields; null when it asks for more, or for nothing. */
+function tagFields(actions) {
+    const keys = Object.keys(actions ?? {});
+    if (!keys.length || keys.some(key => !Object.values(TAG_ROWS).includes(key) || !Array.isArray(actions[key])))
+        return null;
+    return Object.fromEntries(Object.entries(TAG_ROWS).map(([field, key]) => [field, listText(actions[key])]));
+}
 /** The row for one stored RuleElement. */
 function ruleToRow(rule, abilities) {
     const validation = validateRuleElementDefinition(rule);
@@ -109,7 +153,10 @@ function ruleToRow(rule, abilities) {
     const trigger = normalized.type === "Trigger" ? triggerToRow(rule, { abilities }) : null;
     const kind = ((normalized.type === "Trigger") && !trigger) ? "other" : KIND_OF_TYPE[normalized.type] ?? "other";
     const domains = [].concat(data.domains ?? data.domain ?? data.selector ?? []);
-    const known = (domains.length === 1) && ruleDomains(kind, abilities).includes(domains[0]);
+    const outcome = ((data.outcome === "critical-range") && (data.threshold == null)) ? "critical-widen" : String(data.outcome ?? "");
+    const known = (domains.length === 1) && ruleDomains(kind, abilities, outcome).includes(domains[0]);
+    const tags = ["unaffected", "allow"].includes(kind) ? tagFields(data.actions) : null;
+    const capped = [].concat(data.resources ?? data.resource ?? []);
     const predicate = rule.predicate ?? null;
     const onlyCondition = predicate && (Object.keys(predicate).length === 1) && (typeof predicate.hasCondition === "string");
     const named = whileOf(predicate);
@@ -155,6 +202,21 @@ function ruleToRow(rule, abilities) {
         naturalRoll: number(data.natural) ?? "",
         forbidTags: forbidTags ?? "",
         forbidReadOnly: (kind === "forbid") && (forbidTags === null),
+        bright: number(data.bright ?? 0),
+        dim: number(data.dim ?? data.bright ?? 0),
+        angle: number(data.angle) ?? "",
+        lightReadOnly: (kind === "light") && [data.bright, data.dim].some(radius => (radius != null) && (number(radius) === null)),
+        caps: Object.fromEntries(CAP_RESOURCES.map(id => [id, capped.includes(id)])),
+        capOther: capped.filter(id => !CAP_RESOURCES.includes(id)).join(", "),
+        ...(kind === "cap" ? { maximum: maximum || (maximum === null ? "" : "0") } : {}),
+        armorKind: data.minimum === true ? "minimum" : (data.armor === true ? "armor" : "unarmored"),
+        outcome,
+        outcomeReadOnly: (kind === "rollOutcome") && !ROLL_OUTCOMES[outcome],
+        outcomeNumber: number(data[ROLL_OUTCOMES[outcome]?.number ?? ""]) ?? "",
+        force: data.force === true,
+        anyTags: tags?.anyTags ?? "", allTags: tags?.allTags ?? "", notTags: tags?.notTags ?? "",
+        tagsReadOnly: ["unaffected", "allow"].includes(kind) && (tags === null),
+        lifts: typeof data.lifts === "string" ? data.lifts : "",
         radius: number(data.radius),
         ability: typeof data.ability === "string" ? data.ability : "",
         scoreMode: data.mode ?? "add",
@@ -188,6 +250,12 @@ const ROW_DATA = {
     extraDamage: ["domains", "domain", "selector", "expression", "valueExpression", "damageType", "once", "subtract", "minimum", "natural"],
     abilityScore: ["ability", "mode", "value", "maximum"],
     forbid: ["actions", "reason"],
+    light: ["bright", "dim", "angle"],
+    cap: ["resources", "resource", "maximum", "max"],
+    armorClass: ["value", "valueExpression", "armor", "minimum"],
+    rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force"],
+    unaffected: ["actions"],
+    allow: ["actions", "lifts"],
     aura: ["radius", "affects", "ruleElements"],
     testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "pool", "amount", "spend", "reaction", "range",
         "side", "anyResult"]
@@ -212,13 +280,19 @@ export function ruleGaps(ruleElements, { abilities = [] } = {}) {
                     gaps.add(`${name}.${gap}`);
                 continue;
             }
-            if (row.appliesToText)
+            if (row.appliesToText && !row.outcomeReadOnly)
                 gaps.add(`${name}.domains`);
-            if (row.amountReadOnly && ["bonus", "extraDamage"].includes(row.kind))
+            if (row.amountReadOnly && ["bonus", "extraDamage", "armorClass"].includes(row.kind))
                 gaps.add(`${name}.amount`);
+            if (["resource", "cap"].includes(row.kind) && row.maximumReadOnly)
+                gaps.add(`${name}.maximum`);
+            if (row.lightReadOnly)
+                gaps.add(`${name}.amount`);
+            if (row.outcomeReadOnly)
+                gaps.add(`${name}.outcome`);
+            if (row.tagsReadOnly)
+                gaps.add(`${name}.actions`);
             if (row.kind === "resource") {
-                if (row.maximumReadOnly)
-                    gaps.add(`${name}.maximum`);
                 if (row.regainReadOnly)
                     gaps.add(`${name}.regain`);
                 if (row.currentReadOnly)
@@ -261,11 +335,23 @@ export function defaultRule(kind, id) {
         case "extraDamage": return rule({ domains: ["damage.melee"], expression: { type: "dice", number: 1, faces: 6 }, damageType: "fire", once: "turn" });
         case "abilityScore": return rule({ ability: "might", mode: "upgrade", value: 19 });
         case "forbid": return rule({ actions: { tagsAny: ["spell"] } });
+        case "light": return rule({ bright: 20, dim: 40 });
+        case "cap": return rule({ resources: ["movement"], maximum: 0 });
+        case "armorClass": return rule({ value: { type: "add", terms: [{ type: "constant", value: 13 }, { type: "ability-modifier", ability: "agility" }] } });
+        case "rollOutcome": return rule({ domains: ["attack.weapon"], ...outcomeData("critical-range") });
+        case "unaffected": return rule({ actions: { tagsAny: ["spell"] } });
+        case "allow": return rule({ lifts: "transformed", actions: { tagsAny: ["spell"] } });
         case "trigger": return rule(defaultTriggerData(id));
         case "testOffer": return rule({ tests: ["save"], pool: "points", add: 1 });
         case "aura": return rule({ radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)] });
         default: return { schemaVersion: 1, id, type: "Modifier", data: { domains: ["defense.ac"], value: 1, modifierType: "untyped" } };
     }
+}
+/** A new `RollOutcome`'s own data: its outcome, its first number and, where it needs one, a damage type. */
+function outcomeData(outcome) {
+    const { number: key, initial, types } = ROLL_OUTCOMES[outcome];
+    return { outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...(key ? { [key]: initial } : {}),
+        ...((types && !key) ? { damageTypes: ["fire"] } : {}) };
 }
 /** A rule id not yet used in `rules`. */
 function nextRuleId(rules, prefix = "rule") {
@@ -468,6 +554,92 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
             if (changed("forbidTags") && !model.forbidReadOnly && listOf(row.forbidTags).length)
                 set("actions", { tagsAny: listOf(row.forbidTags) });
             break;
+        case "light":
+            if (model.lightReadOnly)
+                break;
+            if (changed("bright") || changed("dim")) {
+                const bright = Math.max(0, number(row.bright ?? model.bright) ?? 0);
+                set("bright", bright);
+                // Dim Light is counted from the creature, so it reaches at least as far.
+                set("dim", Math.max(bright, number(row.dim ?? model.dim) ?? 0));
+            }
+            if (changed("angle"))
+                set("angle", ((number(row.angle) ?? 0) > 0) && (number(row.angle) < 360) ? number(row.angle) : undefined);
+            break;
+        case "cap": {
+            if (changed("caps") || changed("capOther")) {
+                const caps = { ...model.caps, ...(row.caps ?? {}) };
+                // A pool's id keeps its case, as the pool's own row writes it.
+                const others = String(row.capOther ?? model.capOther).split(",").map(id => id.trim()).filter(Boolean);
+                const resources = [...CAP_RESOURCES.filter(id => caps[id]), ...others];
+                // None ticked keeps what it holds down: a ceiling on nothing is no rule.
+                if (resources.length) {
+                    set("resource", undefined);
+                    set("resources", resources);
+                }
+            }
+            if (changed("maximum") && !model.maximumReadOnly) {
+                const expression = formula("maximum", false);
+                if (expression) {
+                    set("max", undefined);
+                    set("maximum", expression.type === "constant" ? expression.value : expression);
+                }
+            }
+            break;
+        }
+        case "armorClass":
+            if (changed("amount") && !model.amountReadOnly) {
+                const expression = formula("amount", false);
+                if (expression) {
+                    set("valueExpression", undefined);
+                    set("value", expression.type === "constant" ? expression.value : expression);
+                }
+            }
+            if (changed("armorKind")) {
+                set("armor", row.armorKind === "armor" ? true : undefined);
+                set("minimum", row.armorKind === "minimum" ? true : undefined);
+            }
+            break;
+        case "rollOutcome": {
+            if (model.outcomeReadOnly)
+                break;
+            if (changed("outcome") && ROLL_OUTCOMES[row.outcome]) {
+                // Another outcome starts from its own data; what it applies to stays where the new one is read there too.
+                for (const key of ["threshold", "widen", "dice", "damageTypes", "force"])
+                    set(key, undefined);
+                for (const [key, value] of Object.entries(outcomeData(row.outcome)))
+                    set(key, value);
+                const allowed = ruleDomains("rollOutcome", options.abilities ?? [], row.outcome);
+                const kept = [].concat(rule.data.domains ?? rule.domains ?? []).filter(domain => allowed.includes(domain));
+                set("domains", kept.length ? kept : [allowed[0]]);
+                break;
+            }
+            const { number: key, min, max, types } = ROLL_OUTCOMES[model.outcome];
+            if (key && changed("outcomeNumber")) {
+                const value = number(row.outcomeNumber);
+                if (Number.isInteger(value) && (value >= min) && (value <= max))
+                    set(key, value);
+                else
+                    errors.push({ field: `${field}.${index}.outcomeNumber`, key: "WholeNumber", data: { min: String(min), max: String(max) } });
+            }
+            if (types && changed("damageTypes"))
+                set("damageTypes", listOf(row.damageTypes));
+            if ((model.outcome === "damage-types") && changed("force"))
+                set("force", row.force ? true : undefined);
+            break;
+        }
+        case "unaffected":
+        case "allow":
+            if (changed("lifts") && String(row.lifts ?? "").trim())
+                set("lifts", String(row.lifts).trim());
+            if (!model.tagsReadOnly && Object.keys(TAG_ROWS).some(changed)) {
+                const actions = Object.fromEntries(Object.entries(TAG_ROWS).map(([name, key]) => [key, listOf(row[name] ?? model[name])])
+                    .filter(([, list]) => list.length));
+                // No tags at all would be every Action.
+                if (Object.keys(actions).length)
+                    set("actions", actions);
+            }
+            break;
         case "abilityScore":
             if (changed("ability") && row.ability)
                 set("ability", String(row.ability));
@@ -639,6 +811,14 @@ export function ruleIssues(ruleElements) {
         const type = validation.ruleElement.type;
         if (!DEFAULT_RULE_ELEMENT_REGISTRY.has(type))
             return [{ index, text: `Unknown RuleElement type: ${rule.type}` }];
+        if (type === "ResourceCap") {
+            // The engine asks these two only whether they are 0; any other number would silently do nothing.
+            const { resources, resource, maximum, max } = validation.ruleElement.data;
+            if ([].concat(resources ?? resource ?? []).some(id => ["healing", "temporaryHealth"].includes(id))
+                && ((number(amountText(maximum ?? max ?? 0)) ?? 0) > 0)) {
+                return [{ index, text: "Regaining Hit Points and Temporary Hit Points can only be limited to 0 (none at all)." }];
+            }
+        }
         if (!CONTEXT_FREE.has(type))
             return [];
         const { predicate: _predicate, ...unconditional } = rule;

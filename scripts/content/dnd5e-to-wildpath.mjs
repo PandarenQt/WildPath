@@ -3095,6 +3095,44 @@ export function isSrd2024(document) {
   return (source.license === "CC-BY-4.0") && (source.rules === "2024");
 }
 
+const LONG_ACTIVATION = /activation: (\d+) (minute|hour|day) is not an action-economy cost$/;
+
+/**
+ * A converted result (convertItem's, convertActor's) whose Actions activated in minutes, hours or days say so (`longUse`,
+ * refused in a started combat) instead of noting it. For a module's documents: the SRD run does not call it, so the SRD's
+ * conversion stays as it is. An Action with several such times, or one paid from the action economy, keeps its notes, and
+ * so does a spell's damage or attack beside another of its Actions that has neither: that one is the cast, this what the
+ * spell does later (a rune that goes off), which takes no such time.
+ */
+export function withLongUses(result) {
+  const economy = new Set(Object.values(ACTIVATION_COST));
+  const items = result.actor?.items ?? result.items ?? [];
+  const conversions = [...items, ...(result.actor ? [result.actor] : [])].map(document => document.flags?.wildpath?.conversion).filter(Boolean);
+  const long = notes => [...new Set((notes ?? []).filter(note => LONG_ACTIVATION.test(note)))];
+  const read = new Set();
+  const spellOf = definition => (definition?.tags ?? []).find(tag => tag.startsWith("spell:"));
+  const strikes = definition => Boolean(definition.attack || definition.damage?.length);
+  const castApart = new Set(items.filter(item => item.system?.definition && !strikes(item.system.definition)
+    && long(item.flags?.wildpath?.conversion?.notes).length).map(item => spellOf(item.system.definition)).filter(Boolean));
+  for ( const item of items ) {
+    const definition = item.system?.definition;
+    const conversion = item.flags?.wildpath?.conversion;
+    const times = definition ? long(conversion?.notes) : [];
+    const {allOf=[], anyOf=[]} = definition?.costs ?? {};
+    if ( (times.length !== 1) || [...allOf, ...anyOf.flat()].some(cost => economy.has(cost?.capability)) ) continue;
+    if ( strikes(definition) && castApart.has(spellOf(definition)) ) continue;
+    const [, value, unit] = LONG_ACTIVATION.exec(times[0]);
+    definition.longUse = {value: Number(value), units: `${unit}s`};
+    conversion.notes = conversion.notes.filter(note => note !== times[0]);
+    read.add(times[0]);
+  }
+  // Its gear's and its whole document's copies of a note, once no Action still has it.
+  for ( const item of items ) if ( item.system?.definition ) for ( const note of long(item.flags?.wildpath?.conversion?.notes) ) read.delete(note);
+  const said = notes => notes.filter(note => ![...read].some(entry => (note === entry) || note.endsWith(`: ${entry}`)));
+  for ( const conversion of conversions ) conversion.notes = said(conversion.notes ?? []);
+  return {...result, ...(result.notes ? {notes: said(result.notes)} : {})};
+}
+
 /** A 16-character Document id derived from `seed` (FNV-1a), the same on every run. */
 export function stableId(seed) {
   let a = 0x811c9dc5, b = 0x01000193;

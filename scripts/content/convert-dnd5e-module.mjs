@@ -4,7 +4,7 @@ import {join, resolve} from "node:path";
 import {contentStamp} from "./content-stamp.mjs";
 import {extractPack} from "@foundryvtt/foundryvtt-cli";
 import {spellListsOf, convertTable, PROGRESSION_TYPES, baseWeapons, censusNotes, creatureFormsOf, convertActor, convertFacility, convertItem, convertProgression, isSrd2024, legacyCreatureIds, mapGrantItems, nameIndex, scaleTables,
-  withKnownActivations, withRedirects} from "./dnd5e-to-wildpath.mjs";
+  withKnownActivations, withLongUses, withRedirects} from "./dnd5e-to-wildpath.mjs";
 import {readItemText} from "./item-text.mjs";
 import {readPack} from "./packs.mjs";
 import {withOwnTraits} from "./saddlebag-to-dnd5e.mjs";
@@ -108,7 +108,7 @@ for ( const pack of manifest.packs ?? [] ) {
     if ( (pack.type === "Item") && ["spell", "weapon", "feat", "equipment", "consumable", "tool", "loot", "container"].includes(document.type) ) {
       const converted = convertItem(document, {...options, pack: pack.name});
       // What its own text says beyond its data, for an item the SRD run does not convert (item-text.mjs).
-      const result = isSrd2024(document) ? converted : readItemText(document, converted);
+      const result = isSrd2024(document) ? converted : withLongUses(readItemText(document, converted));
       items.push(...result.items);
       const gear = result.items.filter(item => item.type === "gear");
       convertedIds.set(document._id, (gear.length ? gear : result.items).map(item => item._id));
@@ -117,8 +117,9 @@ for ( const pack of manifest.packs ?? [] ) {
       const result = convertFacility(document, {...options, pack: pack.name});
       if ( result.ok ) items.push(result.item);
     } else if ( (pack.type === "Actor") && (document.type === "npc") ) {
-      const result = convertActor(document, {...options, pack: pack.name});
-      if ( !result.ok ) continue;
+      const converted = convertActor(document, {...options, pack: pack.name});
+      if ( !converted.ok ) continue;
+      const result = isSrd2024(document) ? converted : withLongUses(converted);
       actors.push(result.actor);
       notes.push([`${document.name} [${document._id}]`, censusNotes(result)]);
       for ( const id of result.holds ?? [] ) held.set(id, [...(held.get(id) ?? []), ...censusNotes(result)]);

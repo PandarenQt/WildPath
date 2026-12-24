@@ -12,6 +12,7 @@ import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
+import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
 import {variantSelect} from "../helpers/variants.mjs";
@@ -230,6 +231,8 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const choices = spellChoices(this.actor);
     for ( const row of context.actionItems ?? [] ) {
       const item = this.actor.items.get(row.id);
+      const time = longUseText(item?.system?.definition?.longUse);
+      row.longUse = time ? game.i18n.format("WILDPATH.SHEET.LongUse", {time}) : null;
       row.prepares = preparesSpell(item);
       row.prepared = item?.system?.prepared !== false;
       // A toggle for each feature that may mark this spell (Mystic Arcanum, Spell Mastery, Signature Spells), one with a

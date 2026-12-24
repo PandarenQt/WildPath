@@ -15,7 +15,8 @@ function asForm(builder) {
   return {basics: builder.basics, costs: rows(builder.costs), range: builder.range, targets: builder.targets, area: builder.area,
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
     restores: rows(builder.restores), push: builder.push, reroll: builder.reroll, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
-    triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges};
+    triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges,
+    longUse: builder.longUse};
 }
 
 /** Submit `changes` (section → fields, or rows by index) over the definition's current builder values. */
@@ -132,7 +133,7 @@ test("a row of a kind the builder does not show (an item row) is kept as written
 test("parts only Advanced can edit stay read-only, and their data is kept", () => {
   const stored = packDefinitions.find(([file]) => file === "scaling-bolt.json")[1];
   const alternatives = {...stored, costs: {allOf: [{capability: "action", amount: 1, scaling: {per: "level"}}]},
-    damage: [{...stored.damage[0], expression: {type: "table", key: {type: "character-level"}, rows: {1: 1, 5: 2}}}]};
+    damage: [{...stored.damage[0], expression: {type: "context", path: "castLevel"}}]};
   const builder = definitionToBuilder(alternatives);
   assert.equal(builder.costsReadOnly, true);
   assert.equal(builder.damage[0].formulaReadOnly, true);
@@ -142,6 +143,17 @@ test("parts only Advanced can edit stay read-only, and their data is kept", () =
   const result = builderToDefinition(form, alternatives);
   assert.deepEqual(result.definition.damage[0], {...alternatives.damage[0], damageType: "cold"});
   assert.deepEqual(result.definition.costs, alternatives.costs);
+});
+
+test("an Action that takes a minute or longer says so in the Builder, and an empty time clears it", () => {
+  const bell = {schemaVersion: 1, id: "action:toll", label: "Toll", costs: {allOf: []}};
+  assert.equal(submit(bell, {}).changed, false, "nothing written for an ordinary Action");
+  const long = submit(bell, {longUse: {value: "10", units: "minutes"}}).definition;
+  assert.deepEqual(long.longUse, {value: 10, units: "minutes"});
+  assert.deepEqual([validateActionDefinition(long).ok, builderGaps(long)], [true, []]);
+  assert.equal(submit(long, {longUse: {value: ""}}).definition.longUse, null);
+  const wrong = builderIssues({...long, longUse: {value: 10, units: "rounds"}});
+  assert.deepEqual(wrong.map(issue => [issue.level, issue.section]), [["error", "costs"]]);
 });
 
 test("templates are valid Actions, rows are added with valid defaults, and issues name their section", () => {
@@ -254,8 +266,8 @@ test("the Builder edits Magical, a weapon's kind and mastery, and an effect's co
   assert.deepEqual(submit(sword, {roll: {weaponCategory: "", weaponBase: "", mastery: ""}}).definition.attack.weapon, undefined);
   const advanced = {...sword, costs: {anyOf: [[{capability: "action", amount: 1}], [{capability: "bonus-action", amount: 1}]]},
     summon: {actorRef: "Actor.x", count: 1}, effects: [{id: "e", type: "effect", name: "Hex", endsWhen: {when: "statusEnds", status: "raging"},
-      ruleElements: [{id: "r", type: "ArmorClass", data: {}}]}]};
-  assert.deepEqual(builderGaps(advanced), ["effects.endsWhen", "effects.ruleElements.ArmorClass"]);
+      ruleElements: [{id: "r", type: "ExtraAttack", data: {}}]}]};
+  assert.deepEqual(builderGaps(advanced), ["effects.endsWhen", "effects.ruleElements.ExtraAttack"]);
 });
 
 test("a monster's Multiattack is built in the Builder: ways to pay by option, and the pools it refills", () => {

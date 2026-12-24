@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {WILDPATH} from "../module/config.mjs";
-import {addRule, defaultRule, removeRule, ruleGaps, ruleIssues, rowsToRules, rulesToRows} from "../module/helpers/rule-builder.mjs";
+import {ROLL_OUTCOMES, addRule, defaultRule, removeRule, ruleGaps, ruleIssues, rowsToRules, rulesToRows} from "../module/helpers/rule-builder.mjs";
 import {collectRuleElementContributions} from "../module/helpers/rule-elements.mjs";
 
 const abilities = Object.keys(WILDPATH.ABILITIES);
@@ -265,4 +265,43 @@ test("a test offer row: what it adds or does, its pool, a chosen number of uses,
   const table = [{...start[0], data: {tests: ["save"], pool: "points", faces: {type: "table", key: {type: "proficiency-bonus"}, rows: {2: 6}}}}];
   assert.deepEqual(ruleGaps(table), ["TestOffer.amount"], "a die that grows is Advanced's");
   assert.equal(submit(table, {}).changed, false);
+});
+
+test("light, ceiling, Armor Class, Unaffected and Allow rows write their rules, valid from the start", () => {
+  const kinds = ["light", "cap", "armorClass", "rollOutcome", "unaffected", "allow"];
+  const rules = kinds.map(kind => defaultRule(kind, kind));
+  assert.deepEqual([ruleGaps(rules, {abilities}), ruleIssues(rules), submit(rules, {}).changed], [[], [], false]);
+  const written = submit(rules, {0: {bright: "15", dim: "10", angle: "60"},
+    1: {caps: {movement: false, reaction: true}, capOther: "Ember", maximum: "1"},
+    2: {amount: "17", armorKind: "minimum"}, 4: {anyTags: "", allTags: "spell:ember-rain", notTags: "attack"},
+    5: {lifts: "hushed", anyTags: "attack"}}).ruleElements;
+  assert.deepEqual(written.map(rule => rule.data), [{bright: 15, dim: 15, angle: 60}, {resources: ["reaction", "Ember"], maximum: 1},
+    {value: 17, minimum: true}, rules[3].data, {actions: {tagsAll: ["spell:ember-rain"], notTagsAny: ["attack"]}},
+    {lifts: "hushed", actions: {tagsAny: ["attack"]}}]);
+  assert.deepEqual(ruleGaps(written, {abilities}), []);
+  const none = submit(rules, {1: {caps: {movement: false}}, 4: {anyTags: " "}}).ruleElements;
+  assert.deepEqual([none[1].data, none[4].data], [rules[1].data, rules[4].data], "a ceiling on nothing, or on no tag, keeps the stored one");
+  const odd = {id: "o", type: "Unaffected", data: {actions: {any: [{tagsAny: ["spell"]}]}}};
+  assert.deepEqual([ruleGaps([odd]), submit([odd], {0: {anyTags: "attack"}}).ruleElements[0]], [["Unaffected.actions"], odd]);
+});
+
+test("a roll outcome row: each outcome's own number, damage types and rolls", () => {
+  const rules = [defaultRule("rollOutcome", "keen")];
+  assert.deepEqual(rules[0].data, {domains: ["attack.weapon"], outcome: "critical-range", threshold: 19});
+  assert.deepEqual(submit(rules, {0: {outcomeNumber: "21"}}).errors.map(error => [error.field, error.key]), [["rules.0.outcomeNumber", "WholeNumber"]]);
+  for ( const outcome of Object.keys(ROLL_OUTCOMES) ) {
+    const changed = submit(rules, {0: {outcome}}).ruleElements;
+    assert.deepEqual([ruleGaps(changed, {abilities}), ruleIssues(changed)], [[], []], outcome);
+    assert.equal(rulesToRows(changed, {abilities})[0].outcome, outcome);
+  }
+  const flaming = submit(submit(rules, {0: {outcome: "damage-types"}}).ruleElements, {0: {force: true, appliesTo: "damage.weapon"}}).ruleElements;
+  assert.deepEqual(flaming[0].data, {domains: ["damage.weapon"], outcome: "damage-types", damageTypes: ["fire"], force: true});
+  const other = [{id: "p", type: "RollOutcome", data: {domains: ["save.might"], outcome: "minimum-score"}}];
+  assert.deepEqual([ruleGaps(other, {abilities}), submit(other, {0: {outcomeNumber: "3"}}).ruleElements], [["RollOutcome.outcome"], other]);
+});
+
+test("a limit on regaining Hit Points or Temporary Hit Points can only be 0: another number is an issue, not a rule that does nothing", () => {
+  const cap = (resources, maximum) => ruleIssues([{id: "c", type: "ResourceCap", data: {resources, maximum}}]).length;
+  assert.deepEqual([cap(["healing"], 5), cap(["reaction", "temporaryHealth"], 1), cap(["healing"], {type: "constant", value: 5})], [1, 1, 1]);
+  assert.deepEqual([cap(["healing", "temporaryHealth"], 0), cap(["movement"], 5)], [0, 0]);
 });

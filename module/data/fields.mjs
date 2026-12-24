@@ -228,6 +228,8 @@ export function actionDefinitionField() {
     targetChoice: new ObjectField({nullable: true, initial: null}),
     // What its creature must be for it to be used, a predicate (Steady Aim: it hasn't moved this turn).
     requires: new ObjectField({nullable: true, initial: null}),
+    // How long using it takes when that is a minute or more: {value, units}; refused in a started combat.
+    longUse: new ObjectField({nullable: true, initial: null}),
     // Pools of the acting creature the Action refills when used (Multiattack's attacks): [{resourceId, amount}].
     restores: objectArrayField(),
     range: new ObjectField({nullable: true, initial: null}),

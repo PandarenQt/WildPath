@@ -27,6 +27,7 @@ import {areaCovers, areaExpired, areaFields, areaTicks, createFoundryPersistentA
 import {automationTriggers, createFoundryAutomationDispatcher, playerOf, RELEASE_QUERY, storedCastOf, storedReleaseLabel}
   from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
+import {createFoundryWeaponMastery} from "../module/adapters/foundry-v14-weapon-mastery.mjs";
 import {createFoundryRemoved} from "../module/adapters/foundry-v14-removed.mjs";
 import {inspectResolution} from "../module/helpers/resolution-inspection.mjs";
 import {ACTION_DEFINITION_CODES, validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
@@ -1961,6 +1962,28 @@ test("a reaction's rider on the attack it answers (Cunning Strike): a Sneak Atta
     .map(die => `${die.number}d${die.faces}`).join("+"));
   assert.deepEqual(rolled, ["2d8", "2d6", "1d10"], "the smite; then 3d6 less one, and the rider's 1d10");
   assert.equal(targetActor.system.resources.health.value, 6, "the smite's 9, the weapon's 6, 5 and 4");
+});
+
+test("a forced damage type (a blade that burns) reaches a rider's untyped damage and the Graze its miss deals", async t => {
+  for ( const natural of [18, 2] ) {
+    const {sourceActor, sourceToken, player, gm, intent} = counterattackFixture(t, {reactor: "source",
+      rider: {damage: [{id: "brutal", expression: {type: "dice", number: 1, faces: 10}}]},
+      queue: [{natural, total: natural + 4}, {total: 9}, {total: 5}, {total: 4}]});
+    sourceActor.getRollOutcomes = domains => (domains.includes("damage.weapon") ? [{outcome: "damage-types", force: true, damageTypes: ["fire"]}] : []);
+    const {state} = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
+    if ( natural === 18 ) {
+      assert.deepEqual([...new Set(state.input.damage.components.map(part => part.damageType))], ["fire"]);
+      assert.ok(state.input.damage.components.some(part => part.id === "brutal"));
+      continue;
+    }
+    let graze = null;
+    const mastery = createFoundryWeaponMastery({game: {user: {id: "gm-a"}, users: {activeGM: {id: "gm-a"}}}, fromUuid: () => sourceToken,
+      coordinator: {}, resolveAction: async options => { graze = options; return {ok: false}; }, logger: {warn() {}}});
+    sourceActor.system.abilities = {...sourceActor.system.abilities, might: {value: 16}};
+    await mastery.afterResolution({state: {...state, actionDefinition: {...state.actionDefinition, attack: {...state.actionDefinition.attack, mastery: "graze"}}}});
+    assert.equal(graze?.action.system.definition.damage[0].damageType, "fire");
+  }
 });
 
 test("a rider's healing heals the attacker after the stages rebuild its input: Temporary Hit Points equal to the Slashing dealt, and a rolled heal", async t => {
@@ -6723,6 +6746,18 @@ test("an effect's Forbid (Spell Taxed) refuses its creature's spells, saying whi
   strike.sourceActor.effects = [taxed];
   const struck = await foundryActionIntentToStagedOptions({intent: strike.intent, senderUserId: "player-a", game: strike.game});
   assert.equal(struck.ok, true, JSON.stringify(struck.reason));
+});
+
+test("an Action that takes a minute or longer is refused in a started combat, as a Ritual is, and used outside one", async t => {
+  for ( const started of [true, false] ) {
+    const fixture = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), longUse: {value: 10, units: "minutes"}});
+    fixture.game.combat = {id: "c", started, round: 1, turn: 0, combatants: []};
+    const staged = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game});
+    if ( started ) {
+      assert.equal(staged.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+      assert.match(staged.reason, /REFUSAL.LongUse|too long/);
+    } else assert.equal(staged.ok, true, JSON.stringify(staged.reason));
+  }
 });
 
 test("a component Forbid (Silenced, a hold's bar) reads the cast as configured: a Subtle cast is not refused", async t => {

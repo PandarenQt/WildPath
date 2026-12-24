@@ -1434,7 +1434,7 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   `hit` tag is the Action's. shortcut: it then gets no reaction to its half either; upgrade with per-target tags.
   shortcut: the hit-riding extras are still rolled with a missed roll and then left out; upgrade if a roll for nothing
   matters.
-- `ignore-resistance` on `damage.spell`, `damage.weapon` or `damage` with `damageTypes` (required): its damage of
+- `ignore-resistance` on `damage.spell`, `damage.weapon`, `damage.melee`, `damage.ranged` (both 2026-12-24) or `damage` with `damageTypes` (required): its damage of
   those types ignores the target's Resistance; Immunity still holds. Its predicate sees the Action's tags and its
   attack's statistic (`weapon`, `spell`), which also picks the domain (`ignoredResistances(actor, {tags, attack})`,
   combat-statistics): a weapon Action carries no "weapon" tag of its own. The older feature flag `flags.wildpath.ignoresResistance: string[]` (Boon
@@ -1481,6 +1481,11 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   the feature, for its Primal Companion beast's hits. Other uses: a homebrew blessed blade whose hits may be Radiant, a
   monk's strikes that may be Force on every attack (2024 Empowered Strikes is still its own Action with a damage-type
   choice).
+  **`force: true` (2026-12-24)** replaces instead of offers: the weapon's own parts deal the first of `damageTypes`, never
+  their own type (`withForcedDamageType`; a weapon's added parts keep theirs, and an attack with no weapon part changes
+  every part). With several types, each creature takes the one that deals it the most. What reads the attack's type
+  (extra damage, a rider's or a choice's with none of its own, `critical-dice`, Graze) reads the new one. A blade that burns for a minute is
+  `{domains: ["damage.weapon"], outcome: "damage-types", damageTypes: ["fire"], force: true}` on a timed effect.
 
 **Hit Point Dice outcomes (2026-11-28, wave E HDS).** Two `RollOutcome` outcomes on `healing.hitDie`, with no other
 fields, change the Hit Point Dice its creature spends:
@@ -1591,7 +1596,8 @@ an ability's or skill's check or an ability's save is one such rule per threshol
   its sheet (`1d20min10 + 3`, never below 13). With physical dice, Player1's Hide took a typed 2 as 10: 13, failing DC 15.
 
 **Critical range (2026-10-19).** `RollOutcome {domains: ["attack.weapon"], outcome: "critical-range", threshold: 19}`:
-its creature's attacks in those domains score a Critical Hit on a d20 of the threshold or more.
+its creature's attacks in those domains score a Critical Hit on a d20 of the threshold or more. It and an attack's `minimum-natural` are read on `attack`,
+`attack.<weapon|spell>` and `attack.<melee|ranged>` (2026-12-24).
 - `widen: N` in place of `threshold` grows the range by N (2026-10-31, owner's ruling: Improved Critical widens it by 1,
   so it stacks with similar features). Improved and Superior Critical are `widen: 1` each: 18-20 together.
 - `actionCombatStatistics` takes the lowest threshold (20 without one), less every widening, never below 2, into the

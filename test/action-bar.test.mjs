@@ -588,3 +588,15 @@ test("a spell barred only by its components stays on the bar while Subtle Spell 
   assert.equal(entry(caster(0)).enabled, false, "no Sorcery Points: no Subtle, still Silenced");
   assert.equal(entry(caster(0)).reason.by, "Silenced");
 });
+
+test("an Action that takes a minute or longer is greyed in a started combat, saying why", t => {
+  const previous = globalThis.game;
+  t.after(() => { globalThis.game = previous; });
+  const actor = creature();
+  actor.items[0].system.definition = {longUse: {value: 1, units: "hours"}};
+  const strike = () => actionBarContext({actor, conditions}).groups[0].actions[0];
+  globalThis.game = {combat: {id: "c", started: true, round: 1, turn: 0}};
+  assert.deepEqual([strike().enabled, strike().reason], [false, {key: "WILDPATH.REFUSAL.LongUse", name: "Strike"}]);
+  globalThis.game = {combat: {id: "c", started: false}};
+  assert.equal(strike().enabled, true);
+});

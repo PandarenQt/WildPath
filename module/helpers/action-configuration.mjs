@@ -1057,7 +1057,7 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
       const collection = (normalizeEffectType(effect.type) === "add-damage") ? "damage" : "healing";
       const firstType = normalizeArray(definition.damage)[0]?.damageType ?? "untyped";
       definition[collection] = [...normalizeArray(definition[collection]), ...normalizeArray(effect[collection]).map(part => ((collection === "damage")
-        && !part?.damageType) ? {...clonePlain(part), damageType: firstType} : clonePlain(part))];
+        && !part?.damageType) ? {...clonePlain(part), damageType: firstType, metadata: {...part?.metadata, followsAttackType: true}} : clonePlain(part))];
       return {ok: true, trace: [appliedTrace(selection, normalizeEffectType(effect.type), {count: normalizeArray(effect[collection]).length})], errors: []};
     }
     case "require-level": {

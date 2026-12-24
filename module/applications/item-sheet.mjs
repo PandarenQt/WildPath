@@ -2,7 +2,7 @@ import {scrollItemData} from "../helpers/spell-scrolls.mjs";
 import {realGapNotes} from "../helpers/conversion-notes.mjs";
 import {craftingPlanOf, giveItem, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
-import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, validateActionDefinition} from "../helpers/action-definitions.mjs";
+import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
 import {summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow} from "../helpers/action-builder.mjs";
@@ -540,6 +540,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       choices: {
         schools: keep(choices(["", ...SPELL_SCHOOLS], "WILDPATH.BUILDER.School."), basics.school),
         sustainUnits: choices(CUSTOM_EFFECT_DURATION_UNITS, "WILDPATH.BUILDER.Units."),
+        longUseUnits: choices(LONG_USE_UNITS, "WILDPATH.BUILDER.Units."),
         creatureTypes: targets.creatureTypes.reduce(keep, Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type,
           `WILDPATH.CREATURE_TYPES.${type.capitalize()}`]))),
         sourceConditions: keep({"": "WILDPATH.BUILDER.Targets.AnyCreature", ...conditionNames}, targets.sourceCondition),

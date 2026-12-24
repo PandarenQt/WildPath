@@ -13,6 +13,13 @@ function costText(costs) {
 function amountText(expression) {
     return formatFormula(expression) ?? expression?.type ?? "?";
 }
+/** How long using an Action takes (`longUse`), in the game's language ("10 minutes"); null when it takes no such time. */
+export function longUseText(longUse) {
+    if (!longUse?.value)
+        return null;
+    const lang = globalThis.game?.i18n?.lang ?? "en";
+    return new Intl.NumberFormat(lang, { style: "unit", unit: String(longUse.units).replace(/s$/, ""), unitDisplay: "long" }).format(longUse.value);
+}
 /** One line per part of the definition, as [label, text] pairs; an absent part has no line. `localize` reads the lang keys. */
 export function summarizeActionDefinition(definition, localize = key => key) {
     if (!definition)
@@ -20,6 +27,7 @@ export function summarizeActionDefinition(definition, localize = key => key) {
     const d = definition;
     const lines = [
         ["WILDPATH.BUILDER.Section.costs", costText(d.costs) ?? localize("WILDPATH.BUILDER.Costs.Free")],
+        ["WILDPATH.BUILDER.Summary.LongUse", longUseText(d.longUse)],
         ["WILDPATH.BUILDER.Summary.ControllerCost", costText(d.controllerCosts)],
         ["WILDPATH.BUILDER.Section.targets", d.targeting?.type
                 // A count that grows (Eldritch Blast's beams by level) is named as its formula or type, as damage is.

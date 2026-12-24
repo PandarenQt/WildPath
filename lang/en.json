@@ -978,6 +978,48 @@
       "LessDamage": "Less damage",
       "DamageMinimum": "At least",
       "NaturalRoll": "Only on a d20 of at least",
+      "Bright": "Bright Light (ft)",
+      "Dim": "Dim Light (ft)",
+      "DimHint": "Counted from the creature, so a torch is 20 and 40.",
+      "Angle": "Cone (degrees)",
+      "CapOther": "Ids of other pools",
+      "AtMost": "At most",
+      "Cap": {
+        "movement": "Speed",
+        "action": "Actions",
+        "bonus": "Bonus Actions",
+        "reaction": "Reactions",
+        "healing": "Regaining Hit Points (0 only)",
+        "temporaryHealth": "Temporary Hit Points (0 only)"
+      },
+      "ArmorKindLabel": "What it is",
+      "ArmorKind": {
+        "unarmored": "without armor",
+        "armor": "worn armor",
+        "minimum": "never lower than"
+      },
+      "OutcomeLabel": "What happens",
+      "Outcome": {
+        "critical-range": "Critical Hit on a d20 of at least",
+        "critical-widen": "Critical Hit range grows by",
+        "critical-dice": "Extra damage dice on a Critical Hit",
+        "minimum-natural": "A lower d20 counts as",
+        "damage-types": "Weapon or spell damage can be",
+        "ignore-resistance": "Damage ignores Resistance",
+        "maximum": "Dice are at their highest",
+        "automatic-success": "Succeeds automatically",
+        "automatic-failure": "Fails automatically",
+        "evasion": "Half damage becomes none, or half on a failure",
+        "none-on-success": "Half damage on a success becomes none",
+        "critical-on-hit": "Every hit is a Critical Hit",
+        "no-advantage": "Never has Advantage"
+      },
+      "Force": "Always, instead of its own type",
+      "Lifts": "Id of the \"Can't use\" rule",
+      "LiftsHint": "The id of the rule that forbids it, such as transformed.",
+      "AnyTags": "Tagged any of",
+      "AllTags": "Tagged all of",
+      "NotTags": "Not tagged",
       "ForbidTags": "Actions tagged",
       "ForbidTagsHint": "Comma-separated tags: spell, spell:leveled, attack, component:verbal, component:somatic, cost:action, cost:bonus-action, cost:reaction",
       "Hover": "Can hover",
@@ -1046,6 +1088,12 @@
         "extraDamage": "Extra damage on a hit",
         "abilityScore": "An ability score",
         "forbid": "Can't use",
+        "light": "Sheds light",
+        "cap": "A limit on Speed, Actions or a pool",
+        "armorClass": "A way to work out Armor Class",
+        "rollOutcome": "Changes how a roll counts",
+        "unaffected": "Actions do nothing to it",
+        "allow": "Can use despite a \"Can't use\" rule",
         "aura": "An aura",
         "trigger": "Something happens when...",
         "testOffer": "Change a roll after seeing it"
@@ -1133,6 +1181,7 @@
         "allyNearTarget": "an ally is within 5 feet of the target",
         "inSunlight": "in sunlight",
         "inBrightLight": "in Bright Light",
+        "unarmored": "wearing no armor",
         "Custom": "Has a condition set on the Advanced tab."
       },
       "Domain": {
@@ -1155,7 +1204,11 @@
         "damageWeapon": "Weapon damage",
         "damageSpell": "Spell damage",
         "attacked": "Attack rolls against you",
-        "perceived": "Checks to perceive you"
+        "perceived": "Checks to perceive you",
+        "checkProficient": "Checks you are proficient in",
+        "saveDeath": "Death saving throws",
+        "healingReceived": "Healing it receives",
+        "healingHitDie": "Hit Point Dice it spends"
       },
       "Issue": "Rule {n}: {text}",
       "Refused": "{name} was not changed. {problems}",
@@ -1168,6 +1221,10 @@
       "FixFirst": "Fix the marked fields first.",
       "Remove": "Remove",
       "FormulaLabel": "Formula",
+      "LongUse": {
+        "Label": "Takes a minute or longer",
+        "Hint": "How long using it takes. It can't be used in combat. Leave empty for an ordinary Action."
+      },
       "Concentration": "Needs concentration",
       "Section": {
         "basics": "Basics",
@@ -1190,6 +1247,7 @@
       },
       "Summary": {
         "ControllerCost": "Controller cost",
+        "LongUse": "Time",
         "Attack": "Attack",
         "Save": "Save",
         "Check": "Check",
@@ -1241,11 +1299,12 @@
         "Unexpected": "Unexpected \"{token}\".",
         "Unbalanced": "Unbalanced parentheses.",
         "DiceNotAllowed": "No dice here ({token}).",
-        "UnknownWord": "Unknown word \"{word}\". Use prof, level, level(class), mod(ability), spellmod, resource(id), floor() or ceil().",
+        "UnknownWord": "Unknown word \"{word}\". Use prof, level, level(class), mod(ability), score(ability), spellmod, resource(id), floor(), ceil() or table(level, 1: 1, 5: 2).",
         "UnknownAbility": "Unknown ability \"{ability}\". Use one of: {abilities}.",
         "DiceOnly": "Only dice here, such as 1d6.",
         "D20Range": "Enter a whole number from 1 to 20, or leave it blank.",
-        "D20Needed": "Enter a whole number from 1 to 20."
+        "D20Needed": "Enter a whole number from 1 to 20.",
+        "WholeNumber": "Enter a whole number from {min} to {max}."
       },
       "Template": {
         "Legend": "Start from a template",
@@ -1736,6 +1795,7 @@
       "EffectSource": "From {name}",
       "Release": "Release",
       "Unarmored": "Unarmored",
+      "LongUse": "Takes {time}",
       "Availability": {
         "Ready": "Ready",
         "Spent": "Nothing left to pay with",
@@ -1826,6 +1886,7 @@
     "REFUSAL": {
       "Generic": "That can't be done right now. The GM can see why.",
       "Forbidden": "{name} can't do that: {by}.",
+      "LongUse": "{name} takes too long to use in combat.",
       "AreaBarredReach": "{name} keeps that creature out of reach.",
       "Transformed": "A transformed creature can't cast spells.",
       "Gaseous": "{name} is a cloud of mist: it can't attack or cast spells.",

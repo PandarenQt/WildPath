@@ -7,8 +7,9 @@ import {actorAbilityModifier, actorProficiencyBonus, attackAbility} from "../hel
  * Weapon Mastery that follows an attack (2024, G8; helpers/weapon-mastery.mts): once an attack with Topple or Graze
  * (`attack.mastery`) completes, the active GM resolves the rider as its own authority Action for each creature it
  * concerns. Topple: a creature hit makes a Fortitude save (DC 8 + the attack's ability modifier + Proficiency Bonus)
- * or has the Prone condition. Graze: a creature missed takes damage equal to that modifier, of the weapon's type; it
- * answers that miss (`sourceEvent`), so a creature it drops counts as the weapon's (reportDropped).
+ * or has the Prone condition. Graze: a creature missed takes damage equal to that modifier, of the type the weapon deals
+ * (a forced one, `damage-types` with `force`, too); it answers that miss (`sourceEvent`), so a creature it drops counts
+ * as the weapon's (reportDropped).
  */
 
 type Data = Record<string, unknown>;
@@ -17,7 +18,7 @@ interface AttackResult {ok?: boolean; hit?: boolean; target?: {tokenId?: string}
 interface MasteryState {
   actionDefinition?: {id?: string; attack?: {mastery?: string; type?: string} & Data; damage?: Array<{damageType?: string}>; tags?: string[]};
   source?: {tokenRef?: string};
-  input?: Data;
+  input?: Data & {damage?: {components?: Array<{damageType?: string}>}};
   actionContext?: {action?: {tags?: string[]} | null} | null;
   results?: {attackResolution?: {results?: AttackResult[]}};
 }
@@ -46,7 +47,7 @@ export function createFoundryWeaponMastery({game, coordinator, resolveAction, fr
         effects: [{id: "topple-prone", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}
       // Graze deals nothing with a modifier of 0 or less.
       : (modifier > 0 ? {damage: [{id: "graze", expression: {type: "constant", value: modifier},
-        damageType: definition.damage?.[0]?.damageType ?? "bludgeoning"}]} : null);
+        damageType: state?.input?.damage?.components?.[0]?.damageType ?? definition.damage?.[0]?.damageType ?? "bludgeoning"}]} : null);
     if ( !rider ) return [];
     // The attack's tags without what only another creature it hit gives it.
     const missTags = (mastery === "graze") ? [...new Set([...(state?.actionContext?.action?.tags ?? []), "miss",
