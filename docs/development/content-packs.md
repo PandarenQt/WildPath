@@ -335,6 +335,21 @@ Action no clause belongs to that only shows its item's text in chat, only gives 
 item rolls for itself, or is named as an item whose text names no use. Never one whose notes say its conversion left
 something out. The note stays on its own Action (and the gear), and the item's unread text is still noted.
 
+The triggered readers (2026-12-24) are a moment and what follows it, each read whole:
+- `on-hit`: a hit, a 20 on the die or a Critical Hit, with the item's own or any attack, on a creature of a size, a type or
+  missing Hit Points, once a turn or once on each of its own turns. Sure extra damage is the attack's `ExtraDamage`; what
+  its user may choose, pays for or a size limits is a reaction Trigger on `attack.hit` with a `rider`.
+- `on-struck`: a hit on its holder, or damage from a creature near it. `reduce-damage`: its own or a near creature's damage.
+- `on-moment`: a rest, Initiative, its turn's start or end, damage taken or a spell cast, giving healing, Temporary Hit
+  Points or charges.
+- What follows: damage, a save (half on a success), conditions, a push away, a Speed reduced, halved or 0, no Reactions; on a
+  failed save also a repeated save (`repeatSave`) and damage each turn (a turn Trigger in an effect that ends with its
+  condition).
+- Its own weapon is "it" or known weapon words; any other word there refuses. Damage once a turn on a weapon with several
+  attacks is one Trigger, so all of them share the one use. A sentence left in `rest` must add to what was read ("When you
+  do, ..."); any other may limit it and refuses the clause.
+- A converted Action giving the same effect rule by hand gets a note that it is automatic now.
+
 **A wrong rule is worse than none.** A reader accounts for every condition, limit, duration and target restriction of its
 clause, names the words it leaves in `rest`, or refuses. It matches whole sentences and reads any item's text, never one
 item by name.

@@ -379,6 +379,13 @@ function alreadyRolled(outcome, items) {
     || (own.damage ?? []).some(part => rolls.some(roll => same(roll, [part.expression, part.damageType]))));
 }
 
+/** The converted Actions giving by hand an effect rule (a slowed Speed) that `outcome` now gives by itself: both would add up. */
+function givenByHand(outcome, actions) {
+  const rulesOf = definition => (definition.effects ?? []).flatMap(effect => effect.ruleElements ?? []);
+  const own = rulesOf(outcome);
+  return actions.filter(item => rulesOf(item.system.definition).some(rule => own.some(made => (made.type === rule.type) && same(made.data, rule.data))));
+}
+
 /**
  * Read what an item's text says beyond its converted data and fold it in, `result` being convertItem's (changed in place and
  * returned, with `clauses`: each clause and what became of it, for the census). `document`: its dnd5e source.
@@ -471,7 +478,10 @@ export function readItemText(document, result) {
       const [rule] = ruled([{type: "Trigger", data: {...data, action: inline}}], reader.id);
       inline.id = `action:srd-${rule.id}`;
       if ( ruleIssues([rule]).length ) return false;
-      writes.push(() => carrier.system.ruleElements.push(rule));
+      writes.push(() => {
+        carrier.system.ruleElements.push(rule);
+        for ( const twin of givenByHand(outcome, actions) ) twin.flags.wildpath.conversion.notes = [...notesOf(twin), `text: ${twin.name}: its effect is automatic now, not to be used as well`];
+      });
     }
     for ( const write of writes ) write();
     if ( ownAttack && writes.length ) for ( const attack of attacks ) attack.system.definition.tags = [...new Set([...(attack.system.definition.tags ?? []), tag])];
