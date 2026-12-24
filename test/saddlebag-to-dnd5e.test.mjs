@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {basesOf, passiveChanges, toDnd5e, typeLine, usesOf} from "../scripts/content/saddlebag-to-dnd5e.mjs";
-import {convertItem, nameIndex} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {basesOf, passiveChanges, toDnd5e, typeLine, usesOf, withOwnTraits} from "../scripts/content/saddlebag-to-dnd5e.mjs";
+import {convertItem, effectRules, nameIndex} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 // Made-up items in the book's set phrases, not its text.
@@ -86,4 +86,40 @@ test("only what an item always gives is a passive effect", () => {
   assert.deepEqual(changes("You have resistance to fire damage until the end of your next turn."), []);
   assert.deepEqual(changes("Choose one of the following options daily at dawn.", "<strong><em>Sand.</em></strong> You gain resistance to fire damage."), []);
   assert.deepEqual(changes("<strong><em>Curse.</em></strong> You have resistance to fire damage."), []);
+});
+
+test("a publisher's machine-made trait stays passive only when the text gives it to the holder", () => {
+  const passive = (name, text) => withOwnTraits({system: {description: {value: `<p>${text}</p>`}}, effects: [{name, transfer: true, changes: []}]}).effects[0].transfer;
+  assert.equal(passive("Resistance to Fire", "While holding this shield, you have a +1 bonus to AC as well as resistance to fire damage."), true);
+  assert.equal(passive("Vulnerability to Psychic", "You are vulnerable to psychic damage."), true);
+  assert.equal(passive("Immunity to Poison", "The ice has AC 12 and immunity to poison damage."), false);
+  assert.equal(passive("Resistance to Cold", "Your attacks with it ignore resistance to cold damage."), false);
+  assert.equal(passive("Resistance to Slashing", "For 1 hour, you gain resistance to slashing damage."), false);
+  assert.equal(passive("Movement Effect", "On a success, its speed is halved instead."), false);
+  assert.equal(passive("A Hand-Named Effect", "Anything."), true);
+});
+
+test("changes written for helper modules become rules only where one says exactly the same", () => {
+  const rules = (changes, statuses=[]) => {
+    const notes = [];
+    const made = effectRules({name: "Test", statuses, changes: Object.entries(changes).map(([key, value]) => ({key, value, mode: 0}))}, notes);
+    return [made.map(({type, data, predicate}) => [type, ...Object.values(data), ...(predicate ? [predicate] : [])]), notes.length];
+  };
+  assert.deepEqual(rules({"system.attributes.movement.all": "*0"}), [[["ResourceCap", ["movement"], 0]], 0]);
+  assert.deepEqual(rules({"system.attributes.movement.all": "/2"}), [[["Modifier", ["speed.multiplier"], "untyped", 0.5]], 0]);
+  assert.deepEqual(rules({"system.attributes.movement.all": "-10"}), [[["Modifier", ["resources.movement.max", "speed"], "untyped", -10]], 0]);
+  // "30" may set it or add to it.
+  assert.deepEqual(rules({"system.attributes.movement.all": "30"}), [[], 1]);
+  assert.deepEqual(rules({"flags.midi-qol.disadvantage.attack.all": "1"}), [[["RollMode", ["attack"], "disadvantage"]], 0]);
+  assert.deepEqual(rules({"flags.midi-qol.grants.disadvantage.attack.rsak": "1"}), [[["RollMode", ["attacked"], "disadvantage", {tagsAll: ["spell", "ranged"]}]], 0]);
+  assert.deepEqual(rules({"flags.midi-qol.advantage.skill.prc": "1", "flags.midi-qol.disadvantage.ability.save.dex": "1"}),
+    [[["RollMode", ["check.perception"], "advantage"], ["RollMode", ["save.agility"], "disadvantage"]], 0]);
+  assert.deepEqual(rules({"flags.chris-premades.CR.poisoned": "1"}), [[["RollMode", ["save"], "advantage", {tagsAny: ["against:poisoned"]}]], 0]);
+  assert.deepEqual(rules({"flags.midi-qol.grants.advantage.attack.all": "computeDistance(a, b) <= 5"}), [[], 1]);
+  // Its own condition does these already.
+  assert.deepEqual(rules({"flags.midi-qol.disadvantage.attack.all": "1", "flags.midi-qol.grants.advantage.attack.all": "1"}, ["blinded"]), [[], 0]);
+  assert.deepEqual(rules({"ATL.preset": "torch", "ATL.light.color": "#ff8800"}), [[["GrantLight", 20, 40]], 0]);
+  assert.deepEqual(rules({"ATL.light.bright": "15", "ATL.light.dim": "30", "ATL.light.angle": "60"}), [[["GrantLight", 15, 30, 60]], 0]);
+  // A black light is darkness.
+  assert.equal(rules({"ATL.light.bright": "10", "ATL.light.color": "#000000"})[0].length, 0);
 });

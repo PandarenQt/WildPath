@@ -16397,6 +16397,60 @@ export function unburdenedSpeed(text) {
   return domains.length ? domains : null;
 }
 
+/** What a condition's own rules already do of the changes midi-qol adds beside it: those changes add nothing. */
+const RESTATED_BY_CONDITION = Object.freeze({
+  blinded: /disadvantage\.attack\.all$|grants\.advantage\.attack\.all$/, poisoned: /disadvantage\.(?:attack\.all|ability\.check\.all)$/,
+  frightened: /disadvantage\.(?:attack\.all|ability\.check\.all)$/, prone: /disadvantage\.attack\.all$|grants\.(?:dis)?advantage\.attack\.all$/,
+  grappled: /movement\.all$/, incapacitated: /initiativeDisadv$/,
+  restrained: /disadvantage\.(?:attack\.all|ability\.save\.dex)$|grants\.advantage\.attack\.all$|movement\.all$/,
+  ...Object.fromEntries(["unconscious", "paralyzed", "petrified", "stunned"].map(id =>
+    [id, /grants\.(?:advantage\.attack\.all|critical\.range)$|fail\.ability\.save\.(?:str|dex)$|initiativeDisadv$|movement\.all$/]))
+});
+/** ATL's named lights, as the light source each is (bright and dim radius). */
+const LIGHT_PRESETS = Object.freeze({torch: {bright: 20, dim: 40}, candle: {bright: 5, dim: 10}});
+
+/**
+ * The rules a change written for a helper module (midi-qol, ATL, Chris's Premades: The Griffon's Saddlebag) becomes, as
+ * `[type, data, predicate]` rows, empty for one its effect's condition already does; null for one with no exact equivalent.
+ * A value midi-qol would work out (a distance, an expression) is none.
+ */
+function helperModuleRules(key, value, statuses) {
+  if ( statuses.some(status => RESTATED_BY_CONDITION[status]?.test(key)) ) return [];
+  const text = String(value ?? "").trim();
+  if ( key === "system.attributes.movement.all" ) {
+    if ( /^\*\s*0$/u.test(text) ) return [["ResourceCap", {resources: ["movement"], maximum: 0}]];
+    if ( /^(?:\/\s*2|\*\s*0?\.5)$/u.test(text) ) return [["Modifier", {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5}]];
+    // A bare number may mean "set to" or "add": left by hand.
+    return /^[+-]\s*\d+$/u.test(text) ? [["Modifier", {domains: ["resources.movement.max", "speed"], modifierType: "untyped", value: Number(text.replace(/\s/gu, ""))}]] : null;
+  }
+  if ( !/^(?:1|true)$/iu.test(text) ) return null;
+  if ( key === "flags.dnd5e.initiativeDisadv" ) return [["RollMode", {domains: ["initiative"], mode: "disadvantage"}]];
+  if ( key === "flags.midi-qol.magicResistance.all" ) return [["RollMode", {domains: ["save"], mode: "advantage"}, {tagsAny: ["magical"]}]];
+  const against = CONDITION_MAP[/^flags\.chris-premades\.CR\.(\w+)$/u.exec(key)?.[1]];
+  if ( against ) return [["RollMode", {domains: ["save"], mode: "advantage"}, {tagsAny: [`against:${against}`]}]];
+  const [, grants, mode, roll, kind] = /^flags\.midi-qol\.(grants\.)?((?:dis)?advantage)\.(attack|ability\.check|ability\.save|skill)\.(\w+)$/u.exec(key) ?? [];
+  if ( roll === "attack" ) {
+    const domains = [grants ? "attacked" : "attack"];
+    if ( kind === "all" ) return [["RollMode", {domains, mode}]];
+    return ATTACK_KEYS[kind] ? [["RollMode", {domains, mode}, {tagsAll: ATTACK_KEYS[kind]}]] : null;
+  }
+  if ( !roll || grants ) return null;
+  if ( roll === "skill" ) return DND_SKILLS[kind] ? [["RollMode", {domains: [`check.${slugify(DND_SKILLS[kind])}`], mode}]] : null;
+  const domain = roll.split(".")[1];
+  if ( kind === "all" ) return [["RollMode", {domains: [domain], mode}]];
+  return ABILITY_MAP[kind] ? [["RollMode", {domains: [`${domain}.${ABILITY_MAP[kind]}`], mode}]] : null;
+}
+
+/** The light an effect's ATL changes shed (`{bright, dim, angle}`), or null: none it gives, or darkness (a black light). */
+function sheddingLight(changes) {
+  const given = name => changes.find(change => change.key === `ATL.${name}`)?.value;
+  const preset = LIGHT_PRESETS[given("preset")];
+  const bright = Number(given("light.bright") || (preset?.bright ?? 0)), dim = Number(given("light.dim") || (preset?.dim ?? 0));
+  if ( !(Math.max(bright, dim) > 0) || /^#(?:0{6}|1{6})$/u.test(given("light.color") ?? "") ) return null;
+  const angle = Number(given("light.angle"));
+  return {bright, dim: Math.max(bright, dim), ...((angle > 0) && (angle < 360) ? {angle} : {})};
+}
+
 /**
  * The rules a dnd5e Active Effect's changes become (G3): bonuses as Modifiers (dice ones roll with the d20),
  * advantage and disadvantage as RollModes, damage adjustments, condition immunities, and Speeds. Each change WildPath
@@ -16428,6 +16482,8 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
   let everyDamageDone = false;
   // A d20's minimum on checks, by threshold: the domains it holds on (one RollOutcome each).
   const minimums = {};
+  const light = sheddingLight(changes);
+  if ( light ) rule("GrantLight", light);
   for ( const change of changes ) {
     // Older data names a Speed without `movement` (2014 Tasha's Otherworldly Guise's `system.attributes.fly`).
     const key = String(change.key ?? "").replace(/^system\.attributes\.(fly|swim|climb|burrow)$/u, "system.attributes.movement.$1");
@@ -16638,7 +16694,13 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
     } else if ( (key === "system.attributes.prof") && (type === "add") && value ) {
       // An Ioun Stone of Mastery: "Your Proficiency Bonus increases by 1."
       modifier(["proficiency"], value);
-    } else unmapped();
+    } else if ( light && key.startsWith("ATL.") ) {
+      // Its light, above; its color and animation are looks alone.
+    } else {
+      const helper = helperModuleRules(key, given, effectStatuses(effect));
+      if ( helper ) for ( const row of helper ) rule(...row);
+      else unmapped();
+    }
   }
   for ( const [threshold, domains] of Object.entries(minimums) ) {
     rule("RollOutcome", {domains, outcome: "minimum-natural", threshold: Number(threshold)});

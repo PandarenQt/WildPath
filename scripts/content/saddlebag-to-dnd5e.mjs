@@ -299,7 +299,7 @@ export function passiveChanges(html, {armor=false}={}) {
       const said = sentence.replace(/\b(?:while|when|as long as) (?:you(?:'re| are) )?(?:you )?(?:wear(?:ing)?|hold(?:ing)?|carry(?:ing)?|wield(?:ing)?|attuned to|ha(?:ve|ving)|bear(?:ing)?) (?:this|the|it|these|either|both|your|a|an)\b[^,.]*?(?=,|\.|$| you (?:have|gain|can)\b)/gi, "");
       // Anything else that limits it (a time, a place, a choice, a trigger) leaves it to its words.
       if ( /\b(?:until|for \d\w*|for up to|you and|these|nonmagical|if|when(?:ever)?|while|during|unless|once|action|reaction|charges?|instead|choose|chosen|roll|next|against|made (?:with|to|while)|that rely|within|as long as|start|each|either|can't|creature|ally|allies|target)\b/i.test(said) ) continue;
-      const resist = new RegExp(String.raw`\byou (?:have|gain|also have|also gain) resistance to ((?:(?:${DAMAGE})(?:, (?:and )?| and )?)+) damage\b`, "i").exec(said);
+      const resist = new RegExp(String.raw`\byou (?:have|gain|also have|also gain) (?:an? \+\d bonus to AC (?:and|as well as) )?resistance to ((?:(?:${DAMAGE})(?:, (?:and )?| and )?)+) damage\b`, "i").exec(said);
       for ( const type of resist?.[1].match(new RegExp(DAMAGE, "gi")) ?? [] ) add("system.traits.dr.value", 2, type.toLowerCase());
       const immune = new RegExp(String.raw`\byou (?:have immunity|are immune|'re immune|become immune) to (${DAMAGE}) damage\b`, "i").exec(said);
       if ( immune ) add("system.traits.di.value", 2, immune[1].toLowerCase());
@@ -317,6 +317,25 @@ export function passiveChanges(html, {armor=false}={}) {
     }
   }
   return changes;
+}
+
+const GENERATED = /^(?:(Resistance|Immunity|Vulnerability) to (\w+)|Movement Effect|Ghost Form)$/;
+/**
+ * A publisher's document (Books One and Two) without the passive effects its module's own tools made of any trait its text
+ * names, whoever has it (a Chillspike's ice, "immunity to poison and psychic damage"): only one its words give its holder,
+ * always, stays passive. The others stay on the document, giving nothing by themselves. In place.
+ */
+export function withOwnTraits(document) {
+  const sentences = words(document.system?.description?.value ?? "").split(/(?<=\.)\s/);
+  for ( const effect of document.effects ?? [] ) {
+    const [made, trait, type] = GENERATED.exec(effect.name) ?? [];
+    if ( !made || !effect.transfer ) continue;
+    const said = {Resistance: "resistance", Immunity: "immun(?:e|ity)", Vulnerability: "vulnerab(?:le|ility)"}[trait];
+    const own = said && new RegExp(String.raw`\byou(?:'re)?\b(?: (?!ignor)[^.\s]+){0,14}? ${said} to (?:[^.\s]+ ){0,4}?${type}\b`, "i");
+    effect.transfer = Boolean(own) && sentences.some(sentence => own.test(sentence) && !USE.test(sentence)
+      && !/\b(?:until|for (?:\d+|the duration|up to)|expend|ignores?|command word)\b/i.test(sentence));
+  }
+  return document;
 }
 
 const LIMITED_HIT = /\b(?:once|first|next|if|while|when(?:ever)? you (?:roll|expend|use|move|make an attack roll)|expend|until|critical|instead of|that (?:is|has)|choose|for (?:each|every|the duration)|per|only|already|advantage|missing|twice|two of the same|cursed|metal|wearing|lit|within \d+|cube|command word)\b/i;
