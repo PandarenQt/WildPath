@@ -2,9 +2,9 @@ import {scrollItemData} from "../helpers/spell-scrolls.mjs";
 import {realGapNotes} from "../helpers/conversion-notes.mjs";
 import {craftingPlanOf, giveItem, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
-import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, validateActionDefinition} from "../helpers/action-definitions.mjs";
+import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, validateActionDefinition} from "../helpers/action-definitions.mjs";
 import {summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
-import {ACTION_TEMPLATES, AREA_SHAPES, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
+import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow} from "../helpers/action-builder.mjs";
 import {WEAPONS} from "../helpers/level-up.mjs";
 import {addRule, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
@@ -20,6 +20,13 @@ const {ItemSheetV2} = foundry.applications.sheets;
 /** 2024 damage types, offered as suggestions; any slug is accepted. */
 const DAMAGE_TYPES = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant",
   "slashing", "thunder"];
+
+/** The kinds of ammunition a weapon fires (foundry-v14-ammunition.mjs), offered as suggestions. */
+const AMMUNITION_KINDS = ["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"];
+
+/** The creature types, as `system.details.type` has them. */
+const CREATURE_TYPE_IDS = ["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant", "humanoid",
+  "monstrosity", "ooze", "plant", "undead"];
 
 const choices = (values, prefix) => Object.fromEntries(values.map(value => [value, `${prefix}${value || "NotSet"}`]));
 
@@ -86,7 +93,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     super._onRender(context, options);
     if ( !this.isEditable || this.#mechanicsEditable ) return;
     for ( const part of this.element.querySelectorAll("[data-application-part=builder], [data-application-part=rules], [data-application-part=advanced]") ) {
-      for ( const control of part.querySelectorAll("input, select, textarea, button") ) control.disabled = true;
+      for ( const control of part.querySelectorAll("input, select, multi-select, textarea, button") ) control.disabled = true;
       if ( !part.querySelector(".gm-only") ) part.insertAdjacentHTML("afterbegin", `<p class="hint gm-only">${game.i18n.localize("WILDPATH.ITEMSHEET.GmOnly")}</p>`);
     }
   }
@@ -467,11 +474,14 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     const sectionLabel = section => game.i18n.localize(`WILDPATH.BUILDER.Section.${section}`);
     const issues = (draft?.issues ?? builderIssues(definition)).map(issue => ({level: issue.level,
       text: `${sectionLabel(issue.section)}: ${issue.key ? game.i18n.localize(`WILDPATH.BUILDER.Issue.${issue.key}`) : issue.text}`}));
-    const {range, targets, area, roll, slot} = values;
+    const {basics, range, targets, area, roll, slot} = values;
     const conditions = CONFIG.WILDPATH.CONDITIONS;
     // A stored value the choices do not list is still shown, as itself.
     const keep = (map, value) => ((value && !(value in map)) ? {...map, [value]: value} : map);
     const abilities = Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label]));
+    const conditionNames = Object.fromEntries(Object.entries(conditions).map(([key, condition]) => [key, condition.name ?? key]));
+    const sizes = stored => stored.reduce(keep, {"": "WILDPATH.BUILDER.Push.AnySize", ...Object.fromEntries(CREATURE_SIZE_ORDER
+      .map(size => [size, `WILDPATH.SIZES.${size}`]))});
     // What only the Advanced tab can change, in plain words where there are some.
     const advancedOnly = [...new Set(builderGaps(definition, {abilities: Object.keys(CONFIG.WILDPATH.ABILITIES)}).map(gap => {
       const key = `WILDPATH.BUILDER.Gap.${gap.replaceAll(".", "_")}`;
@@ -492,6 +502,15 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
         try { return foundry.utils.fromUuidSync(values.summon.creature, {strict: false})?.name ?? ""; }
         catch { return ""; } // text that is not a UUID
       })(),
+      showSpell: basics.spell || Boolean(basics.school),
+      conditionIds: Object.keys(conditions),
+      ammunition: AMMUNITION_KINDS,
+      restores: rows("restores"),
+      triggers: rows("triggers").map((row, index) => ({...row, dcError: fieldErrors[`triggers.${index}.dc`],
+        moves: row.events.includes("area.moved") || Boolean(row.per),
+        onSuccessChoices: keep(choices(["half", "none", "full"], "WILDPATH.BUILDER.Roll.Success."), row.onSuccess)})),
+      targetsArea: targets.type === "area",
+      targetsCreatures: ["single", "multiple", "area"].includes(targets.type),
       rangeHasDistance: ["touch", "reach", "ranged"].includes(range.type),
       rangeIsRanged: range.type === "ranged",
       targetsMultiple: targets.type === "multiple",
@@ -503,17 +522,38 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       rollIsCheck: roll.kind === "check",
       rollHasDC: ["save", "check"].includes(roll.kind),
       dcError: fieldErrors["roll.dc"],
-      upcastError: fieldErrors["slot.upcast"],
-      showSlot: values.basics.spell || Boolean(slot.level),
-      showUpcast: Boolean(slot.level) && (values.damage.length > 0),
+      scaleErrors: Object.fromEntries(["slot", "charges"].map(section => [section,
+        {upcast: fieldErrors[`${section}.upcast`], healing: fieldErrors[`${section}.healing`]}])),
+      showSlot: basics.spell || Boolean(slot.level),
+      showUpcast: values.damage.length > 0,
+      showHealingScale: values.healing.length > 0,
+      showTargetScale: ["self", "single", "multiple"].includes(targets.type),
       damage: rows("damage"),
       healing: rows("healing"),
       effects: values.effects.map((row, index) => ({...row, isCondition: row.kind !== "effect", readOnly: !["condition", "effect"].includes(row.kind), stacks: Boolean(conditions[row.conditionId]?.stacking),
+        more: row.onUser || row.endsWhen.length || row.endsWhenReadOnly || row.repeatOnDamage || row.maxSize || row.separate || row.tags,
         r: row.kind === "effect" ? ruleRowsContext(definition.effects[index]?.ruleElements, {prefix: `wildpath.builder.effects.${index}.rules`,
           field: `effects.${index}.rules`, list: `effect:${index}`, errors: draft?.errors ?? [], draft: draft?.values?.effects?.[index]?.rules,
           editable: this.#mechanicsEditable}) : null})),
       advancedOnly: advancedOnly.join(", "),
       choices: {
+        schools: keep(choices(["", ...SPELL_SCHOOLS], "WILDPATH.BUILDER.School."), basics.school),
+        sustainUnits: choices(CUSTOM_EFFECT_DURATION_UNITS, "WILDPATH.BUILDER.Units."),
+        creatureTypes: targets.creatureTypes.reduce(keep, Object.fromEntries(CREATURE_TYPE_IDS.map(type => [type,
+          `WILDPATH.CREATURE_TYPES.${type.capitalize()}`]))),
+        sourceConditions: keep({"": "WILDPATH.BUILDER.Targets.AnyCreature", ...conditionNames}, targets.sourceCondition),
+        targetSizes: sizes([targets.maxSize, ...values.effects.map(row => row.maxSize)]),
+        areaAffects: choices(["", "enemies", "allies"], "WILDPATH.BUILDER.Area.Whom."),
+        obscures: choices(["", "lightly", "heavily"], "WILDPATH.BUILDER.Area.Obscured."),
+        areaBlocks: choices(AREA_WALL_SENSES, "WILDPATH.BUILDER.Area.Block."),
+        areaEvents: Object.fromEntries(AREA_PERSISTENCE_EVENTS.map(event => [event, `WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`])),
+        areaOnce: choices(["", "turn", "area"], "WILDPATH.BUILDER.Area.Once."),
+        anyCondition: values.triggers.reduce((map, row) => keep(map, row.condition), {"": "WILDPATH.BUILDER.Area.NoCondition", ...conditionNames}),
+        saves: values.triggers.reduce((map, row) => keep(map, row.save), {"": "WILDPATH.BUILDER.Area.NoSave", ...abilities}),
+        endings: choices(EFFECT_ENDINGS, "WILDPATH.BUILDER.Ending."),
+        endsSpells: keep({"": "WILDPATH.BUILDER.Ends.NoSpells", slot: "WILDPATH.BUILDER.Ends.SlotLevel", ...Object.fromEntries(Array.from({length: 9}, (_, i) => [i + 1,
+          game.i18n.format("WILDPATH.BUILDER.Ends.UpTo", {level: i + 1})]))}, values.ends.spells),
+        endsOn: choices(["", "failure", "success"], "WILDPATH.BUILDER.Ends.Outcome."),
         slotLevels: {"": "WILDPATH.BUILDER.Slot.None", ...Object.fromEntries(Array.from({length: 9}, (_, i) => [i + 1,
           game.i18n.format("WILDPATH.BUILDER.Slot.Level", {level: i + 1})]))},
         rangeTypes: choices(["", "self", "touch", "reach", "ranged", "sight", "special"], "WILDPATH.BUILDER.Range."),
@@ -521,8 +561,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
         // Every shape the engine knows, and any other stored one: a select without its value would post its first option.
         areaShapes: keep(choices([...AREA_SHAPES], "WILDPATH.BUILDER.Area."), values.area?.shape),
         weaponCategories: keep(choices(["", "simple", "martial"], "WILDPATH.BUILDER.Roll.Weapon."), roll.weaponCategory),
-        sizes: keep({"": "WILDPATH.BUILDER.Push.AnySize", ...Object.fromEntries(["tiny", "small", "medium", "large", "huge", "gargantuan"]
-          .map(size => [size, `WILDPATH.SIZES.${size}`]))}, values.push.maxSize),
+        sizes: sizes([values.push.maxSize]),
         masteries: keep({"": "WILDPATH.BUILDER.Roll.NoMastery", ...Object.fromEntries(["cleave", "graze", "nick", "push", "sap",
           "slow", "topple", "vex"].map(mastery => [mastery, `WILDPATH.MASTERY.${mastery}`]))}, roll.mastery),
         rollKinds: choices(["none", "attack", "save", "check"], "WILDPATH.BUILDER.Roll."),
@@ -534,9 +573,9 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
         checkAbilities: keep({"": "WILDPATH.BUILDER.Roll.SkillOwn", ...abilities}, roll.checkAbility),
         onSuccess: keep(choices(["half", "none", "full"], "WILDPATH.BUILDER.Roll.Success."), roll.onSuccess),
         provenances: values.damage.reduce((map, row) => keep(map, row.provenance),
-          choices(["weapon-base", "spell-base", "additional"], "WILDPATH.BUILDER.Damage.")),
+          choices([...(values.damage.some(row => !row.provenance) ? [""] : []), "weapon-base", "spell-base", "additional"], "WILDPATH.BUILDER.Damage.")),
         effectKinds: choices(["condition", "effect"], "WILDPATH.BUILDER.Effects."),
-        conditions: Object.fromEntries(Object.entries(conditions).map(([key, condition]) => [key, condition.name ?? key])),
+        conditions: conditionNames,
         durationUnits: choices(["", ...CUSTOM_EFFECT_DURATION_UNITS], "WILDPATH.BUILDER.Units."),
         expiry: choices(["", ...CUSTOM_EFFECT_EXPIRY_EVENTS], "WILDPATH.BUILDER.Expiry.")
       }

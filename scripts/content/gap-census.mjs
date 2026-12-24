@@ -1,6 +1,7 @@
 import {existsSync, readFileSync} from "node:fs";
 import {join} from "node:path";
 import {INFORMATIONAL, censusDocuments, noteReason as reason} from "../../module/helpers/conversion-notes.mjs";
+import {bookPackages} from "./packs.mjs";
 
 /**
  * Count what converted content is not automated, by reason: the SRD (docs/content/srd-conversion-notes.json, which
@@ -16,9 +17,9 @@ const data = process.argv.includes("--data") ? process.argv[process.argv.indexOf
 const sources = {};
 const srd = join("docs", "content", "srd-conversion-notes.json");
 if ( existsSync(srd) ) sources.SRD = JSON.parse(readFileSync(srd, "utf8"));
-for ( const id of ["dnd-players-handbook", "dnd-dungeon-masters-guide", "dnd-monster-manual", "dnd-tashas-cauldron"] ) {
-  const path = join(data, "modules", `wildpath-${id}`, "conversion-notes.json");
-  if ( existsSync(path) ) sources[id.replace("dnd-", "")] = JSON.parse(readFileSync(path, "utf8"));
+for ( const {name, root} of bookPackages(data) ) {
+  const path = join(root, "conversion-notes.json");
+  if ( existsSync(path) ) sources[name] = JSON.parse(readFileSync(path, "utf8"));
 }
 
 const counts = {};

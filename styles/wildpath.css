@@ -690,6 +690,9 @@
 .wildpath .builder input[type="number"] { width: 4.5em; flex: 0 0 4.5em; }
 .wildpath .builder input.formula { flex: 2 1 10em; font-family: monospace; }
 .wildpath .builder label { display: inline-flex; align-items: center; gap: 4px; }
+.wildpath .builder label.multi { flex: 1 1 14em; }
+.wildpath .builder multi-select { flex: 1 1 auto; }
+.wildpath .builder li > details { flex-basis: 100%; }
 .wildpath .builder button { flex: 0 0 auto; width: auto; }
 .wildpath .builder .hint { margin: 0; font-size: 0.85rem; }
 .wildpath .builder-issues { margin: 4px 0; padding-left: 1rem; font-size: 0.85rem; }

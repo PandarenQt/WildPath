@@ -1145,7 +1145,12 @@
         "damage": "Damage",
         "healing": "Healing",
         "effects": "Effects",
-        "advanced": "Advanced"
+        "advanced": "Advanced",
+        "restores": "Refills",
+        "requires": "Requirements",
+        "ends": "What it ends",
+        "teleport": "Teleport",
+        "push": "Push or pull"
       },
       "Summary": {
         "ControllerCost": "Controller cost",
@@ -1187,7 +1192,13 @@
         "damage_expression": "a damage formula",
         "healing_expression": "a healing formula",
         "damage_saveOutcomePolicy": "different save results per damage row",
-        "effects_endsWhen": "when an effect ends early"
+        "effects_endsWhen": "when an effect ends early",
+        "area_persistence_triggers_action_effects": "other effects of the lasting area",
+        "area_persistence_triggers_action_damage": "more damage from the lasting area",
+        "effects_metadata_endsWhen": "when an effect ends early",
+        "requires": "when it can be used",
+        "targeting_eligible": "which creatures it can target",
+        "area_persistence_endsWhenReached": "what ends the area"
       },
       "Formula": {
         "Empty": "Enter a formula.",
@@ -1220,12 +1231,21 @@
         "Legend": "Does it use a spell slot?",
         "None": "No (a cantrip, or free)",
         "Level": "Level {level} or higher",
-        "Upcast": "Each slot level above adds"
+        "Fixed": "Or cast without a slot, at level"
       },
       "Basics": {
         "Legend": "What is it?",
         "Spell": "It is a spell",
-        "Magical": "It is magical"
+        "Magical": "It is magical",
+        "School": "School",
+        "Cantrip": "Cantrip",
+        "Ritual": "Ritual",
+        "Verbal": "Verbal component",
+        "Somatic": "Somatic component",
+        "Material": "Material component",
+        "Tags": "Other tags",
+        "TagsHint": "Words that rules can look for, separated by commas.",
+        "Concentration": "The user concentrates on it"
       },
       "Costs": {
         "Legend": "What does it cost to use?",
@@ -1247,7 +1267,8 @@
       },
       "Teleport": {
         "Legend": "Does it teleport its user?",
-        "Distance": "Up to (ft)"
+        "Distance": "Up to (ft)",
+        "WithTargets": "Its targets go too"
       },
       "Push": {
         "Legend": "Does it push or pull?",
@@ -1261,7 +1282,8 @@
         "Legend": "What does it refill when used?",
         "Pool": "Pool",
         "None": "Nothing",
-        "Add": "Add a pool to refill"
+        "Add": "Add a pool to refill",
+        "RefuseWhenFull": "Not usable while it is full"
       },
       "Range": {
         "Legend": "How far does it reach?",
@@ -1285,7 +1307,16 @@
         "none": "No one",
         "Count": "How many",
         "AtLeast": "At least",
-        "AllOfThem": "all of them"
+        "AllOfThem": "all of them",
+        "Repeatable": "One creature can be chosen more than once",
+        "Choose": "The user chooses which creatures in the area",
+        "NotHostile": "Not hostile creatures",
+        "NotSelf": "Not the user",
+        "SelfIfNone": "The user, if no one is targeted",
+        "Seen": "Only creatures the user can see",
+        "CreatureTypes": "Only these creature types",
+        "SourceCondition": "Only with this condition from the user",
+        "AnyCreature": "Any creature"
       },
       "Area": {
         "Legend": "What area does it cover?",
@@ -1301,7 +1332,50 @@
         "Height": "Height (ft), for a cylinder or wall",
         "Lasting": "It lasts on the battlefield",
         "Rounds": "Rounds",
-        "Triggers": "{count} trigger(s) when creatures enter or start their turn there."
+        "Triggers": "What it does to creatures in it:",
+        "When": "When",
+        "HowOften": "How often",
+        "Per": "For every (ft)",
+        "NoDamage": "no damage",
+        "NoCondition": "No condition",
+        "NoSave": "No save",
+        "AddTrigger": "Add something it does",
+        "Affects": "Affects",
+        "Whom": {
+          "NotSet": "Everyone",
+          "enemies": "The user's enemies",
+          "allies": "The user and allies"
+        },
+        "Obscures": "Obscures",
+        "Obscured": {
+          "NotSet": "Not at all",
+          "lightly": "Lightly",
+          "heavily": "Heavily"
+        },
+        "Difficult": "Difficult Terrain",
+        "Blocks": "Its edge blocks",
+        "Block": {
+          "move": "Movement",
+          "sight": "Sight",
+          "light": "Light",
+          "sound": "Sound"
+        },
+        "EndedBy": "Ends when reached by an area tagged",
+        "Once": {
+          "NotSet": "Every time",
+          "turn": "Once per turn",
+          "area": "Once per creature"
+        },
+        "On": {
+          "area_created": "It appears",
+          "area_entered": "A creature enters it",
+          "area_exited": "A creature leaves it",
+          "area_moved": "A creature moves in it",
+          "area_rammed": "It is moved into a creature",
+          "area_ended": "It ends",
+          "turn_started": "A creature starts its turn in it",
+          "turn_ended": "A creature ends its turn in it"
+        }
       },
       "Roll": {
         "Legend": "What decides whether it works?",
@@ -1339,12 +1413,17 @@
           "none": "none",
           "full": "full",
           "mixed": "different per row"
-        }
+        },
+        "Light": "Light",
+        "Thrown": "Thrown",
+        "TwoHanded": "Two-handed",
+        "Ammunition": "Ammunition"
       },
       "Damage": {
         "Legend": "What damage does it deal?",
         "Type": "Damage type",
         "Provenance": "Kind",
+        "NotSet": "Not set",
         "ChooseFrom": "Or a type chosen when used, from",
         "ChooseFromHint": "chosen from: acid, fire",
         "weapon-base": "Weapon",
@@ -1377,7 +1456,14 @@
         "RepeatTurnEnd": "At the end of each of its turns",
         "RepeatTurnStart": "At the start of each of its turns",
         "EscapeDC": "Escape DC",
-        "Add": "Add an effect"
+        "Add": "Add an effect",
+        "More": "More",
+        "OnUser": "On the user instead",
+        "OnSuccessfulSave": "Only on a successful save",
+        "EndsWhen": "Ends early when",
+        "RepeatOnDamage": "Save again when it takes damage",
+        "Separate": "Several add up",
+        "Tags": "Tags"
       },
       "Units": {
         "NotSet": "until removed",
@@ -1402,7 +1488,80 @@
         "sourceTurnEnd": "the end of its source's turn"
       },
       "EffectChoice": "Effect",
-      "SpellSlot": "Spell slot"
+      "SpellSlot": "Spell slot",
+      "School": {
+        "NotSet": "None",
+        "abjuration": "Abjuration",
+        "conjuration": "Conjuration",
+        "divination": "Divination",
+        "enchantment": "Enchantment",
+        "evocation": "Evocation",
+        "illusion": "Illusion",
+        "necromancy": "Necromancy",
+        "transmutation": "Transmutation"
+      },
+      "Scale": {
+        "upcast": "Each level or charge above adds damage",
+        "healing": "Each level or charge above adds healing",
+        "targets": "Targets added by each above",
+        "area": "Feet of area added by each above"
+      },
+      "Charges": {
+        "Legend": "Does the user choose how much to spend?",
+        "Pool": "Pool",
+        "Min": "From",
+        "Max": "To",
+        "Label": "Charges to spend"
+      },
+      "Requires": {
+        "Legend": "When can it be used?",
+        "Condition": "While the user has",
+        "LaterTurn": "Not on the turn it got that",
+        "OwnTurn": "Only on the user's turn",
+        "Hidden": "Only where the user can hide"
+      },
+      "Ends": {
+        "Legend": "What does it end on its targets?",
+        "Spells": "Spells",
+        "NoSpells": "None",
+        "SlotLevel": "Up to the level it is cast at",
+        "UpTo": "Up to level {level}",
+        "Statuses": "Effects giving these conditions",
+        "Tags": "Effects tagged",
+        "Concentration": "Their concentration",
+        "Summons": "Summoned creatures",
+        "Areas": "Lasting areas",
+        "FromSource": "Only effects from the user",
+        "On": "When",
+        "Outcome": {
+          "NotSet": "Always",
+          "failure": "On a failed save",
+          "success": "On a successful save"
+        }
+      },
+      "Ending": {
+        "attacked": "It is attacked",
+        "attackedBySource": "It is attacked by the effect's giver",
+        "attackedByOther": "It is attacked by someone else",
+        "attackedByAllyOfSource": "It is attacked by an ally of the giver",
+        "attacks": "It attacks",
+        "hits": "It hits",
+        "saves": "It makes a save",
+        "savedBySource": "It makes a save against the giver",
+        "checks": "It makes an ability check",
+        "damaged": "It takes damage",
+        "leavesArea": "It leaves the area",
+        "sourceDies": "The giver dies",
+        "damages": "It deals damage",
+        "forcesSave": "It forces a save",
+        "acts": "It uses any Action",
+        "healed": "It is healed",
+        "temporaryHealthGone": "Its Temporary Hit Points are gone",
+        "sourceAway": "The giver is on another plane",
+        "moves": "It moves",
+        "casts": "It casts a spell",
+        "castsAloud": "It casts a spell with a Verbal component"
+      }
     },
     "SHEET": {
       "AC": "AC",

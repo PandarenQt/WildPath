@@ -8,7 +8,7 @@
  * `builderToDefinition(definitionToBuilder(d), d)` gives back `d` unchanged.
  */
 import {formatFormula, parseFormula} from "./formula.mjs";
-import {validateActionDefinition} from "./action-definitions.mjs";
+import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition} from "./action-definitions.mjs";
 import {ruleGaps, rowsToRules, rulesToRows} from "./rule-builder.mjs";
 
 type Data = Record<string, any>;
@@ -17,7 +17,7 @@ export interface BuilderIssue {level: "error" | "warning"; section: string; path
 export interface BuilderOptions {abilities?: readonly string[] | null; conditions?: readonly string[] | null; fallbackId?: string | null;
   alternative?: boolean}
 
-const ROW_SECTIONS = ["costs", "restores", "damage", "healing", "effects"] as const;
+const ROW_SECTIONS = ["costs", "restores", "triggers", "damage", "healing", "effects"] as const;
 type RowSection = typeof ROW_SECTIONS[number];
 
 /** `{0: {...}, 1: {...}}` (a form's rows) or an array, as an array in index order. */
@@ -37,7 +37,9 @@ function loose(value: unknown) {
 /** Whether a submitted value differs from the builder's own value; only fields the form sent are compared. */
 function differs(submitted: unknown, model: unknown): boolean {
   if ( Array.isArray(model) ) {
-    const rows = rowsOf(submitted);
+    const rows: unknown[] = rowsOf(submitted);
+    // A list of plain values (a multi-select's, in its own order) is a set.
+    if ( [...rows, ...model].every(entry => typeof entry !== "object") ) return (rows.length !== model.length) || rows.some(entry => !model.includes(entry));
     return (rows.length !== model.length) || rows.some((row, index) => differs(row, model[index]));
   }
   if ( submitted && (typeof submitted === "object") ) {
@@ -48,6 +50,102 @@ function differs(submitted: unknown, model: unknown): boolean {
 
 const number = (value: unknown) => (loose(value) === null || !Number.isFinite(Number(value)) ? null : Number(value));
 const clone = <T,>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
+
+/** Comma-separated text as its list, and back. */
+const listOf = (text: unknown) => String(text ?? "").split(",").map(entry => entry.trim()).filter(Boolean);
+const textOf = (list: unknown) => (Array.isArray(list) ? list : []).join(", ");
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The tags with a field of their own; a school is one of `school:<name>`, and every other tag is in the free list. */
+const TAG_FIELDS: Readonly<Record<string, string>> = Object.freeze({spell: "spell", magical: "magical", verbal: "component:verbal",
+  somatic: "component:somatic", material: "component:material", ritual: "ritual", cantrip: "cantrip"});
+export const SPELL_SCHOOLS = Object.freeze(["abjuration", "conjuration", "divination", "enchantment", "evocation", "illusion",
+  "necromancy", "transmutation"]);
+const isSchool = (tag: unknown) => String(tag).startsWith("school:");
+const isFreeTag = (tag: unknown) => !isSchool(tag) && !Object.values(TAG_FIELDS).includes(String(tag));
+
+/** The attack properties with a checkbox, by field. */
+const ATTACK_PROPERTIES: Readonly<Record<string, string>> = Object.freeze({finesse: "finesse", light: "light", thrown: "thrown", twoHanded: "two-handed"});
+
+/** Known parts of a predicate that asks for all of them: `read` takes each part and says whether it knew it. */
+function everyPart(predicate: Data, read: (part: Data) => boolean) {
+  const parts: Data[] = (same(Object.keys(predicate), ["all"]) && Array.isArray(predicate.all)) ? predicate.all : [predicate];
+  return parts.every(read);
+}
+const allOf = (parts: Data[]) => (parts.length > 1 ? {all: parts} : (parts[0] ?? null));
+
+const SEEN: Data = {equals: {path: "seenBySource", value: true}};
+const TYPE_PATH = "actor.system.details.type";
+
+/** Which creatures it may target (`targeting.eligible`): one its user sees, of some creature types; null when it asks more. */
+function eligibility(predicate: Data | null | undefined) {
+  const found = {seen: false, types: [] as string[]};
+  if ( !predicate ) return found;
+  return everyPart(predicate, part => {
+    if ( same(part, SEEN) && !found.seen ) return found.seen = true;
+    const types = same(part, {equals: {path: TYPE_PATH, value: part?.equals?.value}}) ? [part.equals.value]
+      : (same(part, {oneOf: {path: TYPE_PATH, values: part?.oneOf?.values}}) ? part.oneOf.values : null);
+    if ( !Array.isArray(types) || !types.length || found.types.length ) return false;
+    found.types = types;
+    return true;
+  }) ? found : null;
+}
+
+const OWN_TURN: Data = {equals: {path: "ownTurn", value: true}};
+// The place Hide asks for (common-actions.mts).
+const HIDDEN_PLACE: Data = {any: [{equals: {path: "obscured", value: "heavily"}}, {not: {oneOf: {path: "coverFromFoes", values: ["none", "half"]}}}]};
+const notJustStarted = (condition: string) => ({not: {equals: {path: `startedThisTurn.${condition}`, value: true}}});
+
+/** What its user must be for it to be used (`requires`), as fields; null when it asks more than they show. */
+function requirement(predicate: Data | null | undefined) {
+  const found = {condition: "", laterTurn: false, ownTurn: false, hidden: false};
+  if ( !predicate ) return found;
+  return everyPart(predicate, part => {
+    if ( same(part, OWN_TURN) ) return found.ownTurn = true;
+    if ( same(part, HIDDEN_PLACE) ) return found.hidden = true;
+    if ( found.condition && same(part, notJustStarted(found.condition)) ) return found.laterTurn = true;
+    if ( found.condition || !same(part, {hasCondition: part?.hasCondition}) ) return false;
+    found.condition = String(part.hasCondition);
+    return true;
+  }) ? found : null;
+}
+
+/** The early endings the Builder offers, by key: the engine's own that need nothing more, and casting a spell. */
+const CASTS: Data = {when: "acts", actions: {tagsAny: ["cast"]}};
+const CASTS_ALOUD: Data = {when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}};
+export const EFFECT_ENDINGS: readonly string[] = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending: string) => ending !== "statusEnds"), "casts", "castsAloud"]);
+const endingOf = (key: string) => ({casts: clone(CASTS), castsAloud: clone(CASTS_ALOUD)}[key] ?? key);
+
+/** An effect's early endings as keys in the offered order; null when one has no key. */
+function endingKeys(endsWhen: unknown): string[] | null {
+  const keys = (endsWhen == null ? [] : [endsWhen].flat()).map(ending => EFFECT_ENDINGS.find(key => same(endingOf(key), ending)) ?? null);
+  return keys.includes(null) ? null : EFFECT_ENDINGS.filter(key => keys.includes(key));
+}
+const endingsOf = (effect: Data) => effect.endsWhen ?? effect.metadata?.endsWhen;
+
+/** The tags of the Actions whose area ends a lasting area it reaches; null when it says more ("leaves", only some fields). */
+function reachedTags(entries: unknown): string[] | null {
+  const list: Data[] = Array.isArray(entries) ? entries : [];
+  if ( !list.length ) return [];
+  const tags = list[0]?.actions?.tagsAny;
+  return (list.length === 1) && Array.isArray(tags) && same(list[0], {actions: {tagsAny: tags}}) ? tags : null;
+}
+
+/**
+ * One thing a lasting area does (`area.persistence.triggers`): when, and the save, damage and condition of the Action it
+ * runs. Its first damage row and first condition are shown; the rest of that Action is kept.
+ */
+function triggerRow(trigger: Data | null | undefined, options: BuilderOptions): Data {
+  const action = definitionToBuilder(trigger?.action, options);
+  const [damage] = action.damage;
+  const [effect] = action.effects;
+  const condition = (effect?.kind === "condition") && !effect.removes;
+  return {events: AREA_PERSISTENCE_EVENTS.filter((event: string) => (trigger?.on ?? []).includes(event)), once: trigger?.once ?? "", per: trigger?.per ?? null,
+    formula: damage?.formula ?? "", formulaReadOnly: damage?.formulaReadOnly === true, damageType: damage?.damageType ?? "",
+    save: action.roll.kind === "save" ? action.roll.saveAbility : "", saveReadOnly: !["none", "save"].includes(action.roll.kind),
+    dc: action.roll.dc, dcReadOnly: action.dcReadOnly, onSuccess: action.roll.onSuccess,
+    condition: condition ? effect!.conditionId : "", conditionReadOnly: Boolean(effect) && !condition};
+}
 
 /** The DC as builder text: a number, a formula, or null when only Advanced can show it. */
 function dcText(dc: unknown): string | null {
@@ -91,7 +189,7 @@ function damageTypeChoiceOf(configuration: unknown, componentId: string) {
 
 /** "Apply one of these effects" (Blindness or Deafness): the keepEffect choice, `simple` when each option keeps one effect. */
 function effectChoiceOf(configuration: unknown) {
-  const entry = ((Array.isArray(configuration) ? configuration : []) as Data[]).find(choice => (choice?.type === "option")
+  const entry = ((Array.isArray(configuration) ? configuration : []) as Data[]).find(choice => ["option", "select-one"].includes(choice?.type)
     && (choice.effects?.length === 1) && ["keepEffect", "keep-effect"].includes(choice.effects[0]?.type));
   if ( !entry ) return null;
   const keep = entry.effects[0].keep;
@@ -131,16 +229,102 @@ function slotLevels(map: unknown): number[] {
   return levels.every(level => level >= 1) ? levels : [];
 }
 
-/** The configuration choice that spends a spell slot, its levels and its damage scaling, when the Action has one. */
-export function spellSlotChoice(configuration: unknown) {
-  const list: Data[] = Array.isArray(configuration) ? configuration : [];
-  const index = list.findIndex(entry => (entry?.type === "resource") && slotLevels(entry.levelByResourceId).length);
-  if ( index < 0 ) return null;
-  const entry = list[index]!;
-  const scale = (entry.effects ?? []).find((effect: Data) => ["scaleDamage", "scale-damage"].includes(effect?.type));
-  return {index, entry, levels: slotLevels(entry.levelByResourceId), scale: scale ?? null};
+/** The one level a spell is cast at with no slot spent (an item's, a follow-up's): its `fromCast` choice, or null. */
+function fixedCastLevel(entry: Data | null | undefined): number | null {
+  const level = entry?.options?.[0]?.value;
+  return (entry?.type === "option") && (entry.fromCast === true) && (entry.options.length === 1) && Number.isInteger(level) ? level : null;
 }
 
+/** The configuration choice that spends a spell slot (or fixes the level it is cast at, `fixed`), its levels and its damage scaling. */
+export function spellSlotChoice(configuration: unknown) {
+  const list: Data[] = Array.isArray(configuration) ? configuration : [];
+  const paid = list.findIndex(entry => (entry?.type === "resource") && slotLevels(entry.levelByResourceId).length);
+  const index = paid < 0 ? list.findIndex(entry => fixedCastLevel(entry) !== null) : paid;
+  if ( index < 0 ) return null;
+  const entry = list[index]!;
+  const fixed = fixedCastLevel(entry);
+  return {index, entry, levels: fixed === null ? slotLevels(entry.levelByResourceId) : [fixed], fixed, scale: scaleOf(entry, "upcast")};
+}
+
+/** What each level (or charge) above the first adds, by field: dice to the first damage or healing row, targets, or feet of area. */
+const SCALES = {upcast: "scaleDamage", healing: "scaleHealing", targets: "scaleTargets", area: "scaleArea"} as const;
+const ROWS_OF_SCALE = {upcast: "damage", healing: "healing"} as const;
+type ScaleKey = keyof typeof SCALES;
+const SCALE_KEYS = Object.keys(SCALES) as ScaleKey[];
+const isScale = (effect: Data | null | undefined, key: ScaleKey) => [SCALES[key], SCALES[key].replace(/[A-Z]/, letter => `-${letter.toLowerCase()}`)].includes(effect?.type);
+const scaleOf = (entry: Data | null | undefined, key: ScaleKey): Data | null => (entry?.effects ?? []).find((effect: Data) => isScale(effect, key)) ?? null;
+/** Dice scaling with a flat amount (`bonus`), or none, has no field. */
+const scaleReadOnly = (scale: Data | null) => Boolean(scale) && (!scale!.dice || (scale!.bonus != null)
+  || (formatFormula({type: "dice", number: scale!.dice.number ?? 1, faces: scale!.dice.faces}) === null));
+
+/** A choice's scaling as fields. */
+function scaleFields(entry: Data | null | undefined) {
+  const dice = (key: ScaleKey) => {
+    const scale = scaleOf(entry, key);
+    return scale?.dice ? (formatFormula({type: "dice", number: scale.dice.number ?? 1, faces: scale.dice.faces}) ?? "") : "";
+  };
+  const each = (key: ScaleKey) => {
+    const scale = scaleOf(entry, key);
+    return scale ? (scale.perLevel ?? 1) : null;
+  };
+  return {upcast: dice("upcast"), healing: dice("healing"), targets: each("targets"), area: each("area")};
+}
+
+/** `entry`'s effects with its scaling written from the submitted fields, each counting from `base`. */
+function writeScales(entry: Data, {next, submitted, model, options, errors, section, base}: WriteContext & {section: string; base: number}) {
+  const {value, changed} = fields(submitted, model);
+  let effects: Data[] = (entry.effects ?? []).map((effect: Data) => (SCALE_KEYS.some(key => isScale(effect, key)) ? {...effect, baseLevel: base} : effect));
+  for ( const key of SCALE_KEYS ) {
+    const old = effects.find(effect => isScale(effect, key)) ?? null;
+    if ( !changed(key) || ((key in ROWS_OF_SCALE) && scaleReadOnly(old)) ) continue;
+    const start = old ?? {type: SCALES[key], levelChoiceId: entry.id, baseLevel: base};
+    let scale: Data | null = null;
+    if ( (key === "upcast") || (key === "healing") ) {
+      const text = String(value(key) ?? "").trim();
+      const expression = text ? readFormula(text, `${section}.${key}`, errors, {abilities: options.abilities ?? null}) : null;
+      if ( text && !expression ) continue;
+      if ( expression && (expression.type !== "dice") ) {
+        errors.push({field: `${section}.${key}`, key: "DiceOnly", data: {}});
+        continue;
+      }
+      if ( expression ) scale = {...start, componentIds: [next[ROWS_OF_SCALE[key]]?.[0]?.id].filter(Boolean),
+        dice: {number: expression.number, faces: expression.faces}};
+    } else {
+      const each = Math.trunc(number(value(key)) ?? 0);
+      if ( each > 0 ) scale = {...start, perLevel: each};
+    }
+    effects = old ? effects.flatMap(effect => (effect === old ? (scale ? [scale] : []) : [effect])) : (scale ? [...effects, scale] : effects);
+  }
+  return effects;
+}
+
+/** Scaling no field shows: a flat amount, another row's, another base than `base`, or keys beside those the Builder writes. */
+function scaleGaps(entry: Data, base: number, d: Data): string[] {
+  return SCALE_KEYS.flatMap(key => {
+    const scale = scaleOf(entry, key);
+    if ( !scale ) return [];
+    const known = ["type", "levelChoiceId", "baseLevel", ...((key in ROWS_OF_SCALE) ? ["componentIds", "dice"] : ["perLevel"])];
+    const rows = (key in ROWS_OF_SCALE) ? ROWS_OF_SCALE[key as keyof typeof ROWS_OF_SCALE] : null;
+    const shown = Object.entries(scale).every(([field, value]) => known.includes(field) || (value == null)) && ((scale.baseLevel ?? base) === base)
+      && (!rows || (!scaleReadOnly(scale) && ((scale.componentIds ?? []).join() === [d[rows]?.[0]?.id].filter(Boolean).join())));
+    return shown ? [] : [`configuration.${key === "upcast" ? key : SCALES[key]}`];
+  });
+}
+
+/** Charges its user chooses to spend (an item's "1 to 3 charges"): one option for each amount, costing that many of one pool. */
+export function chargeChoice(configuration: unknown) {
+  const entry = ((Array.isArray(configuration) ? configuration : []) as Data[]).find(choice => ["option", "select-one"].includes(choice?.type)
+    && Array.isArray(choice.options) && choice.options.length && choice.options.every((option: Data, index: number) => {
+      const pool = choice.options[0]?.effects?.[0]?.cost?.allOf?.[0]?.capability;
+      return Number.isInteger(option?.value) && (option.value === choice.options[0].value + index)
+        && Object.keys(option).every(key => ["id", "label", "value", "effects"].includes(key))
+        && same(option.effects, [{type: "add-cost", cost: {allOf: [{capability: pool, amount: option.value}]}}]);
+    }));
+  return entry ? {entry, pool: String(entry.options[0].effects[0].cost.allOf[0].capability), min: Number(entry.options[0].value),
+    max: Number(entry.options.at(-1).value)} : null;
+}
+
+const isSuccessOnly = (policy: unknown) => String(policy ?? "").toLowerCase() === "success";
 const isFailureOnly = (policy: unknown) => ["failure", "failed", "fail"].includes(String(policy ?? "").toLowerCase());
 
 /** The builder's form values for a stored definition, plus what the form needs to show (`readOnly`, counts). */
@@ -158,17 +342,29 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
   const damage: Data[] = Array.isArray(d.damage) ? d.damage : [];
   const dc = dcText(d.save?.dc ?? d.check?.dc);
   const slot = spellSlotChoice(d.configuration);
-  const upcast = slot?.scale ? formatFormula({type: "dice", number: slot.scale.dice?.number ?? 1, faces: slot.scale.dice?.faces}) : "";
+  const charges = chargeChoice(d.configuration);
+  const tags: string[] = Array.isArray(d.tags) ? d.tags : [];
+  const eligible = eligibility(targeting?.eligible);
+  const requires = requirement(d.requires);
+  const properties: string[] = d.attack?.properties ?? [];
 
   return {
-    basics: {spell: (d.tags ?? []).includes("spell"), magical: (d.tags ?? []).includes("magical")},
+    basics: {spell: tags.includes("spell"), magical: tags.includes("magical"), verbal: tags.includes("component:verbal"),
+      somatic: tags.includes("component:somatic"), material: tags.includes("component:material"), ritual: tags.includes("ritual"),
+      cantrip: tags.includes("cantrip"), school: tags.find(isSchool)?.slice("school:".length) ?? "", tags: textOf(tags.filter(isFreeTag))},
+    // Its user concentrates on it, though nothing it sustains is automated (an effect or area has its own concentration).
+    sustain: {concentration: Boolean(d.concentration), value: (typeof d.concentration?.duration?.value === "number") ? d.concentration.duration.value : null,
+      units: d.concentration?.duration?.units ?? ""},
+    requires: requires ?? requirement(null)!,
+    requiresReadOnly: requires === null,
     costs: simpleCosts ? groups.flatMap((group, option) => group.map(requirement => ({capability: requirement.capability,
       amount: requirement.amount ?? 1, option: option + 1}))) : [],
     costsReadOnly: !simpleCosts,
     costOptions: groups.length > 1,
     // Pools the Action refills when used (Multiattack refills its attacks' pools).
     restores: (Array.isArray(d.restores) ? d.restores : []).map((entry: Data) => ({resourceId: entry.resourceId ?? entry.resource ?? "",
-      amount: entry.amount ?? 1})),
+      amount: entry.amountExpression ? (formatFormula(entry.amountExpression) ?? "") : (entry.amount ?? 1),
+      amountReadOnly: Boolean(entry.amountExpression) && (formatFormula(entry.amountExpression) === null), refuseWhenFull: entry.refuseWhenFull === true})),
     range: {
       type: range?.type ?? "",
       distance: (range?.type === "ranged" ? range?.normal?.value : range?.distance?.value) ?? null,
@@ -176,7 +372,11 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     },
     targets: {type: targeting?.type ?? "", count: typeof targeting?.count === "number" ? targeting.count : null,
       // "Up to N": the user may choose fewer, down to this many.
-      atLeast: targeting?.refinementPolicy?.minSelections ?? null},
+      atLeast: targeting?.refinementPolicy?.minSelections ?? null, choose: targeting?.refinementPolicy?.requiresSelection === true,
+      notHostile: targeting?.notHostile === true, notSelf: targeting?.notSelf === true, selfIfNone: targeting?.selfIfNone === true,
+      repeatable: targeting?.repeatable === true, maxSize: targeting?.maxSize ?? "", seen: eligible?.seen ?? false,
+      creatureTypes: eligible?.types ?? [], sourceCondition: targeting?.sourceCondition ?? ""},
+    eligibleReadOnly: eligible === null,
     targetCountReadOnly: (targeting?.count != null) && (typeof targeting.count !== "number"),
     area: {
       shape: area?.shape ?? "",
@@ -187,14 +387,26 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       lasting: Boolean(persistence),
       // A ValueExpression (Magic Circle's, by cast level) has no number to show; it stays while no number replaces it.
       rounds: (typeof persistence?.duration?.value === "number") ? persistence.duration.value : null,
-      concentration: Boolean(persistence?.concentration)
+      concentration: Boolean(persistence?.concentration),
+      obscures: persistence?.obscures ?? "",
+      affects: persistence?.affects ?? "",
+      difficult: Boolean(persistence?.difficultTerrain),
+      blocks: AREA_WALL_SENSES.filter((sense: string) => (persistence?.blocks ?? []).includes(sense)),
+      endedBy: textOf(reachedTags(persistence?.endsWhenReached))
     },
-    areaTriggers: Array.isArray(persistence?.triggers) ? persistence.triggers.length : 0,
+    endedByReadOnly: reachedTags(persistence?.endsWhenReached) === null,
+    // What a lasting area does to the creatures in it.
+    triggers: (Array.isArray(persistence?.triggers) ? persistence.triggers : []).map((trigger: Data) => triggerRow(trigger, {abilities})),
     roll: {
       kind: rolls.length > 1 ? "mixed" : (rolls[0] ?? "none"),
       attackType: d.attack?.type ?? "melee",
       statistic: d.attack?.statistic ?? "weapon",
-      finesse: (d.attack?.properties ?? []).includes("finesse"),
+      finesse: properties.includes("finesse"),
+      light: properties.includes("light"),
+      thrown: properties.includes("thrown"),
+      twoHanded: properties.includes("two-handed"),
+      // The kind of ammunition each attack spends ("arrow").
+      ammunition: d.ammunition ?? "",
       proficient: d.attack?.proficient === true,
       ability: d.attack?.ability ?? "",
       // A weapon attack's kind (Weapon Mastery needs its base weapon), and its mastery property.
@@ -217,13 +429,20 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     choices: {effectOne: Boolean(effectChoiceOf(d.configuration))},
     effectChoiceReadOnly: effectChoiceOf(d.configuration)?.simple === false,
     // Teleports its user up to this many feet (Misty Step).
-    teleport: {distance: d.teleport?.distance ?? null},
+    teleport: {distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true},
+    // What it ends on its targets, beside a condition an effect row ends.
+    ends: {spells: d.ends?.spells ?? "", tags: textOf(d.ends?.tags), statuses: textOf(d.ends?.statuses), concentration: d.ends?.concentration === true,
+      summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, on: d.ends?.on ?? ""},
     // Forced movement on a hit or a failed save (or, `onSuccess`, on a successful one); `toward` pulls.
     push: {distance: d.push?.distance ?? null, toward: d.push?.toward === true, maxSize: d.push?.maxSize ?? "",
       onSuccess: d.push?.on === "success"},
-    slot: {level: slot ? Math.min(...slot.levels) : "", upcast: upcast ?? ""},
+    // Its own level (the slot it needs, or what a fixed level grows from), and the level it is cast at with no slot (`fixed`).
+    slot: {level: slot ? (slot.fixed === null ? Math.min(...slot.levels) : (SCALE_KEYS.map(key => scaleOf(slot.entry, key)?.baseLevel).find(Number.isInteger)
+      ?? slot.fixed)) : "", fixed: slot?.fixed ?? null, ...scaleFields(slot?.entry)},
     // A flat amount per level (`bonus`) has no field: shown read-only.
-    upcastReadOnly: Boolean(slot?.scale) && ((upcast === null) || !slot!.scale.dice || (slot!.scale.bonus != null)),
+    upcastReadOnly: scaleReadOnly(slot?.scale ?? null),
+    healingScaleReadOnly: scaleReadOnly(scaleOf(slot?.entry, "healing")),
+    charges: {pool: charges?.pool ?? "", min: charges?.min ?? null, max: charges?.max ?? null, ...scaleFields(charges?.entry)},
     damage: damage.map(component => {
       const formula = formatFormula(component.expression);
       return {id: component.id ?? "", formula: formula ?? "", formulaReadOnly: formula === null,
@@ -234,7 +453,9 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     healing: (Array.isArray(d.healing) ? d.healing : []).map((component: Data) => {
       const formula = formatFormula(component.expression);
       // Temporary Hit Points (False Life) rather than healing.
-      return {id: component.id ?? "", formula: formula ?? "", formulaReadOnly: formula === null, temporary: component.healingType === "temporary"};
+      return {id: component.id ?? "", formula: formula ?? "", formulaReadOnly: formula === null, temporary: component.healingType === "temporary",
+        // The user is healed, whoever it targets.
+        onUser: component.appliesTo === "source"};
     }),
     effects: (Array.isArray(d.effects) ? d.effects : []).map((effect: Data) => ({
       id: effect.id ?? "",
@@ -252,7 +473,18 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       repeatSave: effect.repeatSave ?? "",
       concentration: effect.concentration === true,
       onFailedSave: isFailureOnly(effect.saveOutcomePolicy),
-      policyReadOnly: (effect.saveOutcomePolicy != null) && !isFailureOnly(effect.saveOutcomePolicy),
+      onSuccessfulSave: isSuccessOnly(effect.saveOutcomePolicy),
+      policyReadOnly: (effect.saveOutcomePolicy != null) && !isFailureOnly(effect.saveOutcomePolicy) && !isSuccessOnly(effect.saveOutcomePolicy),
+      // On the user of the Action, whoever it targets.
+      onUser: effect.appliesTo === "source",
+      maxSize: effect.maxSize ?? "",
+      endsWhen: endingKeys(endingsOf(effect)) ?? [],
+      endsWhenReadOnly: endingKeys(endingsOf(effect)) === null,
+      repeatOnDamage: effect.repeatOnDamage === true,
+      // Several of it add up instead of the newest replacing the last.
+      separate: effect.stack === "separate",
+      // What it is known by ("curse"), for an Action that ends such effects.
+      tags: textOf(effect.metadata?.tags),
       name: effect.name ?? "",
       // A ValueExpression (Quivering Palm's days by Monk level, a rolled 1d4 hours) has no number to show; it stays (below).
       durationValue: (typeof effect.duration?.value === "number") ? effect.duration.value : null,
@@ -309,9 +541,49 @@ function readFormula(text: unknown, field: string, errors: BuilderError[], optio
 
 const WRITERS = {
   basics({next, submitted, model}: WriteContext) {
+    const {value, changed} = fields(submitted, model);
+    let tags: string[] = next.tags ?? [];
+    for ( const [field, tag] of Object.entries(TAG_FIELDS) ) if ( changed(field) ) tags = [...tags.filter(each => each !== tag), ...(value(field) ? [tag] : [])];
+    if ( changed("school") ) tags = [...tags.filter(tag => !isSchool(tag)), ...(value("school") ? [`school:${value("school")}`] : [])];
+    if ( changed("tags") ) tags = [...new Set([...tags.filter(tag => !isFreeTag(tag)), ...listOf(value("tags"))])];
+    next.tags = tags;
+  },
+
+  sustain({next, submitted, model}: WriteContext) {
     const {value} = fields(submitted, model);
-    const tags: string[] = (next.tags ?? []).filter((tag: string) => !["spell", "magical"].includes(tag));
-    next.tags = [...tags, ...["spell", "magical"].filter(tag => value(tag))];
+    if ( !value("concentration") ) {
+      next.concentration = null;
+      return;
+    }
+    const kept = next.concentration?.duration?.value;
+    // A ValueExpression has no field: left empty, it stays.
+    next.concentration = {...(next.concentration ?? {}), duration: {...(next.concentration?.duration ?? {}),
+      value: number(value("value")) ?? ((kept && (typeof kept === "object")) ? kept : 1), units: String(value("units") || "minutes")}};
+  },
+
+  requires({next, submitted, model, view}: WriteContext) {
+    if ( view.requiresReadOnly ) return;
+    const {value} = fields(submitted, model);
+    const condition = String(value("condition") ?? "").trim();
+    next.requires = allOf([...(condition ? [{hasCondition: condition}, ...(value("laterTurn") ? [notJustStarted(condition)] : [])] : []),
+      ...(value("ownTurn") ? [clone(OWN_TURN)] : []), ...(value("hidden") ? [clone(HIDDEN_PLACE)] : [])]);
+  },
+
+  ends({next, submitted, model}: WriteContext) {
+    const {value, changed} = fields(submitted, model);
+    const ends: Data = {...(next.ends ?? {})};
+    const set = (field: string, read: (value: unknown) => unknown) => {
+      if ( !changed(field) ) return;
+      const result = read(value(field));
+      if ( result && !(Array.isArray(result) && !result.length) ) ends[field] = result;
+      else delete ends[field];
+    };
+    set("spells", level => (level === "slot" ? level : number(level)));
+    for ( const field of ["tags", "statuses"] ) set(field, listOf);
+    for ( const field of ["concentration", "summons", "areas", "fromSource"] ) set(field, Boolean);
+    set("on", String);
+    // Whose save and whose effects say nothing alone.
+    next.ends = Object.keys(ends).some(key => !["on", "fromSource"].includes(key)) ? ends : null;
   },
 
   costs({next, submitted, view}: WriteContext) {
@@ -346,8 +618,15 @@ const WRITERS = {
   },
 
   teleport({next, submitted, model}: WriteContext) {
-    const distance = number(fields(submitted, model).value("distance"));
-    next.teleport = distance && (distance > 0) ? {...(next.teleport ?? {}), distance} : null;
+    const {value} = fields(submitted, model);
+    const distance = number(value("distance"));
+    if ( !distance || (distance <= 0) ) {
+      next.teleport = null;
+      return;
+    }
+    next.teleport = {...(next.teleport ?? {}), distance};
+    if ( value("withTargets") ) next.teleport.withTargets = true;
+    else delete next.teleport.withTargets;
   },
 
   push({next, submitted, model}: WriteContext) {
@@ -368,10 +647,24 @@ const WRITERS = {
     next.push = push;
   },
 
-  restores({next, submitted}: WriteContext) {
+  restores({next, submitted, model, errors, options}: WriteContext) {
     const stored: Data[] = next.restores ?? [];
-    next.restores = rowsOf(submitted).map((row, index) => ({...(stored[index] ?? {}),
-      resourceId: String(row.resourceId ?? stored[index]?.resourceId ?? "").trim(), amount: Math.max(1, Math.trunc(number(row.amount) ?? 1))}));
+    next.restores = rowsOf(submitted).map((row, index) => {
+      const {value, changed} = fields(row, model[index] ?? {});
+      const entry: Data = {amount: 1, ...(stored[index] ?? {}), resourceId: String(row.resourceId ?? stored[index]?.resourceId ?? "").trim()};
+      if ( changed("amount") && !model[index]?.amountReadOnly ) {
+        // A number, or a formula worked out as it is used.
+        delete entry.amountExpression;
+        entry.amount = 1;
+        const text = String(value("amount") ?? "").trim();
+        const expression = text ? readFormula(text, `restores.${index}.formula`, errors, {dice: false, abilities: options.abilities ?? null}) : null;
+        if ( expression?.type === "constant" ) entry.amount = Math.max(1, Math.trunc(Number(expression.value)));
+        else if ( expression ) entry.amountExpression = expression;
+      }
+      if ( value("refuseWhenFull") ) entry.refuseWhenFull = true;
+      else delete entry.refuseWhenFull;
+      return entry;
+    });
   },
 
   range({next, submitted, model}: WriteContext) {
@@ -393,7 +686,7 @@ const WRITERS = {
     next.range = range;
   },
 
-  targets({next, submitted, model}: WriteContext) {
+  targets({next, submitted, model, view}: WriteContext) {
     const {value, changed} = fields(submitted, model);
     const type = String(value("type") ?? "");
     if ( !type ) {
@@ -407,20 +700,31 @@ const WRITERS = {
       if ( changed("count") || (targeting.count == null) ) targeting.count = number(value("count")) ?? 2;
       if ( changed("atLeast") ) {
         const least = Math.trunc(number(value("atLeast")) ?? 0);
-        if ( least >= 1 ) targeting.refinementPolicy = {...(targeting.refinementPolicy ?? {}), minSelections: least};
-        else delete targeting.refinementPolicy;
+        setRefinement(targeting, "minSelections", least >= 1 ? least : null);
       }
     } else {
       delete targeting.required;
       delete targeting.count;
+    }
+    if ( changed("choose") ) setRefinement(targeting, "requiresSelection", value("choose") ? true : null);
+    for ( const field of ["notHostile", "notSelf", "selfIfNone", "repeatable", "maxSize", "sourceCondition"] ) if ( changed(field) ) {
+      if ( value(field) ) targeting[field] = value(field);
+      else delete targeting[field];
+    }
+    if ( (changed("seen") || changed("creatureTypes")) && !view.eligibleReadOnly ) {
+      const types = rowsOf(value("creatureTypes")) as unknown[];
+      const eligible = allOf([...(value("seen") ? [clone(SEEN)] : []), ...(types.length ? [types.length > 1
+        ? {oneOf: {path: TYPE_PATH, values: [...types]}} : {equals: {path: TYPE_PATH, value: types[0]}}] : [])]);
+      if ( eligible ) targeting.eligible = eligible;
+      else delete targeting.eligible;
     }
     next.targeting = targeting;
     // Area targeting needs an area; an Action that stops targeting one keeps its area (and any lasting triggers).
     if ( (type === "area") && !next.area ) next.area = {shape: "radial", size: {value: 10, unit: "ft"}};
   },
 
-  area({next, submitted, model}: WriteContext) {
-    const {value} = fields(submitted, model);
+  area({next, submitted, model, view}: WriteContext) {
+    const {value, changed} = fields(submitted, model);
     const area: Data = {...(next.area ?? {})};
     area.shape = String(value("shape") || "radial");
     const sized = area.size?.value;
@@ -440,8 +744,39 @@ const WRITERS = {
       area.persistence = {oncePerTurn: true, triggers: [], ...(area.persistence ?? {}),
         duration: {...(area.persistence?.duration ?? {}), unit: "round", value: expressed ?? Math.max(1, Math.trunc(rounds ?? 10))},
         concentration: Boolean(value("concentration"))};
+      const set = (key: string, content: unknown) => {
+        if ( content ) area.persistence[key] = content;
+        else delete area.persistence[key];
+      };
+      for ( const field of ["obscures", "affects"] ) if ( changed(field) ) set(field, value(field));
+      if ( changed("difficult") ) set("difficultTerrain", value("difficult") && {types: []});
+      if ( changed("blocks") ) set("blocks", rowsOf(value("blocks")).length && [...rowsOf(value("blocks"))]);
+      if ( changed("endedBy") && !view.endedByReadOnly ) {
+        const tags = listOf(value("endedBy"));
+        set("endsWhenReached", tags.length && [{actions: {tagsAny: tags}}]);
+      }
     } else delete area.persistence;
     next.area = area;
+  },
+
+  triggers({next, submitted, model, options, errors}: WriteContext) {
+    const persistence: Data | null = next.area?.persistence ?? null;
+    if ( !persistence ) return;
+    const stored: Data[] = persistence.triggers ?? [];
+    persistence.triggers = rowsOf(submitted).map((row, index) => {
+      const view: Data = model[index] ?? triggerRow(null, options);
+      const {value, changed} = fields(row, view);
+      const trigger: Data = {...(stored[index] ?? {})};
+      if ( changed("events") ) trigger.on = [...rowsOf(value("events"))];
+      for ( const [field, content] of [["once", value("once") || null], ["per", number(value("per"))]] as const ) if ( changed(field) ) {
+        if ( content ) trigger[field] = content;
+        else delete trigger[field];
+      }
+      if ( !["formula", "damageType", "save", "dc", "onSuccess", "condition"].some(changed) ) return trigger;
+      trigger.action = triggerAction({next, view, value, changed, options, action: trigger.action ?? null,
+        fail: (field, error) => errors.push({...error, field: `triggers.${index}.${field}`})});
+      return trigger;
+    });
   },
 
   roll({next, submitted, model, options, errors}: WriteContext) {
@@ -452,6 +787,8 @@ const WRITERS = {
     const set = (field: string) => kindChanged || changed(field);
     const spell = (next.tags ?? []).includes("spell");
     for ( const other of ["attack", "save", "check"] ) if ( other !== kind ) next[other] = null;
+    // Only an attack spends ammunition.
+    if ( kindChanged && (kind !== "attack") && next.ammunition ) next.ammunition = null;
 
     if ( kind === "attack" ) {
       // A new attack is one the creature is proficient with, as most are; the checkbox turns it off.
@@ -463,12 +800,13 @@ const WRITERS = {
       }
       if ( set("attackType") ) attack.type = value("attackType") || "melee";
       if ( changed("statistic") ) attack.statistic = value("statistic") || "weapon";
-      if ( set("finesse") ) {
-        const properties = (attack.properties ?? []).filter((property: string) => property !== "finesse");
-        if ( value("finesse") ) properties.push("finesse");
+      for ( const [field, property] of Object.entries(ATTACK_PROPERTIES) ) if ( set(field) ) {
+        const properties = (attack.properties ?? []).filter((each: string) => each !== property);
+        if ( value(field) ) properties.push(property);
         if ( properties.length ) attack.properties = properties;
         else delete attack.properties;
       }
+      if ( changed("ammunition") ) next.ammunition = String(value("ammunition") ?? "").trim() || null;
       if ( changed("ability") ) {
         if ( value("ability") ) attack.ability = value("ability");
         else delete attack.ability;
@@ -528,10 +866,17 @@ const WRITERS = {
     }
   },
 
-  /** A spell slot of the chosen level or higher pays for it; each level above adds the upcast dice to the first damage row. */
-  slot({next, submitted, model, options, errors, view}: WriteContext) {
+  /**
+   * A spell slot of the chosen level or higher pays for it, or it is cast at a `fixed` level with none; each level above
+   * its own adds what its scaling says.
+   */
+  slot(context: WriteContext) {
+    const {next, submitted, model} = context;
     const {value, changed} = fields(submitted, model);
-    const level = Math.min(9, Math.max(0, Math.trunc(number(value("level")) ?? 0)));
+    const levelOf = (field: string) => Math.min(9, Math.max(0, Math.trunc(number(value(field)) ?? 0)));
+    const fixed = levelOf("fixed");
+    // A fixed level below the spell's own cannot be: its own level is then that one.
+    const level = fixed ? Math.min(levelOf("level") || fixed, fixed) : levelOf("level");
     const configuration: Data[] = [...(next.configuration ?? [])];
     const found = spellSlotChoice(configuration);
     if ( !level ) {
@@ -540,25 +885,41 @@ const WRITERS = {
       return;
     }
     const id = found?.entry.id ?? "spell-slot";
-    const entry: Data = {...(found?.entry ?? {id, type: "resource", label: "WILDPATH.BUILDER.SpellSlot", required: true})};
-    if ( !found || changed("level") ) {
+    const kept = found && (Boolean(found.fixed) === Boolean(fixed)) ? found.entry : null;
+    const entry: Data = {...(kept ?? {id, type: fixed ? "option" : "resource", label: fixed ? "WILDPATH.PROMPT.CastLevel" : "WILDPATH.BUILDER.SpellSlot",
+      required: true, ...(fixed ? {fromCast: true} : {}), effects: found?.entry.effects ?? []})};
+    if ( fixed ) {
+      if ( !kept || changed("fixed") ) entry.options = [{id: `level-${fixed}`, label: String(fixed), value: fixed, metadata: {castingLevel: fixed}}];
+    } else if ( !kept || changed("level") ) {
       const levels = Array.from({length: 10 - level}, (_, offset) => level + offset);
       entry.cost = {anyOf: levels.map(each => [{capability: `spell-slot.${each}`, amount: 1}])};
       entry.levelByResourceId = Object.fromEntries(levels.map(each => [`spell-slot.${each}`, each]));
     }
-    let scale: Data | null = found?.scale ? {...found.scale, baseLevel: level} : null;
-    if ( changed("upcast") && !view.upcastReadOnly ) {
-      const text = String(value("upcast") ?? "").trim();
-      const expression = text ? readFormula(text, "slot.upcast", errors, {abilities: options.abilities ?? null}) : null;
-      if ( expression && (expression.type !== "dice") ) errors.push({field: "slot.upcast", key: "DiceOnly", data: {}});
-      else if ( !text ) scale = null;
-      else if ( expression ) scale = {...(scale ?? {type: "scaleDamage", levelChoiceId: id, baseLevel: level}),
-        componentIds: [next.damage?.[0]?.id].filter(Boolean), dice: {number: expression.number, faces: expression.faces}};
-    }
-    const others = (entry.effects ?? []).filter((effect: Data) => !["scaleDamage", "scale-damage"].includes(effect?.type));
-    entry.effects = scale ? [...others, scale] : others;
+    entry.effects = writeScales(entry, {...context, section: "slot", base: level});
     configuration[found ? found.index : configuration.length] = entry;
     next.configuration = configuration;
+  },
+
+  /** Charges its user chooses to spend, each above the least adding what its scaling says. */
+  charges(context: WriteContext) {
+    const {next, submitted, model} = context;
+    const {value} = fields(submitted, model);
+    const configuration: Data[] = [...(next.configuration ?? [])];
+    const found = chargeChoice(configuration);
+    const others = configuration.filter(entry => entry !== found?.entry);
+    const pool = String(value("pool") ?? "").trim();
+    if ( !pool ) {
+      next.configuration = others;
+      return;
+    }
+    // shortcut: at most 20 options; raise it when an item spends more at once.
+    const min = Math.min(20, Math.max(1, Math.trunc(number(value("min")) ?? 1)));
+    const max = Math.min(20, Math.max(min, Math.trunc(number(value("max")) ?? min)));
+    const entry: Data = {...(found?.entry ?? {id: "charges", type: "option", label: "WILDPATH.BUILDER.Charges.Label", required: true}),
+      options: Array.from({length: max - min + 1}, (_, offset) => min + offset).map(amount => ({id: `charges-${amount}`, label: String(amount), value: amount,
+        effects: [{type: "add-cost", cost: {allOf: [{capability: pool, amount}]}}]}))};
+    entry.effects = writeScales(entry, {...context, section: "charges", base: min});
+    next.configuration = found ? configuration.map(each => (each === found.entry ? entry : each)) : [...others, entry];
   },
 
   damage({next, submitted, model, options, errors}: WriteContext) {
@@ -598,6 +959,10 @@ const WRITERS = {
       if ( (row.temporary !== undefined) && (!modelRow || (Boolean(row.temporary) !== modelRow.temporary)) ) {
         component.healingType = row.temporary ? "temporary" : "healing";
       }
+      if ( (row.onUser !== undefined) && (Boolean(row.onUser) !== (modelRow?.onUser ?? false)) ) {
+        if ( row.onUser ) component.appliesTo = "source";
+        else delete component.appliesTo;
+      }
       return component;
     });
   },
@@ -616,7 +981,7 @@ const WRITERS = {
           Object.assign(effect, {type: "effect", name: effect.name || row.name || "Effect", ruleElements: effect.ruleElements ?? [],
             duration: effect.duration ?? {value: 1, units: "rounds"}});
         } else {
-          for ( const key of ["name", "slug", "img", "ruleElements", "duration"] ) delete effect[key];
+          for ( const key of ["name", "slug", "img", "ruleElements", "duration", "endsWhen", "stack"] ) delete effect[key];
           Object.assign(effect, {type: "condition", conditionId: row.conditionId || options.conditions?.[0] || "prone"});
         }
       }
@@ -631,23 +996,41 @@ const WRITERS = {
         else delete effect.concentration;
       }
       if ( changed("repeatSave") ) {
-        if ( ["turnEnd", "turnStart"].includes(row.repeatSave) ) effect.repeatSave = row.repeatSave;
+        if ( REPEAT_SAVE_TIMINGS.includes(row.repeatSave) ) effect.repeatSave = row.repeatSave;
         else {
           delete effect.repeatSave;
           // A failed repeat's damage goes with the repeat (validation refuses it without one).
           delete effect.repeatDamage;
         }
       }
+      const setMetadata = (key: string, content: unknown) => {
+        const {[key]: _old, ...metadata} = effect.metadata ?? {};
+        if ( content ) metadata[key] = content;
+        if ( Object.keys(metadata).length ) effect.metadata = metadata;
+        else delete effect.metadata;
+      };
       if ( changed("escapeDC") ) {
         const dc = number(row.escapeDC);
-        const {escapeDC: _old, ...metadata} = effect.metadata ?? {};
-        if ( (dc != null) && (dc > 0) ) effect.metadata = {...metadata, escapeDC: Math.trunc(dc)};
-        else if ( Object.keys(metadata).length ) effect.metadata = metadata;
-        else delete effect.metadata;
+        setMetadata("escapeDC", (dc != null) && (dc > 0) && Math.trunc(dc));
       }
-      if ( changed("onFailedSave") ) {
-        if ( row.onFailedSave ) effect.saveOutcomePolicy = "failure";
-        else delete effect.saveOutcomePolicy;
+      if ( changed("tags") ) setMetadata("tags", listOf(row.tags).length && listOf(row.tags));
+      for ( const [field, outcome] of [["onFailedSave", "failure"], ["onSuccessfulSave", "success"]] as const ) if ( changed(field) ) {
+        if ( row[field] ) effect.saveOutcomePolicy = outcome;
+        else if ( field === "onFailedSave" ? isFailureOnly(effect.saveOutcomePolicy) : isSuccessOnly(effect.saveOutcomePolicy) ) delete effect.saveOutcomePolicy;
+      }
+      for ( const [field, key, content] of [["onUser", "appliesTo", "source"], ["repeatOnDamage", "repeatOnDamage", true], ["maxSize", "maxSize", row.maxSize],
+        ["separate", "stack", "separate"]] as const ) if ( changed(field) && ((field !== "separate") || (effect.type === "effect")) ) {
+        if ( row[field] ) effect[key] = content;
+        else delete effect[key];
+      }
+      if ( changed("endsWhen") && !modelRow?.endsWhenReadOnly ) {
+        const endings = rowsOf(row.endsWhen).map(key => endingOf(String(key)));
+        const endsWhen = endings.length > 1 ? endings : (endings[0] ?? null);
+        // Only a custom effect has endings of its own; a condition's are in its metadata.
+        const own = (effect.type === "effect") && (effect.metadata?.endsWhen == null);
+        if ( !own ) setMetadata("endsWhen", endsWhen);
+        else if ( endsWhen ) effect.endsWhen = endsWhen;
+        else delete effect.endsWhen;
       }
       // A condition may last a while too (a Trigger row shows its duration).
       if ( (effect.type === "effect") || effect.conditionId ) {
@@ -689,6 +1072,48 @@ const WRITERS = {
   }
 };
 
+/** Set or remove one part of who among the targets is chosen, dropping the policy once nothing is left. */
+function setRefinement(targeting: Data, key: string, content: unknown) {
+  const {[key]: _old, ...policy} = targeting.refinementPolicy ?? {};
+  if ( content ) policy[key] = content;
+  if ( Object.keys(policy).length ) targeting.refinementPolicy = policy;
+  else delete targeting.refinementPolicy;
+}
+
+/** The Action a lasting area runs when it does nothing yet: a spell's still counts as one of its school. */
+const lastingAction = (definition: Data): Data => ({schemaVersion: 1, id: `${definition.id || "action"}:lasting`, label: definition.label ?? "", costs: {allOf: []},
+  tags: (definition.tags ?? []).filter((tag: string) => ["spell", "magical"].includes(tag) || isSchool(tag))});
+
+/** A trigger's Action with its first damage row, first condition and save written from the row. */
+function triggerAction({next, view, value, changed, options, action: stored, fail}: {next: Data; view: Data; value: (field: string) => any;
+  changed: (field: string) => boolean; options: BuilderOptions; action: Data | null; fail: (field: string, error: BuilderError) => void}) {
+  const errors: BuilderError[] = [];
+  let action: Data = stored ? clone(stored) : lastingAction(next);
+  if ( changed("formula") || changed("damageType") ) {
+    const [first, ...rest]: Data[] = action.damage ?? [];
+    const text = String(value("formula") ?? "").trim();
+    const expression = (view.formulaReadOnly || !changed("formula")) ? first?.expression
+      : (text ? readFormula(text, "formula", errors, {abilities: options.abilities ?? null}) : null);
+    action.damage = expression ? [{...(first ?? {id: nextRowId(rest, "damage"), provenance: (action.tags ?? []).includes("spell") ? "spell-base" : "additional"}),
+      expression, damageType: String(value("damageType") || "untyped").trim().toLowerCase()}, ...rest] : rest;
+  }
+  const save = String(value("save") ?? "");
+  if ( (changed("condition") || changed("save")) && !view.conditionReadOnly ) {
+    const [first, ...rest]: Data[] = action.effects ?? [];
+    const {saveOutcomePolicy: _policy, ...plain} = first ?? {id: nextRowId(rest, "effect"), type: "condition"};
+    const kept = (first && !changed("save")) ? first : {...plain, ...(save ? {saveOutcomePolicy: "failure"} : {})};
+    action.effects = value("condition") ? [{...kept, conditionId: String(value("condition"))}, ...rest] : rest;
+  }
+  if ( !view.saveReadOnly && (save || changed("save")) ) {
+    const result = builderToDefinition({roll: {kind: save ? "save" : "none", saveAbility: save, onSuccess: value("onSuccess"),
+      ...(view.dcReadOnly ? {} : {dc: value("dc")})}}, action, options);
+    errors.push(...result.errors);
+    action = result.definition;
+  }
+  for ( const error of errors ) fail(error.field === "roll.dc" ? "dc" : error.field, error);
+  return action;
+}
+
 /** A row id not yet used in `rows`: `<prefix>-<n>`. */
 export function nextRowId(rows: Array<{id?: unknown}>, prefix: string) {
   const used = new Set(rows.map(row => row?.id));
@@ -711,6 +1136,13 @@ export function addBuilderRow(definition: Data, section: RowSection, {conditions
   }
   if ( section === "restores" ) {
     next.restores = [...(next.restores ?? []), {resourceId: "uses", amount: 1}];
+    return next;
+  }
+  if ( section === "triggers" ) {
+    // Only a lasting area does anything later.
+    if ( next.area?.persistence ) next.area.persistence.triggers = [...(next.area.persistence.triggers ?? []), {on: ["area.entered"], once: "turn",
+      action: {...lastingAction(next), damage: [{id: "damage-1", expression: {type: "dice", number: 1, faces: 6}, damageType: next.damage?.[0]?.damageType ?? "fire",
+        provenance: spell ? "spell-base" : "additional"}]}}];
     return next;
   }
   const rows: Data[] = next[section] ?? [];
@@ -742,7 +1174,8 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
       at -= group.length;
     }
     next.costs = withCostGroups(next.costs, groups);
-  } else if ( Array.isArray(next[section]) ) next[section].splice(index, 1);
+  } else if ( section === "triggers" ) next.area?.persistence?.triggers?.splice(index, 1);
+  else if ( Array.isArray(next[section]) ) next[section].splice(index, 1);
   if ( section === "effects" ) syncEffectChoice(next);
   // A removed damage row takes its chosen type with it.
   if ( (section === "damage") && Array.isArray(next.configuration) ) {
@@ -754,7 +1187,7 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
 }
 
 const SECTION_OF_PATH: Record<string, string> = {costs: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
-  save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects"};
+  save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push"};
 
 /**
  * What is wrong with a definition, by builder section: the engine validator's errors, and warnings for things that
@@ -784,35 +1217,57 @@ export const AREA_SHAPES = Object.freeze(["radial", "emanation", "cone", "line",
  * A part the spec does not name is a gap.
  */
 type GapSpec = true | ((value: any, options: BuilderOptions) => string[]) | {[key: string]: GapSpec} | [GapSpec];
+/** Nothing stored (null, false, "", an empty list or object: the data model's defaults) is nothing to rebuild. */
+const isNothing = (entry: unknown) => (entry == null) || (entry === false) || (entry === "") || ((typeof entry === "object") && !Object.keys(entry).length);
 const gapIf = (gap: boolean) => (gap ? [""] : []);
 const distance = {value: true, unit: true} as const;
 const formulaSpec = (value: unknown) => gapIf(formatFormula(value) === null);
 const dcSpec = (dc: unknown) => gapIf(dcText(dc) === null);
+const endingGap = (endsWhen: unknown) => gapIf(endingKeys(endsWhen) === null);
+/** What a trigger's row does not show of the Action it runs: anything but one damage row, one condition and a save. */
+function triggerGaps(action: Data, options: BuilderOptions): string[] {
+  const shown = ["schemaVersion", "id", "label", "tags", "costs", "save", "damage", "effects"];
+  const rowGaps = [...((action.damage?.length ?? 0) > 1 ? ["damage"] : []), ...((action.effects ?? []).some((effect: Data, index: number) => index
+    || Object.keys(effect).some(key => !["id", "type", "conditionId", "saveOutcomePolicy"].includes(key))
+    || (isFailureOnly(effect.saveOutcomePolicy) !== Boolean(action.save))) ? ["effects"] : [])];
+  const others = Object.keys(action).filter(key => !shown.includes(key) && !isNothing(action[key]));
+  return [...new Set([...others, ...rowGaps, ...builderGaps({...action, effects: []}, options).filter(gap => !others.includes(gap.split(".")[0]!))])]
+    .map(gap => `.${gap}`);
+}
 const GAP_SPEC: GapSpec = {
   schemaVersion: true, id: true, label: true, slug: true, description: true, img: true, metadata: true, policies: true,
   category: (category: unknown) => gapIf(category !== "action"),
-  // Only "spell" and "magical" have a checkbox.
-  tags: (tags: unknown[]) => (Array.isArray(tags) ? tags : []).filter(tag => !["spell", "magical"].includes(String(tag))).map(tag => `.${tag}`),
+  // One school has a field.
+  tags: (tags: unknown[]) => ((Array.isArray(tags) ? tags : []).filter(isSchool).length > 1 ? [".school"] : []),
+  concentration: {duration: {value: (value: unknown) => gapIf(typeof value !== "number"), units: true}},
+  requires: (predicate: Data) => gapIf(requirement(predicate) === null),
+  ends: {spells: true, tags: true, statuses: true, concentration: true, summons: true, areas: true, fromSource: true, on: true},
+  // Shown with an attack, below.
+  ammunition: true,
   costs: {allOf: [{capability: true, amount: true, unit: true}], anyOf: [[{capability: true, amount: true, unit: true}]]},
-  restores: [{resourceId: true, resource: true, amount: true}],
+  restores: [{resourceId: true, resource: true, amount: true, amountExpression: formulaSpec, refuseWhenFull: true}],
   range: {type: true, distance, normal: distance, long: distance},
-  targeting: {type: true, required: true, count: (count: unknown) => gapIf(typeof count !== "number"), refinementPolicy: {minSelections: true}},
+  targeting: {type: true, required: true, count: (count: unknown) => gapIf(typeof count !== "number"), refinementPolicy: {minSelections: true, requiresSelection: true},
+    notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,
+    eligible: (predicate: Data) => gapIf(eligibility(predicate) === null)},
   push: {distance: true, toward: true, maxSize: true, on: (on: unknown) => gapIf(!["failure", "success"].includes(String(on)))},
-  teleport: {distance: true},
+  teleport: {distance: true, withTargets: true},
   // `spellLevel` is the cast level its bonuses read when no slot is chosen.
   summon: {actorRef: true, count: (count: unknown) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true},
   area: {shape: (shape: string) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
     persistence: {oncePerTurn: true, duration: {value: true, unit: true}, concentration: true,
-      triggers: (triggers: unknown[]) => gapIf(Array.isArray(triggers) && (triggers.length > 0))}},
+      obscures: true, affects: true, difficultTerrain: {}, blocks: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),
+      triggers: [{on: true, once: true, per: true, action: triggerGaps}]}},
   attack: {type: true, statistic: true, defenseKey: true, proficient: true, ability: true, weapon: {category: true, base: true, mastery: true, melee: true},
-    properties: (properties: unknown[]) => gapIf((properties ?? []).some(property => property !== "finesse"))},
+    properties: (properties: string[]) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property)))},
   save: {ability: true, dc: dcSpec},
   check: {ability: true, skill: true, dc: dcSpec},
   damage: [{id: true, expression: formulaSpec, damageType: true, provenance: true, saveOutcomePolicy: true}],
-  healing: [{id: true, expression: formulaSpec, healingType: true}],
+  healing: [{id: true, expression: formulaSpec, healingType: true, appliesTo: (who: unknown) => gapIf(who !== "source")}],
   effects: [{id: true, type: (type: string) => gapIf(!["condition", "effect"].includes(type)), conditionId: true, levels: true, concentration: true,
-    saveOutcomePolicy: (policy: unknown) => gapIf(!isFailureOnly(policy)), name: true, slug: true, img: true,
-    duration: {value: true, units: true, expiry: true}, metadata: {escapeDC: (dc: unknown) => gapIf(dc === "save")}, repeatSave: true,
+    saveOutcomePolicy: (policy: unknown) => gapIf(!isFailureOnly(policy) && !isSuccessOnly(policy)), name: true, slug: true, img: true,
+    duration: {value: true, units: true, expiry: true}, metadata: {escapeDC: (dc: unknown) => gapIf(dc === "save"), tags: true, endsWhen: endingGap}, repeatSave: true,
+    appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, endsWhen: endingGap,
     ruleElements: (rules: unknown, {abilities}: BuilderOptions) => ruleGaps(rules, {abilities: abilities ?? null}).map(gap => `.${gap}`)}],
   // The spell slot choice is checked whole, below.
   configuration: true
@@ -834,8 +1289,7 @@ function specGaps(value: unknown, spec: GapSpec, path: string, gaps: Set<string>
   }
   for ( const [key, entry] of Object.entries(value as Data) ) {
     const child = path ? `${path}.${key}` : key;
-    // Nothing stored (null, false, "", an empty list or object: the data model's defaults) is nothing to rebuild.
-    if ( (entry == null) || (entry === false) || (entry === "") || ((typeof entry === "object") && !Object.keys(entry).length) ) continue;
+    if ( isNothing(entry) ) continue;
     if ( !(key in spec) ) gaps.add(child);
     else specGaps(entry, (spec as Record<string, GapSpec>)[key]!, child, gaps, options);
   }
@@ -852,18 +1306,22 @@ export function builderGaps(definition: Data | null | undefined, options: Builde
   specGaps(d, GAP_SPEC, "", gaps, options);
   const damage: Data[] = Array.isArray(d.damage) ? d.damage : [];
   if ( d.save && (saveSuccessDamage(damage) === "mixed") ) gaps.add("damage.saveOutcomePolicy");
+  const view = definitionToBuilder(d, options);
   const slot = spellSlotChoice(d.configuration);
-  // The Builder edits a spell slot, a damage row's chosen type and "apply one of these effects"; any other choice is Advanced.
+  // The Builder edits a spell slot, a choice of charges, a damage row's chosen type and "apply one of these effects"; any other choice is Advanced.
   const effectChoice = effectChoiceOf(d.configuration);
-  const editable = (entry: Data) => (entry === slot?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
+  const charges = chargeChoice(d.configuration);
+  const editable = (entry: Data) => (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
     || damage.some(component => damageTypeChoiceOf(d.configuration, component.id) === entry);
   if ( (d.configuration ?? []).some((entry: Data) => !editable(entry)) ) gaps.add("configuration");
-  if ( slot ) {
-    for ( const effect of (slot.entry.effects ?? []) as Data[] ) if ( effect !== slot.scale ) gaps.add(`configuration.${effect?.type}`);
-    const scale = slot.scale;
-    const first = [damage[0]?.id].filter(Boolean).join();
-    if ( scale && (!scale.dice || (scale.perLevel != null) || (scale.bonus != null) || ((scale.componentIds ?? []).join() !== first)) ) gaps.add("configuration.upcast");
+  for ( const [entry, base] of [[slot?.entry, view.slot.level], [charges?.entry, charges?.min]] as Array<[Data | undefined, number]> ) {
+    if ( !entry ) continue;
+    for ( const effect of (entry.effects ?? []) as Data[] ) {
+      if ( !SCALE_KEYS.some(key => scaleOf(entry, key) === effect) ) gaps.add(`configuration.${effect?.type}`);
+    }
+    for ( const gap of scaleGaps(entry, base, d) ) gaps.add(gap);
   }
+  if ( d.ammunition && !d.attack ) gaps.add("ammunition");
   return [...gaps].sort();
 }
 

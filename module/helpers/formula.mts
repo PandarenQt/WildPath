@@ -188,6 +188,9 @@ export function formatFormula(expression: unknown): string | null {
   }
 }
 
+/** A pool's id as the evaluator reads it (value-expressions.mjs evaluateResource). */
+const resourceId = (e: Expression) => e.resource ?? e.resourceId ?? e.id;
+
 function format(expression: unknown, parent: number): string {
   if ( typeof expression === "number" ) return String(expression);
   if ( !expression || (typeof expression !== "object") ) throw new Error("not a formula");
@@ -205,8 +208,8 @@ function format(expression: unknown, parent: number): string {
     case "character-level": return "level";
     case "class-level": return `level(${e.class})`;
     case "ability-modifier": return `mod(${e.ability})`;
-    case "resource-current": return `resource(${e.resource})`;
-    case "resource-max": return `resourcemax(${e.resource})`;
+    case "resource-current": return `resource(${resourceId(e)})`;
+    case "resource-max": return `resourcemax(${resourceId(e)})`;
     case "add": if ( terms.length < 2 ) throw new Error("not a formula");
       return wrap(terms.map((term, index) => format(term, index ? 2 : 1)).join(" + "), 1);
     case "subtract": if ( terms.length < 2 ) throw new Error("not a formula");

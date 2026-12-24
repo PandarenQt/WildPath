@@ -1,10 +1,10 @@
-import {cpSync, existsSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {cpSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {extractPack} from "@foundryvtt/foundryvtt-cli";
 import {builderGaps} from "../../module/helpers/action-builder.mjs";
 import {ruleGaps} from "../../module/helpers/rule-builder.mjs";
-import {readPack} from "./packs.mjs";
+import {bookPackages, readPack} from "./packs.mjs";
 
 /**
  * Can a homebrewer rebuild every converted effect in the item sheet's Builder and rule rows, without the Advanced
@@ -24,9 +24,7 @@ const itemsOf = documents => documents.flatMap(document => (document.items ? doc
 const sources = {SRD: itemsOf(["srd-items", "srd-creatures", "srd-classes"].flatMap(pack => readPack("packs/_source", pack)))};
 const work = mkdtempSync(join(tmpdir(), "wildpath-census-"));
 try {
-  for ( const id of ["dnd-players-handbook", "dnd-dungeon-masters-guide", "dnd-monster-manual", "dnd-tashas-cauldron"] ) {
-    const root = join(data, "modules", `wildpath-${id}`);
-    if ( !existsSync(join(root, "module.json")) ) continue;
+  for ( const {id, name, root} of bookPackages(data) ) {
     const manifest = JSON.parse(readFileSync(join(root, "module.json"), "utf8"));
     const documents = [];
     for ( const pack of manifest.packs ?? [] ) {
@@ -34,7 +32,7 @@ try {
       await extractPack(join(work, id, "db", pack.name), join(work, id, "json", pack.name), {log: false});
       documents.push(...readPack(join(work, id, "json"), pack.name));
     }
-    sources[id.replace("dnd-", "")] = itemsOf(documents);
+    sources[name] = itemsOf(documents);
   }
 } finally {
   rmSync(work, {recursive: true, force: true});

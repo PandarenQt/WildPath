@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
-import {ACTION_TEMPLATES, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
+import {ACTION_TEMPLATES, EFFECT_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
   nextRowId, removeBuilderRow} from "../module/helpers/action-builder.mjs";
-import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 const folder = new URL("../packs/_source/actions/", import.meta.url);
 const packDefinitions = readdirSync(folder).filter(name => name.endsWith(".json"))
@@ -14,7 +14,8 @@ function asForm(builder) {
   const rows = list => Object.fromEntries(list.map((row, index) => [index, row]));
   return {basics: builder.basics, costs: rows(builder.costs), range: builder.range, targets: builder.targets, area: builder.area,
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
-    restores: rows(builder.restores), push: builder.push, summon: builder.summon, teleport: builder.teleport, choices: builder.choices};
+    restores: rows(builder.restores), push: builder.push, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
+    triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges};
 }
 
 /** Submit `changes` (section → fields, or rows by index) over the definition's current builder values. */
@@ -22,7 +23,7 @@ function submit(definition, changes, options={}) {
   const form = asForm(definitionToBuilder(definition));
   for ( const [section, fields] of Object.entries(changes) ) {
     for ( const [key, value] of Object.entries(fields) ) {
-      if ( value && (typeof value === "object") && form[section][key] ) Object.assign(form[section][key], value);
+      if ( value && (typeof value === "object") && !Array.isArray(value) && form[section][key] ) Object.assign(form[section][key], value);
       else form[section][key] = value;
     }
   }
@@ -183,13 +184,13 @@ test("a spell slot level and its upcast dice scale the first damage row through 
 
   // Foundry stores `{"spell-slot.3": 3}` nested; the builder reads both, and an unchanged form writes nothing.
   const nested = {...result.definition, configuration: [{...choice, levelByResourceId: {"spell-slot": {3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9}}}]};
-  assert.deepEqual(definitionToBuilder(nested).slot, {level: 3, upcast: "1d6"});
+  assert.deepEqual(definitionToBuilder(nested).slot, {level: 3, fixed: null, upcast: "1d6", healing: "", targets: null, area: null});
   assert.equal(builderToDefinition(asForm(definitionToBuilder(nested)), nested).changed, false);
 
   assert.deepEqual(submit(result.definition, {slot: {upcast: "1d6 + 1"}}).errors.map(error => error.key), ["DiceOnly"]);
   assert.deepEqual(submit(result.definition, {slot: {level: ""}}).definition.configuration, [], "no slot removes the choice");
   const scaling = packDefinitions.find(([file]) => file === "scaling-bolt.json")[1];
-  assert.deepEqual(definitionToBuilder(scaling).slot, {level: 1, upcast: "1d6"});
+  assert.deepEqual(definitionToBuilder(scaling).slot, {level: 1, fixed: null, upcast: "1d6", healing: "", targets: null, area: null});
 });
 
 test("an upcast that adds a flat amount per level has no field: read-only, a gap, and kept on submit", () => {
@@ -252,7 +253,7 @@ test("the Builder edits Magical, a weapon's kind and mastery, and an effect's co
   assert.equal(changed.definition.effects[0].concentration, undefined);
   assert.deepEqual(submit(sword, {roll: {weaponCategory: "", weaponBase: "", mastery: ""}}).definition.attack.weapon, undefined);
   const advanced = {...sword, costs: {anyOf: [[{capability: "action", amount: 1}], [{capability: "bonus-action", amount: 1}]]},
-    summon: {actorRef: "Actor.x", count: 1}, effects: [{id: "e", type: "effect", name: "Hex", endsWhen: "attacked",
+    summon: {actorRef: "Actor.x", count: 1}, effects: [{id: "e", type: "effect", name: "Hex", endsWhen: {when: "statusEnds", status: "raging"},
       ruleElements: [{id: "r", type: "ArmorClass", data: {}}]}]};
   assert.deepEqual(builderGaps(advanced), ["effects.endsWhen", "effects.ruleElements.ArmorClass"]);
 });
@@ -278,7 +279,7 @@ test("a monster's Multiattack is built in the Builder: ways to pay by option, an
 
   const multiattack = {schemaVersion: 1, id: "action:multiattack", label: "Multiattack", costs: {allOf: [{capability: "action", amount: 1}]},
     restores: [{resourceId: "multiattack-tentacle", amount: 2}]};
-  assert.deepEqual(definitionToBuilder(multiattack).restores, [{resourceId: "multiattack-tentacle", amount: 2}]);
+  assert.deepEqual(definitionToBuilder(multiattack).restores, [{resourceId: "multiattack-tentacle", amount: 2, amountReadOnly: false, refuseWhenFull: false}]);
   assert.deepEqual(builderGaps(multiattack), []);
   const more = submit(multiattack, {restores: {0: {amount: "3"}}});
   assert.deepEqual(more.definition.restores, [{resourceId: "multiattack-tentacle", amount: 3}]);
@@ -440,4 +441,198 @@ test("a condition row can end its condition instead (Lesser Restoration); Exhaus
   assert.equal(submit(restore, {effects: {0: {removes: false}}}).definition.effects[0].levels, 1, "applies it again");
   const tired = {...restore, effects: [{id: "effect-1", type: "condition", conditionId: "exhaustion", levels: 2}]};
   assert.equal(submit(tired, {effects: {0: {removes: true}}}).definition.effects[0].levels, -2, "removes two levels");
+});
+
+/** An invented Action to build on: `parts` over an Action that costs one Action. */
+const invented = (parts = {}) => ({schemaVersion: 1, id: "action:lantern", label: "Humming Lantern", costs: {allOf: [{capability: "action", amount: 1}]},
+  targeting: {type: "single", required: true, count: 1}, ...parts});
+/** Submits `changes`, checks the result is valid, shown whole by the Builder and stable, and returns it. */
+function built(definition, changes) {
+  const result = submit(definition, changes);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(validateActionDefinition(result.definition).errors, []);
+  assert.deepEqual(builderGaps(result.definition), []);
+  assert.equal(submit(result.definition, {}).changed, false);
+  return result.definition;
+}
+
+test("a spell's school, components, ritual and cantrip are fields, and every other tag is one list", () => {
+  const spell = invented({tags: ["spell", "school:illusion", "humming", "component:verbal"]});
+  assert.deepEqual(builderGaps(spell), []);
+  const {basics} = definitionToBuilder(spell);
+  assert.deepEqual([basics.school, basics.verbal, basics.somatic, basics.tags], ["illusion", true, false, "humming"]);
+  assert.deepEqual(built(spell, {basics: {somatic: true, ritual: true}}).tags,
+    ["spell", "school:illusion", "humming", "component:verbal", "component:somatic", "ritual"]);
+  assert.deepEqual(built(spell, {basics: {school: "evocation", tags: "glow, lamp"}}).tags,
+    ["spell", "component:verbal", "school:evocation", "glow", "lamp"]);
+  assert.deepEqual(built(spell, {basics: {school: "", verbal: false, tags: ""}}).tags, ["spell"]);
+  assert.deepEqual(builderGaps(invented({tags: ["school:illusion", "school:evocation"]})), ["tags.school"]);
+});
+
+test("a use its user concentrates on keeps a duration; one worked out by formula stays", () => {
+  const hum = built(invented(), {sustain: {concentration: true, value: "10", units: "minutes"}});
+  assert.deepEqual(hum.concentration, {duration: {value: 10, units: "minutes"}});
+  assert.equal(submit(hum, {sustain: {concentration: false}}).definition.concentration, null);
+  const value = {type: "character-level"};
+  const grown = invented({concentration: {duration: {value, units: "minutes"}}});
+  assert.deepEqual(builderGaps(grown), ["concentration.duration.value"]);
+  assert.deepEqual(submit(grown, {sustain: {units: "hours"}}).definition.concentration, {duration: {value, units: "hours"}});
+});
+
+test("an attack's Light, Thrown and Two-Handed properties and its ammunition are fields; only an attack fires any", () => {
+  const sling = invented({attack: {type: "ranged", statistic: "weapon", defenseKey: "ac", properties: ["light"]}, ammunition: "glassBead",
+    damage: [{id: "damage-1", expression: {type: "dice", number: 1, faces: 4}, damageType: "piercing"}]});
+  assert.deepEqual(builderGaps(sling), []);
+  const changed = built(sling, {roll: {light: false, thrown: true, twoHanded: true, ammunition: "arrow"}});
+  assert.deepEqual([changed.attack.properties, changed.ammunition], [["thrown", "two-handed"], "arrow"]);
+  assert.equal(submit(sling, {roll: {kind: "none"}}).definition.ammunition, null);
+  assert.deepEqual(builderGaps({...sling, attack: {...sling.attack, properties: ["humming"]}}), ["attack.properties"]);
+});
+
+test("who may be targeted: willing, others, seen, some creature types, a size, a hold", () => {
+  const all = built(invented(), {targets: {notHostile: true, notSelf: true, selfIfNone: true, seen: true, creatureTypes: ["beast", "plant"], maxSize: "large",
+    sourceCondition: "grappled"}});
+  assert.deepEqual(all.targeting, {type: "single", required: true, count: 1, notHostile: true, notSelf: true, selfIfNone: true, maxSize: "large",
+    sourceCondition: "grappled", eligible: {all: [{equals: {path: "seenBySource", value: true}},
+      {oneOf: {path: "actor.system.details.type", values: ["beast", "plant"]}}]}});
+  // A multi-select posts its values in the order picked: the same set changes nothing.
+  assert.equal(submit(all, {targets: {creatureTypes: ["plant", "beast"]}}).changed, false);
+  assert.deepEqual(built(all, {targets: {seen: false, creatureTypes: ["ooze"]}}).targeting.eligible, {equals: {path: "actor.system.details.type", value: "ooze"}});
+  assert.equal("eligible" in built(all, {targets: {seen: false, creatureTypes: []}}).targeting, false);
+
+  const wary = invented({targeting: {type: "single", required: true, count: 1, eligible: {bloodied: true}}});
+  assert.deepEqual(builderGaps(wary), ["targeting.eligible"]);
+  assert.deepEqual(submit(wary, {targets: {seen: true}}).definition.targeting.eligible, {bloodied: true}, "a predicate no field shows is kept");
+  const rays = built(invented({targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}}}), {targets: {repeatable: true, choose: true}});
+  assert.deepEqual([rays.targeting.repeatable, rays.targeting.refinementPolicy], [true, {minSelections: 1, requiresSelection: true}]);
+  assert.deepEqual(built(rays, {targets: {atLeast: ""}}).targeting.refinementPolicy, {requiresSelection: true});
+});
+
+test("when it can be used: a condition, a later turn, its user's turn, a place to hide", () => {
+  const later = {not: {equals: {path: "startedThisTurn.humming", value: true}}};
+  const hum = built(invented(), {requires: {condition: "humming", laterTurn: true}});
+  assert.deepEqual(hum.requires, {all: [{hasCondition: "humming"}, later]});
+  assert.deepEqual(built(hum, {requires: {condition: "", ownTurn: true}}).requires, {equals: {path: "ownTurn", value: true}});
+  assert.equal(submit(hum, {requires: {condition: "", laterTurn: false}}).definition.requires, null);
+  assert.equal(definitionToBuilder(built(invented(), {requires: {hidden: true}})).requires.hidden, true);
+  const odd = invented({requires: {any: [{hasCondition: "a"}, {hasCondition: "b"}]}});
+  assert.deepEqual(builderGaps(odd), ["requires"]);
+  assert.deepEqual(submit(odd, {requires: {ownTurn: true}}).definition.requires, odd.requires, "kept");
+});
+
+test("a refill's amount is a number or a formula, and it can refuse a full pool", () => {
+  const refill = invented({restores: [{resourceId: "embers", amount: 1}]});
+  const half = built(refill, {restores: {0: {amount: "floor(level / 2)", refuseWhenFull: true}}});
+  assert.equal(half.restores[0].refuseWhenFull, true);
+  assert.deepEqual([definitionToBuilder(half).restores[0].amount, half.restores[0].amountExpression.type], ["level / 2", "divide"], "a division rounds down");
+  assert.deepEqual(built(half, {restores: {0: {amount: "3", refuseWhenFull: false}}}).restores, [{resourceId: "embers", amount: 3}]);
+  assert.deepEqual(submit(refill, {restores: {0: {amount: "1d4"}}}).errors.map(error => [error.field, error.key]), [["restores.0.formula", "DiceNotAllowed"]]);
+});
+
+test("a chosen number of charges is paid from its pool and scales damage and targets", async () => {
+  const {createResolvedActionPreview} = await import("../module/helpers/action-configuration.mjs");
+  const wand = invented({range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+    damage: [{id: "spark", expression: {type: "dice", number: 2, faces: 6}, damageType: "lightning", provenance: "additional"}]});
+  const made = built(wand, {charges: {pool: "embers", min: 1, max: 3, upcast: "1d6", targets: 1}});
+  const preview = createResolvedActionPreview({definition: made, choices: {charges: 3},
+    actorSystem: {resources: {action: {value: 1, max: 1}}, pools: [{id: "embers", label: "Embers", value: 5, max: 5}]}});
+  assert.equal(preview.ok, true);
+  assert.equal(preview.preview.damage.components[0].formula, "4d6", "two charges above the first");
+  assert.equal(preview.configuration.effectiveDefinition.targeting.count, 3);
+  assert.ok(JSON.stringify(preview.configuration.effectiveDefinition.costs).includes('"embers"'));
+  // Changing the least counts the scaling from it; no pool, no choice.
+  const more = built(made, {charges: {min: 2}});
+  assert.deepEqual([more.configuration[0].options.map(option => option.value), more.configuration[0].effects.map(effect => effect.baseLevel)], [[2, 3], [2, 2]]);
+  assert.deepEqual(submit(made, {charges: {pool: ""}}).definition.configuration, []);
+  assert.deepEqual(submit(made, {charges: {upcast: "2"}}).errors.map(error => [error.field, error.key]), [["charges.upcast", "DiceOnly"]]);
+});
+
+test("a spell cast at a fixed level with no slot, and slots that add healing, targets or area", () => {
+  const spell = invented({tags: ["spell"], healing: [{id: "healing-1", expression: {type: "dice", number: 1, faces: 8}, healingType: "healing"}]});
+  const slot = built(spell, {slot: {level: 2, healing: "1d8", targets: 1}});
+  assert.deepEqual(slot.configuration[0].effects.map(effect => [effect.type, effect.baseLevel, effect.perLevel ?? effect.componentIds]),
+    [["scaleHealing", 2, ["healing-1"]], ["scaleTargets", 2, 1]]);
+  const fixed = built(slot, {slot: {fixed: 4}});
+  assert.deepEqual(fixed.configuration, [{id: "spell-slot", type: "option", label: "WILDPATH.PROMPT.CastLevel", required: true, fromCast: true,
+    options: [{id: "level-4", label: "4", value: 4, metadata: {castingLevel: 4}}], effects: slot.configuration[0].effects}]);
+  assert.deepEqual([definitionToBuilder(fixed).slot.level, definitionToBuilder(fixed).slot.fixed], [2, 4], "grown from its own level");
+  assert.equal(built(fixed, {slot: {fixed: ""}}).configuration[0].type, "resource");
+  const fog = invented({tags: ["spell"], targeting: {type: "area"}, area: {shape: "radial", size: {value: 10, unit: "ft"}}});
+  assert.deepEqual(built(fog, {slot: {level: 1, area: 20}}).configuration[0].effects, [{type: "scaleArea", levelChoiceId: "spell-slot", baseLevel: 1, perLevel: 20}]);
+  // Scaling another row than the first, or from another level, has no field.
+  const other = {...slot, configuration: [{...slot.configuration[0], effects: [{...slot.configuration[0].effects[0], componentIds: ["healing-2"]}]}]};
+  assert.deepEqual(builderGaps(other), ["configuration.scaleHealing"]);
+});
+
+test("a lasting area: what it does to creatures in it, hides, slows, blocks, and what ends it", () => {
+  const cloud = invented({tags: ["spell", "school:conjuration"], targeting: {type: "area"}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+    area: {shape: "radial", size: {value: 20, unit: "ft"}, persistence: {duration: {unit: "round", value: 10}, triggers: []}}});
+  const thick = built(cloud, {area: {obscures: "heavily", affects: "enemies", difficult: true, blocks: ["sight", "move"], endedBy: "wind, tide"}});
+  assert.deepEqual(thick.area.persistence, {oncePerTurn: true, duration: {unit: "round", value: 10}, triggers: [], concentration: false, obscures: "heavily",
+    affects: "enemies", difficultTerrain: {types: []}, blocks: ["sight", "move"], endsWhenReached: [{actions: {tagsAny: ["wind", "tide"]}}]});
+  const added = addBuilderRow(cloud, "triggers");
+  assert.equal(validateActionDefinition(added).ok, true);
+  assert.deepEqual(builderGaps(added), []);
+  const stings = built(added, {triggers: {0: {events: ["turn.started", "area.entered"], once: "turn", formula: "2d4", damageType: "Poison",
+    condition: "poisoned", save: "fortitude", dc: "8 + prof + spellmod", onSuccess: "half"}}});
+  const [trigger] = stings.area.persistence.triggers;
+  assert.deepEqual([trigger.on, trigger.once], [["turn.started", "area.entered"], "turn"]);
+  assert.deepEqual(trigger.action.damage[0].saveOutcomePolicy, {failure: "full", success: "half"});
+  assert.deepEqual([trigger.action.damage[0].damageType, trigger.action.damage[0].expression], ["poison", {type: "dice", number: 2, faces: 4}]);
+  assert.deepEqual(trigger.action.effects, [{id: "effect-1", type: "condition", saveOutcomePolicy: "failure", conditionId: "poisoned"}]);
+  assert.deepEqual([trigger.action.save.ability, trigger.action.tags], ["fortitude", ["spell", "school:conjuration"]]);
+  const calm = built(stings, {triggers: {0: {save: "", formula: ""}}}).area.persistence.triggers[0].action;
+  assert.deepEqual([calm.save, calm.damage, calm.effects], [null, [], [{id: "effect-1", type: "condition", conditionId: "poisoned"}]]);
+  assert.deepEqual(submit(stings, {triggers: {0: {formula: "2d", dc: "1d4"}}}).errors.map(error => error.field), ["triggers.0.formula", "triggers.0.dc"]);
+  assert.deepEqual(removeBuilderRow(stings, "triggers", 0).area.persistence.triggers, []);
+  assert.deepEqual(addBuilderRow(invented(), "triggers"), invented(), "no lasting area, nothing to add to");
+
+  // What a row does not show is a gap, and is kept when the row changes.
+  const second = {id: "damage-2", expression: {type: "dice", number: 1, faces: 4}, damageType: "cold"};
+  const more = structuredClone(stings);
+  more.area.persistence.triggers[0].turnOf = "source";
+  more.area.persistence.triggers[0].action.damage.push(second);
+  assert.deepEqual(builderGaps(more).filter(gap => gap.startsWith("area")), ["area.persistence.triggers.action.damage", "area.persistence.triggers.action.damage.saveOutcomePolicy",
+    "area.persistence.triggers.turnOf"]);
+  const kept = submit(more, {triggers: {0: {formula: "3d4"}}}).definition.area.persistence.triggers[0];
+  assert.deepEqual([kept.turnOf, kept.action.damage[1].id, kept.action.damage[0].expression.number], ["source", "damage-2", 3]);
+});
+
+test("an effect row: on the user, on a successful save, until something happens, tagged, by size, adding up", () => {
+  const hum = invented({save: {ability: "wits", dc: {value: 13}}, effects: [{id: "effect-1", type: "effect", name: "Humming", duration: {value: 1, units: "minutes"},
+    ruleElements: [], saveOutcomePolicy: "failure"}, {id: "effect-2", type: "condition", conditionId: "invisible"}]});
+  const changed = built(hum, {effects: {0: {onUser: true, onFailedSave: false, onSuccessfulSave: true, endsWhen: ["damaged"], maxSize: "medium", separate: true,
+    repeatOnDamage: true, tags: "tune, curse"}, 1: {endsWhen: ["attacks", "casts"], separate: true}}});
+  assert.deepEqual(changed.effects[0], {...hum.effects[0], saveOutcomePolicy: "success", metadata: {tags: ["tune", "curse"]}, appliesTo: "source",
+    repeatOnDamage: true, maxSize: "medium", stack: "separate", endsWhen: "damaged"});
+  // A condition's endings are in its metadata, where the engine reads them; only a custom effect adds up.
+  assert.deepEqual(changed.effects[1], {...hum.effects[1], metadata: {endsWhen: ["attacks", {when: "acts", actions: {tagsAny: ["cast"]}}]}});
+  const cleared = built(changed, {effects: {0: {onUser: false, onSuccessfulSave: false, endsWhen: [], maxSize: "", separate: false, repeatOnDamage: false, tags: ""},
+    1: {endsWhen: []}}});
+  assert.deepEqual(cleared.effects, [{id: "effect-1", type: "effect", name: "Humming", duration: {value: 1, units: "minutes"}, ruleElements: []}, hum.effects[1]]);
+  const watched = {...hum, effects: [{...hum.effects[0], endsWhen: {when: "statusEnds", status: "raging"}}]};
+  assert.deepEqual(builderGaps(watched), ["effects.endsWhen"]);
+  assert.deepEqual(submit(watched, {effects: {0: {endsWhen: ["attacks"]}}}).definition.effects[0].endsWhen, watched.effects[0].endsWhen, "kept");
+});
+
+test("what it ends on its targets, healing its user, and targets that teleport along", () => {
+  const cleanse = built(invented(), {ends: {spells: "slot", tags: "curse", statuses: "blinded, humming", areas: true, fromSource: true}});
+  assert.deepEqual(cleanse.ends, {spells: "slot", tags: ["curse"], statuses: ["blinded", "humming"], areas: true, fromSource: true});
+  assert.deepEqual(built(cleanse, {ends: {spells: "3", tags: "", statuses: "", areas: false}}).ends, {spells: 3, fromSource: true});
+  assert.equal(submit(cleanse, {ends: {spells: "", tags: "", statuses: "", areas: false}}).definition.ends, null, "whose effects says nothing alone");
+  assert.deepEqual(builderGaps(invented({ends: {contagions: true}})), ["ends.contagions"]);
+
+  const drain = invented({healing: [{id: "healing-1", expression: {type: "constant", value: 5}, healingType: "healing"}], teleport: {distance: 30}});
+  const both = built(drain, {healing: {0: {onUser: true}}, teleport: {withTargets: true}});
+  assert.deepEqual([both.healing[0].appliesTo, both.teleport], ["source", {distance: 30, withTargets: true}]);
+  assert.equal("appliesTo" in built(both, {healing: {0: {onUser: false}}}).healing[0], false);
+});
+
+test("every word the Builder tab uses is in the language file", () => {
+  const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+  const template = readFileSync(new URL("../templates/item/builder.hbs", import.meta.url), "utf8");
+  const keys = new Set([...template.matchAll(/WILDPATH(?:\.\w+)+/g)].map(([key]) => key));
+  for ( const ending of EFFECT_ENDINGS ) keys.add(`WILDPATH.BUILDER.Ending.${ending}`);
+  for ( const event of AREA_PERSISTENCE_EVENTS ) keys.add(`WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`);
+  assert.deepEqual([...keys].filter(key => typeof key.split(".").reduce((node, part) => node?.[part], lang) !== "string"), []);
 });

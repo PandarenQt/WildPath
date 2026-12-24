@@ -576,3 +576,45 @@ This feature depends on the mature versions of:
 - MovementPath and movement event/commit integration
 - formula/value-expression system
 - import/export and migration infrastructure
+
+## Item and spell Actions in the Builder (2026-12-24)
+
+The census also reads every installed book package (`modules/wildpath-*`; `bookPackages`, scripts/content/packs.mjs), as
+does `gap-census.mjs`. The Builder now has fields for:
+- **Tags:** school, cantrip, ritual and the three components when it is a spell; every other tag is one comma-separated
+  list. A second school is a gap.
+- **Concentration on the Action itself** (`concentration`), with its duration.
+- **Attack:** Light, Thrown and Two-handed beside Finesse, and the kind of ammunition it fires.
+- **Targets:** not hostile, not the user, the user when no one is targeted, one creature more than once, chosen within an
+  area, seen by the user, creature types, largest size, and only with a condition from the user. `targeting.eligible` is
+  read when it is made of "seen" and creature types; any other predicate is kept and stays Advanced.
+- **When it can be used** (`requires`): while the user has a condition (and not on the turn it began), on the user's turn,
+  where the user can hide. Any other predicate stays Advanced.
+- **Refills:** a number or a formula without dice, and "not usable while it is full".
+- **Charges the user chooses to spend:** a pool, from N to M. It is one `option` choice whose options each cost that many
+  (`add-cost`). Each charge above the least can add dice to the first damage or healing row, targets, or feet of area.
+- **Spell slots:** the same four scalings, and "cast without a slot, at level N", which writes the `fromCast` choice the
+  converted staffs have. The engine reads any `fromCast` choice as a follow-up, so such a use has no `cast` tag.
+- **A lasting area:** whom it affects, what it obscures, Difficult Terrain, what its edge blocks, the tags of Actions
+  that end it, and rows of what it does. A row has its events, how often, one damage, one condition and a save. More
+  than that in its Action (custom effects, a second damage) is kept and is a gap.
+- **Effect rows ("More"):** on the user instead, what ends it early, a save again when it takes damage, up to size, several
+  adding up, its tags; also "only on a successful save". A condition's endings are written in its `metadata.endsWhen`.
+- **What it ends on its targets** (`ends`): spells up to a level, effects by condition or tag, concentration, summoned
+  creatures, lasting areas, only the user's own effects, and on which save outcome.
+- **Smaller:** healing the user instead of the target, and targets that teleport along.
+
+| Fully editable Actions | Before | After |
+| --- | --- | --- |
+| SRD | 1,103 / 2,869 | 2,228 / 2,869 |
+| Book 1 | 658 / 1,496 | 1,293 / 1,496 |
+| Book 2 | 900 / 1,689 | 1,426 / 1,689 |
+| Book three | 604 / 1,053 | 966 / 1,053 |
+| Book four | 455 / 853 | 750 / 853 |
+
+Most of what is left is in rule rows (`effects.ruleElements.*`). Of the Action's own parts: a creature chosen when summoned
+(82), an Item chosen to enchant (35), damage formulas the grammar lacks (56), a lasting area's custom effects (47), wall
+sections (28) and an area's light (19).
+
+Checked in Node only: the tests, and the tab's template rendered over all 7,960 converted Actions with its posted form
+changing none of them. Not yet seen in a running Foundry.
