@@ -5327,11 +5327,20 @@ test("a ram ending in a creature's space: the area its creature carries answers 
   assert.deepEqual(await areas.rammed({...event, data: {...event.data, movementKind: "forced"}}), [], "only its own move");
   assert.deepEqual(await areas.rammed({...event, type: "movement.interrupted"}), [], "only a completed one");
   assert.equal(targetActor.system.resources.health.value, 30);
-  assert.equal((await areas.rammed(event)).length, 1);
+  // The move's own payment (10 feet) lands after the event: the ram spends the rest after it, not under it.
+  const settled = async () => { updates.push("paid"); };
+  assert.equal((await areas.rammed(event, {settled})).length, 1);
+  assert.equal(updates.shift(), "paid");
   assert.deepEqual([targetActor.system.resources.health.value, far.system.resources.health.value], [26, 30],
     "the creature it was rolled into takes its spell's damage, no one else");
   assert.deepEqual(updates, [{"system.resources.movement.spent": 30}], "it moves no more this turn");
   const {footprint} = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(sphere);
+  // Live, the Token document still reads the square before when the event comes: where it ended is the event's to say.
+  sphere.x -= 100;
+  await areas.rammed({...event, data: {...event.data, actualDestination: {footprint}}});
+  sphere.x += 100;
+  assert.equal(updates.length, 2, "stopped again; its area has already acted on the creature this turn");
+  updates.length = 1;
   assert.deepEqual(await areas.rammed({...event, data: {...event.data, origin: {footprint}}}), [],
     "a move that set out in the creature's space (on within a Large one) rams it no more");
   assert.deepEqual([targetActor.system.resources.health.value, updates.length], [26, 1]);

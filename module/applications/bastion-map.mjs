@@ -13,7 +13,8 @@ const colorOf = index => `hsl(${(index * 67) % 360} 55% 45%)`;
  * coloured and named, walls around them, the doors left to place.
  * A shared Bastion (docs/architecture/shared-bastions.md) is one map of its members' squares, on the grid their pooled
  * ground makes: this user lays out the facilities of the members they own; the others' squares are read live from
- * their characters, drawn hatched, and left alone. A facility is keyed `${actorId}.${itemId}` across the whole map.
+ * their characters, drawn hatched, and left alone. What this window holds is its own edits over what is stored now, so
+ * saving never undoes what someone else saved while it was open. A facility is keyed `${actorId}.${itemId}` across the whole map.
  */
 export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -32,7 +33,7 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
     return shared ? `wildpath-bastion-map-shared-${shared}` : `wildpath-bastion-map-${actor.id}`;
   }
 
-  /** The `updateActor` hook redrawing a shared map. */
+  /** The `updateActor` hook redrawing the map. */
   #hook = null;
 
   constructor(actor, options={}) {
@@ -44,15 +45,41 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
     this.loaded = new Set(this.members.filter(member => member.isOwner).map(member => member.id));
     // Squares outside the grid (a character that lost levels, joined or left) are kept and shown as problems until
     // cleared. A second square on the same spot (two of this user's members) waits in `extra`, so a save keeps it.
-    this.cells = new Map();
-    this.extra = [];
+    this.stored = this.#read();
+    this.cells = new Map(this.stored.cells);
+    this.extra = [...this.stored.extra];
+    this.selected = null;
+  }
+
+  /** The squares of the members this window edits, as their characters hold them now. */
+  #read() {
+    const cells = new Map();
+    const extra = [];
     for ( const member of this.local ) for ( const cell of member.system.bastion?.map?.cells ?? [] ) {
       const key = `${cell.x},${cell.y}`;
       const id = `${member.id}.${cell.facilityId}`;
-      if ( this.cells.has(key) ) this.extra.push({x: cell.x, y: cell.y, facilityId: id});
-      else this.cells.set(key, id);
+      if ( cells.has(key) ) extra.push({x: cell.x, y: cell.y, facilityId: id});
+      else cells.set(key, id);
     }
-    this.selected = null;
+    return {cells, extra};
+  }
+
+  /** Takes in what was saved elsewhere since this window last read it: its own unsaved edits go over that. */
+  #sync() {
+    const now = this.#read();
+    const cells = new Map(now.cells);
+    for ( const key of new Set([...this.stored.cells.keys(), ...this.cells.keys()]) ) {
+      const mine = this.cells.get(key);
+      if ( mine === this.stored.cells.get(key) ) continue;
+      if ( mine ) cells.set(key, mine);
+      else cells.delete(key);
+    }
+    const id = cell => `${cell.x},${cell.y},${cell.facilityId}`;
+    const kept = new Set(this.extra.map(id));
+    const cleared = new Set(this.stored.extra.map(id).filter(entry => !kept.has(entry)));
+    this.stored = now;
+    this.cells = cells;
+    this.extra = now.extra.filter(cell => !cleared.has(id(cell)));
   }
 
   get title() {
@@ -97,6 +124,7 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
   }
 
   async _prepareContext() {
+    this.#sync();
     const {size} = this.#grid();
     const facilities = this.#facilities();
     const index = new Map(facilities.map((facility, i) => [facility.key, i]));
@@ -159,10 +187,10 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
 
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
-    // The other members' squares are read live: a change to a member's Bastion (or one joining or leaving) redraws it.
-    if ( this.groupId ) this.#hook = Hooks.on("updateActor", (actor, changes) => {
+    // A change to a member's Bastion (or one joining or leaving) redraws it with what is stored now.
+    this.#hook = Hooks.on("updateActor", (actor, changes) => {
       if ( (actor.type !== "character") || !foundry.utils.hasProperty(changes, "system.bastion") ) return;
-      if ( (actor.system.bastion?.shared?.id === this.groupId) || foundry.utils.hasProperty(changes, "system.bastion.shared.id") ) void this.render();
+      if ( this.members.includes(actor) || (this.groupId && foundry.utils.hasProperty(changes, "system.bastion.shared.id")) ) void this.render();
     });
   }
 
@@ -218,6 +246,7 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
 
   /** Checks the whole map (the other members' squares as they are now), then writes each of this user's members its own. */
   static async #onSave() {
+    this.#sync();
     const cells = this.#cellList();
     if ( this.#problems([...cells, ...this.#otherCells()]).length ) return ui.notifications.warn(game.i18n.localize("WILDPATH.BASTION.MapInvalid"));
     for ( const member of this.local ) {

@@ -277,6 +277,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   voluntary move in, and did not start it in, while the carrier has `occupancy.ram` (movement-paths.md "Creatures' spaces"): Flaming Sphere
   rolled into a creature makes that creature save against its spell, at its caster's DC and slot dice. The active GM
   runs it once, on `movement.completed` (`rammed`), and spends the carrier's movement, so it moves no more that turn.
+  It reads where the move ended from the event (the Token document can still read the square before), and spends the
+  movement once the move is paid for (the event's `settled`, 2026-12-24).
   The rammed creature shares the sphere's space afterwards and still saves as its own turn ends beside it (Q99 (d)
   default). The converter reads "If you move the sphere into a creature's space, that creature makes the save"
   (and 2014's "ram the sphere into a creature") into the carried area's `area.rammed` trigger and the Roll's ram.

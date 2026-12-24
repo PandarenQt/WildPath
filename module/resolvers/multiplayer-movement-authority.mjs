@@ -882,7 +882,8 @@ export function createMultiplayerMovementAuthority({
     record.semanticEvents.push(...clonePlainData(reconciled.events, "movementEvents"));
     for ( const event of reconciled.events ) {
       try {
-        onAutomationEvent?.(clonePlainData(event, "movementEvent"));
+        // `settled`: once this move is paid for, for a consumer writing the mover's movement itself (a ram).
+        onAutomationEvent?.(clonePlainData(event, "movementEvent"), {settled: () => serializeMovement(record.key, async () => {})});
       } catch (error) {
         const deliveryError = failure(FOUNDRY_MOVEMENT_CODES.MOVEMENT_EVENT_DELIVERY_FAILED,
           error?.message ?? String(error), {movementId: completion.movementId, eventId: event.id});

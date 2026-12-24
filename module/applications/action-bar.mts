@@ -274,7 +274,9 @@ export function registerActionBar() {
     "deleteActiveEffect"] ) {
     globals.Hooks.on(hook, (document: unknown, changes: unknown) => {
       // Who controls a creature changing (a new summon's controllers and ownership, set after its Token) moves its Actions.
-      const handed = (hook === "updateActor") && ("companion" in (((changes as Data | null)?.system as Data | undefined) ?? {}));
+      // So does who is aboard a vehicle, and in which role.
+      const system = ((changes as Data | null)?.system as Data | undefined) ?? {};
+      const handed = (hook === "updateActor") && (("companion" in system) || ("aboard" in system));
       if ( handed || concerns(document) || (!!bar?.shownActor && defeats(document)) ) refreshActionBar();
     });
   }

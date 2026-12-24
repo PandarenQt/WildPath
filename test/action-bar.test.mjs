@@ -416,6 +416,8 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   // A new summon's controllers (and a Player's ownership of it) are set after its Token, on its Actor; so is a hand-over.
   assert.equal(await rendersAfter({uuid: "Actor.wolf"}, {system: {companion: {controllers: ["Actor.hero"]}}}, "updateActor"), 1,
     "a creature's controllers set");
+  assert.equal(await rendersAfter({uuid: "Actor.boat"}, {system: {aboard: [{actorUuid: "Actor.hero", role: "crew"}]}}, "updateActor"), 1,
+    "boarding a vehicle, changing role on it or leaving it");
   assert.equal(await rendersAfter({uuid: "Actor.wolf"}, {system: {attributes: {}}}, "updateActor"), 0, "another creature's other change");
   const dark = {light: {bright: 0, dim: 0}};
   assert.equal(await rendersAfter({actor: hero, parent: scene}, dark), 1, "its own torch put out where it stands");

@@ -500,7 +500,7 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("wildpath.automationEvent", event => void carry.onMovementEvent(event)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error)));
   // A ram (`occupancy.ram`: a Flaming Sphere rolled into a creature): what its creature carries answers `area.rammed`.
-  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void areas.rammed(event)
+  globalThis.Hooks?.on?.("wildpath.automationEvent", (event, context) => void areas.rammed(event, context)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Ram") ?? "Ram"}, error)));
   // Item enchantments (infusions): the active GM puts an Action's effect on the Item it picked.
   const enchantments = createFoundryEnchantments({game, logger});
@@ -553,7 +553,7 @@ export function registerFoundryV14MultiplayerResolution({
     reactionPauseAdapter: createFoundryV14ReactionPauseAdapter(),
     reactionServices: context => typeof game.wildpath?.reactionServices === "function"
       ? game.wildpath.reactionServices(context) : {},
-    onAutomationEvent: event => globalThis.Hooks.callAll("wildpath.automationEvent", event)
+    onAutomationEvent: (event, context) => globalThis.Hooks.callAll("wildpath.automationEvent", event, context)
   });
   const movementRegistration = movement.register();
   const runtime = {

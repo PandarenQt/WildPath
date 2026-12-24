@@ -1865,9 +1865,10 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * A creature that rams (`occupancy.ram`: a Flaming Sphere its Roll moves) ended a voluntary move in other creatures'
      * spaces (foundry-v14-occupancy lets it end in the first it enters): it moves no more this turn (its movement spent), and
      * each area it carries answers `area.rammed` for each of them (the sphere's save, at its caster's DC and slot). Runs once,
-     * on the active GM, on `movement.completed`.
+     * on the active GM, on `movement.completed`. That event comes before the move is paid for, and the payment writes what it
+     * worked out before: its movement is spent once the move has `settled`.
      */
-    async function rammed(event) {
+    async function rammed(event, { settled } = {}) {
         const data = event?.data;
         if ((event?.type !== AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED) || (data?.movementKind !== "voluntary") || !isActiveGM())
             return [];
@@ -1879,9 +1880,12 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         // Only those it entered: a creature it was already in when it set out was rammed then.
         const origin = data.origin?.footprint;
         const before = new Set(origin ? sharingSpace(mover, origin).map(token => token.id) : []);
-        const struck = sharingSpace(mover).filter(token => !before.has(token.id));
+        // Where the move ended is the event's to say: the Token document can still read its last checkpoint's square here.
+        const struck = sharingSpace(mover, data.actualDestination?.footprint)
+            .filter(token => !before.has(token.id));
         if (!struck.length)
             return [];
+        await settled?.();
         const movement = mover.actor.system?.resources?.movement;
         if (movement && (Number(movement.spent) < Number(movement.max))) {
             await mover.actor.update?.({ "system.resources.movement.spent": movement.max });

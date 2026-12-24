@@ -39,8 +39,13 @@
   budget (rule reading is now about twice as fast). New characters' Tokens are now linked to their sheets.
 - The lanes `lane/leftovers` and `lane/srd-gaps` were still running when Checkpoint 11 was cut (`session-handoff.md`).
   Their branches are not in this clone, so any later commits are only on the machine that ran them.
-- Next: a two-browser pass (GM and Player1) on vehicles, shared Bastions and creature spaces, which the owner set as
-  the condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17).
+- Two-browser pass (2026-12-24, GM and Player1, same world): vehicles, shared Bastions and creature spaces, **24/24**
+  cases (8 each). It found three bugs, fixed with regression tests: a player's action bar did not follow boarding, role
+  changes and leaving a vehicle; a Bastion map window left open erased squares saved since; a Flaming Sphere rolled into
+  a creature neither made it save nor stopped. Not covered: squeezing, vehicle Opportunity Attacks, a second GM client.
+- Tests after these fixes: every Node test passes (3,401 tests, 2 skipped); `mts-sync` passes once `npm run build` has run.
+- Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
+  merge and release are the owner's to start.
 
 ## State as of 2026-10-31 (history)
 

@@ -1317,9 +1317,9 @@ function createMovementRuntimeFixture({
     ...(beforeStepReaction ? {beforeStepReaction} : {}),
     ...(areas ? {areas} : {}),
     notify: event => notices.gm.push(event),
-    onAutomationEvent: event => {
+    onAutomationEvent: (event, context) => {
       semanticEvents.gm.push(structuredClone(event));
-      onAutomationEvent?.(event);
+      onAutomationEvent?.(event, context);
     }
   });
   playerAuthority.register();
@@ -2137,6 +2137,21 @@ test("authority loss during asynchronous approval cannot retain or approve the r
   assert.equal((await authority.requestMovementApproval(intent)).approved, false);
   assert.equal(authority.getMovementProgress(intent), null);
   assert.equal(fixture.persistence.operations.length, 0);
+});
+
+test("a completed move tells its consumers before it is paid for, and settles once it is (a ram spends the rest then)", async () => {
+  let paid = null;
+  let atEvent = null;
+  const fixture = createMovementRuntimeFixture({onAutomationEvent: (event, {settled}) => {
+    if ( event.type !== "movement.completed" ) return;
+    atEvent = fixture.persistence.operations.length;
+    paid = settled().then(() => fixture.persistence.operations.length);
+  }});
+  const movement = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}]});
+  await approveCheckpoint(fixture, movement);
+  assert.equal((await fireMoveTokenHook(fixture, {token: checkpointSnapshot(fixture, movement, "completed"), movement})).ok, true);
+  assert.equal(atEvent, 0);
+  assert.equal(await paid, 1);
 });
 
 test("three linked Large hex checkpoints retain one route and original measurement mode", async () => {

@@ -260,7 +260,9 @@ export function registerActionBar() {
         "deleteActiveEffect"]) {
         globals.Hooks.on(hook, (document, changes) => {
             // Who controls a creature changing (a new summon's controllers and ownership, set after its Token) moves its Actions.
-            const handed = (hook === "updateActor") && ("companion" in (changes?.system ?? {}));
+            // So does who is aboard a vehicle, and in which role.
+            const system = changes?.system ?? {};
+            const handed = (hook === "updateActor") && (("companion" in system) || ("aboard" in system));
             if (handed || concerns(document) || (!!bar?.shownActor && defeats(document)))
                 refreshActionBar();
         });

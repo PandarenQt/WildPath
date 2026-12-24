@@ -206,6 +206,39 @@ test("a shared Bastion map edits only this user's members, keeps squares off the
   assert.deepEqual(updates, [["ann", {"system.bastion.map.cells": [{x: 2, y: 0, facilityId: "f2"}]}]], "only Ann is written, in her own ids");
 });
 
+test("a Bastion map open since before another's save keeps both: its own edits go over what is stored now", async t => {
+  const saved = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui};
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { constructor(options) { this.options = options; } render() {} }}}};
+  const {WildPathBastionMap} = await import("../module/applications/bastion-map.mjs");
+  for ( const shared of ["g", ""] ) {
+    const items = [{id: "f1", type: "facility", name: "Garden", system: {size: "roomy"}}, {id: "f2", type: "facility", name: "Study", system: {size: "cramped"}}];
+    Object.assign(items, {get: id => items.find(item => item.id === id), has: id => items.some(item => item.id === id)});
+    const ann = {id: "ann", name: "ann", type: "character", isOwner: true, items, system: {details: {level: 5},
+      bastion: {shared: {id: shared, squares: null}, map: {cells: [{x: 0, y: 0, facilityId: "f1"}, {x: 5, y: 5, facilityId: "f2"}]}}},
+      update: async data => { ann.system.bastion.map.cells = data["system.bastion.map.cells"]; }};
+    globalThis.game = {actors: [ann], user: {isGM: true}, i18n: {format: key => key, localize: key => key}};
+    globalThis.ui = {notifications: {warn: () => assert.fail("no problems"), info: () => {}}};
+    const {pick, clear, save} = WildPathBastionMap.DEFAULT_OPTIONS.actions;
+    const squares = () => ann.system.bastion.map.cells.map(({x, y, facilityId}) => `${x},${y},${facilityId}`).sort();
+    const map = new WildPathBastionMap(ann);
+    // This window clears the Study; meanwhile another client moves the Garden.
+    pick.call(map, null, {dataset: {facilityId: "ann.f2"}});
+    clear.call(map);
+    ann.system.bastion.map.cells = [{x: 1, y: 0, facilityId: "f1"}, {x: 5, y: 5, facilityId: "f2"}];
+    const context = await map._prepareContext();
+    assert.deepEqual([context.rows[0][0].title, context.rows[0][1].title !== "", context.rows[5][5].title], ["", true, ""], "a redraw shows both");
+    // And once more, unseen until the save.
+    ann.system.bastion.map.cells = [{x: 1, y: 0, facilityId: "f1"}, {x: 2, y: 0, facilityId: "f1"}, {x: 5, y: 5, facilityId: "f2"}];
+    await save.call(map);
+    assert.deepEqual(squares(), ["1,0,f1", "2,0,f1"]);
+    ann.system.bastion.map.cells = [{x: 3, y: 0, facilityId: "f1"}];
+    await save.call(map);
+    assert.deepEqual(squares(), ["3,0,f1"], "its saved edits are not edits any more");
+  }
+});
+
 test("covering an ally's losses: one at a time from the member with the most defenders, the earlier on a tie", async () => {
   const {coverLosses} = await import("../module/helpers/bastions.mjs");
   assert.deepEqual(coverLosses(5, [{id: "a", defenders: 3}, {id: "b", defenders: 3}, {id: "c", defenders: 1}]),

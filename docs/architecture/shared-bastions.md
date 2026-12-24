@@ -1,6 +1,6 @@
 # Shared Bastions (plan 5.2)
 
-Status: **built** (2026-11-01), all stages and questions 8 and 9; the owner took all ten recommendations (questions-for-owner.md, Q12, 2026-10-31). Two optional fields go beyond the data model below: `system.current.shutDown` on a facility Item (question 8) and `system.bastion.shared.cover` on the character (question 9), both defaulted, no migration. Still to do: the live check in two browsers (Tests, below). Files, lines and fields were checked against `7af0f9ef`. The rules reading was checked against the local DMG pack, which is not committed; this document states them in its own words and quotes nothing from the book.
+Status: **built** (2026-11-01), all stages and questions 8 and 9; the owner took all ten recommendations (questions-for-owner.md, Q12, 2026-10-31). Two optional fields go beyond the data model below: `system.current.shutDown` on a facility Item (question 8) and `system.bastion.shared.cover` on the character (question 9), both defaulted, no migration. Checked live in two browsers on 2026-12-24 (8 cases). Files, lines and fields were checked against `7af0f9ef`. The rules reading was checked against the local DMG pack, which is not committed; this document states them in its own words and quotes nothing from the book.
 
 ## How the rules frame it
 
@@ -74,7 +74,7 @@ New pure helpers go in `module/helpers/bastions.mjs` and touch no Foundry global
 - **Removing a member.** Only the GM can, by clearing that character's `shared.id`. Foundry's ownership enforces this, not hidden UI.
 - **Reading.** The shared map and the member list read other members from `game.actors`.
   - The Join list offers only groups that contain a character the user can see at `LIMITED` or above.
-  - **Live check needed:** confirm that V14 gives a player client the data of member Actors the player cannot open. If it does not, the members need LIMITED on each other. The fallback is a GM query on the `foundry-v14-companions` pattern.
+  - V14 gives a player client the data of member Actors the player cannot open (checked live, 14.369, 2026-12-24).
 - **Bastion turn.** It stays a GM-only scene control. It now also runs only on the active GM (see below).
 
 ## Orders and Bastion turns
@@ -125,7 +125,7 @@ No migration and no `migrateData` change. `shared` is additive and defaults to `
    - The size is `sharedGrid(...).size`, and the map validates with `most = capacity`.
    - `this.cells` holds only the cells of members the user owns, which are the local unsaved edits. Other members' cells are read live from their actors on every render. They are drawn hatched and read-only, titled "<facility> (<member>)", and `#paint` refuses them.
    - The sidebar lists facilities grouped by member. Only facilities the user owns can be picked.
-   - **Save** validates the union of the local owned cells and the other members' live cells, and refuses on any problem. It then updates each owned member Actor with only its own cells. Because the other members' cells are read live, this is also the "re-read before save" step.
+   - **Save** validates the union of the local owned cells and the other members' live cells, and refuses on any problem. It then updates each owned member Actor with only its own cells. Because the other members' cells are read live, this is also the "re-read before save" step. The owned cells are re-read too (`#sync`, 2026-12-24): what this window changed goes over what is stored now, so a GM's window open since before a player's save no longer erases it.
    - **Re-render.** An `updateActor` hook re-renders when any group member's `system.bastion` changes. It is added in `_onFirstRender` and removed in `_onClose`. Local edits survive because they sit in `this.cells`.
    - **Make a Scene** (GM only) draws the union of the members' cells, labels each facility "Facility (Member)", and names the Scene after the group.
    - Solo mode stays exactly as today.
@@ -166,7 +166,7 @@ Commands: `npm test` and `npm run typecheck`. The project has no lint script, an
 1. **Data and helpers:** the `shared` field, `pooledSquares`, `sharedGrid`, `bastionGroups`, and `mapProblems({most})`, with their tests. Done.
 2. **Map:** stop dropping out-of-grid cells; add shared mode (namespaced keys, read-only other members, the `updateActor` hook, union save, Make a Scene). Done; a member who joins while the map is open is read-only there until it is reopened, so a save never overwrites squares the window did not load.
 3. **Sheet:** Found, Join and Leave, the pooled input, the members line, chat lines, lang keys. Done: `shareBastion` in `applications/bastions.mjs` writes the id and posts the chat line; the GM's ✕ beside a member removes it.
-4. **Turn chat grouping, docs and project-state, then the live check in two browsers.** Done but for the live check: solo lines come first, then each shared Bastion's under one heading.
+4. **Turn chat grouping, docs and project-state, then the live check in two browsers.** Done: solo lines come first, then each shared Bastion's under one heading.
 5. **Owner questions 8 and 9:** the zero-defender shutdown rule (done: an Attack that leaves no defenders shuts a random special facility down; it carries out no order, counts as maintaining, and is repaired after the next turn), then covering an ally's losses (done: each member opts in with `shared.cover` on its sheet; `coverLosses` takes an Attack's losses one at a time from the coverer with the most defenders left, the earlier member on a tie, and the attacked member loses what they can't cover; they cover only what it could lose, so one with no defenders still shuts down).
 
 ## Owner questions
@@ -204,4 +204,4 @@ Commands: `npm test` and `npm run typecheck`. The project has no lint script, an
     - Options: (a) whoever builds them pays and every member benefits; (b) split the cost by pooled squares; (c) each member pays for its own.
     - **Recommend deciding when the walls are built.**
 
-Open runtime risk: whether V14 sends players the data of member Actors they cannot open; the live check settles it.
+No open runtime risk: V14 sends players the data of member Actors they cannot open (live check, 2026-12-24).
