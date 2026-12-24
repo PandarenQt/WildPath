@@ -695,7 +695,8 @@ const WRITERS = {
                 else
                     delete effect.saveOutcomePolicy;
             }
-            if (effect.type === "effect") {
+            // A condition may last a while too (a Trigger row shows its duration).
+            if ((effect.type === "effect") || effect.conditionId) {
                 if (changed("name"))
                     effect.name = String(row.name ?? "").trim() || "Effect";
                 if (["durationValue", "durationUnits", "expiry"].some(changed)) {
@@ -717,7 +718,8 @@ const WRITERS = {
                         delete effect.duration;
                 }
                 if ((row.rules !== undefined) && !changed("kind")) {
-                    const rules = rowsToRules(row.rules, effect.ruleElements ?? [], { field: `effects.${index}.rules`, abilities: options.abilities ?? null });
+                    const rules = rowsToRules(row.rules, effect.ruleElements ?? [], { field: `effects.${index}.rules`, abilities: options.abilities ?? null,
+                        label: effect.name ?? null });
                     errors.push(...rules.errors);
                     if (rules.changed)
                         effect.ruleElements = rules.ruleElements;

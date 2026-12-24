@@ -4,7 +4,8 @@ import { RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext } from "./rule-rows
 const globals = globalThis;
 const { ActiveEffectConfig } = globals.foundry.applications.sheets;
 const { footer, ...parts } = ActiveEffectConfig.PARTS;
-const rowOptions = () => ({ field: "wildpath.rules", abilities: Object.keys(globals.CONFIG.WILDPATH.ABILITIES) });
+const rowOptions = (document) => ({ field: "wildpath.rules", abilities: Object.keys(globals.CONFIG.WILDPATH.ABILITIES),
+    label: document.name ?? null });
 /**
  * Foundry's effect sheet with a Rule Elements tab: the effect's RuleElements as rule rows (homebrew-content-builder.md,
  * third slice), and as JSON under Advanced. The engine's validator checks the list on Save; an invalid list keeps the
@@ -55,7 +56,7 @@ export class WildPathEffectSheet extends ActiveEffectConfig {
         const drafts = (submitData.wildpath ?? {});
         delete submitData.wildpath;
         const stored = this.document.toObject(true).system?.ruleElements ?? [];
-        const rows = rowsToRules(drafts.rules, stored, rowOptions());
+        const rows = rowsToRules(drafts.rules, stored, rowOptions(this.document));
         let errors = rows.errors.map(error => globals.game.i18n.format(`WILDPATH.BUILDER.Formula.${error.key}`, error.data));
         let ruleElements = rows.changed ? rows.ruleElements : null;
         const text = drafts.ruleElementsJson;
@@ -84,7 +85,7 @@ export class WildPathEffectSheet extends ActiveEffectConfig {
         const { path } = ruleButtonPath(target);
         const values = globals.foundry.utils.expandObject(new globals.foundry.applications.ux.FormDataExtended(this.form).object)
             .wildpath;
-        const result = rowsToRules(values?.rules, this.document.toObject(true).system?.ruleElements ?? [], rowOptions());
+        const result = rowsToRules(values?.rules, this.document.toObject(true).system?.ruleElements ?? [], rowOptions(this.document));
         if (result.errors.length)
             return globals.ui.notifications.warn("WILDPATH.BUILDER.FixFirst", { localize: true });
         return this.submit({ updateData: { system: { ruleElements: change(result.ruleElements, path) } } });

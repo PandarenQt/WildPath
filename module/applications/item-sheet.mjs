@@ -168,7 +168,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
   #rulesFromRows(values) {
     if ( !values ) return null;
     const result = rowsToRules(values, this.item.toObject(true).system.ruleElements, {field: "wildpath.rules",
-      abilities: this.#builderOptions.abilities});
+      abilities: this.#builderOptions.abilities, label: this.item.name});
     if ( result.errors.length ) {
       this.#drafts.rules = {values, errors: result.errors};
       return null;
@@ -285,7 +285,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     }
     const values = foundry.utils.expandObject(new foundry.applications.ux.FormDataExtended(this.form).object).wildpath?.rules;
     const result = rowsToRules(values, this.item.toObject(true).system.ruleElements, {field: "wildpath.rules",
-      abilities: this.#builderOptions.abilities});
+      abilities: this.#builderOptions.abilities, label: this.item.name});
     if ( result.errors.length ) return ui.notifications.warn("WILDPATH.BUILDER.FixFirst", {localize: true});
     delete this.#drafts.rules;
     delete this.#drafts.ruleElements;
@@ -444,7 +444,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     context.ruleElementsJson = this.#drafts.ruleElements?.text ?? JSON.stringify(source.ruleElements ?? [], null, 2);
     context.ruleElementErrors = this.#drafts.ruleElements?.errors ?? [];
     const rules = this.#drafts.rules;
-    context.r = ruleRowsContext(source.ruleElements, {prefix: "wildpath.rules", list: "item", errors: rules?.errors ?? [],
+    context.r = ruleRowsContext(source.ruleElements, {prefix: "wildpath.rules", list: "item", ownAction: this.item.type === "action", errors: rules?.errors ?? [],
       draft: rules?.values, editable: this.#mechanicsEditable});
     context.rulesIssues = rules ? [game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved"), ...(rules.issues ?? [])]
       : ruleProblems(source.ruleElements);

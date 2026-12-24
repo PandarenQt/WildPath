@@ -52,3 +52,29 @@ test("a statistic is named in words, and every choice a rule row offers has copy
   assert.deepEqual(labels.filter(label => typeof lookup(label) !== "string"), []);
   assert.deepEqual(ctx.recharge.map(entry => entry.value), ["", 6, 5, 4, 3, 2], "No recharge first, then 6 down to 2");
 });
+
+test("a trigger row offers its moment's choices, a draft over them, and the ending moment only on an effect", async t => {
+  withGlobals(t);
+  const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
+  const {defaultRule} = await import("../module/helpers/rule-builder.mjs");
+  const {TRIGGER_MOMENTS} = await import("../module/helpers/trigger-builder.mjs");
+  const shown = (list, rule, more={}) => ruleRowsContext([rule], {prefix: "wildpath.rules", list, ...more});
+  const trigger = defaultRule("trigger", "ember");
+  const {rows: [row], ctx} = shown("item", trigger, {draft: {0: {action: {damage: {0: {formula: "1d6 +"}}}}},
+    errors: [{field: "wildpath.rules.0.action.damage.0.formula", key: "Unexpected", data: {token: "+"}}]});
+  assert.equal(row.t.damage[0].field, "wildpath.rules.0.action.damage.0");
+  assert.deepEqual([row.t.damage[0].formula, row.t.damage[0].invalid, row.t.errors.length], ["1d6 +", true, 1]);
+  assert.equal("ended" in row.t.moments, false);
+  const effect = shown("effect", trigger).rows[0].t;
+  assert.deepEqual(Object.keys(effect.moments), Object.keys(TRIGGER_MOMENTS));
+  assert.equal("trigger" in ctx.nestedKinds, false, "an aura grants none");
+  const who = Object.values(TRIGGER_MOMENTS).flatMap(moment => moment.who).map(each => `WILDPATH.RULES.Trigger.Who.${each}`);
+  assert.deepEqual([...Object.values(effect.moments), ...who].filter(label => typeof lookup(label) !== "string"), []);
+});
+
+test("a while on a status no condition lists stays chosen: an untouched form would drop it", async t => {
+  withGlobals(t);
+  const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
+  const {rows} = ruleRowsContext([{...bonus, predicate: {hasCondition: "kindled"}}], {prefix: "wildpath.rules", list: "item"});
+  assert.equal(rows[0].whileChoices.kindled, "kindled");
+});

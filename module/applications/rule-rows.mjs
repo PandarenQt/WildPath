@@ -1,4 +1,6 @@
 import {MOVEMENT_MODES, RULE_KINDS, WHILE_PREDICATES, ruleDomains, rulesToRows} from "../helpers/rule-builder.mjs";
+import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
+import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
 import {SENSES} from "../helpers/senses.mjs";
 import {LANGUAGES} from "../helpers/level-up.mjs";
 
@@ -29,20 +31,30 @@ function overlay(rows, submitted) {
   for ( const [index, row] of Object.entries(submitted ?? {}) ) {
     const target = rows[Number(index)];
     if ( !target || !row ) continue;
-    const {rules, ...fields} = row;
+    const {rules, action, ...fields} = row;
     Object.assign(target, fields);
     if ( rules ) overlay(target.rules, rules);
+    // A trigger row's Action: its own fields, then its costs, damage, healing and effects by index.
+    for ( const [key, value] of Object.entries((target.action && action) ?? {}) ) {
+      if ( Array.isArray(target.action[key]) ) overlay(target.action[key], value);
+      else if ( key === "roll" ) Object.assign(target.action.roll, value);
+      else target.action[key] = value;
+    }
   }
 }
 
 const options = (values, prefix) => Object.fromEntries(values.map(value => [value, `${prefix}${value || "Always"}`]));
+/** Choices with an empty first one (`<prefix>NotSet`). */
+const optional = (values, prefix) => ({"": `${prefix}NotSet`, ...options(values, prefix)});
+/** A stored value its choices do not list is still one of them: a select without it would post its first. */
+const keep = (map, value) => ((value && !(value in map)) ? {...map, [value]: value} : map);
 
 /**
  * What the rule-rows partial needs for a list of RuleElements: rows named `<prefix>.<index>.<field>`, with errors
  * found under `<field>.<index>.<field>`, and the shared choices. `list` tells the add and remove buttons which list
- * they edit; `draft` holds rows typed but not saved.
+ * they edit; `draft` holds rows typed but not saved. `ownAction`: they are an Action Item's, which a reaction can use.
  */
-export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true}) {
+export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false}) {
   const abilities = Object.keys(CONFIG.WILDPATH.ABILITIES);
   const rows = rulesToRows(ruleElements, {abilities});
   if ( draft ) overlay(rows, draft);
@@ -50,6 +62,40 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
     game.i18n.format(`WILDPATH.BUILDER.Formula.${error.key}`, error.data)]));
   const domains = Object.fromEntries(RULE_KINDS.map(kind => [kind, Object.fromEntries(ruleDomains(kind, abilities)
     .map(domain => [domain, domainLabel(domain)]))]));
+  const conditionNames = Object.fromEntries(Object.entries(CONFIG.WILDPATH.CONDITIONS).map(([key, condition]) => [key, condition.name ?? key]));
+  const conditions = {"": "WILDPATH.RULES.While.Always",
+    ...Object.fromEntries(Object.keys(WHILE_PREDICATES).map(key => [key, `WILDPATH.RULES.While.${key.slice(1)}`])), ...conditionNames};
+  /** What a trigger row shows beside its fields: the choices its moment has, and its Action's rows. */
+  const triggerView = (row, name, key, at) => {
+    const moment = TRIGGER_MOMENTS[row.when];
+    // An effect's own ending reaches only the effect's rules.
+    const moments = Object.keys(TRIGGER_MOMENTS).filter(when => (when !== "ended") || (list !== "item") || (at.length > 1) || (row.when === when));
+    const action = `${name}.action`;
+    const field = `${key}.action`;
+    const lines = section => (row.action?.[section] ?? []).map((line, index) => ({...line, field: `${action}.${section}.${index}`, isNew: !line.id,
+      invalid: Boolean(errorText[`${field}.${section}.${index}.formula`])}));
+    return {
+      name: action,
+      moments: options(moments, "WILDPATH.RULES.Trigger.When."), momentLabel: `WILDPATH.RULES.Trigger.When.${row.when}`,
+      isAttack: moment.attack === true, takesTypes: moment.types === true, isInterval: moment.every === true, isPool: moment.pool === true,
+      canUseOwn: (moment.kind === "reaction") && (row.own || (ownAction && (at.length === 1))), isReaction: moment.kind === "reaction",
+      while: keep({"": "WILDPATH.RULES.While.Always",
+        ...(moment.kind === "reaction" ? {} : Object.fromEntries(Object.keys(TRIGGER_PLACES).map(place => [place, conditions[place]]))), ...conditionNames}, row.while),
+      who: options(moment.who, "WILDPATH.RULES.Trigger.Who."), reaches: ["others", "enemies"].includes(row.who),
+      saves: keep({"": "WILDPATH.RULES.Trigger.NoSave", ...Object.fromEntries(abilities.map(ability => [ability, CONFIG.WILDPATH.ABILITIES[ability].label]))},
+        row.action?.roll.saveAbility),
+      success: keep(options(["half", "none", "full"], "WILDPATH.BUILDER.Roll.Success."), row.action?.roll.onSuccess),
+      hasDamage: row.action?.damage.length > 1,
+      dcInvalid: Boolean(errorText[`${field}.roll.dc`]),
+      costs: lines("costs"), damage: lines("damage"), healing: lines("healing"),
+      effects: lines("effects").map((line, index) => ({...line, isCondition: line.kind === "condition", isEffect: line.kind === "effect",
+        readOnly: !["", "condition", "effect"].includes(line.kind), conditions: keep(conditionNames, line.conditionId),
+        path: [...at, index].join("."),
+        rules: line.kind === "effect" ? view(line.rules, `${action}.effects.${index}.rules`, `${field}.effects.${index}.rules`, [...at, index]) : []})),
+      // Its own mistakes; an effect's rules show theirs on their rows.
+      errors: Object.entries(errorText).filter(([at]) => at.startsWith(`${field}.`) && !at.includes(".rules.", field.length)).map(([, text]) => text)
+    };
+  };
   const view = (list, namePrefix, fieldPrefix, path) => list.map((row, index) => {
     const name = `${namePrefix}.${index}`;
     const key = `${fieldPrefix}.${index}`;
@@ -60,17 +106,20 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isDamageTypes: ["resistance", "immunity", "vulnerability"].includes(row.kind),
       isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isSense: row.kind === "sense", isLanguage: row.kind === "language", isResource: row.kind === "resource",
       isExtraDamage: row.kind === "extraDamage", isForbid: row.kind === "forbid", isAura: row.kind === "aura", isAbilityScore: row.kind === "abilityScore",
+      isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at) : null,
       scoreAdds: row.scoreMode === "add",
       hasAppliesTo: ["bonus", "rollMode", "extraDamage"].includes(row.kind),
       appliesToChoices: domains[row.kind] ?? {},
+      // An effect's own status (a feature's "raging") is no condition listed.
+      whileChoices: keep(conditions, row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
         regainShort: errorText[`${key}.regainShort`], regainLong: errorText[`${key}.regainLong`]},
       rules: row.kind === "aura" ? view(row.rules, `${name}.rules`, `${key}.rules`, at) : []
     };
   });
   const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
-  // An aura grants no Forbid (forbiddingRule reads a creature's own owners), so its rules can't be one.
-  const {aura: _aura, forbid: _forbid, ...nestedKinds} = kinds;
+  // An aura grants no Forbid or Trigger (each is read from a creature's own owners), so its rules can't be one.
+  const {aura: _aura, forbid: _forbid, trigger: _trigger, ...nestedKinds} = kinds;
   return {
     rows: view(rows, prefix, field, []),
     ctx: {
@@ -84,9 +133,12 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       affects: options(["allies", "enemies", "all"], "WILDPATH.RULES.Affects."),
       abilities: Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])),
       scoreModes: options(["upgrade", "add", "downgrade", "override"], "WILDPATH.RULES.ScoreMode."),
-      conditions: {"": "WILDPATH.RULES.While.Always",
-        ...Object.fromEntries(Object.keys(WHILE_PREDICATES).map(key => [key, `WILDPATH.RULES.While.${key.slice(1)}`])),
-        ...Object.fromEntries(Object.entries(CONFIG.WILDPATH.CONDITIONS).map(([key, condition]) => [key, condition.name ?? key]))},
+      conditions,
+      attackKinds: {"": "WILDPATH.RULES.Trigger.Attack.Any", ...options(ATTACK_KINDS, "WILDPATH.RULES.Trigger.Attack.")},
+      intervals: options(EVERY_UNITS, "WILDPATH.BUILDER.Units."),
+      effectKinds: {"": "WILDPATH.RULES.Trigger.NoEffect", ...options(["condition", "effect"], "WILDPATH.BUILDER.Effects.")},
+      durationUnits: optional(CUSTOM_EFFECT_DURATION_UNITS, "WILDPATH.BUILDER.Units."),
+      expiry: optional(CUSTOM_EFFECT_EXPIRY_EVENTS, "WILDPATH.BUILDER.Expiry."),
       // In this order ("No recharge" first): an object would list its number keys first.
       recharge: [{value: "", label: game.i18n.localize("WILDPATH.RULES.Recharge.None")}, ...[6, 5, 4, 3, 2].map(value => ({value,
         label: value === 6 ? game.i18n.localize("WILDPATH.RULES.Recharge.Six") : game.i18n.format("WILDPATH.RULES.Recharge.From", {value})}))]

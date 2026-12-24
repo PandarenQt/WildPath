@@ -3,7 +3,7 @@ import {addRule, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 
 type Data = Record<string, unknown>;
-interface EffectDocument {toObject(source?: boolean): {system?: {ruleElements?: unknown[]}}}
+interface EffectDocument {name?: string; toObject(source?: boolean): {system?: {ruleElements?: unknown[]}}}
 interface ConfigClass {
   new (options?: Data): object;
   DEFAULT_OPTIONS: Data;
@@ -21,7 +21,8 @@ interface Globals {
 const globals = globalThis as unknown as Globals;
 const {ActiveEffectConfig} = globals.foundry.applications.sheets;
 const {footer, ...parts} = ActiveEffectConfig.PARTS;
-const rowOptions = () => ({field: "wildpath.rules", abilities: Object.keys(globals.CONFIG.WILDPATH.ABILITIES)});
+const rowOptions = (document: EffectDocument) => ({field: "wildpath.rules", abilities: Object.keys(globals.CONFIG.WILDPATH.ABILITIES),
+  label: document.name ?? null});
 
 /**
  * Foundry's effect sheet with a Rule Elements tab: the effect's RuleElements as rule rows (homebrew-content-builder.md,
@@ -83,7 +84,7 @@ export class WildPathEffectSheet extends ActiveEffectConfig {
     const drafts = (submitData.wildpath ?? {}) as {rules?: unknown; ruleElementsJson?: unknown};
     delete submitData.wildpath;
     const stored = this.document.toObject(true).system?.ruleElements ?? [];
-    const rows = rowsToRules(drafts.rules, stored, rowOptions());
+    const rows = rowsToRules(drafts.rules, stored, rowOptions(this.document));
     let errors: string[] = rows.errors.map(error => globals.game.i18n.format(`WILDPATH.BUILDER.Formula.${error.key}`, error.data));
     let ruleElements: unknown = rows.changed ? rows.ruleElements : null;
     const text = drafts.ruleElementsJson;
@@ -110,7 +111,7 @@ export class WildPathEffectSheet extends ActiveEffectConfig {
     const {path} = ruleButtonPath(target);
     const values = globals.foundry.utils.expandObject(new globals.foundry.applications.ux.FormDataExtended(this.form).object)
       .wildpath as {rules?: unknown} | undefined;
-    const result = rowsToRules(values?.rules, this.document.toObject(true).system?.ruleElements ?? [], rowOptions());
+    const result = rowsToRules(values?.rules, this.document.toObject(true).system?.ruleElements ?? [], rowOptions(this.document));
     if ( result.errors.length ) return globals.ui.notifications.warn("WILDPATH.BUILDER.FixFirst", {localize: true});
     return this.submit({updateData: {system: {ruleElements: change(result.ruleElements, path)}}});
   }

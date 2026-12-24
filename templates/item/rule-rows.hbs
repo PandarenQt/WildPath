@@ -117,9 +117,122 @@
         <select name="{{row.name}}.affects" aria-label="{{localize "WILDPATH.RULES.AffectsLabel"}}">
           {{selectOptions ../ctx.affects selected=row.affects localize=true}}</select>
       {{/if}}
+      {{#if row.isTrigger}}
+      <div class="trigger-head">
+        {{#if row.headReadOnly}}<span>{{localize row.t.momentLabel}}</span>
+        <span class="hint">{{localize "WILDPATH.RULES.Trigger.HeadReadOnly"}}</span>{{else}}
+        <label>{{localize "WILDPATH.RULES.Trigger.WhenLabel"}}
+          <select name="{{row.name}}.when">{{selectOptions row.t.moments selected=row.when localize=true}}</select></label>
+        {{#if row.t.isAttack}}<select name="{{row.name}}.attack" aria-label="{{localize "WILDPATH.RULES.Trigger.AttackLabel"}}">
+          {{selectOptions ../ctx.attackKinds selected=row.attack localize=true}}</select>{{/if}}
+        {{#if row.t.takesTypes}}<label>{{localize "WILDPATH.RULES.DamageTypes"}}
+          <input type="text" name="{{row.name}}.damageTypes" value="{{row.damageTypes}}" placeholder="{{localize "WILDPATH.RULES.Trigger.AnyType"}}"></label>{{/if}}
+        {{#if row.t.isPool}}<input type="text" name="{{row.name}}.pool" value="{{row.pool}}" placeholder="spirit-points"
+               aria-label="{{localize "WILDPATH.RULES.ResourceId"}}">{{/if}}
+        {{#if row.t.isInterval}}<input type="number" name="{{row.name}}.every" value="{{row.every}}" min="1" step="1" aria-label="{{localize "WILDPATH.RULES.Trigger.EveryLabel"}}">
+        <select name="{{row.name}}.everyUnits" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
+          {{selectOptions ../ctx.intervals selected=row.everyUnits localize=true}}</select>{{/if}}
+        <label>{{localize "WILDPATH.RULES.Trigger.If"}}
+          <select name="{{row.name}}.while">{{selectOptions row.t.while selected=row.while localize=true}}</select></label>
+        {{#if row.t.canUseOwn}}<label class="checkbox"><input type="checkbox" name="{{row.name}}.own" {{checked row.own}}>
+          {{localize "WILDPATH.RULES.Trigger.Own"}}</label>{{/if}}
+        {{#unless row.own}}<label class="checkbox"><input type="checkbox" name="{{row.name}}.ask" {{checked row.ask}}>
+          {{localize "WILDPATH.RULES.Trigger.AskFirst"}}</label>{{/unless}}
+        {{#if row.t.isReaction}}<label class="checkbox"><input type="checkbox" name="{{row.name}}.oncePerTurn" {{checked row.oncePerTurn}}>
+          {{localize "WILDPATH.RULES.OncePerTurn"}}</label>{{/if}}
+        {{#unless row.own}}<label>{{localize "WILDPATH.RULES.Trigger.WhoLabel"}}
+          <select name="{{row.name}}.who">{{selectOptions row.t.who selected=row.who localize=true}}</select></label>{{/unless}}
+        {{#if row.t.reaches}}<label>{{localize "WILDPATH.RULES.Trigger.Within"}}
+          <input type="number" name="{{row.name}}.radius" value="{{row.radius}}" min="5" step="5"></label>{{/if}}
+        {{/if}}
+      </div>
+      {{#unless row.own}}
+      <div class="trigger-then">
+        <label>{{localize "WILDPATH.RULES.ResourceLabel"}}
+          <input type="text" name="{{row.t.name}}.label" value="{{row.action.label}}"></label>
+        {{#if row.action.costsReadOnly}}<span class="hint">{{localize "WILDPATH.RULES.Trigger.Cost"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        {{#each row.t.costs as |line|}}<label>{{localize "WILDPATH.RULES.Trigger.Cost"}}
+          <input type="text" name="{{line.field}}.capability" value="{{line.capability}}" placeholder="{{localize "WILDPATH.RULES.Trigger.CostExample"}}"
+                 data-tooltip="{{localize "WILDPATH.RULES.Trigger.CostHint"}}"></label>
+          {{#if line.capability}}<input type="number" name="{{line.field}}.amount" value="{{line.amount}}" min="1" step="1"
+                 aria-label="{{localize "WILDPATH.BUILDER.Costs.Amount"}}">{{/if}}{{/each}}
+        {{/if}}
+        <label class="checkbox"><input type="checkbox" name="{{row.t.name}}.magical" {{checked row.action.magical}}>
+          {{localize "WILDPATH.BUILDER.Basics.Magical"}}</label>
+        {{#if row.action.rollReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Section.roll"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <label>{{localize "WILDPATH.BUILDER.Roll.save"}}
+          <select name="{{row.t.name}}.roll.saveAbility">{{selectOptions row.t.saves selected=row.action.roll.saveAbility localize=true}}</select></label>
+        {{#if row.action.roll.saveAbility}}
+          {{#if row.action.dcReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Roll.DC"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+          <label>{{localize "WILDPATH.BUILDER.Roll.DC"}}
+            <input type="text" class="formula" name="{{row.t.name}}.roll.dc" value="{{row.action.roll.dc}}" placeholder="8 + prof + spellmod"
+                   {{#if row.t.dcInvalid}}aria-invalid="true"{{/if}}></label>{{/if}}
+          {{#if row.t.hasDamage}}<label>{{localize "WILDPATH.BUILDER.Roll.OnSuccess"}}
+            <select name="{{row.t.name}}.roll.onSuccess">{{selectOptions row.t.success selected=row.action.roll.onSuccess localize=true}}</select></label>{{/if}}
+        {{/if}}{{/if}}
+      </div>
+      {{#if row.action.rowsReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+      {{#each row.t.damage as |line|}}
+      <div class="trigger-then">
+        <input type="hidden" name="{{line.field}}.id" value="{{line.id}}">
+        <label>{{localize "WILDPATH.BUILDER.Section.damage"}}
+        {{#if line.formulaReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+          <input type="text" class="formula" name="{{line.field}}.formula" value="{{line.formula}}" placeholder="1d6"
+                 {{#if line.invalid}}aria-invalid="true"{{/if}}>{{/if}}</label>
+        {{#unless line.isNew}}<input type="text" name="{{line.field}}.damageType" value="{{line.damageType}}" placeholder="fire"
+               aria-label="{{localize "WILDPATH.BUILDER.Damage.Type"}}">{{/unless}}
+      </div>
+      {{/each}}
+      {{#each row.t.healing as |line|}}
+      <div class="trigger-then">
+        <input type="hidden" name="{{line.field}}.id" value="{{line.id}}">
+        <label>{{localize "WILDPATH.BUILDER.Section.healing"}}
+        {{#if line.formulaReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+          <input type="text" class="formula" name="{{line.field}}.formula" value="{{line.formula}}" placeholder="1d8"
+                 {{#if line.invalid}}aria-invalid="true"{{/if}}>{{/if}}</label>
+        {{#unless line.isNew}}<label class="checkbox"><input type="checkbox" name="{{line.field}}.temporary" {{checked line.temporary}}>
+          {{localize "WILDPATH.BUILDER.Healing.Temporary"}}</label>{{/unless}}
+      </div>
+      {{/each}}
+      {{#each row.t.effects as |line|}}
+      <div class="trigger-then">
+        <input type="hidden" name="{{line.field}}.id" value="{{line.id}}">
+        <span>{{localize "WILDPATH.BUILDER.EffectChoice"}}</span>
+        {{#if line.readOnly}}<span class="hint">{{line.kind}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+        <select name="{{line.field}}.kind" aria-label="{{localize "WILDPATH.BUILDER.Effects.Kind"}}">
+          {{selectOptions ../../ctx.effectKinds selected=line.kind localize=true}}</select>
+        {{#if line.isCondition}}<select name="{{line.field}}.conditionId" aria-label="{{localize "WILDPATH.BUILDER.Effects.Condition"}}">
+          {{selectOptions line.conditions selected=line.conditionId localize=true}}</select>{{/if}}
+        {{#if line.isEffect}}<input type="text" name="{{line.field}}.name" value="{{line.name}}" aria-label="{{localize "WILDPATH.BUILDER.Effects.Name"}}">{{/if}}
+        {{#unless line.isNew}}
+        <label>{{localize "WILDPATH.BUILDER.Effects.Duration"}}
+          <input type="number" name="{{line.field}}.durationValue" value="{{line.durationValue}}" min="0" step="1"></label>
+        <select name="{{line.field}}.durationUnits" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
+          {{selectOptions ../../ctx.durationUnits selected=line.durationUnits localize=true}}</select>
+        <label>{{localize "WILDPATH.BUILDER.Effects.Expiry"}}
+        <select name="{{line.field}}.expiry">
+          {{selectOptions ../../ctx.expiry selected=line.expiry localize=true}}</select></label>
+        {{#if ../action.roll.saveAbility}}{{#unless line.policyReadOnly}}<label class="checkbox"><input type="checkbox" name="{{line.field}}.onFailedSave" {{checked line.onFailedSave}}>
+          {{localize "WILDPATH.BUILDER.Effects.OnFailedSave"}}</label>{{/unless}}{{/if}}
+        {{/unless}}
+        {{/if}}
+      </div>
+      {{#if line.isEffect}}{{#unless line.isNew}}
+      <div class="effect-rules">
+        <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Rules"}}</span>
+        {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=line.rules kinds=../../ctx.kinds ctx=../../ctx path=line.path}}
+      </div>
+      {{/unless}}{{/if}}
+      {{/each}}
+      {{/if}}
+      {{/unless}}
+      {{#if row.partial}}<span class="hint">{{localize "WILDPATH.RULES.Trigger.Partial"}}</span>{{/if}}
+      {{#each row.t.errors as |error|}}<span class="field-error">{{error}}</span>{{/each}}
+      {{else}}
       {{#if row.whileReadOnly}}<span class="hint">{{localize "WILDPATH.RULES.While.Custom"}}</span>{{else}}
       <label>{{localize "WILDPATH.RULES.While.Label"}}
-        <select name="{{row.name}}.while">{{selectOptions ../ctx.conditions selected=row.while localize=true}}</select></label>
+        <select name="{{row.name}}.while">{{selectOptions row.whileChoices selected=row.while localize=true}}</select></label>
+      {{/if}}
       {{/if}}
     {{/if}}
     {{#if ../ctx.editable}}<button type="button" class="icon" data-action="ruleRemove" data-list="{{../ctx.list}}" data-path="{{row.path}}"

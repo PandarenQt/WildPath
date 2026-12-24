@@ -8,12 +8,13 @@
 import { formatFormula, parseFormula } from "./formula.mjs";
 import { WILDPATH } from "../config.mjs";
 import { DEFAULT_RULE_ELEMENT_REGISTRY, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition } from "./rule-elements.mjs";
+import { defaultTriggerData, triggerGaps, triggerToRow, writeTrigger } from "./trigger-builder.mjs";
 const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "GrantResistance",
     immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
-    forbid: "Forbid", aura: "Aura" };
+    forbid: "Forbid", aura: "Aura", trigger: "Trigger" };
 const KIND_OF_TYPE = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
-/** The kinds a row can be; an aura's own rules can be any but another aura. */
+/** The kinds a row can be; an aura's own rules can be any but another aura or a trigger. */
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
 export const DAMAGE_DOMAINS = Object.freeze(["damage", "damage.melee", "damage.ranged", "damage.weapon", "damage.spell"]);
 export const MOVEMENT_MODES = Object.freeze(["walk", "fly", "swim", "climb", "burrow"]);
@@ -86,7 +87,9 @@ function ruleToRow(rule, abilities) {
     const validation = validateRuleElementDefinition(rule);
     const normalized = validation.ruleElement ?? { data: {} };
     const data = normalized.data ?? {};
-    const kind = KIND_OF_TYPE[normalized.type] ?? "other";
+    // A Trigger with no moment or outcome its row knows (it runs its Item's own Action) stays read-only.
+    const trigger = normalized.type === "Trigger" ? triggerToRow(rule, { abilities }) : null;
+    const kind = ((normalized.type === "Trigger") && !trigger) ? "other" : KIND_OF_TYPE[normalized.type] ?? "other";
     const domains = [].concat(data.domains ?? data.domain ?? data.selector ?? []);
     const known = (domains.length === 1) && ruleDomains(kind, abilities).includes(domains[0]);
     const predicate = rule.predicate ?? null;
@@ -142,7 +145,8 @@ function ruleToRow(rule, abilities) {
         affects: data.affects ?? "allies",
         rules: kind === "aura" ? (Array.isArray(data.ruleElements) ? data.ruleElements : []).map((nested) => ruleToRow(nested, abilities)) : [],
         while: onlyCondition ? predicate.hasCondition : (named ?? ""),
-        whileReadOnly: Boolean(predicate) && !onlyCondition && !named
+        whileReadOnly: Boolean(predicate) && !onlyCondition && !named,
+        ...trigger
     };
 }
 /** The rows for a stored list of RuleElements. */
@@ -180,6 +184,11 @@ export function ruleGaps(ruleElements, { abilities = [] } = {}) {
             const name = String(row.type || rule?.type || "rule");
             if (row.kind === "other") {
                 gaps.add(name);
+                continue;
+            }
+            if (row.kind === "trigger") {
+                for (const gap of triggerGaps(rule, { abilities }))
+                    gaps.add(`${name}.${gap}`);
                 continue;
             }
             if (row.appliesToText)
@@ -226,6 +235,7 @@ export function defaultRule(kind, id) {
         case "extraDamage": return rule({ domains: ["damage.melee"], expression: { type: "dice", number: 1, faces: 6 }, damageType: "fire", once: "turn" });
         case "abilityScore": return rule({ ability: "might", mode: "upgrade", value: 19 });
         case "forbid": return rule({ actions: { tagsAny: ["spell"] } });
+        case "trigger": return rule(defaultTriggerData(id));
         case "aura": return rule({ radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)] });
         default: return { schemaVersion: 1, id, type: "Modifier", data: { domains: ["defense.ac"], value: 1, modifierType: "untyped" } };
     }
@@ -242,13 +252,20 @@ function nextRuleId(rules, prefix = "rule") {
 function writeRule(stored, row, model, field, errors, options, index, siblings) {
     const changed = (key) => (row[key] !== undefined) && (!model || differs(row[key], model[key]));
     if (!stored || !model || changed("kind")) {
-        const fresh = defaultRule(String(row.kind || "bonus"), stored?.id ?? nextRuleId(siblings));
+        const id = stored?.id ?? nextRuleId(siblings);
+        const fresh = defaultRule(String(row.kind || "bonus"), id);
+        // A Trigger's condition is part of its data: the engine reads none at its root.
+        if (fresh.type === "Trigger")
+            return { ...fresh, data: defaultTriggerData(id, { label: options.label ?? null,
+                    condition: model?.whileReadOnly ? "" : String(model?.while ?? "") }) };
         if (stored?.predicate)
             fresh.predicate = clone(stored.predicate);
         return fresh;
     }
     if (model.kind === "other")
         return stored;
+    if (model.kind === "trigger")
+        return writeTrigger(stored, row, model, `${field}.${index}`, errors, options);
     const rule = clone(stored);
     rule.data = { ...(rule.data ?? {}) };
     // Rule data may also sit at the rule's root, where it wins; a written key lives in `data` only.
@@ -476,13 +493,23 @@ export function rowsToRules(submitted, stored, { field = "rules", ...options } =
     const ruleElements = foldRows(submitted, list, model, field, errors, options);
     return errors.length ? { changed: false, ruleElements: list, errors } : { changed: true, ruleElements, errors };
 }
-/** The list a path of aura indices points at: `[]` is the list itself, `[2]` the nested rules of its third rule. */
+/**
+ * The list a path of indices points at: `[]` is the list itself, `[2]` the nested rules of its third rule (an aura), and
+ * `[2, 0]` those of its third rule's first effect (a trigger).
+ */
 function nestedList(rules, path) {
     let list = rules;
-    for (const index of path) {
-        const rule = list[index];
+    for (let at = 0; at < path.length; at++) {
+        const rule = list[path[at]];
         if (!rule)
             return null;
+        if (rule.type === "Trigger") {
+            const effect = rule.data?.action?.effects?.[path[++at] ?? -1];
+            if (!effect)
+                return null;
+            list = (effect.ruleElements ??= []);
+            continue;
+        }
         rule.data ??= {};
         rule.data.ruleElements ??= [];
         list = rule.data.ruleElements;

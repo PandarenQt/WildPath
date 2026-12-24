@@ -84,7 +84,7 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
 - Quench covers a builder edit that keeps hidden data, a bad formula kept as a marked draft, a template on a blank
   Action, and no raw keys on the sheet.
 
-**Not yet (later phases):** trigger, summon, transform and choice editors.
+**Not yet (later phases):** summon, transform and choice editors. Triggers are rule rows ("The Trigger row").
 
 ## Third slice: rule rows (2026-10-14)
 
@@ -116,7 +116,7 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
   predicate shows as "set on the Advanced tab" and is kept.
 - **Overlay writing.** Only a changed field is written, into the rule's `data`; a copy of it at the rule's root,
   which would win, is removed. Rows match stored rules by position.
-  - A rule no row can show (`Trigger`, `ResourceCap`, `RollOutcome`) stays read-only.
+  - A rule no row can show (`ResourceCap`, `RollOutcome`, a `Trigger` at a moment the row does not offer) stays read-only.
   - So do domains outside the list and amounts outside the formula grammar.
   - Node proves an unchanged form gives back every condition's rules.
 - **Issues.** A list shows each rule's problem: its shape, an unknown type, or what its handler refuses when tried
@@ -129,6 +129,32 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
   1 round, ends at turn start). Using it raised the caster's AC by 5.
 - Quench covers adding a row and editing its amount on the Rules tab (the owner's AC follows), and editing and
   saving an effect's rows.
+
+## The Trigger row (2026-12-24)
+
+A `Trigger` RuleElement is a rule row (`module/helpers/trigger-builder.mts`), in the same three places as the others.
+A new one starts as "when you hit, 1d6 fire damage to the target".
+
+- **When:** you hit, you score a Critical Hit, you are hit, a creature damages you, you take damage (of chosen types),
+  your turn starts or ends, you roll Initiative, you finish a rest, you die, a pool of yours is emptied, every N rounds,
+  minutes, hours or days; and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.
+- **Only if:** the "while" select. A reaction can test only a status of its own (`whileStatus`).
+- **Ask first**, or always. **Once a turn** is offered on the attack and damage reactions, the only ones that read it.
+- **Costs:** a pool's id and an amount. **Who:** the other creature, you, or others or enemies within a radius.
+- **Then:** a save (ability, DC, half or none), damage, healing or temporary Hit Points, and conditions or named effects
+  with a duration. This is the inline `data.action`, read and written by the Action Builder's own functions.
+- **Uses this Action itself:** on an Action Item, a reaction without an inline Action. The row then edits only its timing.
+
+The timing is rebuilt whole when one of its fields changes, so a Trigger with a timing part the row does not know shows
+its timing read-only; its outcome can still be edited. An unchanged form writes nothing.
+
+**No row, because the engine has no such event for the holder:** a creature dying near you. **No row yet:** dropping to
+0 Hit Points (`zero-hp` runs no Action), a declared or completed Action, damage about to be applied, another creature's
+turn, "allies within", a picked creature. They stay read-only and are kept.
+
+**Evidence:** `test/trigger-builder.test.mjs` offers a built row through the reaction provider and the automation
+dispatcher, and round-trips every SRD rule list. Over the SRD items' rule lists, those with a bare `Trigger` gap went
+from 256 to 55 of 1,793. Not checked in a running Foundry.
 
 ## Fourth slice: Test tab, spell slots and more templates (2026-10-14)
 
@@ -197,7 +223,8 @@ Every converted effect should be one a GM could build again in the item sheet's 
 Advanced JSON. Two reporters name what they cannot show or edit:
 - `builderGaps(definition)` (action-builder.mts), as dotted parts: `costs.anyOf`, `attack.weapon`,
   `effects.ruleElements.ArmorClass`.
-- `ruleGaps(ruleElements)` (rule-builder.mts): a rule type with no row (`Trigger`), or a part of one (`RollMode.domains`).
+- `ruleGaps(ruleElements)` (rule-builder.mts): a rule type with no row, or a part of one (`RollMode.domains`).
+  A bare `Trigger` is one whose moment has no row; `Trigger.<part>` is a part of a shown one.
 - The data model's defaults (an empty `slug`, `category: "action"`) are not gaps.
 
 The item sheet's "Also set, edited on the Advanced tab" line lists `builderGaps`, in plain words where the language

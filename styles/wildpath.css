@@ -697,6 +697,7 @@
 .wildpath .builder-issues .warning { color: var(--wp-warning); }
 .wildpath .field-error { flex-basis: 100%; font-size: 0.8rem; }
 .wildpath [aria-invalid="true"] { outline: 2px solid var(--wp-danger); }
+.wildpath .builder :is(.trigger-head, .trigger-then) { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: center; gap: 4px; }
 .wildpath .builder :is(.aura-rules, .effect-rules) { flex-basis: 100%; margin-left: 1.5em; padding-left: 6px; border-left: 1px solid var(--wp-border-strong); }
 .wildpath .builder details.advanced { margin-top: 8px; }
 

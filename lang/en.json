@@ -1013,7 +1013,59 @@
         "extraDamage": "Extra damage on a hit",
         "abilityScore": "An ability score",
         "forbid": "Can't use",
-        "aura": "An aura"
+        "aura": "An aura",
+        "trigger": "Something happens when..."
+      },
+      "Trigger": {
+        "WhenLabel": "When",
+        "When": {
+          "hit": "you hit with an attack",
+          "critical": "you score a Critical Hit",
+          "struck": "an attack hits you",
+          "damagedBy": "another creature damages you",
+          "damaged": "you take damage",
+          "turnStart": "your turn starts",
+          "turnEnd": "your turn ends",
+          "initiative": "you roll Initiative",
+          "shortRest": "you finish a Short Rest",
+          "longRest": "you finish a Long Rest",
+          "anyRest": "you finish a Short or Long Rest",
+          "dies": "you die",
+          "poolEmpty": "a pool of yours is emptied:",
+          "ended": "this effect ends",
+          "every": "time passes: every"
+        },
+        "AttackLabel": "Kind of attack",
+        "Attack": {
+          "Any": "any attack",
+          "melee": "a melee attack",
+          "ranged": "a ranged attack",
+          "weapon": "a weapon attack",
+          "spell": "a spell attack"
+        },
+        "AnyType": "any",
+        "EveryLabel": "How often",
+        "If": "If",
+        "AskFirst": "Ask first",
+        "Own": "Uses this Action itself",
+        "Ask": "Use it?",
+        "Use": "Use it",
+        "Cost": "Spends",
+        "CostExample": "nothing",
+        "CostHint": "The id of a resource pool, or reaction. Leave it empty to spend nothing.",
+        "WhoLabel": "It affects",
+        "Who": {
+          "target": "the creature hit",
+          "attacker": "that creature",
+          "owner": "you",
+          "others": "each other creature",
+          "enemies": "each enemy"
+        },
+        "Within": "Within (ft)",
+        "NoSave": "none",
+        "NoEffect": "none",
+        "HeadReadOnly": "Its timing has more set on the Advanced tab, so edit it there.",
+        "Partial": "Some of this is set on the Advanced tab only."
       },
       "Mode": {
         "advantage": "Advantage",
