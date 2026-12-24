@@ -1,4 +1,4 @@
-import {conditionsOf, creatureTypesOf, damageTypesOf, abilityOf, diceOf, sentencesOf, skillOf, W} from "./parse.mjs";
+import {conditionsOf, creatureTypesOf, damageTypesOf, abilityOf, diceOf, isItself, sentencesOf, skillOf, W} from "./parse.mjs";
 import {LANGUAGES} from "../../../module/helpers/level-up.mjs";
 
 /**
@@ -279,15 +279,18 @@ const aura = {
 /** What reads one part on its own; `aura` and `several` read parts with these. */
 const SINGLE = [defenses, rollModes, movement, bonuses, abilityScore, senses, terrain, light, attackedModes, hitPoints, holderAttacks, ownDamage, ownBonus];
 
-/** An item's whole text, its own words. */
-const textOf = context => String(context?.items?.[0]?.system?.description ?? "").replace(/<[^>]*>/g, " ").replace(/[’]/g, "'");
+/** An item's whole text, its own words, its flavour left out. */
+const textOf = context => String(context?.items?.[0]?.system?.description ?? "").replace(/<(?:strong|b)>(?:<[^>]*>|\s)*Flavou?r\b.*$/is, "").replace(/<[^>]*>/g, " ").replace(/[’]/g, "'");
+/** The whole item works only sometimes: "The cloak doesn't work underwater", "Its magic is dormant by day". */
+const WORKS_NOT = /(?:^\s*|[.!?]\s+|However, )(?:It|Its magic|(?:[Tt]his|[Tt]he) (?!property|effect|benefit|spell)[\w'-]+(?: magic)?) (?:(?:doesn't|does not|only|no longer|never|can't|cannot) (?:work|function)s?|(?:stops|ceases to) (?:work|function)(?:ing)?|(?:works|functions) only|has no (?:power|magic)|is (?:inert|dormant|powerless|suppressed)|sleeps)\b/;
 /** Another sentence takes the benefit away again: what gives it reads as if it were always had. */
 const TAKEN_BACK = /\byou (?:don't|do not|can't|no longer|lose) (?:gain |have |get |benefit from )?(?:this|these|the|that) (?:benefits?|bonus|effects?|propert(?:y|ies))\b/i;
 
 const HOLDING = "(?:attuned to|wearing|holding|carrying|wielding)";
 /** Being worn, held, attuned or on its holder's person, however it is said: what its gear's rules ask for already. */
-const HELD = new RegExp(`^(?:while|as long as) (?:(?:you(?:'re| are) )?${HOLDING} ${W.THING}(?:,? and ${HOLDING} (?:it|them|${W.THING}))?|${W.THING} (?:is|are) (?:on your person|worn|held)),? (?=(?:you|your)\\b)`, "i");
+const HELD = new RegExp(`^(?:while|as long as) (?:(?:you(?:'re| are) )?${HOLDING} ${W.THING}(?:,? and ${HOLDING} (?:it|them))?|${W.THING} (?:is|are) (?:on your person|worn|held)),? (?=(?:you|your)\\b)`, "i");
 const HELD_INSIDE = new RegExp(` while (?:you(?:'re| are)? )?(?:${HOLDING}|wear|hold|carry|wield) ${W.THING}(?=,|\\.|$| in addition to| as well as | and (?:you|have|gain|are|can|can't)\\b)`, "i");
+const unheld = (text, name) => [HELD, HELD_INSIDE].reduce((left, pattern) => left.replace(pattern, said => (isItself(said.replace(/,? (?:and \w+ (?:it|them)|(?:is|are) (?:on your person|worn|held))\W*$/i, ""), name) ? "" : said)), text);
 /** Situations a rule's predicate can tell, with the rules that see it there. */
 const ROLLED = ({type, data}) => ["RollMode", "GrantResistance", "GrantImmunity", "ConditionImmunity"].includes(type) || ((type === "Modifier") && data.domains.every(domain => IN_AURA.test(domain)));
 const SITUATIONS = [
@@ -318,9 +321,11 @@ const ofRarity = (text, rarity) => text.replace(new RegExp(`${BY_RARITY}(?:(?:,?
 const SECOND = "\\+\\d|advantage on|disadvantage on|resistance to|immunity to|vulnerability to|darkvision|blindsight|tremorsense|truesight";
 const JOINT = new RegExp(`(?:,? (?:and|as well as) |, )(?=(?:you|your|it|they|have|gain|are|can(?! hover)|can't|when(?:ever)?|the first time|any|targets|creatures)\\b|(?:an? )?(?:${SECOND}))`, "i");
 /** A part not read may only be named when it says nothing about the others: no limit, or an event of its own. */
-const LIMITED = /\b(?:if|while|when(?:ever)?|until|for (?:up to )?(?:\d|one)|unless|during|as long as|once|only|provided|except|but|instead|otherwise|suppressed|no longer|ends?|lose|benefits?|becomes?|doubled|maximized)\b/i;
-/** ... and a later sentence may speak of the one before it. */
-const REFERS = /\b(?:bonus|extra|increases?|doesn't|don't|can't)\b/i;
+const LIMITED = /\b(?:if|while|when(?:ever)?|until|for (?:up to )?(?:\d|one)|unless|during|as long as|once|only|provided|except|but|instead|otherwise|suppressed|no longer|ends?|lose|benefits?|becomes?|doubled|maximized)\b|,? both\b|, each\b|\b(?:(?<!daily )at (?:night|day|dawn|dusk|noon|midnight|sea)|by (?:day|night)|between|in (?:dim|bright|sun|moon|star|day|dark|total|direct|the)\w*)\b/i;
+/** ... nor may a benefit in words of its own be one, unless they say what its roll or its danger is: "A and B in the rain" may mean both. */
+const OWN_WORDS = /^(?:against|as a result of|from|made|that)\b/i;
+/** A later sentence speaks of the ones before it, unless it is known not to. */
+const HARMLESS = /^(?:this|the) (?:armor|shield) (?:doesn't|does not) impose disadvantage on Dexterity \(Stealth\) checks$/i;
 const EVENT = /^(?:when(?:ever)?|the first time)\b/i;
 /** A sentence's parts; what follows an event is that event's, however many verbs it has. */
 function partsOf(sentence) {
@@ -331,7 +336,7 @@ function partsOf(sentence) {
 const several = {
   id: "several",
   read(clause, context) {
-    const said = ofRarity(clause.text.replace(/\.$/, "").replace(HELD, "").replace(HELD_INSIDE, ""), context?.items?.[0]?.flags?.wildpath?.rarity)
+    const said = ofRarity(unheld(clause.text.replace(/\.$/, ""), context?.name), context?.items?.[0]?.flags?.wildpath?.rarity)
       .replace(/(?:\. This bonus is|,?) in addition to the (?:shield|armor)'s normal (?:bonus to )?AC\b/i, "").replace(/\b(you)'re\b/gi, "$1 are").replace(/, which (?:also )?(?=(deals|has|is|deal|have|are)\b)/gi, (_, verb) => `, and ${/s$/i.test(verb) ? "it" : "they"} `);
     const {text, predicate, sees, alone} = situated(said);
     const [first, ...later] = sentencesOf(text).map(sentence => sentence.replace(/\.$/, ""));
@@ -339,11 +344,13 @@ const several = {
     if ( predicate && (later.length || (alone && (joined.length > 1))) ) return null;
     const parts = [...joined.map((part, index) => (!index || /^(?:you|your|it|they|when(?:ever)?|the first time|any|targets|creatures)\b/i.test(part)) ? part
       : `you ${/^(?:have|gain|are|can|can't)\b/i.test(part) ? "" : "have "}${part}`), ...later];
-    const read = parts.map(part => SINGLE.concat(aura).map(reader => reader.read({...clause, text: part}, context)).find(Boolean) ?? null);
+    const one = part => SINGLE.concat(aura).map(reader => reader.read({...clause, text: part}, context)).find(Boolean) ?? null;
+    const read = parts.map(one);
     // The first part carries any condition of the sentence: unread, none of it is.
     if ( !read[0] ) return null;
     const left = parts.filter((_, index) => !read[index]);
-    if ( left.some(part => later.includes(part) ? (LIMITED.test(part) || REFERS.test(part)) : (LIMITED.test(part) && !EVENT.test(part))) ) return null;
+    const qualified = part => { const said = part.split(" "); return said.some((word, index) => index && !OWN_WORDS.test(word === "as" ? said.slice(index).join(" ") : word) && one(said.slice(0, index).join(" ").replace(/,$/, ""))); };
+    if ( left.some(part => later.includes(part) ? !HARMLESS.test(part) : (!EVENT.test(part) && (LIMITED.test(part) || qualified(part)))) ) return null;
     const given = key => read.flatMap(pieces => pieces?.[key] ?? []);
     if ( predicate && (given("attackRules").length || !given("ruleElements").every(entry => sees(entry) && !entry.predicate)) ) return null;
     return {ruleElements: given("ruleElements").map(entry => (predicate ? {...entry, predicate: structuredClone(predicate)} : entry)),
@@ -352,18 +359,22 @@ const several = {
 };
 
 /**
- * Whether the item's converted data has a Modifier on the same roll that says something else (another value, or only in a
- * situation): one beside it would count twice, one left out would be lost. A Shield's AC holds its own 2.
+ * Whether the item's converted data has a Modifier on the same roll, or a Speed or sense of the same kind, that says something
+ * else (another value, only in a situation, no hovering): one beside it would count twice, one left out would be lost. A
+ * Shield's AC holds its own 2.
  */
 function clashes({ruleElements=[], attackRules=[]}, context) {
   const usual = /\bshield's normal\b/i.test(textOf(context)) ? 2 : 0;
   const against = (given, held) => given.some(({type, data, predicate}) => (type === "Modifier") && held.some(own => (own.type === "Modifier") && own.data.domains?.some(domain => data.domains.includes(domain))
     && ((own.data.value !== data.value + (data.domains.includes("defense.ac") ? usual : 0)) || (JSON.stringify(own.predicate ?? null) !== JSON.stringify(predicate ?? null)))));
+  const kindOf = ({mode, sense}) => mode ?? sense;
+  if ( ruleElements.some(({type, data}) => ["GrantMovement", "GrantSense"].includes(type) && (context?.gear?.system.ruleElements ?? []).some(own => (own.type === type) && (kindOf(own.data) === kindOf(data))
+    && Object.entries(data).some(([key, value]) => JSON.stringify(own.data[key]) !== JSON.stringify(value)))) ) return true;
   return against(ruleElements, context?.gear?.system.ruleElements ?? []) || against(attackRules, (context?.attacks ?? []).flatMap(item => item.system.ruleElements ?? []));
 }
 
 export const PASSIVE_READERS = [...SINGLE, aura, several].map(({id, read}) => ({id, read(clause, context) {
-  if ( TAKEN_BACK.test(textOf(context)) ) return null;
+  if ( TAKEN_BACK.test(textOf(context)) || WORKS_NOT.test(textOf(context)) ) return null;
   const pieces = read(clause, context);
   // A use's effect stands beside what its item gives.
   return (pieces && !clause.outcome && clashes(pieces, context)) ? null : pieces;

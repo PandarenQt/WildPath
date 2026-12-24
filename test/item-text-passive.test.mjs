@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
-import {READERS} from "../scripts/content/item-text.mjs";
+import {READERS, readItemText} from "../scripts/content/item-text.mjs";
 
 // Made-up sentences and items.
 const attack = (damage=[]) => ({type: "action", system: {ruleElements: [], definition: {attack: {type: "melee", statistic: "weapon"},
@@ -20,6 +20,43 @@ function read(text, {held=[], attacks=[], description=text, rarity=null, ...clau
 }
 const rules = (text, options) => (read(text, options)?.ruleElements ?? []).map(({type, data, predicate}) => [type, data, ...(predicate ? [predicate] : [])]);
 const bonus = (domains, value) => ["Modifier", {domains, modifierType: "untyped", value}];
+
+/** The rules and the by-hand notes a whole text gives its gear. */
+function whole(text, {name="Test Cloak", held=[]}={}) {
+  const gear = {_id: "gear000000000000", type: "gear", name, system: {description: `<p>${text}</p>`, ruleElements: structuredClone(held)}, flags: {wildpath: {conversion: {notes: []}}}};
+  readItemText({_id: "gear000000000000", name, type: "equipment", system: {}}, {ok: true, items: [gear], notes: []});
+  return {given: gear.system.ruleElements.slice(held.length).map(({type}) => type), notes: gear.flags.wildpath.conversion.notes};
+}
+
+test("a wearing is the item's own, not a state, a part or a second thing", () => {
+  for ( const thing of ["it", "this cloak", "the magic cloak", "the black garment", "the Vesper", "this armor"] ) {
+    assert.deepEqual(whole(`While wearing ${thing}, you have resistance to cold damage.`, {name: "Vesper"}).given, ["GrantResistance"], thing);
+  }
+  for ( const text of ["While holding the joined halves, you have resistance to cold damage.", "While wearing the unlit crown, you have resistance to cold damage.",
+    "While holding the joined halves, you gain the following benefits:</p><ul><li>You have resistance to cold damage.</li></ul><p>",
+    "While wearing this cloak and holding the paired sword, you have resistance to cold damage.", "You have resistance to cold damage while wearing the hood up, and a +1 bonus to AC."] ) assert.deepEqual(whole(text), {given: [], notes: []}, text);
+  assert.deepEqual(whole("While wearing this cloak and holding it, you have resistance to cold damage.").given, ["GrantResistance"]);
+});
+
+test("a later sentence that takes a benefit back stays with it, whatever its words", () => {
+  for ( const text of ["You gain a +1 bonus to AC. However, the cloak doesn't work underwater.", "You have resistance to cold damage. You gain a +1 bonus to AC. The cloak doesn't function underwater.",
+    "You have a climbing speed of 30 feet. You can climb ceilings. However, the cloak doesn't let you climb glass.", "You gain a flying speed of 30 feet. You can hover up to 10 feet off the ground in this way.",
+    "You have resistance to cold damage. This property has no power in moonlight.", "You have resistance to cold damage. A singer must hum for its magic to work.",
+    "You have resistance to cold damage. Only a singer gets the resistance."] ) assert.deepEqual(whole(text), {given: [], notes: []}, text);
+  assert.deepEqual(whole("You gain a +1 bonus to AC. This armor doesn't impose disadvantage on Dexterity (Stealth) checks."),
+    {given: ["Modifier"], notes: ["text: This armor doesn't impose disadvantage on Dexterity (Stealth) checks (by hand)"]});
+});
+
+test("words after a last benefit may be about them all; a part left is noted", () => {
+  for ( const end of [", both at night", " at night", " in dim light", " on a ship"] ) assert.equal(read(`you gain a +1 bonus to AC and resistance to cold damage${end}`), null, end);
+  assert.deepEqual(whole("You gain a +1 bonus to AC, and advantage on saving throws against disease."), {given: ["Modifier"], notes: ["text: you have advantage on saving throws against disease (by hand)"]});
+});
+
+test("a Speed the item's data has otherwise is left by hand", () => {
+  const fly = [{schemaVersion: 1, id: "own", type: "GrantMovement", data: {mode: "fly", distance: 30}}];
+  assert.deepEqual(whole("You gain a flying speed of 30 feet and can hover.", {held: fly}), {given: [], notes: []});
+  assert.equal(read("you gain a flying speed of 30 feet", {held: fly}).ruleElements.length, 1);
+});
 
 test("a bonus names the rolls of its list, each with its own noun", () => {
   for ( const [text, ...domains] of [

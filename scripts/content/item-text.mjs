@@ -3,7 +3,7 @@ import {ruleIssues} from "../../module/helpers/rule-builder.mjs";
 import {gearOf, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
 import {nameKey} from "./saddlebag-to-dnd5e.mjs";
 import {ACTIVATED_READERS} from "./item-text/activated.mjs";
-import {activationOf, chargesOf, diceOf, plain, sentencesOf, useLimitOf, W} from "./item-text/parse.mjs";
+import {activationOf, chargesOf, diceOf, isItself, plain, sentencesOf, useLimitOf, W} from "./item-text/parse.mjs";
 import {PASSIVE_READERS} from "./item-text/passive.mjs";
 import {TRIGGERED_READERS} from "./item-text/triggered.mjs";
 
@@ -29,10 +29,17 @@ const WORN = `(?:while|when|as long as) (?:you(?:'re| are)? )?${WEARING}(?: (?:o
 const WORN_FIRST = new RegExp(`^(?:In addition, |Additionally, |Also, )?(?:${WORN}, )?`, "i");
 const WORN_LAST = new RegExp(` ${WORN}$`, "i");
 const WORN_INSIDE = new RegExp(` ${WORN}(?=[,.]| to | you )`, "i");
+const WORN_ANY = new RegExp(`${WORN}(?=[,.:]| to | and | you |$)`, "i");
+/** A text without its wearing, which stays when what is worn isn't simply the item. */
+const unworn = (text, name, ...patterns) => patterns.reduce((left, pattern) => left.replace(pattern, said => ((!WORN_ANY.test(said) || isItself(said, name)) ? "" : said)), text);
 /** What limits a whole sentence: one with it is never cut into parts. */
 const LIMITS = /\b(?:if|while|when(?:ever)?|until|for (?:up to )?\d|unless|during|as long as|once|only|provided|except|against (?:a|an|the|that|this)\b|this|that|those|these|instead|chosen|choose|choice|equal to)\b/i;
 /** A sentence about the one before it: never read alone, nor the one before it without it. */
-const CONTINUES = /^(?:Th(?:is|ese|at|ose|ey|en)\b|It(?:s|'s)?\b|Otherwise|However|If you do\b|When(?:ever)? you do\b|You (?:lose|can't|must|choose|then)\b|On an? |Each |For the duration|During |At the end|The (?:benefit|effect|bonus|property|duration|damage|target|creature|DC)s?\b|Any |A |An )/;
+const CONTINUES = /^(?:Th(?:is|ese|at|ose|ey|en)\b|It(?:s|'s)?\b|Otherwise|However|If you do\b|When(?:ever)? you do\b|You (?:lose|can't|must|choose|then)\b|On an? |Each |For the duration|During |Only |At the end|The (?:benefit|effect|bonus|property|duration|damage|target|creature|DC)s?\b|Any |A |An )/;
+/** What takes the sentence before it back, in whatever words: it stays with it, for its readers to refuse. */
+const DENIES = /\b(?:however|no|not|never|nor|loses?)\b|n't\b/i;
+/** What speaks of every benefit its paragraph gave so far, not only of the last. */
+const REACHES_BACK = /^However\b|^You (?:can|can't|cannot|must)\b.*\bin this way\b/i;
 const HAPPENS = /^(?:In addition, |Additionally, |Also, )?(?:(?:when(?:ever)?|each time|the first time|once (?:on|per|each|a)\b|at the (?:start|end) of|immediately after)\b|if you (?:hit|roll|take|make|move|reduce|score|miss|fail|succeed|are)\b)/i;
 const WHEN_WORN = new RegExp(`^(?:In addition, |Additionally, |Also, )?when ${WEARING} `, "i");
 const LASTING = /\b(?:for (?:up to )?(?:\d+|one) |until\b|transform|duration|becomes?\b|activate|ignite|command word)/i;
@@ -68,9 +75,9 @@ function unjoined(sentence) {
  * - passive: one part of a sentence, "you" its subject, the wearing left out ("you have resistance to cold damage").
  * - triggered: what happens and what follows (`said`: without the wearing), with `cost` (its "reaction" or "bonus-action") and `charges` when its words say so.
  * - activated: a use, with `cost`, `charges`, `limit` and `outcome`, its words after them; no `outcome` when they can't be told apart.
- * `covered`: whether a sentence is told by the item's converted data already.
+ * `covered`: whether a sentence is told by the item's converted data already. `name`: the item's.
  */
-export function clausesOf(html, {covered=() => false}={}) {
+export function clausesOf(html, {covered=() => false, name=""}={}) {
   const clauses = [];
   const chosen = /\bchoose one of the following\b|\bdepends? on (?:where|which|how)\b/i.test(plain(html));
   for ( const {property, lines} of propertiesOf(html) ) {
@@ -84,17 +91,25 @@ export function clausesOf(html, {covered=() => false}={}) {
       current = {property, kind, text, offered: offered && ((kind !== "passive") || worn), ...data}; clauses.push(current);
     };
     for ( const {text: line, list} of lines ) {
+      const from = clauses.length;
       if ( benefits && !list && !/^You (?:have|gain|are|can)\b|^Your\b/.test(line) ) benefits = false;
       for ( const sentence of sentencesOf(line).flatMap(unjoined) ) {
-        if ( new RegExp(`^(?:${WORN}, )?you (?:gain|have) the following (?:benefits|properties|effects|traits):$`, "i").test(sentence) && (!property || new RegExp(WORN, "i").test(sentence)) ) { benefits = true; current = null; continue; }
+        if ( new RegExp(`^(?:${WORN}, )?you (?:gain|have) the following (?:benefits|properties|effects|traits):$`, "i").test(sentence) && (!property || new RegExp(WORN, "i").test(sentence))
+          && (!WORN_ANY.test(sentence) || isItself(WORN_ANY.exec(sentence)[0], name)) ) { benefits = true; current = null; continue; }
         if ( /:$/.test(sentence) ) headed = true;
         if ( (list || headed) && current && !benefits ) { current.text += ` ${sentence}`; current.listed = true; continue; }
-        if ( covered(sentence) || !MECHANICAL.test(sentence) ) continue;
+        if ( covered(sentence) || (!MECHANICAL.test(sentence) && !(current && CONTINUES.test(sentence) && DENIES.test(sentence))) ) continue;
         const limit = LIMIT_SENTENCE.test(sentence) ? useLimitOf(sentence) : null;
         if ( limit && current && (current.kind !== "passive") && !current.limit ) { current.limit = limit; continue; }
         const used = activationOf(sentence);
         const happens = HAPPENS.test(sentence) && !WHEN_WORN.test(sentence) && !/^When(?:ever)? (?:you do|this|that|it)\b/i.test(sentence);
         const inUse = current && (current.kind !== "passive");
+        if ( current && !inUse && !used && !happens && REACHES_BACK.test(sentence) ) {
+          while ( (clauses.length > from + 1) && (clauses.at(-2).kind === "passive") ) { const {text} = clauses.pop(); clauses.at(-1).text += ` ${text}`; }
+          current = clauses.at(-1);
+          current.text += ` ${sentence}`;
+          continue;
+        }
         // What follows a lasting use may hold only while it lasts, so it stays with it.
         const bound = (current?.kind === "activated") && LASTING.test(current.text);
         const apart = APART.test(sentence) || new RegExp(`^${WORN}, `, "i").test(sentence);
@@ -105,16 +120,16 @@ export function clausesOf(html, {covered=() => false}={}) {
       }
     }
   }
-  return clauses.flatMap(clause => ((clause.kind === "passive") ? partsOf(clause) : [(clause.kind === "activated") ? withOutcome(clause)
-    : {...clause, said: clause.text.replace(WORN_FIRST, "").replace(WORN_INSIDE, "")}]));
+  return clauses.flatMap(clause => ((clause.kind === "passive") ? partsOf(clause, name) : [(clause.kind === "activated") ? withOutcome(clause, name)
+    : {...clause, said: unworn(clause.text, name, WORN_FIRST, WORN_INSIDE)}]));
 }
 
 /** A passive sentence as its parts, each with "you" its subject; whole when anything limits it. */
-function partsOf(clause) {
-  const text = clause.text.replace(/\.$/, "").replace(WORN_FIRST, "").replace(WORN_LAST, "");
+function partsOf(clause, name) {
+  const text = unworn(clause.text.replace(/\.$/, ""), name, WORN_FIRST, WORN_LAST);
   const own = text.replace(/^You\b/, "you");
   if ( !/^you /.test(own) || LIMITS.test(own) || /\. /.test(own) ) return [{...clause, text: own}];
-  return own.split(/,? and (?=you )|, (?=you )|,? and (?=(?:have|gain|are|can|can't|know|ignore) )/).map(part => ({...clause, text: /^you /.test(part) ? part : `you ${part}`}));
+  return own.split(/,? and (?=you )|, (?=you )|,? and (?=(?:have|gain|are|can(?! hover\b)|can't|know|ignore) )/).map(part => ({...clause, text: /^you /.test(part) ? part : `you ${part}`}));
 }
 
 const COST = "(?:magic action|bonus action|action)";
@@ -122,11 +137,11 @@ const SPEND = "expend(?:ing)? [^.,]{1,50}?charges?";
 const USED = new RegExp(`^(?:In addition, |Additionally, |Alternatively, )?(?:${WORN}, )?(?:you can (?:use|take) an? ${COST}(?: ${WORN})?|as an? ${COST}(?: ${WORN})?, you can|you can(?= ${SPEND} as an? ${COST}))`
   + `(?:(?: (?:to|and))? ${SPEND}(?: as an? ${COST})?)?(?: (?:to|and))?(?: speak (?:its|the [\\w' ]{1,30}?) command word,?(?: (?:to|and|causing it to))?)? (?=\\S)`, "i");
 /** An activated clause with its `outcome`: the words after its cost, its charges and its command word. Variable charges give `scaled` instead. */
-function withOutcome(clause) {
-  const lead = USED.exec(clause.text)?.[0];
-  if ( !lead ) return clause;
+function withOutcome(clause, name) {
+  const lead = USED.exec(clause.text)?.[0], worn = WORN_ANY.exec(lead ?? "")?.[0];
+  if ( !lead || (worn && !isItself(worn, name)) ) return clause;
   const [first, ...more] = sentencesOf(clause.text.slice(lead.length));
-  const outcome = [first.replace(new RegExp(` ${WORN}(?=\\.$)`, "i"), ""), ...more].join(" ");
+  const outcome = [unworn(first, name, new RegExp(` ${WORN}(?=\\.$)`, "i")), ...more].join(" ");
   return {...clause, [(clause.charges?.more || clause.charges?.max) ? "scaled" : "outcome"]: outcome};
 }
 
@@ -222,7 +237,7 @@ export function readItemText(document, result) {
   // A template's enchantment gives what its weapon has; that weapon's attacks are not these Items'.
   const template = actions.some(item => item.system.definition.enchant);
   const attacks = template ? [] : actions.filter(item => (item.system.definition.attack?.statistic === "weapon"));
-  const clauses = clausesOf(teller.system.description, {covered: coveredBy(items)});
+  const clauses = clausesOf(teller.system.description, {covered: coveredBy(items), name: document.name});
   const picked = actionsFor(clauses, items);
   const pools = poolsOf(items), taken = new Set(items.flatMap(item => (item.system.ruleElements ?? []).map(rule => rule.id)));
   const ruled = (rules, suffix) => rules.map(rule => {
@@ -323,7 +338,7 @@ export function readItemText(document, result) {
   const unread = clauses.filter(clause => clause.state === "unread");
   const after = items.filter(item => item !== gear).flatMap(notesOf);
   const gone = note => BY_HAND.test(note) && before.includes(note) && !after.includes(note);
-  const added = [...after.filter(note => note.startsWith("text: ")),
+  const added = [...after.filter(note => note.startsWith("text: ")), ...clauses.filter(clause => clause.pieces?.rest).map(({pieces: {rest}}) => `text: ${rest.slice(0, 160)} (by hand)`),
     ...(unread.length ? [`text: also by hand: ${unread.map(({property, text}) => `${property ? `${property}: ` : ""}${text.slice(0, 80)}`).join(" | ")}`] : [])];
   const renoted = notes => [...new Set([...notes.filter(note => !gone(note)), ...added])];
   result.notes = renoted(result.notes ?? []);
