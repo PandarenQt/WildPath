@@ -243,8 +243,8 @@ rules), converted the same way; the books' own files name their install links.
 
 | Package | Items: automated / manual / features / gear | Creatures |
 | --- | --- | --- |
-| Book One | 1187 / 299 / 37 / 214 | 12 |
-| Book Two | 1233 / 430 / 41 / 366 | 24 |
+| Book One | 1197 / 291 / 37 / 220 | 12 |
+| Book Two | 1265 / 400 / 41 / 383 | 24 |
 
 - Their data uses activation types dnd5e doesn't have: an attack's "active" is read as an action and "bonus action" as a
   bonus action (`withKnownActivations`); any other "active" is noted for by hand.
@@ -278,8 +278,8 @@ node scripts/content/convert-dnd5e-module.mjs the-griffons-saddlebag-book-three-
 
 | Package | Items in the book | Items: automated / manual / features / gear |
 | --- | --- | --- |
-| Book Three | 479 | 635 / 418 / 2 / 337 |
-| Book Four | 458 | 508 / 345 / 2 / 326 |
+| Book Three | 479 | 635 / 418 / 2 / 340 |
+| Book Four | 458 | 508 / 345 / 2 / 330 |
 
 - `saddlebag-to-dnd5e.mjs` turns the books' set phrases into dnd5e activities: costs, charges and their recovery, uses
   until dawn, saves, areas, damage, spells cast, a weapon's bonus and extra damage. The whole text stays the description.
@@ -289,7 +289,7 @@ node scripts/content/convert-dnd5e-module.mjs the-griffons-saddlebag-book-three-
 - Passive effects are read only from sentences limited by nothing but wearing or holding the item.
 - Every name was checked against the book's own index. 54 items have no picture (30 and 24). The creatures these items
   summon are not in Part One, so those summons are by hand.
-- Read back with the Foundry CLI, not opened in Foundry yet.
+- All four books load in Foundry with no invalid document (2026-12-24).
 
 ### Common monster traits (G5)
 

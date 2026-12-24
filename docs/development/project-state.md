@@ -45,7 +45,12 @@
   a creature neither made it save nor stopped. Not covered: squeezing, vehicle Opportunity Attacks, a second GM client.
 - Tests after these fixes: every Node test passes (3,401 tests, 2 skipped); `mts-sync` passes once `npm run build` has run.
 - The Griffon's Saddlebag (2026-12-24): Books One and Two convert from the publisher's dnd5e modules, Three and Four from
-  PDFs of their magic items (`content-packs.md`). All four are local modules on this machine, not opened in Foundry yet.
+  PDFs of their magic items (`content-packs.md`). All four are local modules on this machine. Checked live (14.369, one
+  GM): all 6,477 documents load, none invalid, and five items were tried on a character. An on-hit extra damage offer has
+  only unit tests. Still by hand: 291 / 400 / 418 / 345 Actions (Books One to Four), the two vehicles, damage over time.
+- A weapon's lasting benefit was lost for every source, the SRD too; it is now gear (`content-packs.md`). This machine has
+  dnd5e 5.3.0: do **not** regenerate the SRD packs here, they come from 6.0.2.
+- Tests (2026-12-24, last run): 3,448 tests, 3,446 passed, 2 skipped, 0 failed; `npm run typecheck` clean.
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 
