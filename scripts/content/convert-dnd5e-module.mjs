@@ -5,6 +5,7 @@ import {contentStamp} from "./content-stamp.mjs";
 import {extractPack} from "@foundryvtt/foundryvtt-cli";
 import {spellListsOf, convertTable, PROGRESSION_TYPES, baseWeapons, censusNotes, creatureFormsOf, convertActor, convertFacility, convertItem, convertProgression, isSrd2024, legacyCreatureIds, mapGrantItems, nameIndex, scaleTables,
   withKnownActivations, withRedirects} from "./dnd5e-to-wildpath.mjs";
+import {readItemText} from "./item-text.mjs";
 import {readPack} from "./packs.mjs";
 import {withOwnTraits} from "./saddlebag-to-dnd5e.mjs";
 import {censusDocuments} from "../../module/helpers/conversion-notes.mjs";
@@ -105,7 +106,9 @@ const convertedIds = new Map();
 for ( const pack of manifest.packs ?? [] ) {
   for ( const document of documents(pack) ) {
     if ( (pack.type === "Item") && ["spell", "weapon", "feat", "equipment", "consumable", "tool", "loot", "container"].includes(document.type) ) {
-      const result = convertItem(document, {...options, pack: pack.name});
+      const converted = convertItem(document, {...options, pack: pack.name});
+      // What its own text says beyond its data, for an item the SRD run does not convert (item-text.mjs).
+      const result = isSrd2024(document) ? converted : readItemText(document, converted);
       items.push(...result.items);
       const gear = result.items.filter(item => item.type === "gear");
       convertedIds.set(document._id, (gear.length ? gear : result.items).map(item => item._id));

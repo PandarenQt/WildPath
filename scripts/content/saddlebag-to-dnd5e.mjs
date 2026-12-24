@@ -12,7 +12,7 @@ const DAMAGE = "acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poi
 const ABILITIES = {strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis", charisma: "cha"};
 const ABILITY = Object.keys(ABILITIES).map(name => name[0].toUpperCase() + name.slice(1)).join("|");
 const COUNTS = {a: 1, an: 1, one: 1, once: 1, two: 2, twice: 2, three: 3, four: 4, five: 5, six: 6};
-const count = word => COUNTS[String(word).toLowerCase()] ?? (Number(word) || null);
+export const count = word => COUNTS[String(word).toLowerCase()] ?? (Number(word) || null);
 
 /** The bases a type line's group means, by dnd5e's base item. */
 const LIGHT = ["padded", "leather", "studded"];
@@ -80,7 +80,7 @@ export function usesOf(text) {
 }
 
 /** How often a use's own words let it be used, when it spends no charge: "can't ... again until the next dawn". */
-function limitOf(text) {
+export function limitOf(text) {
   const times = /\bcan (?:be used|use (?:this|it)[^.]{0,40}?|do so|cast[^.]{0,60}?) (twice|(?:two|three|four|five|\d+) times)\b[^.]*\b(?:regains?|dawn|rest)\b/i.exec(text);
   const again = /\b(?:can(?:'|no)t|can't) (?:be (?:used|cast|activated)|do so|use|cast|benefit|perform|transform|speak)?[^.]{0,80}?\bagain until\b[^.]*?\b(dawn|dusk|short (?:or long )?rest|long rest)\b/i.exec(text);
   if ( !times && !again ) return null;
@@ -90,12 +90,12 @@ function limitOf(text) {
 }
 
 /** Where a new use starts in a paragraph, and what it costs. */
-const USE = /\b(?:(?:use|take|using|spend|spending|taking) (?:an?|your) (Magic action|bonus action|reaction|action)|as an? (?:separate )?(Magic action|bonus action|reaction|action)|(?:using|use) your (reaction|action))\b/i;
-const USED_BY_OTHERS = /\b(?:creature|target|it|they|ally|attacker|else|person|wearer|humanoid|anyone|foe|monster) (?:\w+ ){0,6}?(?:can |must |may )?(?:then )?(?:use|uses|take|takes)\b|\b(?:use|uses) (?:its|their) (?:re)?action\b/i;
-const costOf = match => { const kind = (match[1] ?? match[2] ?? match[3]).toLowerCase(); return /bonus/.test(kind) ? "bonus" : /reaction/.test(kind) ? "reaction" : "action"; };
+export const USE = /\b(?:(?:use|take|using|spend|spending|taking) (?:an?|your) (Magic action|bonus action|reaction|action)|as an? (?:separate )?(Magic action|bonus action|reaction|action)|(?:using|use) your (reaction|action))\b/i;
+export const USED_BY_OTHERS = /\b(?:creature|target|it|they|ally|attacker|else|person|wearer|humanoid|anyone|foe|monster) (?:\w+ ){0,6}?(?:can |must |may )?(?:then )?(?:use|uses|take|takes)\b|\b(?:use|uses) (?:its|their) (?:re)?action\b/i;
+export const costOf = match => { const kind = (match[1] ?? match[2] ?? match[3]).toLowerCase(); return /bonus/.test(kind) ? "bonus" : /reaction/.test(kind) ? "reaction" : "action"; };
 
 /** The charges a use's words spend: `{value, scaling}`, or null. */
-function chargesSpent(text) {
+export function chargesSpent(text) {
   const found = /\bexpend(?:s|ing)? (?:(up to) )?(\d+|an?|one|two|three|four|five|all|any number)( or more)?(?: of)?(?: (?:its|the|this|that|your)(?: [\w'-]+){0,4}?)?(?: remaining| expended)? charges?\b/i.exec(text);
   if ( !found ) return null;
   const value = count(found[2]);
@@ -108,7 +108,7 @@ const dice = text => { const [, number, denomination, bonus] = /(\d+)d(\d+)(?: ?
 const part = (roll, type) => ({...dice(roll), types: [type.toLowerCase()]});
 
 /** An area or a reach a use's words give, as a dnd5e target and range. */
-function reach(text) {
+export function reach(text) {
   const area = /\b(\d+)-foot(?:-radius|-wide)?,? (sphere|cone|cube|line|cylinder|radius|emanation)\b/i.exec(text) ?? /\b(\d+)-foot-(radius)\b/i.exec(text);
   const wide = /\b(\d+)-foot-wide,? (?:and )?(\d+)-foot-long line\b/i.exec(text) ?? /\b(\d+)-foot-wide line that's (\d+) feet long\b/i.exec(text);
   const long = /\bline that(?:'s| is) (\d+) feet long and (\d+) feet wide\b/i.exec(text) ?? /\b(\d+)-foot(?:-long)? line that(?:'s| is) (\d+) feet wide\b/i.exec(text)

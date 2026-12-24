@@ -291,6 +291,33 @@ node scripts/content/convert-dnd5e-module.mjs the-griffons-saddlebag-book-three-
   summon are not in Part One, so those summons are by hand.
 - All four books load in Foundry with no invalid document (2026-12-24).
 
+### Item text (2026-12-24)
+
+What an item's own sentences say beyond its converted data is read by `readItemText` (`scripts/content/item-text.mjs`),
+which `convert-dnd5e-module.mjs` runs on each item after `convertItem`. SRD documents never go through it.
+
+1. The text is cut into clauses by property (`clausesOf`): `passive` (had while worn or held), `triggered` (when
+   something happens) or `activated` (a use, with its cost, charges and limit). Flavour, curses and sentience, and what the
+   converted data tells already are not offered.
+2. Each clause goes to its family's readers in order (`item-text/passive.mjs`, `triggered.mjs`, `activated.mjs`): objects
+   `{id, read(clause, context)}` giving `null` or `{ruleElements?, attackRules?, trigger?, outcome?, rest?}`. Shared phrases
+   (dice, durations, saves, areas, charges) are in `item-text/parse.mjs`.
+3. What was read is folded in: rules on the gear (a weapon that gives its holder something becomes gear), triggers on the
+   gear, the weapon or the by-hand Action, an outcome in the by-hand Action the clause belongs to. That Action keeps its id,
+   costs and pools. Two that could be the one, or an invalid result, change nothing.
+4. The "not automated" note goes; `text: ... (by hand)` notes say what is left.
+
+**A wrong rule is worse than none.** A reader accounts for every condition, limit, duration and target restriction of its
+clause, names the words it leaves in `rest`, or refuses. It matches whole sentences and reads any item's text, never one
+item by name.
+
+```
+node scripts/content/item-text-census.mjs <converted module | JSON list | extracted folder>... [--show <reader id>] [--unread <passive|triggered|activated>] [--limit <n>] [--clauses]
+```
+
+counts the by-hand Actions before and after and the commonest unread clause shapes; `--show` prints what a reader read
+beside what it made of it. It works on a copy and writes nothing else. `test/item-text.test.mjs` uses made-up items.
+
 ### Common monster traits (G5)
 
 A feature is matched by its dnd5e identifier (or its name) and gets the rules of that trait:

@@ -97,7 +97,7 @@ function failedSaveOutcome(document, {onHit=false}={}) {
 }
 
 /** "until the end of its next turn" (its creature's own) or "... of the mummy's next turn" (its source's): a round to it. */
-function nextTurnDuration(text) {
+export function nextTurnDuration(text) {
   const bound = /\b(start|end) of (.+) next turn\b/iu.exec(text);
   if ( !bound ) return null;
   const own = /^(?:its|(?:the|that|each) (?:affected )?(?:target|creature))\b/iu.test(bound[2]);
@@ -1456,7 +1456,7 @@ function savesAs(document, activity, dc, ability) {
 }
 
 /** A natural 20 on the attack's first creature (Q84: a 20 on the d20, not any Critical Hit). */
-const NATURAL_20_HIT = Object.freeze({atLeast: {path: "event.data.attackResults.0.roll.die", value: 20}});
+export const NATURAL_20_HIT = Object.freeze({atLeast: {path: "event.data.attackResults.0.roll.die", value: 20}});
 
 /** W3's predicate and effects: its Hit Points after the damage, the type its sentence names, and Dead (on a failed save). */
 function destroyedRider(said) {
@@ -3020,7 +3020,7 @@ const SKILL_MAP = Object.freeze({acr: "acrobatics", ani: "animal-handling", arc:
   prf: "performance", per: "persuasion", rel: "religion", slt: "sleight-of-hand", ste: "stealth", sur: "survival"});
 
 /** dnd5e statuses WildPath has conditions for. */
-const CONDITION_MAP = Object.freeze(Object.fromEntries(["prone", "blinded", "restrained", "stunned", "unconscious", "poisoned",
+export const CONDITION_MAP = Object.freeze(Object.fromEntries(["prone", "blinded", "restrained", "stunned", "unconscious", "poisoned",
   "exhaustion", "charmed", "deafened", "silenced", "frightened", "grappled", "incapacitated", "invisible", "paralyzed", "petrified", "dead",
   "burning", "cursed", "ethereal", "coverHalf", "coverThreeQuarters", "coverTotal"]
   // Nature's Ward names the Poisoned condition "poison".
@@ -3302,7 +3302,7 @@ export function firstTargetWithin(text) {
 }
 
 /** Targeting and area; an unsupported shape leaves the targets to the user and is noted. */
-function targetingOf({activity, system, notes, level=0, scales={}}) {
+export function targetingOf({activity, system, notes, level=0, scales={}}) {
   const target = pick(activity, system, "target");
   const template = target.template ?? {};
   const affects = target.affects ?? {};
@@ -5535,18 +5535,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const gearId = (idTaken || items.some(item => item._id === document._id)) ? stableId(`${document._id}:gear`) : document._id;
     // Its training is its flag, no longer a note.
     dropTrainingNotes(document, allNotes);
-    items.unshift({_id: gearId, _key: `!items!${gearId}`, name: document.name, type: "gear", img,
-      system: {active: false, description, quantity: Math.max(0, Math.round(number(system.quantity) ?? 1)),
-        weight: number(system.weight?.value ?? system.weight) ?? 0, slot: "", ruleElements: [...armorRules(document, allNotes), ...(trait?.rules ?? []), ...passive],
-        attunement: (system.attunement === "required") ? "required" : "", armor: (document.type === "equipment" ? armorKind(system) : null) ?? "",
-        // Its price in gold, and its rarity (crafting it).
-        price: priceInGold(system.price), ...(system.rarity ? {rarity: system.rarity} : {}),
-        // What it looks like before it is identified (dnd5e's own), for its GM to hand out unidentified.
-        ...(system.unidentified?.name ? {unidentified: {name: system.unidentified.name, description: system.unidentified.description ?? ""}} : {})},
+    items.unshift(gearOf(document, {id: gearId, img, description, source, notes: allNotes, ruleElements: [...armorRules(document, allNotes), ...(trait?.rules ?? []), ...passive],
       // Its Actions come with it when it is added to a creature (WildPathItem); not a capturing object's, its GM's to set
       // on its own Token, which would otherwise trap all around whoever carries it.
-      flags: {wildpath: {source, conversion: {notes: [...new Set(allNotes)]}, ...((items.length && !capturing) ? {grants: items.map(item => item._id)} : {}),
-        ...(trainingKeys(document).length ? {training: trainingKeys(document)} : {})}}});
+      grants: capturing ? [] : items.map(item => item._id)}));
   }
   // Halfling Luck: its dnd5e flag is its test offer.
   if ( (document.effects ?? []).some(effect => effectChanges(effect)
@@ -5763,6 +5755,21 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   if ( !creature ) moveThenAttack(items, allNotes, {self: [document.name, ...[...String(document.system?.description?.value ?? "")
     .matchAll(/\[\[lookup @name[^\]]*\]\]\{([^}]+)\}/giu)].map(match => match[1])]});
   return {ok: true, items, notes: [...new Set(allNotes)], castNotes: [...new Set(castNotes)]};
+}
+
+/** The gear Item a dnd5e document becomes: what its owner equips, with its rules and the Actions (`grants`, ids) it brings. */
+export function gearOf(document, {id, img, description, source, notes=[], ruleElements=[], grants=[]}) {
+  const {system} = document;
+  return {_id: id, _key: `!items!${id}`, name: document.name, type: "gear", img,
+    system: {active: false, description, quantity: Math.max(0, Math.round(number(system.quantity) ?? 1)),
+      weight: number(system.weight?.value ?? system.weight) ?? 0, slot: "", ruleElements,
+      attunement: (system.attunement === "required") ? "required" : "", armor: (document.type === "equipment" ? armorKind(system) : null) ?? "",
+      // Its price in gold, and its rarity (crafting it).
+      price: priceInGold(system.price), ...(system.rarity ? {rarity: system.rarity} : {}),
+      // What it looks like before it is identified (dnd5e's own), for its GM to hand out unidentified.
+      ...(system.unidentified?.name ? {unidentified: {name: system.unidentified.name, description: system.unidentified.description ?? ""}} : {})},
+    flags: {wildpath: {source, conversion: {notes: [...new Set(notes)]}, ...(grants.length ? {grants} : {}),
+      ...(trainingKeys(document).length ? {training: trainingKeys(document)} : {})}}};
 }
 
 /**
@@ -8127,9 +8134,9 @@ const WHILE_IN = /\b(?:while (?:with)?in|halved (?:with)?in) (?:the|its|that) \w
 const COVER_WORDS = Object.freeze({coverHalf: "Half Cover", coverThreeQuarters: "Three-Quarters Cover", coverTotal: "Total Cover"});
 
 /** The 14 creature types (`actor.system.details.type`), each read from its singular or plural word. */
-const CREATURE_TYPES = Object.freeze(["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant",
+export const CREATURE_TYPES = Object.freeze(["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant",
   "humanoid", "monstrosity", "ooze", "plant", "undead"]);
-const creatureTypeOf = word => CREATURE_TYPES.find(type => [type, `${type}s`, type.replace(/y$/u, "ies")].includes(word.trim().toLowerCase())) ?? null;
+export const creatureTypeOf = word => CREATURE_TYPES.find(type => [type, `${type}s`, type.replace(/y$/u, "ies")].includes(word.trim().toLowerCase())) ?? null;
 /** "Aberrations, Celestials, Elementals, Fey, Fiends, and Undead": each type, or null when any word is not one. */
 function creatureTypesIn(list) {
   const types = String(list).split(/,\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+/u).filter(word => word.trim()).map(creatureTypeOf);
@@ -10000,7 +10007,7 @@ const knownIdentifier = document => IDENTIFIER_ALIASES[identifierOf(document)] ?
 const spellingsOf = identifier => Object.keys(IDENTIFIER_ALIASES).filter(other => IDENTIFIER_ALIASES[other] === identifier);
 
 /** The 2024 damage types, as a text names them. */
-const DAMAGE_TYPES = Object.freeze(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
+export const DAMAGE_TYPES = Object.freeze(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
   "psychic", "radiant", "slashing", "thunder"]);
 
 /** The common trait `document` is, by its dnd5e identifier or its name, as rules; null when it is none of them. */
@@ -16780,7 +16787,7 @@ const UNARMORED_NO_SHIELD = new Set(["unarmoredMonk", "unarmoredBard"]);
 
 const DND_ABILITY_NAMES = Object.freeze({str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom",
   cha: "Charisma"});
-const DND_SKILLS = Object.freeze({acr: "Acrobatics", ani: "Animal Handling", arc: "Arcana", ath: "Athletics", dec: "Deception",
+export const DND_SKILLS = Object.freeze({acr: "Acrobatics", ani: "Animal Handling", arc: "Arcana", ath: "Athletics", dec: "Deception",
   his: "History", ins: "Insight", itm: "Intimidation", inv: "Investigation", med: "Medicine", nat: "Nature", prc: "Perception",
   prf: "Performance", per: "Persuasion", rel: "Religion", slt: "Sleight of Hand", ste: "Stealth", sur: "Survival"});
 /** dnd5e's ability for each skill, which a check names when its enricher gives only the skill ("[[/check inv 15]]"). */

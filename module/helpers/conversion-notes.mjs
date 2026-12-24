@@ -18,6 +18,7 @@ const RULES = [
     .replace(/skills\.\w+\./, "skills.<skill>.").replace(/movement\.\w+/, "movement.<mode>")} (${match[2]})`],
   [/cantrip damage growing/, () => "cantrip scaling by level"],
   [/more healing at higher levels/, () => "healing upcast"],
+  [/^text: /, () => "text: what else its text says (by hand)"],
   [/versatile/, () => "versatile damage"],
   [/Recharge/, () => "recharge"],
   [/temporary Hit Points/, () => "temporary Hit Points"],
