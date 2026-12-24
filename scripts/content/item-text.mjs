@@ -1,4 +1,5 @@
 import {validateActionDefinition} from "../../module/helpers/action-definitions.mjs";
+import {realGapNotes} from "../../module/helpers/conversion-notes.mjs";
 import {ruleIssues} from "../../module/helpers/rule-builder.mjs";
 import {gearOf, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
 import {nameKey, words} from "./saddlebag-to-dnd5e.mjs";
@@ -90,7 +91,8 @@ function useOf(sentence) {
  * - triggered: what happens and what follows (`said`: without the wearing), with `cost` (its "reaction" or "bonus-action") and `charges` when its words say so.
  * - activated: a use, with `cost`, `charges`, `limit` and `outcome`, its words after them; no `outcome` when they can't be told apart,
  *   and no `cost` when none is said (`uncosted`: "When you drink this potion, you ...").
- *   `scaled`: {min, max, per} when the charges are chosen, `max` null for as many as it has, `per` its words "for each charge you expend".
+ *   `scaled`: {min, max, per} when the charges are chosen, `max` null for as many as it has, `per` its words "for each charge you expend",
+ *   `all` when it must spend all it has: never folded, as no choice of charges says that.
  *   `listed`: {intro, option} for one option of "use one of the following properties:", with what the intro costs.
  * `joined`: its text took in a list no one can read apart, so it is not offered.
  * `covered`: whether a sentence is told by the item's converted data already.
@@ -182,8 +184,9 @@ const SPEND = "expend(?:ing)? [^.,]{1,50}?charges?";
 const USED = new RegExp(`^(?:In addition, |Additionally, |Alternatively, )?(?:${WORN}, )?(?:you can (?:use|take) an? ${COST}(?: ${WORN})?|as an? ${COST}(?: ${WORN})?, you can|you can(?= ${SPEND} as an? ${COST}))`
   + `(?:(?: (?:to|and))? ${SPEND}(?: as an? ${COST})?)?(?: (?:to|and))?(?: speak (?:its|the [\\w' ]{1,30}?) command word,?(?: (?:to|and|causing it to))?)? (?=\\S)`, "i");
 const PER = /\b(?:for each|per)(?: \w+)? charge(?: (?:you )?(?:spend|spent|expend|expended|use|used))?(?: (?:above|beyond|after) the first)?\b/i;
-/** `scaled` for charges that are chosen, with what its words say of each. */
-const scaledOf = ({charges, text}) => ((charges?.more || charges?.max) ? {scaled: {min: charges.value, max: charges.max ?? null, per: PER.exec(text)?.[0] ?? null}} : {});
+const EVERY_CHARGE = /\bexpend(?:s|ing)? (?:all|every)\b[^.,]{0,40}? charges?\b/i;
+/** `scaled` for charges that are chosen, with what its words say of each; `all` when it takes every one, which is no choice. */
+const scaledOf = ({charges, text}) => ((charges?.more || charges?.max) ? {scaled: {min: charges.value, max: charges.max ?? null, per: PER.exec(text)?.[0] ?? null, ...(EVERY_CHARGE.test(text) ? {all: true} : {})}} : {});
 /** An activated clause with its `outcome`: the words after its cost, its charges and its command word, and `scaled` for charges that are chosen. */
 function withOutcome(clause) {
   const lead = (clause.uncosted ? TAKEN_IN : USED).exec(clause.text)?.[0];
@@ -279,38 +282,47 @@ function actionsFor(clauses, items, base) {
   };
   const named = (clause, item) => Boolean(clause.property) && (nameKey(about.get(item)) === nameKey(clause.property));
   const partly = (clause, item) => (nameKey(clause.property).length > 3) && nameKey(about.get(item)).includes(nameKey(clause.property));
-  const casts = (clause, item) => { const [use] = sentencesOf(clause.text); return /\bcast/i.test(use) && spellsOf(item).some(spell => slugify(use).includes(spell)); };
+  const casts = (clause, item) => { const [use] = sentencesOf(clause.text); return CASTS.test(use) && spellsOf(item).some(spell => slugify(use).includes(spell)); };
   const swings = item => (item.system.definition.attack?.statistic === "weapon");
-  const stems = new Map(clauses.map(clause => [clause, stemsOf(`${clause.property} ${clause.text}`)]));
+  const stems = new Map(clauses.map(clause => [clause, stemsOf(`${clause.property} ${useOnly(clause.text)}`)]));
+  const acts = new Map(clauses.map(clause => [clause, stemsOf(`${clause.property} ${useOnly(clause.text)}`, "ing|es|s|e")]));
+  // Its first sentence's words, "attached" not taken for "attach".
+  const verbs = new Map(clauses.map(clause => [clause, stemsOf(`${clause.property} ${sentencesOf(clause.text)[0].replace(/\b(?:until|unless)\b.*/i, "")}`, "ing|es|s|e")]));
+  const verbOf = item => [...stemsOf(about.get(item), "ing|es|s|e")][0];
+  // One named for ending something takes only a use that does.
+  const ends = (clause, item) => !ENDS.test(about.get(item)) || verbs.get(clause).has(verbOf(item));
   // Every word of its name, the first of them not only as what was done before ("Attach a Key" is not "the attached keys").
   const says = (clause, item) => {
-    const own = [...stemsOf(about.get(item))], [first] = stemsOf(about.get(item), "ing|es|s|e");
-    return own.length > 0 && !swings(item) && own.every(stem => stems.get(clause).has(stem)) && stemsOf(`${clause.property} ${clause.text}`, "ing|es|s|e").has(first);
+    const own = [...stemsOf(about.get(item))];
+    return own.length > 0 && !swings(item) && own.every(stem => stems.get(clause).has(stem)) && acts.get(clause).has(verbOf(item)) && ends(clause, item);
   };
-  // At least half of what its name says beyond the item's own words; or its name is only words spoken ("Not Today!").
-  const common = stemsOf(base);
+  // All its name says beyond the item's own words, or what it does first; or its name is only words spoken ("Not Today!").
+  const common = stemsOf(base, "ing|es|s|e");
   const alike = (clause, item) => {
-    const telling = [...stemsOf(about.get(item))].filter(stem => !common.has(stem)), said = telling.filter(stem => stems.get(clause).has(stem));
-    return (said.length > 0 && (said.length * 2 >= telling.length)) || (/["“!]/.test(about.get(item)) && Boolean(clause.charges || (clause.cost === "reaction")));
+    const telling = [...stemsOf(about.get(item), "ing|es|s|e")].filter(stem => !common.has(stem));
+    const told = telling.length > 0 && (telling.every(stem => acts.get(clause).has(stem)) || (telling.includes(verbOf(item)) && verbs.get(clause).has(verbOf(item))));
+    return (told && ends(clause, item)) || (/["“!]/.test(about.get(item)) && Boolean(clause.charges || (clause.cost === "reaction")));
   };
   // By its cost alone: never a weapon's attack, a spell's cast or a free one its data tells whole (extra damage), nor one whose
   // name says something the clause does not, nor a use only its item of one rarity has.
   const could = (clause, item) => !clause.listed && !(/command word/i.test(item.name) && !/command (?:word|phrase)/i.test(clause.text)) && !spellsOf(item).length && !swings(item)
     && !RARITY.test(clause.property) && (byHand(item) ? (!about.get(item) || alike(clause, item))
       : ((item.system.definition.costs?.allOf ?? []).length > 0));
+  // One that may be another's all the same: it casts a spell some Action casts, or only a converted Action of another name costs as much.
+  const doubtful = (clause, item) => actions.some(other => casts(clause, other)) || (!byHand(item) && Boolean(about.get(item)) && !alike(clause, item));
   // What notes a roll's result or the last charge is no use its text could describe as one.
   const actions = all.filter(item => !(byHand(item) && RESULT.test(about.get(item))));
   const picked = new Map(), used = clauses.filter(clause => clause.kind !== "passive");
-  const settle = able => {
+  const settle = (able, refused=() => false) => {
     const left = used.filter(clause => !picked.has(clause)), free = actions.filter(item => ![...picked.values()].includes(item));
     const pairs = left.flatMap(clause => free.filter(item => able(clause, item)).map(item => [clause, item]));
-    for ( const [clause, item] of pairs ) if ( pairs.filter(pair => (pair[0] === clause) || (pair[1] === item)).length === 1 ) picked.set(clause, item);
+    for ( const [clause, item] of pairs ) if ( pairs.filter(pair => (pair[0] === clause) || (pair[1] === item)).length === 1 && !refused(clause, item) ) picked.set(clause, item);
   };
   // Named, its charges may also be ones its words leave to its item's.
   const turned = (clause, item) => nearly(clause, item) || (!clause.charges && byHand(item) && nearly(clause, {...item, system: {definition: {costs: {allOf: costsOf(item).turn.map(capability => ({capability, amount: 1}))}}}}));
   for ( const told of [named, partly, casts, says] ) for ( const cost of [fits, nearly, turned] ) settle((clause, item) => told(clause, item) && cost(clause, item));
-  settle((clause, item) => could(clause, item) && fits(clause, item) && !ENDS.test(clause.outcome ?? ""));
-  settle((clause, item) => could(clause, item) && fits(clause, item));
+  settle((clause, item) => could(clause, item) && fits(clause, item) && !ENDS.test(clause.outcome ?? ""), doubtful);
+  settle((clause, item) => could(clause, item) && fits(clause, item), doubtful);
   // Several of one name and cost are numbered in their text's order ("Test Rod", "Test Rod 2"), as every series told apart above is.
   const numbered = item => { const [, name, number="1"] = /^(.*?)(?: (\d+))?\)?$/.exec(item.name); return [name, Number(number)]; };
   for ( const first of actions.filter(byHand) ) {
@@ -318,7 +330,7 @@ function actionsFor(clauses, items, base) {
     const group = like.filter(item => byHand(item) && !taken.has(item) && same(Object.values(costsOf(item)).map(costs => costs.map(cost => cost.amount ?? cost)), Object.values(costsOf(first)).map(costs => costs.map(cost => cost.amount ?? cost))))
       .sort((a, b) => numbered(a)[1] - numbered(b)[1]);
     const left = used.filter(clause => !picked.has(clause) && group.some(item => could(clause, item) && fits(clause, item)));
-    if ( (group.length < 2) || (left.length !== group.length) || (new Set(group.map(item => numbered(item)[1])).size !== group.length) || taken.has(first) ) continue;
+    if ( (group.length < 2) || (left.length !== group.length) || left.some((clause, index) => doubtful(clause, group[index])) || (new Set(group.map(item => numbered(item)[1])).size !== group.length) || taken.has(first) ) continue;
     if ( actions.some(item => !group.includes(item) && !taken.has(item) && left.some(clause => could(clause, item) && fits(clause, item))) ) continue;
     const pairs = [...left.map((clause, index) => [clause, group[index]]), ...[...picked].filter(([, item]) => like.includes(item))].sort((a, b) => used.indexOf(a[0]) - used.indexOf(b[0]));
     if ( pairs.some(([, item], index) => index && (numbered(item)[1] <= numbered(pairs[index - 1][1])[1])) || !left.every((clause, index) => could(clause, group[index]) && fits(clause, group[index])) ) continue;
@@ -326,12 +338,23 @@ function actionsFor(clauses, items, base) {
   }
   // The item's only by-hand Action and its only use.
   const hands = actions.filter(byHand), uses = used.filter(clause => !clause.listed && !NOT_OFFERED.test(clause.property) && !castAlready(clause, actions));
-  if ( (hands.length === 1) && (uses.length === 1) ) settle((clause, item) => (clause === uses[0]) && (item === hands[0]) && could(clause, item) && nearly(clause, item));
+  if ( (hands.length === 1) && (uses.length === 1) ) settle((clause, item) => (clause === uses[0]) && could(clause, item) && ((item === hands[0]) ? nearly(clause, item) : fits(clause, item)), doubtful);
   return picked;
 }
 
+/** A clause's use alone: the sentence it opens with and those that go on from it. What else was taken in with it is no evidence of which use it is. */
+function useOnly(text) {
+  const [use, ...more] = sentencesOf(text), end = more.findIndex(sentence => !CONTINUES.test(sentence) && !/^(?:When(?:ever)? (?:it|they) do(?:es)?|Your?) /.test(sentence));
+  return [use, ...more.slice(0, (end < 0) ? more.length : end)].join(" ");
+}
+
+/** Words that cast a spell, not of one cast before ("a spell cast in this way"). */
+const CASTS = /\b(?:to|can|may|must|and|or|then|you)(?: \w+ly| also| instead)? cast\b|\bcasting\b/i;
 /** Whether a clause that casts a spell is told by an Action casting it. */
-const castAlready = ({kind, text}, actions) => (kind !== "passive") && /\bcast/i.test(text) && actions.some(item => spellsOf(item).some(spell => slugify(text).includes(spell)));
+function castAlready({kind, text}, actions) {
+  const use = useOnly(text);
+  return (kind !== "passive") && CASTS.test(use) && actions.some(item => spellsOf(item).some(spell => slugify(use).includes(spell)));
+}
 
 /** A save or damage dice the item's converted Actions have already: what a clause of the same is told by. */
 function alreadyRolled(outcome, items) {
@@ -377,7 +400,7 @@ export function readItemText(document, result) {
     // Charges its words spend in a way that can't be counted ("any 2 charges") are not known to be its Action's.
     if ( action && !clause.charges && /\b(?:expend|spend)\w*\b[^.]*\bcharges?\b/i.test(clause.text) ) return false;
     // Charges that are chosen are read only by a reader that says what each does.
-    if ( Boolean(clause.scaled) !== Boolean(scale) ) return false;
+    if ( (Boolean(clause.scaled) !== Boolean(scale)) || clause.scaled?.all ) return false;
     if ( outcome && !trigger && (clause.kind !== "activated") ) return false;
     const writes = [];
     if ( ruleElements.length ) {
@@ -470,12 +493,14 @@ export function readItemText(document, result) {
   const unread = clauses.filter(clause => clause.state === "unread");
   const after = items.filter(item => item !== gear).flatMap(notesOf);
   const gone = note => BY_HAND.test(note) && before.includes(note) && !after.includes(note);
-  const added = [...after.filter(note => /^(?:text|bookkeeping): /.test(note)),
+  const added = [...after.filter(note => /^text: /.test(note)),
     ...(unread.length ? [`text: also by hand: ${unread.map(({property, text}) => `${property ? `${property}: ` : ""}${text.slice(0, 80)}`).join(" | ")}`] : [])];
-  const renoted = notes => [...new Set([...notes.filter(note => !gone(note)), ...added])];
-  result.notes = renoted(result.notes ?? []);
+  const renoted = (notes, own=[]) => [...new Set([...notes.filter(note => !gone(note)), ...own, ...added])];
+  // Bookkeeping is true of its own Action alone: never of another that holds the item's notes for want of gear.
+  const bookkept = after.filter(note => /^bookkeeping: /.test(note));
+  result.notes = renoted(result.notes ?? [], bookkept);
   const holder = gear ?? items[0];
-  holder.flags.wildpath.conversion.notes = renoted(notesOf(holder));
+  holder.flags.wildpath.conversion.notes = renoted(notesOf(holder), gear ? bookkept : []);
   return result;
 }
 
@@ -515,6 +540,8 @@ const USES = /\b(?:(?:re)?actions?|activat\w*|command|charges?|expend\w*|spend\w
 function bookkeeping(action, about, clauses, items) {
   const {costs, range: _range, targeting, tags: _tags, label: _label, id: _id, schemaVersion: _version, metadata: _metadata, restores, ...does} = action.system.definition;
   const spends = (costs?.allOf ?? []).some(cost => !ECONOMY.has(cost.capability));
+  // What its conversion says it left out is something it does.
+  if ( realGapNotes(notesOf(action).filter(note => !BY_HAND.test(note))).length ) return null;
   if ( spends || targeting?.type === "area" || Object.values(does).some(value => (Array.isArray(value) ? value.length : value)) ) return null;
   if ( restores?.length ) return /^(?:you )?rolled an? \d+$|^(?:regain|gain|recover) (?:an?|\d+) charges?$/i.test(about) ? "it gives back charges, which is all it does" : null;
   if ( /\bshow in chat$/i.test(action.name.replace(/\)+$/, "")) ) return "it only shows its item's text in chat";

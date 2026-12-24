@@ -12,13 +12,14 @@ const use = (id, name, type="action", {spend=0, own=null}={}) => ({_id: id.padEn
   uses: own ? {spent: 0, max: own, recovery: [{period: "dawn", type: "recoverAll"}]} : {spent: 0, max: "", recovery: []}, duration: {units: "inst"},
   target: {template: {}, affects: {type: "self"}}, range: {units: "self"}, roll: {}});
 /** An item converted without its text (so every use is by hand), then read with it. */
-function read(html, activities, {type="equipment", charges=""}={}) {
+function read(html, activities, {type="equipment", charges="", change=() => {}}={}) {
   const document = {_id: "testthing0000000", name: "Test Thing", type, img: "icons/svg/item-bag.svg", effects: [], flags: {}, system: {
     description: {value: ""}, source: {book: "Test Book", rules: "2014"}, quantity: 1, weight: {value: 1, units: "lb"}, price: {value: 0, denomination: "gp"}, properties: ["mgc"], attunement: "",
     uses: {spent: 0, max: charges, recovery: charges ? [{period: "dawn", type: "recoverAll"}] : []}, activities: Object.fromEntries(activities.map(entry => [entry._id, entry])), type: {value: "trinket"}}};
   const converted = convertItem(document, {names: nameIndex([document]), licensed: () => true, book: "Test Book"});
   assert.equal(converted.ok, true);
   for ( const item of converted.items ) item.system.description = html;
+  change(converted.items);
   const result = readItemText(document, converted);
   const actions = result.items.filter(item => item.type === "action");
   for ( const item of actions ) assert.equal(validateActionDefinition(item.system.definition).ok, true, item.name);
@@ -127,4 +128,61 @@ test("a publisher's bookkeeping is named as that, never what may be a use", () =
   }
   assert.equal(noteReason("bookkeeping: its item's text names no use"), "bookkeeping use (nothing to automate)");
   assert.deepEqual(realGapNotes(["bookkeeping: its item's text names no use"]), []);
+});
+
+test("one word shared with an Action's name is no match, and one named for ending something only takes a use that ends it", () => {
+  const fly = "<p>You can use an action to gain a flying speed of 30 feet for 1 minute. Light flickers around you.</p>";
+  const {of, ...found} = read(fly, [use("dark", "Extinguish Light"), use("nap", "Nap")]);
+  assert.deepEqual(pairs(found), []);
+  assert.match(notes(of("Extinguish"))[0], /^not automated/);
+  // Not even as its item's only by-hand Action and only use, nor by a later sentence that names it.
+  assert.deepEqual(pairs(read("<p>You can use an action to hum for 1 minute. You can't extinguish the light.</p>", [use("dark", "Extinguish Light"), use("nap", "Nap", "bonus")])), []);
+  assert.deepEqual(pairs(read("<p>You can use an action to extinguish the light for 1 minute.</p>", [use("dark", "Extinguish Light"), use("nap", "Nap", "bonus")])).map(([name]) => name), ["Extinguish Light"]);
+});
+
+/** An Action its publisher automated: it heals. */
+const healing = (...entry) => ({...use(...entry), type: "heal", healing: {number: 1, denomination: 4, bonus: "", types: ["healing"], custom: {enabled: false, formula: ""}, scaling: {mode: "", number: 1}}});
+
+test("a converted Action of another name takes no use by its cost, and leaves it to no other", () => {
+  const hum = "<p>You can use an action to hum for 1 minute.</p>";
+  const states = found => found.clauses.map(({action, state}) => [action?.replace(/^Test Thing \((.*)\)$/, "$1") ?? null, state]);
+  assert.deepEqual(states(read(hum, [healing("mend", "Mend Friend"), use("nap", "Nap", "bonus")])), [[null, "unread"]]);
+  assert.deepEqual(states(read(hum, [healing("mend", "Mend Friend"), use("two", "Test Thing")])), [[null, "unread"]]);
+  assert.deepEqual(states(read(hum, [healing("hum", "Hum Softly"), use("nap", "Nap", "bonus")])), [["Hum Softly", "automated"]]);
+});
+
+test("a sentence only taken in with a use is no evidence of its Action", () => {
+  const text = "<p>When a ranged attack misses you, you can use your reaction to gain 2d6 temporary hit points for 1 minute. The lid can mend a friend within 5 feet.</p>";
+  const {clauses} = read(text, [healing("mend", "Mend Friend", "reaction"), use("nap", "Nap", "bonus")]);
+  assert.match(clauses[0].text, /mend a friend/);
+  assert.deepEqual([clauses[0].action, clauses[0].state], [null, "unread"]);
+});
+
+test("a use that must expend all charges is not a choice of how many", () => {
+  const all = SCALED.replace("up to 3 charges", "all of its charges"), [clause] = clausesOf(all);
+  assert.equal(clause.scaled.all, true);
+  assert.equal(clausesOf(SCALED.replace("up to 3", "any number of"))[0].scaled.all, undefined);
+  const {actions: [hurt]} = reading(({scaled}) => (scaled ? {outcome: {targeting: {type: "self"}, damage: [damagePart("1d6", "fire")]}, scale: {componentIds: ["damage-1"], faces: 6}} : null),
+    () => read(all, [use("hurt", "Hurt", "action", {spend: 1})], {charges: "3"}));
+  assert.equal(hurt.system.definition.configuration?.length ?? 0, 0);
+  assert.match(notes(hurt)[0], /^not automated/);
+});
+
+test("what a conversion left out is no bookkeeping, and bookkeeping is noted on its own Action only", () => {
+  const rest = {...use("one", "Test Thing"), consumption: {targets: [{type: "hitDice", target: "", value: "-1"}]}};
+  const [left] = read("<p>This hat is soft. Its wearer wakes with one more Hit Die.</p>", [rest]).actions;
+  assert.ok(notes(left).some(note => note.startsWith("consumption: hitDice")));
+  assert.match(notes(left)[0], /^not automated/);
+
+  // A consumable has no gear, so its first Action holds the item's notes.
+  const {gear, of} = read("<p>You can use a bonus action to hum for 1 minute.</p>", [healing("mend", "Mend"), use("show", "Show in Chat")], {type: "consumable"});
+  assert.equal(gear, undefined);
+  assert.deepEqual([of("Mend"), of("Show")].map(item => notes(item).filter(note => note.startsWith("bookkeeping:")).length), [0, 1]);
+});
+
+test("a use that casts a spell is its Action's, never another's by its cost; a spell cast before is no such use", () => {
+  const spark = items => { items.find(item => item.name.includes("Glow")).system.definition.tags = ["spell:spark"]; };
+  const actionOf = (html, name, type) => read(html, [healing("glow", "Glow", "bonus"), use("hum", name, type)], {change: spark}).clauses.map(({action, state}) => [action, state]);
+  assert.deepEqual(actionOf("<p>You can use an action to cast spark at will.</p>", "Test Thing", "action"), [[null, "automated"]]);
+  assert.deepEqual(actionOf("<p>When you fail a save against a spark spell cast in this way, you can use your reaction to hum for 1 minute.</p>", "Hum", "reaction"), [["Test Thing (Hum)", "unread"]]);
 });
