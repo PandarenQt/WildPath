@@ -1707,6 +1707,7 @@
         "temporaryHealthGone": "Its Temporary Hit Points are gone",
         "sourceAway": "The giver is on another plane",
         "moves": "It moves",
+        "itemGone": "The item is unequipped, unattuned or gone",
         "casts": "It casts a spell",
         "castsAloud": "It casts a spell with a Verbal component"
       }

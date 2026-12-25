@@ -487,6 +487,12 @@ export function registerFoundryV14MultiplayerResolution({
     globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game})
       .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   }
+  // Gear put away, unattuned or gone ends the effects that last only with it (`itemGone`), on the active GM.
+  const carrierFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error);
+  globalThis.Hooks?.on?.("updateItem", (item, changed) => {
+    if ( ["active", "attunement"].some(key => key in (changed?.system ?? {})) ) void endEffectsWithItem(item, {game}).catch(carrierFailed);
+  });
+  globalThis.Hooks?.on?.("deleteItem", item => void endEffectsWithItem(item, {gone: true, game}).catch(carrierFailed));
   // A finished move ends its creature's `moves` effects (Booming Blade), on the active GM.
   globalThis.Hooks?.on?.("wildpath.automationEvent", event => void endEffectsWhenMoved(event, {game})
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
@@ -3728,6 +3734,30 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
       ended.push(...await endEffects(holder, ending));
     } finally {
       for ( const key of keys ) statusEndingsPending.delete(key);
+    }
+  }
+  return ended;
+}
+
+/**
+ * Effects that end with the gear they came from (`itemGone`; `metadata.fromItem`, withCarrier), on whichever creature they
+ * landed, on the active GM: once `item` is `gone` (deleted, handed over) or, still carried, is unequipped or needs an
+ * attunement it no longer has. A stack one smaller still counts.
+ */
+export async function endEffectsWithItem(item, {gone=false, game=globalThis.game}={}) {
+  if ( (game?.users?.activeGM?.id !== game?.user?.id) || !item?.actor
+    || (!gone && (item.system?.active !== false) && (item.system?.attunement !== "required")) ) return [];
+  const ended = [];
+  for ( const holder of new Set([item.actor, ...worldCreatures(game)]) ) {
+    const key = effect => `${holder.uuid}.${effect.id}`;
+    const ending = [...(holder.effects ?? [])].filter(effect => endsOn(effect, "itemGone") && !statusEndingsPending.has(key(effect))
+      && (effect.flags?.wildpath?.conditionEffect?.metadata?.fromItem === item.uuid));
+    if ( !ending.length ) continue;
+    for ( const effect of ending ) statusEndingsPending.add(key(effect));
+    try {
+      ended.push(...await endEffects(holder, ending.map(effect => ({effect, when: "itemGone"}))));
+    } finally {
+      for ( const effect of ending ) statusEndingsPending.delete(key(effect));
     }
   }
   return ended;

@@ -14,7 +14,7 @@ import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
-import {effectsFrom, endsOn} from "./effect-sources.mjs";
+import {effectsFrom, endsOn, withCarrier} from "./effect-sources.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, withCastOptions} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
@@ -29,11 +29,11 @@ import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMa
  * or its giver (`of: "source"`), has none of `status` any more (`statusEnds`: "when your Rage ends"); its giver and its
  * creature are on different planes (`sourceAway`: "until the aboleth ... is on a different plane"); its creature finished a
  * move of at least `feet` along its route, a willing one only with `willing: true` (`moves`: Booming Blade's "willingly
- * moves 5 feet or more").
+ * moves 5 feet or more"); or the gear it came from is unequipped, unattuned or no longer carried (`itemGone`).
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
-  "temporaryHealthGone", "statusEnds", "sourceAway", "moves"]);
+  "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "itemGone"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
@@ -468,7 +468,7 @@ export function actionDefinitionFromItem(item, options={}) {
   const system = item?.system ?? {};
   // Its range bonus before its cast options, so Distant Spell doubles the longer range.
   const actor = item?.actor ?? null;
-  const stored = system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null;
+  const stored = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
   const raw = withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
     withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item);

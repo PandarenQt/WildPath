@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {actionDefinitionActivationCost, actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {resolveActorResourcePayment, withResourceRestores} from "../module/resolvers/resource-resolver.mjs";
-import {builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
+import {EFFECT_ENDINGS, builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
 import {bindOwn, evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {requiresContext} from "../module/helpers/combat.mjs";
 import {movedToward} from "../module/adapters/foundry-v14-forced-movement.mjs";
@@ -12,6 +12,8 @@ import {relationsToSource} from "../module/adapters/foundry-v14-reaction-provide
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {createFoundrySummons} from "../module/adapters/foundry-v14-summons.mjs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
+import {automationTriggers} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {endEffectsWithItem} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {problemsOf} from "../scripts/content/authored.mjs";
 
 const ACTION = {allOf: [{capability: "action", amount: 1}]};
@@ -274,4 +276,60 @@ test("a death without damage is told too; a dead summoner and another client tel
   await player.damage("one", 5, 0);
   await player.summons.onTokenDeleted(player.at("two"));
   assert.deepEqual(player.told, []);
+});
+
+/* An effect that ends with the item it came from */
+
+const warding = {schemaVersion: 1, id: "action:ward", label: "Ward", costs: {allOf: []}, targeting: {type: "self"},
+  effects: [{id: "ward", type: "effect", name: "Ward", duration: {value: 8, units: "hours"}, endsWhen: ["itemGone"], ruleElements: []},
+    {id: "slow", type: "condition", conditionId: "prone", metadata: {endsWhen: "itemGone"}}, {id: "plain", type: "condition", conditionId: "prone"}]};
+
+test("itemGone names the gear an Action came from on its rows alone, a Trigger's inline Action too", () => {
+  const cloak = {id: "cloak", uuid: "Actor.a.Item.cloak", type: "gear", documentName: "Item", system: {active: true,
+    ruleElements: [{id: "dawn", type: "Trigger", data: {event: "turn.started", action: warding}}]}};
+  const action = {id: "act", uuid: "Actor.a.Item.act", type: "action", documentName: "Item", name: "Ward", flags: {wildpath: {grantedBy: "cloak"}}, system: {definition: warding}};
+  const actor = {id: "a", uuid: "Actor.a", items: Object.assign([cloak, action], {get: id => [cloak, action].find(item => item.id === id)}), effects: []};
+  cloak.actor = action.actor = actor;
+  const from = definition => definition.effects.map(effect => effect.metadata?.fromItem ?? null);
+  const read = actionDefinitionFromItem(action);
+  assert.equal(read.ok, true, JSON.stringify(read.errors));
+  assert.deepEqual(from(read.definition), ["Actor.a.Item.cloak", "Actor.a.Item.cloak", null]);
+  const [trigger] = automationTriggers(actor, {id: "e", type: "turn.started", actorId: "a", data: {}});
+  assert.deepEqual(from(trigger.definition), ["Actor.a.Item.cloak", "Actor.a.Item.cloak", null]);
+  assert.equal(JSON.stringify(warding).includes("fromItem"), false, "the stored data is untouched");
+  assert.equal(validateActionDefinition({...warding, effects: [{...warding.effects[0], endsWhen: {when: "itemGone", feet: 5}}]}).ok, false);
+});
+
+test("putting the item away, losing its attunement or losing it ends its effects on every creature, once", async () => {
+  const effect = (id, fromItem, endsWhen=["itemGone"]) => ({id, flags: {wildpath: {conditionEffect: {definition: {endsWhen}, metadata: {fromItem}}}}});
+  const creature = (id, effects) => ({id, uuid: `Actor.${id}`, effects, ended: [], async deleteEmbeddedDocuments(_type, ids, options) {
+    this.ended.push([...ids, options.wildpath.endedBy]);
+    this.effects = this.effects.filter(entry => !ids.includes(entry.id));
+  }});
+  const setup = user => {
+    const wearer = creature("wearer", [effect("mine", "I"), effect("other", "J"), effect("lasting", "I", ["sourceDies"])]);
+    const ally = creature("ally", [effect("theirs", "I")]);
+    return {wearer, ally, item: system => ({uuid: "I", actor: wearer, system}), game: {user: {id: user}, users: {activeGM: {id: "gm"}}, actors: [wearer, ally], scenes: []}};
+  };
+  const {wearer, ally, item, game} = setup("gm");
+  assert.deepEqual(await endEffectsWithItem(item({active: true, attunement: "attuned"}), {game}), [], "still worn");
+  await Promise.all([endEffectsWithItem(item({active: false}), {game}), endEffectsWithItem(item({active: false}), {gone: true, game})]);
+  assert.deepEqual([wearer.ended, ally.ended], [[["mine", "itemGone"]], [["theirs", "itemGone"]]]);
+  assert.deepEqual(wearer.effects.map(entry => entry.id), ["other", "lasting"]);
+  for ( const [system, options] of [[{active: true, attunement: "required"}, {}], [{active: true}, {gone: true}]] ) {
+    const each = setup("gm");
+    assert.deepEqual((await endEffectsWithItem(each.item(system), {game: each.game, ...options})).sort(), ["mine", "theirs"]);
+  }
+  const player = setup("player");
+  assert.deepEqual(await endEffectsWithItem(player.item({active: false}), {game: player.game}), [], "the active GM only");
+});
+
+test("the Builder keeps a chosen number's token in an effect's rules as another field changes, and shows itemGone", () => {
+  const definition = glow(["2", "4"], RULES);
+  const model = definitionToBuilder(definition);
+  const written = builderToDefinition({effects: model.effects.map(effect => ({...effect, name: "Shine"}))}, definition);
+  assert.deepEqual(written.errors, []);
+  assert.equal(written.definition.effects[0].name, "Shine");
+  assert.deepEqual(written.definition.effects[0].ruleElements, RULES);
+  assert.ok(EFFECT_ENDINGS.includes("itemGone"));
 });

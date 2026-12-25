@@ -13,7 +13,7 @@ import { combatOf, deadCreature, planeOf } from "./foundry-v14-creature-tokens.m
 import { movedToward } from "./foundry-v14-forced-movement.mjs";
 import { alliedTokens } from "./foundry-v14-auras.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
-import { conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules } from "../helpers/effect-sources.mjs";
+import { conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, withCarrier } from "../helpers/effect-sources.mjs";
 import { bindOwn, bindRelated, evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
 import { replacedCosts } from "../helpers/action-configuration.mjs";
@@ -268,7 +268,7 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
             const answers = !data.eachAction && !data.commonAction && !data.action && (item.type === "action") && Boolean(named) && (named !== item);
             const actionItems = data.eachAction ? items.filter(entry => (entry !== item) && (entry.type === "action") && usable(entry))
                 : [data.commonAction ? common(actor, String(data.commonAction), { localize, meets: requiresMet })
-                        : data.action ? { id: item.id, type: "action", system: { active: true, definition: data.action },
+                        : data.action ? { id: item.id, type: "action", system: { active: true, definition: withCarrier(data.action, item) },
                             ...(data.policy ? { flags: { wildpath: { reactionPolicy: String(data.policy) } } } : {}) }
                             : (item.type === "action") && !answers ? item : named];
             const carrying = answers ? definitionFor(item) : null;
