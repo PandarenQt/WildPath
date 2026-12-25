@@ -7,6 +7,7 @@ import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mj
 import {creatureToken, creatureTokens} from "./foundry-v14-creature-tokens.mjs";
 import {effectsFrom, endsOn, itemCounts} from "../helpers/effect-sources.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
+import {damageFacts} from "../helpers/damage-facts.mjs";
 import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 
 /**
@@ -22,7 +23,9 @@ export interface DeathSaves {successes: number; failures: number}
 export interface DurabilityChange {type?: string; from?: number; to?: number; max?: number; amount?: number; overflow?: number}
 /** A creature an Action reduced to 0 Hit Points: its refs and what `creature.dropped` tells of it (`event.data`). */
 export interface DroppedCreature {actorRef: string; actorId: string; tokenId: string | null;
-  data: {killed: boolean; targetType: string | null; size: string | null; challenge: number | null; damage: number}}
+  data: {killed: boolean; targetType: string | null; size: string | null; challenge: number | null} & DamageFacts}
+/** damageFacts: a hit's damage, each type of it, and what its dice show when that is known. */
+interface DamageFacts {damage: number; damageByType: Record<string, number>; dice?: Data}
 export interface DyingConsequence {die?: boolean; unconscious?: boolean; wake?: boolean; heal?: number; deathSaves?: DeathSaves;
   atZero?: boolean}
 
@@ -30,9 +33,9 @@ export const DEATH_SAVE_DC = 10;
 const RESET: DeathSaves = Object.freeze({successes: 0, failures: 0});
 const STABLE: DeathSaves = Object.freeze({successes: 3, failures: 0});
 const DAMAGE = new Set(["damage", "durabilityDamage"]);
-/** The damage a plan dealt its creature after its defenses, every type together, more than its Hit Points included. */
-const damageOf = (entry: Data) => Object.values((entry.plan as {metadata?: {damageResult?: {byDamageType?: Record<string, number>}}} | undefined)
-  ?.metadata?.damageResult?.byDamageType ?? {}).reduce((sum, amount) => sum + Math.max(Number(amount) || 0, 0), 0);
+/** A plan's damage after its creature's defenses, more than its Hit Points included. */
+const damageResultOf = (entry: Data) => (entry.plan as {metadata?: {damageResult?: {byDamageType?: Record<string, number>}}} | undefined)?.metadata?.damageResult;
+const factsOf = damageFacts as unknown as (results: unknown[]) => DamageFacts;
 // The untyped lookup helpers; these are the only places their shapes are asserted.
 const lookupActor = resolveTargetLookupValue as unknown as (lookup: unknown, target: Data, payload: unknown,
   options: {selectValue(value: unknown): unknown}) => unknown;
@@ -322,7 +325,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * What a creature took, by type, for its own `damage.taken` automation triggers (a Flesh Golem's Aversion to Fire):
    * `event.data.damageTaken.<type>` is true for each type it took more than 0 of. Only a creature that has such a trigger
    * (on an Item or an effect), or an effect whose save its damage repeats, is dispatched for, so every other hit costs nothing.
-   * `event.data.damage` is what this hit dealt it, every type together (damageOf).
+   * `event.data.damage` is what this hit dealt it, every type together, beside `damageByType` and `dice` (damageFacts).
    * `event.data.damageThisTurn` is all it took this combat turn, this hit included, and `damageBeforeThisTurn` what it took
    * before this hit, so a Trigger can answer the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque
    * Tooth: "If you take 20 or more damage in one turn": `atLeast` the one and not the other). Outside combat each hit is
@@ -339,17 +342,16 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         .some(effect => !effect.disabled && ((effect.flags?.wildpath?.conditionEffect?.metadata?.repeatSave?.onDamage === true)
           || carriesTrigger(effect)));
     if ( !listens ) return;
-    const taken = ((entry.plan as {metadata?: {damageResult?: {byDamageType?: Record<string, number>}}} | undefined)
-      ?.metadata?.damageResult?.byDamageType) ?? {};
-    const types = Object.entries(taken).filter(([, amount]) => Number(amount) > 0).map(([type]) => type);
+    const facts = factsOf([damageResultOf(entry)]);
+    const types = Object.keys(facts.damageByType);
     if ( !types.length ) return;
-    const amount = damageOf(entry);
+    const amount = facts.damage;
     const turn = combatTurnKey(game);
     const recorded = turnDamage.get(actor.uuid);
     const before = (turn && (recorded?.turn === turn)) ? recorded.amount : 0;
     if ( turn ) turnDamage.set(actor.uuid, {turn, amount: before + amount});
     await raise("damage.taken", actor, {damageTaken: Object.fromEntries(types.map(type => [type, true])),
-      damage: amount, damageThisTurn: before + amount, damageBeforeThisTurn: before}, "Wild Path | A damage trigger failed");
+      ...facts, damageThisTurn: before + amount, damageBeforeThisTurn: before}, "Wild Path | A damage trigger failed");
   }
 
   /**
@@ -532,7 +534,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    */
   async function droppedBy({options, state}: {options?: {targetActors?: unknown}; state?: Data}): Promise<DroppedCreature[]> {
     const dropped = new Map<string, DroppedCreature>();
-    const dealt = new Map<string, {damage: number}>();
+    const dealt = new Map<string, {results: unknown[]; data: DamageFacts}>();
     if ( !isActiveGM() ) return [];
     for ( const entry of (state?.mutationPlans as Data[] | undefined) ?? [] ) {
       const change = (entry.plan ?? entry) as DurabilityChange;
@@ -540,9 +542,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       const target = mutationTargetIdentity((entry.target ?? (entry.plan as Data | undefined)?.target ?? {}) as Data) as Data;
       // What the whole Action dealt it, more than its Hit Points included: its other hits count, not only the one that dropped it.
       const key = String(target.tokenId ?? target.actorRef ?? "");
-      const data = dealt.get(key) ?? {damage: 0};
-      data.damage += damageOf(entry);
-      dealt.set(key, data);
+      const {results, data} = dealt.get(key) ?? {results: [], data: {damage: 0, damageByType: {}}};
+      results.push(damageResultOf(entry));
+      Object.assign(data, factsOf(results));
+      dealt.set(key, {results, data});
       if ( !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0) ) continue;
       // A reaction's own damage comes without the Actors it was planned on.
       const actor = (lookupActor(options?.targetActors, target, entry, {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value})

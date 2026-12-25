@@ -437,6 +437,9 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       ...(weaponId ? {weaponId} : {}),
       ...(ammunitionId ? {ammunitionId} : {}),
       ...(enchantments.length ? {enchantments} : {}),
+      // Its damage is magical though its Action is not tagged so (a binding, Magic Weapon), as magicalItem judges it: a cause.
+      ...((enchantments.length || (weaponId && [...(actor?.effects ?? [])].some(effect => !effect.disabled
+        && (effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon === weaponId)))) ? {magical: true} : {}),
       modifiers: [{id: `statistic:${statistic.domain}`, value: statistic.totalModifier, source: statistic.source}]
     } : null
   };
@@ -563,19 +566,31 @@ function scoreMinimum(actor, domains, ability) {
  * tags, and its active features' `flags.wildpath.ignoresResistance` (Boon of Irresistible Offense's Bludgeoning,
  * Piercing and Slashing). Immunity still holds. `attack`: the Action's attack, whose statistic (`weapon`, `spell`) joins
  * the tags, since a weapon Action carries no "weapon" tag of its own, and whose type gives `damage.<melee|ranged>` and is
- * a tag too. `context`: what else its predicates see of the attack.
+ * a tag too. `context`: what else its predicates see of the attack. `item`: the acting Action, whose own rules count for it.
  * @param {object} actor
- * @param {{tags?: string[], attack?: {statistic?: string, type?: string}|null, context?: object}} [options]
+ * @param {{tags?: string[], attack?: {statistic?: string, type?: string}|null, context?: object, item?: object|null}} [options]
  * @returns {string[]}
  */
-export function ignoredResistances(actor, {tags=[], attack=null, context={}}={}) {
+export function ignoredResistances(actor, options={}) {
+  return [...new Set([...[...(actor?.items ?? [])].filter(item => itemCounts(item, actor))
+    .flatMap(item => item?.flags?.wildpath?.ignoresResistance ?? []), ...ignoredTypes(actor, "ignore-resistance", options)])];
+}
+
+/** What of its targets' defenses a creature's damage ignores, as a damage profile (`ignoresResistance`, `ignoresImmunity`: its
+ * `ignore-immunity` RollOutcomes, read as ignoredResistances reads its own), or null for nothing. */
+export function ignoredDefenses(actor, options={}) {
+  const ignoresResistance = ignoredResistances(actor, options);
+  const ignoresImmunity = [...new Set(ignoredTypes(actor, "ignore-immunity", options))];
+  return (ignoresResistance.length || ignoresImmunity.length) ? {...(ignoresResistance.length ? {ignoresResistance} : {}),
+    ...(ignoresImmunity.length ? {ignoresImmunity} : {})} : null;
+}
+
+function ignoredTypes(actor, wanted, {tags=[], attack=null, context={}, item=null}) {
   tags = [...new Set([...tags, attack?.statistic, attack?.type].filter(Boolean))];
   const domains = [tags.includes("spell") ? "damage.spell" : null, tags.includes("weapon") ? "damage.weapon" : null,
     attack?.type ? `damage.${attack.type}` : null, "damage"].filter(Boolean);
-  const ruled = (actor?.getRollOutcomes?.(domains, {context: {...context, tags}}) ?? []).filter(outcome => outcome.outcome === "ignore-resistance")
+  return (actor?.getRollOutcomes?.(domains, {item, context: {...context, tags}}) ?? []).filter(outcome => outcome.outcome === wanted)
     .flatMap(outcome => outcome.damageTypes ?? []);
-  return [...new Set([...[...(actor?.items ?? [])].filter(item => itemCounts(item, actor))
-    .flatMap(item => item?.flags?.wildpath?.ignoresResistance ?? []), ...ruled])];
 }
 
 /**

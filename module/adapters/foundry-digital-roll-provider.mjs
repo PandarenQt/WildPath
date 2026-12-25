@@ -187,6 +187,9 @@ function diceFromFoundryRoll(roll) {
   const dice = Array.isArray(roll?.dice)
     ? roll.dice
     : (roll?.terms ?? []).filter(term => Array.isArray(term?.results));
+  // A pool's dropped side (Savage Attacker's lower roll): its dice are listed like the kept side's, still active themselves.
+  const dropped = new Set((roll?.terms ?? []).flatMap(term => (term?.rolls ?? [])
+    .flatMap((side, index) => ((term.results?.[index]?.active === false) ? side.dice ?? [] : []))));
   return dice.map((term, dieIndex) => ({
     id: term.options?.id ?? `foundry-die:${dieIndex}`,
     number: finiteInteger(term.number ?? term.results?.length ?? 0) ?? 0,
@@ -196,8 +199,8 @@ function diceFromFoundryRoll(roll) {
     results: (term.results ?? []).map((result, resultIndex) => ({
       index: finiteInteger(result.index) ?? resultIndex,
       result: finiteInteger(result.result ?? result.value),
-      active: result.active !== false && result.discarded !== true,
-      discarded: result.discarded === true || result.active === false,
+      active: result.active !== false && result.discarded !== true && !dropped.has(term),
+      discarded: result.discarded === true || result.active === false || dropped.has(term),
       rerolled: result.rerolled === true,
       exploded: result.exploded === true,
       critical: result.critical === true,

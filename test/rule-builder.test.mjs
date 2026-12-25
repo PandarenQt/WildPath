@@ -127,6 +127,9 @@ test("changing a row's kind gives a fresh valid rule; a lasting condition gate i
   assert.deepEqual(resisted, {schemaVersion: 1, id: "a", type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: {hasCondition: "raging"}});
   const types = submit([resisted], {0: {damageTypes: "Bludgeoning, piercing,slashing"}}).ruleElements[0];
   assert.deepEqual(types.data.damageTypes, ["bludgeoning", "piercing", "slashing"]);
+  const nonmagical = submit([resisted], {0: {from: "attack", notFrom: "magical"}}).ruleElements[0];
+  assert.deepEqual(nonmagical.data, {damageTypes: ["fire"], from: ["attack"], notFrom: ["magical"]});
+  assert.deepEqual(submit([nonmagical], {0: {notFrom: ""}}).ruleElements[0].data, {damageTypes: ["fire"], from: ["attack"]});
   assert.equal("predicate" in submit([resisted], {0: {while: ""}}).ruleElements[0], false);
   const immune = submit([defaultRule("conditionImmunity", "b")], {0: {conditions: "Charmed, frightened"}}).ruleElements[0];
   assert.deepEqual(immune, {schemaVersion: 1, id: "b", type: "ConditionImmunity", data: {conditions: ["charmed", "frightened"]}});

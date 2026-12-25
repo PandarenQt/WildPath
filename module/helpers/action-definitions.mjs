@@ -11,7 +11,7 @@ import {
   validateRuleElementDefinition
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
-import {diceRerollModifiers, simpleFormulaBounds} from "./rolls.mjs";
+import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn} from "./effect-sources.mjs";
@@ -403,6 +403,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
       "A rider's saveOutcomePolicy is \"failure\" or \"success\", on an Action with a save."));
   }
   if ( definition.rider?.rerollDamage != null ) validateRerollDamage(definition, errors);
+  if ( definition.rider?.reduceDamage != null ) validateReduceDamage(definition.rider.reduceDamage, errors);
   if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
   }
@@ -981,7 +982,7 @@ export function actionDefinitionToResolverInput(definition, {
     save: resolverRequestFromSaveDefinition(normalized.save, save, evaluationContext),
     check: normalized.check ? mergeResolverRequest({ability: normalized.check.ability ?? null, skill: normalized.check.skill ?? null,
       dc: resolveSaveDCDefinition(normalized.check.dc, evaluationContext), policy: normalized.check.policy ?? {}}, check) : check ?? null,
-    damage: resolverRequestFromDamageDefinition(normalized, damage, evaluationContext),
+    damage: resolverRequestFromDamageDefinition(normalized, damage, evaluationContext, attack?.magical === true),
     healing: resolverRequestFromHealingDefinition(normalized, healing, evaluationContext),
     effects: resolverRequestFromEffectsDefinition(normalized, effects, evaluationContext),
     // Its damage to its own source, its rolled amounts kept (the pipeline's damage roll stage).
@@ -1087,7 +1088,8 @@ export function damageCauses(definition) {
     .filter(cause => (typeof cause === "string") && cause))];
 }
 
-function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluationContext) {
+/** `magicalWeapon`: its attack's weapon is magical by what is on it (actionCombatStatistics), whatever the Action's tags. */
+function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluationContext, magicalWeapon=false) {
   if ( !definition.damage.length ) return runtimeDamage ?? null;
   const runtimeComponents = normalizeArray(runtimeDamage?.components);
   // Extra damage from the creature's rules (ExtraDamage) follows the Action's own components.
@@ -1142,7 +1144,7 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
     components,
     saveOutcomePolicy: firstDefined(definition.damage.map(component => component.outcomePolicy?.saveOutcomePolicy ?? component.saveOutcomePolicy)),
     weaponSize: firstDefined(definition.damage.map(component => component.weaponSize)),
-    context: {damageDefinitions: definition.damage, causes: damageCauses(definition)}
+    context: {damageDefinitions: definition.damage, causes: [...new Set([...damageCauses(definition), ...(magicalWeapon ? ["magical"] : [])])]}
   }, runtimeDamage && !runtimeDamage.components ? runtimeDamage : {...(runtimeDamage ?? {}), components});
 }
 
@@ -1294,7 +1296,7 @@ function damageComponentForResolver({component, index, runtimeComponents, evalua
     amount,
     dice,
     // A rolled sum ("1d8 + 3", "2d8 + mod(wits)") keeps its expression for the dice and its flat part as a bonus.
-    ...((amount == null) ? {bonus: rolledBonus(expression, evaluationContext), ...(dice ? {} : {expression: clonePlain(expression)})} : {}),
+    ...((amount == null) ? rolledParts(expression, dice, evaluationContext) : {}),
     damageType: component.damageType,
     provenance: component.provenance,
     scalingCategory: component.scalingCategory,
@@ -1328,7 +1330,7 @@ function healingComponentForResolver({component, index, runtimeComponents, evalu
     amount,
     dice,
     // A rolled sum ("1d8 + 3", "2d8 + mod(wits)") keeps its expression for the dice and its flat part as a bonus.
-    ...((amount == null) ? {bonus: rolledBonus(expression, evaluationContext), ...(dice ? {} : {expression: clonePlain(expression)})} : {}),
+    ...((amount == null) ? rolledParts(expression, dice, evaluationContext) : {}),
     healingType: component.healingType,
     ...(component.divided ? {divided: true} : {}),
     ...((component.cap != null) ? {cap: clonePlain(component.cap)} : {}),
@@ -2396,6 +2398,19 @@ function validateRerollDamage(definition, errors) {
 }
 
 /**
+ * A rider's damage reduction (`rider.reduceDamage: {dice, bonus?, types?}` or `{all: true, types?}`): `types` limits it to
+ * the damage of those types in a mixed hit, `all` takes all of it.
+ */
+function validateReduceDamage(reduceDamage, errors) {
+  const {types, all, dice, bonus} = reduceDamage;
+  const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `rider.reduceDamage.${key}`, reason));
+  if ( (types != null) && !(Array.isArray(types) && types.length && types.every(isValidDamageType)) ) fail("types", "reduceDamage's types is a list of damage types.");
+  if ( (all != null) && (typeof all !== "boolean") ) fail("all", "reduceDamage's all is true or false.");
+  if ( (all === true) && ((dice != null) || (bonus != null)) ) fail("all", "reduceDamage takes all of the damage or an amount of it (dice, bonus), not both.");
+  if ( (types != null) && (all !== true) && (dice == null) ) fail("dice", "reduceDamage needs the dice it takes off, or all: true.");
+}
+
+/**
  * A reaction rider's healing (`rider.healing`): entries in the healing contract, each healing the user of the Action it
  * rides (`appliesTo: "source"`), never that Action's targets.
  * shortcut: no pick (`appliesTo.from`), as an Action asks one pick ("healing-choice") and its own entry may ask it; upgrade
@@ -3181,6 +3196,22 @@ function validateDistanceDefinition(distance, path, errors, {signed=false}={}) {
 function expressionFromAmountFields(component) {
   const amount = finiteNumber(component.amount ?? component.total ?? component.value);
   return amount == null ? null : {type: "constant", value: amount};
+}
+
+/** A rolled component's flat part and, when it is not one kind of dice, its expression; a compound roll's holds its flat parts itself. */
+function rolledParts(expression, dice, context) {
+  if ( isCompoundRoll(expression) ) return {bonus: 0, expression: withFixedParts(expression, context)};
+  return {bonus: rolledBonus(expression, context), ...(dice ? {} : {expression: clonePlain(expression)})};
+}
+
+/** An expression with each part that has no dice worked out for its creature (0 when it cannot be, as in rolledBonus). */
+function withFixedParts(expression, context) {
+  if ( !containsDice(expression) ) return {type: "constant", value: evaluateComponentExpression(expression, context) ?? 0};
+  if ( expression.type === "dice" ) return clonePlain(expression);
+  const next = clonePlain(expression);
+  if ( Array.isArray(next.terms) ) next.terms = next.terms.map(term => withFixedParts(term, context));
+  for ( const key of ["value", "left", "right", "minus", "numerator", "denominator"] ) if ( next[key] != null ) next[key] = withFixedParts(next[key], context);
+  return next;
 }
 
 /** The flat part of a rolled expression: what "1d8 + 3" or "1d8 + mod(might)" adds after its dice. */

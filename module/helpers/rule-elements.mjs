@@ -155,10 +155,10 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.SUPPRESS, actionsRuleElement("Suppress", "suppressions")],
     [RULE_ELEMENT_TYPES.AURA, auraRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_RESOURCE, grantResourceRuleElement],
-    [RULE_ELEMENT_TYPES.GRANT_RESISTANCE, grantResistanceRuleElement],
-    [RULE_ELEMENT_TYPES.GRANT_IMMUNITY, grantImmunityRuleElement],
-    [RULE_ELEMENT_TYPES.GRANT_VULNERABILITY, grantVulnerabilityRuleElement],
-    [RULE_ELEMENT_TYPES.DAMAGE_REDUCTION, damageReductionRuleElement],
+    [RULE_ELEMENT_TYPES.GRANT_RESISTANCE, withCauses(grantResistanceRuleElement)],
+    [RULE_ELEMENT_TYPES.GRANT_IMMUNITY, withCauses(grantImmunityRuleElement)],
+    [RULE_ELEMENT_TYPES.GRANT_VULNERABILITY, withCauses(grantVulnerabilityRuleElement)],
+    [RULE_ELEMENT_TYPES.DAMAGE_REDUCTION, withCauses(damageReductionRuleElement)],
     [RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION, damageAbsorptionRuleElement],
     [RULE_ELEMENT_TYPES.CONDITION_IMMUNITY, conditionImmunityRuleElement],
     [RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS, avoidOpportunityAttacksRuleElement],
@@ -682,11 +682,21 @@ function grantResourceRuleElement(ruleElement, context) {
 
 /**
  * `from: ["spell"]`: a damage grant only against damage with one of these causes (damageCauses), beside its `damageTypes`
- * (`tags`, older, widens it instead: a type or a tag).
+ * (`tags`, older, widens it instead: a type or a tag). `notFrom: ["magical"]`: never against damage with one of these.
  */
 function causesOf(data) {
   const from = normalizeStrings(data.from);
-  return from.length ? {from} : {};
+  const notFrom = normalizeStrings(data.notFrom);
+  return {...(from.length ? {from} : {}), ...(notFrom.length ? {notFrom} : {})};
+}
+
+/** A damage grant's handler, refusing a `notFrom` that names no causes. */
+function withCauses(handler) {
+  return (ruleElement, context) => {
+    const {notFrom} = ruleElement.data;
+    return ((notFrom != null) && !(Array.isArray(notFrom) && notFrom.length && notFrom.every(cause => (typeof cause === "string") && cause)))
+      ? handlerFailure(RULE_ELEMENT_CODES.INVALID, `${ruleElement.type} RuleElement notFrom must list causes.`) : handler(ruleElement, context);
+  };
 }
 
 function grantResistanceRuleElement(ruleElement) {
@@ -1253,7 +1263,7 @@ function rollOutcomeRuleElement(ruleElement) {
   // halved instead (Potent Cantrip): `evasion`'s caster-side mirror. On `attack` (`attack.<statistic>`), its attack that
   // misses deals half its damage instead of none (each damage part's `missOutcomePolicy: "half"`, withHalfOnSuccess).
   // `ignore-resistance`: on `damage.*`, its creature's damage of `damageTypes` ignores Resistance; Immunity still holds
-  // (Elemental Adept).
+  // (Elemental Adept). `ignore-immunity`: the same for Immunity, Resistance still holding.
   // `reroll-damage-die`: on `damage.*`, `count` of its damage dice (default 1) below their average are rolled again, the
   // lowest first, `once` a turn if set (Piercer's Puncture). `critical-dice`: on `damage.*`, a Critical Hit rolls `dice`
   // more of its first component's die (Piercer). Both only when the damage has one of `damageTypes`, if any are named.
@@ -1272,10 +1282,10 @@ function rollOutcomeRuleElement(ruleElement) {
   // `reroll` on `healing` or `healing.spell`: its creature's healing dice showing `threshold` or lower are rolled once more,
   // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
-    "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double",
+    "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
     "damage-types", "reroll"].includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
-      + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, "
+      + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, ignore-immunity, "
       + "reroll-damage-die, critical-dice, maximum, double, damage-types or reroll.");
   }
   const count = (data.count == null) ? 1 : Number(data.count);
@@ -1291,8 +1301,8 @@ function rollOutcomeRuleElement(ruleElement) {
   }
   if ( !domains.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement requires domains.");
   const damageTypes = normalizeStrings(data.damageTypes);
-  if ( ["ignore-resistance", "damage-types"].includes(data.outcome) && !damageTypes.length ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A${(data.outcome === "ignore-resistance") ? "n" : ""} ${data.outcome} RollOutcome needs damageTypes.`);
+  if ( ["ignore-resistance", "ignore-immunity", "damage-types"].includes(data.outcome) && !damageTypes.length ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A${data.outcome.startsWith("ignore") ? "n" : ""} ${data.outcome} RollOutcome needs damageTypes.`);
   }
   const threshold = Number(data.threshold);
   const widen = Number(data.widen);
@@ -1314,7 +1324,7 @@ function rollOutcomeRuleElement(ruleElement) {
   const thresholded = ["critical-range", "minimum-natural", "reroll"].includes(data.outcome) && !widens;
   return success({
     rollOutcomes: [{id: data.id ?? ruleElement.id, outcome: data.outcome, domains, ...(thresholded ? {threshold} : {}), ...(widens ? {widen} : {}),
-      ...(["ignore-resistance", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) ? {damageTypes} : {}),
+      ...(["ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "damage-types"].includes(data.outcome) ? {damageTypes} : {}),
       ...((data.outcome === "reroll-damage-die") ? {count, once: data.once ?? null} : {}),
       ...((data.outcome === "critical-dice") ? {dice} : {}), ...(((data.outcome === "damage-types") && (data.force === true)) ? {force: true} : {}),
       source: ruleElementSource(ruleElement),

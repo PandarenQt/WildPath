@@ -872,6 +872,65 @@ export function diceRerollModifiers(expression) {
   return (reroll >= 1) ? [(reroll === 1) ? "r1" : `r<=${reroll}`] : [];
 }
 
+const COMPOUND_TYPES = new Set(["multiply", "divide", "min", "max", "floor", "ceil"]);
+const expressionParts = expression => [...normalizeArray(expression?.terms), expression?.left, expression?.right, expression?.value, expression?.bonus,
+  expression?.minus, expression?.numerator, expression?.denominator].filter(part => part && (typeof part === "object"));
+const hasDice = expression => (expression?.type === "dice") || expressionParts(expression).some(hasDice);
+
+/**
+ * Whether an expression does more with its dice than add them up: it multiplies, divides, rounds, bounds or takes them away
+ * ("2 * 1d4", "max(1, 1d6 - 2)"). Such a component rolls as its whole formula (compoundFormula), not as a list of dice.
+ */
+export function isCompoundRoll(expression) {
+  if ( COMPOUND_TYPES.has(expression?.type) && hasDice(expression) ) return true;
+  if ( (expression?.type === "subtract") && (Array.isArray(expression.terms) ? expression.terms.slice(1)
+    : [expression.right ?? expression.minus]).some(hasDice) ) return true;
+  return expressionParts(expression).some(isCompoundRoll);
+}
+
+/** The roll formula of a compound roll whose other parts are constants; a division with no rounding of its own rounds down. */
+export function compoundFormula(expression) {
+  return foldCompound(expression, {
+    dice: die => `${die.number ?? die.count ?? 1}d${die.faces ?? die.sides}${diceRerollModifiers(die).join("")}${Number(die.bonus) ? ` + ${Number(die.bonus)}` : ""}`,
+    join: (sign, parts) => parts.join(` ${sign} `),
+    call: (name, parts) => `${name}(${parts.join(", ")})`,
+    group: text => (/^(?:[\d.]+|\d+d\d+[^ ]*|[a-z]+\([^()]*\))$/.test(text) ? text : `(${text})`),
+    value: String
+  });
+}
+
+/** The most a compound roll can come to with every die at its largest face. */
+export function highestCompound(expression) {
+  const math = {"+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b};
+  return foldCompound(expression, {
+    dice: die => ((Number(die.number ?? die.count ?? 1) || 0) * (Number(die.faces ?? die.sides) || 0)) + (Number(die.bonus) || 0),
+    join: (sign, parts) => parts.reduce(math[sign]),
+    call: (name, parts) => Math[name](...parts),
+    group: number => number,
+    value: Number
+  });
+}
+
+/** One walk of a compound roll for both readers above, so its formula and its maximum cannot differ. */
+function foldCompound(expression, as) {
+  const fold = node => foldCompound(node, as);
+  const grouped = nodes => nodes.map(node => as.group(fold(node)));
+  switch ( expression?.type ) {
+    case "dice": return as.dice(expression);
+    case "add": return as.join("+", grouped(normalizeArray(expression.terms)));
+    case "subtract": return as.join("-", grouped(Array.isArray(expression.terms) ? expression.terms
+      : [expression.left ?? expression.value ?? 0, expression.right ?? expression.minus ?? 0]));
+    case "multiply": return as.join("*", grouped(normalizeArray(expression.terms)));
+    case "divide": return as.call(["ceil", "round"].includes(expression.round) ? expression.round : "floor",
+      [as.join("/", grouped([expression.numerator ?? expression.left, expression.denominator ?? expression.right]))]);
+    case "min":
+    case "max": return as.call(expression.type, normalizeArray(expression.terms).map(fold));
+    case "floor":
+    case "ceil": return as.call(expression.type, [fold(expression.value)]);
+    default: return as.value(finiteNumber(expression?.value ?? expression) ?? 0);
+  }
+}
+
 function formulaFromValueExpression(expression) {
   if ( expression == null ) return null;
   if ( typeof expression === "number" ) return String(expression);

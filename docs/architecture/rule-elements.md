@@ -905,6 +905,21 @@ A formula in what a Trigger does writes it `damage` (`floor(damage / 2)`), store
 at the top of `event.data`. On any other event the sheet refuses it (`ruleIssues`). A Trigger nested in
 that Action (on an effect it gives) keeps its own for its own event.
 
+Beside `damage`, on the same three events and per creature in `relations.<token id>` on `damage.applied` (`damageFacts`):
+- `event.data.damageByType.<type>`: the damage of each type, before or after defenses as `damage` is. In an amount a type
+  not dealt is 0; in a predicate it is absent, so `atLeast` is false.
+- `event.data.dice`: the natural faces of its damage dice, `{count, total, first, highest, lowest, maximum, same, shows}`:
+  how many dice, their sum, the first one's face, the highest and lowest, how many show their own die's maximum, the most
+  showing one same number (2: doubles), and `shows.<face>`, how many show that number. The same facts of the weapon's own
+  dice are under `dice.weapon`, and of each damage part under `dice.parts.<id>`: the component's id, or the rule's id for
+  extra damage (a `.` in it is written `-`). "The weapon's die shows its maximum": `{atLeast: {path:
+  "event.data.dice.weapon.maximum", value: 1}}`. "An even number on the extra die": `{oneOf: {path:
+  "event.data.dice.parts.ember.first", values: [2, 4, 6]}}`. "Doubles": `{atLeast: {path: "event.data.dice.same", value: 2}}`.
+
+A die rolled again counts by its new face, a dropped one not at all, and a roll several creatures share counts once. When
+nobody told the faces (a physical roller who types only a total, fixed or maximized damage) `dice` is absent and every
+predicate on it is false; an amount that reads it cannot be worked out then, so gate it with such a predicate.
+
 **Damage in one turn (2026-12-06, gap cluster `p-damage-threshold`).** The dying adapter's `damage.taken` event (sent
 only to a creature with a `damage.taken` Trigger or a save its damage repeats) carries, beside `damageTaken.<type>`,
 `damageThisTurn` (all it took this combat turn, this hit included: the hit's damage by type, after its adjustments) and
@@ -1485,7 +1500,10 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   those types ignores the target's Resistance; Immunity still holds. Its predicate sees the Action's tags and its
   attack's statistic (`weapon`, `spell`), which also picks the domain (`ignoredResistances(actor, {tags, attack})`,
   combat-statistics): a weapon Action carries no "weapon" tag of its own. The older feature flag `flags.wildpath.ignoresResistance: string[]` (Boon
-  of Irresistible Offense) is still read, any Action; the two are joined.
+  of Irresistible Offense) is still read, any Action; the two are joined. On an Action's own `ruleElements` it counts for that
+  Action alone.
+- `ignore-immunity`, on the same domains and with `damageTypes` (required): the same for an Immunity that names the type.
+  Resistance still holds, so a creature with both takes half unless both outcomes are there (`ignoredDefenses`).
 - `reroll-damage-die` (2026-10-31) on `damage.melee` / `damage.ranged` (an attack's), `{count?: 1-10 (1), once?: "turn",
   damageTypes?}`: once its damage is rolled, up to `count` of its dice below their die's average, lowest first, are
   rolled again and the new rolls kept (Empowered Spell's `empoweredReroll`, one roll per die size, so physical dice see
@@ -2495,7 +2513,10 @@ Two damage wards on a creature's active features, gear and enabled effects, read
 
 The causes are the Action's tags and `spell` and `magical` (a spell is both), `attack`, its type (`melee`, `ranged`) and
 statistic (`weapon`, `spell`), `save`, `area` (a lasting area's triggers too), and `fall` for a fall's damage (`damageCauses`, action-definitions.mjs). Damage
-with no known cause meets no `from`. The older `tags` (a damage part's tags) stays, and both must hold when both are there.
+with no known cause meets no `from`. `notFrom` is the opposite: causes the rule never holds against, alone or beside
+`from`. `{damageTypes: ["piercing"], from: ["attack"], notFrom: ["magical"]}` is Resistance to nonmagical attacks. An attack
+is `magical` by its Action's tag, or by an enchantment on its weapon (a binding, or an effect naming it `magicWeapon`).
+Damage with no known cause meets every `notFrom`. A `notFrom` that is not a list of causes is refused. The older `tags` (a damage part's tags) stays, and both must hold when both are there.
 
 ## Proficiency (2026-12-25)
 
