@@ -131,8 +131,13 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (actor.flags?.wildpath?.stableSince)
             await actor.unsetFlag("wildpath", "stableSince");
     }
-    /** Dead: 0 health, three failed death saves, and Defeated (the Token's dead overlay and every Combatant). */
     const tellSummoner = (actor) => summonEnded(summonTokenOf(actor, game), "dropped", { game: globalThis.game ?? game, logger });
+    /** The summoners of the creatures a reaction's own damage dropped (droppedBy), which runs no afterPlans to tell them. */
+    async function tellSummoners(dropped) {
+        for (const { actorRef } of dropped)
+            tellSummoner(await fromUuid(actorRef));
+    }
+    /** Dead: 0 health, three failed death saves, and Defeated (the Token's dead overlay and every Combatant). */
     async function die(actor) {
         // A death no damage brought (one that did was told by afterPlans).
         const standing = (Number(actor.system.resources?.health?.value) || 0) > 0;
@@ -671,5 +676,5 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (await apply(actor, { die: true }))
             await settle(actor);
     }
-    return { afterResolution, droppedBy, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
+    return { afterResolution, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
 }

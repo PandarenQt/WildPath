@@ -219,7 +219,9 @@ export function registerFoundryV14MultiplayerResolution({
       raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid: globalThis.fromUuid ?? (() => null), onError: poolFailed})
         ?.catch(poolFailed);
       // Nor its `creature.dropped` Triggers, for what its own damage dropped.
-      reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, await dying.droppedBy({state}),
+      const dropped = await dying.droppedBy({state});
+      await dying.tellSummoners(dropped);
+      reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, dropped,
         {automation, fromUuid: globalThis.fromUuid ?? (() => null)}).catch(error => logger.warn("Wild Path | A drop trigger failed", error));
       // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
       await releaseHeldSpell({options: {actor}, state});

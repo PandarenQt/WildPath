@@ -16,7 +16,7 @@ import { piercesIllusion } from "../helpers/senses.mjs";
 import { conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, withCarrier } from "../helpers/effect-sources.mjs";
 import { bindOwn, bindRelated, evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
-import { replacedCosts } from "../helpers/action-configuration.mjs";
+import { withReplacedCosts } from "../helpers/action-configuration.mjs";
 import { isUnprepared } from "../helpers/spellcasting.mjs";
 /**
  * An Item's own rules and its working bindings' (an Item enchantment, enabled and unsuppressed), `{{host}}` in them the
@@ -308,8 +308,7 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
                 // Its Action paid otherwise (`replaceCost: {from, to}`, as the `replace-cost` configuration effect): War Caster's
                 // one-action spell cast with the Reaction instead. The spell's slot is still its own configuration's.
                 if (data.replaceCost)
-                    definition.definition = { ...definition.definition,
-                        costs: replacedCosts(definition.definition.costs, data.replaceCost) };
+                    definition.definition = withReplacedCosts(definition.definition, data.replaceCost);
                 // Offered under its Item's name: "Retaliation (Dagger)", not "Opportunity Attack (Dagger)".
                 if (data.commonAction)
                     definition.definition = { ...definition.definition,

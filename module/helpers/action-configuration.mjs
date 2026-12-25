@@ -1196,7 +1196,7 @@ function applyBindChoiceEffect({definition, effect, selection}) {
     : entry.replaceAll(token, String(value)))
     : Array.isArray(entry) ? entry.flatMap(inner => (((inner === token) && Array.isArray(value)) ? value : [bind(inner, rules)]))
       : (entry && (typeof entry === "object")) ? Object.fromEntries(Object.entries(entry).map(([key, inner]) =>
-        [key, bind(inner, (rules || (key === "ruleElements")) && !["equals", "oneOf"].includes(key))])) : entry);
+        [key, bind(inner, (rules || (key === "ruleElements")) && !["equals", "oneOf", "tagsAny", "tagsAll", "notTagsAny"].includes(key))])) : entry);
   definition.effects = bind(normalizeArray(definition.effects));
   if ( definition.area?.persistence ) definition.area.persistence = bind(definition.area.persistence);
   if ( definition.summon?.area?.persistence ) definition.summon.area.persistence = bind(definition.summon.area.persistence);
@@ -1381,12 +1381,27 @@ function applyAddToEffectEffect({definition, effect, selection}) {
 
 /** One activation cost paid as another (Quickened Spell: its Action as a Bonus Action): `{type: "replace-cost", from, to}`. */
 function applyReplaceCostEffect({definition, effect, selection}) {
-  definition.costs = replacedCosts(definition.costs, effect);
+  Object.assign(definition, withReplacedCosts(definition, effect));
   return {ok: true, trace: [appliedTrace(selection, "replace-cost", {from: effect.from, to: effect.to})], errors: []};
 }
 
+/**
+ * `definition` with its costs replaced (replacedCosts). An Action that stands in for an attack (`replacesAttack`), its Action
+ * paid as something else, stands in for none: it neither draws on the extra attacks' pool nor fills it.
+ */
+export function withReplacedCosts(definition, swap) {
+  const {costs, restores} = definition;
+  const pools = new Set(((swap.from === "action") && (definition.attack?.statistic !== "weapon")) ? normalizeArray(restores).map(entry => entry?.resourceId) : []);
+  const branches = normalizeArray(costs?.anyOf);
+  const own = branches.filter(branch => !branch.some(cost => pools.has(cost?.capability)));
+  if ( !own.length || (own.length === branches.length) ) return {...definition, costs: replacedCosts(costs, swap)};
+  const drawn = new Set(branches.flat().map(cost => cost?.capability).filter(capability => pools.has(capability)));
+  return {...definition, costs: replacedCosts((own.length === 1) ? {allOf: own[0]} : {anyOf: own}, swap),
+    restores: normalizeArray(restores).filter(entry => !drawn.has(entry?.resourceId))};
+}
+
 /** `costs` with each `from` capability paid as `to` (a reaction Trigger's `replaceCost` too: War Caster's spell). */
-export function replacedCosts(costs, {from, to}) {
+function replacedCosts(costs, {from, to}) {
   const swap = branch => branch.map(cost => ((cost?.capability === from) ? {...cost, capability: to} : cost));
   return costs?.anyOf ? {anyOf: costs.anyOf.map(swap)} : {allOf: swap(costs?.allOf ?? [])};
 }

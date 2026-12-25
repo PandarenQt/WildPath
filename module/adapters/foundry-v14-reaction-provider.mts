@@ -16,7 +16,7 @@ import {piercesIllusion} from "../helpers/senses.mjs";
 import {conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, withCarrier} from "../helpers/effect-sources.mjs";
 import {bindOwn, bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
-import {replacedCosts} from "../helpers/action-configuration.mjs";
+import {withReplacedCosts} from "../helpers/action-configuration.mjs";
 import {isUnprepared} from "../helpers/spellcasting.mjs";
 
 type Data = Record<string, unknown>;
@@ -358,8 +358,7 @@ function tokenReactions(token: TokenLike, {avoidedModes = [], scene}: {avoidedMo
         }
         // Its Action paid otherwise (`replaceCost: {from, to}`, as the `replace-cost` configuration effect): War Caster's
         // one-action spell cast with the Reaction instead. The spell's slot is still its own configuration's.
-        if ( data.replaceCost ) definition.definition = {...definition.definition,
-          costs: (replacedCosts as (costs: unknown, swap: unknown) => Data)(definition.definition.costs, data.replaceCost)};
+        if ( data.replaceCost ) definition.definition = (withReplacedCosts as (definition: unknown, swap: unknown) => Data)(definition.definition, data.replaceCost);
         // Offered under its Item's name: "Retaliation (Dagger)", not "Opportunity Attack (Dagger)".
         if ( data.commonAction ) definition.definition = {...definition.definition,
           label: String((actionItem as {name?: string}).name ?? "")

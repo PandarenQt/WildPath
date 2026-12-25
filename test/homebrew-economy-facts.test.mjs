@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {actionDefinitionActivationCost, actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {resolveActionConfiguration, withReplacedCosts} from "../module/helpers/action-configuration.mjs";
 import {resolveActorResourcePayment, withResourceRestores} from "../module/resolvers/resource-resolver.mjs";
 import {EFFECT_ENDINGS, builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
 import {bindOwn, evaluatePredicate} from "../module/helpers/predicates.mjs";
@@ -50,6 +51,14 @@ test("replacesAttack is refused by name when it isn't true on an Action costing 
   for ( const bad of [{replacesAttack: "yes"}, {costs: {allOf: [{capability: "bonusAction", amount: 1}]}}, {costs: {allOf: []}}] ) {
     assert.deepEqual(validateActionDefinition({...horn, ...bad}).errors.map(entry => entry.path), ["replacesAttack"]);
   }
+});
+
+test("its Action paid as something else, it replaces no attack: the pool is neither drawn on nor filled", () => {
+  const asReaction = withReplacedCosts(read({...horn, restores: [{resourceId: "horn", amount: 1}]}, fighter), {from: "action", to: "reaction"});
+  assert.deepEqual(asReaction.costs.allOf.map(cost => cost.capability), ["reaction"]);
+  assert.deepEqual(asReaction.restores.map(entry => entry.resourceId), ["horn"]);
+  const swing = {...horn, replacesAttack: undefined, attack: {type: "melee", statistic: "weapon", ability: "might"}};
+  assert.equal(withReplacedCosts(read(swing, fighter), {from: "action", to: "reaction"}).costs.anyOf.length, 2, "a weapon attack as before");
 });
 
 test("the Builder shows and writes replacesAttack", () => {
@@ -112,6 +121,11 @@ test("a choice of words is still refused where a number stands", () => {
   assert.equal(validateActionDefinition(words).ok, false, "its predicate's number");
   assert.ok(authored(glow(["red", "4"], [RULES[0]])).length > 0);
   assert.ok(authored(glow(["2"], [{...RULES[0], data: {bright: "{{other}}"}}])).length > 0, "a token nothing binds");
+  for ( const unsure of [{required: false}, {dependsOn: ["more"]}, {predicate: {bloodied: true}}] ) {
+    const definition = glow(["2", "4"], [RULES[0]]);
+    Object.assign(definition.configuration[0], unsure);
+    assert.ok(authored(definition).length > 0, "a choice that may go unanswered leaves its token");
+  }
 });
 
 test("a bound number its rule can't use refuses the use by its choice's name", () => {
@@ -126,9 +140,9 @@ test("a bound number its rule can't use refuses the use by its choice's name", (
 });
 
 test("a number compared as text stays text", () => {
-  const definition = glow(["2", "4"], [{id: "bonus", type: "Modifier", data: {domains: ["check"], value: N}, predicate: {equals: {path: "x", value: N}}}]);
+  const definition = glow(["2", "4"], [{id: "bonus", type: "Modifier", data: {domains: ["check"], value: N}, predicate: {equals: {path: "x", value: N}, notTagsAny: [N]}}]);
   const [rule] = choose(definition, "o4").configuration.effectiveDefinition.effects[0].ruleElements;
-  assert.deepEqual([rule.data.value, rule.predicate.equals.value], [4, "4"]);
+  assert.deepEqual([rule.data.value, rule.predicate.equals.value, rule.predicate.notTagsAny], [4, "4", ["4"]]);
 });
 
 /* Facts */
@@ -276,6 +290,23 @@ test("a death without damage is told too; a dead summoner and another client tel
   await player.damage("one", 5, 0);
   await player.summons.onTokenDeleted(player.at("two"));
   assert.deepEqual(player.told, []);
+});
+
+test("a summon a reaction's own damage dropped is told of by the runtime, and not again when it is found dead or leaves", async t => {
+  const {at, told, dying, summons, done} = called();
+  t.after(done);
+  const one = at("one");
+  one.actor.system.resources.health.value = 0;
+  await dying.tellSummoners([]);
+  const reading = createFoundryDying({game: globalThis.game, coordinator: {}, resolveAction: async () => ({ok: false}), fromUuid: async uuid => (uuid === one.actor.uuid) ? one.actor : null});
+  const dropped = await reading.droppedBy({state: {mutationPlans: [{type: "durabilityDamage", target: {actorRef: one.actor.uuid, tokenId: "one"}, plan: {type: "damage", from: 5, to: 0, amount: 5}}]}});
+  await reading.tellSummoners(dropped);
+  await dying.die(one.actor);
+  await summons.onTokenDeleted(one);
+  assert.deepEqual(told.map(([, targets, reason]) => [targets, reason]), [[["one"], "dropped"]]);
+  // registerFoundryV14MultiplayerResolution has no harness of its own; its wiring is read from its source.
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")), /await dying\.tellSummoners\(dropped\)/u);
 });
 
 /* An effect that ends with the item it came from */

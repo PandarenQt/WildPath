@@ -520,8 +520,9 @@ cast offers levels 1 to 3. An option without a numeric value is always offered.
   **As a number in an effect's rules** (lane "economy"): a lone `"{{id}}"` anywhere in an effect's `ruleElements`, as a
   plain number, a `{type: "constant"}`, a dice count or a predicate's `atLeast`/`atMost` value, a nested Trigger's Action
   included, is checked as a number when its choice always picks one: a `number` choice, a slot or charges choice
-  (`resource`), or a `select-one` whose every option's `value` (else `id`) is a number and that has no `optionsFrom`.
-  One option's value is stored as text; alone in a rule it is bound as a number (text inside `equals` and `oneOf`). A
+  (`resource`), or a `select-one` whose every option's `value` (else `id`) is a number and that has no `optionsFrom`;
+  and the choice is always asked (`required: true`, no `predicate` or `dependsOn`), as an unanswered one leaves its token.
+  One option's value is stored as text; alone in a rule it is bound as a number (text inside `equals`, `oneOf` and the tag lists). A
   choice of words stays refused where a number stands. Once bound, each such rule is checked again, and one the number
   broke (a slot with no level to give) refuses the use, naming the choice and the effect. Example, a glow whose size is
   chosen: `configuration: [{id: "glow", type: "select-one", required: true, options: [{id: "20", label: "20 feet",

@@ -1899,10 +1899,12 @@ export const picksNumber = choice => sampleNumber(choice) != null;
 /**
  * `definition` as its rules are checked before its choices are made: in every `ruleElements` list (an effect's, deep: a
  * nested Trigger's Action too), a lone `"{{token}}"` one of its own number choices binds is a number that choice gives.
- * A choice of words binds none, so a word where a number belongs is still refused.
+ * A choice of words binds none, nor does one that may go unanswered (optional, or shown only at times), whose token would
+ * stay: a word where a number belongs is still refused.
  */
 export function withBoundNumbers(definition) {
-  const samples = new Map([...boundTokens({configuration: normalizeArray(definition?.configuration)})]
+  const answered = choice => (choice.required === true) && !choice.predicate && !normalizeArray(choice.dependsOn ?? choice.dependencies).length;
+  const samples = new Map([...boundTokens({configuration: normalizeArray(definition?.configuration)})].filter(([, choice]) => answered(choice))
     .map(([token, choice]) => [`{{${token}}}`, sampleNumber(choice)]).filter(([, sample]) => sample != null));
   if ( !samples.size ) return definition;
   const fill = (value, inRules) => Array.isArray(value) ? value.map(entry => fill(entry, inRules))
