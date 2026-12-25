@@ -95,16 +95,24 @@ function ruleProblems(rule) {
 /**
  * A definition as one of its uses has it: each `{{token}}` a choice binds (bindChoice) as a value that choice can give, so a
  * rule is judged as it lands (a Speed of `"{{feet}}"` is a number then). One that picks among a creature's own things stays.
+ * Only where the engine writes it (action-configuration.mjs, applyBindChoiceEffect): elsewhere the token is still there in play.
  */
 function asChosen(definition) {
-  let text = JSON.stringify(definition);
-  for ( const choice of [definition?.configuration ?? []].flat() ) for ( const effect of [choice?.effects ?? []].flat() ) {
-    if ( !["bindChoice", "bind-choice"].includes(effect?.type) ) continue;
-    const token = `{{${effect.token ?? choice.id}}}`, first = [choice.options ?? []].flat()[0];
-    const value = (choice.type === "number") ? (Number(choice.min) || 1) : (choice.type === "resource") ? 1 : first?.value ?? first?.id ?? choice.allowedDamageTypes?.[0];
-    if ( value != null ) text = text.replaceAll(JSON.stringify(token), JSON.stringify(value)).replaceAll(token, JSON.stringify(String(value)).slice(1, -1));
-  }
-  return JSON.parse(text);
+  const made = structuredClone(definition), choices = [made?.configuration ?? []].flat();
+  choices.forEach((choice, index) => {
+    for ( const effect of [choice?.effects ?? []].flat() ) {
+      if ( !["bindChoice", "bind-choice"].includes(effect?.type) ) continue;
+      const token = `{{${effect.token ?? choice.id}}}`, first = [choice.options ?? []].flat()[0];
+      const value = (choice.type === "number") ? (Number(choice.min) || 1) : (choice.type === "resource") ? 1 : first?.value ?? first?.id ?? choice.allowedDamageTypes?.[0];
+      if ( value == null ) continue;
+      const bind = part => JSON.parse(JSON.stringify(part).replaceAll(JSON.stringify(token), () => JSON.stringify(value)).replaceAll(token, () => JSON.stringify(String(value)).slice(1, -1)));
+      for ( const key of ["effects", "uses", "rider"] ) if ( made[key] ) made[key] = bind(made[key]);
+      for ( const area of [made.area, made.summon?.area] ) if ( area?.persistence ) area.persistence = bind(area.persistence);
+      // Choices apply in turn: what an earlier one adds is there to be written into.
+      if ( index ) made.configuration = made.configuration.map((own, at) => ((at < index) ? bind(own) : own));
+    }
+  });
+  return made;
 }
 
 /** Every problem in converted Items, `<Item>: <where>: <reason>`: each definition, and each rule wherever it is nested. */

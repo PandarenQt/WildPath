@@ -38,7 +38,7 @@ const ALSO_READ = new Set([...["tests", "pool", "amount", "faces", "number", "bo
   "Action:rider.rerollDamage.count", "Action:rider.rerollDamage.damageTypes", "Action:longUse", "Action:longUse.value", "Action:longUse.units", "Action:effects.toggle", "Action:effects.maxSize", "Action:configuration.effects.per",
   ...["GrantResistance", "GrantImmunity", "GrantVulnerability", "DamageReduction"].map(type => `${type}:from`), "Proficiency:domains", "Proficiency:level", "Action:push.from", "Action:push.half",
   "Action:transform.formRef", "Action:save.abilities", "Action:effects.amount.temporaryHealth", "Action:effects.temporaryHealthVanishes", "Action:effects.endsWhen.feet", "Action:effects.endsWhen.willing", "Action:effects.endsWhen.status",
-  "Action:effects.endsWhen.of", "Action:ends.summonedBy", "Action:effects.replacesEarlier", "Action:effects.whenHealed", "Action:effects.whenDropped", "Action:area.persistence.includesSpace", "Action:area.persistence.budget.damage", "Action:area.persistence.budget.springs", "Action:area.persistence.budget.leaves",
+  "Action:effects.endsWhen.of", "Action:ends.summonedBy", "Action:effects.replacesEarlier", "Action:effects.whenDamaged", "Action:effects.whenHealed", "Action:effects.whenDropped", "Action:area.persistence.includesSpace", "Action:area.persistence.budget.damage", "Action:area.persistence.budget.springs", "Action:area.persistence.budget.leaves",
   "Action:configuration.options.effects.key", "Action:configuration.options.effects.value", "Action:configuration.options.effects.value.value", "GrantResistance:tags", "Action:targeting.maxSizeAboveSource", "Action:healing.appliesTo.range", "Action:check.dc.valueExpression", "Action:uses.when", "Action:uses.with.effects", "Action:uses.with.damage", "Action:damage.missOutcomePolicy", "Action:retarget.eligible", ...["", ".allOf", ".allOf.capability", ".allOf.amount"].map(key => `Action:summon.controllerCosts${key}`), "Trigger:asOpportunity", "DamageDieMinimum:minimum", "DamageDieMinimum:damageTypes", "Action:rider.saveOutcomePolicy", "Action:sourceDamage",
   ...["id", "expression", "damageType"].map(key => `Action:sourceDamage.${key}`), ...["damage", "sourceDamage", "rider.damage"].flatMap(rows => [`Action:${rows}.ignoreResistance`, `Action:${rows}.ignoreImmunity`]), "Trigger:around.includeSelf",
   "ExtraDamage:metadata", "GrantLanguage:writtenOnly", "GrantLanguage:spokenOnly", "GrantLanguage:understood", "SummonRules:rules", ...["effect", "effects", "damage", "healing", "check", "range", "duration", "concentration", "tags", "statuses",
@@ -162,7 +162,8 @@ function automationOf(items) {
       .filter(predicate => predicate && (predicate.not?.equals?.path !== "owner.system.attunement"));
     if ( asked.length ) when += JSON.stringify(asked);
     if ( value.save?.ability ) add("a save", [value.save.ability, value.save.dc?.value ?? value.save.dc?.valueExpression, parts(value.damage), (value.effects ?? []).map(effect => effect.conditionId ?? (effect.ruleElements ?? []).map(textOfRule)), value.push, value.ends], when);
-    else if ( value.damage?.length && !value.attack ) add("damage", parts(value.damage), when);
+    // An effect's `amount.damage` lists damage types.
+    else if ( isObject(value.damage?.[0]) && !value.attack ) add("damage", parts(value.damage), when);
     Object.values(value).forEach(entry => visit(entry, when));
   };
   const seen = new Set(), worn = new Set(), textOfRule = rule => JSON.stringify([{...rule.data, label: null}, rule.predicate ?? null]);
@@ -200,7 +201,7 @@ export function checkEntry(document, source, entry, known) {
   checks.push(...lintsOf(items).filter(text => !silent.has(text)));
   // Every rule's own predicate is read.
   for ( const word of fresh("shape") ) if ( !shapes.has(sameArea(word)) && !ALSO_READ.has(sameArea(word)) && !/^\w+:predicate$/.test(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
-  for ( const word of fresh("fact") ) if ( !have("fact").has(word) && !ALSO_FACTS.test(word) ) checks.push(`no SRD rule reads the fact "${word}"`);
+  for ( const word of fresh("fact") ) if ( !have("fact").has(word) && !ALSO_FACTS.test(word.replace(/\{\{[\w-]+\}\}/g, "x")) ) checks.push(`no SRD rule reads the fact "${word}"`);
   const tags = new Set([...have("tag"), ...have("given"), ...(said.given ?? [])]);
   for ( const word of fresh("tag") ) if ( !tags.has(word) && !ALSO_TAGS.test(word) ) checks.push(`nothing is tagged "${word}"`);
   for ( const kind of Object.keys(said).filter(key => key.startsWith("domain:")) ) for ( const word of fresh(kind) ) {

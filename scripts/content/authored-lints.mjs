@@ -46,6 +46,8 @@ export const CHOICE_EFFECTS = ["addCost", "add-cost", "cost", "scaleDamage", "sc
 
 /** What an event is matched by (automation-events.mjs, eventMatches): another key is ignored. */
 const MATCH_KEYS = ["type", "phase", "actorId", "sourceActorId", "sourceTokenId", "notSourceTokenId", "targetActorId", "targetActorIdsAny", "targetActorIdsAll", "targetTokenId", "tagsAny", "tagsAll", "notTagsAny"];
+/** Whether an automatic Trigger runs a definition (`by`, its data). */
+const runs = by => Boolean(by) && ((by.kind ?? "automation") === "automation");
 /** A rider's amounts, rolled by riderRoll: dice, a constant, or a table of them. */
 const RIDER_AMOUNTS = ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"];
 /** The Action's own rows and those its choices add. */
@@ -87,8 +89,8 @@ export const LINTS = [
     .flatMap(choice => [choice, ...listed(choice?.options)]).some(own => listed(own?.effects).some(effect => !CHOICE_EFFECTS.includes(effect?.type ?? effect?.kind)))},
   {says: "keepEffect keeps effects and damage: healing it names is always given, but in a draw", definition: ({configuration, healing, draw}) => { if ( draw ) return false; const ids = new Set(listed(healing).map(entry => entry?.id).filter(Boolean));
     return listed(configuration).flatMap(choice => [choice, ...listed(choice?.options)]).some(own => listed(own?.effects).some(effect => /^keep-?effect$/i.test(effect?.type ?? "") && listed(effect.effectIds).some(id => ids.has(id)))); }},
-  {says: "a choice is only written into effects, a lasting area, uses and the rider: here its {{...}} stays", definition: ({configuration, damage, healing, save, costs, push, attack, ends}) => listed(configuration)
-    .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, ends]).includes(`{{${choice.id}}}`))},
+  {says: "a choice is only written into effects, a lasting area, uses and the rider: here its {{...}} stays", definition: ({configuration, damage, healing, save, costs, push, attack, ends, check, restores}) => listed(configuration)
+    .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, ends, check, restores]).includes(`{{${choice.id}}}`))},
   {says: "it spends a chosen amount and is offered with none left: requires {poolLeft: \"<pool>\"}", definition: (definition, by) => chosenPools(definition).some(pool => !some([definition.requires, ...(by ? asked(by) : [])], entry => listed(entry.poolLeft).includes(pool)))},
   {says: "an automatic Trigger does not read its Action's requires: put it in the Trigger's predicate", definition: (definition, by) => by && ((by.kind ?? "automation") === "automation") && definition.requires},
   {says: "a rider changes the Action a reaction answers: here there is none", definition: (definition, by) => definition.rider && by && ((by.kind ?? "automation") === "automation")},
@@ -97,7 +99,8 @@ export const LINTS = [
     && [by.match, by.triggerPredicate].some(value => some(value, entry => [...listed(entry.tagsAny), ...listed(entry.tagsAll)].some(tag => /^damage:/.test(tag)))) && !some(asked(by), entry => listed(entry.notTagsAny).some(tag => /^damage:/.test(tag)))},
   {says: "a radial area with range self can be placed anywhere: use an emanation (it moves with its user), or range ranged with normal 0 (placed on its user, and stays)", definition: ({area, range}) => (area?.shape === "radial") && (range?.type === "self") && !Number.isFinite(Number(range.distance?.value ?? undefined))},
   {says: "a damage or healing row's predicate is never read: use an ExtraDamage, a choice that keeps the row, or a second Trigger", definition: definition => ["damage", "healing", "sourceDamage"].some(key => rowsOf(definition, key).some(row => row.predicate))},
-  {says: "targeting multiple that is required takes exactly count targets: add refinementPolicy {minSelections: 1} for \"up to\"; if it must be exactly that many, say minSelections so", definition: ({targeting}) => (targeting?.type === "multiple") && (targeting.required !== false) && (targeting.count != null) && (targeting.count !== 1) && !targeting.repeatable && (targeting.refinementPolicy?.minSelections == null)},
+  {says: "targeting multiple that is required takes exactly count targets: add refinementPolicy {minSelections: 1} for \"up to\"; if it must be exactly that many, say minSelections so", definition: ({targeting}, by) => !runs(by) && (targeting?.type === "multiple") && (targeting.required !== false) && (targeting.count != null) && (targeting.count !== 1) && !targeting.repeatable && (targeting.refinementPolicy?.minSelections == null)},
+  {says: "an automatic Trigger does not read count alone, and acts on every creature it reaches: leave it out for all of them, or add refinementPolicy {minSelections: 1} for \"up to\"", definition: ({targeting}, by) => runs(by) && (targeting?.type === "multiple") && (targeting.count != null) && (targeting.count !== 1) && !targeting.refinementPolicy},
   {says: "targeting.notSelf on an area refuses the whole use when its user stands in it: use refinementPolicy {requiresSelection: true}, or an emanation, which leaves its user out", definition: ({targeting, area}, by) => !by && targeting?.notSelf && (targeting.type === "area") && (area?.shape !== "emanation")},
   {says: "a reaction places no area and does not teleport its user: give its Action a tag and answer it with an action.completed Trigger and around, or give a short effect that a free Action requires", definition: (definition, by) => (by?.kind === "reaction") && (definition.area || definition.teleport)},
   {says: "a rider's dice are dice, a constant or a table of them; anything else gives nothing: put it in bonus", definition: ({rider}) => RIDER_AMOUNTS.some(key => rider?.[key]?.dice != null && !["dice", "constant", "table"].includes(rider[key].dice.type))}

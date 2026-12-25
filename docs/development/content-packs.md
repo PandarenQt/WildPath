@@ -417,7 +417,8 @@ What the readers leave by hand, because each item says it in its own words, some
   damage is there twice only in two Actions or rules, not in the options or the area of one, nor where each asks something
   else first (`requires`, a Trigger's condition).
 - **Chosen values.** A rule that holds a choice's `{{token}}` (`bindChoice`) is judged with a value that choice can give, as
-  it is when it lands, so a chosen number may stand in an effect's rule; a token no choice writes there is refused.
+  it is when it lands, so a chosen number may stand in an effect's rule; a token no choice writes there is refused, as is one
+  where the engine writes none (an enchantment's rules, what the choice's own options add).
 - **Shapes that do nothing.** `authored-lints.mjs` is the check's table of shapes the engine takes and ignores where they
   stand (a reaction's `data.predicate`, a Trigger on an event nothing answers, a RollMode domain nobody reads, dice as an area's
   duration, a Modifier asking for a fact of the roll, a damage row's `predicate`, a `match` key no event is matched by,

@@ -200,6 +200,17 @@ test("a rule is judged with the value a choice writes into it", () => {
   assert.match(glow("{{feat}}").problems.join(), /numeric/, "no choice writes it");
   assert.match(glow("{{feet}}", {effects: []}).problems.join(), /numeric/, "it is not written in");
   assert.match(glow("{{feet}}", {type: "option", options: [{id: "far", label: "Far", value: "far"}]}).problems.join(), /numeric/, "a word is no number");
+  // Only where the choice is written as it is used: an enchanted Item keeps its {{...}}, and so does what the choice's own options add.
+  const speed = value => ({schemaVersion: 1, id: "speed", type: "Modifier", data: {domains: ["speed"], valueExpression: {type: "constant", value}}});
+  const feet = {id: "feet", type: "number", label: "Feet", required: true, min: 5, max: 30, effects: [{type: "bindChoice"}]};
+  const adds = value => ({id: "how", type: "option", label: "How", required: true, effects: [], options: [{id: "far", label: "Far", value: 30, effects: [{type: "add-effects", effects: [{id: "fast", type: "effect", name: "Fast", slug: "fast", ruleElements: [speed(value)]}]}]}]});
+  const shine = definition => applyEntry(...lamp(), {add: [{name: "Shine", definition: {range: {type: "self"}, targeting: {type: "self"}, ...definition}}]});
+  const enchanting = value => shine({configuration: [{id: "host", type: "select-one", label: "Weapon", required: true, options: [], optionsFrom: {type: "weapons"}}, feet], enchant: {choiceId: "host", key: "shine", effects: [{name: "Shine", ruleElements: [speed(value)]}]}});
+  assert.equal(enchanting(5).ok, true);
+  assert.match(enchanting("{{feet}}").problems.join(), /numeric/, "an enchantment is not written in");
+  assert.equal(shine({configuration: [adds("{{feet}}"), feet]}).ok, true, "a later choice is written into what an earlier one adds");
+  assert.match(shine({configuration: [feet, adds("{{feet}}")]}).problems.join(), /numeric/, "an earlier choice is not");
+  assert.match(shine({configuration: [{...adds("{{how}}"), effects: [{type: "bindChoice"}]}]}).problems.join(), /numeric/, "nor a choice into its own options");
 });
 
 test("the options of a rolled draw only keep parts", () => {
@@ -270,6 +281,7 @@ test("the check tells what does nothing, what is there twice and what is still b
   const optioned = effects => use({...ward, configuration: [{id: "how", type: "option", label: "How", required: true, options: [{id: "one", label: "One", value: "one", effects}]}]});
   const many = targeting => use({...ward, targeting: {type: "multiple", required: true, ...targeting}});
   const burst = shape => use({range: {type: "ranged", normal: {value: 0, unit: "ft"}}, area: {shape, size: {value: 10, unit: "ft"}}, targeting: {type: "area", notSelf: true}, damage: [{expression: dice(1, 4), damageType: "fire"}]});
+  const reaching = targeting => automatic({around: {radius: 10}, action: {targeting: {type: "multiple", required: true, ...targeting}, healing: [{expression: dice(1, 4)}]}});
   const penalty = amount => reaction("attack.hit", {action: {range: {type: "self"}, targeting: {type: "self"}, rider: {attackPenalty: {dice: amount}}}});
   const unresisted = {type: "RollOutcome", data: {domains: ["damage"], outcome: "ignore-resistance", damageTypes: ["fire"]}};
   // A condition row's own endsWhen is kept in its metadata, in an Action and in a Trigger's alike.
@@ -303,6 +315,8 @@ test("the check tells what does nothing, what is there twice and what is still b
     [automatic({around: {radius: 10, affects: "allies"}}), /around\.affects/, automatic({around: {radius: 10, affects: "others", includeSelf: true}})],
     [many({count: 3}), /exactly count targets/, many({count: 3, refinementPolicy: {minSelections: 1}})],
     [many({count: 3}), /exactly count targets/, many({count: 3, repeatable: true})],
+    [reaching({count: 3}), /does not read count/, reaching({count: 3, refinementPolicy: {minSelections: 1}})],
+    [reaching({count: 3}), /does not read count/, reaching({})],
     [burst("radial"), /when its user stands in it/, burst("emanation")],
     [reaction("attack.hit", {action: {range: {type: "self"}, targeting: {type: "self"}, teleport: {distance: 10}}}), /places no area/, use({range: {type: "self"}, targeting: {type: "self"}, teleport: {distance: 10}})],
     [penalty({type: "ability-modifier", ability: "might"}), /a rider's dice are dice/, penalty(dice(1, 6))],
@@ -317,6 +331,7 @@ test("the check tells what does nothing, what is there twice and what is still b
   const granted = {name: "Gift", definition: {range: {type: "self"}, targeting: {type: "self"}, effects: [{type: "effect", name: "Gift", slug: "@{item}-gift", ruleElements: [], grantedActions: [{name: "Puff", system: {definition: {tags: ["puffing"], range: {type: "self"}, targeting: {type: "self"}}}}]}]}};
   for ( const [wrong, pattern, right] of [
     [saver("save.savertype"), /reads the fact "save\.savertype"/, saver("save.saverType")],
+    [saver("actorSystem.skills.{{skill}}.proficient"), /reads the fact/, saver("actorSystem.skills.{{skill}}.proficiency")],
     [optioned([{type: "add-damage", damage: [{expression: dice(1, 4), damageType: "fire", ignoreResistence: true}]}]), /"Action damage\.ignoreResistence"/, optioned([{type: "add-damage", damage: [{expression: dice(1, 4), damageType: "fire", ignoreResistance: true}]}])],
     [use({...ward, sourceDamage: [{expression: dice(1, 4), type: "fire"}]}), /"Action sourceDamage\.type"/, use({...ward, sourceDamage: [{expression: dice(1, 4), damageType: "fire"}]})],
     [rule("Modifier", {domains: ["terrain.ignored.ice"], value: 1}), /applies to "terrain\.ignored\.ice"/, rule("Modifier", {domains: ["terrain.ignore.ice"], value: 1})],
@@ -343,6 +358,10 @@ test("the check tells what does nothing, what is there twice and what is still b
   const bitten = id => ({id, type: "effect", name: id, slug: `@{item}-${id}`, ruleElements: [{type: "Trigger", data: {event: "turn.started", action: {damage: [{expression: dice(1, 4), damageType: "acid"}]}}}]});
   assert.equal(checks(use({range: {type: "self"}, targeting: {type: "self"}, effects: [bitten("one"), bitten("two")],
     configuration: [{id: "which", type: "option", label: "Which", required: true, options: ["one", "two"].map(id => ({id, label: id, value: id})), effects: [{type: "keepEffect", effectIds: ["one", "two"], keep: {one: ["one"], two: ["two"]}}]}]})), "");
+  // What an effect remembers of the damage (`amount`) is no damage; a condition only on whom the Action damaged is read.
+  const drained = name => ({name, definition: {...ward, damage: [{expression: dice(name.length, 4), damageType: "acid", saveOutcomePolicy: "failure"}], effects: [{type: "effect", name, slug: `@{item}-${name.toLowerCase()}`, ruleElements: [], amount: {damage: ["acid"]}, whenDamaged: true}]}});
+  assert.equal(checks({add: [drained("Sip"), drained("Gulp")]}), "");
+  assert.doesNotMatch(checks({add: [{name: "Many", definition: many({count: 3}).add[0].definition}]}), /does not read count/);
   const [document, result] = lamp(), textHashOf = textHash(document);
   const dump = [{document: {...document, textHash: textHashOf}, items: result.items, notes: result.notes}];
   const report = checkEntries([{ids: ["lamp"], textHash: textHashOf, ruleElements: [sense]}, {ids: ["nobody"], textHash: "x"}], dump, {known, explain: true});
