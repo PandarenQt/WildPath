@@ -396,8 +396,12 @@ What the readers leave by hand, because each item says it in its own words, some
 - **An entry** (`{"entries": [...]}`; the header of `authored.mjs` lists its keys) names the source ids of every item of one
   text and that text's hash: when the text has changed since, the entry is skipped and reported. It adds rules to the
   item's gear (a weapon without one gets it) or its weapon attacks, patches an Action's definition by whole top-level keys,
-  adds Actions and pools, and lists what stays by hand. `@{name}` and `@{item}` stand for the item's name and slug, so that
-  one entry serves a weapon's kinds. Ids and labels left out are filled in, the same on every run. A Trigger on gear that
+  adds Actions and pools, and lists what stays by hand. What the conversion made and the text does not say goes by name: a
+  rule by its id (`converted`: null takes it away, a rule replaces it), a pool by its id (`pools`: other keys, or
+  `remove: true`; refused while something still names it), an Action by its name, id or definition id (`actions`: null, or
+  `{into: "<another>"}`, which adds its damage, healing, effects, choices, tags and rules to the other one; refused where
+  both have a different attack, save or check). Of Actions sharing a name, "<name> #2" is the second, as the work list
+  writes it. `@{name}` and `@{item}` stand for the item's name and slug, so that one entry serves a weapon's kinds. Ids and labels left out are filled in, the same on every run. A Trigger on gear that
   needs attunement gets that condition, as neither dispatcher reads it by itself.
 - **Notes.** A patched Action loses its "not automated" note, `narrative` gives the informational "narrative: ..." one, and
   `byHand` replaces what the readers noted of the text.
@@ -407,8 +411,13 @@ What the readers leave by hand, because each item says it in its own words, some
   batches, and the converted items); `authored-check.mjs <file> --items <dump> [--explain]` tells an author in seconds what
   would be refused, what no SRD rule uses there (a misspelt key, fact, tag or domain does nothing without a sound), what
   the item has twice, pools nobody grants, and what the item sheet shows only as JSON.
+- **Shapes that do nothing.** `authored-lints.mjs` is the check's table of shapes the engine takes and ignores where they
+  stand (a reaction's `data.predicate`, a condition row's `endsWhen`, a RollMode domain nobody reads, dice as an area's
+  duration, keys the normalizer drops). When a reader learns to read one, its row goes. The test holds the table against
+  the SRD packs, where five Actions show one: two radial areas with range self (Bag of Beans, Whelm) and three that spend a
+  chosen amount and are offered with an empty pool.
 
-shortcut: an entry cannot take a converted rule away, and features and creatures' items are not in the work list.
+shortcut: features and creatures' items are not in the work list.
 `convert-dnd5e-module.mjs` and the work list share `module-conversion.mjs`. Tests: `test/authored.test.mjs`.
 
 ### Common monster traits (G5)

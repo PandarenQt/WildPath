@@ -8,6 +8,7 @@ import {summarizeActionDefinition} from "../../module/helpers/action-definition-
 import {ruleGaps} from "../../module/helpers/rule-builder.mjs";
 import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 import {applyEntry, entriesOf, unnamed} from "./authored.mjs";
+import {lintsOf} from "./authored-lints.mjs";
 import {DAMAGE_TYPES} from "./dnd5e-to-wildpath.mjs";
 import {readPack} from "./packs.mjs";
 
@@ -18,7 +19,7 @@ import {readPack} from "./packs.mjs";
  *
  * The dump is authored-work.mjs's (`<book>-items.json`). For each entry, on every item it is for:
  * - `error`: it would be refused whole: its shape, the engine's validators, an Action it does not have, a changed text;
- * - `check`: the engine takes it, and it is probably not what was meant: a word no SRD rule has there (most misspelt keys,
+ * - `check`: the engine takes it, and it is probably not what was meant: a shape that does nothing (authored-lints.mjs), a word no SRD rule has there (most misspelt keys,
  *   facts and tags do nothing without a sound), a condition, damage type, ability or pool nobody has, automation twice;
  * - `sheet`: what the item sheet can only show as JSON. No mistake, but a shape without it is easier to homebrew from;
  * - `by hand`: Actions still by hand that the entry says nothing of, and notes that go: say in byHand what is still true.
@@ -31,15 +32,17 @@ const isObject = value => Boolean(value) && (typeof value === "object") && !Arra
 const OPEN = new Set(["rows", "metadata", "options", "source", "system", "keep"]);
 /** Shapes the engine reads (each from its reader or validator) that no SRD document happens to use. */
 const ALSO_READ = new Set([...["tests", "pool", "amount", "faces", "number", "bonus", "add", "addAbility", "reroll", "rollMode", "setNatural", "succeed", "forceHit", "uncritical", "spend", "spend.max", "spend.per", "side", "range",
-  "reaction", "anyResult"].map(key => `TestOffer:${key}`), ...["amount", "damageTypes", "tags", "attackOnly"].flatMap(key => [`DamageReduction:${key}`, `DamageAbsorption:${key}`]), "DamageAbsorption:pool",
+  "rangeTo", "reaction", "anyResult", "seen", "unseen", "others", "nonhostile", "against", "tagsAll", "whileStatus", "whileStatus.allies", "whileStatus.foes", "unlessStatus", "givenStatus", "heldUntilGiven", "natural", "requires"].map(key => `TestOffer:${key}`), ...["amount", "damageTypes", "tags", "attackOnly"].flatMap(key => [`DamageReduction:${key}`, `DamageAbsorption:${key}`]), "DamageAbsorption:pool",
   "ExtraDamage:natural", "ExtraDamage:minimum", "ExtraDamage:subtract", "ExtraDamage:damageTypes", "RollOutcome:force", "RollOutcome:damageTypes", "RollOutcome:threshold", "RollOutcome:widen", "RollOutcome:count", "RollOutcome:dice", "RollOutcome:once",
   "Forbid:reason", "Trigger:ownTurn", "Trigger:actsFor", "Trigger:once", "Trigger:whileFeature", "Trigger:whileStatus", "Trigger:around.anchor", "Action:rider.healing.expression", "Action:rider.addRollMode", "Action:rider.rerollDamage",
   "Action:rider.rerollDamage.count", "Action:rider.rerollDamage.damageTypes", "Action:longUse", "Action:longUse.value", "Action:longUse.units", "Action:effects.toggle", "Action:effects.maxSize", "Action:configuration.effects.per",
-  "Action:transform.formRef", "Action:save.abilities"]);
+  "Action:transform.formRef", "Action:save.abilities", "Action:effects.amount.temporaryHealth", "Action:effects.temporaryHealthVanishes", "Action:effects.endsWhen.feet", "Action:effects.endsWhen.willing", "Action:effects.endsWhen.status",
+  "Action:effects.endsWhen.of", "Action:effects.replacesEarlier", "Action:effects.whenHealed", "Action:effects.whenDropped", "Action:area.persistence.budget.damage", "Action:area.persistence.budget.springs", "Action:area.persistence.budget.leaves",
+  "Action:configuration.options.effects.key", "Action:configuration.options.effects.value", "Action:configuration.options.effects.value.value", "CarriedArea:area.persistence.affects", "CarriedArea:area.persistence.includesAnchor", "GrantResistance:tags"]);
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
 const ALSO_EVENTS = new Set(["creature.dropped", "action.cast", "effect.applied"]);
-const ALSO_TAGS = /^(?:spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):|^(?:cast|slot|heals|countered|critical|hit|melee|ranged|weapon|unarmed|metamagic)$/;
-const ALSO_FACTS = /^event\.data\.(?:damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.from)$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$/;
+const ALSO_TAGS = /^(?:spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):|^(?:cast|slot|heals|countered|critical|hit|melee|ranged|weapon|unarmed|metamagic|opportunity)$/;
+const ALSO_FACTS = /^event\.data\.(?:damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.(?:from|to|max)|damageTypes\.\d|attackResults\.0\.(?:margin|outcome|roll\.die)|castLevel|targetCount)$|^to(?:Source|Target)\.\{self\}\.(?:hostile|friendly|distance|size|visible)$|^targetFrom\.\{self\}\.|^check\.(?:initiative|skill|ability|proficient)$|^save\.(?:ability|concentration|fighting|allied|fromSource|sourceType)$|^actorSystem\.details\.level$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$/;
 
 /**
  * Everything a list of documents says, by kind: `shape` (each key where it stands: `Aura:radius`, `Action:save.dc.value`),
@@ -53,7 +56,8 @@ export function wordsOf(items) {
     const type = normalizeRuleElementType(value?.type);
     const data = {...value?.data};
     say(`domain:${type}`, data.domains ?? data.domain ?? []);
-    if ( type === "GrantResource" ) say("pool", data.resourceId);
+    // A pool's grant is not a use of it.
+    if ( type === "GrantResource" ) { say("pool", data.resourceId); delete data.resourceId; }
     if ( type === "Trigger" ) { say("event", data.event); say("kind", data.kind); }
     if ( type === "ResourceCap" ) say("spent", data.resources ?? []);
     if ( ["TestOffer", "DamageAbsorption", "Modifier"].includes(type) ) say("spent", data.pool);
@@ -125,7 +129,7 @@ export function knownWords() {
 /** Each definition an item's Actions and Triggers run, and each rule it gives, as text, to tell what it has twice. */
 function automationOf(items) {
   const found = [];
-  const add = (kind, value) => found.push(`${kind} ${JSON.stringify(value)}`);
+  const add = (kind, value, owner="") => found.push(`${kind} ${JSON.stringify(value)}${owner}`);
   const visit = value => {
     if ( Array.isArray(value) ) return value.forEach(visit);
     if ( !isObject(value) ) return;
@@ -133,15 +137,18 @@ function automationOf(items) {
     else if ( value.damage?.length && !value.attack ) add("damage", value.damage.map(part => [part.expression, part.damageType]));
     Object.values(value).forEach(visit);
   };
-  const seen = new Set();
+  const seen = new Set(), worn = new Set(), textOfRule = rule => JSON.stringify([{...rule.data, label: null}, rule.predicate ?? null]);
   for ( const item of items ) {
     visit(item.system?.definition);
     for ( const rule of item.system?.ruleElements ?? [] ) {
       if ( seen.has(rule.id) || (rule.type === "GrantResource") ) continue;
       seen.add(rule.id);
-      const data = (rule.type === "Trigger") ? {...rule.data, action: {...rule.data?.action, id: null, label: null}} : {...rule.data, label: null};
-      if ( rule.type !== "Trigger" ) add(`a ${rule.type}`, [data, rule.predicate ?? null]);
       visit(rule.data?.action);
+      if ( rule.type === "Trigger" ) continue;
+      // An Action's own rule is that Action's only: twice when its holder has it too.
+      if ( item.type !== "action" ) worn.add(textOfRule(rule));
+      const own = (item.type === "action") && !worn.has(textOfRule(rule));
+      add(`a ${rule.type}`, JSON.parse(textOfRule(rule)), own ? ` on "${item.name}"` : "");
     }
   }
   return found;
@@ -157,13 +164,16 @@ export function checkEntry(document, source, entry, known) {
   const fresh = kind => [...(said[kind] ?? [])].filter(word => !was[kind]?.has(word));
   const have = kind => new Set([...(known[kind] ?? []), ...(was[kind] ?? [])]);
   const shapes = have("shape");
-  for ( const word of fresh("shape") ) if ( !shapes.has(word) && !ALSO_READ.has(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
+  const silent = new Set(lintsOf(source.items));
+  checks.push(...lintsOf(items).filter(text => !silent.has(text)));
+  // Every rule's own predicate is read.
+  for ( const word of fresh("shape") ) if ( !shapes.has(word) && !ALSO_READ.has(word) && !/^\w+:predicate$/.test(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
   for ( const word of fresh("fact") ) if ( !have("fact").has(word) && !ALSO_FACTS.test(word) ) checks.push(`no SRD rule reads the fact "${word}"`);
   const tags = new Set([...have("tag"), ...have("given"), ...(said.given ?? [])]);
   for ( const word of fresh("tag") ) if ( !tags.has(word) && !ALSO_TAGS.test(word) ) checks.push(`nothing is tagged "${word}"`);
   for ( const kind of Object.keys(said).filter(key => key.startsWith("domain:")) ) for ( const word of fresh(kind) ) {
     const [group, own] = word.split("."), like = have(kind);
-    const each = (["save", "check"].includes(group) && (ABILITIES.includes(own) || Object.hasOwn(WILDPATH.SKILLS, own))) || (group === "damage");
+    const each = (["save", "check"].includes(group) && (ABILITIES.includes(own) || Object.hasOwn(WILDPATH.SKILLS, own))) || (group === "damage") || /^attack(?:ed)?\.(?:melee|ranged)$/.test(word);
     if ( !like.has(word) && !each ) checks.push(`no SRD ${kind.slice(7)} applies to "${word}"`);
   }
   for ( const word of fresh("event") ) if ( !have("event").has(word) && !ALSO_EVENTS.has(word) ) checks.push(`no SRD Trigger answers "${word}"`);
@@ -173,8 +183,10 @@ export function checkEntry(document, source, entry, known) {
   for ( const word of fresh("asked") ) if ( !statuses.has(word) ) checks.push(`nothing gives the status "${word}"`);
   for ( const word of fresh("damage") ) if ( !DAMAGE_TYPES.includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no damage type`);
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
-  const pools = new Set([...(said.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth"]);
-  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !/^(?:spell-slot|hit-dice)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
+  const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth"]);
+  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !/^(?:spell-slot|hit-dice|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
+  // `withPool` destroys the other Actions of a pool, which it knows by its grant.
+  if ( !JSON.stringify(items).includes('"withPool":true') ) for ( const word of said.pool ?? [] ) if ( was.spent?.has(word) && !said.spent?.has(word) ) checks.push(`nothing spends its converted pool "${word}" any more: take it away ({"id", "remove": true})`);
   const doubled = twice(automationOf(source.items));
   for ( const text of twice(automationOf(items)) ) if ( !doubled.has(text) ) checks.push(`it has this twice: ${text.slice(0, 200)}`);
 

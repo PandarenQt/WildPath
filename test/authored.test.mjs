@@ -6,8 +6,10 @@ import {join} from "node:path";
 import {realGapNotes} from "../module/helpers/conversion-notes.mjs";
 import {applyAuthored, applyEntry, authoredReport, named, problemsOf, readAuthored, textHash, textOf, unnamed} from "../scripts/content/authored.mjs";
 import {checkEntries, checkEntry, knownWords} from "../scripts/content/authored-check.mjs";
+import {lintsOf} from "../scripts/content/authored-lints.mjs";
+import {readPack} from "../scripts/content/packs.mjs";
 import {slugify} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {unmatched, workOf, workText} from "../scripts/content/authored-work.mjs";
+import {convertedState, unmatched, workOf, workText} from "../scripts/content/authored-work.mjs";
 
 // Made-up items and texts.
 const TEXT = "<p>This lamp hums. As an action, you can shake it: [[/r 2d6]] sparks. Its holder is @UUID[Compendium.x.Item.y]{Blinded}.</p><p><strong>Flavour.</strong> Old and dented.</p>";
@@ -32,6 +34,10 @@ test("an item's text is read without its flavour, links or rolls, and its hash i
   moved.system.description.value = TEXT.replace("2d6", "3d6");
   assert.notEqual(textHash(moved), textHash(source("a", "A")));
   assert.deepEqual(named(unnamed({at: "Red Lamp: Go", id: "action:red-lamp-go", other: "red-lamps"}, "Red Lamp"), "Blue Lamp"), {at: "Blue Lamp: Go", id: "action:blue-lamp-go", other: "red-lamps"});
+  // A one-word name is as likely data as this item: only whole words, and only ids that start with it.
+  const bolt = {ammunition: "crossbowBolt", damageType: "bolt", tags: ["bolt", "crossbow-bolt"], label: "Bolt: Hit", resourceId: "bolt", id: "action:srd-bolt-hit"};
+  assert.deepEqual(unnamed(bolt, "Bolt"), {...bolt, label: "@{name}: Hit", resourceId: "@{item}", id: "action:srd-@{item}-hit"});
+  assert.deepEqual(named(unnamed(bolt, "Bolt"), "Bolt"), bolt);
 });
 
 test("an entry patches an Action, adds rules, a pool and a new Action, and corrects the notes", () => {
@@ -60,6 +66,55 @@ test("an Action the entry leaves alone keeps its notes", () => {
   const [document, result] = lamp();
   const {result: made} = applyEntry(document, result, {ruleElements: [{type: "GrantSense", data: {sense: "darkvision", range: 60}}]});
   assert.deepEqual(notes(made.items[1]), [BY_HAND]);
+});
+
+test("an entry takes away, merges or replaces what the conversion made", () => {
+  const [document, result] = lamp();
+  const grant = {schemaVersion: 1, id: "uses", type: "GrantResource", data: {resourceId: "humming-lamp", maximum: 3, recovery: "longRest", regain: dice(1, 3)}};
+  const [gear, shake] = result.items;
+  gear.system.ruleElements = [{schemaVersion: 1, id: "humming-lamp-glow", type: "GrantLight", data: {bright: 5, dim: 10}}];
+  shake.system.definition.costs.allOf.push({capability: "humming-lamp", amount: 1});
+  shake.system.ruleElements = [grant];
+  const twin = (id, damage) => action(id, "Humming Lamp (Burst)", "Humming Lamp", [BY_HAND], {targeting: {type: "single", count: 1}, damage: [{id: "damage-1", expression: dice(damage, 6), damageType: "fire"}]});
+  result.items.push(twin("b1", 1), twin("b2", 2));
+  gear.flags.wildpath.grants = result.items.slice(1).map(item => item._id);
+  const apply = entry => applyEntry(document, result, entry);
+
+  const {ok, problems, result: made} = apply({converted: {"@{item}-glow": null}, pools: [{id: "@{item}", recovery: "none", regain: null, maximum: 5}],
+    actions: {"@{name} (Burst) #1": null, "@{name} (Burst) #2": {into: "action:srd-@{item}-shake"}, "action:srd-@{item}-shake": {definition: {targeting: {type: "single", count: 2}}}}});
+  assert.deepEqual([ok, problems], [true, []]);
+  assert.deepEqual(made.items.map(item => item._id), ["lampg", "lampa"]);
+  assert.deepEqual(made.items[0].flags.wildpath.grants, ["lampa"]);
+  assert.deepEqual(made.items[0].system.ruleElements, []);
+  const own = made.items[1].system;
+  assert.deepEqual([own.definition.damage[0].expression.number, own.definition.targeting.count, own.definition.costs.allOf.length], [2, 2, 2]);
+  assert.deepEqual(own.ruleElements[0].data, {resourceId: "humming-lamp", maximum: 5, recovery: "none"});
+  const replaced = apply({converted: {"@{item}-glow": {type: "GrantSense", data: {sense: "darkvision", range: 60}}}}).result.items[0].system.ruleElements;
+  assert.deepEqual(replaced.map(rule => [rule.id, rule.type]), [["humming-lamp-glow", "GrantSense"]]);
+  const pooless = apply({pools: [{id: "@{item}", remove: true}], actions: {"@{name} (Shake)": {definition: {costs: {allOf: []}}}}});
+  assert.deepEqual([pooless.problems, pooless.result.items[1].system.ruleElements], [[], []]);
+
+  const refused = (entry, pattern) => assert.match(apply(entry).problems.join("\n"), pattern);
+  refused({actions: {"@{name} (Burst)": {narrative: true}}}, /2 Actions are called .*#1.*#2/);
+  refused({actions: {"@{name} (Burst) #3": null}}, /no Action/);
+  refused({actions: {"@{name} (Burst) #1": {into: "@{name} (Burst) #2"}, "@{name} (Burst) #2": null}}, /does not stay/);
+  refused({actions: {"@{name} (Burst) #1": {into: "x", name: "y"}}}, /nothing else/);
+  refused({pools: [{id: "@{item}", remove: true}]}, /still names the pool/);
+  refused({pools: [{id: "other", recovery: "none"}]}, /a new one has a maximum/);
+  refused({converted: {nothing: null}}, /no rule "nothing".*humming-lamp-glow/);
+  refused({converted: {uses: null}}, /change it in pools/);
+  refused({actions: {"@{name} (Shake)": null}, ruleElements: [{type: "Trigger", data: {event: "turn.started", actionId: "action:srd-@{item}-shake"}}]}, /still runs/);
+  shake.system.definition.save = {ability: "wits", dc: {value: 12}};
+  result.items[2].system.definition.save = {ability: "wits", dc: {value: 14}};
+  refused({actions: {"@{name} (Burst) #1": {into: "@{name} (Shake)"}}}, /both have a save/);
+});
+
+test("a carried area's Actions are filled in as any other", () => {
+  const [document, result] = lamp();
+  const {problems, result: made} = applyEntry(document, result, {ruleElements: [{type: "CarriedArea", data: {area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {triggers: [
+    {on: "area.entered", action: {targeting: {type: "single", count: 1}, range: {type: "self"}, healing: [{expression: dice(1, 4)}]}}]}}}}]});
+  assert.deepEqual(problems, []);
+  assert.match(made.items[0].system.ruleElements[0].data.area.persistence.triggers[0].action.id, /^action:humming-lamp-carriedarea/);
 });
 
 test("a weapon gets a gear for its rules, its hits a tag, and its Triggers wait for attunement", () => {
@@ -138,6 +193,43 @@ test("the check tells what does nothing, what is there twice and what is still b
   assert.match(checks({add: [{name: "Pay", definition: {costs: {allOf: [{capability: "no-pool", amount: 1}]}}}]}), /nobody grants the pool "no-pool"/);
   const sense = {type: "GrantSense", data: {sense: "darkvision", range: 60}};
   assert.match(checks({ruleElements: [sense, sense]}), /twice/);
+  const better = {type: "Modifier", data: {domains: ["attack"], value: 1}}, strike = name => ({name, ruleElements: [better], definition: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(name.length, 4)}]}});
+  assert.equal(checks({add: ["One", "Three"].map(strike)}).includes("twice"), false, "each has it once");
+  assert.match(checks({ruleElements: [better], add: [strike("One")]}), /twice/);
+  const [paid, spending] = lamp();
+  spending.items[1].system.definition.costs.allOf.push({capability: "humming-lamp", amount: 1});
+  spending.items[1].system.ruleElements = [{schemaVersion: 1, id: "uses", type: "GrantResource", data: {resourceId: "humming-lamp", maximum: 1}}];
+  assert.match(checkEntry(paid, spending, {actions: {"@{name} (Shake)": {definition: {costs: {allOf: []}}}}}, known).checks.join("\n"), /nothing spends its converted pool/);
+
+  // Shapes the engine takes and does nothing with; beside each, the one that works.
+  const rule = (type, data, predicate) => ({ruleElements: [{type, data, ...(predicate ? {predicate} : {})}]});
+  const reaction = (event, data) => rule("Trigger", {kind: "reaction", event, action: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(1, 4)}]}, ...data});
+  const use = definition => ({add: [{name: "Use", definition}]});
+  const near = {atMost: {path: "toSource.{self}.distance", value: 5}}, poisoned = {hasCondition: "poisoned"};
+  const reduce = match => reaction("damage.applied", {match, action: {range: {type: "self"}, targeting: {type: "self"}, rider: {reduceDamage: {dice: dice(1, 6)}}}});
+  const others = ["acid", "bludgeoning", "cold", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"].map(type => `damage:${type}`);
+  const area = persistence => use({range: {type: "point", distance: {value: 30, unit: "ft"}}, targeting: {type: "area"}, area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence}});
+  const summons = (range, targeting) => use({range, targeting, ends: {summons: true, fromSource: true}});
+  const spend = requires => ({pools: [{maximum: 5}], ...use({range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "healing-1", expression: {type: "constant", value: 1}}], ...(requires ? {requires} : {}),
+    configuration: [{id: "charges", type: "number", label: "Charges", min: 1, max: 5, effects: [{type: "spendAmount", resourceId: "@{item}", componentIds: ["healing-1"], collection: "healing"}]}]})});
+  const chosen = type => use({...ward, damage: [{id: "orb", expression: dice(3, 8), damageType: "acid"}], configuration: [{id: "element", type: "damage-type", label: "Element", required: true,
+    options: [{id: "acid", label: "Acid", value: "acid"}, {id: "cold", label: "Cold", value: "cold"}], effects: [{type, componentIds: ["orb"], damageTypeChoiceId: "element"}]}]});
+  const condition = extra => use({...ward, effects: [{type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure", ...extra}]});
+  for ( const [wrong, pattern, right] of [
+    [reaction("attack.hit", {predicate: near}), /data\.triggerPredicate/, reaction("attack.hit", {triggerPredicate: near})],
+    [condition({endsWhen: "damaged"}), /metadata\.endsWhen/, condition({metadata: {endsWhen: "damaged"}})],
+    [rule("GrantLight", {bright: 10, dim: 20}, poisoned), /without its creature's conditions/, rule("GrantSense", {sense: "darkvision", range: 60}, poisoned)],
+    [rule("RollMode", {domains: ["attack.weapon"], mode: "advantage"}), /no roll reads Advantage/, rule("RollMode", {domains: ["attack.melee"], mode: "advantage"})],
+    [rule("RollMode", {domains: ["attacked"], mode: "disadvantage"}, {tagsAny: ["ranged"]}), /not judged with these tags/, rule("RollMode", {domains: ["attacked.ranged"], mode: "disadvantage"})],
+    [area({duration: {unit: "round", value: dice(1, 4)}}), /duration can't be dice/, area({duration: {unit: "round", value: 10}})],
+    [chosen("substitute-damage-type"), /another type is ignored/, chosen("replaceDamageType")],
+    [summons({type: "self"}, {type: "self"}), /ends\.summons/, summons({type: "special"}, {type: "single", count: 1})],
+    [spend(), /poolLeft/, spend({poolLeft: "@{item}"})],
+    [reduce({phase: "before", tagsAny: ["damage:fire"]}), /whole hit/, reduce({phase: "before", tagsAny: ["damage:fire"], notTagsAny: others})]
+  ] ) {
+    assert.match(checks(wrong), pattern);
+    assert.equal(checks(right), "", String(pattern));
+  }
   const [document, result] = lamp(), textHashOf = textHash(document);
   const dump = [{document: {...document, textHash: textHashOf}, items: result.items, notes: result.notes}];
   const report = checkEntries([{ids: ["lamp"], textHash: textHashOf, ruleElements: [sense]}, {ids: ["nobody"], textHash: "x"}], dump, {known, explain: true});
@@ -153,4 +245,17 @@ test("the work list has one entry for each text, alike for a weapon's kinds, tha
   assert.equal("differs" in entries[0].converted, false);
   assert.deepEqual(unmatched(entries, converted), []);
   assert.deepEqual(JSON.parse(workText("book", entries)).entries, JSON.parse(JSON.stringify(entries)));
+  // What an author copies is whole ("every Action"), and names one Action.
+  const [document, result] = lamp();
+  result.items[0].system.ruleElements = [{schemaVersion: 1, id: "still", type: "Forbid", data: {actions: {}, options: {}}}];
+  result.items.push(action("lampb", "Humming Lamp (Shake)", "Humming Lamp", [], {}));
+  const state = convertedState(document, result);
+  assert.deepEqual([state.gear.rules[0].data, state.actions.map(entry => entry.name)], [{actions: {}}, ["@{name} (Shake) #1", "@{name} (Shake) #2"]]);
+});
+
+test("the SRD packs have next to none of the shapes that do nothing", () => {
+  const items = ["srd-items", "srd-creatures", "srd-classes", "actions"].flatMap(pack => readPack("packs/_source", pack)).flatMap(document => document.items ?? [document]);
+  // Two areas centred on their user, and three pools whose use is offered while empty.
+  assert.deepEqual(items.flatMap(item => lintsOf([item]).map(() => item.name)).sort(),
+    ["Bag of Beans (Dump Beans)", "Lay on Hands (heal)", "Pipes of the Sewers (Call Swarm of Rats)", "Staff of Striking (Charge Damage)", "Whelm (Save)"]);
 });

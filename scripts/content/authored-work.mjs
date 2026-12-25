@@ -18,12 +18,12 @@ import {convertModule} from "./module-conversion.mjs";
 const PHYSICAL = new Set(["weapon", "equipment", "consumable", "tool", "loot", "container"]);
 const notesOf = item => item.flags?.wildpath?.conversion?.notes ?? [];
 
-/** A definition without what says nothing: its versions, images and names, and defaults. */
+/** A definition without what says nothing: its versions, images and names, and defaults. A rule's `actions: {}` says "every Action". */
 function compact(value) {
   if ( Array.isArray(value) ) return value.map(compact);
   if ( !value || (typeof value !== "object") ) return value;
   const kept = Object.entries(value).filter(([key, entry]) => !["schemaVersion", "img"].includes(key) && (entry !== null) && !(Array.isArray(entry) && !entry.length)
-    && !((typeof entry === "object") && !Array.isArray(entry) && !Object.keys(entry).length)).map(([key, entry]) => [key, compact(entry)]);
+    && !((key !== "actions") && (typeof entry === "object") && !Array.isArray(entry) && !Object.keys(entry).length)).map(([key, entry]) => [key, compact(entry)]);
   return Object.fromEntries(kept);
 }
 
@@ -32,10 +32,13 @@ export function convertedState(document, {items}) {
   const gear = items.find(item => item.type !== "action");
   const pools = new Map(items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => [rule.data.resourceId, rule.data]));
   const rulesOf = item => (item?.system.ruleElements ?? []).filter(rule => rule.type !== "GrantResource");
+  const actions = items.filter(item => item.type === "action");
+  // As an entry names it: "<name> #2" where two share a name (authored.mjs).
+  const nameOf = item => { const same = actions.filter(own => own.name === item.name); return (same.length > 1) ? `${item.name} #${same.indexOf(item) + 1}` : item.name; };
   const state = {gear: gear ? {rules: rulesOf(gear), notes: notesOf(gear)} : null, pools: [...pools.values()],
-    actions: items.filter(item => item.type === "action").map(item => {
+    actions: actions.map(item => {
       const {id, label, costs, ...definition} = item.system.definition;
-      return {name: item.name, id, costs: costs?.allOf ?? costs, definition, rules: rulesOf(item), notes: notesOf(item)};
+      return {name: nameOf(item), id, costs: costs?.allOf ?? costs, definition, rules: rulesOf(item), notes: notesOf(item)};
     })};
   return unnamed({actions: [], ...compact(state)}, document.name);
 }
@@ -86,7 +89,7 @@ export function workText(module, entries) {
 export function unmatched(entries, converted) {
   const results = new Map(converted.map(([document, result]) => [document._id, [document, result]]));
   return entries.flatMap(entry => entry.ids.flatMap(id => {
-    const patch = {ids: entry.ids, actions: Object.fromEntries(entry.converted.actions.map(action => [action.name, {name: action.name}])), byHand: ["everything"]};
+    const patch = {ids: entry.ids, actions: Object.fromEntries(entry.converted.actions.map(action => [action.name, {}])), byHand: ["everything"]};
     const {ok, problems} = applyEntry(...results.get(id), patch);
     return ok ? [] : [`${entry.names[0]} [${id}]: ${problems.join("; ")}`];
   }));
