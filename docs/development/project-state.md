@@ -50,7 +50,6 @@
   only unit tests. Still by hand: 291 / 400 / 418 / 345 Actions (Books One to Four), the two vehicles, damage over time.
 - A weapon's lasting benefit was lost for every source, the SRD too; it is now gear (`content-packs.md`). This machine has
   dnd5e 5.3.0: do **not** regenerate the SRD packs here, they come from 6.0.2.
-- Tests (2026-12-24, last run): 3,448 tests, 3,446 passed, 2 skipped, 0 failed; `npm run typecheck` clean.
 - Item effects as homebrew building blocks (2026-12-24 and -25, the owner's request: abstract, never code for one named
   item). Everything a book item needs is data a GM can also write in the item sheet (`homebrew-content-builder.md`):
   - Rounds one and two: Triggers, bonuses, test offers, damage rerolls, long uses and `creature.dropped` can be made with
@@ -85,17 +84,27 @@
     creature forces go to the player alone, a player's push into a wall deals its damage once, `replacesAttack` is paid
     with the Action, a summon turns hostile. Not tried live: a second GM, `replacesAttack` with Extra Attack, chained
     targets, random pushes, death-save Triggers, typed dice for the new questions.
-  - Revival spells (2026-12-25): Revivify, Raise Dead, Resurrection and True Resurrection end Dead, heal, and give all four
-    days of Resurrection Sickness (they asked for one); the Rod of Resurrection, the Deva, Planetar and Solar and Books Two
-    and Three's copies too. Seen live on a character and an NPC. The SRD pack files were edited by hand to what the
-    converter writes, so `contentStamp` differs once at the next regeneration from dnd5e 6.0.2. Reincarnate stays by hand.
-    Copies already on a character keep the old rules until the GM runs "Refresh items from compendiums".
+  - Revival spells (`09dc1d52`, 2026-12-25): Revivify, Raise Dead, Resurrection and True Resurrection end Dead and heal;
+    all but Revivify end Poisoned; Raise Dead and Resurrection give all four days of Resurrection Sickness (they asked for
+    one, so -1 instead of -4); True Resurrection also ends curses and contagions (it only spent its slot). Revivify's
+    1 Hit Point was stored as damage and harmed its target; the converter now reads damage typed "healing" as healing.
+    - The same holds for the Rod of Resurrection, the Deva's, Planetar's and Solar's casts, and the copies in Books Two and
+      Three. For Book Two, `book-2-05.json` in `<Data>/wildpath-authored/` changed: back that folder up again.
+    - Live (one GM): the four spells on a dead character and a dead NPC, and the Solar's Resurrection on a character: Dead,
+      the death saves and the defeated mark clear, Hit Points return. Not tried live: paying the spell slot, a player's
+      client, the Rod, the Deva, the Planetar, the books' items.
+    - The SRD pack files were edited by hand to what the converter writes, so `contentStamp` differs once at the next
+      regeneration from dnd5e 6.0.2. `npm run check:srd` was not run: it needs 6.0.2.
+    - Copies already on a character keep the old rules until the GM runs "Refresh items from compendiums".
+    - By hand: Reincarnate, how long ago and how the creature died, the 1-hour casting times, and half the maximum Hit
+      Points for Book Two's quick Raise Dead (it gives 1).
   - Known faults left: the converter makes thrown melee weapons
     ranged only, ends ability-score curses after 1 round and gives reaction spells an extra action-cost Action (authored
     entries patch these, so change the converter and the entries together); in the SRD packs, Chill Touch and Guiding Bolt
     end a turn wrong, Contagion's and Bestow Curse's choices are incomplete, and the Oathbow lacks its long-range lift
     until the packs are regenerated from dnd5e 6.0.2.
-- Tests (2026-12-25, last run): 3,826 tests, 3,824 passed, 2 skipped, 0 failed; `npm run typecheck` clean. Totals noted
+- Tests (2026-12-25, last run, at `09dc1d52`): 3,828 tests, 3,826 passed, 2 skipped, 0 failed; `npm run typecheck` clean.
+  If `mts-sync` fails after a merge or checkout, run `npm run build` (line endings only). Totals noted
   on 2026-12-24 and in that day's commits may be higher: that split of the suite could run 262 tests twice.
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
