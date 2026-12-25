@@ -138,6 +138,19 @@ test("a reaction's own Action on a Trigger counts the pieces its creature wears"
   assert.deepEqual((found.action ?? found.reaction.action).healing[0].expression, {type: "constant", value: 1});
 });
 
+test("an automatic Trigger whose cost counts its creature's pieces runs while its pool pays that many", async () => {
+  const piece = identifier => ({id: identifier, type: "gear", name: identifier, system: {active: true}, flags: {wildpath: {source: {identifier}}}});
+  const ran = async value => {
+    const flare = trigger({}, {targeting: {type: "self"}, costs: {allOf: [{capability: "embers",
+      amountExpression: {type: "item-count", items: ["ember-ring", "ember-cloak"]}}]}});
+    const place = scene([["bearer", 1, {system: {resources: {}, pools: [{id: "embers", label: "Embers", value, max: 5}]}, items: [piece("ember-ring"), piece("ember-cloak"), charm(flare)]}]]);
+    const {automation, ran} = dispatcher();
+    await automation.dispatch("turn.ended", {actor: place.tokens[0].actor, token: place.tokens[0]});
+    return ran.length;
+  };
+  assert.deepEqual([await ran(2), await ran(1)], [1, 0]);
+});
+
 test("every number of an event is written into an amount: Hit Points, a list's length, the answering creature's own; a missing one is not", () => {
   const amount = path => ({id: "a", healing: [{expression: {type: "context", path}}]});
   const event = {source: {tokenId: "foe"}, data: {health: {from: 20, to: 8, max: 30}, attackResults: [{margin: 4}], relations: {

@@ -1,4 +1,4 @@
-import {actionDefinitionActivationCost, actionDefinitionFromAction, costsAtEvent, runsUnaimed, usedDefinition} from "../helpers/action-definitions.mjs";
+import {actionDefinitionActivationCost, actionDefinitionFromAction, costsAtEvent, withItemCounts, runsUnaimed, usedDefinition} from "../helpers/action-definitions.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {poolChanges, resolveActorResourcePayment} from "../resolvers/resource-resolver.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
@@ -124,6 +124,8 @@ const triggerMatches = evaluateTrigger as (trigger: Data, event: Data, context?:
  * it, after asking its controller "you can" and its pick. A creature with no snapshot is left to the pipeline to refuse.
  */
 function affordable(actor: AutomationActor, definition: Data, event: Data) {
+  // Its Item counts as the authority will read them: a snapshot holds no Items, so they would count as none.
+  definition = withItemCounts(definition, actor) as Data;
   const written = actionDefinitionActivationCost(definition) as {allOf?: unknown[]; anyOf?: unknown[]};
   if ( !written.anyOf && !written.allOf?.length ) return true;
   let actorSystem: unknown = null;

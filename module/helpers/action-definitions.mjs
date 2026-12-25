@@ -769,7 +769,7 @@ function withAreaSize(raw, actor) {
  * creature's values keep theirs, counted on the creature that has them. An Action that is no Item's (a Trigger's own) has
  * its caller's `options.actor`, the creature that runs it.
  */
-function withItemCounts(raw, actor) {
+export function withItemCounts(raw, actor) {
   if ( !actor || !raw || !JSON.stringify(raw).includes('"item-count"') ) return raw;
   const counted = value => {
     if ( Array.isArray(value) ) return value.map(counted);
