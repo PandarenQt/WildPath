@@ -12,7 +12,7 @@ import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
-import {creatureToken, creatureTokens, deadCreature} from "./foundry-v14-creature-tokens.mjs";
+import {creatureToken, creatureTokens, deadCreature, firstTurnOf} from "./foundry-v14-creature-tokens.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {atCastLevel} from "../helpers/spellcasting.mjs";
 import {configurationDeclined} from "../helpers/action-configuration.mjs";
@@ -562,7 +562,9 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     // Predicates see its conditions too ("unless the azer has the Incapacitated condition"), and how far a possession's
     // Token stands from its body's (`form.distance`: WildPathActor#formDistance).
     const contextOf = () => ({...sunlightContext(token as never), ...environmentContext(token as never), conditions: [...((actor as {statuses?: Iterable<string>}).statuses ?? [])],
-      enemiesWithin: enemiesWithin(token as never), form: {distance: (actor as {formDistance?: number | null}).formDistance ?? null}});
+      enemiesWithin: enemiesWithin(token as never), form: {distance: (actor as {formDistance?: number | null}).formDistance ?? null},
+      // Its first turn of this combat: a turn event tells its own round, as the combat has gone on from one that ended.
+      firstTurn: type.startsWith("turn.") ? (data.round === 1) : firstTurnOf(token as never, game as never)});
     // Whether a trigger's predicate still holds on the creature as the Actions run so far left it.
     const stillHolds = (id: string) => automationTriggers(actor, event, contextOf(), owners, token as Placed | null).some(entry => entry.id === id);
     const eventSequence = key ?? sequence;

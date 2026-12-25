@@ -7,6 +7,7 @@ import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mj
 import {creatureToken, creatureTokens} from "./foundry-v14-creature-tokens.mjs";
 import {effectsFrom, endsOn, itemCounts} from "../helpers/effect-sources.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
+import {tokensHostile, type SidedToken} from "./foundry-v14-hostility.mjs";
 import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 
 /**
@@ -22,7 +23,7 @@ export interface DeathSaves {successes: number; failures: number}
 export interface DurabilityChange {type?: string; from?: number; to?: number; max?: number; amount?: number; overflow?: number}
 /** A creature an Action reduced to 0 Hit Points: its refs and what `creature.dropped` tells of it (`event.data`). */
 export interface DroppedCreature {actorRef: string; actorId: string; tokenId: string | null;
-  data: {killed: boolean; targetType: string | null; size: string | null; challenge: number | null; damage: number}}
+  data: {killed: boolean; targetType: string | null; targetSubtype: string | null; hostile: boolean; size: string | null; challenge: number | null; damage: number}}
 export interface DyingConsequence {die?: boolean; unconscious?: boolean; wake?: boolean; heal?: number; deathSaves?: DeathSaves;
   atZero?: boolean}
 
@@ -534,6 +535,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const dropped = new Map<string, DroppedCreature>();
     const dealt = new Map<string, {damage: number}>();
     if ( !isActiveGM() ) return [];
+    const sourceRef = (state?.source as {tokenRef?: string | null} | undefined)?.tokenRef;
+    const source = (sourceRef ? await fromUuid(String(sourceRef)) : null) as SidedToken | null;
     for ( const entry of (state?.mutationPlans as Data[] | undefined) ?? [] ) {
       const change = (entry.plan ?? entry) as DurabilityChange;
       if ( !DAMAGE.has(String(entry.type)) || ((entry.plan as Data | undefined)?.ok === false) ) continue;
@@ -548,12 +551,14 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       const actor = (lookupActor(options?.targetActors, target, entry, {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value})
         ?? (target.actorRef ? await fromUuid(String(target.actorRef)) : null)) as DyingActor | null;
       if ( !actor?.uuid || dropped.has(actor.uuid) || ((Number(actor.system.resources?.health?.value) || 0) > 0) ) continue;
-      const details = actor.system.details as {type?: string; threat?: number} | undefined;
+      const details = actor.system.details as {type?: string; subtype?: string; threat?: number} | undefined;
       if ( (actor.type === "vehicle") || (details?.type === "object") ) continue;
       const token = creatureToken(actor, game);
       dropped.set(actor.uuid, {actorRef: actor.uuid, actorId: actor.id, tokenId: (target.tokenId as string | null | undefined) ?? token?.id ?? null,
         // The same object its later hits add to.
-        data: Object.assign(data, {killed: isDead(actor), targetType: details?.type || null, size: token ? foundryTokenCreatureSize(token) as string : null,
+        data: Object.assign(data, {killed: isDead(actor), targetType: details?.type || null,
+          // ... whether it was an enemy of the Action's user, read before a dead creature's Token leaves.
+          targetSubtype: details?.subtype || null, hostile: Boolean(source && token && tokensHostile(source, token as SidedToken, game as never)), size: token ? foundryTokenCreatureSize(token) as string : null,
           challenge: details?.threat ?? null})});
     }
     return [...dropped.values()];

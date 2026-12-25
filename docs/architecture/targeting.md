@@ -158,7 +158,7 @@ above:
   it one without (a mode it lacks is absent; `speeds.walk` is its walking Speed as it is now). Pipes of the Sewers' "a Swarm of Rats that isn't under
   another creature's control" is `{equals: {path: "actor.name", value: "Swarm of Rats"}}` with `{atMost: {path:
   "actor.system.companion.controllers.length", value: 0}}`. shortcut: a name is matched as written, so a renamed Actor
-  is no longer that stat block. And (2026-11-22, wave D B12) `summon.castLevel`, the level a dispellable summon was cast
+  is no longer that stat block. And (lane "economy") `damaged`, true while it is missing any Hit Points: `{equals: {path: "damaged", value: true}}`. And (2026-11-22, wave D B12) `summon.castLevel`, the level a dispellable summon was cast
   at, from its Token's `flags.wildpath.summon.castLevel` (companions.md: a lasting spell's creature, a cantrip's at 0,
   and one with `summon.dispellable: true`, a Simulacrum's copy), null for any other creature (Find Familiar's, a
   feature's, one no spell summoned). Antimagic Field's "creatures summoned by ongoing spells wink out" is (the SRD

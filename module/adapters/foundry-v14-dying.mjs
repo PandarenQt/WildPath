@@ -7,6 +7,7 @@ import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.
 import { creatureToken, creatureTokens } from "./foundry-v14-creature-tokens.mjs";
 import { effectsFrom, endsOn, itemCounts } from "../helpers/effect-sources.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
+import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
@@ -495,6 +496,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const dealt = new Map();
         if (!isActiveGM())
             return [];
+        const sourceRef = state?.source?.tokenRef;
+        const source = (sourceRef ? await fromUuid(String(sourceRef)) : null);
         for (const entry of state?.mutationPlans ?? []) {
             const change = (entry.plan ?? entry);
             if (!DAMAGE.has(String(entry.type)) || (entry.plan?.ok === false))
@@ -518,7 +521,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             const token = creatureToken(actor, game);
             dropped.set(actor.uuid, { actorRef: actor.uuid, actorId: actor.id, tokenId: target.tokenId ?? token?.id ?? null,
                 // The same object its later hits add to.
-                data: Object.assign(data, { killed: isDead(actor), targetType: details?.type || null, size: token ? foundryTokenCreatureSize(token) : null,
+                data: Object.assign(data, { killed: isDead(actor), targetType: details?.type || null,
+                    // ... whether it was an enemy of the Action's user, read before a dead creature's Token leaves.
+                    targetSubtype: details?.subtype || null, hostile: Boolean(source && token && tokensHostile(source, token, game)), size: token ? foundryTokenCreatureSize(token) : null,
                     challenge: details?.threat ?? null }) });
         }
         return [...dropped.values()];

@@ -69,8 +69,20 @@ export function combatStart(combat) {
     const combatantId = combat.combatant?.id;
     return { combatId: combat.id, round: combat.round, turn: combat.turn, ...(combatantId ? { combatantId } : {}) };
 }
+/** The started combat whose turn is `token`'s now, or null. */
+export function ownTurnCombat(token, game = globalThis.game) {
+    const combat = combatOf(token, game);
+    const placed = combat?.started ? combatantOf(token, combat) : null;
+    return (placed?.id && (combat.combatant?.id === placed.id)) ? combat : null;
+}
 /**
- * What an attack's predicates see of its attacker's started combat: its `round`, and whether the target has taken a turn
+ * Whether it is `token`'s first turn of its started combat now: round 1, on its turn.
+ * shortcut: a creature that joins from round 2 on has none; upgrade by recording each Combatant's first turn.
+ */
+export const firstTurnOf = (token, game) => ownTurnCombat(token, game ?? undefined)?.round === 1;
+/**
+ * What an attack's predicates see of its attacker's started combat: its `round`, whether this is the attacker's first
+ * turn of it (`firstTurn`: firstTurnOf), and whether the target has taken a turn
  * in it yet (`targetActed`: 2024 Assassinate's first round against a creature that hasn't). A target with no Combatant
  * there has not; one whose turn is now has. Empty outside a started combat.
  * shortcut: it reads the turn order as it stands, so from round 2 every Combatant counts as having acted, and in round 1
@@ -82,8 +94,9 @@ export function combatTurnContext(attackerToken, targetToken, game = globalThis.
     if (!combat?.started)
         return {};
     const placed = combatantOf(targetToken, combat);
+    const firstTurn = firstTurnOf(attackerToken, game);
     const at = placed ? (combat.turns ?? []).findIndex(entry => entry.id === placed.id) : -1;
-    return { round: combat.round, targetActed: (at >= 0) && ((combat.round > 1) || (at <= (combat.turn ?? 0))) };
+    return { round: combat.round, firstTurn, targetActed: (at >= 0) && ((combat.round > 1) || (at <= (combat.turn ?? 0))) };
 }
 /**
  * Whether `rounds` rounds have passed since `start` at this turn of `combat`: from the start of the turn it began on,

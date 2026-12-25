@@ -90,6 +90,8 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     // Whether its turn is the running one in a started combat (`ownTurn`): "on your turn", such as a phantasm's damage
     // dealt only on its caster's turns. Outside a started combat any time is its turn, as for a Trigger's `ownTurn`.
     ownTurn: !game?.combat?.started || runningTurnOf(actor, game),
+    // ... and whether that is its first turn of this combat (round 1). False outside a started combat.
+    firstTurn: runningTurnOf(actor, game) && (game.combat.round === 1),
     // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one
     // (`controller.ownTurn`), so a spectral pack's free move waits for its caster to have moved on its own turn (Q33).
     ...(controller ? {controller: {actorSystem: controller.system ?? null, ownTurn: runningTurnOf(controller, game)}} : {})};

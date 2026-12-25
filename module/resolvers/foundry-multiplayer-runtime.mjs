@@ -35,7 +35,7 @@ import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDi
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
-import {createFoundryForcedMovement, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
+import {createFoundryForcedMovement, movedToward, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
 import {createFoundryGmPrompts, GM_PROMPT_QUERY} from "../adapters/foundry-v14-gm-prompts.mjs";
@@ -2747,11 +2747,13 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
     // The attacker's allies' Token ids, for an aura granting its bearer's allies alone (`source.bearerTokenId`: Wolf).
     attackerAllies: alliesOf(sourceToken),
     // What it is (2024: a Mace of Disruption's Fiend or Undead).
-    targetType: entry?.actor?.system?.details?.type || null,
+    targetType: entry?.actor?.system?.details?.type || null, targetSubtype: entry?.actor?.system?.details?.subtype || null,
     // ... whether it is in the air
     targetFlying: inTheAir(token),
     // ... and what attacks it (Protection from Evil and Good).
-    attackerType: attacker?.system?.details?.type || null,
+    attackerType: attacker?.system?.details?.type || null, attackerSubtype: attacker?.system?.details?.subtype || null,
+    // The feet the attacker has moved straight toward it this turn.
+    movedToward: movedToward(sourceToken, token),
     // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
     ...combatTurnContext(sourceToken, token, game)},
     // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
@@ -3392,12 +3394,12 @@ export function saveContext(definition, ability, token=null, {saver=null, source
     ...(definition?.save?.against ?? [])].filter(Boolean))].map(condition => `against:${condition}`);
   // Any started combat holding its Token, not the viewed one (`game.combat`): the authority may view another Scene.
   const fighting = Boolean(tokensHostile(sourceToken, token, game) && combatOf(token?.document ?? token, game)?.started);
-  // `save.sourceType`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
+  // `save.sourceType` and `save.sourceSubtype`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
   // `save.saverType` and `save.saverSubtype`: what the saver is, for its Action's `save.rollOutcomes` ("demons succeed
   // automatically"), whose predicates see no saver Actor.
   const allied = Boolean(token && sourceToken && ((token.id === sourceToken.id) || alliedTokens(sourceToken, token)));
   return {context: {save: {ability, fighting, allied, fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
-    sourceType: source?.system?.details?.type || null, saverType: saver?.system?.details?.type || null,
+    sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
     saverSubtype: saver?.system?.details?.subtype || null},
     tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
     ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};

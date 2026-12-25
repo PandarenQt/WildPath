@@ -4,6 +4,13 @@ import {actionDefinitionActivationCost, actionDefinitionFromItem, validateAction
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {resolveActorResourcePayment, withResourceRestores} from "../module/resolvers/resource-resolver.mjs";
 import {builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
+import {bindOwn, evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {requiresContext} from "../module/helpers/combat.mjs";
+import {movedToward} from "../module/adapters/foundry-v14-forced-movement.mjs";
+import {combatTurnContext} from "../module/adapters/foundry-v14-creature-tokens.mjs";
+import {relationsToSource} from "../module/adapters/foundry-v14-reaction-provider.mjs";
+import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
+import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {problemsOf} from "../scripts/content/authored.mjs";
 
 const ACTION = {allOf: [{capability: "action", amount: 1}]};
@@ -119,4 +126,94 @@ test("a number compared as text stays text", () => {
   const definition = glow(["2", "4"], [{id: "bonus", type: "Modifier", data: {domains: ["check"], value: N}, predicate: {equals: {path: "x", value: N}}}]);
   const [rule] = choose(definition, "o4").configuration.effectiveDefinition.effects[0].ruleElements;
   assert.deepEqual([rule.data.value, rule.predicate.equals.value], [4, "4"]);
+});
+
+/* Facts */
+
+test("classLevel compares its creature's level in a class; a bad shape is invalid", () => {
+  const actor = {system: {classes: [{id: "druid", name: "Druid", level: 3}]}};
+  const ok = classLevel => evaluatePredicate({classLevel}, {actor}).ok;
+  assert.deepEqual([ok({class: "druid"}), ok({class: "druid", atLeast: 3}), ok({class: "druid", atLeast: 4}), ok({class: "druid", atMost: 2}),
+    ok({class: "bard"})], [true, true, false, false, false]);
+  assert.equal(evaluatePredicate({classLevel: {class: "druid"}}, {}).ok, false, "no creature to read");
+  for ( const bad of ["druid", {}, {class: "druid", atLeast: "3"}, {class: "druid", level: 3}, {class: "druid", atLeast: 5, atMost: 2}] ) {
+    assert.equal(evaluatePredicate({classLevel: bad}, {actor}).code, "INVALID_PREDICATE", JSON.stringify(bad));
+  }
+  const reaction = {all: [{classLevel: {class: "druid", atLeast: 2}}, {equals: {path: "event.type", value: "attack.hit"}}]};
+  assert.equal(evaluatePredicate(bindOwn(reaction, {actor}), {event: {type: "attack.hit"}}).ok, true, "a reaction's, judged as it is gathered");
+});
+
+/** A square Scene of 100-px, 5-foot fields, its Tokens fighting in a started combat on `turnOf`'s turn. */
+function fight(tokens, {turnOf=null, round=1}={}) {
+  const scene = {id: "s", tokenVision: false, grid: {type: 1, isSquare: true, size: 100, sizeX: 100, sizeY: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: []};
+  scene.tokens = tokens.map(({id, x=0, y=0, size=1, disposition=1, path=[], ...details}) => {
+    const token = {id, uuid: `Scene.s.Token.${id}`, x, y, width: size, height: size, elevation: 0, disposition, parent: scene,
+      getCenterPoint: (p=token) => ({x: p.x + (size * 50), y: p.y + (size * 50)}), movementHistory: path.map(([px, py, action="displace"]) => ({x: px * 100, y: py * 100, action})),
+      actor: {id, uuid: `Actor.${id}`, type: "npc", items: [], effects: [], statuses: new Set(), system: {senses: {}, details, resources: {health: {value: 5, max: 5}}}}};
+    return token;
+  });
+  const combatants = scene.tokens.map(token => ({id: `c-${token.id}`, tokenId: token.id, sceneId: "s", actor: token.actor}));
+  const combat = {id: "fight", started: true, round, turn: 0, turns: combatants, combatants, combatant: combatants.find(entry => entry.tokenId === turnOf) ?? null};
+  return {scene, at: id => scene.tokens.find(token => token.id === id), game: {combat, combats: [combat], scenes: [scene]}};
+}
+/** Runs `body` with `game` as Foundry's global. */
+const during = (game, body) => {
+  const before = globalThis.game;
+  globalThis.game = game;
+  try { return body(); } finally { globalThis.game = before; }
+};
+
+test("movedToward: the straight last part of this turn's path that nears the target, on its own turn only", () => {
+  const moved = (path, {turnOf="boar", target=[9, 0]}={}) => {
+    const [x, y] = path.at(-1);
+    const {at, game} = fight([{id: "boar", x: x * 100, y: y * 100, path}, {id: "prey", x: target[0] * 100, y: target[1] * 100}], {turnOf});
+    return during(game, () => movedToward(at("boar"), at("prey")));
+  };
+  assert.equal(moved([[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]), 20);
+  assert.equal(moved([[0, 5], [0, 4], [0, 3], [0, 3], [1, 3], [2, 3], [3, 3]], {target: [9, 3]}), 15, "only since it turned");
+  assert.equal(moved([[0, 0], [1, 1], [2, 2]], {target: [6, 6]}), 10, "a diagonal");
+  assert.equal(moved([[0, 0], [4, 0, "blink"], [5, 0]]), 5, "not the teleport");
+  assert.equal(moved([[4, 0], [3, 0], [2, 0]]), 0, "away from it");
+  assert.equal(moved([[0, 0], [4, 0]], {turnOf: "prey"}), 0, "another creature's turn");
+  assert.equal(moved([[0, 0]]), 0);
+});
+
+test("an attack sees its attacker's first turn; a joiner's or another's turn is none", () => {
+  const first = options => { const {at, game} = fight([{id: "a"}, {id: "b"}], options); return combatTurnContext(at("a"), at("b"), game).firstTurn; };
+  assert.deepEqual([first({turnOf: "a"}), first({turnOf: "b"}), first({turnOf: "a", round: 2})], [true, false, false]);
+  const {at, game} = fight([{id: "a"}, {id: "b"}], {turnOf: "a"});
+  assert.deepEqual([requiresContext(at("a").actor, {game}).firstTurn, requiresContext(at("b").actor, {game}).firstTurn,
+    requiresContext(at("a").actor, {game: {}}).firstTurn], [true, false, false]);
+});
+
+test("a reaction sees each creature's size against the source's and the subtypes of source and target", () => {
+  const {scene, game} = fight([{id: "ogre", size: 2, x: 0, subtype: "giantkin", disposition: -1}, {id: "imp", x: 300, subtype: "devil"}, {id: "twin", size: 2, x: 600}], {turnOf: "ogre"});
+  during(game, () => {
+    const relations = relationsToSource(scene, {source: {tokenId: "ogre"}});
+    assert.deepEqual([relations.imp.largerBy, relations.twin.largerBy], [1, 0]);
+    assert.equal(relationsToSource(scene, {source: {tokenId: "imp"}}).ogre.largerBy, -1);
+  });
+});
+
+test("damaged is a fact of an eligible target; a full creature is not", () => {
+  const {scene, at} = fight([{id: "hurt"}, {id: "whole"}, {id: "healer"}]);
+  at("hurt").actor.system.resources.health.value = 4;
+  const damaged = {equals: {path: "damaged", value: true}};
+  assert.deepEqual(scene.tokens.map(token => ineligibleTarget(damaged, token, at("healer"))), [false, true, true]);
+});
+
+test("a creature dropped tells whether it was the user's enemy, and its subtype", async () => {
+  const {at, game} = fight([{id: "hero"}, {id: "fiend", disposition: -1, type: "fiend", subtype: "demon"}, {id: "friend", type: "humanoid"}]);
+  const documents = {};
+  for ( const id of ["hero", "fiend", "friend"] ) {
+    const token = at(id);
+    token.actor.getDependentTokens = () => [token];
+    Object.assign(documents, {[token.uuid]: token, [token.actor.uuid]: token.actor});
+    if ( id !== "hero" ) token.actor.system.resources.health.value = 0;
+  }
+  const dying = createFoundryDying({game: {...game, user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator: {}, resolveAction: async () => ({ok: false}),
+    fromUuid: async uuid => documents[uuid] ?? null});
+  const hit = id => ({type: "durabilityDamage", target: {actorRef: `Actor.${id}`, actorId: id, tokenId: id}, plan: {type: "damage", from: 5, to: 0, amount: 5, max: 5}});
+  const dropped = await dying.droppedBy({state: {source: {tokenRef: at("hero").uuid}, mutationPlans: [hit("fiend"), hit("friend")]}});
+  assert.deepEqual(dropped.map(({data}) => [data.hostile, data.targetSubtype]), [[true, "demon"], [false, null]]);
 });

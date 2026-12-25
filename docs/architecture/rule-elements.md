@@ -350,6 +350,22 @@ included, also has:
   one sorted ahead of the current turn after it began (joining late, or rolling or changing its initiative then) counts
   as having acted though it never had a turn. Both facts are an attack's: a spell's or a save's damage has no attack
   context, so an ExtraDamage on them never holds there.
+- Lane "economy" (2026-12-25) adds, all optional to read:
+  - `attack.firstTurn`: true on the attacker's own turn in round 1 of its started combat (false for one joining from round
+    2 on). An automatic Trigger's predicate and an Action's `requires` read the same as the root fact `firstTurn` (on
+    `turn.started` and `turn.ended` that turn's own round, also `event.data.round`); a reaction reads the root fact
+    `round` of the event source's combat (null outside one), so "on your first turn" is `data.ownTurn: true` with `{equals:
+    {path: "round", value: 1}}`.
+  - `attack.movedToward`: the feet its attacker has moved straight toward the target this turn, up to where it stands
+    (`movedToward`, forced-movement): the longest last part of its recorded path (V14's `movementHistory`) within half a
+    field of one line, each step nearer, a teleport ending it. "Moved at least 20 feet straight toward the target" is
+    `{atLeast: {path: "attack.movedToward", value: 20}}`. 0 outside its own turn of a started combat. shortcut: a push on
+    its own turn counts too.
+  - `attack.targetSubtype` and `attack.attackerSubtype` beside the types (`system.details.subtype`, null when empty), and
+    `save.sourceSubtype` beside `save.sourceType`.
+- **`classLevel`** (lane "economy") is a predicate on the rule's creature: `{classLevel: {class: "<class id>", atLeast?:
+  number, atMost?: number}}`, at least 1 level when unsaid, read as the `class-level` value reads it; a creature without
+  the class fails, a bad shape is invalid. It works wherever `hasFeature` does, inside `related` too (the giver's level).
 - Converter reads, each a whole sentence with its creature as subject (a gate, another subject, a negation or a trailing
   qualifier is no match): `attackFactRules` (a feat's wording: Advantage against a creature with a condition, folding a
   passive utility carrying nothing beside it; 2024 Assassinate's
@@ -798,8 +814,9 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   Woodlands, the Ring of Three Wishes).
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
-  `{killed, targetType, size, challenge}`: whether it died rather than fell Unconscious, its creature type, its Token's
-  size and its Challenge Rating (null when it has none). Its tags are the Action's (`spell`, `id:<definition id>`) and
+  `{killed, targetType, targetSubtype, hostile, size, challenge}`: whether it died rather than fell Unconscious, its
+  creature type and subtype, whether it was hostile to the Action's user (`tokensHostile`; false when either has no
+  Token), its Token's size and its Challenge Rating (null when it has none). Its tags are the Action's (`spell`, `id:<definition id>`) and
   its attack's (`melee`, `weapon:<id>`, `critical`: `attackEventTags`); extra damage riding the creature's own hit has
   that hit's tags too, as damage answering its own miss (Graze) has that miss's. The dropped creature is its first target. The dying adapter's `droppedBy` reads the committed
   damage plans after `afterResolution`, so a creature kept up (Relentless Endurance, Death Ward) has Hit Points again

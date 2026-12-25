@@ -6,6 +6,7 @@
  * around one representation.
  */
 import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
+import {evaluateValueExpression} from "./value-expressions.mjs";
 
 export const PREDICATE_CODES = Object.freeze({
   OK: "OK",
@@ -32,6 +33,7 @@ const PREDICATE_KEYS = new Set([
   "bloodied",
   "wearing",
   "hasFeature",
+  "classLevel",
   "related"
 ]);
 
@@ -76,7 +78,8 @@ export function evaluatePredicate(predicate, context={}) {
     evaluatePools(predicate, context),
     evaluateBloodied(predicate, context),
     evaluateWearing(predicate, context),
-    evaluateHasFeature(predicate, context)
+    evaluateHasFeature(predicate, context),
+    evaluateClassLevel(predicate, context)
   ];
   return tests.find(result => !result.ok) ?? pass();
 }
@@ -132,7 +135,7 @@ export function bindRelated(predicate, context={}) {
 }
 
 /** What only the rule's own creature can answer: its conditions, pools, Hit Points, gear and features. */
-const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature"]);
+const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel"]);
 
 /** `predicate` with each part only the rule's creature can answer judged now against `context`, as bindRelated does its `related` parts. */
 export function bindOwn(predicate, context={}) {
@@ -257,6 +260,20 @@ function evaluateHasFeature(predicate, context) {
   const found = items.some(item => counts(item) && (!granter(item) || counts(granter(item)))
     && (item?.flags?.wildpath?.source?.identifier === predicate.hasFeature));
   return found ? pass() : fail(`lacks feature ${predicate.hasFeature}`);
+}
+
+/**
+ * Whether its creature has levels in a class, by the class's id or name (`classLevel: {class: "druid", atLeast?, atMost?}`,
+ * at least 1 when unsaid), as the `class-level` value reads it. A creature without the class, or none to read, fails.
+ */
+function evaluateClassLevel(predicate, context) {
+  if ( !("classLevel" in predicate) ) return pass();
+  const wanted = isPlainObject(predicate.classLevel) ? predicate.classLevel : {};
+  const {class: name, atLeast=1, atMost=Infinity, ...other} = wanted;
+  if ( (typeof name !== "string") || !name || Object.keys(other).length || (typeof atLeast !== "number") || (typeof atMost !== "number")
+    || !(atLeast <= atMost) ) return invalid("Predicate 'classLevel' is {class: a class's id, atLeast?, atMost?: numbers}.");
+  const level = evaluateValueExpression({type: "class-level", class: name}, context);
+  return (level.ok && (level.value >= atLeast) && (level.value <= atMost)) ? pass() : fail(`${name} level is not ${atLeast} or more, within its limit`);
 }
 
 /**

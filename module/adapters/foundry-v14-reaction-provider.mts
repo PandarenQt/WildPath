@@ -5,11 +5,12 @@ import {movementTracked, requiresContext} from "../helpers/combat.mjs";
 import {areaBarsReach, sceneAreas, turnKey} from "./foundry-v14-persistent-areas.mjs";
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
-import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {CREATURE_SIZE_ORDER, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {ineligibleTarget, placeContext, tokenSees} from "./foundry-v14-senses.mjs";
 import {type HostileTurn, tokensHostile} from "./foundry-v14-hostility.mjs";
-import {deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {combatOf, deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {movedToward} from "./foundry-v14-forced-movement.mjs";
 import {alliedTokens} from "./foundry-v14-auras.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
 import {conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules} from "../helpers/effect-sources.mjs";
@@ -205,7 +206,14 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
         let memo: boolean | null = null;
         Object.defineProperty(reachBarred, key, {enumerable: true, get: () => (memo ??= reachBarredFor(scene, token, definition, event))});
       }
-      return {toSource: relationsToSource(scene, event, {turns}), toTarget: relationsToSource(scene, {source: {tokenId: targetId}}, {includeSource: true, turns}),
+      const subtypeOf = (token: TokenLike | null | undefined) =>
+        (token?.actor?.system as {details?: {subtype?: string}} | undefined)?.details?.subtype || null;
+      const sourceToken = [...scene.tokens!].find(token => token.id === sourceId) ?? null;
+      const combat = combatOf(sourceToken) as {started?: boolean; round?: number} | null;
+      return {targetSubtype: subtypeOf(target), sourceSubtype: subtypeOf(sourceToken),
+        // The round of the source's started combat, null outside one: with `ownTurn`, round 1 is the reactor's first turn.
+        round: combat?.started ? (combat.round ?? null) : null,
+        toSource: relationsToSource(scene, event, {turns}), toTarget: relationsToSource(scene, {source: {tokenId: targetId}}, {includeSource: true, turns}),
         toArea: relationsToArea(scene, event),
         targetFrom, redirectable, reachBarred,
         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
@@ -537,29 +545,35 @@ function reachFields(definition: Data, scene: SceneLike) {
   return Math.max(1, Math.floor(feet / fieldSize));
 }
 
+interface Relation {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; controlledBy?: boolean; self?: boolean;
+  largerBy: number; movedToward: number}
+
 /**
  * Each Token's relation to `event`'s source, by Token id, worked out when a predicate reads it (`toSource.<id>`):
  * `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
  * Invisible, light, and a wall blocking sight hiding it entirely), and `controlledBy`: the source's creature is one of
- * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer). Nothing for an event
+ * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer), `largerBy`: how many
+ * sizes the source is larger than it (negative when smaller, 0 the same; "no more than one size larger than you" is
+ * `atMost` 1), and `movedToward`: the feet it has moved straight toward the source this turn (movedToward). Nothing for an event
  * without a source Token on the Scene, so a predicate reading it fails (no "creature you can see").
  */
 export function relationsToSource(scene: SceneLike, event: Data | undefined, {includeSource=false, turns=[]}:
   {includeSource?: boolean; turns?: readonly HostileTurn[]} = {}):
-  Record<string, {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; controlledBy?: boolean; self?: boolean}> {
+  Record<string, Relation> {
   const sourceId = ((event?.source as Data | undefined)?.tokenId ?? event?.tokenId) as string | undefined;
   const tokens = [...(scene.tokens ?? [])];
   const source = sourceId ? tokens.find(token => token.id === sourceId) : null;
-  const relations: Record<string, {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; controlledBy?: boolean; self?: boolean}> = {};
+  const relations: Record<string, Relation> = {};
   if ( !source?.actor ) return relations;
-  if ( includeSource ) relations[source.id] = {hostile: false, distance: 0, sees: true, self: true};
+  if ( includeSource ) relations[source.id] = {hostile: false, distance: 0, sees: true, self: true, largerBy: 0, movedToward: 0};
   const grid = createFoundryV14TacticalGridAdapter({scene: scene as never}) as {tokenToFootprint(token: unknown): {ok: boolean; footprint?: unknown}};
   const footprintOf = (token: TokenLike) => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; };
   const from = footprintOf(source);
+  const sizeOf = (token: TokenLike) => (CREATURE_SIZE_ORDER as readonly string[]).indexOf((foundryTokenCreatureSize as (token: unknown) => string)(token));
   const fieldDistance = Number(scene.grid?.distance) || 5;
   for ( const token of tokens ) {
     if ( !token.actor || (token.id === source.id) ) continue;
-    let memo: {hostile: boolean; distance: number | null; sees: boolean; undeceived: boolean; controlledBy: boolean} | null = null;
+    let memo: Relation | null = null;
     Object.defineProperty(relations, token.id, {enumerable: true, get() {
       if ( memo ) return memo;
       const to = footprintOf(token);
@@ -568,7 +582,8 @@ export function relationsToSource(scene: SceneLike, event: Data | undefined, {in
       const sees = tokenSees(scene, token, source, {distance});
       // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
       memo = {hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance}),
-        controlledBy: ((token.actor!.system as {companion?: {controllers?: string[]}} | undefined)?.companion?.controllers ?? []).includes(source.actor!.uuid)};
+        controlledBy: ((token.actor!.system as {companion?: {controllers?: string[]}} | undefined)?.companion?.controllers ?? []).includes(source.actor!.uuid),
+        largerBy: sizeOf(source) - sizeOf(token), movedToward: movedToward(token as never, source as never)};
       return memo;
     }});
   }
