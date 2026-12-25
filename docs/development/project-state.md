@@ -85,7 +85,12 @@
     creature forces go to the player alone, a player's push into a wall deals its damage once, `replacesAttack` is paid
     with the Action, a summon turns hostile. Not tried live: a second GM, `replacesAttack` with Extra Attack, chained
     targets, random pushes, death-save Triggers, typed dice for the new questions.
-  - Known faults left: the SRD revival spells don't end Dead (the GM removes it); the converter makes thrown melee weapons
+  - Revival spells (2026-12-25): Revivify, Raise Dead, Resurrection and True Resurrection end Dead, heal, and give all four
+    days of Resurrection Sickness (they asked for one); the Rod of Resurrection, the Deva, Planetar and Solar and Books Two
+    and Three's copies too. Seen live on a character and an NPC. The SRD pack files were edited by hand to what the
+    converter writes, so `contentStamp` differs once at the next regeneration from dnd5e 6.0.2. Reincarnate stays by hand.
+    Copies already on a character keep the old rules until the GM runs "Refresh items from compendiums".
+  - Known faults left: the converter makes thrown melee weapons
     ranged only, ends ability-score curses after 1 round and gives reaction spells an extra action-cost Action (authored
     entries patch these, so change the converter and the entries together); in the SRD packs, Chill Touch and Guiding Bolt
     end a turn wrong, Contagion's and Bestow Curse's choices are incomplete, and the Oathbow lacks its long-range lift

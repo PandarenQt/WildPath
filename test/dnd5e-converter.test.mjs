@@ -4574,6 +4574,37 @@ test("Temporary Hit Points are healing of their own type (False Life)", () => {
   assert.equal(spell.flags.wildpath.conversion.notes.some(note => /temporary/i.test(note)), false);
 });
 
+test("a revival ends Dead, heals what its text says, and is not left by hand", () => {
+  const cast = (identifier, own) => convertItem({_id: "testRevival00001", name: identifier, type: "spell", img: "", effects: [], system: {source: SRD,
+    identifier, level: 5, properties: ["vocal"], activation: {type: "action"}, range: {units: "touch"},
+    target: {affects: {type: "creature", count: 1}, template: {}}, activities: {a: own}}}).items[0];
+  const ended = item => item.system.definition.effects.map(effect => [effect.conditionId, effect.levels]);
+  const revivify = cast("revivify", activity("damage", {damage: {parts: [{types: ["healing"], custom: {enabled: true, formula: "1"}}]}}));
+  assert.deepEqual([ended(revivify), revivify.system.definition.healing[0].expression.value], [[["dead", -1]], 1], "dnd5e's damage of the type healing heals");
+  assert.deepEqual([revivify.system.definition.damage, revivify.system.definition.tags.includes("damage:healing")], [undefined, false]);
+  for ( const identifier of ["resurrection", "true-resurrection"] ) {
+    const item = cast(identifier, activity("utility"));
+    assert.deepEqual(ended(item), [["dead", -1], ["poisoned", -1]]);
+    assert.equal(item.system.definition.healing[0].expression.value, 1000, "all its Hit Points");
+    assert.deepEqual(item.flags.wildpath.conversion.notes, []);
+    assert.equal(validateActionDefinition(item.system.definition).ok, true);
+  }
+});
+
+test("every revival in the SRD packs ends Dead and heals, a creature's own cast too", async () => {
+  const fs = await import("node:fs");
+  const found = ["srd-items", "srd-creatures"].flatMap(pack => fs.readdirSync(`packs/_source/${pack}`)
+    .map(file => JSON.parse(fs.readFileSync(`packs/_source/${pack}/${file}`, "utf8"))).flatMap(document => [document, ...(document.items ?? [])]))
+    .map(item => item.system?.definition).filter(definition => definition?.tags?.some(tag => /^spell:(revivify|raise-dead|(true-)?resurrection)$/u.test(tag)));
+  assert.equal(found.length, 11);
+  for ( const definition of found ) {
+    assert.ok(definition.effects.some(effect => (effect.conditionId === "dead") && (effect.levels === -1)), definition.label);
+    assert.ok(definition.healing?.length && !definition.damage, definition.label);
+    assert.equal(definition.configuration?.some(entry => entry.id === "effect-choice") ?? false, false, "every day of its sickness lands");
+    assert.equal(validateActionDefinition(definition).ok, true, definition.label);
+  }
+});
+
 test("spells that end conditions: Lesser Restoration's choice of four, Heal's three, Lay on Hands' Remove Poison only", () => {
   const spell = (id, identifier, name, activities, level=2) => ({_id: id, name, type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [],
     system: {source: SRD, identifier, level, preparation: {mode: "prepared"}, properties: ["vocal"], activation: {type: "action"},
@@ -5389,7 +5420,7 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
     ["gaseous", false], "a misty cloud: it can't attack or cast spells (the runtime's refusal)");
   const later = prefix => read(prefix).system.definition.effects[0].ruleElements[0].data.action.damage[0].expression.number;
   assert.deepEqual([later("vitriolic-sphere-"), later("acid-arrow-")], [5, 2], "each spell's own Lingering Acid damage");
-  assert.deepEqual(read("raise-dead-phbspl").system.definition.effects.map(effect => effect.restsLeft), [1, 2, 3, 4],
+  assert.deepEqual(read("raise-dead-phbspl").system.definition.effects.filter(effect => effect.type === "effect").map(effect => effect.restsLeft), [1, 2, 3, 4],
     "Resurrection Sickness: each Long Rest lifts 1 of the -4");
   const taxed = read("resurrection-taxing-cast-").system.definition.effects.find(effect => effect.name === "Spell Taxed");
   assert.deepEqual([taxed.appliesTo, taxed.restsLeft, taxed.duration, taxed.ruleElements.map(rule => rule.type)],

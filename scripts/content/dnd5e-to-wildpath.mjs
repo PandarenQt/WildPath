@@ -1068,7 +1068,8 @@ const ENDS = Object.freeze({
   "remove-curse": {tags: ["curse"]},
   "dispel-magic": {spells: "slot", areas: true},
   // "you are cured of all magical contagions" (helpers/contagions.mjs).
-  "elixir-of-health": {contagions: true}
+  "elixir-of-health": {contagions: true},
+  "true-resurrection": {tags: ["curse"], contagions: true}
 });
 
 /** The spell a feature casts with a spell slot, as its tags: 2024 Wild Companion's Find Familiar, without its Material component. */
@@ -9147,7 +9148,7 @@ const NARRATIVE_USES = new Set(["tinderbox", "prestidigitation", "mending", "ill
   "decanter-of-endless-water", "boat-utility", "swan-boat-feather-token", "portable-hole", "rope-of-climbing", "instant-fortress",
   "immovable-rod", "instant-summons", "dust-of-dryness", "detect-thoughts", "helm-of-telepathy", "medallion-of-thoughts",
   "mind-reading-crystal-ball-of", "gaze-of-two-minds", "whispers-of-the-grave", "word-of-recall", "awaken", "divine-intervention",
-  "gift-of-the-protectors", "true-resurrection", "apparatus-of-the-crab", "apparatus-of-kwalish", "swan-boat-quaals-feather-token",
+  "gift-of-the-protectors", "apparatus-of-the-crab", "apparatus-of-kwalish", "swan-boat-quaals-feather-token",
   "daerns-instant-fortress",
   // Breaking an object (objects have no Hit Points here); a demiplane off the Scene; an alarm; the nearest foe's direction.
   "ring-of-the-ram", "rod-of-security", "shriek", "wand-of-enemy-detection"]);
@@ -10014,7 +10015,14 @@ const REMOVALS = Object.freeze({
   // it, and possession ends too: by hand; upgrade when a condition records the kind of creature that gave it.
   "dispel-evil-and-good": {conditions: ["charmed", "frightened"], activity: "Break Enchantment"},
   // Its magical contagions end too (ENDS).
-  "elixir-of-health": {conditions: ["blinded", "deafened", "paralyzed", "poisoned"]}
+  "elixir-of-health": {conditions: ["blinded", "deafened", "paralyzed", "poisoned"]},
+  // A revival ends Dead; the dying adapter then starts its death saves over (onDeadEnded). `healsAll`: "with all its Hit
+  // Points", which dnd5e's own activity leaves out. How long ago and of what it died is the table's to judge.
+  "revivify": {conditions: ["dead"]},
+  "raise-dead": {conditions: ["dead", "poisoned"]},
+  "resurrection": {conditions: ["dead", "poisoned"], healsAll: true},
+  // Its magical contagions and curses end too (ENDS).
+  "true-resurrection": {conditions: ["dead", "poisoned"], healsAll: true}
 });
 
 /**
@@ -14724,6 +14732,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( expression ) healing.push({id: "healing-1", expression, healingType, ...(scale?.dice ? {scaleDice: scale.dice} : {}),
       ...(scale?.bonus ? {scaleBonus: scale.bonus} : {})});
   }
+  // dnd5e may write healing as damage of the type "healing" (Revivify): as damage it would harm, even fail a death save.
+  for ( const component of damage.filter(entry => entry.damageType === "healing") ) {
+    const {damageType: healingType, provenance: _provenance, ...rest} = component;
+    damage.splice(damage.indexOf(component), 1);
+    healing.push({...rest, id: `healing-${healing.length + 1}`, healingType});
+  }
 
   const effects = [];
   const concentration = (system.properties ?? []).includes("concentration");
@@ -14950,6 +14964,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
       effects.push({id: `effect-${effects.length + 1}`, type: "condition", conditionId, levels: -1, ...(removal.whenHealed ? {whenHealed: true} : {})});
       if ( removal.chooseOne ) groups.push({label: conditionId.charAt(0).toUpperCase() + conditionId.slice(1), ids: [effects.at(-1).id]});
     }
+    // More than any maximum, as dnd5e writes Power Word Heal's.
+    if ( removal.healsAll && !healing.length ) healing.push({id: "healing-1", expression: {type: "constant", value: 1000}, healingType: "healing"});
   }
   // Or by a consumable's own wording (Potion of Vitality: all Exhaustion levels and Poisoned).
   if ( !removal ) for ( const ended of consumedRemovals(document) ) effects.push({id: `effect-${effects.length + 1}`, type: "condition", ...ended});
@@ -15136,7 +15152,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
       id: `${slugify(document.name)}-barred-components`, type: "Forbid", predicate: {hasCondition: barCarrier.conditionId},
       data: {actions: {tagsAny: barred}}}]).map(effect => ({...effect, img: "icons/svg/silenced.svg"})));
   } else if ( barred.length ) notes.push("save: the spells the target can't cast are by hand");
-  if ( (groups.length > 1) && !settled ) definition.configuration = [...(definition.configuration ?? []),
+  // A revival's effects all land (four days of Resurrection Sickness, 1 of the -4 each).
+  const revives = Boolean(removal?.conditions.includes("dead"));
+  if ( (groups.length > 1) && !settled && !revives ) definition.configuration = [...(definition.configuration ?? []),
     effectChoice(groups, effects.map(entry => entry.id), removal?.chooseOne ?? byHand?.chooseOne ?? choices?.chooseOne ?? "Effect")];
   // Its Hit Point maximum lowered as it lands (a Wraith's Life Drain, Harm), or every so often while its condition lasts
   // (a Mummy's curse): whichever option above was kept.

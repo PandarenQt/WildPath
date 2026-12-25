@@ -22,6 +22,42 @@
       "costs": {
         "allOf": []
       },
+      "range": {
+        "type": "touch",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1
+      },
+      "healing": [
+        {
+          "id": "healing-1",
+          "expression": {
+            "type": "constant",
+            "value": 1000
+          },
+          "healingType": "healing"
+        }
+      ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "dead",
+          "levels": -1
+        },
+        {
+          "id": "effect-2",
+          "type": "condition",
+          "conditionId": "poisoned",
+          "levels": -1
+        }
+      ],
       "configuration": [
         {
           "id": "spell-slot",
@@ -51,6 +87,12 @@
           "druid"
         ]
       },
+      "ends": {
+        "tags": [
+          "curse"
+        ],
+        "contagions": true
+      },
       "label": "True Resurrection"
     },
     "ruleElements": []
@@ -70,8 +112,6 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "activation: 1 hour is not an action-economy cost",
           "activation: 1 hour is not an action-economy cost"
         ]
       }
