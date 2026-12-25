@@ -21,7 +21,7 @@ import { endsOn, hostedRules, itemCounts } from "../helpers/effect-sources.mjs";
 import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
-import { evaluateValueExpression, fillContextPaths } from "../helpers/value-expressions.mjs";
+import { evaluateValueExpression, fillContextPaths, selectTableRows } from "../helpers/value-expressions.mjs";
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
 export const OBJECT_IMG = "icons/svg/obelisk.svg";
 /**
@@ -597,7 +597,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             return;
         const context = { actor: caster.actor, actorSystem: caster.actor?.system ?? null, castLevel };
         const worked = evaluateValueExpression(lasting, context);
-        const rounds = worked.ok ? worked.value : (await rollAmount(lasting, context, game.i18n?.format("WILDPATH.ROLL.AreaDuration", { label: flag.label }) ?? flag.label, { game }))?.total ?? 0;
+        const rounds = worked.ok ? worked.value : (await rollAmount(selectTableRows(lasting, context), context, game.i18n?.format("WILDPATH.ROLL.AreaDuration", { label: flag.label }) ?? flag.label, { game }))?.total ?? 0;
         flag.persistence.duration = (rounds > 0) ? { ...flag.persistence.duration, value: Math.trunc(rounds) } : null;
         if (!flag.persistence.duration)
             gmNotice("WILDPATH.NOTICE.AreaDurationUnread", { name: flag.label }, lasting, { game, logger });

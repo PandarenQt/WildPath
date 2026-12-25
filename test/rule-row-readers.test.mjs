@@ -121,6 +121,12 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   assert.equal(issue({type: "TestOffer", data: {tests: ["check"], add: 1, pool: "p"}, predicate: melee}), "WILDPATH.RULES.Unread.While");
   assert.equal(issue({type: "Modifier", data: {domains: ["damage"], valueExpression: dice}}), "WILDPATH.RULES.Unread.DamageDice");
   assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], valueExpression: dice}}), "WILDPATH.RULES.Unread.Dice");
+  const mixed = [{type: "add", terms: [dice, {type: "constant", value: 2}]}, {...dice, bonus: 2}];
+  for ( const valueExpression of mixed ) {
+    assert.equal(creature([{schemaVersion: 1, id: "m", type: "Modifier", data: {domains: ["save"], valueExpression}}]).getStatistic("save").totalModifier, 0);
+    assert.equal(issue({type: "Modifier", data: {domains: ["save"], valueExpression}}), "WILDPATH.RULES.Unread.MixedDice");
+  }
+  assert.equal(issue({type: "Modifier", data: {domains: ["save"], valueExpression: {type: "subtract", left: {type: "constant", value: 0}, right: dice}}}), null);
   for ( const domain of ["attack", "save", "check", "initiative", "healing"] ) assert.equal(issue({type: "Modifier", data: {domains: [domain], valueExpression: dice}}), null, domain);
   assert.equal(issue({type: "Trigger", data: {event: "turn.started"}, predicate: {hasCondition: "prone"}}), "WILDPATH.RULES.Unread.TriggerPredicate");
   const aura = nested => issue({type: "Aura", data: {radius: 10, affects: "allies", ruleElements: [{schemaVersion: 1, id: "n", ...nested}]}});
@@ -146,6 +152,19 @@ test("an aura passes on resistance, immunity, vulnerability and extra damage, it
   const extra = actionCombatStatistics(friend, ATTACKS[0]).damage.extraComponents;
   assert.deepEqual(extra.map(entry => [entry.expression.number, entry.damageType]), [[2, "fire"]], "the bearer is level 5, the friend 1");
   assert.equal(creature().getDamageProfile(), null);
+});
+
+test("an aura's extra damage adds its bearer's modifier, and the larger of two copies is kept", async () => {
+  const {bestAuraCopies, evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+  const bearer = presence => evaluateRuleElement({schemaVersion: 1, id: "glow", type: "Aura", data: {radius: 10, affects: "allies", ruleElements: [
+    {schemaVersion: 1, id: "c", type: "ExtraDamage", data: {domains: ["damage.melee"], damageType: "fire",
+      expression: {type: "add", terms: [{type: "dice", number: 1, faces: 4}, {type: "ability-modifier", ability: "presence"}]}}}]}},
+  {actorSystem: {abilities: {presence: {value: presence}}}}).contributions.auras[0].ruleElements;
+  const [weak, strong] = [bearer(12), bearer(20)];
+  const [extra] = actionCombatStatistics(creature([], {id: "friend", auras: strong}), ATTACKS[0]).damage.extraComponents;
+  assert.deepEqual(extra.expression, {type: "add", terms: [{type: "dice", number: 1, faces: 4}, {type: "constant", value: 5}]});
+  const copy = (ruleElements, bearerTokenId) => ({ruleElements, source: {aura: "glow", bearerTokenId, parent: {name: "Glow"}}});
+  assert.deepEqual(bestAuraCopies([copy(weak, "a"), copy(strong, "b")]).map(owner => owner.source.bearerTokenId), ["b"]);
 });
 
 test("a condition is seen by ability scores, light, languages and pools", () => {

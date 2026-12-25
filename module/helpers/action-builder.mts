@@ -121,7 +121,7 @@ function endingKeys(endsWhen: unknown): string[] | null {
   const keys = (endsWhen == null ? [] : [endsWhen].flat()).map(ending => EFFECT_ENDINGS.find(key => same(endingOf(key), ending)) ?? null);
   return keys.includes(null) ? null : EFFECT_ENDINGS.filter(key => keys.includes(key));
 }
-const endingsOf = (effect: Data) => effect.endsWhen ?? effect.metadata?.endsWhen;
+const endingsOf = (effect: Data) => [effect.endsWhen ?? [], effect.metadata?.endsWhen ?? []].flat();
 
 /** The tags of the Actions whose area ends a lasting area it reaches; null when it says more ("leaves", only some fields). */
 function reachedTags(entries: unknown): string[] | null {

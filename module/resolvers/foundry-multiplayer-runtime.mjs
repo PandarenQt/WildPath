@@ -1360,7 +1360,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken})
         .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, entry.actor, spentTags)}))])) : null;
   const attackOutcomes = definition?.attack ? foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) : null;
-  const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, game, sourceToken}) : {};
+  const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) : {};
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
   // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
   // A die its effect adds to this attack sees it too (Inspiring Help's: an ally beside the target).
@@ -2637,9 +2637,9 @@ function highGroundOn(game) {
 
 /**
  * Each target's bonuses, keyed by Token like the targets: to the attack roll against it (`bonusByTarget`: high ground,
- * its own Modifiers) and to its AC (`defenseBonusByTarget`: its cover), each left out when none applies.
+ * its own Modifiers, which see the attack as its roll modes do) and to its AC (`defenseBonusByTarget`: its cover), each left out when none applies.
  */
-function foundryAttackBonuses({actor, action, definition, targets, targetEntries, game, sourceToken}) {
+function foundryAttackBonuses({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) {
   if ( !sourceToken ) return {};
   const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
   const high = highGroundOn(game);
@@ -2650,7 +2650,8 @@ function foundryAttackBonuses({actor, action, definition, targets, targetEntries
     // Its own Modifiers on attacks against it (Sundering Blow's +5), seeing which of its effects this attacker gave it
     // (`from:<status>`: not the barbarian's own attacks).
     const from = sourceToken.actor ? Object.keys(conditionsFrom(entry.actor, sourceToken.actor, game)).map(id => `from:${id}`) : [];
-    const own = Number(entry.actor?.getStatistic?.("attacked", {tags: [...tags, ...from]})?.totalModifier) || 0;
+    const own = Number(entry.actor?.getStatistic?.("attacked", {tags: [...tags, ...from], auras: true,
+      context: attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor)})?.totalModifier) || 0;
     const key = targets[index].tokenId ?? targets[index].id;
     const bonus = (token ? highGroundBonus(sourceToken.elevation, token.elevation) : 0) + own;
     if ( bonus ) bonuses[key] = bonus;

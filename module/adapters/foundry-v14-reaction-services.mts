@@ -118,7 +118,9 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     {tags: attackDefinitionTags}) : null;
   // Its tags, as an Action's own attacks see them (its weapon, the weapon's kind, melee or ranged).
   const {tags} = (attackTags as unknown as (a: unknown, d: unknown, o: Data) => {tags: string[]})(reactor.actor, definition, {item: reactionItem, ability});
-  const context = {tags, attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance! <= 5, distance} : {}),
+  // shortcut: a reaction's healing bonus by cast level reads the spell's own level; upgrade when its slot is known here.
+  const spellLevel = (definition as {metadata?: {spellLevel?: unknown}}).metadata?.spellLevel;
+  const context = {tags, ...(Number.isFinite(spellLevel) ? {castLevel: spellLevel} : {}), attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance! <= 5, distance} : {}),
     ...attackSight({attacker: reactor.actor as never, target: actor as never, attackerToken: reactor as never, targetToken: target as never, distance}),
     // A ranged one beside an enemy, as the runtime's own attacks see it, its target where it stands (a mover at its step).
     ...closeCombatContext(reactor as never, {item: reactionItem, definition,
@@ -143,7 +145,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   const critical = !!definition.attack && (attackForcesCritical as unknown as (t: unknown, o: Data) => boolean)(actor, {type, context});
   // Its target's own Modifiers on attacks against it (`attacked`), as a declared attack's (foundryAttackBonuses).
   const attackedBonus = definition.attack ? Number((actor as unknown as {getStatistic?(domain: string, options: Data): {totalModifier?: number}})
-    .getStatistic?.("attacked", {tags: [...tags, ...Object.keys(context.attack.fromAttacker).map(id => `from:${id}`)]})?.totalModifier) || 0 : 0;
+    .getStatistic?.("attacked", {context, auras: true, tags: [...tags, ...Object.keys(context.attack.fromAttacker).map(id => `from:${id}`)]})?.totalModifier) || 0 : 0;
   // The same attack and damage statistics as any Action: an opportunity attack adds the ability modifier and bonuses,
   // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
   const combat = (globalThis as {game?: {combat?: {id: string; round: number; turn: number | null; started?: boolean} | null}}).game?.combat;
@@ -208,9 +210,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     durability: {targetSystems: Object.fromEntries(targetKeys.map(key => [key, targetSystem])),
       ...(profile ? {adjustmentProfiles: Object.fromEntries(targetKeys.map(key => [key, structuredClone(profile)]))} : {}),
       // Its own damage's ignored Resistances (an Opportunity Attack with Boon of Irresistible Offense).
-      ...(ignoredResistances(reactor.actor, {tags: [...(definition.tags ?? [])], attack: definition.attack}).length
-        ? {adjustments: {ignoresResistance: ignoredResistances(reactor.actor, {tags: [...(definition.tags ?? [])],
-          attack: definition.attack})}} : {})}});
+      ...(ignored.length ? {adjustments: {ignoresResistance: ignored}} : {})}});
 }
 
 /** Whether `reactor`'s own attack, the event it answers, was a critical hit on `target`. */

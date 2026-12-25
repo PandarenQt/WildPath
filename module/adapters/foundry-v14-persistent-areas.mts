@@ -24,7 +24,7 @@ import {endsOn, hostedRules, itemCounts} from "../helpers/effect-sources.mjs";
 import {withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
-import {evaluateValueExpression, fillContextPaths} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, fillContextPaths, selectTableRows} from "../helpers/value-expressions.mjs";
 
 type Data = Record<string, unknown>;
 interface Field {[key: string]: unknown}
@@ -831,7 +831,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( !lasting || (typeof lasting !== "object") ) return;
     const context = {actor: caster.actor, actorSystem: (caster.actor as {system?: unknown} | null)?.system ?? null, castLevel};
     const worked = evaluateValueExpression(lasting, context) as {ok: boolean; value: number};
-    const rounds = worked.ok ? worked.value : (await rollAmount(lasting as never, context as never,
+    const rounds = worked.ok ? worked.value : (await rollAmount(selectTableRows(lasting, context) as never, context as never,
       game.i18n?.format("WILDPATH.ROLL.AreaDuration", {label: flag.label}) ?? flag.label, {game} as never))?.total ?? 0;
     flag.persistence.duration = (rounds > 0) ? {...flag.persistence.duration!, value: Math.trunc(rounds)} : null;
     if ( !flag.persistence.duration ) gmNotice("WILDPATH.NOTICE.AreaDurationUnread", {name: flag.label}, lasting, {game, logger});

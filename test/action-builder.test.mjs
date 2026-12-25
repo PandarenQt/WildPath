@@ -624,6 +624,9 @@ test("an effect row: on the user, on a successful save, until something happens,
   assert.deepEqual(definitionToBuilder(rooted).effects[0].endsWhen, ["attacked"]);
   const [moved] = built(rooted, {effects: {0: {endsWhen: ["damaged"]}}}).effects;
   assert.deepEqual([moved.endsWhen, moved.metadata.endsWhen], [undefined, "damaged"]);
+  // Endings written in both places all count, so all are shown.
+  assert.deepEqual(definitionToBuilder({...hum, effects: [{...rooted.effects[0], metadata: {endsWhen: "damaged"}}]}).effects[0].endsWhen.toSorted(),
+    ["attacked", "damaged"]);
   const cleared = built(changed, {effects: {0: {onUser: false, onSuccessfulSave: false, endsWhen: [], maxSize: "", separate: false, repeatOnDamage: false, tags: ""},
     1: {endsWhen: []}}});
   assert.deepEqual(cleared.effects, [{id: "effect-1", type: "effect", name: "Humming", duration: {value: 1, units: "minutes"}, ruleElements: []}, hum.effects[1]]);

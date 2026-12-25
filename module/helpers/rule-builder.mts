@@ -764,6 +764,9 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
 const DICELESS = /^(damage|defense|resources|speed|attacked|proficiency|dc)(\.|$)/;
 
+/** Whether an expression has dice in it that would have to be rolled. */
+const rollsDice = (node: any): boolean => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
+
 /** What of a valid rule the engine would silently never read, `text` in words and `key` its sheet copy; null when all of it is read. */
 function unreadIssue(rule: Data, {type, data}: Data): {text: string; key: string} | null {
   const issue = (name: string, text: string) => ({key: `WILDPATH.RULES.Unread.${name}`, text});
@@ -773,10 +776,12 @@ function unreadIssue(rule: Data, {type, data}: Data): {text: string; key: string
   if ( named && kind && !["trigger", "aura"].includes(kind) && !whilesOf(kind, data).includes(named) ) {
     return issue("While", "What it applies to never knows its \"while\", so the rule would never count.");
   }
-  if ( (type === "Modifier") && modifierDice(data.valueExpression ?? data.expression ?? data.value) ) {
+  const value = data.valueExpression ?? data.expression ?? data.value;
+  if ( (type === "Modifier") && rollsDice(value) ) {
     const domains: string[] = [].concat(data.domains ?? data.domain ?? data.selector ?? []);
     if ( domains.some(domain => /^damage(\.|$)/.test(domain)) ) return issue("DamageDice", "A bonus to damage is a number; dice are extra damage (ExtraDamage).");
     if ( domains.some(domain => DICELESS.test(domain)) ) return issue("Dice", "This bonus is a number: dice are never rolled for it.");
+    if ( !modifierDice(value) || value.bonus ) return issue("MixedDice", "A bonus is dice alone or a number alone. Write \"1d4 + 2\" as two bonuses.");
   }
   if ( type === "Aura" ) for ( const nested of rowsOf(data.ruleElements) ) {
     const nestedKind = KIND_OF_TYPE[normalizeRuleElementType(nested?.type)] ?? "";

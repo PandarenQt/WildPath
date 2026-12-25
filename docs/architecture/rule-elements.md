@@ -2081,9 +2081,9 @@ rules to the creatures within `radius` feet of its bearer.
     Aura of Authority: "the warlord and its allies have Advantage on attack rolls and saving throws"; the converter's
     `rollModeAura` reads that text). Since 2026-12-25 `getDamageProfile` and `getExtraDamage` read them too: an aura
     passes on Modifier (not on `resources.*` or `speed*`), RollMode, ConditionImmunity, GrantResistance, GrantImmunity,
-    GrantVulnerability and ExtraDamage (`AURA_KINDS`; an ExtraDamage's tables are its bearer's). Any other nested type is a
+    GrantVulnerability and ExtraDamage (`AURA_KINDS`; all but an ExtraDamage's dice is worked out for its bearer). Any other nested type is a
     rule issue ("An aura does not pass this rule on"), and the aura row offers only these.
-  - shortcut: of two copies of one aura differing only in ExtraDamage dice, the lowest bearer id is kept.
+  - Of two copies of one aura the larger is kept, an ExtraDamage counted by its average.
   - Validation requires a radius, a known `affects`, and nested rules the engine knows.
 
 Live (GM browser, 14.369, physical dice): a paladin's +1 AC aura gave an ally 10 ft away AC 15 (14 + 1). A goblin's
@@ -2467,8 +2467,6 @@ An offer from an unidentified magic item is asked under the name its players see
 `actor.getTestOffers(context)` reads the rules of the creature's own features, gear and effects; an aura grants none. The
 rule row is "Change a roll after seeing it"; `rollMode`, `bonus`, `forceHit` and the like stay in Advanced.
 
-## Future Types
-
 ## What a rule's readers see (2026-12-25)
 
 A rule the sheet offers must be read by something. `test/rule-row-readers.test.mjs` checks every domain of every rule row
@@ -2477,15 +2475,17 @@ A rule the sheet offers must be read by something. `test/rule-row-readers.test.m
 - **An attack's tags** are one list (`attackTags`: the Action's tags, `melee`/`ranged`, the ability, `weapon:<id>`,
   `category:<c>`, `melee-weapon`, its properties, `enchanted:<key>`), seen by its roll modes, bonuses, damage, forced
   outcomes, ignored Resistances and test offers, declared or made as a reaction. Its other facts (`attack.*`, `inSunlight`,
-  `environment`) reach all of these but the target's `attacked` bonus, which sees tags alone.
+  `environment`) reach all of these too.
 - **A save's bonus** sees what its roll modes see (`saveContext`: `magical`, `against:<condition>`, the light).
 - **Conditions** are seen by every rule, AbilityScore, GrantLight, GrantLanguage and GrantResource included. Foundry collects a
   creature's statuses before its data is prepared, and its scores are worked out once from them, so a condition that depends on
   a score cannot loop. A pool whose condition ends stays stored, its maximum its own base until it returns.
 - **Refused as a rule issue** (`unreadIssue`, `WILDPATH.RULES.Unread.*`), as nothing could read it: a named "while" its
   readers never see (`readableWhiles`: "melee" on Armor Class), dice in a Modifier on damage (ExtraDamage deals dice), Armor
-  Class, resources or Speed, a Trigger's `predicate` beside its `data`, and what an aura does not pass on. Dice in a Modifier
+  Class, resources or Speed, dice mixed with a number in one Modifier (`1d4 + 2`), a Trigger's `predicate` beside its `data`, and what an aura does not pass on. Dice in a Modifier
   are rolled on attacks, saves, checks, Initiative and healing.
+
+## Future Types
 
 When adding a RuleElement type:
 

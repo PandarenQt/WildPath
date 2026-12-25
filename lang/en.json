@@ -1216,6 +1216,7 @@
         "While": "What it applies to never knows its \"while\", so the rule would never count.",
         "Dice": "This bonus is a number: dice are never rolled for it.",
         "DamageDice": "A bonus to damage is a number. For dice, use Extra damage.",
+        "MixedDice": "A bonus is dice alone or a number alone. Write \"1d4 + 2\" as two bonuses.",
         "TriggerPredicate": "A Trigger's condition goes in its data (data.predicate), not beside it.",
         "Aura": "An aura does not pass this rule on. It gives bonuses to rolls and Armor Class, Advantage or Disadvantage, resistances, immunities, vulnerabilities and extra damage."
       },

@@ -451,6 +451,19 @@ function withConditions(actor, ...ids) {
   return actor;
 }
 
+test("a target's own bonus to attacks against it sees the attack and the auras around it", async () => {
+  const asked = [];
+  await plannedWithConditions(meleeStrikeDefinition(), {sunlit: true, prepareTarget: actor => {
+    const own = actor.getStatistic?.bind(actor);
+    actor.getStatistic = (domain, options={}) => {
+      if ( [domain].flat()[0] === "attacked" ) asked.push(options);
+      return own?.(domain, options) ?? null;
+    };
+  }});
+  assert.deepEqual([asked[0].auras, asked[0].context.attack.adjacent, asked[0].context.inSunlight, asked[0].tags.includes("melee")],
+    [true, true, true, true]);
+});
+
 /** The first roll request an Action asks for, with the target `offset` fields away from the attacker. */
 async function firstRollRequest(definition, options={}) {
   return (await plannedWithConditions(definition, options)).state.rollRequests[0];
@@ -4426,6 +4439,11 @@ test("a lasting area's dice duration is rolled as it is placed; a closed roll te
     sceneId: scene.id}}, state: {}});
   assert.deepEqual((await cast()).flags.wildpath.area.persistence.duration, {unit: "round", value: 4});
   assert.deepEqual([asked, warn.mock.callCount()], [["1d4"], 0]);
+  const upcast = {type: "dice", number: {type: "context", path: "castLevel"}, faces: 4};
+  await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 1, y: 0}]}, definition: {id: "action:fog", label: "Fog",
+    area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "round", value: upcast}}}}, sourceTokenId: sourceToken.id,
+  sceneId: scene.id}}, state: {configuration: {castingLevel: 3}}});
+  assert.equal(asked.at(-1), "3d4", "a die for each level it was cast at");
   answer = null;
   assert.equal((await cast()).flags.wildpath.area.persistence.duration, null);
   assert.equal(warn.mock.callCount(), 1);
