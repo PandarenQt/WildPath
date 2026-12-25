@@ -1071,13 +1071,14 @@ function resolverRequestFromSaveDefinition(saveDefinition, runtimeSave, evaluati
 /**
  * What an Action's damage is caused by, as a Resistance, Immunity, Vulnerability or reduction limited by cause reads it
  * (`from`): its own tags (`spell`, `magical`, `fall`, a homebrew one), `magical` for every spell, and how it is dealt:
- * `attack` with its attack's kind (`melee`, `ranged`) and statistic (`weapon`, `spell`), `save`, `area`.
+ * `attack` with its attack's kind (`melee`, `ranged`) and statistic (`weapon`, `spell`), `save`, `area` (a lasting area's
+ * triggers too: `metadata.fromArea`, runAuthorityAction).
  */
 export function damageCauses(definition) {
   const tags = definition?.tags ?? [];
   const attack = definition?.attack;
   return [...new Set([...tags, tags.includes("spell") ? "magical" : null, attack ? "attack" : null, attack?.type, attack?.statistic,
-    definition?.save ? "save" : null, (definition?.targeting?.type === "area") ? "area" : null]
+    definition?.save ? "save" : null, ((definition?.targeting?.type === "area") || definition?.metadata?.fromArea) ? "area" : null]
     .filter(cause => (typeof cause === "string") && cause))];
 }
 

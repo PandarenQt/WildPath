@@ -139,7 +139,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       appliesToChoices: row.kind === "rollOutcome" ? Object.fromEntries(ruleDomains(row.kind, abilities, row.outcome)
         .map(domain => [domain, domainLabel(domain)])) : (domains[row.kind] ?? {}),
       // An effect's own status (a feature's "raging") is no condition listed.
-      whileChoices: keep(TARGET_KINDS.includes(row.kind) ? conditions : untargeted, row.while),
+      whileChoices: keep((TARGET_KINDS.includes(row.kind) || (row.while in TARGET_PREDICATES)) ? conditions : untargeted, row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
         offerAmount: errorText[`${key}.offerAmount`], offerNatural: errorText[`${key}.offerNatural`],
         outcomeNumber: errorText[`${key}.outcomeNumber`],

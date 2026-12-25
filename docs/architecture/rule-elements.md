@@ -889,13 +889,16 @@ A Regeneration that names none of these (the Tarrasque's kind) heals every turn.
 amounts of the Action it runs:
 - `damage.applied`: in the `interrupt` phase what was dealt after defenses, in the `before` phase what was rolled. On an
   Action with several targets it is the total; `event.data.relations.<token id>.damage` is each creature's own (`{self}`
-  stands for the reactor's Token), and the Action a creature hit runs reads its own.
+  stands for the reactor's Token), and the Action a creature hit runs reads its own (its dealer's still reads the total).
+  A Trigger on `damage.applied` never answers damage its own Action deals, nor damage that Action brings back, so "when you
+  deal damage, 1 Fire damage" deals it once and two creatures' thorns answer each other once.
 - `damage.taken`: what the creature took, after defenses.
 - `creature.dropped`: all the damage the Action dealt the creature, more than it had left included.
 
 A formula in what a Trigger does writes it `damage` (`floor(damage / 2)`), stored as `{type: "context", path:
 "event.data.damage"}`. The number is filled in when the Trigger fires (`withEventNumbers`), as is any other finite number
-at the top of `event.data`. A Trigger nested in that Action (on an effect it gives) keeps its own for its own event.
+at the top of `event.data`. On any other event the sheet refuses it (`ruleIssues`). A Trigger nested in
+that Action (on an effect it gives) keeps its own for its own event.
 
 **Damage in one turn (2026-12-06, gap cluster `p-damage-threshold`).** The dying adapter's `damage.taken` event (sent
 only to a creature with a `damage.taken` Trigger or a save its damage repeats) carries, beside `damageTaken.<type>`,
@@ -1142,7 +1145,8 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
   only the bearer's allies' attacks: Rage of the Wilds' Wolf (Q62), never the barbarian's own (Q120 (a)'s default).
   `oneOf` takes `valuesPath`, a list elsewhere in the context, in place of `values`.
 - `attack.targetType` and `attack.targetFlying` (2026-12-25): the target's creature type, and whether it is above its
-  Level's floor. shortcut: raised ground drawn without a Level counts as the air. Damage rules (`damage.*`) see both too.
+  Level's floor. shortcut: raised ground drawn without a Level counts as the air. `RollMode`, `RollOutcome` and
+  `ExtraDamage` rules on `attack.*` and `damage.*` see both; a `Modifier` sees neither, and with no attack roll only `double` does.
 - `enemiesWithin.<feet>` (2026-12-25, for 5 to 60 in steps of 5; not only on attacks): how many living enemies of the
   creature, by disposition, on its plane and not GM-hidden, stand that near. `{atLeast: {path: "enemiesWithin.10", value:
   2}}` is "two or more enemies within 10 feet". An Action's `requires`, a Trigger's `predicate` and the creature's attack
@@ -2474,7 +2478,7 @@ Two damage wards on a creature's active features, gear and enabled effects, read
 ```
 
 The causes are the Action's tags and `spell` and `magical` (a spell is both), `attack`, its type (`melee`, `ranged`) and
-statistic (`weapon`, `spell`), `save`, `area`, and `fall` for a fall's damage (`damageCauses`, action-definitions.mjs). Damage
+statistic (`weapon`, `spell`), `save`, `area` (a lasting area's triggers too), and `fall` for a fall's damage (`damageCauses`, action-definitions.mjs). Damage
 with no known cause meets no `from`. The older `tags` (a damage part's tags) stays, and both must hold when both are there.
 
 ## Proficiency (2026-12-25)

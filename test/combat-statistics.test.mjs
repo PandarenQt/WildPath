@@ -142,3 +142,18 @@ test("a Proficiency rule: the higher of the creature's own and its rules' counts
   for ( const data of [{}, {domains: ["attack.weapon"]}, {domains: ["check.stealth"], level: "double"}] )
     assert.equal(evaluateRuleElement({id: "x", type: "Proficiency", data}).ok, false, JSON.stringify(data));
 });
+
+test("the proficiencies asked for with no domains are all of them (the sheet's tools)", async () => {
+  const {proficienciesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const owners = [{ruleElements: [{id: "lute", type: "Proficiency", data: {domains: ["tool.lute"]}}]}];
+  assert.deepEqual(proficienciesFromRuleElements(owners, {domains: undefined}).map(entry => entry.domains), [["tool.lute"]]);
+  assert.deepEqual(proficienciesFromRuleElements(owners, {domains: ["tool.drum"]}), []);
+});
+
+test("a \"double\" rule on an effect one of its Items carries doubles its damage too", async () => {
+  const {damageMultiplier} = await import("../module/helpers/combat-statistics.mjs");
+  const carried = {system: {ruleElements: [{type: "RollOutcome", data: {domains: ["damage"], outcome: "double"}}]}};
+  const actor = {items: [], effects: [], allApplicableEffects: () => [carried], getRollOutcomes: () => [{outcome: "double"}]};
+  assert.equal(damageMultiplier(actor, {damage: [{}]}), 2);
+  assert.equal(damageMultiplier({...actor, allApplicableEffects: () => []}, {damage: [{}]}), 1);
+});

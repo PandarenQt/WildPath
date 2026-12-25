@@ -159,6 +159,9 @@ test("damage of at least N, and \"damage\" in what it does: half the damage of t
   // One of two creatures a blast reaches: its own share, whichever the event names first.
   const definition = withEventNumbers(taken[0].data.action, {data: {damage: 30, relations: {hero: {damage: 4}}}}, "hero");
   assert.equal(definition.damage[0].expression.numerator.value, 4);
+  // Its dealer, caught in its own blast: all it dealt.
+  assert.equal(withEventNumbers(taken[0].data.action, {source: {tokenId: "hero"}, data: {damage: 30, relations: {hero: {damage: 4}}}}, "hero")
+    .damage[0].expression.numerator.value, 30);
   // A rule it puts on a creature answers events of its own.
   const inner = {effects: [{ruleElements: [{type: "Trigger", data: {action: taken[0].data.action}}, {type: "Modifier", data: {value: {type: "context", path: "event.data.damage"}}}]}]};
   const [trigger, modifier] = withEventNumbers(inner, {data: {damage: 7}}).effects[0].ruleElements;

@@ -745,15 +745,15 @@ function dealtTypes(results) {
 }
 
 /**
- * A damage event's relations with what each creature takes of it: `relations.<Token id>.damage` (`amountOf`), and the first
- * one's at the top (`event.data.damage`), as its size and Hit Points are.
+ * A damage event's relations with what each creature takes of it: `relations.<Token id>.damage` (`amountOf`), and all of it
+ * together at the top (`event.data.damage`).
  */
 function withDamage(related, targets, amountOf) {
   for ( const target of targets ) {
     const entry = related.relations?.[target?.tokenId ?? target?.id];
     if ( entry ) entry.damage = amountOf(target);
   }
-  return {...related, damage: amountOf(targets[0])};
+  return {...related, damage: eachCreatureOnce(targets).reduce((sum, target) => sum + amountOf(target), 0)};
 }
 
 /** Each creature once, however many of the Action's hits are on it (Magic Missile's darts, Scorching Ray's rays). */

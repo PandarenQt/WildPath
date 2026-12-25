@@ -6,6 +6,7 @@
  * stored list. Rows match stored rules by position; an aura's nested rules are rows of their own.
  */
 import {formatFormula, parseFormula} from "./formula.mjs";
+import {withEventNumbers} from "./value-expressions.mjs";
 import {WILDPATH} from "../config.mjs";
 import {DEFAULT_RULE_ELEMENT_REGISTRY, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition}
   from "./rule-elements.mjs";
@@ -729,6 +730,9 @@ export function removeRule(rules: unknown, index: number, path: readonly number[
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
   "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
 
+/** The events that tell the damage (`event.data.damage`). */
+const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "creature.dropped"]);
+
 /**
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's
  * own handler refuses (a Modifier without domains), tried without its predicate.
@@ -747,6 +751,12 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
         && ((number(amountText(maximum ?? max ?? 0)) ?? 0) > 0) ) {
         return [{index, text: "Regaining Hit Points and Temporary Hit Points can only be limited to 0 (none at all)."}];
       }
+    }
+    if ( type === "Trigger" ) {
+      // Its Action's own "damage" (not one a rule it gives answers): an event telling none would leave the Action unresolved.
+      const {action, event, eventType} = validation.ruleElement.data;
+      return (action && !DAMAGE_EVENTS.has(event ?? eventType) && (withEventNumbers(action, {data: {damage: 0}}) !== action))
+        ? [{index, text: "\"damage\" is known only when damage is dealt or taken, or a creature drops to 0 Hit Points."}] : [];
     }
     if ( !CONTEXT_FREE.has(type) ) return [];
     const {predicate: _predicate, ...unconditional} = rule;

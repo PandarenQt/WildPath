@@ -11231,3 +11231,14 @@ test("damage doubled and a hit made critical against one creature type: its atta
     assert.equal(30 - targetActor.system.resources.health.value, rolled * (expected ? 2 : 1), `damage to a ${type}`);
   }
 });
+
+test("\"when you deal damage, 1 Fire damage\" answers its creature's hit once, never its own damage or what that brings back", async t => {
+  const burn = {id: "burn", type: "feature", name: "Burn", system: {active: true, ruleElements: [{schemaVersion: 1, id: "burn", type: "Trigger",
+    data: {kind: "reaction", event: "damage.applied", policy: "always", match: {phase: "interrupt", sourceTokenId: "{self}"},
+      action: {schemaVersion: 1, id: "action:burn", label: "Burn", costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+        damage: [{id: "burn", expression: {type: "constant", value: 1}, damageType: "fire"}]}}}]}};
+  const {targetActor, gm, player, intent} = counterattackFixture(t, {reactor: "source", items: [burn]});
+  const {state} = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
+  assert.equal(targetActor.system.resources.health.value, 30 - state.results.damageResolution.results[0].total - 1);
+});

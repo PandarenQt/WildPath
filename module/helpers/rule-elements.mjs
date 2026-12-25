@@ -516,10 +516,10 @@ export function extraDamageFromRuleElements(owners=[], {domains=[], context={}}=
 }
 
 function contributionsInDomains(owners, type, key, domains, context) {
-  const wanted = new Set(domains);
+  const wanted = domains && new Set(domains);
   return owners.flatMap(({ruleElements=[], source=null}) =>
     collectRuleElementContributions({ruleElements: rulesOfType(ruleElements, type), context, source}).contributions[key]
-      .filter(entry => entry.domains.some(domain => wanted.has(domain))));
+      .filter(entry => !wanted || entry.domains.some(domain => wanted.has(domain))));
 }
 
 /** The damage die minimums (`DamageDieMinimum`) a creature's owners give in any of `domains`. */
@@ -527,8 +527,8 @@ export function dieMinimumsFromRuleElements(owners=[], {domains=[], context={}}=
   return contributionsInDomains(owners, RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM, "dieMinimums", domains, context);
 }
 
-/** The proficiencies (`Proficiency`) a creature's owners give in any of `domains`: `{domains, level}`. */
-export function proficienciesFromRuleElements(owners=[], {domains=[], context={}}={}) {
+/** The proficiencies (`Proficiency`) a creature's owners give in any of `domains`, or in anything without: `{domains, level}`. */
+export function proficienciesFromRuleElements(owners=[], {domains=null, context={}}={}) {
   return contributionsInDomains(owners, RULE_ELEMENT_TYPES.PROFICIENCY, "proficiencies", domains, context);
 }
 

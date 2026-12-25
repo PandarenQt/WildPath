@@ -1,6 +1,7 @@
 import {summarizeNestedChildOutcome} from "../helpers/nested-child-outcome.mjs";
 import {
   AUTOMATION_CODES,
+  AUTOMATION_EVENT_TYPES,
   collectReactionWindows
 } from "../helpers/automation-events.mjs";
 import {withEventNumbers} from "../helpers/value-expressions.mjs";
@@ -216,7 +217,16 @@ export function discoverReactionCandidates({
   const candidates = [];
   const rejected = [...(discovery.rejected ?? [])];
 
+  // A Trigger never answers the damage its own Action deals, nor damage that Action brings back ("when you deal damage, 1
+  // Fire damage"; two creatures' thorns): each identity it was used under (reactionTriggerIdentity) starts with its id.
+  const answered = window => (event?.type === AUTOMATION_EVENT_TYPES.DAMAGE_APPLIED)
+    && usedTriggerIds.some(id => String(id).startsWith(`${window.triggerId}:event:`));
+
   for ( const window of discovery.windows ?? [] ) {
+    if ( answered(window) ) {
+      rejected.push({ok: false, code: AUTOMATION_CODES.ALREADY_USED, triggerId: window.triggerId, eventId: window.eventId ?? null});
+      continue;
+    }
     const actionDefinition = resolveActionDefinition(window, actionDefinitionsById);
     const candidate = createReactionCandidate({
       window,

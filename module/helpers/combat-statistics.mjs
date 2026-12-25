@@ -232,9 +232,10 @@ export function attackForcesCritical(target, {type=null, context={}, attacker=nu
  * sees that creature in `contextOf()`, worked out only when the Action's creature has such a rule.
  */
 export function damageMultiplier(actor, definition, {item=null, contextOf=() => ({})}={}) {
-  // shortcut: one an aura lends it is not looked for; ask the outcomes first when content has one.
+  // shortcut: one an aura or its summoner lends it is not looked for; ask the outcomes first when content has one.
   const doubles = owner => (owner?.system?.ruleElements ?? []).some(rule => (rule?.data?.outcome ?? rule?.outcome) === "double");
-  if ( !definition?.damage?.length || ![...(actor?.items ?? []), ...(actor?.effects ?? []), item].some(doubles) ) return 1;
+  // Its Items' own effects too (gear's, a binding's).
+  if ( !definition?.damage?.length || ![...(actor?.items ?? []), ...(actor?.allApplicableEffects?.() ?? actor?.effects ?? []), item].some(doubles) ) return 1;
   const tags = dealingTags(actor, definition, item);
   return (actor.getRollOutcomes?.(damageDomains(definition.attack, tags), {item, context: {...contextOf(), tags}}) ?? [])
     .some(outcome => outcome.outcome === "double") ? 2 : 1;

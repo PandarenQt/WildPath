@@ -166,11 +166,11 @@ export function fillContextPaths(expression, numbers, parent=null) {
  * What a Trigger runs (a whole ActionDefinition) with the numbers of the event it answers written in: each finite number at
  * the top of `event.data` as `event.data.<name>` (`damage`: half the damage dealt). When the creature answering
  * (`tokenId`) is one the event is about, `event.data.damage` is what that creature takes (`relations.<Token id>.damage`),
- * not the event's first target.
+ * not every target's together; its dealer, caught in its own blast, still reads all it dealt.
  */
 export function withEventNumbers(definition, event, tokenId=null) {
   const data = event?.data ?? {};
-  const own = data.relations?.[tokenId]?.damage;
+  const own = (event?.source?.tokenId === tokenId) ? null : data.relations?.[tokenId]?.damage;
   return fillContextPaths(definition, Object.fromEntries(Object.entries({...data, ...(Number.isFinite(own) ? {damage: own} : {})})
     .filter(([, value]) => Number.isFinite(value)).map(([name, value]) => [`event.data.${name}`, value])));
 }

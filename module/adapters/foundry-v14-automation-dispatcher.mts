@@ -221,7 +221,10 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
   // automatic Trigger's `around` ones are, so none the authority left out (behind Total Cover, barred) is offered.
   const choice = definition.targetChoice as Data | undefined;
   const action = {id: own ? String(item?.id) : String(definition.id), uuid: null, type: "action", name: String(definition.label ?? label),
-    system: {definition: {...definition, ...((choice?.from === "creatures") ? {targetChoice: {...choice, from: "around"}} : {}),
+    system: {definition: {...definition,
+      // Its damage is an area's though its targets are given (damageCauses).
+      ...(parentArea ? {metadata: {...(definition.metadata as Data | undefined), fromArea: true}} : {}),
+      ...((choice?.from === "creatures") ? {targetChoice: {...choice, from: "around"}} : {}),
       targeting: {...(limits ? Object.fromEntries(TARGET_LIMITS.filter(key => key in written).map(key => [key, written[key]])) : {}),
       type: one ? "single" : "multiple", required: !(asks && (minimum === 0)), count,
       ...(asks ? {refinementPolicy: {...refining, minSelections: minimum}} : {})}},

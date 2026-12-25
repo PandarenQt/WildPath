@@ -116,6 +116,6 @@ test("only a rule judged on an attack or its damage offers what its target is; o
   assert.equal("@target:undead" in rows[0].whileChoices, false);
   assert.match(rows[1].whileChoices["@target:undead"], new RegExp(format("WILDPATH.CREATURE_TYPES.Undead"), "u"));
   assert.match(rows[1].whileChoices["@target:object"], new RegExp(format("WILDPATH.RULES.While.object"), "u"));
-  assert.ok("@target:undead" in rows[2].whileChoices, "a stored one is kept");
+  assert.match(rows[2].whileChoices["@target:undead"] ?? "", new RegExp(format("WILDPATH.CREATURE_TYPES.Undead"), "u"), "a stored one is kept, by name");
   assert.equal(rows[3].appliesToChoices.tool, lookup("WILDPATH.RULES.Domain.tool"));
 });

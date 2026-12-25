@@ -510,3 +510,18 @@ test("makeNonmagical on gear deletes the Actions it brought and its grants, keep
     outcome: "nonmagical", source: true}]}}}, {fromUuid: async () => null, game: {users: []}});
   assert.deepEqual(log, [["deleteMany", ["wish"]], ["update", "ring", {"system.ruleElements": [], "flags.wildpath.grants": []}]]);
 });
+
+test("a lasting area's trigger runs on given creatures, and its damage is still an area's (a Resistance's `from: [\"area\"]`)", async () => {
+  const {actionDefinitionToResolverInput, damageCauses} = await import("../module/helpers/action-definitions.mjs");
+  const causes = async more => {
+    let definition = null;
+    await runAuthorityAction({coordinator: {}, resolveAction: async options => { ({definition} = options.action.system); return {ok: false, reason: "stop"}; },
+      senderUserId: "gm", resolutionId: "r", definition: {schemaVersion: 1, id: "burn", label: "Burn", tags: ["spell"], targeting: {type: "area"},
+        damage: [{id: "d", expression: {type: "constant", value: 3}, damageType: "fire"}]}, label: "Burn", actorRef: "Actor.me", source: {}, target: {},
+      logger: {warn() {}}, ...more});
+    assert.deepEqual(actionDefinitionToResolverInput(definition).damage.context.causes, damageCauses(definition));
+    return damageCauses(definition);
+  };
+  assert.deepEqual(await causes({parentArea: {sceneId: "s", regionId: "a"}}), ["spell", "magical", "area"]);
+  assert.deepEqual(await causes({}), ["spell", "magical"]);
+});
