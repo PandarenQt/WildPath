@@ -41,12 +41,13 @@ const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|str|dex|con|int|wis|cha|opportu
 export const REACTION_EVENTS = ["action.declared", "attack.hit", "attack.miss", "check.succeeded", "damage.applied", "damage.reduced", "push.applied"];
 /** Events an Action's result only records: no window opens on them, and no automatic Trigger runs. */
 const RECORDED_EVENTS = ["attack.roll", "save.roll", "save.success", "save.failure"];
-const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "summon.ended", "creature.died", "pool.changed", "test.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "summon.ended", "creature.died", "pool.changed", "test.resolved", "deathSave.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
 
 /** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "creature.dropped"];
 const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"],
-  total: ["test.resolved", "check.succeeded"], ...Object.fromEntries(["test", "ability", "skill", "success", "natural", "margin", "concentration"].map(fact => [fact, ["test.resolved"]]))};
+  total: ["test.resolved", "deathSave.resolved", "check.succeeded"], ...Object.fromEntries(["test", "ability", "skill", "concentration"].map(fact => [fact, ["test.resolved"]])),
+  ...Object.fromEntries(["success", "natural", "margin"].map(fact => [fact, ["test.resolved", "deathSave.resolved"]])), ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"]};
 const eventFact = path => (/^event\.data\.(?:relations\.\{self\}\.)?(\w+)/.exec(path)?.[1]);
 /** Facts of one of a few words: compared with another, they never hold. */
 const FACT_WORDS = [[/^event\.data\.test$/, ["check", "save", "attack"]], [/^event\.data\.ability$/, Object.keys(WILDPATH.ABILITIES)], [/^event\.data\.skill$/, Object.keys(WILDPATH.SKILLS)], [/^event\.data\.reason$/, ["dropped", "left"]],
@@ -119,7 +120,7 @@ export const LINTS = [
   {says: "around.condition needs around.from: \"it\" (bound by it), \"them\" (binding it) or \"either\"; without one it reaches nobody", rule: ({type, data}) => (type === "Trigger") && data.around?.condition && !["it", "them", "either"].includes(data.around.from)},
   {says: "around.affects \"enemies\" beside anchor \"trigger-target\" is the enemies of the creature in its middle, not yours", rule: ({data}) => (data.around?.anchor === "trigger-target") && (data.around.affects === "enemies")},
 
-  {says: "ends.summons ends the summoned creature it targets: range special, targeting single (or targeting self: every one of its user's)", definition: ({ends, targeting}) => ends?.summons && ["none"].includes(targeting?.type ?? targeting ?? "none")},
+  {says: "ends.summons and ends.control act on the summoned creature it targets: range special, targeting single (or targeting self: every one of its user's)", definition: ({ends, targeting}) => (ends?.summons || ends?.control) && ["none"].includes(targeting?.type ?? targeting ?? "none")},
   {says: `a choice's effects are ${CHOICE_EFFECTS.filter(type => !/[A-Z]/.test(type)).join(", ")}: another type is ignored`, definition: ({configuration}) => listed(configuration)
     .flatMap(choice => [choice, ...listed(choice?.options)]).some(own => listed(own?.effects).some(effect => !CHOICE_EFFECTS.includes(effect?.type ?? effect?.kind)))},
   {says: "keepEffect keeps effects and damage: healing it names is always given, but in a draw", definition: ({configuration, healing, draw}) => { if ( draw ) return false; const ids = new Set(listed(healing).map(entry => entry?.id).filter(Boolean));

@@ -143,11 +143,12 @@ export function endsWithHold(effects, held) {
  * condition (a Grappled, a Restrained, a Blinded) or a custom effect (a hold of its own, without a status). Of one
  * kind (a condition, else the effect itself) only the instance with the highest DC is escaped (one instance per source,
  * Q19 (a)), the higher DC first (a Grappled first among equals). Each has the skills it may roll (`metadata.escapeSkills`, Web's Athletics
- * only; else Athletics or Acrobatics), and with `metadata.escapeEndsAll` ("On a success, the spell ends": Ensnaring
+ * only; an ability id is a plain ability check; else Athletics or Acrobatics), and with `metadata.escapeEndsAll` ("On a success, the spell ends": Ensnaring
  * Strike) the ids of the other effects the same Action gave it from the same source (effectGroupKey, as
  * repeatSaveGroups), which a success ends too; a custom hold, which no removal row can name, puts its own id first. With
  * `byOthers`, only a hold another creature may free it from (`metadata.escapeByOthers`: a Net's "the target or a
- * creature within 5 feet"). A hold `attempter` is barred from (a Forbid on `escape:<the hold's Action id>`: a lockout
+ * creature within 5 feet"; `"only"`, another alone: a sleeper shaken awake). `escapeDC: "none"` is a hold left for the
+ * Action alone, no check (`dc` null). A hold `attempter` is barred from (a Forbid on `escape:<the hold's Action id>`: a lockout
  * after a failed try) is left out, unless the Action itself is barred, which the bar then shows as forbidden.
  */
 function escapable(actor, { byOthers = false, attempter = actor, query = {} } = {}) {
@@ -156,10 +157,12 @@ function escapable(actor, { byOthers = false, attempter = actor, query = {} } = 
     let whole; // asked only once a hold is found: the bar builds Escape and Free on every render
     const barred = (actionId) => Boolean(actionId) && !(whole ??= forbids([])) && forbids([`escape:${String(actionId)}`]);
     return effects.map(effect => ({ effect, metadata: effect.flags?.wildpath?.conditionEffect?.metadata ?? {},
-        conditionId: effect.system?.type ?? "", dc: effect.flags?.wildpath?.conditionEffect?.metadata?.escapeDC }))
+        conditionId: effect.system?.type ?? "",
+        noCheck: effect.flags?.wildpath?.conditionEffect?.metadata?.escapeDC === "none",
+        dc: (effect.flags?.wildpath?.conditionEffect?.metadata?.escapeDC === "none") ? 0 : effect.flags?.wildpath?.conditionEffect?.metadata?.escapeDC }))
         // A number only: a hand-written null or "" (Number() makes 0) is no hold.
         .filter((entry) => (typeof entry.dc === "number") && Number.isFinite(entry.dc))
-        .filter(entry => !byOthers || (entry.metadata.escapeByOthers === true))
+        .filter(entry => byOthers ? [true, "only"].includes(entry.metadata.escapeByOthers ?? false) : (entry.metadata.escapeByOthers !== "only"))
         .filter(entry => !barred(entry.metadata.actionDefinitionId))
         .sort((a, b) => (b.dc - a.dc) || (((a.conditionId === "grappled") ? 0 : 1) - ((b.conditionId === "grappled") ? 0 : 1)))
         // Of one kind's holds only the highest DC's is escaped (Q19 (a)); the choice is across kinds (Q93 (a)).
@@ -167,7 +170,7 @@ function escapable(actor, { byOthers = false, attempter = actor, query = {} } = 
         .map(held => {
         const skills = (held.metadata.escapeSkills ?? []).filter(skill => typeof skill === "string");
         const group = endsWithHold(effects, held.effect);
-        return { effectId: held.effect.id ?? null, conditionId: held.conditionId, name: held.effect.name ?? "", dc: held.dc,
+        return { effectId: held.effect.id ?? null, conditionId: held.conditionId, name: held.effect.name ?? "", dc: held.dc, noCheck: held.noCheck,
             skills: skills.length ? skills : ["athletics", "acrobatics"], actionId: held.metadata.actionDefinitionId ?? null,
             endsEffects: (!held.conditionId && held.effect.id) ? [held.effect.id, ...group] : group, adds: held.metadata.escapeAdds ?? {},
             // `escapeItem: "destroy"` (Iron Bands): the Item that gave it (its origin, the giving Action) is destroyed on a success.
@@ -256,20 +259,26 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     if (holds.length) {
         // Whichever of its skills is better for it (2024 lets it choose Athletics or Acrobatics), against that escape DC: one
         // whose total floor reaches the DC can't fail (Indomitable Might's Athletics), else the larger bonus.
+        const abilityOnly = (id) => Object.hasOwn(WILDPATH.ABILITIES, id);
+        // No check to take: what it ends stands in the definition's metadata, as Slip's does.
+        const uncheckedMetadata = (held) => ({ endsEffects: held.endsEffects, ...(held.item ? { escapeItem: held.item } : {}) });
         const escapeFrom = (held) => {
+            if (held.noCheck)
+                return null;
             const bonus = (skill) => {
-                const statistic = resolveActorCheckStatistic(creature, { skill });
+                const statistic = resolveActorCheckStatistic(creature, abilityOnly(skill) ? { ability: skill } : { skill });
                 return (Number(statistic?.totalMinimum) >= held.dc) ? Infinity : (statistic?.totalModifier ?? -Infinity);
             };
             // What it escapes, a condition (Powerful Build reads `grappled`), else null (a custom hold).
-            return { skill: held.skills.reduce((best, skill) => (bonus(skill) > bonus(best) ? skill : best)), dc: { value: held.dc },
+            const best = held.skills.reduce((best, skill) => (bonus(skill) > bonus(best) ? skill : best));
+            return { ...(abilityOnly(best) ? { ability: best } : { skill: best }), dc: { value: held.dc },
                 escapes: held.conditionId || null, ...(held.endsEffects.length ? { endsEffects: held.endsEffects } : {}),
                 ...(held.item ? { escapeItem: held.item } : {}) };
         };
         // A success ends a condition hold alone, named by its effect id: another source's keeps holding it (Q19 (a)). A custom
         // hold has no row: its own id in `check.endsEffects` ends it.
         const removal = (held, id) => (held.conditionId ? [{ ...definition.effects[0], id,
-                conditionId: held.conditionId, ...(held.effectId ? { metadata: { effectId: held.effectId } } : {}) }] : []);
+                ...(held.noCheck ? { checkOutcomePolicy: "any" } : {}), conditionId: held.conditionId, ...(held.effectId ? { metadata: { effectId: held.effectId } } : {}) }] : []);
         // What an attempt at a hold adds (`metadata.escapeAdds.<escape | free>`): effect rows (a failed try's lockout on its
         // `appliesTo: "source"`) and damage to the attempter (`sourceDamage`: a puller's acid). Each of several holds' rows
         // is prefixed by its option's id, so two holds never share a row id.
@@ -280,6 +289,10 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
             return { rows, damage: Array.isArray(adds?.sourceDamage) ? structuredClone(adds.sourceDamage) : [] };
         };
         definition.check = escapeFrom(holds[0]);
+        if (holds[0].noCheck) {
+            delete definition.check;
+            definition.metadata = uncheckedMetadata(holds[0]);
+        }
         // The holds it may be used on, for Forbids and predicates (`escape:<the hold's Action id>`).
         const tags = [...new Set(holds.filter(held => held.actionId).map(held => `escape:${String(held.actionId)}`))];
         if (tags.length)
@@ -298,8 +311,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
             const keep = addedIds.flat().length ? { keep: Object.fromEntries(ids.map((value, index) => [value, [value, ...addedIds[index]]])) } : {};
             definition.configuration = [{ id: "hold", type: "select-one", label: "WILDPATH.COMMON.EscapeHold", required: true,
                     defaultValue: ids[0], effects: [{ type: "keep-effect", effectIds: [...ids, ...addedIds.flat()], ...keep }],
-                    options: holds.map((held, index) => ({ id: ids[index], value: ids[index], label: "WILDPATH.COMMON.EscapeHoldOption",
-                        labelData: { condition: holdName(held), dc: held.dc }, effects: [{ type: "set-check", check: escapeFrom(held) },
+                    options: holds.map((held, index) => ({ id: ids[index], value: ids[index], label: held.noCheck ? "WILDPATH.COMMON.EscapeHoldFree" : "WILDPATH.COMMON.EscapeHoldOption",
+                        labelData: { condition: holdName(held), dc: held.dc }, effects: [{ type: "set-check", check: escapeFrom(held), ...(held.noCheck ? { metadata: uncheckedMetadata(held) } : {}) },
                             ...(adds[index].damage.length ? [{ type: "add-source-damage", damage: adds[index].damage }] : [])] })) }];
         }
         else {

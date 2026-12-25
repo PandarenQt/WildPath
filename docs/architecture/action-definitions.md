@@ -86,6 +86,7 @@ ActionDefinition
 |- configuration[]
 |- killsAtZero?     (true or {types}: its damage kills a creature it leaves at 0 outright; dying-and-death.md)
 |- stableAtZero?    (true: a creature its damage drops to 0 is Stable there, not dying; dying-and-death.md)
+|- deathSaves?      ({failures?, successes?: {add} or {set}, on?}: its dying targets' death saves; dying-and-death.md)
 |- transform? / summon? / push? / fall? / opens? / moveArea? / teleport? / swap / stabilize   (applied when the Action completes; push, fall, opens, moveArea, swap: areas.md;
 |                                       summon.match {attacks, saves, modifier} and summon.area: companions.md)
 |- storeSpell? / held? / spellDcBonus?   (a spell cast into gear, a spell so held, its storer's fixed DC bonus: "Spells gear holds")
@@ -1094,6 +1095,14 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   effect landing on a creature already farther away lasts until one of them moves; on a gridless Scene nothing ends.
   `effect.ended` reads `endedBy: "sourceFar"`. The Builder keeps it as written (Advanced tab), since it needs its feet. A
   homebrew leash of light is `endsWhen: ["sourceDies", {when: "sourceFar", feet: 60}]`.
+- **Ending by place (2026-12-25).** `{when: "place", where: <predicate>}` (`where` required): the effect ends once its
+  creature finishes a move of any kind where `where` holds, on the active GM (`endEffectsByPlace`). `where` reads what
+  its Token stands in: `inSunlight`, `inBrightLight`, `environment.<tag>`. A homebrew hood of dusk is `endsWhen: {when:
+  "place", where: {equals: {path: "inSunlight", value: true}}}`; leaving water is `{not: {equals: {path:
+  "environment.water", value: true}}}`. The Builder's list has Bright Light, sunlight and leaving water, and keeps any other as
+  written. shortcut: a light carried up to a creature that stands still does not end it, nor does landing already there.
+- **Ending only when its item is lost (2026-12-25).** `"itemLost"` is `itemGone` without the unequipping: it ends once the
+  item needs an attunement it no longer has or leaves its creature. Its Builder ending is beside `itemGone`'s.
 - **Ending on a move, and an ending's cause (2026-11-28, wave E B20).**
   - **`{when: "moves", feet?, willing?}`**: its creature finished a move (`movement.completed`, or
     `movement.interrupted` for what it walked), on the active GM (the runtime's `endEffectsWhenMoved`, on the
@@ -1191,6 +1200,10 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
     field only the held creature may act (Web, Entangle, a Grapple). Shortcut: 5 ft, not a longer helper's reach.
     A creature Charmed by the held one may still free it: the runtime's Charmed refusal counts a row that only takes
     a condition off its target (`levels` below 0) as not harmful.
+  - **2026-12-25.** `escapeSkills` also takes ability ids, each a plain ability check with no proficiency (`["might"]`, or
+    `["might", "athletics"]` for the better). `escapeDC: "none"` takes the Action and no check. `escapeByOthers: "only"` lets another
+    creature within 5 feet end it (Free) but not its own creature (Escape), so a sleeper a neighbour shakes awake is
+    `{escapeDC: "none", escapeByOthers: "only"}`. Any other value of the three is refused.
   - The Action Builder shows none of the four fields yet (a builder gap), and shows no escape DC field for `"save"`
     (a number field would submit it empty and drop it), so an edit keeps them.
 - **Any effect can be a hold (2026-11-23, wave E B15).** Any enabled effect whose metadata has a finite number `escapeDC` (not null, "" or a string) is a
@@ -1695,12 +1708,15 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   utility beside a summon whose text renders "it inanimate" or makes it "revert to" its object form (`dismissesOwnSummon`),
   and a Bonus Action of its own beside a summon whose text dismisses it "as a Bonus Action" (`dismissedAsBonusAction`;
   companions.md "Dismissing one's own summon").
-  - On its user itself (`targeting: {type: "self"}`, 2026-12-25) it dismisses every creature that user summoned on the Scene.
+  - On its user itself (`targeting: {type: "self"}`, 2026-12-25) it dismisses every creature that user summoned on the Scene,
+    also when a Trigger runs it on its own creature.
   - `summonedBy: ["id:<action id>", ...]` beside it keeps it, targeted or on its user, to the creatures an Action with one of
     those tags summoned (the summon flag's `tags`: that Action's `actionTags` as it summoned, so `spell:<name>` or a tag of
     its own works too): `{"targeting": {"type": "self"}, "ends": {"summons": true, "summonedBy": ["id:action:call-lantern"]}}`
     leaves its user's other summons. The item sheet: "Only those summoned by Actions tagged". Validation refuses it without
     `summons: true`, or as anything but a list of tags.
+  - `ends: {control: "hostile"}` (2026-12-25), instead of `summons: true` and with the same targeting and `summonedBy`,
+    leaves them on the Scene, under nobody's control and turned against their summoner (companions.md).
   - shortcut: the target picker does not limit itself to its user's summons; `fromSource` leaves any other creature
     unchanged. Upgrade when a targeting filter by summoner exists.
 - `ownAreas: true` (2026-12-25) ends every lasting area its user left with an Action, on any Scene, whatever the Action

@@ -307,6 +307,12 @@ export function itemCounts(item, actor=ownerOf(item)) {
   return (item?.system?.active !== false) && !sourceSuppressed(item, actor);
 }
 
+/** The endings (`endsWhen`) `item` brings about now, or once `gone`: put away, only `itemGone`; unattuned or gone, `itemLost` too. */
+export function itemEndings(item, gone=false) {
+  if ( gone || (item?.system?.attunement === "required") ) return ["itemGone", "itemLost"];
+  return (item?.system?.active === false) ? ["itemGone"] : [];
+}
+
 /**
  * What a creature's summoner's `SummonRules` give it (Actor#summonOwners) as rule owners like its Items, whose Triggers the
  * automation and reaction adapters read: `summon-<id of the summoner's Item or effect>-<place>` (one Item
@@ -319,11 +325,11 @@ export function summonedOwners(actor) {
 
 /**
  * `definition` as `owner` (the Item it is on, or an effect on an Item) runs it, with the gear it comes from (an Action's
- * `grantedBy`, else the Item itself) named in every effect row ending with it (`endsWhen: "itemGone"`), however deep, as
+ * `grantedBy`, else the Item itself) named in every effect row or summon ending with it (`endsWhen`: `itemGone`, `itemLost`), however deep, as
  * `metadata.fromItem`: endEffectsWithItem finds them by it wherever they landed. Itself when it has none.
  */
 export function withCarrier(definition, owner) {
-  if ( !definition || !JSON.stringify(definition).includes("\"itemGone\"") ) return definition;
+  if ( !definition || !/"item(?:Gone|Lost)"/.test(JSON.stringify(definition)) ) return definition;
   const item = (owner?.documentName === "ActiveEffect") ? ((owner.parent?.documentName === "Item") ? owner.parent : null) : owner;
   const gear = item?.actor?.items?.get?.(item.flags?.wildpath?.grantedBy) ?? item;
   if ( !gear?.uuid ) return definition;
@@ -331,7 +337,7 @@ export function withCarrier(definition, owner) {
     if ( Array.isArray(value) ) return value.map(named);
     if ( !value || (typeof value !== "object") ) return value;
     const entry = Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, named(inner)]));
-    return endsOn(entry, "itemGone") ? {...entry, metadata: {fromItem: gear.uuid, ...entry.metadata}} : entry;
+    return (endsOn(entry, "itemGone") || endsOn(entry, "itemLost")) ? {...entry, metadata: {fromItem: gear.uuid, ...entry.metadata}} : entry;
   };
   return named(definition);
 }

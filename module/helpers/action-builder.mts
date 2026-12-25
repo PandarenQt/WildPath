@@ -113,8 +113,14 @@ function requirement(predicate: Data | null | undefined) {
 /** The early endings the Builder offers, by key: the engine's own that need nothing more, and casting a spell. */
 const CASTS: Data = {when: "acts", actions: {tagsAny: ["cast"]}};
 const CASTS_ALOUD: Data = {when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}};
-export const EFFECT_ENDINGS: readonly string[] = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending: string) => !["statusEnds", "sourceFar"].includes(ending)), "casts", "castsAloud"]);
-const endingOf = (key: string) => ({casts: clone(CASTS), castsAloud: clone(CASTS_ALOUD)}[key] ?? key);
+export const EFFECT_ENDINGS: readonly string[] = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending: string) => !["statusEnds", "sourceFar", "place"].includes(ending)), "casts", "castsAloud", "brightLight", "sunlight", "leavesWater"]);
+/** Endings by where its creature's move ends (`place`). */
+const PLACE_ENDINGS: Record<string, Data> = {
+  brightLight: {when: "place", where: {equals: {path: "inBrightLight", value: true}}},
+  sunlight: {when: "place", where: {equals: {path: "inSunlight", value: true}}},
+  leavesWater: {when: "place", where: {not: {equals: {path: "environment.water", value: true}}}}
+};
+const endingOf = (key: string) => ({casts: clone(CASTS), castsAloud: clone(CASTS_ALOUD), ...clone(PLACE_ENDINGS)}[key] ?? key);
 
 /** An effect's early endings as keys in the offered order; null when one has no key. */
 function endingKeys(endsWhen: unknown): string[] | null {
@@ -480,7 +486,7 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       // Any condition or custom effect with an escape DC is a hold (the common Escape action rolls against it). The save's
       // own DC ("save": Entangle's) has no number to show, so it gets no field (a number input would submit it empty and drop it).
       // A removal row (Lesser Restoration) holds nothing, so it gets none either.
-      escapes: ((effect.levels ?? 1) >= 0) && (effect.metadata?.escapeDC !== "save"),
+      escapes: ((effect.levels ?? 1) >= 0) && !["save", "none"].includes(effect.metadata?.escapeDC),
       escapeDC: effect.metadata?.escapeDC ?? null,
       // Its save repeated at the end (or start) of each of its creature's turns, ending it on a success (Hold Person).
       repeatSave: effect.repeatSave ?? "",
@@ -1345,7 +1351,7 @@ const GAP_SPEC: GapSpec = {
   healing: [{id: true, expression: formulaSpec, healingType: true, appliesTo: (who: unknown) => gapIf(who !== "source")}],
   effects: [{id: true, type: (type: string) => gapIf(!["condition", "effect"].includes(type)), conditionId: true, levels: true, concentration: true,
     saveOutcomePolicy: (policy: unknown) => gapIf(!isFailureOnly(policy) && !isSuccessOnly(policy)), name: true, slug: true, img: true,
-    duration: {value: true, units: true, expiry: true}, metadata: {escapeDC: (dc: unknown) => gapIf(dc === "save"), tags: true, endsWhen: endingGap}, repeatSave: true,
+    duration: {value: true, units: true, expiry: true}, metadata: {escapeDC: (dc: unknown) => gapIf(["save", "none"].includes(dc as string)), tags: true, endsWhen: endingGap}, repeatSave: true,
     appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, toggle: true, endsWhen: endingGap,
     ruleElements: (rules: unknown, {abilities}: BuilderOptions) => ruleGaps(rules, {abilities: abilities ?? null}).map(gap => `.${gap}`)}],
   // The spell slot choice is checked whole, below.

@@ -9,7 +9,7 @@ globalThis.ActiveEffect = class { _onDelete() {} static async _preDeleteOperatio
 globalThis.foundry = {
   abstract: {TypeDataModel: class {static defineSchema() { return {}; } prepareBaseData() {} prepareDerivedData() {}}},
   data: {fields: {SchemaField: Container, ArrayField: Container, SetField: Container, NumberField: Field, StringField: Field,
-    BooleanField: Field, HTMLField: Field, ObjectField: Field}, ActiveEffectTypeDataModel: class {}},
+    BooleanField: Field, HTMLField: Field, ObjectField: Field, AnyField: Field}, ActiveEffectTypeDataModel: class {}},
   utils: {isEmpty: value => Object.keys(value).length === 0, setProperty: (object, path, value) => {
     const keys = path.split(".");
     const last = keys.pop();

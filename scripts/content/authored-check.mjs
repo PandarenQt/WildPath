@@ -56,10 +56,12 @@ const ALSO_READ_AT = {
   SummonRules: "rules",
   Trigger: "ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
   Action: "longUse longUse.value longUse.units replacesAttack sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression "
-    + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self ends.ownAreas ends.summonedBy "
+    + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self ends.ownAreas ends.summonedBy ends.control "
+    + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
+    + "summon.endsWhen summon.endsWhen.when summon.endsWhen.feet "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
   "Action:rider": "healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
-  "Action:effects": "toggle maxSize amount.temporaryHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of",
+  "Action:effects": "toggle maxSize amount.temporaryHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   "Action:area.persistence": "includesSpace budget.damage budget.springs budget.leaves",
   "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,
   "Action:configuration.options.effects": `key value value.value ${CHOICE_EFFECT_KEYS}`,
@@ -87,7 +89,7 @@ const ALSO_DOMAINS = {
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
-const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
+const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
   "cast", "slot", "heals", "countered", "metamagic", "death-save", "healing:temporary", ABILITY,
@@ -109,7 +111,7 @@ const ALSO_FACTS = anyOf([
   // The event: any, the Action's, a d20 test's, damage's, and an ending's.
   "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.activationCost.allOf.<digit>.capability",
   "event.data.attackResolution.(hits|misses).length", "event.data.attackResults.0.(margin|outcome)", "event.data.attackResults.0.roll.(mode|total|die)",
-  "event.data.(test|ability|skill|success|natural|total|margin|concentration)",
+  "event.data.(test|ability|skill|success|natural|total|margin|concentration|successes|failures|stable|died)",
   "event.data.(|relations.{self}.)damage", "event.data.(|relations.{self}.)health.(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
   "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
   `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",
@@ -263,7 +265,7 @@ export function checkEntry(document, source, entry, known) {
   const shapes = new Set([...have("shape")].map(sameArea));
   const silent = new Set(lintsOf(source.items));
   checks.push(...lintsOf(items).filter(text => !silent.has(text)));
-  if ( (document.type === "consumable") && some(items, ({endsWhen}) => [endsWhen].flat().some(ending => (ending?.when ?? ending) === "itemGone")) ) checks.push("an effect that ends with its item (itemGone) ends as the last of a consumable is used up");
+  if ( (document.type === "consumable") && some(items, ({endsWhen}) => [endsWhen].flat().some(ending => String(ending?.when ?? ending).startsWith("item"))) ) checks.push("an effect that ends with its item (itemGone, itemLost) ends as the last of a consumable is used up");
   // Every rule's own predicate is read.
   for ( const word of fresh("shape") ) if ( !shapes.has(sameArea(word)) && !ALSO_READ.has(sameArea(word)) && !/^\w+:predicate$/.test(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
   for ( const word of fresh("fact") ) if ( !have("fact").has(word) && !ALSO_FACTS.test(word.replace(/\{\{[\w-]+\}\}/g, "x")) ) checks.push(`no SRD rule reads the fact "${word}"`);
@@ -279,11 +281,11 @@ export function checkEntry(document, source, entry, known) {
   const statuses = new Set([...Object.keys(WILDPATH.CONDITIONS), ...(known.status ?? []), ...(known.asked ?? []), ...(said.status ?? [])]);
   // `@{item}-{{mode}}` is any of its choice's (bindChoice).
   const bound = [...statuses].filter(status => status.includes("{{")).map(status => new RegExp(`^${status.split(/\{\{[^{}]*\}\}/).join(".+")}$`));
-  for ( const word of fresh("condition") ) if ( !Object.hasOwn(WILDPATH.CONDITIONS, word) ) checks.push(`"${word}" is no condition (${Object.keys(WILDPATH.CONDITIONS).join(", ")})`);
+  for ( const word of fresh("condition") ) if ( !Object.hasOwn(WILDPATH.CONDITIONS, word) && !["suffocating", "drowning"].includes(word) ) checks.push(`"${word}" is no condition (${Object.keys(WILDPATH.CONDITIONS).join(", ")})`);
   for ( const word of fresh("asked") ) if ( !statuses.has(word) && !bound.some(status => status.test(word)) ) checks.push(`nothing gives the status "${word}"`);
   for ( const word of fresh("damage") ) if ( !DAMAGE_TYPES.includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no damage type`);
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
-  const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth"]);
+  const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves"]);
   for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !/^(?:spell-slot|hit-dice|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
   // `withPool` destroys the other Actions of a pool, which it knows by its grant.
   if ( !JSON.stringify(items).includes('"withPool":true') ) for ( const word of said.pool ?? [] ) if ( was.spent?.has(word) && !said.spent?.has(word) ) checks.push(`nothing spends its converted pool "${word}" any more: take it away ({"id", "remove": true})`);

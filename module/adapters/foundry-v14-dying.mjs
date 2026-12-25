@@ -12,6 +12,7 @@ import { combatTurnKey } from "../helpers/combat.mjs";
 import { damageFacts } from "../helpers/damage-facts.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { rolledTargets } from "../helpers/forced-movement.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
@@ -77,6 +78,15 @@ export function deathSaveResult({ natural, total, deathSaves = RESET }) {
                 : { ...deathSaves, successes: deathSaves.successes + 1 } };
     const failures = deathSaves.failures + (natural === 1 ? 2 : 1);
     return failures >= 3 ? { die: true } : { deathSaves: { ...deathSaves, failures } };
+}
+/** What an Action's `deathSaves` makes of a dying creature's: a third failure is death, a third success stability. */
+export function changedDeathSaves(spec, deathSaves) {
+    // A failure given a stable creature starts its saves over, as damage does.
+    const from = ((deathSaves.successes >= 3) && ((spec.failures?.add ?? 0) > 0)) ? RESET : deathSaves;
+    const [failures, successes] = ["failures", "successes"].map(key => Math.min(Math.max(spec[key]?.set ?? (from[key] + (spec[key]?.add ?? 0)), 0), 3));
+    if (failures >= 3)
+        return { die: true };
+    return { deathSaves: (successes >= 3) ? { ...STABLE } : { successes, failures } };
 }
 /** A stopping rule read as its creature's turn ends, whose stopping damage counts until then. */
 const atTurnEnd = (rule) => rule.data?.event === "turn.ended";
@@ -499,6 +509,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                     && (entry.plan?.zeroHpUnchecked !== true) }) && actor)
                 killed.push(actor.uuid);
         }
+        // After its own damage, whose drop to 0 starts the death saves over.
+        killed.push(...await changeDeathSaves({ options, state }));
         return killed;
     }
     /**
@@ -564,6 +576,28 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         }
     }
     /**
+     * An Action's `deathSaves` (`{failures?, successes?, on?}`) on each creature at 0 Hit Points that makes death saves: with
+     * a save, those that failed it (`on: "success"`: that made it), with an attack those it hit, however often, else its targets; a
+     * failed check withholds it. The uuids of those it killed.
+     */
+    async function changeDeathSaves({ options, state }) {
+        const definition = state?.actionDefinition;
+        const results = state?.results;
+        if (!state || !definition?.deathSaves || (results?.checkResolution?.success === false))
+            return [];
+        const killed = [];
+        const reached = new Set();
+        for (const target of rolledTargets(state, definition, definition.deathSaves.on)) {
+            const actor = lookupActor(options?.targetActors, mutationTargetIdentity(target), target, { selectValue: value => value?.actor ?? value });
+            if (!actor || reached.has(actor.uuid) || !savesForDeath(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
+                continue;
+            reached.add(actor.uuid);
+            if (await apply(actor, changedDeathSaves(definition.deathSaves, deathSavesOf(actor))))
+                killed.push(actor.uuid);
+        }
+        return killed;
+    }
+    /**
      * Last in Combat's turn start: what follows from it for the dying (below), then a death in it settled, `died` being
      * one its condition damage brought earlier in it (`afterPlans`). Last, as removing a leaving Token and its Combatant
      * starts the next turn in Foundry, which must not happen while this one's steps still run on it.
@@ -616,6 +650,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             return null;
         if ((Number(actor.system.resources?.health?.value) || 0) > 0 || (deathSavesOf(actor).successes >= 3))
             return null;
+        // "It makes no death saves" while a `ResourceCap` of 0 on `deathSaves` lasts: it lies there, still hurt by damage.
+        if (actor.system.resourceCaps?.deathSaves === 0)
+            return null;
         const token = combatant?.token ?? null;
         const label = game.i18n?.localize("WILDPATH.DYING.DeathSave") ?? "Death Saving Throw";
         const self = { actorRef: actor.uuid, ...(token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}) };
@@ -631,6 +668,11 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const natural = Math.max(Number(roll.die ?? roll.natural), Number(roll.naturalMinimum) || 0);
         const consequence = deathSaveResult({ natural, total: Number(roll.total), deathSaves: deathSavesOf(actor) });
         await apply(actor, consequence);
+        // Its own Triggers on the save, once its outcome counts: what it rolled, and where that leaves it.
+        const { successes, failures } = deathSavesOf(actor);
+        await raise("deathSave.resolved", actor, { success: (natural === 20) || ((natural !== 1) && (Number(roll.total) >= DEATH_SAVE_DC)),
+            natural: Number(roll.die ?? roll.natural), total: Number(roll.total), margin: Number(roll.total) - DEATH_SAVE_DC,
+            successes, failures, stable: successes >= 3, died: consequence.die === true }, "Wild Path | A death save trigger failed");
         return consequence;
     }
     /** A stable creature that has waited long enough regains 1 health and wakes (2024); one no longer dying stops waiting. */

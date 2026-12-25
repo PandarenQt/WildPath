@@ -1052,6 +1052,8 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
     case "set-check":
       // The check its choice decides (Escape: the chosen hold's skill and DC).
       definition.check = clonePlain(effect.check);
+      // A hold escaped without a check names what it ends here (endEffectsWhenEscaped).
+      if ( effect.metadata ) definition.metadata = {...definition.metadata, ...clonePlain(effect.metadata)};
       return {ok: true, trace: [appliedTrace(selection, "set-check", {check: effect.check})], errors: []};
     case "add-tags":
       // Tags the use carries once chosen, which action.completed and turn records read (a Metamagic option's).

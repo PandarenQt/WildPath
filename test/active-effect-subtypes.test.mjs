@@ -77,7 +77,7 @@ function installFoundryDataModelStub() {
         ArrayField: FakeArrayField,
         SetField: FakeDataField,
         BooleanField: FakeDataField,
-        ObjectField: FakeDataField
+        ObjectField: FakeDataField, AnyField: FakeDataField
       }
     }
   };

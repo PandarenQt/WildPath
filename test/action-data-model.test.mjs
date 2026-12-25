@@ -42,6 +42,7 @@ globalThis.foundry = {
       SetField: ArrayField,
       BooleanField: Field,
       ObjectField: Field,
+      AnyField: Field,
       HTMLField: Field
     }
   }
@@ -63,7 +64,8 @@ test("every key a normalized ActionDefinition carries is in the Action schema, w
   const {normalizeActionDefinition} = await import("../module/helpers/action-definitions.mjs");
   const fields = WildPathAction.defineSchema().definition.fields;
   const normalized = normalizeActionDefinition({schemaVersion: 1, id: "action:move", label: "Move", byController: true, scroll: true,
-    ammunition: "arrow", stabilize: true, counters: true, wastes: true, fall: {feet: 40},
+    ammunition: "arrow", stabilize: true, killsAtZero: true, stableAtZero: true, deathSaves: {failures: {add: 1}},
+    grantItems: {choiceId: "land", options: {}}, counters: true, wastes: true, fall: {feet: 40},
     opens: {count: 1, depth: 30, width: {value: 10, unit: "ft"}, persistence: {}},
     gmPrompt: [{for: "picked", action: {schemaVersion: 1, id: "action:shaken", costs: {allOf: []}}}],
     uses: [{action: "common:unarmed", target: "pick"}], longUse: {value: 1, units: "hours"}});

@@ -452,11 +452,28 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
 /**
  * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least), counted
  * in its turns (`flags.wildpath.breathLeft` on its `suffocating` effect); out of breath, it gains a level of Exhaustion at
- * the end of each of its turns (`exhaustionGained`).
+ * the end of each of its turns (`exhaustionGained`). One that needs no air (`ConditionImmunity` to `suffocating`) does
+ * neither, nor one that breathes water (to `drowning`) while its Token stands in water or the effect is a drowning one (a
+ * `drowning` status); what suffocating cost it before then is given back.
  */
-export async function suffocate(actor) {
-    const effect = [...(actor.effects ?? [])].find(entry => !entry.disabled
-        && entry.statuses?.has?.("suffocating"));
+export async function suffocate(actor, token = null) {
+    // The first it can't breathe through: one in water and in smoke at once may still choke on the smoke.
+    let effect;
+    for (const entry of [...(actor.effects ?? [])]) {
+        if (entry.disabled || !entry.statuses?.has?.("suffocating") || !entry.setFlag)
+            continue;
+        const immune = actor.getConditionImmunities?.(() => effectGiverActor(entry)) ?? [];
+        if (!immune.includes("suffocating") && !(immune.includes("drowning")
+            && (entry.statuses.has("drowning") || (environmentContext(token).environment?.water === true)))) {
+            effect ??= entry;
+            continue;
+        }
+        await breatheAgain(entry);
+        if (entry.flags?.wildpath?.exhaustionGained)
+            await entry.setFlag("wildpath", "exhaustionGained", 0);
+        if (entry.flags?.wildpath?.breathLeft != null)
+            await entry.setFlag("wildpath", "breathLeft", null);
+    }
     if (!effect?.setFlag)
         return false;
     const fortitude = Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2);
@@ -647,7 +664,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             await drawTurnTables(actor, token);
         // Suffocating, out of breath: a level of Exhaustion as its turn ends.
         if (type === "turn.ended")
-            await suffocate(actor);
+            await suffocate(actor, token);
         // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
         for (const group of repeatSaveGroups([...(actor.effects ?? [])].filter(effect => !hadEffects || hadEffects.has(effect.id)), type, data.resolutionId)) {
             const definition = repeatSaveDefinition(group);

@@ -666,6 +666,12 @@ Lane "economy" (2026-12-25) added a checkbox beside the costs ("replaces one att
 item is unequipped, unattuned or gone" (`itemGone`) and the Trigger moment "a creature you summoned drops to 0 Hit Points or
 leaves" (`summon.ended`). A chosen number in an effect's rules (`"{{id}}"`) shows as its token and is kept as written.
 
+Lane "what happens to a creature" (2026-12-25) added the endings "The item is unattuned or gone, not when unequipped"
+(`itemLost`), "It moves into Bright Light", "It moves into sunlight" and "It ends a move out of water" (`place`), the
+Trigger moments "you fail a death save" and "you succeed on a death save" (`deathSave.resolved`), and Death saves in the
+cap row's list. An Action's `deathSaves`, `ends.control`, `summon.endsWhen`, an `escapeDC` of "none" and any other place are
+kept as written, for the Advanced tab.
+
 The new rule rows and `table()` (above) and "Takes a minute or longer" (`longUse`, action-definitions.md). Census:
 
 | Fully editable | Actions before | Actions after | Rule lists before | Rule lists after |

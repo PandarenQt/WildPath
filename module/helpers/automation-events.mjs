@@ -66,6 +66,9 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   // Its creature's check, save or attack roll in a completed Action, rerolls and offers settled (`{test, ability, skill,
   // success, natural, total, margin}`): "when you roll a natural 1 on a save".
   TEST_RESOLVED: "test.resolved",
+  // Its creature rolled its death save at its turn's start and the outcome counts (`{success, natural, total, margin,
+  // successes, failures, stable, died}`): the dying adapter raises it, never as a `test.resolved`.
+  DEATH_SAVE_RESOLVED: "deathSave.resolved",
   // A creature its creature summoned dropped to 0 Hit Points or left (`{reason: "dropped" | "left", ...}`: summonEnded).
   SUMMON_ENDED: "summon.ended",
   // World time the GM moved on: a Trigger with `every: {value, units}` runs once per interval it covered (Ring of Regeneration).
