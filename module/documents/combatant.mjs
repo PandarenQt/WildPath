@@ -1,4 +1,4 @@
-import {ROLL_TYPES, combineRollModes, createD20RollRequest, d20FormulaWith} from "../helpers/rolls.mjs";
+import {ROLL_TYPES, bonusDiceRequest, combineRollModes, createD20RollRequest, d20FormulaWith} from "../helpers/rolls.mjs";
 import {actorAbilityModifier} from "../helpers/combat-statistics.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
@@ -10,14 +10,17 @@ const FoundryCombatantDocument = globalThis.foundry?.documents?.Combatant ?? glo
 /** Initiative is an Agility check (2024's Dexterity): these domains carry its advantage, disadvantage and Modifiers. */
 const INITIATIVE_DOMAINS = Object.freeze(["initiative", "check", "check.agility"]);
 
-/** A Combatant's initiative as a d20 test: `{rollMode, modifier}`, or null for a creature with no roll modes. */
+/** A Combatant's initiative as a d20 test: `{rollMode, modifier, dice}`, or null for a creature with no roll modes. */
 function initiativeTest(combatant) {
   const actor = combatant.actor;
   if ( !actor?.getRollModes ) return null;
+  const statistic = actor.getStatistic?.([...INITIATIVE_DOMAINS], {auras: true});
   return {
     // Initiative is an Agility check: a creature in sunlight with Sunlight Sensitivity rolls it with Disadvantage.
     rollMode: combineRollModes(actor.getRollModes([...INITIATIVE_DOMAINS], {context: {...sunlightContext(combatant.token), ...environmentContext(combatant.token), ...fearContext(combatant.token)}})),
-    modifier: (actor.getStatistic?.([...INITIATIVE_DOMAINS])?.totalModifier ?? 0) + (actorAbilityModifier(actor, "agility") ?? 0)
+    modifier: (statistic?.totalModifier ?? 0) + (actorAbilityModifier(actor, "agility") ?? 0),
+    // Its Modifiers' dice (+1d4 to checks), as on a check.
+    dice: statistic?.dice ?? []
   };
 }
 
@@ -31,7 +34,7 @@ export default class WildPathCombatant extends FoundryCombatantDocument {
   _getInitiativeFormula() {
     const formula = super._getInitiativeFormula();
     const test = initiativeTest(this);
-    return test ? d20FormulaWith(formula, test) : formula;
+    return test ? d20FormulaWith([formula, ...test.dice.map(die => `${die.sign < 0 ? "-" : "+"} ${die.number}d${die.faces}`)].join(" "), test) : formula;
   }
 
   /**
@@ -43,9 +46,10 @@ export default class WildPathCombatant extends FoundryCombatantDocument {
     const title = game.i18n.format("COMBAT.RollsInitiative", {name: this.name});
     const test = formula ? null : initiativeTest(this);
     if ( !test ) return requestShownDice(formula || this._getInitiativeFormula(), {title});
+    const {dice, ...d20} = test;
     const resolutionId = `initiative:${foundry.utils.randomID()}`;
     return requestShownRoll(createD20RollRequest({id: `${resolutionId}:roll`, resolutionId, type: ROLL_TYPES.INITIATIVE,
-      formula: this._getInitiativeFormula(), ...test}), {title});
+      formula: this._getInitiativeFormula(), ...d20, ...bonusDiceRequest(dice, {known: true, value: test.modifier})}), {title});
   }
 
   /**

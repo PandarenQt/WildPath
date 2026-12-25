@@ -131,6 +131,23 @@ export function bindRelated(predicate, context={}) {
   return Object.fromEntries(Object.entries(predicate).map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindRelated(value, context) : value]));
 }
 
+/** What only the rule's own creature can answer: its conditions, pools, Hit Points, gear and features. */
+const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature"]);
+
+/** `predicate` with each part only the rule's creature can answer judged now against `context`, as bindRelated does its `related` parts. */
+export function bindOwn(predicate, context={}) {
+  if ( Array.isArray(predicate) ) return predicate.map(entry => bindOwn(entry, context));
+  if ( !isPlainObject(predicate) ) return predicate;
+  const entries = Object.entries(predicate);
+  const own = entries.filter(([key]) => OWN_KEYS.includes(key));
+  const rest = Object.fromEntries(entries.filter(([key]) => !OWN_KEYS.includes(key))
+    .map(([key, value]) => [key, ["all", "any", "not"].includes(key) ? bindOwn(value, context) : value]));
+  if ( !own.length ) return rest;
+  const result = evaluatePredicate(Object.fromEntries(own), context);
+  if ( result.code === PREDICATE_CODES.INVALID ) return predicate;
+  return !result.ok ? {any: []} : (Object.keys(rest).length ? rest : {all: []});
+}
+
 function evaluateTags(predicate, context) {
   const tags = new Set(context.tags ?? context.target?.tags ?? context.action?.tags ?? []);
   for ( const key of ["tagsAny", "tagsAll", "notTagsAny"] ) {

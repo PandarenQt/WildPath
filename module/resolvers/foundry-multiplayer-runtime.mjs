@@ -118,6 +118,7 @@ import {
   attackAbility,
   attackForcesCritical,
   attackRollModeSources,
+  attackTags,
   checkRollModeDomains,
   damageMultiplier,
   ignoredResistances,
@@ -1361,7 +1362,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken})
         .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, entry.actor, spentTags)}))])) : null;
   const attackOutcomes = definition?.attack ? foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) : null;
-  const attackBonuses = definition?.attack ? foundryAttackBonuses({targets, targetEntries, game, sourceToken}) : {};
+  const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) : {};
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
   // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
   // A die its effect adds to this attack sees it too (Inspiring Help's: an ally beside the target).
@@ -1369,8 +1370,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // allyNearTarget) and counts on every target, so a ray at a far creature gets an own-Emanation hit's dice when the first is
   // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
   const firstAttack = definition?.attack ? attackContext(definition.attack.type ?? null, spatial, targetEntries[0], game, sourceToken, actor) : null;
-  const ownAttackContext = firstAttack ? {attack: {...firstAttack.attack, rollMode: attackRollMode}, related: firstAttack.related,
-    enemiesWithin: firstAttack.enemiesWithin} : {};
+  const ownAttackContext = firstAttack ? {...firstAttack, attack: {...firstAttack.attack, rollMode: attackRollMode}} : {};
   // The creatures its damage counts twice on (`double`), each judged by its own facts, an attack's or not.
   const multipliers = definition ? targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
     damageMultiplier(actor, statisticsDefinition, {item: action,
@@ -1407,7 +1407,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // An ally's on its check too (Flash of Genius), each paying creature committed on like a target.
   // A test offer's predicate reads the attack's context (ownAttackContext), the Action's tags, the Item it came from
   // (`identifier`: Homing Strikes, only a Psychic Blade's miss) and its check (checkContext).
-  const ownTestContext = {...ownAttackContext, tags: definition?.tags ?? [], identifier: action?.flags?.wildpath?.source?.identifier ?? null,
+  const ownTestContext = {...ownAttackContext, tags: definition?.attack
+    ? attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})}).tags : definition?.tags ?? [],
+    identifier: action?.flags?.wildpath?.source?.identifier ?? null,
     ...(definition?.check ? {check: checkContext(actor, definition.check)} : {})};
   // An attack turns a neutral attacker hostile to its targets' sides, and a neutral target to its attacker's (Q47): its own
   // reads see that from the start (Q110 (b) default: its very first attack counts), and the GM records it once it completes.
@@ -1539,8 +1541,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
       // Rules consume plain effective snapshots; commit retains the exact live (possibly synthetic) Actors.
       durability: {targetSystems, ...(multipliers.length ? {multipliersByTarget: Object.fromEntries(multipliers)} : {}), ...(Object.keys(targetProfiles).length ? {adjustmentProfiles: targetProfiles} : {}),
-        ...(ignoredResistances(actor, {tags: definition?.tags ?? [], attack: definition?.attack}).length
-          ? {adjustments: {ignoresResistance: ignoredResistances(actor, {tags: definition?.tags ?? [], attack: definition?.attack})}} : {}),
+        ...(ignoredResistances(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext}).length
+          ? {adjustments: {ignoresResistance: ignoredResistances(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext})}} : {}),
         ...(Object.keys(zeroHpByTarget).length ? {zeroHpByTarget} : {}),
         ...(onReduce ? {onReduce: {...onReduce, hostileKeys}} : {}), ...(onHeal ? {onHeal} : {}), ...(lifeBonds.length ? {lifeBonds} : {})},
       configuration: clonePlainData(intent.configuration ?? null, "intent.configuration"),
@@ -1637,7 +1639,7 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
  * it was cast at, through `endArea` (a summon carrying it dismissed with its spell, Q31); so does a creature a lasting
  * spell summoned (its summon flag's `castLevel`), targeted itself, through `endSummon` (its whole cast dismissed, Q99 (f)).
  * `summons: true` dismisses any summoned creature it targets, that Token alone, through `dismissSummon` (a broom rendered
- * inanimate; with `fromSource`, only its own user's).
+ * inanimate; with `fromSource`, only its own user's); on itself (`targeting.type: "self"`), every creature its user summoned.
  */
 export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game,
   endArea=region => region.delete(), endSummon=null, dismissSummon=null}={}) {
@@ -1682,6 +1684,16 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       ended[token.uuid] = [token.id];
       endedNames.push(token.hidden ? null : token.name);
       continue;
+    }
+    // Used on its user itself ("dismiss your summons"): every creature it summoned here.
+    if ( (ends.summons === true) && dismissSummon && source?.actor?.uuid && (token?.id === source.id)
+      && (state.actionDefinition.targeting?.type === "self") ) {
+      const summons = [...scene.tokens].filter(other => summonerUuid(other) === source.actor.uuid);
+      if ( summons.length ) await dismissSummon(scene, summons.map(other => other.id));
+      for ( const other of summons ) {
+        ended[other.uuid] = [other.id];
+        endedNames.push(other.hidden ? null : other.name);
+      }
     }
     if ( endSummon && ownSummon && Number.isFinite(limit) && Number.isFinite(summoned)
       && await dispels({effect: {name: token.name}, level: summoned}) ) {
@@ -2591,12 +2603,13 @@ export async function endEarlierConcentration({options, state}={}, {fromUuid=glo
 function foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken, counts}) {
   const type = definition.attack.type ?? null;
   const target = targetEntries[0] ?? null;
-  // Its rules see the Action's tags (Innate Sorcery: Advantage on spell attacks).
-  const context = {...attackContext(type, spatial, target, game, sourceToken, actor), tags: definition.tags ?? []};
+  const ability = attackAbility(actor, definition.attack, {tags: definition.tags ?? []});
+  // Its rules see all its damage rules do (attackTags: a spell attack, its weapon and the weapon's kind).
+  const context = {...attackContext(type, spatial, target, game, sourceToken, actor), tags: attackTags(actor, definition, {item: action, ability}).tags};
   // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack; `counts` leaves out the foes
   // the odds' user may not be told of, while the roll itself counts a GM-hidden one.
   Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}));
-  return attackRollModeSources(actor, target?.actor, {type, item: action, ability: attackAbility(actor, definition.attack), context});
+  return attackRollModeSources(actor, target?.actor, {type, statistic: definition.attack.statistic ?? null, item: action, ability, context});
 }
 
 /**
@@ -2630,10 +2643,11 @@ function highGroundOn(game) {
 
 /**
  * Each target's bonuses, keyed by Token like the targets: to the attack roll against it (`bonusByTarget`: high ground,
- * its own Modifiers) and to its AC (`defenseBonusByTarget`: its cover), each left out when none applies.
+ * its own Modifiers, which see the attack as its roll modes do) and to its AC (`defenseBonusByTarget`: its cover), each left out when none applies.
  */
-function foundryAttackBonuses({targets, targetEntries, game, sourceToken}) {
+function foundryAttackBonuses({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) {
   if ( !sourceToken ) return {};
+  const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
   const high = highGroundOn(game);
   const bonuses = {};
   const defenses = {};
@@ -2642,7 +2656,8 @@ function foundryAttackBonuses({targets, targetEntries, game, sourceToken}) {
     // Its own Modifiers on attacks against it (Sundering Blow's +5), seeing which of its effects this attacker gave it
     // (`from:<status>`: not the barbarian's own attacks).
     const from = sourceToken.actor ? Object.keys(conditionsFrom(entry.actor, sourceToken.actor, game)).map(id => `from:${id}`) : [];
-    const own = Number(entry.actor?.getStatistic?.("attacked", {tags: from})?.totalModifier) || 0;
+    const own = Number(entry.actor?.getStatistic?.("attacked", {tags: [...tags, ...from], auras: true,
+      context: attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor)})?.totalModifier) || 0;
     const key = targets[index].tokenId ?? targets[index].id;
     const bonus = (token ? highGroundBonus(sourceToken.elevation, token.elevation) : 0) + own;
     if ( bonus ) bonuses[key] = bonus;
@@ -2657,10 +2672,11 @@ function foundryAttackBonuses({targets, targetEntries, game, sourceToken}) {
 /** Outcomes forced on hits against each target (`critical-on-hit`: its own, or its attacker's), keyed by Token like the targets. */
 function foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) {
   const type = definition.attack.type ?? null;
+  const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
   const outcomes = {};
   targetEntries.forEach((entry, index) => {
     if ( attackForcesCritical(entry.actor, {type, attacker: actor, definition, item: action,
-      context: attackContext(type, spatial, entry, game, sourceToken, actor)}) ) {
+      context: {...attackContext(type, spatial, entry, game, sourceToken, actor), tags}}) ) {
       outcomes[targets[index].tokenId ?? targets[index].id] = "critical-on-hit";
     }
   });
@@ -2904,7 +2920,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
     // Only while its creature has a status (Fanatical Focus: raging), never while it has another (Guarded Mind: Unconscious).
     if ( statusBarsOffer(spec, roller) ) continue;
     // Only on the rolls it names (Ring of Evasion: an Agility save; Scarab of Protection: against Necromancy or an Undead).
-    if ( spec.predicate && !evaluatePredicate(spec.predicate, context).ok ) continue;
+    if ( spec.predicate && !evaluatePredicate(spec.predicate, offerContext(bearer, context)).ok ) continue;
     // Its pool, and its Reaction beside it (`reaction`: Ring of Evasion). A free one (Halfling Luck) names neither.
     for ( const {uses, times, plan} of offerPayments(spec, system, Boolean(spec.reaction)) ) {
       if ( bearer !== roller ) register(bearer);
@@ -2964,6 +2980,9 @@ function testOffersOf(bearer, context) {
     .map(item => ({id: item.id, name: unidentifiedName(item) ?? item.name ?? "", spec: item.flags.wildpath.testOffer})),
   ...(bearer?.getTestOffers?.(context) ?? []).filter(({spec}) => !spec.requires || evaluatePredicate(spec.requires, requiresContext(bearer)).ok)];
 }
+
+/** What an Item's test offer's predicate sees: the roll, and its bearer's conditions as a `TestOffer` rule's does (getTestOffers). */
+const offerContext = (bearer, context) => ({actor: bearer, actorSystem: bearer?.system ?? null, conditions: [...(bearer?.statuses ?? [])], ...context});
 
 /**
  * The ways a test offer can be paid now, `{uses, times, plan}`: `amount` uses of its `pool` (and the Reaction, `reacts`),
@@ -3079,7 +3098,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
       if ( (foe || spec.side || spec.seen) && !spec.unseen && !relation(token, to).sees ) continue;
       // Countercharm answers only saves against its conditions; Flash of Genius any check or save.
       if ( spec.against && !spec.against.some(condition => conditions.has(condition)) ) continue;
-      if ( spec.predicate && !evaluatePredicate(spec.predicate, context).ok ) continue;
+      if ( spec.predicate && !evaluatePredicate(spec.predicate, offerContext(bearer, context)).ok ) continue;
       // Only a save's stage turns a failure into a success. A foe's roll loses dice, is rerolled or loses its critical.
       if ( spec.succeed && (test !== "save") ) continue;
       if ( foe && !(spec.faces || spec.reroll || spec.uncritical || spec.spend || spec.addAbility || (spec.add != null)) ) continue;
@@ -3240,7 +3259,7 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
   // Its sources too, so a reroll with a mode of its own (Countercharm's Advantage) cancels source for source.
   if ( modes.length ) (save.rollModeSourcesByTarget ??= {})[key] = modes;
   // Its own save bonus (Modifiers on save.<ability> and save).
-  const bonus = resolveActorSaveStatistic(targetActor, ability);
+  const bonus = resolveActorSaveStatistic(targetActor, ability, [], saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game}).context);
   const covered = (ability === "agility") ? COVER_BONUS[cover] : 0;
   save.modifiersByTarget ??= {};
   if ( bonus || covered ) save.modifiersByTarget[key] = (bonus?.totalModifier ?? 0) + covered;
@@ -3314,7 +3333,7 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
     if ( forced.includes("automatic-success") ) return 1;
     if ( forced.includes("automatic-failure") ) return 0;
     const modes = saveRollModesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game}).map(entry => entry?.mode ?? entry);
-    const bonus = resolveActorSaveStatistic(targetActor, ability);
+    const bonus = resolveActorSaveStatistic(targetActor, ability, [], saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game}).context);
     // A total floor at or above the DC can't fail (Indomitable Might).
     if ( Number(bonus?.totalMinimum) >= dc ) return 1;
     const modifier = (bonus?.totalModifier ?? 0) + ((ability === "agility") ? (COVER_BONUS[cover] ?? 0) : 0);
@@ -3428,7 +3447,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   if ( !Number.isFinite(dc) ) return [];
   return entries.map(({token, actor: target}) => {
     const rollMode = combineRollModes(saveRollModesFor({targetActor: target, actor, definition, ability, token, sourceToken, game}));
-    const statistic = resolveActorSaveStatistic(target, ability);
+    const statistic = resolveActorSaveStatistic(target, ability, [], saveContext(definition, ability, token, {saver: target, source: actor, sourceToken, game}).context);
     const modifier = (statistic?.totalModifier ?? 0) + ((ability === "agility")
       ? (COVER_BONUS[actionCover({definition, sourceToken, targetToken: token, item: action})] ?? 0) : 0);
     const forced = saveRollOutcomesFor({targetActor: target, actor, definition, ability, token, sourceToken, game}).map(outcome => outcome.outcome);

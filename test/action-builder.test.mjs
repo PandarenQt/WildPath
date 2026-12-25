@@ -619,6 +619,14 @@ test("an effect row: on the user, on a successful save, until something happens,
     repeatOnDamage: true, maxSize: "medium", stack: "separate", endsWhen: "damaged"});
   // A condition's endings are in its metadata, where the engine reads them; only a custom effect adds up.
   assert.deepEqual(changed.effects[1], {...hum.effects[1], metadata: {endsWhen: ["attacks", {when: "acts", actions: {tagsAny: ["cast"]}}]}});
+  // A condition written with its endings at the row's root keeps one place for them once they are changed here.
+  const rooted = {...hum, effects: [{id: "c", type: "condition", conditionId: "prone", endsWhen: "attacked"}]};
+  assert.deepEqual(definitionToBuilder(rooted).effects[0].endsWhen, ["attacked"]);
+  const [moved] = built(rooted, {effects: {0: {endsWhen: ["damaged"]}}}).effects;
+  assert.deepEqual([moved.endsWhen, moved.metadata.endsWhen], [undefined, "damaged"]);
+  // Endings written in both places all count, so all are shown.
+  assert.deepEqual(definitionToBuilder({...hum, effects: [{...rooted.effects[0], metadata: {endsWhen: "damaged"}}]}).effects[0].endsWhen.toSorted(),
+    ["attacked", "damaged"]);
   const cleared = built(changed, {effects: {0: {onUser: false, onSuccessfulSave: false, endsWhen: [], maxSize: "", separate: false, repeatOnDamage: false, tags: ""},
     1: {endsWhen: []}}});
   assert.deepEqual(cleared.effects, [{id: "effect-1", type: "effect", name: "Humming", duration: {value: 1, units: "minutes"}, ruleElements: []}, hum.effects[1]]);

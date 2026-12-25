@@ -112,7 +112,7 @@ function endingKeys(endsWhen) {
     const keys = (endsWhen == null ? [] : [endsWhen].flat()).map(ending => EFFECT_ENDINGS.find(key => same(endingOf(key), ending)) ?? null);
     return keys.includes(null) ? null : EFFECT_ENDINGS.filter(key => keys.includes(key));
 }
-const endingsOf = (effect) => effect.endsWhen ?? effect.metadata?.endsWhen;
+const endingsOf = (effect) => [effect.endsWhen ?? [], effect.metadata?.endsWhen ?? []].flat();
 /** The tags of the Actions whose area ends a lasting area it reaches; null when it says more ("leaves", only some fields). */
 function reachedTags(entries) {
     const list = Array.isArray(entries) ? entries : [];
@@ -1168,8 +1168,10 @@ const WRITERS = {
                 const endsWhen = endings.length > 1 ? endings : (endings[0] ?? null);
                 // Only a custom effect has endings of its own; a condition's are in its metadata.
                 const own = (effect.type === "effect") && (effect.metadata?.endsWhen == null);
-                if (!own)
+                if (!own) {
+                    delete effect.endsWhen;
                     setMetadata("endsWhen", endsWhen);
+                }
                 else if (endsWhen)
                     effect.endsWhen = endsWhen;
                 else

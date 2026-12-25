@@ -489,10 +489,12 @@ export function summonRulesFromRuleElements(owners=[], context={}) {
  * Modifiers add up to the largest size (the bigger bonus of an ally aura, the bigger penalty of an enemy one); on a tie,
  * the lowest bearer Token id, so every client keeps the same one. Copies whose rules read `source.bearerTokenId` are
  * each bearer's own.
+ * An ExtraDamage counts by its average.
  */
 export function bestAuraCopies(owners=[]) {
-  const total = owner => Math.abs((owner.ruleElements ?? []).reduce((sum, rule) => sum
-    + (((rule?.type === "Modifier") && Number.isFinite(Number(rule.data?.value))) ? Number(rule.data.value) : 0), 0));
+  const size = rule => Number((rule?.type === "Modifier") ? rule.data?.value : ((rule?.type === "ExtraDamage")
+    ? evaluateValueExpression(rule.data?.expression ?? rule.data?.valueExpression, {diceMode: "average"}).value : 0)) || 0;
+  const total = owner => Math.abs((owner.ruleElements ?? []).reduce((sum, rule) => sum + size(rule), 0));
   const best = new Map();
   for ( const owner of owners ) {
     // Copies whose rules read their bearer (Rage of the Wilds' Wolf: its bearer's allies) grant different attackers, so
@@ -1168,7 +1170,7 @@ function auraRuleElement(ruleElement, context={}) {
   if ( invalid ) return invalid;
   // Its bonuses are its bearer's (Aura of Protection: the paladin's Charisma modifier), worked out here, not by whoever
   // stands in it.
-  const granted = ruleElements.map(nested => modifierWorkedOut(nested, context));
+  const granted = ruleElements.map(nested => nestedWorkedOut(nested, context));
   return success({
     // `bearerOnly`: its rules are its bearer's alone, while another creature it `affects` stands within its radius (Steadfast).
     auras: [{id: data.id ?? ruleElement.id, radius, affects, ruleElements: granted, ...(data.bearerOnly === true ? {bearerOnly: true} : {}),
@@ -1406,6 +1408,23 @@ function modifierWorkedOut(nested, context) {
   return {...clonePlain(nested), data: {...rest, value: value.value}};
 }
 
+/** A nested rule with its giver's numbers: a Modifier's value, and all but the dice of an ExtraDamage's expression. */
+function nestedWorkedOut(nested, context) {
+  const rule = modifierWorkedOut(nested, context);
+  if ( normalizeRuleElementType(rule.type) !== RULE_ELEMENT_TYPES.EXTRA_DAMAGE ) return rule;
+  const key = rule.data?.expression ? "expression" : "valueExpression";
+  return rule.data?.[key] ? {...rule, data: {...rule.data, [key]: numbersWritten(selectTableRows(rule.data[key], context), context)}} : rule;
+}
+
+/** `expression` with each part `context`'s creature can work out now written in as its number, its dice left to roll. */
+function numbersWritten(expression, context) {
+  if ( !expression || (typeof expression !== "object") ) return expression;
+  if ( Array.isArray(expression) ) return expression.map(entry => numbersWritten(entry, context));
+  const worked = evaluateValueExpression(expression, context);
+  if ( worked.ok ) return {type: "constant", value: worked.value};
+  return Object.fromEntries(Object.entries(expression).map(([key, value]) => [key, numbersWritten(value, context)]));
+}
+
 /**
  * What its creature's summons gain (`{rules: [RuleElement, ...]}`): each creature an Action of its creature summons reads
  * `rules` as its own while it stays (Actor#summonOwners). Its predicate is judged with the summoner as `actor` and the
@@ -1418,10 +1437,7 @@ function summonRulesRuleElement(ruleElement, context={}) {
   if ( !Array.isArray(rules) || !rules.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A SummonRules RuleElement requires rules.");
   const invalid = nestedRulesInvalid(rules, "SummonRules");
   if ( invalid ) return invalid;
-  const granted = rules.map(nested => {
-    const rule = modifierWorkedOut(nested, context);
-    return rule.data?.expression ? {...rule, data: {...rule.data, expression: selectTableRows(rule.data.expression, context)}} : rule;
-  });
+  const granted = rules.map(nested => nestedWorkedOut(nested, context));
   return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
 }
 

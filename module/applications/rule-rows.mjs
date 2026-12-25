@@ -1,5 +1,5 @@
-import {ARMOR_CLASS_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
-  TARGET_KINDS, TARGET_PREDICATES, WHILE_PREDICATES, ruleDomains,
+import {ARMOR_CLASS_KINDS, AURA_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+  WHILE_PREDICATES, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
@@ -75,8 +75,6 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
   const conditions = {"": "WILDPATH.RULES.While.Always",
     ...Object.fromEntries(Object.keys(WHILE_PREDICATES).map(key => [key, key.startsWith("@target:") ? targetLabel(key.slice("@target:".length))
       : `WILDPATH.RULES.While.${key.slice(1)}`])), ...conditionNames};
-  // What the target is: only a rule judged on an attack or its damage sees one.
-  const untargeted = Object.fromEntries(Object.entries(conditions).filter(([key]) => !(key in TARGET_PREDICATES)));
   /** What a trigger row shows beside its fields: the choices its moment has, and its Action's rows. */
   const triggerView = (row, name, key, at) => {
     const moment = TRIGGER_MOMENTS[row.when];
@@ -109,9 +107,8 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
     };
   };
   const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
-  // An aura grants none of these (each is read from a creature's own owners), so its rules can't be one.
-  const {aura: _aura, forbid: _forbid, trigger: _trigger, light: _light, cap: _cap, armorClass: _armorClass, rollOutcome: _rollOutcome,
-    unaffected: _unaffected, allow: _allow, testOffer: _offer, proficiency: _proficiency, ...nestedKinds} = kinds;
+  // Every other kind is read from a creature's own owners, so an aura's rules can't be one.
+  const nestedKinds = options(AURA_KINDS, "WILDPATH.RULES.Kind.");
   const view = (list, namePrefix, fieldPrefix, path, inAura=false) => list.map((row, index) => {
     const name = `${namePrefix}.${index}`;
     const key = `${fieldPrefix}.${index}`;
@@ -136,10 +133,13 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       capChoices: row.kind === "cap" ? CAP_RESOURCES.map(id => ({id, label: `WILDPATH.RULES.Cap.${id}`, on: row.caps[id]})) : [],
       o: ROLL_OUTCOMES[row.outcome] ?? {}, canForce: row.outcome === "damage-types",
       hasAppliesTo: ["bonus", "rollMode", "extraDamage", "proficiency"].includes(row.kind) || ((row.kind === "rollOutcome") && !row.outcomeReadOnly),
-      appliesToChoices: row.kind === "rollOutcome" ? Object.fromEntries(ruleDomains(row.kind, abilities, row.outcome)
+      // One stored that an aura does not reach stays its choice: a select without it would post its first.
+      appliesToChoices: ((row.kind === "rollOutcome") || inAura) ? Object.fromEntries([...new Set([
+        ...ruleDomains(row.kind, abilities, row.outcome, {inAura}), ...(row.appliesTo ? [row.appliesTo] : [])])]
         .map(domain => [domain, domainLabel(domain)])) : (domains[row.kind] ?? {}),
       // An effect's own status (a feature's "raging") is no condition listed.
-      whileChoices: keep((TARGET_KINDS.includes(row.kind) || (row.while in TARGET_PREDICATES)) ? conditions : untargeted, row.while),
+      whileChoices: keep(Object.fromEntries(Object.entries(conditions).filter(([key]) => !(key in WHILE_PREDICATES) || row.whiles.includes(key) || (key === row.while))),
+        row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
         offerAmount: errorText[`${key}.offerAmount`], offerNatural: errorText[`${key}.offerNatural`],
         outcomeNumber: errorText[`${key}.outcomeNumber`],

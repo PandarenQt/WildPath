@@ -13,7 +13,7 @@ import {deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {alliedTokens} from "./foundry-v14-auras.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
 import {conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules} from "../helpers/effect-sources.mjs";
-import {bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
+import {bindOwn, bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {replacedCosts} from "../helpers/action-configuration.mjs";
 import {isUnprepared} from "../helpers/spellcasting.mjs";
@@ -261,7 +261,7 @@ export function effectReactionItems(actor: ActorLike, {fromUuidSync = (globalThi
         const related = {actor, related: {giver}};
         const judge = evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean};
         if ( giverItem && !judge({related: {creature: "giver", predicate: {hasFeature: giverItem}}}, related).ok ) return [];
-        for ( const key of ["triggerPredicate", "eventPredicate"] ) {
+        for ( const key of ["triggerPredicate", "eventPredicate", "predicate"] ) {
           if ( data[key] ) data[key] = (bindRelated as (predicate: unknown, context: Data) => unknown)(data[key], related);
         }
         // Its giver's DC worked out now, and its effect's level (effectActionDefinition); none without a giver to read.
@@ -397,9 +397,12 @@ function tokenReactions(token: TokenLike, {avoidedModes = [], scene}: {avoidedMo
         const spec = pickAround(definition.definition);
         const gate = spec ? {key: `${token.id}-${item.id}-${String(element.id ?? "trigger")}${data.eachAction ? `-${actionItem!.id}` : ""}`
           .replace(/\./g, "_"), spec} : null;
-        // A `related` part (its creature's summoner) judged now: the event's context does not name its creature.
-        const ownPredicate = (bindRelated as (predicate: unknown, context: Data) => Data | null)(
-          data.triggerPredicate ?? data.eventPredicate ?? null, {actor, owner: item});
+        // A `related` part (its creature's summoner) and one on its creature itself (`hasCondition`) judged now: the event's
+        // context does not name its creature. `predicate` is a Trigger's condition here as on an automation's.
+        const ownPredicate = (bindOwn as (predicate: unknown, context: Data) => Data | null)(
+          (bindRelated as (predicate: unknown, context: Data) => Data | null)(
+            data.triggerPredicate ?? data.eventPredicate ?? data.predicate ?? null, {actor, owner: item}),
+          {actor, actorSystem: actor.system, conditions: [...(actor.statuses ?? [])]});
         // `besideOpportunity`: offered when the mover enters its own Action's reach (Reactive Strike's glaive watches 10 ft
         // where its dagger Opportunity Attack watches 5), judged on the step's distances, not the shared observer's reach.
         const own = ((data.besideOpportunity === true) && scene) ? reachFields(definition.definition, scene) : null;

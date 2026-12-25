@@ -549,6 +549,22 @@ test("the creature type of an event's source (sourceType): Holy Aura's ward answ
   assert.equal(services.reactions.context({event: {targets: []}}).sourceType, null, "no source");
 });
 
+test("a reaction reads data.predicate as its condition too, its own creature's part judged on that creature", () => {
+  const event = {equals: {path: "event.data.loud", value: true}};
+  const echo = {id: "echo", type: "action", system: {active: true, definition: {schemaVersion: 1, id: "action:echo", label: "Echo",
+    costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1}},
+  ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", targetTokenId: "{self}"}, predicate: {all: [{hasCondition: "ringing"}, event]}}}]}};
+  const predicateOf = statuses => {
+    const bard = token("bard", 1, [echo]);
+    bard.actor.statuses = new Set(statuses);
+    return createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [bard]}, token: bard})
+      .reactions.triggers.find(entry => entry.id === "reaction:bard:echo:reaction").predicate;
+  };
+  assert.deepEqual(predicateOf(["ringing"]), {all: [{all: []}, event]});
+  assert.deepEqual(predicateOf([]), {all: [{any: []}, event]}, "never offered without its condition");
+});
+
 test("a redirect to a creature it picks is offered only while one qualifies, with its limits on side and size (Q47)", async () => {
   const at = (id, disposition, x, {size="medium", statuses=[], hidden=false, items=[]}={}) => ({...token(id, disposition, items), x, y: 0,
     width: 1, height: 1, elevation: 0, hidden, actor: {...token(id, disposition, items).actor, statuses: new Set(statuses),

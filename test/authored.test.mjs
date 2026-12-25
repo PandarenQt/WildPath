@@ -234,35 +234,27 @@ test("the check tells what does nothing, what is there twice and what is still b
   const near = {atMost: {path: "toSource.{self}.distance", value: 5}}, poisoned = {hasCondition: "poisoned"};
   const reduce = match => reaction("damage.applied", {match, action: {range: {type: "self"}, targeting: {type: "self"}, rider: {reduceDamage: {dice: dice(1, 6)}}}});
   const others = ["acid", "bludgeoning", "cold", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"].map(type => `damage:${type}`);
-  const area = persistence => use({range: {type: "point", distance: {value: 30, unit: "ft"}}, targeting: {type: "area"}, area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence}});
   const summons = (range, targeting) => use({range, targeting, ends: {summons: true, fromSource: true}});
   const spend = (requires, min=1) => ({pools: [{maximum: 5}], ...use({range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "healing-1", expression: {type: "constant", value: 1}}], ...(requires ? {requires} : {}),
     configuration: [{id: "charges", type: "number", label: "Charges", min, max: 5, effects: [{type: "spendAmount", resourceId: "@{item}", componentIds: ["healing-1"], collection: "healing"}]}]})});
-  const undead = {equals: {path: "attack.targetType", value: "undead"}}, sunny = {equals: {path: "inSunlight", value: true}};
-  const aura = domain => rule("Aura", {radius: 10, affects: "allies", ruleElements: [{type: "Modifier", data: {domains: [domain], value: 1}}]});
+  const far = {atLeast: {path: "attack.distance", value: 30}}, wet = {equals: {path: "environment.water", value: true}}, sunny = {equals: {path: "inSunlight", value: true}};
   const automatic = data => rule("Trigger", {event: "turn.started", action: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(1, 4)}]}, ...data});
   const mending = type => use({range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "mend", expression: dice(1, 4)}],
     configuration: [{id: "how", type: "option", label: "How", required: true, options: [{id: "mend", label: "Mend", value: "mend"}, {id: "rest", label: "Rest", value: "rest"}], effects: [{type, effectIds: ["mend"]}]}]});
   const bound = definition => use({...ward, ...definition, configuration: [{id: "charges", type: "number", label: "Charges", min: 1, max: 3, effects: [{type: "bindChoice"}]}]});
   const chosen = type => use({...ward, damage: [{id: "orb", expression: dice(3, 8), damageType: "acid"}], configuration: [{id: "element", type: "damage-type", label: "Element", required: true,
     options: [{id: "acid", label: "Acid", value: "acid"}, {id: "cold", label: "Cold", value: "cold"}], effects: [{type, componentIds: ["orb"], damageTypeChoiceId: "element"}]}]});
-  const condition = extra => use({...ward, effects: [{type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure", ...extra}]});
   for ( const [wrong, pattern, right] of [
-    [reaction("attack.hit", {predicate: near}), /data\.triggerPredicate/, reaction("attack.hit", {triggerPredicate: near})],
-    [condition({endsWhen: "damaged"}), /metadata\.endsWhen/, condition({metadata: {endsWhen: "damaged"}})],
-    [rule("GrantLight", {bright: 10, dim: 20}, poisoned), /without its creature's conditions/, rule("GrantSense", {sense: "darkvision", range: 60}, poisoned)],
-    [rule("RollMode", {domains: ["attack.weapon"], mode: "advantage"}), /no roll reads Advantage/, rule("RollMode", {domains: ["attack.melee"], mode: "advantage"})],
-    [rule("RollMode", {domains: ["attacked"], mode: "disadvantage"}, {tagsAny: ["ranged"]}), /not judged with these tags/, rule("RollMode", {domains: ["attacked.ranged"], mode: "disadvantage"})],
-    [area({duration: {unit: "round", value: dice(1, 4)}}), /duration can't be dice/, area({duration: {unit: "round", value: 10}})],
+    [reaction("attack.hit", {predicate: near, triggerPredicate: near}), /only the first/, reaction("attack.hit", {predicate: near})],
+    [rule("Suppress", {actions: {tagsAny: ["spell"]}}, poisoned), /without its creature's conditions/, rule("GrantLight", {bright: 10, dim: 20}, poisoned)],
+    [rule("RollMode", {domains: ["attack"], mode: "advantage"}, {tagsAny: ["weapon"]}), /no attack has these tags/, rule("RollMode", {domains: ["attack.weapon"], mode: "advantage"}, {tagsAny: ["ranged"]})],
     [chosen("substitute-damage-type"), /another type is ignored/, chosen("replaceDamageType")],
-    [summons({type: "self"}, {type: "self"}), /ends\.summons/, summons({type: "special"}, {type: "single", count: 1})],
+    [summons({type: "self"}, {type: "none"}), /ends\.summons/, summons({type: "special"}, {type: "single", count: 1})],
     [spend(), /poolLeft/, spend({poolLeft: "@{item}"})],
-    [rule("Modifier", {domains: ["damage"], value: 2}, undead), /without this fact of the roll/, rule("ExtraDamage", {domains: ["damage"], expression: {type: "constant", value: 2}}, undead)],
-    [rule("ExtraDamage", {domains: ["damage"], expression: dice(1, 4)}, sunny), /without this fact/, rule("RollMode", {domains: ["attack"], mode: "advantage"}, sunny)],
-    [rule("Modifier", {domains: ["save"], value: 1}, {tagsAny: ["spell"]}), /sees no tags/, rule("RollMode", {domains: ["save"], mode: "advantage"}, {tagsAny: ["spell"]})],
-    [rule("Modifier", {domains: ["damage"], value: 1}, {tagsAny: ["weapon"]}), /not tagged weapon here/, rule("Modifier", {domains: ["damage.weapon"], value: 1}, {tagsAny: ["melee"]})],
-    [rule("Modifier", {domains: ["damage"], valueExpression: dice(1, 4)}), /dice are only rolled/, rule("Modifier", {domains: ["attack", "save"], valueExpression: dice(1, 4)})],
-    [aura("speed"), /what its creature has prepared/, aura("save")],
+    [rule("Modifier", {domains: ["defense.ac"], value: 2}, far), /without this fact of the roll/, rule("Modifier", {domains: ["damage"], value: 2}, far)],
+    [rule("Modifier", {domains: ["check"], value: 1}, wet), /without this fact/, rule("ExtraDamage", {domains: ["damage"], expression: dice(1, 4)}, sunny)],
+    [rule("Modifier", {domains: ["check"], value: 1}, {tagsAny: ["spell"]}), /sees no tags/, rule("Modifier", {domains: ["save"], value: 1}, {tagsAny: ["spell"]})],
+    [rule("Modifier", {domains: ["damage"], value: 1}, {tagsAny: ["weapon"]}), /no attack has these tags/, rule("Modifier", {domains: ["damage.weapon"], value: 1}, {tagsAny: ["melee"]})],
     [automatic({match: {sourceTokenId: "{self}"}}), /does not know \{self\}/, automatic({})],
     [automatic({match: {phase: "interrupt"}}), /no phase/, automatic({match: {phase: "after"}})],
     [mending("keepEffect"), /healing it names/, mending("scaleHealing")],

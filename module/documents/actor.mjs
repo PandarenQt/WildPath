@@ -315,9 +315,10 @@ export default class WildPathActor extends Actor {
   getDamageProfile({token=null}={}) {
     // What its rules' predicates see: its conditions (Starry Form's Resistances), the light its Token stands in (a
     // shadow dragon's Living Shadow, outside Bright Light) and its place (`environment`): the Token its caller names,
-    // else its own (an unlinked one's), else one on the viewed Scene.
+    // else its own (an unlinked one's), else one on the viewed Scene. The auras around it count too: a profile is read as
+    // damage lands, never while preparing.
     token ??= this.token ?? this.getActiveTokens?.()[0]?.document ?? null;
-    const profile = damageProfileFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])],
+    const profile = damageProfileFromRuleElements([...grantOwners(this), ...this.auraOwners()], {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])],
       ...(token ? {...sunlightContext(token), ...environmentContext(token)} : {})});
     // A vehicle's Damage Threshold, kept with its Hit Points.
     const damageThreshold = Number(this.system?.resources?.health?.damageThreshold) || 0;
@@ -343,7 +344,8 @@ export default class WildPathActor extends Actor {
    * `domains` (`ExtraDamage`). Predicates see the roll's tags and the creature's conditions.
    */
   getExtraDamage(domains, {item=null, tags=[], context={}}={}) {
-    const owners = grantOwners(this);
+    // The auras around it too, as its roll modes.
+    const owners = [...grantOwners(this), ...this.auraOwners()];
     if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
     // An effect's whose dice are its giver's (`metadata.fromSource`: Inspiring Help's by its sidekick's level), as that
     // creature works them out, the way its added die is (withAddedDice).
@@ -535,9 +537,13 @@ export default class WildPathActor extends Actor {
       conditions: [...(this.statuses ?? [])]});
   }
 
-  /** The changes this creature's features, gear and effects make to its ability scores (`AbilityScore`). */
+  /**
+   * The changes this creature's features, gear and effects make to its ability scores (`AbilityScore`). They see its
+   * conditions, which Foundry collects from its effects before its scores are worked out, once per preparation: a score
+   * never changes the conditions it was read with, so none can loop.
+   */
   getAbilityScoreChanges() {
-    return abilityScoreChangesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system});
+    return abilityScoreChangesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
   }
 
   /** The Speeds this creature's grants give (`GrantMovement`), as `{mode, distance}`. */
@@ -554,12 +560,12 @@ export default class WildPathActor extends Actor {
 
   /** The light this creature's grants shed (`GrantLight`): `{bright, dim, angle}`. */
   getGrantedLights() {
-    return grantedLightsFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system});
+    return grantedLightsFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
   }
 
   /** The languages its grants give (`GrantLanguage`): Telepathy's range, Tongues', Comprehend Languages'. */
   getGrantedLanguages() {
-    return grantedLanguagesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system});
+    return grantedLanguagesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
   }
 
   /** The resources this creature's grants give (`GrantResource`); each backs its pool of the same id. */
@@ -576,7 +582,8 @@ export default class WildPathActor extends Actor {
     // One feature's grant on each of its Actions (Monk's Focus: Flurry of Blows, Patient Defense, Step of the Wind) is
     // one pool, not three: identical grants (the same rule id for the same pool) count once.
     const seen = new Set();
-    return grantedResourcesFromRuleElements([...grantOwners(this), ...actions], {actor: this, actorSystem: this.system})
+    // Its conditions too: a pool it has only while raging keeps its uses while it is not, with no maximum of its own then.
+    return grantedResourcesFromRuleElements([...grantOwners(this), ...actions], {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]})
       .filter(grant => {
         const key = grant.ruleId ? `${grant.ruleId}:${grant.id}` : null;
         if ( !key ) return true;
@@ -611,7 +618,7 @@ export default class WildPathActor extends Actor {
   rolledGrants() {
     const held = [...(this.items ?? [])].map(item => ({ruleElements: (item.system?.ruleElements ?? [])
       .filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource"), source: documentRuleElementSource(item, "item")}));
-    return [...this.getGrantedResources(), ...grantedResourcesFromRuleElements(held, {actor: this, actorSystem: this.system})]
+    return [...this.getGrantedResources(), ...grantedResourcesFromRuleElements(held, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]})]
       .filter(grant => grant.roll);
   }
 
@@ -1236,9 +1243,11 @@ export default class WildPathActor extends Actor {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
-    const statistic = save ? resolveActorSaveStatistic(this, save) : resolveActorCheckStatistic(this, {ability: used, skill});
+    const stands = token ?? this.token ?? this.getActiveTokens?.()[0]?.document ?? null;
+    const place = stands ? {...sunlightContext(stands), ...environmentContext(stands)} : {};
+    const statistic = save ? resolveActorSaveStatistic(this, save, [], place) : resolveActorCheckStatistic(this, {ability: used, skill});
     const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill});
-    const modes = [...this.getRollModes(domains, {context: save ? {} : {check: {ability: used, skill}}}),
+    const modes = [...this.getRollModes(domains, {context: {...place, ...(save ? {} : {check: {ability: used, skill}})}}),
       ...(extraMode ? [extraMode] : [])];
     const rollMode = combineRollModes(modes);
     const bonus = (statistic?.dice ?? []).filter(die => (Number(die?.number) > 0) && (Number(die?.faces) > 0));

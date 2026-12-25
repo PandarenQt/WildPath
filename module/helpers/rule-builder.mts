@@ -7,6 +7,7 @@
  */
 import {formatFormula, parseFormula} from "./formula.mjs";
 import {withEventNumbers} from "./value-expressions.mjs";
+import {modifierDice} from "./modifiers.mjs";
 import {WILDPATH} from "../config.mjs";
 import {DEFAULT_RULE_ELEMENT_REGISTRY, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition}
   from "./rule-elements.mjs";
@@ -24,8 +25,9 @@ const TYPE_OF_KIND: Record<string, string> = {bonus: "Modifier", rollMode: "Roll
   proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer"};
 const KIND_OF_TYPE: Record<string, string> = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 
-/** The kinds a row can be; an aura's own rules can be any but another aura, a trigger or a change to a roll. */
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
+/** The kinds an aura passes on to the creatures in it: only these are read from the auras around a creature (auraOwners). */
+export const AURA_KINDS = Object.freeze(["bonus", "rollMode", "resistance", "immunity", "vulnerability", "conditionImmunity", "extraDamage"]);
 export const DAMAGE_DOMAINS = Object.freeze(["damage", "damage.melee", "damage.ranged", "damage.weapon", "damage.spell"]);
 export const MOVEMENT_MODES = Object.freeze(["walk", "fly", "swim", "climb", "burrow"]);
 
@@ -58,8 +60,15 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "d20" | reado
   "no-advantage": {on: ["attacked"]}
 });
 
-/** What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`. */
-export function ruleDomains(kind: string, abilities: readonly string[] = [], outcome = ""): string[] {
+/** Statistics worked out while a creature is prepared, before the auras around it are read. */
+const prepared = (domain: string) => /^(resources|speed)(\.|$)/.test(domain);
+
+/**
+ * What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`, and one
+ * inside an aura (`inAura`) has only those an aura reaches.
+ */
+export function ruleDomains(kind: string, abilities: readonly string[] = [], outcome = "", {inAura=false}: {inAura?: boolean}={}): string[] {
+  if ( inAura ) return ruleDomains(kind, abilities, outcome).filter(domain => !prepared(domain));
   if ( kind === "rollOutcome" ) {
     const on = ROLL_OUTCOMES[outcome]?.on ?? [];
     if ( typeof on !== "string" ) return [...on];
@@ -128,6 +137,32 @@ export const WHILE_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
   "@unarmored": {wearing: {armor: false}},
   ...TARGET_PREDICATES
 });
+const LIGHT_WHILES = ["@inSunlight", "@inBrightLight"];
+const ATTACK_WHILES = ["@magical", "@melee", "@ranged", "@allyNearTarget", ...LIGHT_WHILES];
+
+/**
+ * The WHILE_PREDICATES a rule of `kind` can ever see hold on `domain` (a `testOffer`'s test): what its readers put in the
+ * context. Its creature's conditions and gear (`@unarmored`) are always seen. A domain no row offers is not judged.
+ */
+export function readableWhiles(kind: string, domain = ""): readonly string[] {
+  const own = ["@unarmored"];
+  const family = domain.split(".")[0]!;
+  if ( ["resistance", "immunity", "vulnerability"].includes(kind) ) return [...LIGHT_WHILES, ...own];
+  if ( !["bonus", "rollMode", "extraDamage", "rollOutcome", "testOffer"].includes(kind) ) return own;
+  // A melee attack is never a ranged one.
+  const never = domain.endsWith(".melee") ? "@ranged" : (domain.endsWith(".ranged") ? "@melee" : "");
+  // The enemies counted are the attacker's, so a rule on attacks against its creature is not offered them.
+  const targets = TARGET_KINDS.includes(kind) ? Object.keys(TARGET_PREDICATES).filter(key => (family !== "attacked") || (key !== "@enemiesNear")) : [];
+  if ( ["attack", "attacked", "damage"].includes(family) ) return [...ATTACK_WHILES.filter(key => key !== never), ...targets, ...own];
+  if ( family === "save" ) return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
+  if ( ["check", "initiative"].includes(family) ) return (kind === "rollMode") ? [...LIGHT_WHILES, ...own] : own;
+  return ["defense", "resources", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+}
+/** Those of a stored rule: seen on any of its domains (or an offer's tests). */
+function whilesOf(kind: string, data: Data): readonly string[] {
+  const domains: string[] = [].concat((kind === "testOffer" ? data.tests : (data.domains ?? data.domain ?? data.selector)) ?? []);
+  return Object.keys(WHILE_PREDICATES).filter(key => (domains.length ? domains : [""]).some(domain => readableWhiles(kind, domain).includes(key)));
+}
 const whileOf = (predicate: Data | null) => (predicate ? (Object.entries(WHILE_PREDICATES)
   .find(([, known]) => JSON.stringify(known) === JSON.stringify(predicate))?.[0] ?? null) : null);
 
@@ -261,6 +296,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     rules: kind === "aura" ? (Array.isArray(data.ruleElements) ? data.ruleElements : []).map((nested: Data) => ruleToRow(nested, abilities)) : [],
     while: onlyCondition ? predicate.hasCondition : (named ?? ""),
     whileReadOnly: Boolean(predicate) && !onlyCondition && !named,
+    whiles: whilesOf(kind, data),
     ...(kind === "testOffer" ? offerFields(data) : {}),
     ...trigger
   };
@@ -737,7 +773,7 @@ const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "creature.dropp
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's
  * own handler refuses (a Modifier without domains), tried without its predicate.
  */
-export function ruleIssues(ruleElements: unknown): Array<{index: number; text: string}> {
+export function ruleIssues(ruleElements: unknown): Array<{index: number; text: string; key?: string}> {
   if ( !Array.isArray(ruleElements) ) return [{index: -1, text: "RuleElements must be a list."}];
   return ruleElements.flatMap((rule: Data, index) => {
     const validation = validateRuleElementDefinition(rule, {index}) as {ok: boolean; reason?: string; code?: string; ruleElement: Data};
@@ -752,16 +788,52 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
         return [{index, text: "Regaining Hit Points and Temporary Hit Points can only be limited to 0 (none at all)."}];
       }
     }
+    const unread = unreadIssue(rule, validation.ruleElement);
+    if ( unread ) return [{index, ...unread}];
     if ( type === "Trigger" ) {
       // Its Action's own "damage" (not one a rule it gives answers): an event telling none would leave the Action unresolved.
       const {action, event, eventType} = validation.ruleElement.data;
-      return (action && !DAMAGE_EVENTS.has(event ?? eventType) && (withEventNumbers(action, {data: {damage: 0}}) !== action))
-        ? [{index, text: "\"damage\" is known only when damage is dealt or taken, or a creature drops to 0 Hit Points."}] : [];
+      if ( action && !DAMAGE_EVENTS.has(event ?? eventType) && (withEventNumbers(action, {data: {damage: 0}}) !== action) )
+        return [{index, text: "\"damage\" is known only when damage is dealt or taken, or a creature drops to 0 Hit Points."}];
     }
     if ( !CONTEXT_FREE.has(type) ) return [];
     const {predicate: _predicate, ...unconditional} = rule;
     const result = evaluateRuleElement({...unconditional, type: normalizeRuleElementType(rule.type)}, {}, {index}) as {ok: boolean;
       reason?: string; failure?: {reason?: string}};
-    return result.ok ? [] : [{index, text: result.reason ?? result.failure?.reason ?? "Invalid"}];
+    if ( !result.ok ) return [{index, text: result.reason ?? result.failure?.reason ?? "Invalid"}];
+    // An aura's own rules, told of on the aura.
+    return (type === "Aura") ? ruleIssues(validation.ruleElement.data.ruleElements).slice(0, 1).map(issue => ({...issue, index})) : [];
   });
+}
+
+/** Statistics that take a number alone: a die in their Modifier is never rolled. */
+const DICELESS = /^(damage|defense|resources|speed|attacked|proficiency|dc)(\.|$)/;
+
+/** Whether an expression has dice in it that would have to be rolled. */
+const rollsDice = (node: any): boolean => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));
+
+/** What of a valid rule the engine would silently never read, `text` in words and `key` its sheet copy; null when all of it is read. */
+function unreadIssue(rule: Data, {type, data}: Data): {text: string; key: string} | null {
+  const issue = (name: string, text: string) => ({key: `WILDPATH.RULES.Unread.${name}`, text});
+  if ( (type === "Trigger") && rule.predicate ) return issue("TriggerPredicate", "A Trigger's condition goes in its data (data.predicate), not beside it.");
+  const kind = KIND_OF_TYPE[type] ?? "";
+  const named = whileOf(rule.predicate ?? data.predicate ?? null);
+  if ( named && kind && !["trigger", "aura"].includes(kind) && !whilesOf(kind, data).includes(named) ) {
+    return issue("While", "What it applies to never knows its \"while\", so the rule would never count.");
+  }
+  const value = data.valueExpression ?? data.expression ?? data.value;
+  if ( (type === "Modifier") && rollsDice(value) ) {
+    const domains: string[] = [].concat(data.domains ?? data.domain ?? data.selector ?? []);
+    if ( domains.some(domain => /^damage(\.|$)/.test(domain)) ) return issue("DamageDice", "A bonus to damage is a number; dice are extra damage (ExtraDamage).");
+    if ( domains.some(domain => DICELESS.test(domain)) ) return issue("Dice", "This bonus is a number: dice are never rolled for it.");
+    if ( !modifierDice(value) || value.bonus ) return issue("MixedDice", "A bonus is dice alone or a number alone. Write \"1d4 + 2\" as two bonuses.");
+  }
+  if ( type === "Aura" ) for ( const nested of rowsOf(data.ruleElements) ) {
+    const nestedKind = KIND_OF_TYPE[normalizeRuleElementType(nested?.type)] ?? "";
+    const domains: string[] = [].concat(nested?.data?.domains ?? nested?.data?.domain ?? []);
+    if ( !AURA_KINDS.includes(nestedKind) || ((nestedKind === "bonus") && domains.length && domains.every(prepared)) ) {
+      return issue("Aura", "An aura does not pass this rule on. It gives bonuses to rolls and Armor Class, Advantage or Disadvantage, resistances, immunities, vulnerabilities and extra damage.");
+    }
+  }
+  return null;
 }

@@ -176,7 +176,7 @@ export function checkEntry(document, source, entry, known) {
   for ( const word of fresh("tag") ) if ( !tags.has(word) && !ALSO_TAGS.test(word) ) checks.push(`nothing is tagged "${word}"`);
   for ( const kind of Object.keys(said).filter(key => key.startsWith("domain:")) ) for ( const word of fresh(kind) ) {
     const [group, own] = word.split("."), like = have(kind);
-    const each = (["save", "check"].includes(group) && (ABILITIES.includes(own) || Object.hasOwn(WILDPATH.SKILLS, own))) || (group === "damage") || (kind === "domain:Proficiency" && ["save", "tool"].includes(group)) || /^attack(?:ed)?\.(?:melee|ranged)$/.test(word);
+    const each = (["save", "check"].includes(group) && (ABILITIES.includes(own) || Object.hasOwn(WILDPATH.SKILLS, own))) || ["attack", "damage"].includes(group) || (kind === "domain:Proficiency" && ["save", "tool"].includes(group)) || /^attack(?:ed)?\.(?:melee|ranged)$/.test(word);
     if ( !like.has(word) && !each && !ALSO_DOMAINS[kind.slice(7)]?.test(word) ) checks.push(`no SRD ${kind.slice(7)} applies to "${word}"`);
   }
   for ( const word of fresh("event") ) if ( !have("event").has(word) && !ALSO_EVENTS.has(word) ) checks.push(`no SRD Trigger answers "${word}"`);

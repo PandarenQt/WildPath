@@ -90,6 +90,26 @@ test("ends.summons dismisses the targeted summon alone; with fromSource only its
   delete globalThis.ChatMessage;
 });
 
+test("ends.summons used on its user itself dismisses every creature it summoned, and nobody else's", async () => {
+  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const summon = (id, casterUuid) => ({id, uuid: `Scene.s.Token.${id}`, name: id, actor: {uuid: `Actor.${id}`, effects: []},
+    flags: {wildpath: {summon: {casterUuid}}}});
+  const keeper = {id: "keeper", uuid: "Scene.s.Token.keeper", name: "Keeper", actor: {uuid: "Actor.keeper", effects: []}, flags: {}};
+  const tokens = [keeper, summon("lantern", "Actor.keeper"), summon("bell", "Actor.keeper"), summon("wolf", "Actor.druid")];
+  const scene = {tokens: Object.assign(tokens, {get: id => tokens.find(token => token.id === id) ?? null})};
+  keeper.parent = scene;
+  globalThis.ChatMessage = {create: async () => null};
+  const run = async type => {
+    const dismissed = [];
+    await endEffectsOnTargets({state: {actionDefinition: {ends: {summons: true}, targeting: {type}}, source: {tokenRef: keeper.uuid},
+      targets: [{tokenId: "keeper"}]}}, {fromUuid: async () => keeper, game: {scenes: []}, dismissSummon: async (_scene, ids) => dismissed.push(...ids)});
+    return dismissed;
+  };
+  assert.deepEqual(await run("self"), ["lantern", "bell"]);
+  assert.deepEqual(await run("area"), [], "caught in its own area it is no more than a creature nobody summoned");
+  delete globalThis.ChatMessage;
+});
+
 // Gap leftover dismiss-summon-bonus: a summon its text dismisses "as a Bonus Action" with no activity of its own (the
 // SRD's elemental bowls, brazier, censer, stone and gems) brings a Bonus Action that dismisses its user's own summon.
 test("dismissedAsBonusAction: text dismissing a summon as a Bonus Action", () => {

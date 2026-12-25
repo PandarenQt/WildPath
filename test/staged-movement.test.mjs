@@ -225,6 +225,34 @@ test("an Opportunity Attack carries its creature's d20 floor (Trance of Order), 
   assert.deepEqual([request?.expected?.naturalMinimum, request?.definition?.dice?.[0]?.modifiers], [10, ["min10"]]);
 });
 
+test("an Opportunity Attack's critical range, ignored Resistances and its mover's own bonus see the attack, as a declared attack's do", async () => {
+  const f = fixture({decision: "use", auto: false});
+  const [reactor] = f.reactors;
+  const seen = {};
+  reactor.getRollOutcomes = (domains, {context={}}={}) => {
+    if ( domains.includes("attack") ) return (context.tags?.includes("melee") ? [{outcome: "critical-range", threshold: 19}] : []);
+    return (domains.includes("damage") && context.attack?.adjacent) ? [{outcome: "ignore-resistance", damageTypes: ["slashing"]}] : [];
+  };
+  const own = f.mover.getStatistic;
+  f.mover.getStatistic = function(domain, options) {
+    if ( domain === "attacked" ) Object.assign(seen, options);
+    return own.call(this, domain, options);
+  };
+  let input;
+  const rolls = createTestRollProvider({result: {total: 14, natural: 10}});
+  const execute = rolls.execute.bind(rolls);
+  rolls.execute = async request => { input ??= f.record()?.state.metadata.activeChildResolution?.input; return execute(request); };
+  createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
+    promptPorts: [createTestPromptAdapter({queue: [entry => ({decision: "use", candidateId: entry.payload.candidates[0].id})]})],
+    rollProviders: [rolls]}).register();
+  await f.start();
+  assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
+  assert.equal(input.attack.policy.criticalHitThreshold, 19);
+  assert.deepEqual(input.attack.bonusByTarget, {"mover-token": 4});
+  assert.deepEqual(input.durability.adjustments, {ignoresResistance: ["slashing"]});
+  assert.deepEqual([seen.auras, seen.context.attack.opportunity, seen.tags.includes("melee")], [true, true, true]);
+});
+
 test("a ranged reaction attack beside a hostile creature that sees its reactor has close combat's Disadvantage, as an Action's own does", async () => {
   // Every creature's own close-combat rule (documents/actor.mjs), loaded with only the globals importing it needs.
   const saved = {Actor: globalThis.Actor, foundry: globalThis.foundry};

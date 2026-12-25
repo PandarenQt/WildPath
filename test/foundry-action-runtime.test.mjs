@@ -451,6 +451,19 @@ function withConditions(actor, ...ids) {
   return actor;
 }
 
+test("a target's own bonus to attacks against it sees the attack and the auras around it", async () => {
+  const asked = [];
+  await plannedWithConditions(meleeStrikeDefinition(), {sunlit: true, prepareTarget: actor => {
+    const own = actor.getStatistic?.bind(actor);
+    actor.getStatistic = (domain, options={}) => {
+      if ( [domain].flat()[0] === "attacked" ) asked.push(options);
+      return own?.(domain, options) ?? null;
+    };
+  }});
+  assert.deepEqual([asked[0].auras, asked[0].context.attack.adjacent, asked[0].context.inSunlight, asked[0].tags.includes("melee")],
+    [true, true, true, true]);
+});
+
 /** The first roll request an Action asks for, with the target `offset` fields away from the attacker. */
 async function firstRollRequest(definition, options={}) {
   return (await plannedWithConditions(definition, options)).state.rollRequests[0];
@@ -4408,6 +4421,32 @@ test("a lasting area's duration that is a ValueExpression is worked out as it is
   const lost = await cast({type: "class-level", class: "monk"}, 5);
   assert.equal(lost.flags.wildpath.area.persistence.duration, null, "one its caster can't give lasts until ended");
   assert.equal(warn.mock.callCount(), 1, "and the GM is told");
+});
+
+test("a lasting area's dice duration is rolled as it is placed; a closed roll tells the GM and lasts until ended", async t => {
+  const {scene, sourceToken, areas, game} = lastingAreaFixture(t);
+  const warn = t.mock.method(console, "warn", () => {});
+  const [roll, foundryRoll, wildpath] = [globalThis.Roll, globalThis.foundry, game.wildpath];
+  t.after(() => { globalThis.Roll = roll; globalThis.foundry = foundryRoll; game.wildpath = wildpath; });
+  globalThis.Roll = class { static fromData(data) { return data; } };
+  globalThis.foundry = {...foundryRoll, utils: {...foundryRoll?.utils, randomID: () => "die"}};
+  const asked = [];
+  let answer = {total: 3, raw: {foundryRoll: {total: 3}}};
+  game.wildpath = {...wildpath, requestRoll: async request => { asked.push(request.formula); return answer; }};
+  const cast = () => areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 1, y: 0}]},
+    definition: {id: "action:mist", label: "Mist", area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "round",
+      value: {type: "add", terms: [{type: "dice", number: 1, faces: 4}, {type: "constant", value: 1}]}}}}}, sourceTokenId: sourceToken.id,
+    sceneId: scene.id}}, state: {}});
+  assert.deepEqual((await cast()).flags.wildpath.area.persistence.duration, {unit: "round", value: 4});
+  assert.deepEqual([asked, warn.mock.callCount()], [["1d4"], 0]);
+  const upcast = {type: "dice", number: {type: "context", path: "castLevel"}, faces: 4};
+  await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 1, y: 0}]}, definition: {id: "action:fog", label: "Fog",
+    area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "round", value: upcast}}}}, sourceTokenId: sourceToken.id,
+  sceneId: scene.id}}, state: {configuration: {castingLevel: 3}}});
+  assert.equal(asked.at(-1), "3d4", "a die for each level it was cast at");
+  answer = null;
+  assert.equal((await cast()).flags.wildpath.area.persistence.duration, null);
+  assert.equal(warn.mock.callCount(), 1);
 });
 
 test("endWithSource ends only its creature's lasting areas with endsWhen: \"sourceDies\" (S2)", async t => {
