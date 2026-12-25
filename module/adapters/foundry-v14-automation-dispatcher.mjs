@@ -138,7 +138,7 @@ export function playerOf(game, actor) {
  * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`) are the authority's own callers' only: the
  * transport never carries them from a client (multiplayer-authority.md "Authority-only run options").
  */
-export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, logger = globalThis.console }) {
+export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, logger = globalThis.console }) {
     // Several creatures at once (an aura's): one Action, one damage roll for all of them (2024). Or the creatures its
     // controller picks one of (`targetChoice`), each prepared as a target so the one picked rolls its own save.
     const targetRefs = targets?.length ? targets : [target];
@@ -190,7 +190,8 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     }
     // The event it answers (`sourceEvent`): a pick of its target (the pipeline's chosenTarget), a cost or restore worked out
     // from it (costsAtEvent, withResourceRestores).
-    const resolved = sourceEvent ? { ...intended, options: { ...(intended.options ?? intended), sourceEvent } } : intended;
+    const resolved = (sourceEvent || triggerIdentities?.length) ? { ...intended, options: { ...(intended.options ?? intended),
+            ...(sourceEvent ? { sourceEvent } : {}), ...(triggerIdentities?.length ? { triggerIdentities } : {}) } } : intended;
     let finish = () => { };
     const finished = new Promise(resolve => { finish = resolve; });
     // On behalf of the user whose Action it follows (`initiatorUserId`), who answers its choices; else the authority's own.

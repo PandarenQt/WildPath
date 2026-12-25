@@ -215,14 +215,15 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
      * What stops `token`, pushed by `source` and `left` feet short, hurts it (`impact`), and those it `struck`: authority
      * Actions of `source`'s creature. One damage roll for all, but creatures that may save apart, in an Action of their own.
      */
-    async function collide(impact, { source, token, struck, left, resolutionId }) {
+    async function collide(impact, { source, token, struck, left, state }) {
         const times = impact.per ? Math.floor(left / impact.per) : 1;
         const actorRef = source.actor?.uuid;
         if (!(times > 0) || !actorRef || !coordinator || !resolveAction)
             return;
         const dice = impact.expression;
+        const by = (value) => (typeof value === "number") ? value * times : { type: "multiply", terms: [{ type: "constant", value: times }, value] };
         const expression = (times === 1) ? dice : ((typeof dice === "object") && (dice.type === "dice") && (typeof dice.number === "number"))
-            ? { ...dice, number: dice.number * times } : { type: "multiply", terms: [{ type: "constant", value: times }, dice] };
+            ? { ...dice, number: dice.number * times, ...(dice.bonus ? { bonus: by(dice.bonus) } : {}) } : by(dice);
         const label = game.i18n?.localize?.("WILDPATH.PUSH.Impact") ?? "Impact";
         const save = (typeof impact.struck === "object") ? impact.struck.save : null;
         const hit = impact.struck ? struck : [];
@@ -232,7 +233,8 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
             if (!refs.length)
                 continue;
             await runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger: logger,
-                senderUserId: String(game.user?.id), resolutionId: `impact:${resolutionId}:${token.id}:${++sequence}`, label, actorRef, noCover: true,
+                senderUserId: String(game.user?.id), resolutionId: `impact:${String(state.id ?? "push")}:${token.id}:${++sequence}`, label, actorRef, noCover: true,
+                triggerIdentities: state.triggerIdentities ?? null,
                 source: { tokenId: source.id, sceneId: source.parent?.id }, targets: refs,
                 definition: { schemaVersion: 1, id: "action:impact", label, costs: { allOf: [] }, tags: ["impact"], range: { type: "special" },
                     targeting: { type: (refs.length > 1) ? "multiple" : "single", required: true, count: refs.length },
@@ -358,7 +360,7 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
             if (!struck.length && !collides(stop.origin, stop.destination, { type: "move" }))
                 continue;
             const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y)) : 0;
-            impacts.push([spec.impact, { source, token, struck, left: (fields - walked) * gridDistance, resolutionId: String(state.id ?? "push") }]);
+            impacts.push([spec.impact, { source, token, struck, left: (fields - walked) * gridDistance, state }]);
         }
         // Once everyone stands where the push left them.
         const hurt = (async () => { for (const [impact, struck] of impacts)

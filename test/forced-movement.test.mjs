@@ -562,6 +562,19 @@ test("push.impact.struck: the creature in the way is hurt too, on a failed save 
   assert.equal((await pushing(world(), {distance: 15, impact: slam}, ["orc"])).ran.length, 1, "the pushed one only");
 });
 
+test("push.impact: a die's bonus counts for each 5 feet too, and its Action carries the Triggers that led to it", async () => {
+  const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000]], {wallX: 1290});
+  const bonus = {type: "context", path: "castLevel"};
+  const plus = {...slam, expression: {...slam.expression, bonus: 2}};
+  const {ran} = await pushing(world, {distance: 20, impact: plus}, ["orc"], {state: {triggerIdentities: ["shove:event:1"]}});
+  assert.deepEqual([actionOf(ran[0]).damage[0].expression.number, actionOf(ran[0]).damage[0].expression.bonus], [3, 6]);
+  // A "when you deal damage" Trigger that pushes never answers the impact its push brings (it would push again, for ever).
+  assert.deepEqual(ran[0].options.triggerIdentities, ["shove:event:1"]);
+  const against = scene([["caster", 1100, 1000], ["orc", 1200, 1000]], {wallX: 1290});
+  const worked = await pushing(against, {distance: 10, impact: {...slam, expression: {...slam.expression, bonus}}}, ["orc"]);
+  assert.deepEqual(actionOf(worked.ran[0]).damage[0].expression.bonus, {type: "multiply", terms: [{type: "constant", value: 2}, bonus]});
+});
+
 test("push.random: each creature its own rolled direction; an unrolled one stays", async () => {
   const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000], ["goblin", 1500, 1500], ["imp", 2000, 2000]]);
   const {moved} = await pushing(world, {distance: 10, random: true}, ["orc", "goblin", "imp"], {faces: [1, 6]});
@@ -603,4 +616,7 @@ test("a throw with on: only who failed is set down, on a free space near its use
   assert.deepEqual(paths({distance: 5, impact: {damageType: "cold", per: 0, struck: {save: {}}}}),
     ["push.impact.expression", "push.impact.per", "push.impact.struck"]);
   assert.equal(valid({push: {distance: 5, impact: {...slam, struck: true}}}).ok, true);
+  const struckBy = dc => paths({distance: 5, impact: {...slam, struck: {save: {ability: "agility", dc}}}}) ?? [];
+  assert.deepEqual([struckBy({value: 13}), struckBy(13), struckBy({})], [[], [], ["push.impact.struck"]]);
+  assert.deepEqual(struckBy({valueExpression: {type: "nope"}}), ["push.impact.struck.save.dc.valueExpression"]);
 });

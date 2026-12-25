@@ -1536,7 +1536,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   creature stops: `expression` once for each `per` feet of its push left (`per: 5`), or once in all without `per`. The
   Scene's edge and a lasting area's bars are nothing to run into. `struck: true` deals it to the creature in the way too, on
   the same roll; `struck: {save: {ability, dc}}` only on its failed save, an Action of its own. They are authority Actions
-  (`runAuthorityAction`) of the pushing creature, tagged `impact`, run once everyone it pushed has moved. Refused beside
+  (`runAuthorityAction`) of the pushing creature, tagged `impact`, run once everyone it pushed has moved; a `damage.applied`
+  Trigger whose push brought one never answers it. They know no cast level or choice of the Action that pushed. Refused beside
   `toward`, `choose` and `out`. A homebrew hammer is `{distance: 20, impact: {expression: {type: "dice", number: 1, faces:
   6}, damageType: "bludgeoning", per: 5, struck: true}}`.
 - **Its own user (2026-12-25).** `self: true` moves the Action's user instead of the creatures it would push: straight away

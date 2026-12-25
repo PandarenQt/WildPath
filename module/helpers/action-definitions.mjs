@@ -1871,9 +1871,12 @@ function validatePushImpact({impact, toward, choose}, errors) {
   if ( !isValidDamageType(impact.damageType) ) fail(".damageType", "Damage type must be a stable slug.");
   if ( (impact.per != null) && !(Number(impact.per) > 0) ) fail(".per", "An impact is per a positive number of feet left.");
   const {struck} = impact;
-  if ( (struck != null) && (typeof struck !== "boolean") && !(struck?.save?.ability && (struck.save.dc != null)) ) {
+  const dc = struck?.save?.dc;
+  if ( (struck != null) && (typeof struck !== "boolean")
+    && !(struck?.save?.ability && [dc, dc?.value, dc?.valueExpression, dc?.fromSource].some(value => value && ((value !== dc) || Number.isFinite(dc)))) ) {
     fail(".struck", "struck is true, or {save: {ability, dc}}.");
   }
+  validateValueExpressionShape(dc?.valueExpression, "push.impact.struck.save.dc.valueExpression", errors);
 }
 
 function validateTargetChoice(choice, errors) {

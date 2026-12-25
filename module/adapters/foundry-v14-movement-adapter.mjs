@@ -1207,9 +1207,10 @@ function movementBudgetForActor({actor=null, movementMode="walk", movementKind=M
   const spent = Number.isFinite(resource.spent) ? resource.spent : Math.max(walk - (Number(resource.value) || 0), 0);
   // Outside an encounter a move is not limited by Speed (exploration): a budget no move reaches.
   const free = (movementKind === MOVEMENT_KINDS.VOLUNTARY) && !movementTracked(actor);
-  // Feet of this one move that spend no Speed (`movement.free`), none for a creature that can't move.
+  // Feet of this one move that spend no Speed (`movement.free`; a wildcard `all` bonus is none), none for a creature that can't move.
   const freeFeet = ((movementKind === MOVEMENT_KINDS.VOLUNTARY) && !free && (allowance.speed > 0))
-    ? Math.max(Number(actor.getStatistic?.("movement.free")?.totalModifier) || 0, 0) : 0;
+    ? Math.max((actor.getStatistic?.("movement.free")?.applied ?? []).filter(({domains}) => [...(domains ?? [])].includes("movement.free"))
+      .reduce((sum, {value}) => sum + (Number(value) || 0), 0), 0) : 0;
   const maximum = free ? UNTRACKED_DISTANCE : (allowance.speed + freeFeet) / allowance.costMultiplier;
   const current = free ? UNTRACKED_DISTANCE : (Math.max(allowance.speed - spent, 0) + freeFeet) / allowance.costMultiplier;
   const capability = createMovementCapability({

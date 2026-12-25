@@ -3641,7 +3641,8 @@ test("movement.free: the first feet of one move spend no Speed, beside what is l
   const fixture = modeFixture({walk: 30});
   fixture.actor.system.resources.movement.spent = 25;
   let free = 10;
-  fixture.actor.getStatistic = domain => ({totalModifier: (domain === "movement.free") ? free : 0});
+  fixture.actor.getStatistic = domain => ({applied: (domain === "movement.free") ? [{domains: new Set([domain]), value: free}, {domains: new Set(["all"]), value: 5}] : [],
+    totalModifier: 0});
   assert.equal(await moveInMode(fixture, {id: "far", action: "walk", offsets: [{i: 1, j: 0}, {i: 2, j: 0}, {i: 3, j: 0}, {i: 4, j: 0}]}), false,
     "20 ft is more than 10 free and 5 left");
   assert.equal(await moveInMode(fixture, {id: "free", action: "walk", offsets: [{i: 1, j: 0}, {i: 2, j: 0}]}), true);
@@ -3649,7 +3650,7 @@ test("movement.free: the first feet of one move spend no Speed, beside what is l
   assert.equal(await moveInMode(fixture, {id: "part", action: "walk", offsets: [{i: 3, j: 0}, {i: 4, j: 0}, {i: 5, j: 0}]}), true);
   assert.equal(fixture.actor.system.resources.movement.spent, 30, "15 ft, 5 of them paid");
   free = 0;
-  assert.equal(await moveInMode(fixture, {id: "none", action: "walk", offsets: [{i: 6, j: 0}]}), false);
+  assert.equal(await moveInMode(fixture, {id: "none", action: "walk", offsets: [{i: 6, j: 0}]}), false, "a bonus on everything is no free feet");
   free = 10;
   fixture.actor.system.speeds = {walk: 0};
   assert.equal(await moveInMode(fixture, {id: "held", action: "walk", offsets: [{i: 6, j: 0}]}), false, "it can't move at all");
