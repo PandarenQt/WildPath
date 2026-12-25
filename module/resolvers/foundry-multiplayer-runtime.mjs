@@ -2220,6 +2220,9 @@ export async function reportDropped({resolutionId, options, state, initiatorUser
   return raised;
 }
 
+/** What reportTests keys a test by, found in the id of every resolution that answers it, however far down. */
+const TEST_KEY = /:test:(check|save|attack):\d+(:|$)/;
+
 /** Whether a creature has a Trigger on `test.resolved`, so a creature without one costs no event. */
 const answersTests = actor => [...(actor?.items ?? []), ...(actor?.effects ?? [])].some(owner => normalizeArray(owner.system?.ruleElements)
   .some(rule => (rule?.type === "Trigger") && ((rule.data?.event ?? rule.data?.eventType ?? rule.data?.match?.type) === AUTOMATION_EVENT_TYPES.TEST_RESOLVED)));
@@ -2228,7 +2231,8 @@ const answersTests = actor => [...(actor?.items ?? []), ...(actor?.effects ?? []
  * The d20 tests of a completed resolution as they ended, rerolls and offers settled: `{test, target, targets, data}` each,
  * `target` the creature that rolled (null: the Action's own). `data` is what `test.resolved` tells: `{test, ability, skill,
  * success, natural, total, margin}`, plus `concentration` on a save to keep it. `natural` is the d20 as rolled, null for a
- * save that failed or succeeded without one. An attack roll shared by several creatures is one test, a success when it hit
+ * save that failed or succeeded without one. Never a creature the Action left out (`TARGET_SKIPPED`), nor a death save, whose
+ * outcome is not applied yet (the dying adapter's). An attack roll shared by several creatures is one test, a success when it hit
  * any, its margin told only against one.
  */
 export function resolvedTests(state) {
@@ -2238,20 +2242,23 @@ export function resolvedTests(state) {
   const facts = (test, {ability=null, skill=null, success, natural=null, total=null, margin=null}) =>
     ({test, ability, skill, success, natural, total, margin});
   const tests = [];
+  const rolledBy = result => result.ok && (result.code !== "TARGET_SKIPPED");
+  const {ability: checked, skill} = state?.input?.check ?? {};
   if ( check?.ok ) tests.push({test: "check", target: null, targets: normalizeArray(state.targets).map(idsOf), data: facts("check", {
-    ability: check.roll?.ability ?? state.input?.check?.ability, skill: state.input?.check?.skill, success: check.success,
+    ability: checked ?? WILDPATH.SKILLS[skill]?.ability, skill, success: check.success,
     natural: check.roll?.die, total: check.total, margin: check.margin})});
   const attacks = new Map();
   for ( const result of normalizeArray(attackResolution?.results) ) {
-    if ( !result.ok ) continue;
+    if ( !rolledBy(result) ) continue;
     const id = result.roll?.metadata?.rollRequestId ?? "";
     attacks.set(id, [...(attacks.get(id) ?? []), result]);
   }
   for ( const results of attacks.values() ) tests.push({test: "attack", target: null, targets: results.map(result => idsOf(result.target)),
-    data: facts("attack", {ability: state.input?.attack?.ability, success: results.some(result => result.hit),
+    data: facts("attack", {ability: state.input?.attack?.statistic?.ability ?? state.input?.attack?.ability, success: results.some(result => result.hit),
       natural: results[0].roll?.die, total: results[0].roll?.total, margin: results.length === 1 ? results[0].margin : null})});
   const save = state?.input?.save;
-  for ( const result of normalizeArray(saveResolution?.results) ) if ( result.ok ) tests.push({test: "save", target: result.target, targets: [source],
+  const saves = (save?.ability === "death") ? [] : normalizeArray(saveResolution?.results).filter(rolledBy);
+  for ( const result of saves ) tests.push({test: "save", target: result.target, targets: [source],
     data: facts("save", {ability: save?.abilityByTarget?.[result.target?.tokenId] ?? save?.ability ?? save?.saveKey, success: result.success,
       natural: result.roll?.die, total: result.total ?? result.roll?.total, margin: result.margin})});
   for ( const {checkRequest, success, total, margin} of normalizeArray(concentrationResolution?.checks?.decisions) ) if ( checkRequest ) tests.push({
@@ -2263,11 +2270,13 @@ export function resolvedTests(state) {
 
 /**
  * `test.resolved` on each creature a completed resolution had roll a d20 test (resolvedTests), once per test, tagged as the
- * Action is; a saver's names the Action's creature as its target. Never for a test of an Action such a Trigger ran, so two
- * creatures' Triggers making each other save never loop. Each creature's run at once, as one may wait on a prompt.
+ * Action is; a saver's names the Action's creature as its target. Never for a test of an Action such a Trigger ran, nor of one
+ * that Action used in turn (both keyed by the test they answer, TEST_KEY), so two creatures' Triggers making each other
+ * save never loop. Each creature's run at once, as one may wait on a prompt.
  */
 export async function reportTests({resolutionId, options, state, initiatorUserId=null}={}, {automation, fromUuid=globalThis.fromUuid}={}) {
-  if ( !automation || (state?.sourceEvent?.type === AUTOMATION_EVENT_TYPES.TEST_RESOLVED) ) return [];
+  const resolution = String(resolutionId ?? state?.id ?? "");
+  if ( !automation || TEST_KEY.test(resolution) ) return [];
   const tests = resolvedTests(state);
   if ( !tests.length ) return [];
   const own = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
@@ -2277,7 +2286,7 @@ export async function reportTests({resolutionId, options, state, initiatorUserId
     const actor = target ? placed?.actor ?? placed : options?.actor ?? own?.actor ?? null;
     if ( !answersTests(actor) ) return [];
     return automation.dispatch(AUTOMATION_EVENT_TYPES.TEST_RESOLVED, {actor, token: placed?.actor ? placed : creatureToken(actor), tags, targets, data,
-      key: `${resolutionId ?? state?.id ?? ""}:test:${test}:${index}`, initiatorUserId: target ? null : initiatorUserId});
+      key: `${resolution}:test:${test}:${index}`, initiatorUserId: target ? null : initiatorUserId});
   }));
   return runs.flat();
 }

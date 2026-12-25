@@ -17,6 +17,6 @@ export async function askSituations(labels: readonly string[], {title="", name="
   const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title},
     content: `<fieldset><legend>${escapeHTML(game.i18n.format("WILDPATH.SITUATION.Ask", {name}))}</legend>${labels.map((label, index) =>
       `<label class="checkbox"><input type="checkbox" name="situation${index}"> ${escapeHTML(label)}</label>`).join("")}</fieldset>`,
-    ok: {label: game.i18n.localize("WILDPATH.SITUATION.Roll")}});
+    rejectClose: false, ok: {label: game.i18n.localize("WILDPATH.SITUATION.Roll")}});
   return labels.filter((_label, index) => Boolean(answer?.[`situation${index}`]));
 }

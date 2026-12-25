@@ -66,7 +66,7 @@ export function cardTest(message: Data, game: Data): CardTest | null {
     context: {tags: [], check: {...checkContext(actor, {ability: "agility"}), initiative: true}}} : null;
 }
 
-/** What an option does to the card: a die, a number, a set d20, a save succeeding instead, or a reroll. */
+/** What an option does to the card: a die, a number, a set d20, a success instead, or a reroll. */
 function kindOf(option: Data): "dice" | "flat" | "natural" | "succeed" | "reroll" {
   return option.succeed ? "succeed" : option.addDice ? "dice" : (option.addFlat != null) ? "flat"
     : (Number(option.setNatural) > 0) ? "natural" : "reroll";

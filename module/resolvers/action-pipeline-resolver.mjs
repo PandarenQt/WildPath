@@ -5532,7 +5532,9 @@ function recheckAfterPenalty(state, penalty, {window, childState}) {
   const roll = {...check.roll, total: (Number(check.roll.total) || 0) - penalty,
     modifiers: [...(check.roll.modifiers ?? []), {id: "check-penalty", value: -penalty}]};
   const before = state.results?.checkResolution ?? null;
-  const after = resolveSaveAgainstDC({roll, dc: check.dc, policy: check.policy ?? {}});
+  const judged = resolveSaveAgainstDC({roll, dc: check.dc, policy: check.policy ?? {}});
+  // One an offer made succeed instead has succeeded whatever its roll shows, as a save's does.
+  const after = (judged.ok && before?.succeededInstead) ? succeedInstead(judged, before.succeededBy) : judged;
   if ( !after.ok ) return {ok: false, type: "check-outcome", code: after.code, before, after};
   return {ok: true, type: "check-outcome", reactionWindowId: window?.id ?? null, childResolutionId: childState?.id ?? null,
     before, after, inputPatch: {check: {...check, roll}}, results: {checkResolution: after}};

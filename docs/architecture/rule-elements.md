@@ -806,10 +806,11 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   `<resolution id>:test:<test>:<place>`, and only for a creature with a Trigger on it. Example, "when you roll a 1 on a
   save, gain 5 Temporary Hit Points": `{event: "test.resolved", predicate: {all: [{equals: {path: "event.data.test", value:
   "save"}}, {equals: {path: "event.data.natural", value: 1}}]}, action: {...}}`. The Trigger row offers a failed or made
-  save or check and a natural 1 or 20. It answers after the Action: it cannot change the test (a TestOffer or a reaction
+  save or check and a natural 1 or 20. `ability` is the one rolled with: a skill check's skill's when it names none, an
+  attack's own. A creature the Action left out (not chosen, excluded) rolled nothing and is told nothing. It answers after the Action: it cannot change the test (a TestOffer or a reaction
   does). Not raised: for a roll from the sheet or tracker (its card has no DC and stays open to rerolls), a death save, an
   Action that was cancelled or refused, a save to stay above 0 Hit Points, or a test of the Action such a Trigger itself
-  ran (so two never answer each other for ever).
+  ran or of one that Action used (so two never answer each other for ever).
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
   `{killed, targetType, size, challenge}`: whether it died rather than fell Unconscious, its creature type, its Token's
@@ -2555,7 +2556,8 @@ An offer from an unidentified magic item is asked under the name its players see
 rule row is "Change a roll after seeing it"; `rollMode`, `bonus`, `forceHit` and the like stay in Advanced.
 
 `succeed` on a check (2026-12-25) turns a failed check an Action asked for, whose DC is known, into a success with no roll,
-as it does a save. On a sheet's check, which has no DC, it is not offered. To pay **before** the roll for Advantage, use
+as it does a save, and a reaction lowering that check later doesn't undo it. A sheet check's card offers it as a sheet
+save's does: its roller first says that it failed. An initiative roll never offers it. To pay **before** the roll for Advantage, use
 the Item flag `rollModeOffer` with `add: "advantage"` and `side: "self"` (classes-and-spellcasting.md); it is no rule row.
 
 ## Situational rules: `onlyWhen` (2026-12-25)
@@ -2575,11 +2577,15 @@ counts, for what only the table can judge ("picking a lock", "relying on smell")
 - **On the sheet** (`Actor#rollTest`: checks, saves, tools, physical dice too) and for Initiative a dialog lists them before
   the roll; closing it counts none. What was ticked stays with the card, so a reroll does not ask again.
 - **In an Action** the check and save stages ask the roller, by the same prompts as other choices, before the d20 is
-  requested (`check.situations`, `save.situationsByTarget`); several savers are each asked at once. The runtime works out what
+  requested (`check.situations`, `save.situationsByTarget`); several savers are each asked at once. As with any prompt of an Action, closing it ends the Action:
+  confirm with nothing ticked for none. The runtime works out what
   the ticked rules change (`services.situationChange`), so digital and physical dice get the same request.
 - **Never asked:** saves to keep Concentration, saves a reaction's own Action asks for, and rolls nobody makes. A death save
   asks only for rules on `save.death`, Initiative only for rules on `initiative`.
 - The rule row's field is "Only when", beside "while".
+
+A Modifier on attacks or damage may read its target's type (`attack.targetType`, "while" in its row). An Action that attacks
+several creatures reads the first one's for all of them, as the attacker's own extra damage does.
 
 ## What a rule's readers see (2026-12-25)
 
